@@ -103,3 +103,36 @@ test("count days between dates, read weekdays, month lengths and ISO weeks acros
         months: ["2025-12-01", "2028-01-01"],
     });
 });
+
+test("count every day of a 400-year era as UTC dates do, and back", () => {
+    // walk one whole era, after which the Gregorian calendar repeats, against the runtime's UTC dates
+    const first = PlainDate.epochDay("1600-01-01");
+    const mismatched: string[] = [];
+    for (let days = first; days < first + 146_097; days += 1) {
+        const expected = new Date(days * 86_400_000).toISOString().slice(0, 10);
+        const date = PlainDate.fromEpochDay(days);
+        if (date !== expected || PlainDate.epochDay(date) !== days) {
+            mismatched.push(`${String(days)} ${date} ${expected}`);
+        }
+    }
+
+    // read the first and last dates written in four digits, and refuse the day after
+    expect({
+        mismatched,
+        first: PlainDate.fromEpochDay(PlainDate.epochDay("0000-01-01")),
+        last: PlainDate.fromEpochDay(PlainDate.epochDay("9999-12-31")),
+        epoch: [PlainDate.epochDay("1970-01-01"), PlainDate.epochDay("1969-12-31")],
+        weekdays: ["1970-01-01", "0000-01-01", "2000-02-29"].map((date) =>
+            PlainDate.dayOfWeek(date),
+        ),
+    }).toEqual({
+        mismatched: [],
+        first: "0000-01-01",
+        last: "9999-12-31",
+        epoch: [0, -1],
+        weekdays: [4, 6, 2],
+    });
+    expect(() => PlainDate.fromEpochDay(PlainDate.epochDay("9999-12-31") + 1)).toThrow(
+        new RangeError("not a date: '10000-01-01'"),
+    );
+});

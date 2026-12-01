@@ -12,8 +12,35 @@ export const WEEK_DAYS = 7;
 /** The months of a year. */
 const YEAR_MONTHS = 12;
 
-/** The milliseconds of a UTC day. */
-const UTC_DAY_MILLISECONDS = 86_400_000;
+/** The days of 400 Gregorian years, after which the calendar repeats: 400 × 365 + 97 leap days. */
+const ERA_DAYS = 146_097;
+
+/** The years of a Gregorian era. */
+const ERA_YEARS = 400;
+
+/** The days from 0000-03-01, where the first era starts, to 1970-01-01. */
+const EPOCH_SHIFT = 719_468;
+
+/** The days of a common year. */
+const YEAR_DAYS = 365;
+
+/** The days of four common years, after which a March-first year has its leap day. */
+const LEAP_CYCLE_DAYS = 4 * YEAR_DAYS;
+
+/** The days of a century whose last year is no leap year: 100 × 365 + 24 leap days. */
+const CENTURY_DAYS = 100 * YEAR_DAYS + 24;
+
+/** The months from March whose lengths repeat 31, 30, 31, 30, 31. */
+const MONTH_RUN = 5;
+
+/** The days of those months, which Hinnant's month formula spreads over them. */
+const MONTH_RUN_DAYS = 153;
+
+/** The latest year a date writes in four digits. */
+const LAST_YEAR = 9999;
+
+/** The days of each month of a common year, January first. */
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 
 /** The weekday of Thursday, the day that sets the year of an ISO 8601 week. */
 const THURSDAY = 4;
@@ -48,14 +75,48 @@ export type PlainDate = schema.Infer<typeof plainDateSchema>;
 
 /** A calendar date without a time zone, written YYYY-MM-DD. */
 export const PlainDate = Object.assign(plainDateSchema, {
-    /** Write the date of a year, a month and a day. */
+    /** Write the date of a year, a month and a day, refusing a day the calendar lacks. */
     of(year: number, month: number, day: number): PlainDate {
-        const date = `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
-        if (!DATE_TEXT.test(date)) {
-            throw new RangeError(`not a date: '${date}'`);
+        // refuse a year outside four digits, a month outside the year, and a day outside the month
+        const text = `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
+        const isYear = Number.isInteger(year) && year >= 0 && year <= LAST_YEAR;
+        const isMonth = Number.isInteger(month) && month >= 1 && month <= YEAR_MONTHS;
+        const isDay =
+            isYear && isMonth && Number.isInteger(day) && day >= 1 && day <= daysIn(year, month);
+        if (!isDay) {
+            throw new RangeError(`not a date: '${text}'`);
         }
 
-        return date;
+        return text;
+    },
+
+    /** Read a date's days since 1970-01-01, negative before it. */
+    epochDay(date: PlainDate): number {
+        return epochDayOf(PlainDate.year(date), PlainDate.month(date), PlainDate.day(date));
+    },
+
+    /** Write the date some days after 1970-01-01, before it for negative days. */
+    fromEpochDay(days: number): PlainDate {
+        // shift the day count to eras starting in March, so a leap day ends each year
+        const shifted = days + EPOCH_SHIFT;
+        const era = Math.floor(shifted / ERA_DAYS);
+        const ofEra = shifted - era * ERA_DAYS;
+
+        // read the year of the era, then the day and month of the year
+        const leapDays =
+            Math.floor(ofEra / LEAP_CYCLE_DAYS) -
+            Math.floor(ofEra / CENTURY_DAYS) +
+            Math.floor(ofEra / (ERA_DAYS - 1));
+        const yearOfEra = Math.floor((ofEra - leapDays) / YEAR_DAYS);
+        const ofYear = ofEra - yearStartOf(yearOfEra);
+        const shiftedMonth = Math.floor((MONTH_RUN * ofYear + 2) / MONTH_RUN_DAYS);
+        const day = ofYear - monthStartOf(shiftedMonth) + 1;
+
+        // turn the March-first month and year back to January-first ones
+        const month = shiftedMonth < 10 ? shiftedMonth + 3 : shiftedMonth - 9;
+        const year = yearOfEra + era * ERA_YEARS + (month <= 2 ? 1 : 0);
+
+        return PlainDate.of(year, month, day);
     },
 
     /** Read a date's year. */
@@ -83,8 +144,10 @@ export const PlainDate = Object.assign(plainDateSchema, {
         const month = (((index % YEAR_MONTHS) + YEAR_MONTHS) % YEAR_MONTHS) + 1;
         const day = Math.min(PlainDate.day(date), daysIn(year, month));
 
-        // then move by days in UTC
-        return fromUtc(utcOf(year, month, day) + (weeks * WEEK_DAYS + days) * UTC_DAY_MILLISECONDS);
+        // then move by days
+        const moved = epochDayOf(year, month, day) + weeks * WEEK_DAYS + days;
+
+        return PlainDate.fromEpochDay(moved);
     },
 
     /** Replace fields of a date and clamp the day to the month. */
@@ -102,7 +165,7 @@ export const PlainDate = Object.assign(plainDateSchema, {
 
     /** Count the days from one date to another. */
     daysUntil(from: PlainDate, to: PlainDate): number {
-        return (toUtc(to) - toUtc(from)) / UTC_DAY_MILLISECONDS;
+        return PlainDate.epochDay(to) - PlainDate.epochDay(from);
     },
 
     /** Order two dates: negative when the left comes first, zero when they are the same day. */
@@ -130,9 +193,10 @@ export const PlainDate = Object.assign(plainDateSchema, {
 
     /** Read the weekday of a date, Monday 1 through Sunday 7. */
     dayOfWeek(date: PlainDate): Weekday {
-        const day = new Date(toUtc(date)).getUTCDay();
+        // count from 1970-01-01, a Thursday
+        const days = PlainDate.epochDay(date) + THURSDAY - 1;
 
-        return day === 0 ? WEEK_DAYS : day;
+        return (((days % WEEK_DAYS) + WEEK_DAYS) % WEEK_DAYS) + 1;
     },
 
     /** Read the days of a date's month. */
@@ -177,27 +241,41 @@ export const PlainTime = Object.assign(schema.string().regex(/^(?:[01]\d|2[0-3])
 /** A time of day, written HH:MM. */
 export type PlainTime = schema.Infer<typeof PlainTime>;
 
-/** Read a date's midnight in UTC. */
-function toUtc(date: PlainDate): number {
-    return utcOf(PlainDate.year(date), PlainDate.month(date), PlainDate.day(date));
+/** Read the days since 1970-01-01 of a year, a month and a day, as Hinnant's days_from_civil. */
+function epochDayOf(year: number, month: number, day: number): number {
+    // count years from March, so a leap day ends each year, in eras of 400 years
+    const shiftedYear = month <= 2 ? year - 1 : year;
+    const era = Math.floor(shiftedYear / ERA_YEARS);
+    const yearOfEra = shiftedYear - era * ERA_YEARS;
+
+    // read the day of the March-first year, then of the era
+    const shiftedMonth = month > 2 ? month - 3 : month + 9;
+    const ofYear = monthStartOf(shiftedMonth) + day - 1;
+    const ofEra = yearStartOf(yearOfEra) + ofYear;
+
+    return era * ERA_DAYS + ofEra - EPOCH_SHIFT;
 }
 
-/** Read the UTC instant of a year, a month and a day. */
-function utcOf(year: number, month: number, day: number): number {
-    // set the year apart to keep years below 100
-    return new Date(0).setUTCFullYear(year, month - 1, day);
+/** Read the day of an era a March-first year of it starts on, counting its leap days before. */
+function yearStartOf(yearOfEra: number): number {
+    return yearOfEra * YEAR_DAYS + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100);
 }
 
-/** Read the date of a UTC instant. */
-function fromUtc(time: number): PlainDate {
-    const moved = new Date(time);
-
-    return PlainDate.of(moved.getUTCFullYear(), moved.getUTCMonth() + 1, moved.getUTCDate());
+/** Read the day of a March-first year a month of it starts on, March 0. */
+function monthStartOf(shiftedMonth: number): number {
+    return Math.floor((MONTH_RUN_DAYS * shiftedMonth + 2) / MONTH_RUN);
 }
 
 /** Read the days of a month of a year. */
 function daysIn(year: number, month: number): number {
-    return new Date(utcOf(year, month + 1, 0)).getUTCDate();
+    // add February's leap day every fourth year, except in centuries not divisible by 400
+    const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % ERA_YEARS === 0;
+    const days = MONTH_DAYS[month - 1];
+    if (days === undefined) {
+        throw new RangeError(`month is invalid: '${String(month)}'`);
+    }
+
+    return month === 2 && isLeap ? days + 1 : days;
 }
 
 /** Write a number with leading zeros to a width. */

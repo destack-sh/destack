@@ -42,6 +42,14 @@ export const WorkWeek = {
     isWorkingDay(week: WorkWeek, day: Weekday): boolean {
         return (week[day] ?? []).length > 0;
     },
+
+    /** Report whether a weekday works from midnight to midnight. */
+    isWholeDay(week: WorkWeek, day: Weekday): boolean {
+        const hours = week[day] ?? [];
+        const [first] = hours;
+
+        return hours.length === 1 && first?.start === "00:00" && first.end === "24:00";
+    },
 };
 
 /** The working time of a zone by a working week, as lags, lengths and tracks count it. */
@@ -50,6 +58,8 @@ export class WorkCalendar {
     readonly timeZone: TimeZone;
     /** The working hours of each weekday. */
     readonly week: WorkWeek;
+    /** Whether every day works around the clock, so working time is elapsed time. */
+    readonly isContinuous: boolean;
     /** The blocks listed most recently, by their index from the epoch, the least recent first. */
     readonly #blocks = new Map<number, CalendarBlock>();
 
@@ -76,6 +86,7 @@ export class WorkCalendar {
         }
         this.timeZone = timeZone;
         this.week = week;
+        this.isContinuous = WEEKDAYS.every((day) => WorkWeek.isWholeDay(week, day));
     }
 
     /** Report whether an instant falls in working time: within a working day's hours. */
@@ -85,9 +96,9 @@ export class WorkCalendar {
 
     /** Move an instant by working time: forward to an end, back to a start. */
     add(at: number, duration: number): number {
-        // leave an instant where it is for no duration
-        if (duration === 0) {
-            return at;
+        // move by elapsed time without time off, and nowhere for no duration
+        if (this.isContinuous || duration === 0) {
+            return at + duration;
         }
 
         // spend the duration block by block, then find its instant inside the last block
@@ -107,6 +118,11 @@ export class WorkCalendar {
 
     /** Read the working time between two instants, negative backward. */
     between(start: number, end: number): number {
+        // count elapsed time without time off
+        if (this.isContinuous) {
+            return end - start;
+        }
+
         // add the working time of each block the span crosses
         const [from, to] = start <= end ? [start, end] : [end, start];
         let block = this.#block(from);
@@ -137,6 +153,11 @@ export class WorkCalendar {
 
     /** List the non-working days a span touches, joined and cut to it. */
     nonWorking(range: TimeScale): TimeScale[] {
+        // list nothing without time off
+        if (this.isContinuous) {
+            return [];
+        }
+
         // gather each block's spans, joining those that meet at a block's edge
         const spans: TimeScale[] = [];
         for (
@@ -161,6 +182,11 @@ export class WorkCalendar {
 
     /** Find the non-working span an edge falls in, from either side by the edge. */
     #spanAt(at: number, edge: ScheduleEdge): TimeScale | undefined {
+        // find nothing without time off
+        if (this.isContinuous) {
+            return undefined;
+        }
+
         // look in the block of the instant, or of the millisecond before it for an end
         return edge === "start"
             ? this.#block(at).spanAt(at, edge)
@@ -203,14 +229,12 @@ class CalendarBlock {
         // step through the block's days, reading the zone only for days with time off
         const { timeZone, week } = calendar;
         const end = start + CALENDAR_BLOCK;
-        const last = TimeZone.date(timeZone, end - 1);
+        const first = PlainDate.epochDay(TimeZone.date(timeZone, start));
+        const last = PlainDate.epochDay(TimeZone.date(timeZone, end - 1));
         const spans: TimeScale[] = [];
-        for (
-            let day = TimeZone.date(timeZone, start);
-            day <= last;
-            day = PlainDate.add(day, { days: 1 })
-        ) {
-            for (const gap of gapsOf(day, week[PlainDate.dayOfWeek(day)] ?? [], timeZone)) {
+        for (let index = first; index <= last; index += 1) {
+            const day = PlainDate.fromEpochDay(index);
+            for (const gap of gapsOf(day, week, timeZone)) {
                 // cut the gap to the block, then join it to the span before it or open a span
                 const from = Math.max(gap.start, start);
                 const to = Math.min(gap.end, end);
@@ -280,14 +304,15 @@ function minutesOf(time: PlainTime): number {
 }
 
 /** List the time off a day has around its working hours, none for a day working whole. */
-function gapsOf(day: PlainDate, hours: readonly WorkHours[], timeZone: TimeZone): TimeScale[] {
+function gapsOf(day: PlainDate, week: WorkWeek, timeZone: TimeZone): TimeScale[] {
     // skip a day working from midnight to midnight
-    const [first] = hours;
-    if (hours.length === 1 && first?.start === "00:00" && first.end === "24:00") {
+    const weekday = PlainDate.dayOfWeek(day);
+    if (WorkWeek.isWholeDay(week, weekday)) {
         return [];
     }
 
     // read each boundary in the zone, then pair the time off between the working hours
+    const hours = week[weekday] ?? [];
     const next = PlainDate.add(day, { days: 1 });
     const instantOf = (time: PlainTime) =>
         time === "24:00"

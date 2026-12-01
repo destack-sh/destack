@@ -10,9 +10,6 @@ const HOUR_MINUTES = 60;
 /** The milliseconds in a minute. */
 const MINUTE_MILLISECONDS = 60_000;
 
-/** The first day of epoch time, which wall days count from. */
-const EPOCH: PlainDate = "1970-01-01";
-
 /** The milliseconds in a day of UTC. */
 const DAY_MILLISECONDS = 86_400_000;
 
@@ -59,7 +56,7 @@ export const TimeZone = Object.assign(timeZoneSchema, {
     date(zone: TimeZone, at: number): PlainDate {
         const wall = at + offset(zone, at);
 
-        return PlainDate.add(EPOCH, { days: Math.floor(wall / DAY_MILLISECONDS) });
+        return PlainDate.fromEpochDay(Math.floor(wall / DAY_MILLISECONDS));
     },
 
     /** Read the time of day an instant falls on in a time zone, to the minute. */
@@ -103,6 +100,11 @@ export const TimeZone = Object.assign(timeZoneSchema, {
 
 /** Read the offset of a time zone from UTC at an instant, a day's at once where it has one. */
 function offset(zone: TimeZone, at: number): number {
+    // take UTC's offset, which is zero at every instant
+    if (zone === "UTC") {
+        return 0;
+    }
+
     // read the day's offset, from its two midnights once, which agree on a day without a change
     const days = dayOffsets.get(zone) ?? new Map<number, number | undefined>();
     const day = Math.floor(at / DAY_MILLISECONDS);
@@ -132,15 +134,9 @@ function offsetAt(zone: TimeZone, at: number): number {
     return wall - minute;
 }
 
-/** Read a date's wall time, under a day of minutes, as a UTC instant keeping years below 100. */
+/** Read a date's wall time, under a day of minutes, as a UTC instant. */
 function utc(date: PlainDate, minutes: number): number {
-    const wall = new Date(Date.UTC(2000, 0, 1, 0, minutes));
-
-    return wall.setUTCFullYear(
-        PlainDate.year(date),
-        PlainDate.month(date) - 1,
-        PlainDate.day(date),
-    );
+    return PlainDate.epochDay(date) * DAY_MILLISECONDS + minutes * MINUTE_MILLISECONDS;
 }
 
 /** Read the formatter of a time zone, refusing an unknown zone. */
