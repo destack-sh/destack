@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Moniker } from "./moniker.ts";
 
-test("read the package a moniker starts with, an identifier or an npm name with its scope", () => {
+test("read a moniker's package", () => {
     // join monikers of a module, a symbol and a member, for a package and for npm packages
     const monikers = [
         Moniker.of({
@@ -19,7 +19,7 @@ test("read the package a moniker starts with, an identifier or an npm name with 
     ]);
 });
 
-test("read the module path of a module, a symbol, a member and declarations at a module and at a symbol", () => {
+test("read a moniker's module path", () => {
     const at = "package-01996ab0-0000-7000-8000-0000000000a1/src/note.ts";
 
     expect(
@@ -29,7 +29,7 @@ test("read the module path of a module, a symbol, a member and declarations at a
     ).toEqual(["src/note.ts", "src/note.ts", "src/note.ts", "src/note.ts", "src/note.ts"]);
 });
 
-test("read the symbol name of a module, a symbol, a member and declarations at a module and at a symbol", () => {
+test("read a moniker's symbol name", () => {
     const at = "package-01996ab0-0000-7000-8000-0000000000a1/src/note.ts";
 
     expect(

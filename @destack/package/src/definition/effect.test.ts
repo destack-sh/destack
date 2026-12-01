@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { SideEffects } from "./effect.ts";
 
-test("tell the modules with side effects, as webpack and Rollup read package.json's globs", () => {
+test("detect side effects by glob", () => {
     // read each declaration against modules at the root and below directories
     const paths = ["index.js", "src/style.css", "./lib/polyfill.js", "lib/a/polyfill.js", "x.ts"];
     const declared: readonly SideEffects[] = [

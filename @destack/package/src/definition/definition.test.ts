@@ -10,13 +10,13 @@ const PATH = "/work/notes/destack.json";
 /** The published JSON Schema of destack.json, served per release. */
 const SCHEMA_FILE = fileURLToPath(new URL("../../schemas/destack.json", import.meta.url));
 
-test("publish the JSON Schema of destack.json as the package and workspace definitions declare it", async () => {
+test("publish the destack.json schema", async () => {
     // compare the checkout's file with the declaration, which vitest's update rewrites
     const described = `${JSON.stringify(toJsonSchema(Definition), null, 4)}\n`;
     await expect(described).toMatchFileSnapshot(SCHEMA_FILE);
 });
 
-test("read the packages whose build extensions compile a package, refusing an empty list", () => {
+test("read build extension packages", () => {
     // read a definition listing the style extension, then one listing none
     expect([
         PackageDefinition.read(definition(["@destack/style"]), PATH).extensions,
@@ -33,7 +33,7 @@ test("read the packages whose build extensions compile a package, refusing an em
     ]);
 });
 
-test("read the modules a host starts, refusing an empty list and a path outside the package", () => {
+test("read host start modules", () => {
     // read a definition listing a Worker script, then one listing none and one escaping the package
     expect([
         readEntrypoints(["src/worker.ts"]),
@@ -46,7 +46,7 @@ test("read the modules a host starts, refusing an empty list and a path outside 
     ]);
 });
 
-test("refuse text that is no JSON by its path", () => {
+test("refuse invalid JSON", () => {
     // read a truncated definition
     const refused = (() => {
         try {
@@ -83,7 +83,7 @@ function readEntrypoints(entrypoints: readonly string[]) {
     }
 }
 
-test("refuse an app's server and providers, test kits and any app in a builtin, outside the importing package and its tests", () => {
+test("refuse misplaced app parts", () => {
     // import each subpath from a builtin, an app and a test, refusing as the layout says
     const app = { name: "@example/notes", role: "app" } as const;
     const library = { name: "@example/kit", role: "library" } as const;
@@ -142,7 +142,7 @@ test("refuse an app's server and providers, test kits and any app in a builtin, 
     });
 });
 
-test("refuse an app without its package or with a free subpath, and a library with a package", () => {
+test("refuse invalid app subpaths", () => {
     // check each role's exports, keeping each refusal's message
     const notes = PackageDefinition.parse({
         $schema: "https://destack.app/schemas/destack.json",
@@ -184,7 +184,7 @@ test("refuse an app without its package or with a free subpath, and a library wi
     });
 });
 
-test("refuse a declaration or kind comparison whose export leaves out a server runtime the package runs on", () => {
+test("refuse runtime-incomplete exports", () => {
     // declare a builtin on Bun and workerd defining the object kind, its comparison in ./inspect
     const objects = PackageDefinition.parse({
         $schema: "https://destack.app/schemas/destack.json",

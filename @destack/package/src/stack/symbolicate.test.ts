@@ -104,7 +104,7 @@ const build = {
     load: async (path: string) => new TextEncoder().encode(path.endsWith(".map") ? MAP : SOURCE),
 };
 
-test("map frames to their sources and resolve in-app ones to their innermost symbol and the declaration it is or belongs to", async () => {
+test("symbolicate in-app frames", async () => {
     // map the frames through the build's source map, then attribute them through the module's symbols
     const located = { module, lines: StackFrame.lineStarts(SOURCE) };
     const frames = await new Symbolicator(build).frames(
@@ -169,7 +169,7 @@ test("map frames to their sources and resolve in-app ones to their innermost sym
     ]);
 });
 
-test("leave a frame unattributed outside the module, past its lines, outside any symbol, or out of the app", () => {
+test("leave unmatched frames alone", () => {
     // place frames in another module, past the last line, on the blank line between symbols, and in a dependency
     const located = { module, lines: StackFrame.lineStarts(SOURCE) };
     const frame = {

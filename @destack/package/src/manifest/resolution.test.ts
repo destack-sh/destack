@@ -46,7 +46,7 @@ function resolve(dependency: Digest): Promise<ModuleResolution> {
     );
 }
 
-test("place each build's modules below its digest and resolution, rewriting its own and hoisted imports", async () => {
+test("place modules by digest", async () => {
     // resolve the image and read the library's module URL
     const resolution = await resolve(DEPENDENCY);
     const library = resolution.url(LIBRARY, "index.js");
@@ -67,7 +67,7 @@ test("place each build's modules below its digest and resolution, rewriting its 
     });
 });
 
-test("move a module's URL once a build its imports resolve to changes, and only then", async () => {
+test("move URLs on resolution change", async () => {
     // resolve the image twice, the library's dependency at another build the second time
     const first = await resolve(DEPENDENCY);
     const second = await resolve(Digest.parse("e".repeat(64)));
@@ -79,7 +79,7 @@ test("move a module's URL once a build its imports resolve to changes, and only 
     }).toEqual({ library: false, hoisted: true });
 });
 
-test("rewrite a page's root module scripts and inline imports, leaving other sources", async () => {
+test("rewrite page scripts", async () => {
     // rewrite a page loading a root module, a protocol-relative one, a module URL and an inline import
     const resolution = await resolve(DEPENDENCY);
     const module = resolution.url(HOISTED, "index.js");
@@ -99,7 +99,7 @@ test("rewrite a page's root module scripts and inline imports, leaving other sou
     ]);
 });
 
-test("preload the modules an entry imports statically, leaving dynamic imports", async () => {
+test("preload static imports", async () => {
     // resolve an entry importing the library statically and a chunk dynamically
     const resolution = await resolve(DEPENDENCY);
     const entry = resolution.url(ROOT, "view.js");

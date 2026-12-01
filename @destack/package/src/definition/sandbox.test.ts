@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { DirectoryGrant, Sandbox } from "./sandbox.ts";
 
-test("merge sandboxes into every ability of each, uniting host and command lists and taking writing over reading", () => {
+test("merge sandboxes", () => {
     // join an indexer's base sandbox with what two of its capabilities unlock
     const base = Sandbox.parse({
         process: {},
@@ -29,11 +29,11 @@ test("merge sandboxes into every ability of each, uniting host and command lists
     );
 });
 
-test("refuse a sandbox entry with fields beyond its ability's own", () => {
+test("refuse extra sandbox fields", () => {
     expect(Sandbox.safeParse({ camera: { reason: "scans receipts" } }).success).toBe(false);
 });
 
-test("match the hosts a sandbox's network ability lists, by name, by wildcard and on a listed port", () => {
+test("match network hosts", () => {
     const sandbox = Sandbox.parse({
         network: { connect: ["api.stripe.com", "*.amazonaws.com", "localhost:8080"] },
     });
@@ -65,7 +65,7 @@ test("match the hosts a sandbox's network ability lists, by name, by wildcard an
     ]);
 });
 
-test("find the directory grants reaching the host's service sockets, and none beside them", () => {
+test("find service socket grants", () => {
     // grant runtime folders, their contents and ancestors, all of /tmp, and folders beside them
     const refused = [
         "/run",

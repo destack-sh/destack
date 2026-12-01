@@ -24,7 +24,7 @@ const TOKENS_4 = Digest.parse("d".repeat(64));
 /** The build of js-tokens 10. */
 const TOKENS_10 = Digest.parse("e".repeat(64));
 
-test("digest one image for builds in any order, list its root first, and resolve per build", async () => {
+test("digest an image in any order", async () => {
     // describe one image in both orders, each package resolving js-tokens to its own version
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -53,7 +53,7 @@ test("digest one image for builds in any order, list its root first, and resolve
     ]).toEqual([true, [APP, ENVIFY, TOKENIZER, TOKENS_4, TOKENS_10], TOKENS_4, TOKENS_10]);
 });
 
-test("list the builds an image runs, leaving a builtin and what only it reaches to the host", () => {
+test("list an image's builds", () => {
     // run the app's tokenizer, and the host's envify with the tokens only envify reaches
     const image = BuildImage.of(APP, {
         [APP]: { envify: ENVIFY, tokenizer: TOKENIZER },
@@ -72,7 +72,7 @@ test("list the builds an image runs, leaving a builtin and what only it reaches 
     });
 });
 
-test("refuse an image resolving to a build it does not list", () => {
+test("refuse unlisted builds", () => {
     // refuse an app resolving js-tokens to an unlisted build
     const parsed = BuildImage.safeParse({
         formatVersion: IMAGE_FORMAT,
@@ -85,7 +85,7 @@ test("refuse an image resolving to a build it does not list", () => {
     ]);
 });
 
-test("layer an image with a cycle, leaving the edge back into it", () => {
+test("layer cyclic images", () => {
     // image an app linking a package and its peer, which links the package back
     const image = BuildImage.of(APP, {
         [APP]: { "loose-envify": ENVIFY },
@@ -197,7 +197,7 @@ function imageOf(root: Digest, builds: Readonly<Record<string, Digest>>): BuildI
     return BuildImage.of(root, { ...Object.fromEntries(leaves), [root]: builds });
 }
 
-test("map a view's browser modules and its dependencies' below a prefix, each build's imports in its scope", async () => {
+test("map browser modules by scope", async () => {
     // store a deep library, a library importing it, and an application whose view imports the library
     const { crypto } = testSimulation().environment("test");
     const { put, read } = stored();
@@ -247,7 +247,7 @@ test("map a view's browser modules and its dependencies' below a prefix, each bu
     });
 });
 
-test("map a library again once a builtin imports it, with what its other exports import", async () => {
+test("remap libraries builtins import", async () => {
     // store a library whose stack export imports an extra library, and a builtin importing that export
     const { crypto } = testSimulation().environment("test");
     const { put, read } = stored();
@@ -313,7 +313,7 @@ test("map a library again once a builtin imports it, with what its other exports
     });
 });
 
-test("map a builtin at its linked build in every scope, with the builds it imports", async () => {
+test("map builtins at their linked build", async () => {
     // store the linked builtin importing a deep library
     const { crypto } = testSimulation().environment("test");
     const { put, read } = stored();
@@ -382,7 +382,7 @@ test("map a builtin at its linked build in every scope, with the builds it impor
     });
 });
 
-test("map an npm package at the platform's unit where the range accepts it, else at the image's own", async () => {
+test("map npm packages to units", async () => {
     // store an npm unit the application links, and the platform's unit of the same package a builtin links
     const { crypto } = testSimulation().environment("test");
     const { put, read } = stored();

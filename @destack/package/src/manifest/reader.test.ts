@@ -15,7 +15,7 @@ const app = PackageVersion.parse({
     version: "2026.9.0",
 });
 
-test("refuse a distributed file whose bytes differ from its listing, and an unlisted path", async () => {
+test("refuse mismatched files", async () => {
     // serve a build's file as other bytes of its length, then as longer bytes
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -58,7 +58,7 @@ test("refuse a distributed file whose bytes differ from its listing, and an unli
     ]);
 });
 
-test("open a remote build by its manifest digest, and refuse other bytes and unsafe addresses", async () => {
+test("open remote builds safely", async () => {
     // serve a build's manifest and its distributed files over a fake endpoint
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -145,7 +145,7 @@ test("open a remote build by its manifest digest, and refuse other bytes and uns
     ]);
 });
 
-test("read each list once, and read a list again after a failed read", async () => {
+test("read lists once", async () => {
     // build an app declaring one declaration, and fail its first read of the file list
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -205,7 +205,7 @@ test("read each list once, and read a list again after a failed read", async () 
     expect([isReused, second[2]]).toEqual([[true, true], first[2]]);
 });
 
-test("share a parsed list between readers of one cache, frozen against changes", async () => {
+test("share frozen parsed lists", async () => {
     // open the same build twice over one cache, counting the loads of its file list
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -234,7 +234,7 @@ test("share a parsed list between readers of one cache, frozen against changes",
     }).toEqual({ loads: 1, isShared: true, isFrozen: true });
 });
 
-test("read a build a directory keeps: its manifest, its file list and each file's bytes", async () => {
+test("read a directory build", async () => {
     // write a build with one file into a directory
     await using simulation = testSimulation();
     const world = simulation.environment("test");
@@ -280,7 +280,7 @@ function moduleBytes(code: string): Uint8Array<ArrayBuffer> {
     return new TextEncoder().encode(code);
 }
 
-test("keep a reached module that shares bytes with an unreached one", async () => {
+test("keep shared-byte modules", async () => {
     // write a library whose browser and workerd outputs have the same module, and one module only workerd has
     const { crypto } = testSimulation().environment("test");
     const output = {

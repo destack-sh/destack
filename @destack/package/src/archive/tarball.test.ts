@@ -28,7 +28,7 @@ async function extract(
     }
 }
 
-test("roundtrip files of short, prefixed and extended paths through a tarball the system tar extracts", async () => {
+test("roundtrip paths through tar", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const directory = await environment.files.makeTemporaryDirectory("tarball-");
@@ -66,7 +66,7 @@ test("roundtrip files of short, prefixed and extended paths through a tarball th
     expect(extracted).toEqual(files);
 });
 
-test("read back every file a tarball holds in order, with long paths and multi-block contents, and refuse a corrupted header", async () => {
+test("read every entry back", async () => {
     // archive a short path, a prefixed path, an extended path, an empty file and contents spanning blocks
     const files: { readonly path: string; readonly contents: Uint8Array<ArrayBuffer> }[] = [
         { path: "manifest.json", contents: new TextEncoder().encode("{}") },
@@ -109,7 +109,7 @@ test("read back every file a tarball holds in order, with long paths and multi-b
     ]);
 });
 
-test("write equal entries to identical tarball bytes with a pinned digest", async () => {
+test("write deterministic tarballs", async () => {
     // stream the same entries twice
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -153,7 +153,7 @@ function sliced(bytes: Uint8Array<ArrayBuffer>, size: number): ReadableStream<Ui
     });
 }
 
-test("count an entry's length as its header block and its contents padded to blocks", () => {
+test("count an entry's blocks", () => {
     expect([0, 1, 511, 512, 513, 1024].map((size) => TarballEntry.length(size))).toEqual([
         512, 1024, 1024, 1024, 1536, 1536,
     ]);

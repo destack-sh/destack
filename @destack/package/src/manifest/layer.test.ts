@@ -15,7 +15,7 @@ function digestOf(seed: number): Digest {
     return Digest.parse(bytes.toHex());
 }
 
-test("find every file of a linked table by its digest, and none outside it", () => {
+test("find linked table files", () => {
     // write a thousand files in shuffled order, with multibyte paths
     const placed: BuildLayerFile[] = Array.from({ length: 1000 }, (_, index) => ({
         digest: digestOf(index),
@@ -35,7 +35,7 @@ test("find every file of a linked table by its digest, and none outside it", () 
     });
 });
 
-test("find files at their offsets in a packed table, recording no paths", () => {
+test("find packed files by offset", () => {
     // write a packed table of three files laid end to end
     const placed: BuildLayerFile[] = [0, 1, 2].map((seed) => ({
         digest: digestOf(seed),
@@ -58,7 +58,7 @@ test("find files at their offsets in a packed table, recording no paths", () => 
     });
 });
 
-test("lay groups out into packs, a group's files together and a new pack at the limit", () => {
+test("lay out packs", () => {
     // lay out two groups under a limit of ten bytes: the first fills two packs
     const file = (seed: number, size: number) => ({ digest: digestOf(seed), size });
     const packs = BuildLayer.pack([[file(1, 6), file(2, 6), file(3, 2)], [file(4, 1)], []], 10);

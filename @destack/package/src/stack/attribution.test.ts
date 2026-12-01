@@ -29,7 +29,7 @@ function at(name: string): Moniker {
     return Moniker.of({ packageId: PACKAGE_ID, module: "src/note.ts", name });
 }
 
-test("attribute an in-app frame to its innermost symbol and its declaration, leaving other frames", async () => {
+test("attribute in-app frames", async () => {
     // build the note module with its rename method's declaration, and index its code
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");

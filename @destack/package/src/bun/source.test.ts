@@ -6,7 +6,7 @@ import { SourceVersion } from "./source.ts";
 /** The identity of the test repositories' commits. */
 const IDENTITY = ["-c", "user.name=Ada", "-c", "user.email=ada@example.test"] as const;
 
-test("read source's version from its parent, an installed release, else its last release tag", async () => {
+test("read source's version", async () => {
     // lay out an installed package, a repository with a release tag and one without
     const host = testHost();
     const directory = await host.files.makeTemporaryDirectory("source-");

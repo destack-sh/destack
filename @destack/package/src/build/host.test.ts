@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { rolldown } from "rolldown";
 import { HostModuleResolver } from "./host.ts";
 
-test("classify host modules a runtime keeps, modules a package replaces with nothing, and the rest as unavailable", async () => {
+test("classify host modules", async () => {
     // write a package whose browser field replaces node:fs and a package with nothing
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
@@ -27,7 +27,7 @@ test("classify host modules a runtime keeps, modules a package replaces with not
     ]).toEqual(["external", "empty", "unavailable", "empty", undefined]);
 });
 
-test("refuse a host module the runtime lacks and the importing package keeps", async () => {
+test("refuse missing kept modules", async () => {
     // resolve a host module the browser lacks for a module of no package
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
@@ -40,7 +40,7 @@ test("refuse a host module the runtime lacks and the importing package keeps", a
     ]);
 });
 
-test("bundle a host module the runtime keeps as an import, and one its package replaces as empty", async () => {
+test("bundle kept and replaced modules", async () => {
     // write a module importing node:fs, in a package whose browser field replaces it with nothing
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");

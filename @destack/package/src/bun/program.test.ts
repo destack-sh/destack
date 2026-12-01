@@ -5,7 +5,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 /** The program that links its own @destack/schema for the modules it loads. */
 const PROGRAM = join(import.meta.dirname, "test", "linked.ts");
 
-test("link a compiled program's own module instance for a module it loads from disk", async () => {
+test("link the program's module instance", async () => {
     // compile the program and write a module that imports @destack/schema outside any workspace
     const host = testHost();
     const directory = await host.files.makeTemporaryDirectory("link-");

@@ -26,7 +26,7 @@ const ELSEWHERE = Moniker.of({
     name: "b",
 });
 
-test("encode a module whose declarations sit in it, at itself or its symbols, refusing one in another module", async () => {
+test("encode a module's declarations", async () => {
     // declare an object at the module's symbol, one at the module, and one at another module's symbol
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");

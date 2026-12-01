@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { PackageJson } from "./description.ts";
 
-test("list a package's runtime dependencies and peers, and decide which it runs without", () => {
+test("list runtime dependencies and peers", () => {
     // declare a dependency, a peer, an optional dependency, an optional peer, and one its metadata alone lists
     const declared = {
         dependencies: { zod: "4.6.5" },
@@ -24,7 +24,7 @@ test("list a package's runtime dependencies and peers, and decide which it runs 
     });
 });
 
-test("release workspace dependencies as tags and peers as ranges in each dependency field", () => {
+test("release workspace dependencies", () => {
     const authored = {
         name: "@example/notes",
         dependencies: { "@destack/object": "workspace:*", zod: "4.1.0" },

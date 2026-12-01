@@ -29,7 +29,7 @@ async function writePackage(
     await files.writeTextFile(join(directory, "src", "index.ts"), "export {};\n");
 }
 
-test("read a source package at the version its build gives it, else the development one, and an installed one at its own", async () => {
+test("read source and installed packages", async () => {
     // write a listed and an unlisted source package, and an installation of the listed name
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
@@ -70,7 +70,7 @@ test("read a source package at the version its build gives it, else the developm
     });
 });
 
-test("find no package for a host's scheme-named modules, and find an npm package Bun also supplies", async () => {
+test("skip scheme modules", async () => {
     // install npm packages named bun and ws, and another package, above a module's directory
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
@@ -100,7 +100,7 @@ test("find no package for a host's scheme-named modules, and find an npm package
     ]);
 });
 
-test("pass a manifest the process cannot read while finding an installed package, as Node does", async () => {
+test("pass unreadable manifests", async () => {
     // install a package below a project whose own manifest nobody may read
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");

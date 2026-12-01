@@ -46,7 +46,7 @@ async function* pages() {
 const tick = async () => new Promise((resolve) => setTimeout(resolve, 0));
 `;
 
-test("frame each async function, suspending and resuming around its awaits, loops and yields", () => {
+test("frame async functions", () => {
     // compile the module's async functions into frames
     const framed = frameModule(
         `async function read(source) { try { return await source.read(); } catch { return undefined; } }\nconst wait = async () => ({ at: await clock.now() });\nfunction sync() { return 1; }\n`,
@@ -65,13 +65,13 @@ test("frame each async function, suspending and resuming around its awaits, loop
     );
 });
 
-test("leave a module without async functions unchanged", () => {
+test("skip modules without async", () => {
     expect(
         frameModule("export const one = 1;\nexport function two() { return 2; }\n", "plain.js"),
     ).toBe(undefined);
 });
 
-test("keep each concurrent call's context across awaits, rejections, loops, yields and disposals", async () => {
+test("keep context across awaits", async () => {
     // install the realm's context, then load the module compiled into frames
     const realm = BrowserContext.install();
     onTestFinished(() => {

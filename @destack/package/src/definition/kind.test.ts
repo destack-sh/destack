@@ -23,7 +23,7 @@ function declared(kind: string, name: string, description: Record<string, unknow
     });
 }
 
-test("select a kind's declarations by its package and name, parsing their descriptions by its schema", () => {
+test("select kind declarations", () => {
     // declare two settings and a command of the package's own kinds
     const declarations = [
         declared("setting", "theme", { title: "Theme" }),
@@ -69,7 +69,7 @@ function issues(select: () => unknown): (readonly [string, string])[] {
     throw new Error("the selection threw nothing");
 }
 
-test("tell a kind reconciling toward a desired state from one without", () => {
+test("tell reconciling kinds", () => {
     // declare a kind with a desired state and one without
     const module = { package: owner };
     const stateful = defineKind(
@@ -90,7 +90,7 @@ test("tell a kind reconciling toward a desired state from one without", () => {
     expect([stateful.isStateful(), stateless.isStateful()]).toEqual([true, false]);
 });
 
-test("tell a kind outside Destack from one Destack creates", () => {
+test("tell external kinds", () => {
     const module = { package: owner };
     const api = defineKind(
         { name: "api", provisioned: { spec: schema.object({}), management: "external" } },

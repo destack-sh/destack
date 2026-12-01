@@ -1,9 +1,9 @@
 import { testSimulation } from "@destack/test/world";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@destack/test";
-import { PackageLocator, type ModulePackage } from "../../locator/index.ts";
-import { transformModule } from "../transform.ts";
-import { ModuleMetadata } from "../../definition/metadata.ts";
+import { PackageLocator, type ModulePackage } from "../locator/index.ts";
+import { transformModule } from "./transform.ts";
+import { ModuleMetadata } from "../definition/metadata.ts";
 
 /** The package whose metadata the transform injects. */
 const owner: ModulePackage = {
@@ -18,9 +18,9 @@ const owner: ModulePackage = {
 };
 
 /** A module inside the fixture package declaring defineNote with its module third. */
-const NOTE_PATH = fileURLToPath(new URL("fixture/notes/note.ts", import.meta.url));
+const NOTE_PATH = fileURLToPath(new URL("tests/fixture/notes/note.ts", import.meta.url));
 
-test("stamp declaration constructors and metadata reads with the calling module", async () => {
+test("stamp the calling module", async () => {
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
     const code = [
@@ -65,7 +65,7 @@ test("stamp declaration constructors and metadata reads with the calling module"
     ).toBeUndefined();
 });
 
-test("pass the calling module to stamped tags and to members of named and namespace imports", async () => {
+test("pass the module to imported tags", async () => {
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
     const code = [
@@ -97,7 +97,7 @@ test("pass the calling module to stamped tags and to members of named and namesp
     ]);
 });
 
-test("keep an executable module's hashbang first, the binding after it", async () => {
+test("keep the hashbang first", async () => {
     // read the package's id in a module run as a program
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");

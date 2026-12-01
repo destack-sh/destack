@@ -13,7 +13,7 @@ const app = PackageVersion.parse({
     version: "2026.9.0",
 });
 
-test("write a file's equal bytes once, a concurrent writer waiting for them, and forget a failed write", async () => {
+test("write equal bytes once", async () => {
     // keep bytes in memory only once released, failing a path marked to fail
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -73,7 +73,7 @@ test("write a file's equal bytes once, a concurrent writer waiting for them, and
     });
 });
 
-test("write one manifest for one set of requirements listed in any order", async () => {
+test("write one manifest per requirements", async () => {
     // finish the same build requiring two packages
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -92,7 +92,7 @@ test("write one manifest for one set of requirements listed in any order", async
     expect(backward).toEqual(forward);
 });
 
-test("list each output's loaded files: its own but maps and types, the package.json and the catalogs", async () => {
+test("list loaded files", async () => {
     // write a build with a Bun and a browser output beside its sources, a catalog and a readme
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -158,7 +158,7 @@ function pathsOf(files: readonly PackageFile[]): string[] {
     return files.map((file) => file.path);
 }
 
-test("record each file's media type by its extension, as browsers require for module scripts, styles, images, fonts and media", async () => {
+test("record media types", async () => {
     // write one file of each served kind and one of an unknown extension
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");

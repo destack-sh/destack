@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { BASELINE } from "@destack/environment/browser";
 import { BROWSER_TARGETS, isRuntimeModule, runtimeCss, runtimeTarget } from "./runtime.ts";
 
-test("supply every host module on Bun, workerd's nodejs_compat modules and stubs on workerd, and none in browsers", () => {
+test("supply host modules per runtime", () => {
     const specifiers = [
         "node:crypto",
         "crypto",
@@ -26,7 +26,7 @@ test("supply every host module on Bun, workerd's nodejs_compat modules and stubs
     });
 });
 
-test("compile browser modules to the baseline browsers and server modules to current syntax, stylesheets too", () => {
+test("compile to baseline or current syntax", () => {
     expect({
         browser: runtimeTarget("browser"),
         bun: runtimeTarget("bun"),
@@ -55,7 +55,7 @@ test("compile browser modules to the baseline browsers and server modules to cur
     });
 });
 
-test("keep each browser baseline shim only while a target browser lacks its member", () => {
+test("keep needed baseline shims", () => {
     // read each target browser and its version, as esbuild names them
     const targets = BROWSER_TARGETS.map((target) => {
         const [, browser = "", version = ""] = /^([a-z]+)([\d.]+)$/u.exec(target) ?? [];

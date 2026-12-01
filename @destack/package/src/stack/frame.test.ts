@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { StackFrame } from "./frame.ts";
 
-test("read V8, SpiderMonkey and JavaScriptCore frames, skipping messages and runtime frames and taking dependencies as not in app", () => {
+test("parse engine stack frames", () => {
     expect([
         StackFrame.read(
             [
@@ -54,7 +54,7 @@ test("read V8, SpiderMonkey and JavaScriptCore frames, skipping messages and run
     ]);
 });
 
-test("read the frames of the thrown failure alone, leaving its causes' sections", () => {
+test("read the thrown failure's frames", () => {
     expect(
         StackFrame.read(
             [

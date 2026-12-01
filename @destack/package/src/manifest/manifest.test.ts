@@ -46,7 +46,7 @@ const FIELDS = {
     outputs: {},
 } as const;
 
-test("read a Destack package's build as its package, refusing an npm unit's build", async () => {
+test("read Destack package builds", async () => {
     // read a package's manifest, then an npm unit's
     const destack = BuildManifest.parse({
         ...FIELDS,

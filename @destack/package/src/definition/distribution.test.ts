@@ -52,7 +52,7 @@ const INTEL_START: DistributionManifest["releases"][number] = {
 /** The x64 slice's manifest, in another order. */
 const INTEL: DistributionManifest = { releases: [INTEL_START, INTEL_VAULT], isLayered: false };
 
-test("merge two slices' manifests into each release's images on both platforms", () => {
+test("merge slice manifests", () => {
     // merge, then read each platform's releases and builtins back
     const merged = DistributionManifest.merge(ARM, INTEL);
     expect(merged).toEqual({
@@ -79,11 +79,11 @@ test("merge two slices' manifests into each release's images on both platforms",
     );
 });
 
-test("merge a slice's manifest with itself unchanged", () => {
+test("merge a manifest with itself", () => {
     expect(DistributionManifest.merge(ARM, ARM)).toEqual(ARM);
 });
 
-test("refuse to merge manifests of different layers, packages, versions, roles or images", () => {
+test("refuse mismatched manifests", () => {
     // ship a layer in one slice only
     expect(() => DistributionManifest.merge(ARM, { ...INTEL, isLayered: true })).toThrow(
         PackageError.of(
@@ -132,7 +132,7 @@ test("refuse to merge manifests of different layers, packages, versions, roles o
     );
 });
 
-test("refuse to read a release without an image on the platform", () => {
+test("refuse releases without images", () => {
     expect(() => DistributionManifest.releases(ARM, "workerd")).toThrow(
         new TypeError("'the workerd image of @destack/vault' is missing"),
     );

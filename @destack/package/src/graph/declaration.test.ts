@@ -13,7 +13,7 @@ const SYMBOL = Moniker.of({
     name: "deliver",
 });
 
-test("name each declaration at a symbol by its kind and name, and tell its derived members apart", () => {
+test("name declarations at symbols", () => {
     // declare a workflow's run and step objects at one symbol, each deriving a get method
     const declared = { kindPackageId: KINDS, description: {} };
     const derived = { kind: "method", name: "get", description: {} };

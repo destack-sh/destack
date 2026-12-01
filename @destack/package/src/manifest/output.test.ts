@@ -10,7 +10,7 @@ const MAP: ImportMap = {
     scopes: { "/view-1/": { "@example/view": "/view-2/index.js" } },
 };
 
-test("rewrite the mapped specifiers of static, re-exporting and dynamic imports, leaving the others", async () => {
+test("rewrite mapped specifiers", async () => {
     // rewrite a module of the build and one of the dependency's scope
     const code = [
         'import { view } from "@example/view";',
@@ -40,7 +40,7 @@ test("rewrite the mapped specifiers of static, re-exporting and dynamic imports,
     ]);
 });
 
-test("list the modules a module imports or names by URL, and whether it imports one by a computed name", async () => {
+test("list module imports", async () => {
     // import a mapped package, a mapped subpath, a platform module, relative modules and a computed name
     const code = [
         'import { view } from "@example/view";',
@@ -78,7 +78,7 @@ function moduleBytes(code: string): Uint8Array<ArrayBuffer> {
     return new TextEncoder().encode(code);
 }
 
-test("reach the modules an entry imports across builds, a whole build for a computed name, and list the rest unreached", async () => {
+test("reach modules across builds", async () => {
     // write an app importing one module of a kit, and a kit whose loader imports by a computed name
     const { crypto } = testSimulation().environment("test");
     const output = {

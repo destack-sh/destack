@@ -14,7 +14,7 @@ const VIEW: ViewDescription = {
     render: { mode: "client" },
 };
 
-test("list the views every output compiles by name, refusing a name two outputs compile", async () => {
+test("list compiled views", async () => {
     // compile a home and a settings view in two outputs, then the home view in both
     const outputs = (second: string) => ({
         outputs: {
@@ -36,7 +36,7 @@ test("list the views every output compiles by name, refusing a name two outputs 
     });
 });
 
-test("find the main view the package's origin opens at its root, none without one, refusing two", async () => {
+test("find the main view", async () => {
     // mark one view main, then none, then two
     const main = { ...VIEW, categories: ["main" as const, "home" as const] };
     const settings = { ...VIEW, entrypoint: "settings.js" };

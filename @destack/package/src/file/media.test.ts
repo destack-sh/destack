@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { MediaType } from "./index.ts";
 
-test("read a file's media type by its extension, in either case", () => {
+test("read media types by extension", () => {
     const types = ["a.html", "photos/Tram.JPG", "a.tar.gz", "a.unknown", "Makefile"].map((path) =>
         MediaType.of(path),
     );
