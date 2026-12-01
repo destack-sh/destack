@@ -1,11 +1,17 @@
-import type { Interaction } from "@destack/package/declare";
+import { defineInteraction } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 
 /** A step of a desktop world: the desktop starting on a person's laptop, and quitting. */
-export const DesktopStep = schema.object({
-    /** Start the desktop until it opens its first window, or quit it until it ends. */
-    action: schema.enum(["start", "quit"]),
-});
+export const DesktopStep = schema.union([
+    schema.object({
+        /** Launch the desktop until it opens its first window. */
+        launch: schema.object({}),
+    }),
+    schema.object({
+        /** Quit the desktop until it ends. */
+        quit: schema.object({}),
+    }),
+]);
 /** A step of a desktop world. */
 export type DesktopStep = schema.Infer<typeof DesktopStep>;
 
@@ -18,11 +24,7 @@ export const DesktopObservation = schema.object({
 export type DesktopObservation = schema.Infer<typeof DesktopObservation>;
 
 /** The interaction of desktop worlds, which the desktop's driver plays. */
-export const desktopInteraction: Interaction<
-    DesktopStep,
-    DesktopObservation,
-    Record<string, never>
-> = Object.freeze({
+export const desktopInteraction = defineInteraction<DesktopStep, DesktopObservation, Record<never, never>>({
     name: "desktop",
     step: DesktopStep,
     observation: DesktopObservation,

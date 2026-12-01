@@ -1,7 +1,7 @@
 import { TestComputer } from "@destack/machine/computer/test";
 import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
-import type { Given, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/package/declare";
 import { type JsonValue, schema } from "@destack/schema";
 import type { Driver } from "@destack/test";
 import { Profile } from "@destack/update/release";
@@ -58,8 +58,9 @@ export class DesktopDriver implements Driver<DesktopStep, DesktopObservation> {
         return this.#laptop.world.simulation.telemetry;
     }
 
+    // TODO #Architecture: start in the given world once fixture worlds are scenarios, which images then cover
     /** Open the owner's home in the cloud and a laptop with the desktop's objects. */
-    static async start(_given: Given): Promise<DesktopDriver> {
+    static async start(_scenario: Scenario): Promise<DesktopDriver> {
         // run the home in the cloud, and the laptop through the relay
         const { home } = await TestComputer.home();
         const relay = home.relay();
@@ -75,12 +76,12 @@ export class DesktopDriver implements Driver<DesktopStep, DesktopObservation> {
     /** Start the desktop until its first window opens, or quit it until it ends. */
     async act(step: SetStep | DesktopStep): Promise<void> {
         const { simulation } = this.#laptop.world;
-        // refuse the set step, as a desktop world has no example properties
-        if (step.action === "set") {
-            throw new TypeError("a desktop world takes no example properties");
+        // refuse the set step, as a desktop world has no properties
+        if ("set" in step) {
+            throw new TypeError("a desktop world takes no properties");
         }
-        // start the desktop and wait for its first window
-        else if (step.action === "start") {
+        // launch the desktop and wait for its first window
+        else if ("launch" in step) {
             const shell = openShell();
             const desktop = await Desktop.open(
                 this.#laptop.device,
