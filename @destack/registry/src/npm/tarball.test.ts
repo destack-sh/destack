@@ -86,9 +86,9 @@ test("pack an image's root build", async () => {
         isEqual: again.listed.integrity === packed.listed.integrity,
     }).toEqual({
         read: [
+            ["package/destack.package.js", PackageModule.source(NOTES)],
             ["package/package.json", `${JSON.stringify(released, null, 4)}\n`],
             ["package/src/package.ts", "export {};\n"],
-            ["package/destack.package.js", PackageModule.source(NOTES)],
         ],
         listed: {
             manifest: {

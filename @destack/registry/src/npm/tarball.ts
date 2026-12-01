@@ -68,17 +68,13 @@ export const NpmTarball = {
             },
             versions,
         );
-        const encoder = new TextEncoder();
-        const released = encoder.encode(`${JSON.stringify(manifest, null, 4)}\n`);
-        const entries = [
-            ...loaded.map(([path, bytes]) =>
-                TarballEntry.of(`${ROOT}/${path}`, path === PACKAGE_FILE ? released : bytes),
-            ),
-            TarballEntry.of(
-                `${ROOT}/${PackageModule.path}`,
-                encoder.encode(PackageModule.source(owner)),
-            ),
-        ];
+        const released = new TextEncoder().encode(`${JSON.stringify(manifest, null, 4)}\n`);
+        const contents = new Map(loaded);
+        contents.set(PACKAGE_FILE, released);
+        contents.set(PackageModule.path, await reader.load(PackageModule.path));
+        const entries = [...contents]
+            .toSorted(([left], [right]) => Text.compare(left, right))
+            .map(([path, bytes]) => TarballEntry.of(`${ROOT}/${path}`, bytes));
 
         // compress the archive, and hash it as npm's subresource integrity
         const archived = Tarball.stream(
