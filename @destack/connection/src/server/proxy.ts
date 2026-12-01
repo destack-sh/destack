@@ -1,5 +1,5 @@
 import type { Environment } from "@destack/environment";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Token } from "../credential/credential.ts";
 import { ConnectionError } from "../error/error.ts";
 import { type Integration, IntegrationIssuer } from "../object/integration.ts";
@@ -24,7 +24,7 @@ export class AuthorizationProxy implements AuthorizationClient {
     /** The integration. */
     readonly #reference: ObjectReference;
     /** The connections of the space storing the integration. */
-    readonly #primary: ClientOf<typeof connectionPackage>;
+    readonly #primary: ObjectClient<ObjectsOf<typeof connectionPackage>>;
     /** The server as the public client writes its pages. */
     readonly #pages: AuthorizationServer;
 
@@ -32,7 +32,7 @@ export class AuthorizationProxy implements AuthorizationClient {
     constructor(
         row: Integration,
         reference: ObjectReference,
-        primary: ClientOf<typeof connectionPackage>,
+        primary: ObjectClient<ObjectsOf<typeof connectionPackage>>,
         fetch: Fetch,
         now: number,
         environment: Pick<Environment, "crypto" | "random">,

@@ -6,7 +6,12 @@ import {
     type Subject,
 } from "@destack/sync";
 import type { Environment } from "@destack/environment";
-import { type ClientOf, createClient, ObjectRemote } from "@destack/object/client";
+import {
+    type ObjectClient,
+    type ObjectsOf,
+    ObjectRemote,
+    ObjectCollection,
+} from "@destack/object/client";
 import {
     Egress,
     PackageMount,
@@ -278,14 +283,12 @@ export class ConnectionCredential {
             uninstall: async (installation: string) => {
                 await call("uninstall", {
                     installation,
-                    requestId: RequestId.create(runner.environment),
                 });
             },
             installation: async (parameters: Readonly<Record<string, string>>) =>
                 IssuedInstallation.parse(
                     await call("installation", {
                         parameters,
-                        requestId: RequestId.create(runner.environment),
                     }),
                 ).installation,
         };
@@ -334,7 +337,6 @@ export class ConnectionCredential {
         if (primary !== undefined) {
             return primary.integration.register({
                 scope,
-                requestId: RequestId.create(runner.environment),
                 ...request,
             });
         }
@@ -417,7 +419,7 @@ export class ConnectionCredential {
     async #primary(
         view: Pick<Snapshot, "read">,
         scope: string,
-    ): Promise<ClientOf<typeof connectionPackage> | undefined> {
+    ): Promise<ObjectClient<ObjectsOf<typeof connectionPackage>> | undefined> {
         // store this space's own integrations here
         const primary = await Account.homeOf(view, scope);
         if (primary === this.options.consumer.scope) {
@@ -427,7 +429,7 @@ export class ConnectionCredential {
         // call the connection installation at the primary through the egress
         const at = this.options.at(Egress.address(CONNECTION_INSTALLATION, primary));
 
-        return createClient(
+        return ObjectCollection.http(
             connectionPackage,
             {
                 url: `${at.url}${PackageMount.path(connectionPackage.id)}`,

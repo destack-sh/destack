@@ -4,7 +4,7 @@ import type { Credential, Material, Token } from "../credential/credential.ts";
 import { ConnectionError } from "../error/error.ts";
 import type { ConnectionProtocol } from "../object/connection.ts";
 import { MessageSignature } from "../signature/signature.ts";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import type connectionPackage from "../package.ts";
@@ -72,7 +72,7 @@ export const ConnectionRequest = {
 
     /** Lease a connection's credential at its primary as the consumer, applied to its request. */
     async lease(
-        primary: ClientOf<typeof connectionPackage>,
+        primary: ObjectClient<ObjectsOf<typeof connectionPackage>>,
         reference: Pick<ObjectReference, "scope" | "id">,
         request: Request,
         now: number,

@@ -98,31 +98,29 @@ A signer is `{ algorithm, keyId, key }`: an HMAC secret in base64url, or an Ed25
 
 ```ts
 import type connectionPackage from "@destack/connection/client";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 
 /** Start a connection's authorization, answering the page the person approves it on. */
 export async function startConnecting(
-    client: ClientOf<typeof connectionPackage>,
+    client: ObjectClient<ObjectsOf<typeof connectionPackage>>,
     scope: string,
     id: Identifier<"connection">,
-    requestId: string,
 ) {
-    const { url } = await client.connection.authorize({ scope, id, requestId });
+    const { url } = await client.connection.authorize({ scope, id });
 
     return url;
 }
 
 /** Complete a connection's authorization with the query of the redirect back. */
 export async function finishConnecting(
-    client: ClientOf<typeof connectionPackage>,
+    client: ObjectClient<ObjectsOf<typeof connectionPackage>>,
     scope: string,
     id: Identifier<"connection">,
     redirect: URL,
-    requestId: string,
 ) {
     const parameters = Object.fromEntries(redirect.searchParams);
-    await client.connection.complete({ scope, id, parameters, requestId });
+    await client.connection.complete({ scope, id, parameters });
 }
 ```
 
@@ -132,18 +130,17 @@ export async function finishConnecting(
 
 ```ts
 import type connectionPackage from "@destack/connection/client";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 
 /** Rotate a Stripe connection to a new secret key. */
 export async function rotateStripeKey(
-    client: ClientOf<typeof connectionPackage>,
+    client: ObjectClient<ObjectsOf<typeof connectionPackage>>,
     scope: string,
     id: Identifier<"connection">,
     key: string,
-    requestId: string,
 ) {
-    await client.connection.rotate({ scope, id, material: { kind: "key", key }, requestId });
+    await client.connection.rotate({ scope, id, material: { kind: "key", key } });
 }
 ```
 

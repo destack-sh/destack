@@ -37,7 +37,12 @@ import vaultPackage from "@destack/vault/package";
 import { ResourceContext } from "@destack/resource/context";
 import { RequestId, ObjectReference, Scope, Subject } from "@destack/sync";
 import { onTestFinished } from "@destack/test";
-import { createClient, type ClientOf, ObjectConnection } from "@destack/object/client";
+import {
+    type ObjectClient,
+    type ObjectsOf,
+    ObjectConnection,
+    ObjectCollection,
+} from "@destack/object/client";
 import {
     authorizationRequest,
     integration,
@@ -944,8 +949,8 @@ export class TestConnection {
     }
 
     /** Connect to the connections as a subject sending its principal in the bearer. */
-    as(subject: Subject): ClientOf<typeof connectionPackage> {
-        return createClient(
+    as(subject: Subject): ObjectClient<ObjectsOf<typeof connectionPackage>> {
+        return ObjectCollection.http(
             connectionPackage,
             {
                 url: ORIGIN,
