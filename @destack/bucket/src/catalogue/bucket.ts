@@ -431,8 +431,8 @@ export class CatalogueBucket implements S3Bucket, AsyncDisposable {
     }
 
     /** Delete what interrupted writes left, answering false when writers kept it from finishing. */
-    sweep(): Promise<boolean> {
-        return this.#storage.trace("sweep", {}, () => this.#storage.sweep());
+    prune(): Promise<boolean> {
+        return this.#storage.trace("prune", {}, () => this.#storage.prune());
     }
 
     /** Refuse new writes while a transfer copies the bucket. */

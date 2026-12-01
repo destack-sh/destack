@@ -141,7 +141,7 @@ test("recover after termination", async () => {
     await child.exited;
     await child.stdout.cancel();
 
-    // reopen the bucket once the operating system releases the lock, keeping the interrupted write until a sweep
+    // reopen the bucket once the operating system releases the lock, keeping the interrupted write until a prune
     await using restored = await LocalBucket.open(directory, "space-test", world);
     const document = present(await restored.get("document"), "document");
     const listed = async () =>
@@ -152,7 +152,7 @@ test("recover after termination", async () => {
         child.signal,
         await new Response(document.body).text(),
         reopened,
-        await restored.sweep(),
+        await restored.prune(),
         await listed(),
     ]).toEqual(["ready\n", "SIGKILL", "committed", 2, true, [digestOf("committed")]]);
 });
@@ -180,7 +180,7 @@ test("close after consuming", async () => {
     expect(read).toEqual([true]);
 });
 
-test("sweep abandoned files", async () => {
+test("prune abandoned files", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-recovery-");
@@ -194,7 +194,7 @@ test("sweep abandoned files", async () => {
         selected = await multipart.uploadPart(1, "retained part");
     }
 
-    // leave more unreferenced blobs than one sweep query can take, and an interrupted write
+    // leave more unreferenced blobs than one prune query can take, and an interrupted write
     for (let index = 0; index < 501; index++) {
         await world.files.writeTextFile(
             join(directory, "files", digestOf(`abandoned ${index}`)),
@@ -212,7 +212,7 @@ test("sweep abandoned files", async () => {
     expect([
         await present(await bucket.get("document"), "document").text(),
         reopened,
-        await bucket.sweep(),
+        await bucket.prune(),
         (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name)
             .length,
     ]).toEqual(["retained", 504, true, 2]);
@@ -513,16 +513,16 @@ test("share between processes", async () => {
     const read = await present(await bucket.get("child"), "the child's file").text();
     await bucket.delete(["child"]);
     const whileShared = {
-        isSwept: await bucket.sweep(),
+        isPruned: await bucket.prune(),
         blobs: (await world.files.readDirectory(join(directory, "files")))
             .map((entry) => entry.name)
             .toSorted(),
     };
 
-    // sweep once the child closes the bucket, and collect the deleted blob once the latest lease ends, the child's on its own clock
+    // prune once the child closes the bucket, and collect the deleted blob once the latest lease ends, the child's on its own clock
     await child.stdin.close();
     const code = await child.exited;
-    const isSwept = await bucket.sweep();
+    const isPruned = await bucket.prune();
     const leases = await bucket
         .database()
         .database.select({ until: blobTable.leasedUntil })
@@ -531,15 +531,15 @@ test("share between processes", async () => {
     const blobs = (await world.files.readDirectory(join(directory, "files")))
         .map((entry) => entry.name)
         .toSorted();
-    expect({ reported, read, whileShared, code, isSwept, blobs }).toEqual({
+    expect({ reported, read, whileShared, code, isPruned, blobs }).toEqual({
         reported: `${JSON.stringify({ parent: "from parent" })}\n`,
         read: "from child",
         whileShared: {
-            isSwept: false,
+            isPruned: false,
             blobs: [digestOf("from child"), digestOf("from parent")].toSorted(),
         },
         code: 0,
-        isSwept: true,
+        isPruned: true,
         blobs: [digestOf("from parent")],
     });
 });
@@ -754,7 +754,7 @@ test("reclaim expired uploads", async () => {
 
     await using bucket = await LocalBucket.open(directory, "space-test", world);
     const file = present(await bucket.get("document"), "document");
-    expect([await file.text(), await bucket.sweep()]).toEqual(["retained", true]);
+    expect([await file.text(), await bucket.prune()]).toEqual(["retained", true]);
     await collectLater(simulation, bucket);
     expect(
         (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name),
@@ -885,9 +885,9 @@ test("expire uploads after a week", async () => {
     const multipart = await bucket.createMultipartUpload("document");
     await multipart.uploadPart(1, "part");
 
-    // keep it through a sweep before its seven days, and through a write once they pass
+    // keep it through a prune before its seven days, and through a write once they pass
     await simulation.jump(clock.now() + UPLOAD_RETENTION - 1);
-    await bucket.sweep();
+    await bucket.prune();
     const before = await uploadsOf(bucket);
     await simulation.jump(clock.now() + 1);
     await bucket.put("other", "kept");

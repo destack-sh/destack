@@ -81,7 +81,7 @@ export abstract class CatalogueBucketHost<Opened extends CatalogueBucket = Catal
 
         // open the bucket, deleting what writes a crash interrupted, and keep the opening
         const opening = this.load(bucket, scope).then(async (loaded) => {
-            await loaded.sweep();
+            await loaded.prune();
 
             return loaded;
         });

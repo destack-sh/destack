@@ -137,7 +137,7 @@ export type Provider<
     readonly fence?: Fence<Provisioned>;
     /** Copy the resources' content at a point in time into a content-addressed store. */
     readonly snapshot?: Snapshotter<Provisioned>;
-    /** The controllers the host runs beside the provider, such as a sweep of resource content. */
+    /** The controllers the host runs beside the provider, such as a prune of resource content. */
     readonly controllers?: readonly Controller[];
 } & (unknown extends schema.Output<Provisioned["provisioned"]["state"]>
     ? unknown

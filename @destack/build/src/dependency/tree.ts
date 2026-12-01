@@ -581,7 +581,7 @@ export class BuildTree {
         return await Digest.json({ workspace: located, locked, entries }, crypto);
     }
 
-    /** Report whether every root the tree places still stands, which a store sweep removes. */
+    /** Report whether every root the tree places still stands, which a store prune removes. */
     async isPlaced(files: FileSystem): Promise<boolean> {
         const placed = await Promise.all(
             Object.values(this.directories).map((each) => files.exists(each)),

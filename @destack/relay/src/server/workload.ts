@@ -175,7 +175,7 @@ async function servePartition(
 
     // close the sockets that lapsed or stopped standing while the partition slept, as it opens
     running
-        .sweep()
+        .prune()
         .catch((error: unknown) =>
             TelemetryScope.of(
                 import.meta.destack.package,

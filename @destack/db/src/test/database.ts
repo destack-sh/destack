@@ -268,7 +268,7 @@ export class TestDatabase<
             return false;
         }
 
-        // restamp each, sparing it other runs' sweeps for a retention, and lock it shared against them
+        // restamp each, sparing it other runs' prunes for a retention, and lock it shared against them
         for (const name of schemas) {
             await session.unsafe(`COMMENT ON SCHEMA "${name}" IS '${HOST.clock.now()} image'`);
             await session`SELECT pg_advisory_lock_shared(hashtext(${name}))`.values();
@@ -440,7 +440,7 @@ export class TestDatabase<
         // write it into a migrated schema that stays until the run's end
         const declared = "tables" in tables ? tables.tables : tables;
         if (dialect === "postgresql") {
-            // stamp its creation, which stops other runs' sweeps dropping it until it expires
+            // stamp its creation, which stops other runs' prunes dropping it until it expires
             const server = TestServer.of(TestDatabase.address());
             const schema = `test_t${run.id}_${key}`;
             await server.session.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
@@ -541,8 +541,8 @@ export class TestDatabase<
     }
 
     /** Drop the expired schemas no test claims and the images of runs that ended long ago. */
-    static sweep(): Promise<void> {
-        return TestSchema.sweep(TestDatabase.address());
+    static prune(): Promise<void> {
+        return TestSchema.prune(TestDatabase.address());
     }
 
     /** Close the process's pools and claim sessions, releasing its claims. */
@@ -818,7 +818,7 @@ class TestSchema {
     }
 
     /** Drop the expired schemas no test claims and the templates of runs that ended long ago. */
-    static async sweep(address: string): Promise<void> {
+    static async prune(address: string): Promise<void> {
         // list the claimed schemas and run templates past retention
         const server = TestServer.of(address);
         const { session } = server;

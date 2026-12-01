@@ -698,7 +698,7 @@ export class HibernationHost {
             response.headers.get("content-type")?.startsWith("application/json") === true;
         const answered: unknown = isJson ? await response.json() : await response.arrayBuffer();
 
-        // report a close the instance refuses with its reason, which its connection's lapse then sweeps
+        // report a close the instance refuses with its reason, which its connection's lapse then prunes
         if (!response.ok && request.method === "DELETE") {
             const { data } = RefusalBody.safeParse(answered);
             const refused = `could not close socket '${acceptance.id}' on instance '${instance}': status ${response.status}`;

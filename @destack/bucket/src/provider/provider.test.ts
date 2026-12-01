@@ -76,7 +76,7 @@ test("refer by identifier", async () => {
     });
 });
 
-test("fence and declare sweeps", async () => {
+test("fence and declare prunes", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-provider-");

@@ -60,7 +60,7 @@ export type CatalogueVerb =
     | "delete"
     | "list"
     | "collect"
-    | "sweep"
+    | "prune"
     | "fence"
     | "lift"
     | "create_multipart_upload"
@@ -79,7 +79,7 @@ export interface Catalogue extends DatabaseHandle {
     readonly provider: CatalogueProvider;
     /** The clock, randomness, network and telemetry the catalogue's writes run on. */
     readonly environment: CatalogueEnvironment;
-    /** Sweep blobs while no other process has the catalogue open, answering whether it ran. */
+    /** Prune blobs while no other process has the catalogue open, answering whether it ran. */
     readonly reclaim: (deletion: () => Promise<void>) => Promise<boolean>;
 }
 
@@ -251,11 +251,11 @@ export class CatalogueStorage implements AsyncDisposable {
     }
 
     /** Delete what interrupted writes left, while no other process has the catalogue open. */
-    async sweep(): Promise<boolean> {
-        // sweep only while no other process may write a blob, and no writer here runs
-        let isSwept = false;
+    async prune(): Promise<boolean> {
+        // prune only while no other process may write a blob, and no writer here runs
+        let isPruned = false;
         const isAlone = await this.#catalogue.reclaim(async () => {
-            isSwept = await this.exclusive(async () => {
+            isPruned = await this.exclusive(async () => {
                 // expire the uploads past their time, and stop while a writer runs
                 await this.expire();
                 if (this.#writers > 0) {
@@ -263,13 +263,13 @@ export class CatalogueStorage implements AsyncDisposable {
                 }
 
                 // delete unfinished writes and the packs no row points into
-                await this.blobs.sweep();
+                await this.blobs.prune();
 
                 return true;
             });
         });
 
-        return isAlone && isSwept;
+        return isAlone && isPruned;
     }
 
     /** Read the catalogue entry of a key while the caller has the catalogue lock. */

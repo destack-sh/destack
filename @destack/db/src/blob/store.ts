@@ -517,7 +517,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     }
 
     /** Delete unfinished writes and the packs no row points into, while no writer runs. */
-    async sweep(): Promise<void> {
+    async prune(): Promise<void> {
         await this.storage.clean();
         for await (const pack of this.storage.packs()) {
             await this.#deletePackUnlessUsed(this.database, pack);

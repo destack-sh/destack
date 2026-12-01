@@ -261,7 +261,7 @@ export class Tunnel implements SocketHandler {
         }
 
         // take it into the running session
-        await this.sweep();
+        await this.prune();
         this.#running(socket)?.session.receive(message);
     }
 
@@ -320,7 +320,7 @@ export class Tunnel implements SocketHandler {
     /** Forward a request through the newest socket that stands and has not lapsed. */
     async #fetch(request: Request): Promise<Response> {
         // close the sockets that no longer stand or lapsed, then require one with room for another request
-        await this.sweep();
+        await this.prune();
         const newest = this.#sockets.at(-1);
         if (newest === undefined) {
             throw RelayError.of("MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected");
@@ -442,7 +442,7 @@ export class Tunnel implements SocketHandler {
     }
 
     /** Close the sockets of a machine or key that no longer stands, then the lapsed ones. */
-    async sweep(): Promise<void> {
+    async prune(): Promise<void> {
         await this.#list();
         await this.#verifyWoken();
         this.#closeLapsed();

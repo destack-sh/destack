@@ -267,7 +267,7 @@ class ImageCache {
         try {
             // drop the schemas of ended runs, then remove other keys' entries
             if (this.dialect === "postgresql") {
-                await TestDatabase.sweep();
+                await TestDatabase.prune();
                 await TestDatabase.close();
             }
             await this.#clean();
@@ -333,7 +333,7 @@ class ImageCache {
         }
         const record = ImageRecord.parse(JSON.parse(await HOST.files.readTextFile(file)));
 
-        // claim its PostgreSQL schemas, which every sweep then skips
+        // claim its PostgreSQL schemas, which every prune then skips
         const sources = [...Object.values(record.sources), ...Object.values(record.volumes)];
         const schemas = sources.flatMap((source) =>
             source.dialect === "postgresql" ? [source.schema] : [],

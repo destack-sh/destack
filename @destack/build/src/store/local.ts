@@ -184,7 +184,7 @@ export class LocalBuildStore
         await files.mkdir(dirname(this.#temporary), { recursive: true });
         await this.#deleteEndedTemporaries();
 
-        // lock this process's temporary directory again should a sweep have deleted its lock first
+        // lock this process's temporary directory again should a prune have deleted its lock first
         const lock = `${this.#temporary}${TEMPORARY_LOCK_SUFFIX}`;
         let held = await files.lock(lock, "exclusive");
         while (!(await files.exists(lock))) {

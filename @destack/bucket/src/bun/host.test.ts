@@ -76,7 +76,7 @@ test("serve buckets over S3", async () => {
     ]);
 });
 
-test("sweep on open", async () => {
+test("prune on open", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("buckets-");
@@ -97,7 +97,7 @@ test("sweep on open", async () => {
     const files = join(buckets.path({ bucketId }), "files");
     await world.files.writeTextFile(join(files, digestOf("abandoned")), "abandoned");
 
-    // sweep the abandoned pack no row points into once the bucket opens again, leaving the written one
+    // prune the abandoned pack no row points into once the bucket opens again, leaving the written one
     await buckets.close({ bucketId });
     await buckets.open({ bucketId });
     const kept = (await world.files.readDirectory(files)).map((entry) => entry.name);
