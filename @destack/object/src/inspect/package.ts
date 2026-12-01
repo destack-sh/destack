@@ -73,12 +73,10 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
         views: Object.keys(handle.views),
         follows: [
             ...new Map(
-                handle.follows
-                    .flatMap((shape) => shape.objects)
-                    .map((type) => [
-                        ObjectTypeReference.key(type.typeReference),
-                        type.typeReference,
-                    ]),
+                handle.follows.map((type) => [
+                    ObjectTypeReference.key(type.typeReference),
+                    type.typeReference,
+                ]),
             ).values(),
         ],
         permissions: handle.permissions,

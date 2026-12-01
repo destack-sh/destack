@@ -13,7 +13,7 @@ export {
 } from "./replica.ts";
 
 export * from "./shape.ts";
-export * from "./key.ts";
+export * from "./follower.ts";
 export * from "./remote.ts";
 export * from "./connection.ts";
 export * from "./frame.ts";

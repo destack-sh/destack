@@ -17,9 +17,9 @@ import type { Action } from "./action.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { GrantDeclaration, type PermissionSet, type Policy } from "@destack/access";
 import type { ObjectTypeReference } from "@destack/sync";
-import type { Shape } from "../replica/shape.ts";
 import { ResourceDeclaration } from "@destack/resource";
 import { type CamelCase, Casing } from "../object/name.ts";
+import type { ObjectType } from "../object/object.ts";
 
 /** A package's handler of a protocol others define, at a path below the package's path. */
 export interface MountDeclaration extends Declaration {
@@ -74,7 +74,7 @@ export interface PackageOptions {
     /** The mounts serving protocols others define below the package. */
     readonly mounts?: readonly MountDeclaration[];
     /** The types the package reads from other scopes, which its spaces replicate on demand. */
-    readonly follows?: readonly Shape[];
+    readonly follows?: readonly ObjectType[];
     /** The resources the package uses and the secrets it reads. */
     readonly resources?: readonly (ResourceRequirement | Declaration)[];
     /** Who the package's installations act as. */
@@ -108,9 +108,8 @@ export interface Package<Options extends PackageOptions = PackageOptions> extend
     readonly actions: ByName<Options["actions"]>;
     /** The mounts serving protocols others define below the package, by name. */
     readonly mounts: ByName<Options["mounts"]>;
-    // TODO #Architecture: remove Package.follows, it duplicates what the package's code reads
     /** The types the package reads from other scopes, replicated on demand. */
-    readonly follows: readonly Shape[];
+    readonly follows: readonly ObjectType[];
     /** The resources the package uses, by name. */
     readonly resources: Keyed<ResourceOf<Listed<Options["resources"]>>>;
     /** The secrets the package reads, by name. */

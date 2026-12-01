@@ -13,7 +13,7 @@ import { found, type Identifier } from "@destack/schema";
 import { PackageContext, type ServerContext } from "../workload/workload.ts";
 import { PACKAGE_KIND, PackageDescription } from "../declare/description.ts";
 import { Package } from "../declare/package.ts";
-import { type Follow, QUERY_TTL, Shape } from "../replica/shape.ts";
+import type { RowShape, Shape } from "../replica/shape.ts";
 import { branchType, type BranchType } from "../branch/index.ts";
 import { ObjectType } from "../object/object.ts";
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
@@ -129,10 +129,14 @@ export class Catalog {
     readonly policies: readonly CatalogPolicy[];
     /** The installations serving objects and their implementing packages, by type key. */
     readonly installed: ReadonlyMap<string, ObjectTypeImplementation>;
-    /** The shapes the served code reads replicated, with the keys it follows them at. */
-    readonly follows: readonly Follow[];
-    /** The on-demand follows of the rows standing for callers. */
-    readonly standing: readonly Extract<Follow, { readonly onDemand: unknown }>[];
+    /** The types the served code follows, whose rows live at their homes. */
+    readonly follows: readonly ObjectType[];
+    /** The shapes the served code follows: fixed, or one per row of its own types. */
+    readonly shapes: readonly (Shape | RowShape)[];
+    /** The types whose rows stand for callers, followed where they are missing. */
+    readonly standing: readonly ObjectType[];
+    /** The followed types whose followers' queries the store follows at their home, none there. */
+    readonly onDemand: readonly ObjectType[];
     /** The files with the served external objects. */
     readonly external: readonly ExternalStorage[];
     /** The replicated scope tables the served types live in or relate to, which relist chains. */
@@ -182,7 +186,9 @@ export class Catalog {
         this.policies = fields.policies;
         this.installed = fields.installed;
         this.follows = fields.follows;
+        this.shapes = fields.shapes;
         this.standing = fields.standing;
+        this.onDemand = fields.onDemand;
         this.external = fields.external;
         this.chained = fields.chained;
         this.authorizer = fields.authorizer;
@@ -240,9 +246,11 @@ export class Catalog {
         // serve the isolated installations' packages, declared against what the servers make known
         const givenPolicies = given.policies ?? [];
         const implemented = implementations.flatMap((each) => each.objects);
-        const implementedFollows = implementations
-            .flatMap((each) => Catalog.#follows(each.definition))
-            .flatMap((each) => each.shape.objects);
+        const implementedFollows = implementations.flatMap((each) => [
+            ...each.package.follows,
+            ...(each.definition.follows ?? []),
+            ...(each.definition.standing ?? []),
+        ]);
         const known = new RelationGraph(implemented).known([
             ...givenPolicies,
             ...ObjectType.referenced(implemented),
@@ -290,9 +298,9 @@ export class Catalog {
         // route every package's types
         const routes = Catalog.#routes(served);
 
-        // answer queries of the replicated types nothing here serves, followed ones included
+        // answer queries of the replicated types nothing here serves, declared followed ones included
         const followed = [
-            ...servers.flatMap((each) => each.package.follows.flatMap((shape) => shape.objects)),
+            ...implementations.flatMap((each) => each.package.follows),
             ...isolates.flatMap((isolate) =>
                 Catalog.#isolateFollows(isolate, [...known, ...(given.known ?? [])]),
             ),
@@ -311,19 +319,14 @@ export class Catalog {
         ];
         const declared = [...routes.values()].map((route) => route.type);
 
-        // follow the code's shapes, and fetch the followed types' queries through, one follow per publication
+        // follow the declared types' queries on demand at their homes
         const isReplica = new Set(
             replicas.map((type) => ObjectTypeReference.key(type.typeReference)),
         );
-        const fetched = followed.filter((type) =>
+        const onDemand = followed.filter((type) =>
             isReplica.has(ObjectTypeReference.key(type.typeReference)),
         );
-        const follows = [
-            ...served.flatMap((each) => Catalog.#follows(each.definition)),
-            ...[...Map.groupBy(fetched, (type) => Shape.publicationOf(type)).values()].map(
-                (types) => Shape.queried([...new Set(types)]).onDemand(QUERY_TTL),
-            ),
-        ];
+        const follows = [...new Set([...followed, ...implementedFollows])];
 
         // serve each type at its package's installation, else the store's, else as the scope's own
         const installed = new Map(
@@ -342,7 +345,7 @@ export class Catalog {
             }),
         );
 
-        // add the referenced replicated types, then the followed shapes' types, to the policies
+        // add the referenced replicated types, then the followed types, to the policies
         const referenced = ObjectType.referenced(declared).filter((type) =>
             database.replicates(type.table),
         );
@@ -352,8 +355,7 @@ export class Catalog {
             declared,
             [...declared, ...referencing].filter((each) => each instanceof ObjectType),
         );
-        const shapes = [...new Set(follows.flatMap((each) => each.shape.objects))];
-        const policies = Catalog.#policies(declared, referencing, shapes);
+        const policies = Catalog.#policies(declared, referencing, follows);
 
         // store the ephemeral and events types
         const relations = new RelationGraph(declared);
@@ -415,13 +417,15 @@ export class Catalog {
             policies,
             installed,
             follows,
+            shapes: served.flatMap((each) => each.definition.shapes ?? []),
             standing: served.flatMap((each) => each.definition.standing ?? []),
+            onDemand: [...new Set(onDemand)],
             external,
             chained,
             authorizer,
             decided,
             replicated,
-            followed: new RelationGraph([...shapes, ...decided, ...local, ...events]),
+            followed: new RelationGraph([...follows, ...decided, ...local, ...events]),
             tables,
             provisioned: Catalog.#control(
                 objects,
@@ -717,11 +721,6 @@ export class Catalog {
                 .filter((object) => object.storage === "events")
                 .map((object) => object.eventKind()),
         );
-    }
-
-    /** List a package's follows, its standing ones among them. */
-    static #follows(definition: ImplementationInput): readonly Follow[] {
-        return [...(definition.follows ?? []), ...(definition.standing ?? [])];
     }
 
     /** Read a server's package for an installation, its handled types over their defaults. */

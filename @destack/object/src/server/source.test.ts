@@ -23,7 +23,7 @@ import { ControlLoop } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { Package, definePackage } from "@destack/object";
 import { testCallKey } from "@destack/object/test";
-import { Identifier, schema, Uuid } from "@destack/schema";
+import { canonicalize, Identifier, schema, Uuid } from "@destack/schema";
 import {
     Scope,
     type Subscription,
@@ -40,9 +40,8 @@ import {
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import {
     defineObject,
-    defineShape,
     field,
-    followKey,
+    shapeFollower,
     activity,
     grant,
     QUERIES_PUBLICATION,
@@ -98,17 +97,6 @@ const card = defineObject({
     },
 });
 
-/** The cards with one title. */
-const titleShape = defineShape({
-    name: "cards",
-    parameters: schema.object({ title: schema.string() }),
-    objects: [card],
-    queries: ({ title }) => [card.query({ where: { title } })],
-});
-
-/** The follow of cards by title, each title followed ten minutes after its last acquisition. */
-const byTitle = titleShape.onDemand({ minutes: TTL_MINUTES });
-
 /** A machine of a space, whose row stands for it as a caller. */
 const machine = defineObject({
     name: "machine",
@@ -122,21 +110,10 @@ const machine = defineObject({
     },
 });
 
-/** The row of one machine. */
-const machineShape = defineShape({
-    name: "machine",
-    parameters: schema.object({ machine: schema.identifier("machine") }),
-    objects: [machine],
-    queries: ({ machine: id }) => [machine.query({ scopes: "every", where: { id } })],
-});
-
-/** The follow of a calling machine's row, acquired as it enters. */
-const byMachine = machineShape.onDemand({ minutes: TTL_MINUTES });
-
 /** The follower's database: its tables, the replicated cards and the callers' rows. */
 const followerDatabase = defineDatabase({
     name: "main",
-    ...tablesOf({ packages: [], follows: [byTitle, byMachine], tables: [] }),
+    ...tablesOf({ packages: [], follows: [card, machine], tables: [] }),
 });
 
 /** Serve the cards at home and a follower acquiring them by title on a clock the test moves. */
@@ -144,7 +121,7 @@ async function openStores(): Promise<{
     readonly follower: ObjectStore;
     readonly simulation: Simulation;
     readonly titles: () => Promise<readonly string[]>;
-    readonly keys: () => Promise<readonly string[]>;
+    readonly shapes: () => Promise<readonly string[]>;
     readonly machineId: Identifier<"machine">;
 }> {
     // run in a world of its own, at a fixed time
@@ -214,8 +191,8 @@ async function openStores(): Promise<{
         principal: spacePrincipal(followerId),
         servers: [
             implementPackage(Package.of(card.package, {}), {
-                follows: [byTitle],
-                standing: [byMachine],
+                follows: [card],
+                standing: [machine],
             }),
         ],
         database: followerTest.database,
@@ -232,7 +209,7 @@ async function openStores(): Promise<{
         expect(worldTelemetry(follower.environment).exceptions()).toEqual([]);
     });
 
-    // read the replicated titles and the followed keys
+    // read the replicated titles and the followed shapes
     const titles = async () =>
         (
             await followerTest.database
@@ -240,72 +217,92 @@ async function openStores(): Promise<{
                 .from(card.table)
                 .orderBy(asc(card.table.title))
         ).map((row) => row.title);
-    const keys = async () =>
+    const shapes = async () =>
         (
             await followerTest.database
-                .select({ parameters: followKey.parameters })
-                .from(followKey)
-                .orderBy(asc(followKey.parameters))
-        ).map((row) => row.parameters);
+                .select({ queries: shapeFollower.queries })
+                .from(shapeFollower)
+                .orderBy(asc(shapeFollower.queries))
+        ).map((row) => row.queries);
 
-    return { follower, simulation, titles, keys, machineId };
+    return { follower, simulation, titles, shapes, machineId };
 }
 
-test("follow keys on demand", async () => {
-    const { follower, simulation, titles, keys } = await openStores();
+test("acquire shapes for a time", async () => {
+    const { follower, simulation, titles, shapes } = await openStores();
     const { clock } = simulation;
     const signal = () => clock.timeout(REPLICA_MILLISECONDS);
 
     // acquire one title, then a second, replicating only their cards
-    await follower.acquire(byTitle, { key: { scope: spaceId, title: "Milk" } }, signal());
+    await follower.acquire(
+        { scope: spaceId, queries: [card.query({ where: { title: "Milk" } })] },
+        { minutes: TTL_MINUTES },
+        signal(),
+    );
     const milk = await titles();
-    await follower.acquire(byTitle, { key: { scope: spaceId, title: "Bread" } }, signal());
+    await follower.acquire(
+        { scope: spaceId, queries: [card.query({ where: { title: "Bread" } })] },
+        { minutes: TTL_MINUTES },
+        signal(),
+    );
     const both = await titles();
 
-    // leave a key acquired again within half its time unchanged
+    // leave a shape acquired again within half its time unchanged
     const expiry = async () =>
-        (await follower.database.select({ expiresAt: followKey.expiresAt }).from(followKey))
+        (await follower.database.select({ expiresAt: shapeFollower.expiresAt }).from(shapeFollower))
             .flatMap((row) => (row.expiresAt === null ? [] : [row.expiresAt]))
             .toSorted((left, right) => left - right);
     const before = await expiry();
     await simulation.jump(clock.now() + 60_000);
-    await follower.acquire(byTitle, { key: { scope: spaceId, title: "Milk" } }, signal());
+    await follower.acquire(
+        { scope: spaceId, queries: [card.query({ where: { title: "Milk" } })] },
+        { minutes: TTL_MINUTES },
+        signal(),
+    );
     const renewedEarly = await expiry();
 
-    // renew a key acquired again past half its time
+    // renew a shape acquired again past half its time
     await simulation.jump(clock.now() + (TTL_MINUTES / 2) * 60_000);
-    await follower.acquire(byTitle, { key: { scope: spaceId, title: "Milk" } }, signal());
+    await follower.acquire(
+        { scope: spaceId, queries: [card.query({ where: { title: "Milk" } })] },
+        { minutes: TTL_MINUTES },
+        signal(),
+    );
     const renewed = (await expiry()).map((at) => at - clock.now());
 
     // let both lapse, dropping them and their cards, then acquire a third title
     await simulation.jump(clock.now() + TTL_MINUTES * 60_000);
     await follower.database.log.waitUntil(async () => (await titles()).length === 0, signal());
-    const lapsed = { keys: await keys(), titles: await titles() };
-    await follower.acquire(byTitle, { key: { scope: spaceId, title: "Eggs" } }, signal());
+    const lapsed = { shapes: await shapes(), titles: await titles() };
+    await follower.acquire(
+        { scope: spaceId, queries: [card.query({ where: { title: "Eggs" } })] },
+        { minutes: TTL_MINUTES },
+        signal(),
+    );
     await follower.database.log.waitUntil(async () => (await titles()).length === 1, signal());
 
-    // expect the replica to have exactly the keys followed at each step
+    // expect the replica to have exactly the shapes followed at each step
     expect({
         milk,
         both,
         isUnchanged: renewedEarly.join() === before.join(),
         renewed,
         lapsed,
-        keys: await keys(),
+        shapes: await shapes(),
         titles: await titles(),
     }).toEqual({
         milk: ["Milk"],
         both: ["Bread", "Milk"],
         isUnchanged: true,
         renewed: [(TTL_MINUTES - 6) * 60_000, TTL_MINUTES * 60_000],
-        lapsed: { keys: [], titles: [] },
-        keys: ['{"title":"Eggs"}'],
+        lapsed: { shapes: [], titles: [] },
+        shapes: [canonicalize([card.query({ where: { title: "Eggs" } })])],
         titles: ["Eggs"],
     });
 });
 
 test("follow calling machines on demand", async () => {
-    const { follower, keys, machineId } = await openStores();
+    const { follower, shapes, machineId } = await openStores();
     const world = follower.environment;
     const caller = principal.machine.reference(spaceId, machineId);
     const user = principal.user.reference(Scope.universe.id, Identifier.create("user", world));
@@ -320,7 +317,7 @@ test("follow calling machines on demand", async () => {
         followerId,
         false,
     );
-    const afterUser = await keys();
+    const afterUser = await shapes();
     await follower.enter(
         subjectContext(caller, undefined, { environment: world }),
         followerId,
@@ -329,10 +326,10 @@ test("follow calling machines on demand", async () => {
     const after = await follower.source.within(caller, follower.database);
 
     // expect the machine's row followed once it entered, placing it inside its space
-    expect({ before, afterUser, keys: await keys(), after }).toEqual({
+    expect({ before, afterUser, shapes: await shapes(), after }).toEqual({
         before: [],
         afterUser: [],
-        keys: [`{"machine":"${machineId}"}`],
+        shapes: [canonicalize([machine.query({ scopes: "every", where: { id: machineId } })])],
         after: [{ ...space.reference(Scope.universe.id, spaceId), relation: CONTAINED }],
     });
 });
@@ -369,14 +366,6 @@ const person = defineObject({
         relations: { home: { subjects: [principal.space] } },
         permissions: { follow: relation("home") },
     },
-});
-
-/** The mentions of a space a home follows for its person. */
-const mentionShape = defineShape({
-    name: "mentions",
-    parameters: schema.object({}),
-    objects: [mention],
-    queries: () => [mention.query({})],
 });
 
 test("refuse lapsed follows", async () => {
@@ -642,10 +631,11 @@ test("follow mentions for a person", async () => {
     );
 
     // read the first page of alice's mentions as a space, for the readers below it
-    const subscription = Shape.subscription(spaceId, [{ shape: mentionShape, keys: [{}] }], {
-        target: home,
-        subject: alice,
-    });
+    const subscription = Shape.subscription(
+        [{ scope: spaceId, queries: [mention.query({})], subject: alice }],
+        [mention],
+        { target: home },
+    );
     const first = async (context: RequestContext) => {
         const pages = store.source.relayed(
             { ...subscription, revision: FOLLOWER_REVISION },
@@ -738,10 +728,11 @@ test("allow bound home follows", async () => {
 
     // follow alice's mentions as her home with a token bound to the followed space, stating its sets
     const home = spacePrincipal(Identifier.create("space", world));
-    const subscription = Shape.subscription(spaceId, [{ shape: mentionShape, keys: [{}] }], {
-        target: home.id,
-        subject: alice,
-    });
+    const subscription = Shape.subscription(
+        [{ scope: spaceId, queries: [mention.query({})], subject: alice }],
+        [mention],
+        { target: home.id },
+    );
     const following = new AbortController();
     onTestFinished(() => following.abort());
     const bound = (sets: readonly Subject[]) => {
@@ -822,10 +813,11 @@ test("refuse anonymous and foreign followers", async () => {
 
     // follow alice's mentions without a credential, then as a space she does not relate
     const alice = principal.user.reference("universe", Identifier.create("user", world));
-    const subscription = Shape.subscription(spaceId, [{ shape: mentionShape, keys: [{}] }], {
-        target: spaceId,
-        subject: alice,
-    });
+    const subscription = Shape.subscription(
+        [{ scope: spaceId, queries: [mention.query({})], subject: alice }],
+        [mention],
+        { target: spaceId },
+    );
     const first = (context: RequestContext) =>
         store.source.relayed({ ...subscription, revision: FOLLOWER_REVISION }, context).next();
     const anonymous = new RequestContext(new Request("https://test.local"), {
@@ -1472,14 +1464,7 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
             ...tablesOf({
                 packages: [objectPackage, { objects: { note }, tables: [] }],
                 // replicate the realms, which their home serves
-                follows: [
-                    defineShape({
-                        name: "realms",
-                        parameters: schema.object({}),
-                        objects: [realm],
-                        queries: () => [realm.query({})],
-                    }).at(),
-                ],
+                follows: [realm],
                 tables: [],
             }),
         }),

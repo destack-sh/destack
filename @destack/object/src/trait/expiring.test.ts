@@ -15,7 +15,7 @@ import { eq, defineDatabase, Table } from "@destack/db";
 import { schema, Uuid } from "@destack/schema";
 import { Scope, RequestId } from "@destack/sync";
 import { Replica } from "@destack/sync/dataflow";
-import { defineObject, definePackage, defineShape, field, expiring } from "../index.ts";
+import { defineObject, definePackage, field, expiring } from "../index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import { tablesOf } from "../stack/db.ts";
@@ -156,15 +156,9 @@ test("leave replicated expiry to home", async () => {
     const world = testSimulation().environment("test");
 
     // follow the alerts, replicating their table
-    const follow = defineShape({
-        name: "alerts",
-        parameters: schema.object({}),
-        objects: [alert],
-        queries: () => [alert.query()],
-    }).onDemand({ minutes: 10 });
     const replicated = defineDatabase({
         name: "main",
-        ...tablesOf({ packages: [objectPackage], follows: [follow], tables: [] }),
+        ...tablesOf({ packages: [objectPackage], follows: [alert], tables: [] }),
     });
     const storage = await TestDatabase.create(replicated, {
         environment: world,
@@ -177,7 +171,7 @@ test("leave replicated expiry to home", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([alert], { follows: [follow] }),
+        servers: serversOf([alert], { follows: [alert] }),
         database,
         callKey: testCallKey,
         events: await testEvents(database, world),

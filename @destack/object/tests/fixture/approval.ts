@@ -19,7 +19,7 @@ import {
     changeRequest,
     defineObject,
     field,
-    grantShape,
+    grant,
     Package,
 } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";
@@ -158,14 +158,12 @@ export async function openApprovals(): Promise<TestApproval> {
     // follow the grants people give the space and its agent from the universe, as the space
     const spaceId = Identifier.create("space", universal.environment);
     const scope = principal.space.reference(Scope.universe.id, spaceId);
-    const grants = grantShape.at(
-        ...[scope, agentOf(spaceId)].map((delegate) => ({
-            key: {
-                scope: Scope.universe.id,
-                delegate,
-            },
-        })),
-    );
+    const grants = {
+        scope: Scope.universe.id,
+        queries: [scope, agentOf(spaceId)].map((delegate) =>
+            grant.query({ scopes: "every", where: { delegate } }),
+        ),
+    };
     const publisher = universal.as(scope).connect(objectPackage, { scope: scope.id });
 
     // serve the space's notes beside its access and change requests in the space alice owns
@@ -173,7 +171,7 @@ export async function openApprovals(): Promise<TestApproval> {
         scope,
         publisher: () => publisher,
         packages: [
-            implementPackage(objectPackage, { follows: [grants] }),
+            implementPackage(objectPackage, { shapes: [grants] }),
             implementPackage(notesPackage, {
                 objects: [
                     note.implement({
@@ -230,7 +228,7 @@ export async function openApprovals(): Promise<TestApproval> {
     };
 
     // grant at the universe as the delegator, and wait until the space follows the grant
-    const grant = async (
+    const delegateTo = async (
         delegator: Subject,
         delegate: Subject,
         permissions: readonly GrantPermission[],
@@ -267,5 +265,14 @@ export async function openApprovals(): Promise<TestApproval> {
         });
     };
 
-    return { served, environment: served.environment, grant, when, write, bind, assign, decide };
+    return {
+        served,
+        environment: served.environment,
+        grant: delegateTo,
+        when,
+        write,
+        bind,
+        assign,
+        decide,
+    };
 }

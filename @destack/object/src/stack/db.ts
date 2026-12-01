@@ -17,9 +17,8 @@ import { JournalEntry } from "../audit/execution.ts";
 import { accessTables } from "@destack/access";
 import { settlement } from "../method/settlement.ts";
 import { claimReservation } from "../claim/reservation.ts";
-import { followKey } from "../replica/key.ts";
+import { shapeFollower } from "../replica/follower.ts";
 import { replicaRequest } from "../replica/request.ts";
-import type { Follow } from "../replica/shape.ts";
 import type { Package } from "../declare/package.ts";
 import { ObjectType } from "../object/object.ts";
 
@@ -61,7 +60,7 @@ export const STORE_TABLES: readonly Table[] = [
     ...accessTables,
     ...BLOB_TABLES,
     ...CONTROL_TABLES,
-    followKey,
+    shapeFollower,
     replicaRequest,
 ];
 
@@ -79,15 +78,13 @@ export const SYSTEM_TABLES: readonly Table[] = [
 export function tablesOf(store: {
     /** The packages the store serves. */
     readonly packages: readonly Pick<Package, "objects" | "tables">[];
-    /** The shapes the store follows. */
-    readonly follows: readonly Follow[];
+    /** The types the store follows. */
+    readonly follows: readonly ObjectType[];
     /** The tables the store's host stores in its database, such as its keys. */
     readonly tables: readonly Table[];
 }): Pick<DatabaseDefinition, "tables" | "replicated"> {
-    // replicate the followed shapes' types, whose rows live at their home even where served here
-    const replicated = new Set(
-        store.follows.flatMap((follow) => follow.shape.objects).map((type) => type.table),
-    );
+    // replicate the followed types, whose rows live at their home even where served here
+    const replicated = new Set(store.follows.map((type) => type.table));
 
     // take the rest: the served packages' durable and event types, their tables and the host's
     const types = store.packages

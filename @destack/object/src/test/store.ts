@@ -330,7 +330,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         );
 
         // derive and migrate the database from the core and served packages and their follows, in the store's world
-        const follows = implementations.flatMap((each) => each.definition(undefined).follows ?? []);
+        const follows = implementations.flatMap((each) => each.package.follows);
         const storage = await TestDatabase.create(
             defineDatabase({
                 name: "main",

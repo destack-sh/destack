@@ -15,7 +15,7 @@ import { TestAccess } from "@destack/access/test";
 import { defineDatabase, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { present, schema } from "@destack/schema";
-import { defineObject, defineShape, field, QUERIES_PUBLICATION, Shape } from "../index.ts";
+import { defineObject, Shape, field, QUERIES_PUBLICATION } from "../index.ts";
 import { ObjectStore } from "./index.ts";
 import { tablesOf } from "../stack/db.ts";
 import objectPackage from "../package.ts";
@@ -99,12 +99,7 @@ async function delegated(
 }
 
 /** The people the space reads, followed at the universe. */
-const PEOPLE = defineShape({
-    name: "people",
-    parameters: schema.object({}),
-    objects: [person],
-    queries: () => [person.query({})],
-}).at({ key: { scope: Scope.universe.id } });
+const PEOPLE = { scope: Scope.universe.id, queries: [person.query({})] };
 
 /** Serve ada at the universe, and a space store replicating her without serving people. */
 async function serveHome(world: Environment) {
@@ -122,7 +117,7 @@ async function serveHome(world: Environment) {
             name: "space",
             ...tablesOf({
                 packages: [objectPackage, { objects: { label }, tables: [] }],
-                follows: [PEOPLE],
+                follows: [person],
                 tables: [],
             }),
         }),
@@ -172,7 +167,7 @@ async function serveHome(world: Environment) {
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: space,
-        servers: serversOf([label], { follows: [PEOPLE] }),
+        servers: serversOf([label], { follows: [person], shapes: [PEOPLE] }),
         policies: [person],
         database: replicating.database,
         remote: {

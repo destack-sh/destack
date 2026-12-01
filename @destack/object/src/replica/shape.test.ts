@@ -6,7 +6,7 @@ import { RequestId, Scope, type Publisher } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { present, schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
-import { defineShape } from "../index.ts";
+import { type ObjectQueryInput, Shape } from "../index.ts";
 import { implementPackage } from "../server/index.ts";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
 import { openSpace, spacePrincipal } from "../test/space.ts";
@@ -14,32 +14,21 @@ import { openSpace, spacePrincipal } from "../test/space.ts";
 /** The space with the pages. */
 const spaceId = schema.identifier("space").parse(`space-01996ab0-0000-7000-8000-00000000a005`);
 
-/** The pages of a title, wherever their scope has them. */
-const titled = defineShape({
-    name: "titled",
-    parameters: schema.object({ title: schema.string() }),
-    objects: [page],
-    queries: ({ title }) => [page.query({ where: { title } })],
-});
-
-/** The pages with an icon. */
-const iconed = defineShape({
-    name: "iconed",
-    parameters: schema.object({ icon: schema.string() }),
-    objects: [page],
-    queries: ({ icon }) => [page.query({ where: { icon } })],
-});
-
 /** Follow the universe's pages titled Plan. */
-const plans = titled.at({ key: { scope: Scope.universe.id, title: "Plan" } });
+const plans = {
+    scope: Scope.universe.id,
+    queries: [page.query({ where: { title: "Plan" } })],
+};
 
 /** Follow the pages of each icon the space's pages show. */
-const icons = iconed.per(page, {
-    key: async (row) =>
-        row.icon === null ? undefined : { key: { scope: row.scope, icon: row.icon } },
+const icons = Shape.per(page, {
+    shape: async (row) =>
+        row.icon === null
+            ? undefined
+            : { scope: row.scope, queries: [page.query({ where: { icon: row.icon } })] },
 });
 
-test("subscribe by fixed and row keys", async () => {
+test("subscribe fixed and row shapes", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -53,7 +42,7 @@ test("subscribe by fixed and row keys", async () => {
     await openSpace(storage.database, world, spaceId);
     const publishers = new Map<string, Publisher>();
     const store = TestObjectStore.of({
-        servers: [implementPackage(pagesPackage, { follows: [plans, icons] })],
+        servers: [implementPackage(pagesPackage, { shapes: [plans, icons] })],
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         origin: { package: PackageVersion.of(pagesPackage) },
@@ -98,27 +87,22 @@ test("subscribe by fixed and row keys", async () => {
     await create("Ideas", "💡");
     const second = await listed();
 
-    // follow each scope's keys as one replica, naming each key's queries by its shape and parameters
-    const followed = (scope: string, queries: Record<string, unknown>) => ({
+    // follow each scope's shapes as one replica, naming each query by its digest and type
+    const followed = (scope: string, queries: readonly ObjectQueryInput[]) => ({
         name: `follow:${scope}`,
         publication: "queries",
         scope,
         target: spaceId,
-        parameters: { queries },
+        parameters: {
+            queries: Object.fromEntries(queries.map((query) => [Shape.named(query), query])),
+        },
         isScopePublisher: true,
     });
-    const plan = followed(Scope.universe.id, {
-        "titled:Plan:0:page": page.query({ where: { title: "Plan" } }),
-    });
+    const plan = followed(Scope.universe.id, [page.query({ where: { title: "Plan" } })]);
     const icon = (...glyphs: readonly string[]) =>
         followed(
             spaceId,
-            Object.fromEntries(
-                glyphs.map((glyph) => [
-                    `iconed:${glyph}:0:page`,
-                    page.query({ where: { icon: glyph } }),
-                ]),
-            ),
+            glyphs.map((glyph) => page.query({ where: { icon: glyph } })),
         );
     // follow the store's scope chain beside the follows in one replica from the space's publisher, with the grants at the universe
     const chained = [

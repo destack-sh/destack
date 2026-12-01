@@ -25,12 +25,13 @@ import type {
     Snapshot,
 } from "@destack/db/database";
 import { canonicalize, Digest, schema, present } from "@destack/schema";
+import { ObjectQueryInput } from "../replica/replica.ts";
 import * as sync from "@destack/sync";
 import * as syncDataflow from "@destack/sync/dataflow";
 import { untilAborted, waitAborted } from "@destack/environment";
 import type { ObjectStore, Subscriber } from "./store.ts";
 import { replicaRequest } from "../replica/request.ts";
-import { followKey } from "../replica/key.ts";
+import { shapeFollower } from "../replica/follower.ts";
 
 /** The cursor deciding the replicas a store follows, whose checkpoint each decision moves. */
 const SUBSCRIPTIONS_CURSOR = "destack.replica.request";
@@ -166,9 +167,9 @@ export class ObjectSink {
         // drop the earliest lapsing key, refusing a budget the open keys exceed
         const [earliest] = await database
             .select()
-            .from(followKey)
-            .where(isNotNull(followKey.expiresAt))
-            .orderBy(asc(followKey.expiresAt))
+            .from(shapeFollower)
+            .where(isNotNull(shapeFollower.expiresAt))
+            .orderBy(asc(shapeFollower.expiresAt))
             .limit(1);
         if (earliest === undefined) {
             throw sync.SyncError.of(
@@ -176,7 +177,7 @@ export class ObjectSink {
                 `local replica has ${rows} rows, more than ${budget}, for open and forever followed queries`,
             );
         }
-        await database.delete(followKey).where(Key.match(followKey, earliest));
+        await database.delete(shapeFollower).where(Key.match(shapeFollower, earliest));
         this.#evictions += 1;
     }
 
@@ -199,7 +200,7 @@ export class ObjectSink {
     async #count(): Promise<number> {
         // count on from the last count through the log, recounting once the log dropped its changes
         const { database } = this.store;
-        const tables = this.#budgeted().filter((table) => table !== followKey);
+        const tables = this.#budgeted().filter((table) => table !== shapeFollower);
         if (this.#counted !== undefined) {
             try {
                 let { sequence, rows } = this.#counted;
@@ -248,17 +249,17 @@ export class ObjectSink {
     #budgeted(): Table[] {
         const replicated = this.store.replicated.filter((object) => object.storage !== "local");
 
-        return [...new Set([...replicated.map((object) => object.table), followKey])];
+        return [...new Set([...replicated.map((object) => object.table), shapeFollower])];
     }
 
     /** List the tables the store follows at a scope, whose replicas confirm their changes. */
     async followedTables(scope: string): Promise<ReadonlySet<Table>> {
-        // read the replicas requested at the scope, and the keys followed on demand there before their request
+        // read the replicas requested at the scope, and the shapes followed there before their request
         const view = this.store.database.snapshot();
         const requested = await view
             .read(replicaRequest)
             .findMany({ where: { action: "follow", scope } });
-        const keys = await view.read(followKey).findMany({ where: { scope } });
+        const followers = await view.read(shapeFollower).findMany({ where: { scope } });
 
         // read the replicas whose chain reads the scope, such as an enclosed room's of its home
         const chained: syncDataflow.Replica[] = [];
@@ -273,21 +274,16 @@ export class ObjectSink {
             ...requested.flatMap(
                 (request) => this.store.source.buildReplica(request.subscription).tables,
             ),
-            ...keys.flatMap((key) => this.#keyTables(key.shape, key.parameters)),
+            ...followers.flatMap((row) => this.#followerTables(row.queries)),
             ...chained.flatMap((replica) => replica.tables),
         ]);
     }
 
-    /** List the tables a followed key's queries read. */
-    #keyTables(shape: string, parameters: string): Table[] {
-        // read the key's queries through the on-demand follow of its shape
-        const follow = this.store.queriesFollow;
-        if (follow?.shape.name !== shape) {
-            return [];
-        }
-        const queries = follow.shape.queries(follow.shape.parameters.parse(JSON.parse(parameters)));
+    /** List the tables a follower row's queries read. */
+    #followerTables(queries: string): Table[] {
+        const parsed = schema.array(ObjectQueryInput).parse(JSON.parse(queries));
 
-        return queries.flatMap((query) =>
+        return parsed.flatMap((query) =>
             this.store.followed.objects
                 .filter(
                     (object) => object.name === query.object && object.package.id === query.package,
@@ -296,16 +292,18 @@ export class ObjectSink {
         );
     }
 
-    /** Build the controller removing the keys whose followers let them lapse, once they lapse. */
-    lapse(): Controller<typeof followKey> {
+    /** Build the controller removing the shapes' followers once they lapse. */
+    lapse(): Controller<typeof shapeFollower> {
         return {
             name: "destack.follow_key.lapse",
-            table: followKey,
+            table: shapeFollower,
             when: { expiresAt: { lte: now } },
             by: [],
             reconcile: async () => {
                 const { database, clock } = this.store;
-                await database.delete(followKey).where(lte(followKey.expiresAt, clock.now()));
+                await database
+                    .delete(shapeFollower)
+                    .where(lte(shapeFollower.expiresAt, clock.now()));
             },
         };
     }
@@ -373,7 +371,7 @@ export class ObjectSink {
         const position = await database.log.position();
         const changes = await this.#changes(position.sequence);
 
-        // list the requests, a primary following no shape at its own scope, whose rows it writes here
+        // list the requests, a primary following nothing at its own scope, whose rows it writes here
         const view = database.snapshot();
         const { scope } = this.store;
         const chain = (await this.store.chain(view))?.kind;
@@ -595,7 +593,7 @@ export class ObjectSink {
         const { synced } = following;
         try {
             // follow the replica until stopped
-            const follow = replica.follow(
+            const followed = replica.follow(
                 this.store.database,
                 (from, stream, subscription) =>
                     publisher.stream(
@@ -615,7 +613,7 @@ export class ObjectSink {
                 },
             );
             await Promise.all([
-                follow,
+                followed,
                 ObjectSink.#forward(current, publisher, this.store.database, until),
             ]);
         } catch (error) {

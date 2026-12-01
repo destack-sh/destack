@@ -34,16 +34,15 @@ import {
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { canonicalize, Identifier, nth, present, schema, Uuid } from "@destack/schema";
-import { followKey, STORE_FOLLOWER } from "./key.ts";
+import { shapeFollower, STORE_FOLLOWER } from "./follower.ts";
 import { RequestId, Scope, type Page, ReplicaSet, type Subscription } from "@destack/sync";
 import { Feed } from "@destack/sync/dataflow";
 import * as sync from "@destack/sync";
 import {
     defineObject,
-    defineShape,
+    Shape,
     field,
     QUERIES_PUBLICATION,
-    Shape,
     ObjectDescription,
     type ObjectType,
     tablesOf,
@@ -173,54 +172,17 @@ const document = defineObject(
     }),
 );
 
-/** The documents of a scope. */
-const documentShape = defineShape({
-    name: "documents",
-    parameters: schema.object({}),
-    objects: [document],
-    queries: () => [document.query()],
-});
+/** The accounts at the universe. */
+const ACCOUNTS_SHAPE = {
+    scope: Scope.universe.id,
+    queries: [account.query({})],
+};
 
-/** The accounts, every row at the universe, which installations relate to. */
-const ACCOUNTS = defineShape({
-    name: "accounts",
-    parameters: schema.object({}),
-    objects: [account],
-    queries: () => [account.query({})],
-});
-
-/** The spaces in every account. */
-const SPACES = defineShape({
-    name: "spaces",
-    parameters: schema.object({}),
-    objects: [accountSpace],
-    queries: () => [accountSpace.query({ scopes: "every" })],
-});
-
-/** The follow of the accounts at the universe. */
-const ACCOUNTS_FOLLOW = ACCOUNTS.at({ key: { scope: Scope.universe.id } });
-
-/** The spaces and their documents in every account. */
-const DOCUMENTS = defineShape({
-    name: "documents",
-    parameters: schema.object({}),
-    objects: [accountSpace, document],
-    queries: () => [accountSpace.query({ scopes: "every" }), document.query({ scopes: "every" })],
-});
-
-/** The spaces a follow on a person's behalf brings into an installation. */
-const ACTIVITY = defineShape({
-    name: "activity",
-    parameters: schema.object({}),
-    objects: [accountSpace],
-    queries: () => [accountSpace.query({ scopes: "every" })],
-});
-
-/** The follow of the spaces at the universe. */
-const SPACES_FOLLOW = SPACES.at({ key: { scope: Scope.universe.id } });
-
-/** The follow of the spaces and their documents at the universe. */
-const DOCUMENTS_FOLLOW = DOCUMENTS.at({ key: { scope: Scope.universe.id } });
+/** The spaces and their documents at the universe. */
+const DOCUMENTS_SHAPE = {
+    scope: Scope.universe.id,
+    queries: [accountSpace.query({ scopes: "every" }), document.query({ scopes: "every" })],
+};
 
 test("decide over relayed access", async () => {
     // run in a world of its own
@@ -386,21 +348,16 @@ test("record replica listing reads", async () => {
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => machine.close());
-    const annotations = defineShape({
-        name: "annotations",
-        parameters: schema.object({}),
-        objects: [annotation],
-        queries: () => [annotation.query()],
-    });
     const store = TestObjectStore.of({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([document], {
-            follows: [
-                annotations.per(document, {
+            follows: [annotation],
+            shapes: [
+                Shape.per(document, {
                     where: { title: "Follow" },
-                    key: async () => ({ key: { scope: otherSpaceId } }),
+                    shape: async () => ({ scope: otherSpaceId, queries: [annotation.query()] }),
                 }),
             ],
         }),
@@ -467,12 +424,6 @@ test("reread only touched keys", async () => {
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => machine.close());
-    const annotations = defineShape({
-        name: "annotations",
-        parameters: schema.object({}),
-        objects: [annotation],
-        queries: () => [annotation.query()],
-    });
     let keyReads = 0;
     const store = await TestObjectStore.receive(
         accountSpace.reference(Scope.universe.id, spaceId),
@@ -481,16 +432,17 @@ test("reread only touched keys", async () => {
             environment: world,
             principal: spacePrincipal(spaceId),
             servers: serversOf([document], {
-                follows: [
-                    annotations.per(document, {
-                        key: async (row, view) => {
+                follows: [annotation],
+                shapes: [
+                    Shape.per(document, {
+                        shape: async (row, view) => {
                             // read the row's peers too, so a peer's change touches the row's key
                             keyReads += 1;
                             await view
                                 .read(document.table)
                                 .findMany({ where: { title: `peer of ${row.id}` } });
 
-                            return { key: { scope: otherSpaceId } };
+                            return { scope: otherSpaceId, queries: [annotation.query()] };
                         },
                     }),
                 ],
@@ -593,12 +545,6 @@ test("serve before follows are listed", async () => {
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => machine.close());
-    const annotations = defineShape({
-        name: "annotations",
-        parameters: schema.object({}),
-        objects: [annotation],
-        queries: () => [annotation.query()],
-    });
     const store = await TestObjectStore.receive(
         accountSpace.reference(Scope.universe.id, spaceId),
         {
@@ -606,7 +552,8 @@ test("serve before follows are listed", async () => {
             environment: world,
             principal: spacePrincipal(spaceId),
             servers: serversOf([document], {
-                follows: [annotations.per(document, { key: async () => undefined })],
+                follows: [annotation],
+                shapes: [Shape.per(document, { shape: async () => undefined })],
             }),
             database: machine.database,
             remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
@@ -658,12 +605,6 @@ test("skip follows at home", async () => {
                     ),
             ),
     );
-    const annotations = defineShape({
-        name: "annotations",
-        parameters: schema.object({}),
-        objects: [annotation],
-        queries: () => [annotation.query()],
-    });
     const store = await TestObjectStore.receive(
         accountSpace.reference(Scope.universe.id, spaceId),
         {
@@ -671,10 +612,12 @@ test("skip follows at home", async () => {
             environment: world,
             principal: spacePrincipal(spaceId),
             servers: serversOf([document], {
-                follows: [
-                    annotations.per(document, {
-                        key: async (row) => ({
-                            key: { scope: row.title === "own" ? spaceId : otherSpaceId },
+                follows: [annotation],
+                shapes: [
+                    Shape.per(document, {
+                        shape: async (row) => ({
+                            scope: row.title === "own" ? spaceId : otherSpaceId,
+                            queries: [annotation.query()],
                         }),
                     }),
                 ],
@@ -753,10 +696,13 @@ test("report and drop refused follows", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([document], {
-            follows: [
-                documentShape.per(document, {
-                    key: async (row) =>
-                        row.title === "Notes" ? { key: { scope: otherSpaceId } } : undefined,
+            follows: [document],
+            shapes: [
+                Shape.per(document, {
+                    shape: async (row) =>
+                        row.title === "Notes"
+                            ? { scope: otherSpaceId, queries: [document.query()] }
+                            : undefined,
                 }),
             ],
         }),
@@ -830,7 +776,10 @@ test("end waits on dropped shapes", async () => {
     const world = testSimulation().environment("test");
 
     // follow the other space's activity at a fixed key
-    const activity = ACTIVITY.at({ key: { scope: otherSpaceId } });
+    const activity = {
+        scope: otherSpaceId,
+        queries: [accountSpace.query({ scopes: "every" })],
+    };
 
     // store an account and its two spaces at home, and a document of the first space on a machine
     const home = await TestDatabase.create(
@@ -844,7 +793,7 @@ test("end waits on dropped shapes", async () => {
     const machine = await TestDatabase.create(
         tablesOf({
             packages: [objectPackage, { objects: { document }, tables: [] }],
-            follows: [activity],
+            follows: [accountSpace],
             tables: [lease],
         }).tables,
         { environment: world, isMigrated: true },
@@ -893,11 +842,14 @@ test("end waits on dropped shapes", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([document], {
-            follows: [
+            follows: [accountSpace, document],
+            shapes: [
                 activity,
-                documentShape.per(document, {
-                    key: async (row) =>
-                        row.title === "Notes" ? { key: { scope: otherSpaceId } } : undefined,
+                Shape.per(document, {
+                    shape: async (row) =>
+                        row.title === "Notes"
+                            ? { scope: otherSpaceId, queries: [document.query()] }
+                            : undefined,
                 }),
             ],
         }),
@@ -1159,7 +1111,7 @@ test("serve woken stores once live", async () => {
 
         return store;
     };
-    const follow = (store: ObjectStore, signal: AbortSignal) => {
+    const start = (store: ObjectStore, signal: AbortSignal) => {
         const loop = new ControlLoop(installed.database, [store.syncing()]);
 
         return loop.run(signal);
@@ -1168,7 +1120,7 @@ test("serve woken stores once live", async () => {
     // follow the chain once, then stop as an evicted worker does and let a minute pass
     const first = new AbortController();
     const followed = await open(Promise.resolve());
-    const firstFollow = follow(followed, first.signal);
+    const firstFollow = start(followed, first.signal);
     const isComplete = async () => {
         const gates = await followed.sink.gates();
         const current = await Promise.all(
@@ -1204,7 +1156,7 @@ test("serve woken stores once live", async () => {
     const readying = ready(waking.signal).then(() => {
         isReady = true;
     });
-    const following = follow(woken, waking.signal);
+    const following = start(woken, waking.signal);
     const isListed = async () => (await woken.sink.gates()).length > 0;
     await installed.database.log.waitUntil(isListed, world.clock.timeout(5000));
     for (let turn = 0; turn < READY_TURNS; turn++) {
@@ -1299,7 +1251,7 @@ test("replicate two spaces' chains", async () => {
         name: "installed",
         ...tablesOf({
             packages: [objectPackage, { objects: { document }, tables: [] }],
-            follows: [SPACES_FOLLOW],
+            follows: [accountSpace],
             tables: [],
         }),
     });
@@ -1369,7 +1321,13 @@ test("replicate two spaces' chains", async () => {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([document], {
-            follows: [SPACES.at({ key: { scope: Scope.universe.id } })],
+            follows: [accountSpace],
+            shapes: [
+                {
+                    scope: Scope.universe.id,
+                    queries: [accountSpace.query({ scopes: "every" })],
+                },
+            ],
         }),
         policies: [accountSpace],
         database: installed.database,
@@ -1701,12 +1659,11 @@ test("skip via for subject rows", async () => {
     const world = testSimulation().environment("test");
 
     // store a space replicated into an installation's database by a follow on alice's behalf
-    const follow = ACTIVITY.onDemand({ minutes: 10 });
     const declared = defineDatabase({
         name: "installed",
         ...tablesOf({
             packages: [objectPackage, { objects: { document }, tables: [] }],
-            follows: [follow],
+            follows: [accountSpace],
             tables: [],
         }),
     });
@@ -1767,7 +1724,7 @@ test("skip via for subject rows", async () => {
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spacePrincipal(followingSpaceId),
-        servers: serversOf([document], { follows: [follow] }),
+        servers: serversOf([document], { follows: [accountSpace] }),
         policies: [accountSpace],
         database,
         remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
@@ -1796,17 +1753,27 @@ test("wait only for chain replicas", async () => {
 
     // follow the documents at the universe for the store, the spaces there and a space's activity for alice, and accounts on demand
     const alice = principal.user.reference(Scope.universe.id, Identifier.create("user", world));
-    const declaredFollow = DOCUMENTS.at({ key: { scope: Scope.universe.id } });
-    const behalf = SPACES.at({ key: { scope: Scope.universe.id }, subject: alice });
-    const elsewhere = ACTIVITY.at({ key: { scope: spaceId }, subject: alice });
-    const acquired = ACCOUNTS.onDemand({ minutes: 10 });
-    const follows = [declaredFollow, behalf, elsewhere, acquired];
+    const declared = {
+        scope: Scope.universe.id,
+        queries: [accountSpace.query({ scopes: "every" }), document.query({ scopes: "every" })],
+    };
+    const behalf = {
+        scope: Scope.universe.id,
+        queries: [accountSpace.query({ scopes: "every" })],
+        subject: alice,
+    };
+    const elsewhere = {
+        scope: spaceId,
+        queries: [accountSpace.query({ scopes: "every" })],
+        subject: alice,
+    };
+    const shapes = [declared, behalf, elsewhere];
     const installed = await TestDatabase.create(
         defineDatabase({
             name: "installed",
             ...tablesOf({
                 packages: [objectPackage, { objects: { document }, tables: [] }],
-                follows,
+                follows: [accountSpace, document, account],
                 tables: [],
             }),
         }),
@@ -1820,7 +1787,7 @@ test("wait only for chain replicas", async () => {
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spacePrincipal(followingSpaceId),
-        servers: serversOf([document], { follows }),
+        servers: serversOf([document], { follows: [accountSpace, account], shapes }),
         policies: [accountSpace],
         database,
         publisher: () => ({
@@ -1837,13 +1804,12 @@ test("wait only for chain replicas", async () => {
         events: await testEvents(database, world),
         origin: { package: document.package },
     });
-    await database.insert(followKey).values(
+    await database.insert(shapeFollower).values(
         Table.completeRow(
-            followKey,
-            Table.values(followKey, {
-                shape: ACCOUNTS.name,
+            shapeFollower,
+            Table.values(shapeFollower, {
                 scope: Scope.universe.id,
-                parameters: canonicalize({}),
+                queries: canonicalize([account.query({})]),
                 subject: canonicalize(store.principal),
                 follower: STORE_FOLLOWER,
                 expiresAt: world.clock.now() + 60_000,
@@ -1864,11 +1830,10 @@ test("serve on a confirmed chain", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("test");
     const home = await TestDatabase.create(accessTables, { environment: world, isMigrated: true });
-    const follows = [DOCUMENTS_FOLLOW];
     const installed = await TestDatabase.create(
         tablesOf({
             packages: [objectPackage, { objects: { document }, tables: [] }],
-            follows,
+            follows: [accountSpace, document],
             tables: [],
         }).tables,
         { environment: world, isMigrated: true },
@@ -1887,7 +1852,7 @@ test("serve on a confirmed chain", async () => {
         chain: async () => ({ kind: "follower", parent: accountId }),
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([document], { follows }),
+        servers: serversOf([document], { follows: [accountSpace], shapes: [DOCUMENTS_SHAPE] }),
         database: installed.database,
         remote: TestRemote.of({
             ...FeedPublisher.of(
@@ -1953,7 +1918,7 @@ test("replicate a declared scoped table", async () => {
         name: "installed",
         ...tablesOf({
             packages: [objectPackage, { objects: { comment }, tables: [] }],
-            follows: [DOCUMENTS_FOLLOW],
+            follows: [accountSpace, document],
             tables: [],
         }),
     });
@@ -2041,7 +2006,16 @@ test("replicate a declared scoped table", async () => {
             connect: () => uplink,
         },
         servers: serversOf([comment], {
-            follows: [DOCUMENTS.at({ key: { scope: Scope.universe.id } })],
+            follows: [accountSpace, document],
+            shapes: [
+                {
+                    scope: Scope.universe.id,
+                    queries: [
+                        accountSpace.query({ scopes: "every" }),
+                        document.query({ scopes: "every" }),
+                    ],
+                },
+            ],
         }),
         policies: [accountSpace, document],
         database: installed.database,
@@ -2114,7 +2088,7 @@ test("replicate related accounts' chains", async () => {
         name: "installed",
         ...tablesOf({
             packages: [objectPackage, { objects: { annotation }, tables: [] }],
-            follows: [ACCOUNTS_FOLLOW],
+            follows: [account],
             tables: [],
         }),
     });
@@ -2168,7 +2142,8 @@ test("replicate related accounts' chains", async () => {
         environment: world,
         principal: spacePrincipal(followingSpaceId),
         servers: serversOf([annotation], {
-            follows: [ACCOUNTS.at({ key: { scope: Scope.universe.id } })],
+            follows: [account],
+            shapes: [{ scope: Scope.universe.id, queries: [account.query({})] }],
         }),
         policies: [account],
         database: installed.database,
@@ -2224,7 +2199,7 @@ test("replicate an account brought earlier", async () => {
         name: "installed",
         ...tablesOf({
             packages: [objectPackage, { objects: { annotation }, tables: [] }],
-            follows: [ACCOUNTS_FOLLOW],
+            follows: [account],
             tables: [],
         }),
     });
@@ -2296,7 +2271,7 @@ test("replicate an account brought earlier", async () => {
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spacePrincipal(followingSpaceId),
-        servers: serversOf([annotation], { follows: [ACCOUNTS_FOLLOW] }),
+        servers: serversOf([annotation], { follows: [account], shapes: [ACCOUNTS_SHAPE] }),
         policies: [account],
         database: installed.database,
         remote: publisher,
@@ -2305,9 +2280,11 @@ test("replicate an account brought earlier", async () => {
         origin: { package: annotation.package },
     });
     const residents = {
-        ...Shape.subscription(Scope.universe.id, [{ shape: ACCOUNTS, keys: [{}] }], {
-            target: followingSpaceId,
-        }),
+        ...Shape.subscription(
+            [{ scope: Scope.universe.id, queries: [account.query({})] }],
+            [account],
+            { target: followingSpaceId },
+        ),
         name: "residents",
     };
     const early = new AbortController();
@@ -2494,7 +2471,7 @@ async function followDocuments(world: Environment) {
             name: "main",
             ...tablesOf({
                 packages: [objectPackage, { objects: { comment }, tables: [] }],
-                follows: [documentShape.at({ key: { scope: otherSpaceId } })],
+                follows: [document],
                 tables: [lease],
             }),
         }),
@@ -2525,7 +2502,8 @@ async function followDocuments(world: Environment) {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([comment], {
-            follows: [documentShape.at({ key: { scope: otherSpaceId } })],
+            follows: [document],
+            shapes: [{ scope: otherSpaceId, queries: [document.query()] }],
         }),
         database: machine.database,
         remote: home.remote,

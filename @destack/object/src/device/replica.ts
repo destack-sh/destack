@@ -75,7 +75,7 @@ import { MemoryBlobStorage } from "@destack/resource";
 import { ObjectStore } from "../server/store.ts";
 import { STORE_TABLES } from "../stack/db.ts";
 import { Outbox } from "../server/outbox.ts";
-import { type OnDemandFollow, type FollowKey, QUERY_TTL, Shape } from "../replica/shape.ts";
+import { Shape, QUERY_TTL } from "../replica/shape.ts";
 import { implementPackage, type PackageImplementation } from "../server/implementation.ts";
 import { Package } from "../declare/package.ts";
 import type { ClientInspection } from "../client/inspection.ts";
@@ -88,7 +88,7 @@ import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/col
 /** The hexadecimal digest digits identifying a query: 64 bits, safe among a client's queries. */
 const QUERY_NAME_LENGTH = 16;
 
-/** The follower of the keys a client's live queries follow, one per client database. */
+/** The follower of the shapes a client's live queries follow, one per client database. */
 const CLIENT_FOLLOWER = "client";
 
 /** The follower of the keys a client follows forever, until released. */
@@ -196,11 +196,6 @@ class Replica<
     readonly #remote: ObjectRemote;
     /** The store of the client's node, which runs its predictions and its local objects' calls. */
     readonly $store: ObjectStore;
-    /** The shapes of the client's live queries by storage, which its store follows on demand. */
-    readonly #follows: ReadonlyMap<
-        ObjectStorage,
-        OnDemandFollow<{ readonly query: ObjectQueryInput }>
-    >;
     /** Whether the local objects live at the remote, as a tab's live at its device. */
     readonly #isLocalFollowed: boolean;
     /** The local feed of watched queries. */
@@ -223,7 +218,7 @@ class Replica<
     readonly #subscriptions = new Set<StorageFollow>();
     /** The unfollows of closed queries still under way. */
     readonly #unfollows = new Set<Promise<void>>();
-    /** How many live queries follow each key, by shape and key. */
+    /** How many live queries follow each shape, by its scope and queries. */
     readonly #followCounts = new Map<string, number>();
     /** The client's captures, on the environment's telemetry. */
     readonly #instruments: TelemetryScope;
@@ -263,13 +258,9 @@ class Replica<
         this.$caller = options.caller;
         this.#owners = [options.caller, ...(options.device === undefined ? [] : [options.device])];
 
-        // follow each storage's live queries through one shape, predicting the party's calls in the node's store
+        // follow the live queries of replicated types, predicting the party's calls in the node's store
         this.#remote = options.remote;
         this.#isLocalFollowed = options.local === "followed";
-        this.#follows =
-            base === undefined
-                ? Replica.#queryFollows(this.$objects, this.#isLocalFollowed)
-                : base.#follows;
         const tables = Replica.#storedTables(this.$objects, "durable");
         this.$branch = options.branch;
         this.$store = base?.$store ?? this.#openStore(options);
@@ -320,7 +311,7 @@ class Replica<
         const { branch, storage, refresh } = options;
 
         return new ObjectStore({
-            servers: Replica.#servers(this.$objects, [...new Set(this.#follows.values())], {
+            servers: Replica.#servers(this.$objects, this.#follows, {
                 isLocalServed: !this.#isLocalFollowed,
             }),
             principal: options.caller,
@@ -346,13 +337,13 @@ class Replica<
         });
     }
 
-    /** Serve each package's local object types, and follow the live queries' shapes on demand. */
+    /** Serve each package's local object types, the first following the replicated types. */
     static #servers(
         objects: readonly ObjectType[],
-        follows: readonly OnDemandFollow<{ readonly query: ObjectQueryInput }>[],
+        followed: readonly ObjectType[],
         options: { readonly isLocalServed: boolean },
     ): PackageImplementation[] {
-        // group the served local types by their package, the first serving the follow
+        // group the served local types by their package, the first following the replicated ones
         const local = Map.groupBy(
             objects.filter((object) => object.storage === "local" && options.isLocalServed),
             (object) => object.package.id,
@@ -367,36 +358,21 @@ class Replica<
             const served = local.get(id) ?? [];
             const handle = Package.of(present(packages.get(id), `package ${id}`), {
                 objects: served,
+                ...(id === owner.id ? { follows: followed } : {}),
             });
 
-            return implementPackage(handle, {
-                objects: served,
-                ...(id === owner.id ? { follows } : {}),
-            });
+            return implementPackage(handle, { objects: served });
         });
     }
 
-    /** Follow one shape of live queries on demand per publication of the followed types. */
-    static #queryFollows(
-        objects: readonly ObjectType[],
-        isLocalFollowed: boolean,
-    ): ReadonlyMap<ObjectStorage, OnDemandFollow<{ readonly query: ObjectQueryInput }>> {
-        // group the followed types by the publication they follow through
-        const replicated = objects.filter(
-            (object) => object.storage !== "local" || isLocalFollowed,
-        );
-        const byPublication = Map.groupBy(replicated, (object) => Shape.publicationOf(object));
+    /** The types whose live queries the client follows from its node. */
+    get #follows(): readonly ObjectType[] {
+        return this.$objects.filter((object) => this.#isFollowed(object));
+    }
 
-        // key each publication's shape by the storages of its types
-        return new Map(
-            [...byPublication].flatMap(([, members]) => {
-                const follow = Shape.queried(members).onDemand(QUERY_TTL);
-
-                return [...new Set(members.map((object) => object.storage))].map(
-                    (storage) => [storage, follow] as const,
-                );
-            }),
-        );
+    /** Report whether the client follows a type's live queries from its node. */
+    #isFollowed(object: ObjectType): boolean {
+        return object.storage !== "local" || this.#isLocalFollowed;
     }
 
     /** List the tables of the client's objects of one storage. */
@@ -502,39 +478,20 @@ class Replica<
         return client as ObjectReplica<Objects>;
     }
 
-    /** Follow the scope's access rows when the client replicates any. */
+    /** Follow the scope's access rows, a shape of no queries, when the client replicates any. */
     async #followAccess(): Promise<void> {
-        const isReplicating = [...this.#follows.values()].some((follow) =>
-            follow.shape.objects.some((type) => type.storage !== "local"),
-        );
-        if (isReplicating) {
-            await this.$store.follow(CLIENT_FOLLOWER, ObjectStore.ACCESS_FOLLOW, [
-                { key: { scope: this.$scope } },
-            ]);
+        if (this.$objects.some((type) => type.storage !== "local")) {
+            await this.$store.follow(CLIENT_FOLLOWER, [{ scope: this.$scope, queries: [] }]);
         }
     }
 
-    /** Let the keys an earlier client's live queries and access follows left lapse. */
+    /** Let the shapes an earlier client's live queries and access left open lapse. */
     async #lapseLeft(): Promise<void> {
-        // let each live query's keys lapse
-        const left = (await this.$store.followKeys()).filter(
-            (key) => key.follower === CLIENT_FOLLOWER && key.expiresAt === null,
+        // let each open shape lapse, as each client follows its own again
+        const left = (await this.$store.followers()).filter(
+            (each) => each.follower === CLIENT_FOLLOWER && each.expiresAt === null,
         );
-        for (const follow of new Set(this.#follows.values())) {
-            const keys = left
-                .filter((key) => key.shape === follow.shape.name)
-                .map(({ scope, parameters }) => ({
-                    key: { scope, query: ObjectQueryInput.parse(parameters["query"]) },
-                }));
-            await this.$store.unfollow(CLIENT_FOLLOWER, follow, keys, QUERY_TTL);
-        }
-
-        // let the access of every scope an earlier client followed lapse, as each client follows its own again
-        const access = ObjectStore.ACCESS_FOLLOW;
-        const scopes = left
-            .filter((key) => key.shape === access.shape.name)
-            .map(({ scope }) => ({ key: { scope } }));
-        await this.$store.unfollow(CLIENT_FOLLOWER, access, scopes, QUERY_TTL);
+        await this.$store.follow(CLIENT_FOLLOWER, left, QUERY_TTL);
     }
 
     /** Open a client over a database and a connection only it uses, until the stack closes. */
@@ -1084,7 +1041,7 @@ class Replica<
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
         options: SubscribeOptions,
-    ): Follow {
+    ): QueryFollow {
         // split the query by storage
         if (!this.$objects.some((type) => type.same(object))) {
             throw new TypeError(`object '${object.name}' unknown to the client`);
@@ -1261,20 +1218,14 @@ class Replica<
         }
 
         // list the followed queries by name
-        const keys = await this.$store.followKeys();
-        const followed = keys.flatMap((key) => {
-            const shape = [...this.#follows.values()].find(
-                (follow) => follow.shape.name === key.shape,
-            )?.shape;
-
-            return shape === undefined
-                ? []
-                : Object.keys(shape.keyed([key.parameters])).map((name) => ({
-                      name,
-                      follower: key.follower,
-                      expiresAt: key.expiresAt,
-                  }));
-        });
+        const followers = await this.$store.followers();
+        const followed = followers.flatMap((each) =>
+            each.queries.map((query) => ({
+                name: Shape.named(query),
+                follower: each.follower,
+                expiresAt: each.expiresAt,
+            })),
+        );
 
         return {
             scope: this.$scope,
@@ -1294,10 +1245,9 @@ class Replica<
     ): Promise<void> {
         // unfollow the query followed forever at once
         const split = this.#split(object, query);
-        const follow = this.#follows.get(split.object.storage);
-        if (follow !== undefined) {
-            const at = { key: { scope: this.#readScope(split.object), query: split.query } };
-            await this.$store.unfollow(FOREVER_FOLLOWER, follow, [at]);
+        if (this.#isFollowed(split.object)) {
+            const shape = { scope: this.#readScope(split.object), queries: [split.query] };
+            await this.$store.unfollow(FOREVER_FOLLOWER, [shape]);
         }
     }
 
@@ -1570,28 +1520,21 @@ class Replica<
         }
     }
 
-    /** Follow a key for the client's live queries, counting the queries following it. */
-    async #follow(
-        follow: OnDemandFollow<{ readonly query: ObjectQueryInput }>,
-        at: FollowKey<{ readonly query: ObjectQueryInput }>,
-    ): Promise<void> {
-        // follow the key once its first live query follows it
-        const key = canonicalize([follow.shape.name, at.key]);
+    /** Follow a shape for the client's live queries, counting the queries following it. */
+    async #follow(shape: Shape): Promise<void> {
+        // follow the shape once its first live query follows it
+        const key = canonicalize([shape.scope, shape.queries]);
         const following = (this.#followCounts.get(key) ?? 0) + 1;
         this.#followCounts.set(key, following);
         if (following === 1) {
-            await this.$store.follow(CLIENT_FOLLOWER, follow, [at]);
+            await this.$store.follow(CLIENT_FOLLOWER, [shape]);
         }
     }
 
-    /** Unfollow a key once no live query follows it, unless followed forever. */
-    async #unfollow(
-        follow: OnDemandFollow<{ readonly query: ObjectQueryInput }>,
-        at: FollowKey<{ readonly query: ObjectQueryInput }>,
-        ttl: Duration | "forever" | undefined,
-    ): Promise<void> {
-        // count the query off, leaving a key other live queries follow
-        const key = canonicalize([follow.shape.name, at.key]);
+    /** Unfollow a shape once no live query follows it, unless followed forever. */
+    async #unfollow(shape: Shape, ttl: Duration | "forever" | undefined): Promise<void> {
+        // count the query off, leaving a shape other live queries follow
+        const key = canonicalize([shape.scope, shape.queries]);
         const following = (this.#followCounts.get(key) ?? 0) - 1;
         if (following > 0) {
             this.#followCounts.set(key, following);
@@ -1600,32 +1543,31 @@ class Replica<
         }
         this.#followCounts.delete(key);
 
-        // leave a forever followed key until released, else unfollow it
+        // leave a forever followed shape until released, else unfollow it now or after its time
         if (ttl === "forever") {
-            await this.$store.follow(FOREVER_FOLLOWER, follow, [at]);
-            await this.$store.unfollow(CLIENT_FOLLOWER, follow, [at]);
+            await this.$store.follow(FOREVER_FOLLOWER, [shape]);
+            await this.$store.unfollow(CLIENT_FOLLOWER, [shape]);
+        } else if (ttl === undefined) {
+            await this.$store.unfollow(CLIENT_FOLLOWER, [shape]);
         } else {
-            await this.$store.unfollow(CLIENT_FOLLOWER, follow, [at], ttl);
+            await this.$store.follow(CLIENT_FOLLOWER, [shape], ttl);
         }
     }
 
     /** Follow a storage query and the lookups its rows key. */
     #subscribe(split: StorageQuery, signal: AbortSignal): StorageFollow {
         // name a local query, or follow a followed one
-        const follow = this.#follows.get(split.object.storage);
-        const at = { key: { scope: this.#readScope(split.object), query: split.query } };
-        const named =
-            follow === undefined
-                ? Replica.#queryName(split.query, this.$environment.crypto)
-                : this.#follow(follow, at).then(() =>
-                      nth(Object.keys(follow.shape.keyed([{ query: split.query }])), 0),
-                  );
+        const isFollowed = this.#isFollowed(split.object);
+        const shape = { scope: this.#readScope(split.object), queries: [split.query] };
+        const named = isFollowed
+            ? this.#follow(shape).then(() => Shape.named(split.query))
+            : Replica.#queryName(split.query, this.$environment.crypto);
 
         // read a local query at once, or wait until the store's replica follows it
         const replicated = named.then(async () => {
-            if (follow !== undefined) {
+            if (isFollowed) {
                 await this.$database.log.waitUntil(
-                    () => follow.shape.isSynced(this.$database, at.key),
+                    () => Shape.isSynced(this.$database, shape, this.$objects),
                     signal,
                 );
             }
@@ -1633,8 +1575,8 @@ class Replica<
         const lookups = new Map<Lookup, LookupSubscription>();
         if (split.lookups.length === 0) {
             const unfollow = async (ttl: Duration | "forever" | undefined) => {
-                if (follow !== undefined) {
-                    await this.#unfollow(follow, at, ttl);
+                if (isFollowed) {
+                    await this.#unfollow(shape, ttl);
                 }
             };
 
@@ -1661,8 +1603,8 @@ class Replica<
             done,
             unfollow: async (ttl) => {
                 // unfollow the query's key and its lookups'
-                if (follow !== undefined) {
-                    await this.#unfollow(follow, at, ttl);
+                if (isFollowed) {
+                    await this.#unfollow(shape, ttl);
                 }
                 for (const { subscribed } of lookups.values()) {
                     await subscribed.unfollow(ttl);
@@ -2173,7 +2115,7 @@ interface Lookup {
 }
 
 /** A query in its open form followed over the local replica until closed. */
-interface Follow {
+interface QueryFollow {
     /** The compiled query. */
     readonly compiled: sync.Query;
     /** The name of the query its storage follows, once subscribed. */

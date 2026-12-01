@@ -1,5 +1,5 @@
 import { ObjectError } from "../error/error.ts";
-import { Shape } from "../replica/shape.ts";
+import { QUERY_TTL, Shape } from "../replica/shape.ts";
 import {
     AccessContext,
     Caller,
@@ -55,6 +55,9 @@ const SESSION_MILLISECONDS = 60 * 60_000;
 /** The largest broadcast event, in bytes: 16 KiB, far above the tens of bytes a cursor takes. */
 const BROADCAST_BYTES = 16 * 1024;
 
+/** How long a caller's standing row stays followed: an hour, renewed past half of it. */
+const STANDING_TTL = { hours: 1 } as const;
+
 /** An event an object sends, with the object it is about. */
 const SENT_EVENT = ObjectReference.extend({ event: schema.json() });
 
@@ -87,7 +90,7 @@ export class ObjectSource {
                 });
             }
 
-            // compile the queries against the followed shapes' types first
+            // compile the queries against the followed types first
             const compiled = Object.values(this.store.followed.queries(named, [scope]));
 
             // follow each queried table's rows under its queries' conditions
@@ -532,24 +535,22 @@ export class ObjectSource {
         }
         const standingFor = principal.installation.is(subject) ? subject.scope : subject.id;
 
-        // find the standing follow of the type representing it, unless its row is here
+        // find the standing type representing it, unless its row is here
         const object = this.#representing(standingFor);
-        const kind = object?.represents;
-        const follow = this.store.standing.find((each) =>
-            each.shape.objects.some((type) => object?.same(type) === true),
-        );
+        const isStanding = this.store.standing.some((type) => object?.same(type) === true);
         if (
-            kind === undefined ||
-            follow === undefined ||
+            object?.represents === undefined ||
+            !isStanding ||
             (await this.#standing(standingFor)) !== undefined
         ) {
             return;
         }
 
-        // follow the row's key, its parameter named for the principal kind
+        // follow the row standing for it from the universe
+        const query = object.query({ scopes: "every", where: { id: standingFor } });
         await this.store.acquire(
-            follow,
-            { key: { scope: Scope.universe.id, [kind.name]: standingFor } },
+            { scope: Scope.universe.id, queries: [query] },
+            STANDING_TTL,
             signal,
         );
     }
@@ -640,12 +641,11 @@ export class ObjectSource {
 
     /** Report whether a queries request reads a type the store follows at its home. */
     #isReplicated(parameters: JsonObject): boolean {
-        // read the asked queries the store follows on demand
-        const follow = this.store.queriesFollow;
+        // read the asked queries the store follows on demand at their home
         const asked = Object.values(QueriesParameters.parse(parameters).queries ?? {});
 
         return asked.some((query) =>
-            (follow?.shape.objects ?? []).some(
+            this.store.onDemand.some(
                 (type) =>
                     type.name === query.object &&
                     type.package.id === query.package &&
@@ -759,41 +759,38 @@ export class ObjectSource {
             return undefined;
         }
 
-        // follow the scope's access rows as the stream, once
+        // follow the scope's access rows as the stream, once, through a shape of no queries
         const stream = RequestId.create(this.store.environment);
-        const follow = ObjectStore.ACCESS_FOLLOW;
-        const key = { key: { scope } };
+        const access = { scope, queries: [] };
         let isFollowed = false;
 
         return {
             take: async () => {
                 if (!isFollowed) {
                     isFollowed = true;
-                    await this.store.follow(stream, follow, [key]);
+                    await this.store.follow(stream, [access]);
                 }
             },
-            end: () => this.store.unfollow(stream, follow, [key], follow.onDemand.ttl),
+            end: () => this.store.follow(stream, [access], QUERY_TTL),
         };
     }
 
     /** Follow a stream's queries of rows homed elsewhere while it asks for them, until it ends. */
     #followQueries(scope: string, signal: AbortSignal): StreamFollow | undefined {
         // follow nothing upstream at a store answering the queries from its own rows
-        const follow = this.store.queriesFollow;
-        if (follow === undefined) {
+        const { onDemand } = this.store;
+        if (onDemand.length === 0) {
             return undefined;
         }
 
-        // follow the stream's queries of the types the store follows, as the stream
+        // follow the stream's queries of the types the store follows on demand, as the stream
         const stream = RequestId.create(this.store.environment);
-        const { ttl } = follow.onDemand;
         let followed = new Map<string, ObjectQueryInput>();
         const unfollow = (queries: Iterable<ObjectQueryInput>) =>
-            this.store.unfollow(
+            this.store.follow(
                 stream,
-                follow,
-                [...queries].map((query) => ({ key: { scope, query } })),
-                ttl,
+                [...queries].map((query) => ({ scope, queries: [query] })),
+                QUERY_TTL,
             );
 
         return {
@@ -802,18 +799,18 @@ export class ObjectSource {
                 const asked = Object.values(
                     QueriesParameters.parse(parameters).queries ?? {},
                 ).filter((query) =>
-                    follow.shape.objects.some(
+                    onDemand.some(
                         (object) =>
                             object.name === query.object && object.package.id === query.package,
                     ),
                 );
                 const next = new Map(asked.map((query) => [canonicalize(query), query]));
                 const added = [...next].filter(([key]) => !followed.has(key));
-                const keys = added.map(([, query]) => ({ key: { scope, query } }));
-                await this.store.follow(stream, follow, keys);
+                const shapes = added.map(([, query]) => ({ scope, queries: [query] }));
+                await this.store.follow(stream, shapes);
 
                 // answer the added queries only once the store's replica has their rows
-                await Promise.all(keys.map((at) => this.store.waitSynced(follow, at, signal)));
+                await Promise.all(shapes.map((shape) => this.store.waitSynced(shape, signal)));
                 await unfollow(
                     [...followed].filter(([key]) => !next.has(key)).map(([, query]) => query),
                 );

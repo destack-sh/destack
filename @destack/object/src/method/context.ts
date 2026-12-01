@@ -34,7 +34,15 @@ import type { BranchEntry } from "../branch/entry.ts";
 import { ViewSource } from "./query.ts";
 import type { RelationGraph } from "../query/query.ts";
 import type { ObjectCollection, ObjectClient } from "../client/collection.ts";
-import { found, Identifier, present, schema, type JsonObject, JsonValue } from "@destack/schema";
+import {
+    type Duration,
+    found,
+    Identifier,
+    present,
+    schema,
+    type JsonObject,
+    JsonValue,
+} from "@destack/schema";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionInputs } from "../declare/variable.ts";
@@ -55,7 +63,7 @@ import type { IsSum } from "./builder.ts";
 import type { list } from "../query/list.ts";
 import type { ParentValue } from "./procedure.ts";
 import type { Session } from "./reader.ts";
-import type { Follow, FollowKey } from "../replica/shape.ts";
+import type { Shape } from "../replica/shape.ts";
 import { EventView } from "../query/event.ts";
 import { Execution, type StoreExecution } from "./execution.ts";
 import { BranchWrite } from "../branch/write.ts";
@@ -741,11 +749,8 @@ export class MethodContext<
         return parent;
     }
 
-    /** Follow a shape's key on demand in a prepare, unavailable until its rows are here. */
-    async acquire<Parameters extends object>(
-        follow: Extract<Follow<Parameters>, { readonly onDemand: unknown }>,
-        at: FollowKey<Parameters>,
-    ): Promise<void> {
+    /** Follow a shape for a time in a prepare, unavailable until its rows are here. */
+    async acquire(shape: Shape, ttl: Duration): Promise<void> {
         // acquire through the executing store, refusing a sandbox's hook and a prediction
         const location = this.#location;
         if (location.kind !== "store" || location.isPredicted) {
@@ -754,7 +759,7 @@ export class MethodContext<
             );
         }
 
-        await location.store.acquire(follow, at);
+        await location.store.acquire(shape, ttl);
     }
 
     /** Insert an object of the package's own type as its create method does, with its texts. */

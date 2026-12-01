@@ -96,15 +96,8 @@ import type { ProcedureRouter } from "../procedure/index.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import * as sync from "@destack/sync";
 import * as syncDataflow from "@destack/sync/dataflow";
-import {
-    defineShape,
-    type OnDemandFollow,
-    type Follow,
-    type FollowKey,
-    type RowFollow,
-    Shape,
-} from "../replica/shape.ts";
-import { followKey, STORE_FOLLOWER } from "../replica/key.ts";
+import { Shape, type RowShape } from "../replica/shape.ts";
+import { shapeFollower, STORE_FOLLOWER } from "../replica/follower.ts";
 import {
     ACCESS_PUBLICATION,
     QUERIES_PUBLICATION,
@@ -116,6 +109,7 @@ import {
     type AskedKind,
     type PackageImplementationDescription,
     ObjectTypeEntry,
+    ObjectQueryInput,
 } from "../replica/replica.ts";
 import { CONNECTION_PATH } from "../replica/connection.ts";
 import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
@@ -163,9 +157,6 @@ import { ObjectFileServer } from "../file/server.ts";
 import { HmacKey } from "../webhook/hmac.ts";
 import { RelationName } from "../query/name.ts";
 
-/** How long a scope's access rows stay followed after their last follower: five minutes. */
-const ACCESS_TTL = { minutes: 5 } as const;
-
 /** The RPC system of an in-process follower's calls, as `rpc.system.name` reports it. */
 const PROCESS_SYSTEM = "destack.process";
 
@@ -209,7 +200,7 @@ export interface SubscriberEntry {
 
 /** The subscriptions a database follows for its replicas, each through its home's remote. */
 export interface Subscriber {
-    /** List the subscriptions of the store's chains and follows, reusing keys no change touched. */
+    /** List the subscriptions of the chains and shapes, rereading rows a change touched. */
     readonly subscriptions: (
         view: Snapshot,
         changes?: readonly Change[],
@@ -243,11 +234,11 @@ export type WatermarkHistory =
           readonly kind: "unknown";
       };
 
-/** One source row's key of a row follow, with what reading the key read. */
-interface RowKey {
-    /** The key, absent for a row the follow asks nothing for. */
-    readonly key: FollowKey | undefined;
-    /** What reading the key read. */
+/** The shape one source row follows, with what reading it read. */
+interface RowEntry {
+    /** The shape, absent for a row following none. */
+    readonly shape: Shape | undefined;
+    /** What reading the shape read. */
     readonly reads: ReadSet;
 }
 
@@ -373,7 +364,7 @@ export interface PendingChain {
 /** The options of an object store: its package servers over one database, and its call log. */
 export type ObjectStoreOptions = Omit<
     StoreComposition,
-    "objects" | "replicas" | "installed" | "external" | "provisioned" | "follows" | "principal"
+    "objects" | "replicas" | "installed" | "external" | "provisioned" | "principal"
 > &
     CallLog & {
         /** The package servers, the first one running the store's controllers. */
@@ -448,8 +439,6 @@ interface StoreComposition {
     readonly external?: readonly ExternalStorage[];
     /** Read how the store has its scope's chain: home, follower, pending, or absent with none. */
     readonly chain: (view: Snapshot) => Promise<ChainOptions | PendingChain | undefined>;
-    /** The shapes the served code reads replicated, with the keys it follows them at. */
-    readonly follows?: readonly Follow[];
     /** Open the publisher toward a followed scope's home. */
     readonly publisher?: (home: string) => sync.Publisher;
     /** The followed installation's remote, taking changes to replicated rows. */
@@ -562,8 +551,8 @@ export class ObjectStore {
     readonly sink: ObjectSink;
     /** The shared grant readers, by scope and page position. */
     readonly #readers = new Map<string, Reader>();
-    /** Each row follow's keys by source row as last listed, with what each key read. */
-    readonly #rowKeys = new Map<Follow, Map<string, RowKey>>();
+    /** Each row shape's entries by source row as last listed, with what each read. */
+    readonly #rowEntries = new Map<RowShape, Map<string, RowEntry>>();
     /** The options each catalog compiles with, apart from the servers and isolates. */
     readonly #compiling: Omit<CatalogOptions, "servers" | "isolates">;
     /** The policies of described types no server here serves yet. */
@@ -658,7 +647,7 @@ export class ObjectStore {
         this.feed = new syncDataflow.Feed(given.database, this.#catalog.tables, {});
         this.#declare();
 
-        // place the follows' replicas, write ephemeral rows as one writer, and bound the replicas by the budget
+        // place the followed replicas, write ephemeral rows as one writer, and bound the replicas by the budget
         this.writerId = RequestId.create(this.environment);
         this.device = given.device;
         this.storage = given.storage;
@@ -774,25 +763,25 @@ export class ObjectStore {
         return this.#catalog.waiting;
     }
 
-    /** The tables whose changes relist the replicas: the chains', the follows' and their keys. */
+    /** The tables whose changes relist the replicas: the chains', shapes' and followers'. */
     get watched(): readonly Table[] {
-        // relist when chained rows or declared follows' rows change, which a host's chain may read, and when the store acquires or evicts a key
-        const { follows, chained } = this.#catalog;
-        const declared = follows.filter((each) => !("onDemand" in each));
+        // relist when chained rows or fixed shapes' rows change, which a host's chain may read, and when a follower changes
+        const { shapes, chained } = this.#catalog;
+        const queries = shapes.flatMap((shape) => ("queries" in shape ? shape.queries : []));
 
         return this.subscriber === undefined
             ? []
             : [
                   ...chained,
-                  ...declared.flatMap((each) => each.shape.objects.map((type) => type.table)),
-                  ...follows.flatMap((each) => ("from" in each ? [each.from.table] : [])),
-                  ...(this.#isFollowingOnDemand ? [followKey] : []),
+                  ...queries.map((query) => Shape.typeOf(query, this.#types).table),
+                  ...shapes.flatMap((shape) => ("from" in shape ? [shape.from.table] : [])),
+                  ...(this.#isFollowed ? [shapeFollower] : []),
               ];
     }
 
-    /** Whether the store follows some shapes on demand, by keys it acquires and lets lapse. */
-    get #isFollowingOnDemand(): boolean {
-        return this.#catalog.follows.some((each) => "onDemand" in each);
+    /** Whether shapes have followers here: the store follows types or predicts. */
+    get #isFollowed(): boolean {
+        return this.#catalog.follows.length > 0 || this.outbox !== undefined;
     }
 
     /** The served packages' implementations, in the order of their servers. */
@@ -875,28 +864,17 @@ export class ObjectStore {
         return this.#catalog.decided;
     }
 
-    /** The on-demand follows of the rows standing for callers, acquired where they are missing. */
-    get standing(): readonly OnDemandFollow[] {
+    /** The types whose rows stand for callers, followed where they are missing. */
+    get standing(): readonly ObjectType[] {
         return this.#catalog.standing;
     }
 
-    /** The on-demand follow of a scope's access rows, keyed by scope alone. */
-    static readonly ACCESS_FOLLOW: OnDemandFollow<Record<string, never>> = defineShape({
-        name: ACCESS_PUBLICATION,
-        parameters: schema.object({}),
-        objects: [],
-        queries: () => [],
-    }).onDemand(ACCESS_TTL);
-
-    /** The on-demand follow of followers' queries, absent at their home. */
-    get queriesFollow(): OnDemandFollow | undefined {
-        return this.#catalog.follows.find(
-            (follow): follow is OnDemandFollow =>
-                "onDemand" in follow && follow.shape.name === QUERIES_PUBLICATION,
-        );
+    /** The followed types whose followers' queries the store follows at their home, none there. */
+    get onDemand(): readonly ObjectType[] {
+        return this.#catalog.onDemand;
     }
 
-    /** The types follower replicas compile against: the followed shapes' and the decided. */
+    /** The types follower replicas compile against: the followed and the decided. */
     get followed(): RelationGraph {
         return this.#catalog.followed;
     }
@@ -923,7 +901,12 @@ export class ObjectStore {
 
     /** Find a call's type among the types the store serves, replicates or follows. */
     typeOf(call: Pick<sync.Call, "type">): ObjectType | undefined {
-        return ObjectType.find([...this.objects, ...this.#replicating, ...this.#followed], call);
+        return ObjectType.find(this.#types, call);
+    }
+
+    /** The types the store serves, replicates or follows. */
+    get #types(): readonly ObjectType[] {
+        return [...this.objects, ...this.#replicating, ...this.#followed];
     }
 
     /** The types the store answers queries of: served, replicated and followed ones. */
@@ -931,9 +914,9 @@ export class ObjectStore {
         return [...this.objects, ...this.replicas, ...this.#followed];
     }
 
-    /** The types of the shapes the served code follows, whose rows live at their homes. */
+    /** The types the served code follows, whose rows live at their homes. */
     get #followed(): readonly ObjectType[] {
-        return this.#catalog.follows.flatMap((follow) => follow.shape.objects);
+        return this.#catalog.follows;
     }
 
     /** The scope's branch types, absent for a store without branches. */
@@ -988,7 +971,7 @@ export class ObjectStore {
         return found;
     }
 
-    /** Follow the catalog's follows and the chains, absent for a root store following nothing. */
+    /** Follow the shapes and the chains, absent for a root store following nothing. */
     #following(
         remote: ObjectRemote | undefined,
         publisher: ((home: string) => sync.Publisher) | undefined,
@@ -1001,17 +984,17 @@ export class ObjectStore {
         // place the replicas in the store's scope, toward each scope's home
         const target = this.scope;
 
-        // follow the current catalog's follows' keys and the chains
+        // follow the current catalog's shapes, the followed ones and the chains
         return {
             remote,
             publisher: (home) => publisher?.(home) ?? present(remote, `the publisher of ${home}`),
             subscriptions: async (view, changes) => {
-                // follow the follows' keys, then the chains
-                const followed = await ObjectStore.#followSubscriptions(
-                    this,
-                    this.#catalog.follows,
-                    { target, view, ...(changes === undefined ? {} : { changes }) },
-                );
+                // follow the shapes and the followed ones, then the chains
+                const followed = await this.#shapeSubscriptions({
+                    target,
+                    view,
+                    ...(changes === undefined ? {} : { changes }),
+                });
                 const chainedEntries = (await this.sink.chains(target, view)).map(
                     ({ subscription, home }) => ({ subscription, home }),
                 );
@@ -1150,14 +1133,14 @@ export class ObjectStore {
 
     /** List the access replicas a predicting store follows: one per scope of replicated rows. */
     async #accessEntries(view: Snapshot): Promise<SubscriberEntry[]> {
-        // read the scopes of the keys followed open or not yet lapsed in one read, but local objects' keys
-        const rows = await view.read(followKey).findMany({
+        // read the scopes followed open or not yet lapsed in one read, leaving out local objects' shapes
+        const rows = await view.read(shapeFollower).findMany({
             where: {
                 OR: [{ expiresAt: { isNull: true } }, { expiresAt: { gt: this.clock.now() } }],
             },
         });
         const scopes = [
-            ...new Set(rows.filter((row) => this.#isReplicatedKey(row)).map((row) => row.scope)),
+            ...new Set(rows.filter((row) => this.#isReplicated(row)).map((row) => row.scope)),
         ].toSorted();
 
         // follow each scope's access rows at its home, placed in the store's scope
@@ -1172,27 +1155,13 @@ export class ObjectStore {
         }));
     }
 
-    /** Report whether a followed key's queries read replicated rows, not only local objects. */
-    #isReplicatedKey(row: { readonly shape: string; readonly parameters: string }): boolean {
-        // count a key of a shape the catalog does not follow on demand, such as access rows, as replicated
-        const follow = this.#catalog.follows.find(
-            (each) => "onDemand" in each && each.shape.name === row.shape,
-        );
-        if (follow === undefined) {
-            return true;
-        }
+    /** Report whether a followed shape reads replicated rows: access, or a type not local. */
+    #isReplicated(row: { readonly queries: string }): boolean {
+        const queries = ObjectStore.#queries(row.queries);
 
-        // read the types the key's queries read, replicated when any is not local
-        const { shape } = follow;
-        const queries = shape.queries(shape.parameters.parse(JSON.parse(row.parameters)));
-
-        return queries.some((query) =>
-            shape.objects.some(
-                (type) =>
-                    type.name === query.object &&
-                    type.package.id === query.package &&
-                    type.storage !== "local",
-            ),
+        return (
+            queries.length === 0 ||
+            queries.some((query) => Shape.typeOf(query, this.#types).storage !== "local")
         );
     }
 
@@ -1390,45 +1359,40 @@ export class ObjectStore {
         };
     }
 
-    /** Follow a shape's key on demand until it lapses, waiting a bounded time for the replica. */
-    async acquire<Parameters extends object>(
-        follow: OnDemandFollow<Parameters>,
-        at: FollowKey<Parameters>,
-        signal?: AbortSignal,
-    ): Promise<void> {
-        // read when the store's own follow of the key lapses
-        const { onDemand } = follow;
-        const key = this.#followKey(STORE_FOLLOWER, follow, at);
+    /** Follow a shape as the store for a time, renewing it past half its time, then wait for it. */
+    async acquire(shape: Shape, ttl: Duration, signal?: AbortSignal): Promise<void> {
+        // read when the store's own follow lapses
+        const row = this.#followerRow(STORE_FOLLOWER, shape);
         const [current] = await this.database
-            .select({ expiresAt: followKey.expiresAt })
-            .from(followKey)
-            .where(ObjectStore.#isFollowKey(key));
+            .select({ expiresAt: shapeFollower.expiresAt })
+            .from(shapeFollower)
+            .where(ObjectStore.#isFollower(row));
 
         // renew it past half its time
         const now = this.clock.now();
-        const ttl = Duration.milliseconds(onDemand.ttl);
+        const milliseconds = Duration.milliseconds(ttl);
         const lapses = current?.expiresAt ?? undefined;
-        if (lapses === undefined || lapses - now < ttl / 2) {
-            await this.#writeFollowKeys([key], now + ttl);
+        if (lapses === undefined || lapses - now < milliseconds / 2) {
+            await this.#writeFollowers([row], now + milliseconds);
         }
 
         // wait for the replica to follow it
-        await this.waitSynced(follow, at, signal);
+        await this.waitSynced(shape, signal);
     }
 
-    /** Wait until the replica follows a key's queries, refusing a replica still syncing. */
-    async waitSynced<Parameters extends object>(
-        follow: OnDemandFollow<Parameters>,
-        at: FollowKey<Parameters>,
-        signal?: AbortSignal,
-    ): Promise<void> {
-        // wait on commits until the synced replica follows the key's queries, refusing a late one
-        const { shape } = follow;
-        const { scope } = at.key;
+    /** Wait until the replicas follow a shape's queries, refusing replicas still syncing. */
+    async waitSynced(shape: Shape, signal?: AbortSignal): Promise<void> {
+        // wait on commits until the synced replicas follow the queries, refusing a late one
+        const subject = this.#follower(shape.subject);
+        const read = {
+            scope: shape.scope,
+            queries: shape.queries,
+            ...(subject === undefined ? {} : { subject }),
+        };
         const timeout = this.clock.timeout(ACQUIRE_MILLISECONDS);
         try {
             await this.database.log.waitUntil(
-                () => shape.isSynced(this.database, at.key, this.#follower(at.subject)),
+                () => Shape.isSynced(this.database, read, this.#types),
                 signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
             );
         } catch (error) {
@@ -1438,116 +1402,103 @@ export class ObjectStore {
 
             throw ObjectError.of(
                 "REPLICA_UNAVAILABLE",
-                `replica '${shape.name}' of '${scope}' is unavailable: still syncing`,
+                `replica of '${shape.scope}' is unavailable: still syncing`,
                 { data: { retryAfter: REPLICA_RETRY_MILLISECONDS } },
             );
         }
     }
 
-    /** Follow some keys on demand for a follower until it unfollows them, in one transaction. */
-    async follow<Parameters extends object>(
-        follower: string,
-        follow: OnDemandFollow<Parameters>,
-        keys: readonly FollowKey<Parameters>[],
-    ): Promise<void> {
-        const rows = keys.map((at) => this.#followKey(follower, follow, at));
-        await this.#writeFollowKeys(rows, null);
+    /** Follow some shapes for a follower, until it unfollows them or for a time. */
+    async follow(follower: string, shapes: readonly Shape[], ttl?: Duration): Promise<void> {
+        const rows = shapes.map((shape) => this.#followerRow(follower, shape));
+        const expiresAt = ttl === undefined ? null : this.clock.now() + Duration.milliseconds(ttl);
+        await this.#writeFollowers(rows, expiresAt);
     }
 
-    /** Stop following some keys for a follower, now or after a time to live, in one transaction. */
-    async unfollow<Parameters extends object>(
-        follower: string,
-        follow: OnDemandFollow<Parameters>,
-        keys: readonly FollowKey<Parameters>[],
-        ttl?: Duration,
-    ): Promise<void> {
-        // drop the keys at once, or let them lapse after their time to live
-        const rows = keys.map((at) => this.#followKey(follower, follow, at));
+    /** Unfollow some shapes for a follower, in one transaction. */
+    async unfollow(follower: string, shapes: readonly Shape[]): Promise<void> {
+        const rows = shapes.map((shape) => this.#followerRow(follower, shape));
         if (rows.length === 0) {
             return;
-        } else if (ttl === undefined) {
-            await this.database.transaction(async (transaction) => {
-                for (const row of rows) {
-                    await transaction.delete(followKey).where(ObjectStore.#isFollowKey(row));
-                }
-            });
-        } else {
-            await this.#writeFollowKeys(rows, this.clock.now() + Duration.milliseconds(ttl));
         }
+        await this.database.transaction(async (transaction) => {
+            for (const row of rows) {
+                await transaction.delete(shapeFollower).where(ObjectStore.#isFollower(row));
+            }
+        });
     }
 
-    /** List the keys the store follows on demand, with their followers and lapses. */
-    async followKeys(): Promise<
-        {
-            readonly shape: string;
-            readonly scope: string;
-            readonly parameters: JsonObject;
-            readonly follower: string;
-            readonly expiresAt: number | null;
-        }[]
+    /** List the shapes' followers, with their expiries. */
+    async followers(): Promise<
+        (Shape & { readonly follower: string; readonly expiresAt: number | null })[]
     > {
         const rows = await this.database
             .snapshot()
-            .read(followKey)
+            .read(shapeFollower)
             .findMany({ orderBy: { follower: "asc" } });
 
         return rows.map((row) => ({
-            shape: row.shape,
-            scope: row.scope,
-            parameters: schema.jsonObject().parse(JSON.parse(row.parameters)),
+            ...ObjectStore.#shapeOf(row),
             follower: row.follower,
             expiresAt: row.expiresAt,
         }));
     }
 
-    /** Read a follower's row key of a follow's key. */
-    #followKey<Parameters extends object>(
-        follower: string,
-        follow: OnDemandFollow<Parameters>,
-        at: FollowKey<Parameters>,
-    ): Omit<Select<typeof followKey>, "expiresAt"> {
-        const { scope, ...rest } = at.key;
-
+    /** Read the shape a follower row keeps. */
+    static #shapeOf(
+        row: Pick<Select<typeof shapeFollower>, "scope" | "queries" | "subject">,
+    ): Shape {
         return {
-            shape: follow.shape.name,
-            scope,
-            parameters: canonicalize(follow.shape.parameters.parse(rest)),
-            subject: canonicalize(at.subject ?? this.principal),
+            scope: row.scope,
+            queries: ObjectStore.#queries(row.queries),
+            subject: Subject.parse(JSON.parse(row.subject)),
+        };
+    }
+
+    /** Parse the queries a follower row keeps. */
+    static #queries(text: string): ObjectQueryInput[] {
+        return schema.array(ObjectQueryInput).parse(JSON.parse(text));
+    }
+
+    /** Read a follower's row of a shape, read as the store's principal when it names none. */
+    #followerRow(follower: string, shape: Shape): Omit<Select<typeof shapeFollower>, "expiresAt"> {
+        return {
+            scope: shape.scope,
+            queries: canonicalize(shape.queries),
+            subject: canonicalize(shape.subject ?? this.principal),
             follower,
         };
     }
 
-    /** Write followed keys' lapse or open them in one transaction, evicting lapsed keys. */
-    async #writeFollowKeys(
-        keys: readonly Omit<Select<typeof followKey>, "expiresAt">[],
+    /** Write followers' expiry, or open them, in one transaction. */
+    async #writeFollowers(
+        rows: readonly Omit<Select<typeof shapeFollower>, "expiresAt">[],
         expiresAt: number | null,
     ): Promise<void> {
-        if (keys.length === 0) {
+        if (rows.length === 0) {
             return;
         }
         await this.database
-            .insert(followKey)
-            .values(keys.map((key) => ({ ...key, expiresAt })))
+            .insert(shapeFollower)
+            .values(rows.map((row) => ({ ...row, expiresAt })))
             .onConflictDoUpdate({
                 target: [
-                    followKey.shape,
-                    followKey.scope,
-                    followKey.parameters,
-                    followKey.subject,
-                    followKey.follower,
+                    shapeFollower.scope,
+                    shapeFollower.queries,
+                    shapeFollower.subject,
+                    shapeFollower.follower,
                 ],
                 set: { expiresAt },
             });
     }
 
-    /** Match a follower's row of a key. */
-    static #isFollowKey(key: Omit<Select<typeof followKey>, "expiresAt">): SQL<boolean> {
+    /** Match a follower's row. */
+    static #isFollower(row: Omit<Select<typeof shapeFollower>, "expiresAt">): SQL<boolean> {
         return and(
-            eq(followKey.shape, key.shape),
-            eq(followKey.scope, key.scope),
-            eq(followKey.parameters, key.parameters),
-            eq(followKey.subject, key.subject),
-            eq(followKey.follower, key.follower),
+            eq(shapeFollower.scope, row.scope),
+            eq(shapeFollower.queries, row.queries),
+            eq(shapeFollower.subject, row.subject),
+            eq(shapeFollower.follower, row.follower),
         );
     }
 
@@ -3060,7 +3011,7 @@ export class ObjectStore {
             : {
                   controllers: [
                       this.sink.controller(subscriber),
-                      ...(this.#isFollowingOnDemand ? [this.sink.lapse()] : []),
+                      ...(this.#isFollowed ? [this.sink.lapse()] : []),
                   ],
                   projections: [],
                   cursors: [
@@ -4823,128 +4774,82 @@ export class ObjectStore {
         };
     }
 
-    /** List the subscriptions of the follows' keys, one per scope and principal. */
-    static async #followSubscriptions(
-        store: ObjectStore,
-        follows: readonly Follow[],
-        options: {
-            readonly target: string;
-            readonly view: Snapshot;
-            readonly changes?: readonly Change[];
-        },
-    ): Promise<SubscriberEntry[]> {
-        // read each follow's keys: fixed, from the store's rows, or acquired on demand
-        const keyed = await Promise.all(
-            follows.map(async (follow) => {
-                // leave a chain follow to the sink
-                if ("chain" in follow) {
-                    return [];
-                }
-                // take the acquired keys that have not lapsed
-                else if ("onDemand" in follow) {
-                    return ObjectStore.#acquiredKeys(store, follow, options.view);
-                }
-                // take a follow's fixed keys
-                else if ("keys" in follow) {
-                    return follow.keys.map((key) => ({
-                        shape: follow.shape,
-                        key,
-                    }));
-                }
-                // read a follow's keys from the store's rows
-                else {
-                    const keys = await store.#readKeys(follow, options.view, options.changes);
-
-                    return keys.map((key) => ({ shape: follow.shape, key }));
-                }
-            }),
+    /** List the subscriptions of the declared and the followed shapes, one per replica. */
+    async #shapeSubscriptions(options: {
+        readonly target: string;
+        readonly view: Snapshot;
+        readonly changes?: readonly Change[];
+    }): Promise<SubscriberEntry[]> {
+        // read the shapes: fixed, per row of the store's own types, and followed
+        const read = await Promise.all(
+            this.#catalog.shapes.map(async (shape) =>
+                "from" in shape
+                    ? await this.#readShapes(shape, options.view, options.changes)
+                    : [shape],
+            ),
         );
+        const live = this.#isFollowed ? await this.#live(options.view) : [];
 
-        // group the keys by scope and the principal decided for, the store's own as none, then by shape
-        const groups = new Map<
-            string,
-            {
-                readonly publication: string;
-                readonly scope: string;
-                readonly subject: Subject | undefined;
-                readonly shapes: Map<Shape, Map<string, object>>;
+        // group the queries by replica: publication, scope and principal, the store's own as none
+        const groups = new Map<string, Map<string, Shape>>();
+        for (const shape of [...read.flat(), ...live]) {
+            const subject = this.#follower(shape.subject);
+            for (const query of shape.queries) {
+                const type = Shape.typeOf(query, this.#types);
+                const name = Shape.replicaName(Shape.publicationOf(type), shape.scope, subject);
+                const group = groups.get(name) ?? new Map<string, Shape>();
+                group.set(canonicalize(query), {
+                    scope: shape.scope,
+                    queries: [query],
+                    ...(subject === undefined ? {} : { subject }),
+                });
+                groups.set(name, group);
             }
-        >();
-        for (const { shape, key } of keyed.flat()) {
-            const { scope, ...parameters } = key.key;
-            const subject = store.#follower(key.subject);
-            const { publication } = shape;
-            const name = Shape.replicaName(publication, scope, subject);
-            const group = groups.get(name) ?? {
-                publication,
-                scope,
-                subject,
-                shapes: new Map<Shape, Map<string, object>>(),
-            };
-            const keys = group.shapes.get(shape) ?? new Map<string, object>();
-            keys.set(canonicalize(parameters), parameters);
-            group.shapes.set(shape, keys);
-            groups.set(name, group);
         }
 
         // subscribe to each group toward its scope's home, as one replica
-        return [...groups.values()].map(({ scope, subject, shapes }) => ({
-            subscription: Shape.subscription(
-                scope,
-                [...shapes].map(([shape, keys]) => ({ shape, keys: [...keys.values()] })),
-                {
-                    target: options.target,
-                    writerId: store.writerId,
-                    ...(subject === undefined ? {} : { subject }),
-                },
-            ),
-            home: scope,
-        }));
+        return [...groups.values()].map((group) => {
+            const subscription = Shape.subscription([...group.values()], this.#types, {
+                target: options.target,
+                writerId: this.writerId,
+            });
+
+            return { subscription, home: subscription.scope };
+        });
     }
 
-    /** List an on-demand follow's acquired keys that have not lapsed. */
-    static async #acquiredKeys(
-        store: ObjectStore,
-        follow: OnDemandFollow,
-        view: Snapshot,
-    ): Promise<{ readonly shape: Shape; readonly key: FollowKey }[]> {
-        const rows = await view.read(followKey).findMany({
+    /** List the followed shapes that have not lapsed, each once. */
+    async #live(view: Snapshot): Promise<Shape[]> {
+        const rows = await view.read(shapeFollower).findMany({
             where: {
-                shape: follow.shape.name,
-                OR: [{ expiresAt: { isNull: true } }, { expiresAt: { gt: store.clock.now() } }],
+                OR: [{ expiresAt: { isNull: true } }, { expiresAt: { gt: this.clock.now() } }],
             },
         });
-        const keys = new Map(
-            rows.map((row) => [canonicalize([row.scope, row.parameters, row.subject]), row]),
+        const unique = new Map(
+            rows.map((row) => [canonicalize([row.scope, row.queries, row.subject]), row]),
         );
 
-        return [...keys.values()].map((row) => ({
-            shape: follow.shape,
-            key: {
-                key: { ...schema.jsonObject().parse(JSON.parse(row.parameters)), scope: row.scope },
-                subject: Subject.parse(JSON.parse(row.subject)),
-            },
-        }));
+        return [...unique.values()].map((row) => ObjectStore.#shapeOf(row));
     }
 
-    /** Read the principal a follow is decided for, none for the store's own. */
+    /** Read the principal a shape is read as, none for the store's own. */
     #follower(subject: Subject | undefined): Subject | undefined {
         return subject === undefined || Subject.key(subject) === Subject.key(this.principal)
             ? undefined
             : subject;
     }
 
-    /** Read a follow's keys over the store's rows, again only for rows a change touched. */
-    async #readKeys(
-        follow: RowFollow<object, ObjectType>,
+    /** Read a row shape's shapes over the store's rows, again only for rows a change touched. */
+    async #readShapes(
+        rowShape: RowShape,
         view: Snapshot,
         changes: readonly Change[] | undefined,
-    ): Promise<FollowKey[]> {
+    ): Promise<Shape[]> {
         // read the rows of the store's database the keys come from, in identifier order
-        const table = follow.from.table;
+        const table = rowShape.from.table;
         const rows = await view
             .read(table)
-            .findMany({ where: follow.where ?? {}, orderBy: { id: "asc" } });
+            .findMany({ where: rowShape.where ?? {}, orderBy: { id: "asc" } });
 
         // list the source rows the commit changed, whose keys read again
         const changed = new Set(
@@ -4954,8 +4859,8 @@ export class ObjectStore {
         );
 
         // reuse a row's key while the row and what its key read stay unchanged, else read it again
-        const previous = this.#rowKeys.get(follow);
-        const listed = new Map<string, RowKey>();
+        const previous = this.#rowEntries.get(rowShape);
+        const listed = new Map<string, RowEntry>();
         const keys = await Promise.all(
             rows.map(async (row) => {
                 // reuse the key while the row and what its key read stay unchanged
@@ -4966,29 +4871,29 @@ export class ObjectStore {
                     known !== undefined &&
                     !changed.has(name) &&
                     !changes.some((change) => known.reads.touches(change));
-                const entry = isReused ? known : await this.#readKey(follow, row, view);
+                const entry = isReused ? known : await this.#readShape(rowShape, row, view);
 
                 // list the row's entry, and its reads in the listing's
                 listed.set(name, entry);
                 view.reads?.add(entry.reads);
 
-                return entry.key;
+                return entry.shape === undefined ? [] : [entry.shape];
             }),
         );
-        this.#rowKeys.set(follow, listed);
+        this.#rowEntries.set(rowShape, listed);
 
-        return keys.filter((key) => key !== undefined);
+        return keys.flat();
     }
 
-    /** Read one source row's key, recording what the key read. */
-    async #readKey(
-        follow: RowFollow<object, ObjectType>,
-        row: Parameters<RowFollow<object, ObjectType>["key"]>[0],
+    /** Read the shape one source row follows, recording what it read. */
+    async #readShape(
+        rowShape: RowShape,
+        row: Parameters<RowShape["shape"]>[0],
         view: Snapshot,
-    ): Promise<RowKey> {
+    ): Promise<RowEntry> {
         const reads = new ReadSet();
-        const key = await follow.key(row, view.recording(reads), this.space);
+        const shape = await rowShape.shape(row, view.recording(reads), this.space);
 
-        return { key, reads };
+        return { shape, reads };
     }
 }

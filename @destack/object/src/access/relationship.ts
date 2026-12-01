@@ -9,7 +9,6 @@ import { Empty } from "../method/procedure.ts";
 import { type MethodBuilder } from "../method/builder.ts";
 import { role } from "./role.ts";
 import { defineObject } from "../object/object.ts";
-import { defineShape } from "../replica/shape.ts";
 import { Execution } from "../method/execution.ts";
 import {
     CheckInput,
@@ -224,21 +223,3 @@ export const relationship = defineObject(
         }),
     }),
 );
-
-/** One subject's relationships in every scope. */
-export const relationshipShape = defineShape({
-    name: "relationship",
-    parameters: schema.object({
-        /** The subject's type, such as user. */
-        subjectType: schema.string().min(1),
-        /** The subject's identifier. */
-        subjectId: schema.string().min(1),
-    }),
-    objects: [relationship],
-    queries: ({ subjectType, subjectId }) => [
-        relationship.query({
-            scopes: "every",
-            where: { subject: { type: subjectType, id: subjectId } },
-        }),
-    ],
-});

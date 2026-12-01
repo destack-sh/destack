@@ -29,7 +29,6 @@ import { ObjectCollection, Subscription } from "@destack/object/client";
 import { Feed } from "@destack/sync/dataflow";
 import {
     defineObject,
-    defineShape,
     field,
     propagated,
     tablesOf,
@@ -145,7 +144,11 @@ async function serveHomes(world: Environment, options: { readonly isFollowing?: 
     const replicateStorage = await TestDatabase.create(
         defineDatabase({
             name: "main",
-            ...tablesOf({ packages: [objectPackage], follows: [HOME_FOLLOW], tables: [] }),
+            ...tablesOf({
+                packages: [objectPackage],
+                follows: [person, room, preference],
+                tables: [],
+            }),
         }),
         { environment: world, isMigrated: true },
     );
@@ -215,7 +218,8 @@ async function serveHomes(world: Environment, options: { readonly isFollowing?: 
         environment: world,
         principal: spacePrincipal(roomId),
         servers: serversOf([preference], {
-            follows: [HOME_FOLLOW],
+            follows: [person, room, preference],
+            shapes: [HOME_SHAPE],
         }),
         policies: [person, room],
         database: replicateStorage.database,
@@ -398,20 +402,15 @@ async function homeTheme(database: TestDatabase["database"], id: string): Promis
 /** A preference's value as a client's replica stores it. */
 const Valued = schema.looseObject({ value: schema.string() });
 
-/** The people, their rooms and their preferences, which a room's machine reads. */
-const HOME = defineShape({
-    name: "home",
-    parameters: schema.object({}),
-    objects: [person, room, preference],
-    queries: () => [
+/** The people, their rooms and their preferences at the universe. */
+const HOME_SHAPE = {
+    scope: Scope.universe.id,
+    queries: [
         person.query({}),
         room.query({ scopes: "every" }),
         preference.query({ scopes: "every" }),
     ],
-});
-
-/** The follow of the people, their rooms and their preferences at the universe. */
-const HOME_FOLLOW = HOME.at({ key: { scope: Scope.universe.id } });
+};
 
 test("send enclosing writes home", async () => {
     // run in a world of its own

@@ -4,7 +4,7 @@ import type { PackageHandler } from "./http.ts";
 import type { RequestContext } from "./context.ts";
 import type { PackageContext, ServerContext } from "../workload/workload.ts";
 import type { ObjectType } from "../object/object.ts";
-import type { Follow } from "../replica/shape.ts";
+import type { RowShape, Shape } from "../replica/shape.ts";
 import type { ExternalStorage } from "./external.ts";
 import type { ResourceControllerOptions } from "./provisioned.ts";
 import type { ObjectStore } from "./store.ts";
@@ -32,10 +32,12 @@ export type ImplementationInput<Handle extends ObjectPackage = ObjectPackage> = 
     readonly providers?: ResourceControllerOptions["providers"];
     /** The kinds of objects the package lets installations bind, such as secrets. */
     readonly bindingKinds?: readonly BindingKind[];
-    /** The shapes the package's code reads replicated, with the keys it follows them at. */
-    readonly follows?: readonly Follow[];
-    /** The on-demand follows of the rows standing for callers, acquired where they are missing. */
-    readonly standing?: readonly Extract<Follow, { readonly onDemand: unknown }>[];
+    /** The types the package's code follows, beside the ones its package declares. */
+    readonly follows?: readonly ObjectType[];
+    /** The shapes the package's code follows: fixed, or one per row of its own types. */
+    readonly shapes?: readonly (Shape | RowShape)[];
+    /** The types whose rows stand for callers, followed where they are missing. */
+    readonly standing?: readonly ObjectType[];
     /** The files with the package's external objects. */
     readonly external?: ExternalStorage;
     /** The package's access decisions beside its objects'. */

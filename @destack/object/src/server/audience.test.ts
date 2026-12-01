@@ -26,16 +26,7 @@ import { eq, Table, asc, defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema, type Identifier, Uuid, type UuidEnvironment } from "@destack/schema";
 import { type Page, Scope, type Subject, ReplicaSet } from "@destack/sync";
-import {
-    defineObject,
-    field,
-    tablesOf,
-    nested,
-    propagated,
-    call,
-    defineShape,
-    relationship,
-} from "../index.ts";
+import { defineObject, field, tablesOf, nested, propagated, call, relationship } from "../index.ts";
 import { AccessAudience } from "./audience.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -763,36 +754,22 @@ const card = defineObject(
 );
 
 /** The people and their profiles a space reads. */
-const PEOPLE = defineShape({
-    name: "people",
-    parameters: schema.object({}),
-    objects: [person, profile],
-    queries: () => [person.query({}), profile.query({ scopes: "every" })],
-}).at({ key: { scope: Scope.universe.id } });
+const PEOPLE = {
+    scope: Scope.universe.id,
+    queries: [person.query({}), profile.query({ scopes: "every" })],
+};
 
 /** The people and the badges a space is shown. */
-const SHOWN = defineShape({
-    name: "shown",
-    parameters: schema.object({}),
-    objects: [person, badge],
-    queries: () => [person.query({}), badge.query({ scopes: "every" })],
-}).at({ key: { scope: Scope.universe.id } });
+const SHOWN = {
+    scope: Scope.universe.id,
+    queries: [person.query({}), badge.query({ scopes: "every" })],
+};
 
 /** The cards a space lists. */
-const CARDS = defineShape({
-    name: "cards",
-    parameters: schema.object({}),
-    objects: [card],
-    queries: () => [card.query({})],
-}).at({ key: { scope: Scope.universe.id } });
+const CARDS = { scope: Scope.universe.id, queries: [card.query({})] };
 
 /** The people a space reads. */
-const MEMBERS = defineShape({
-    name: "members",
-    parameters: schema.object({}),
-    objects: [person],
-    queries: () => [person.query({})],
-}).at({ key: { scope: Scope.universe.id } });
+const MEMBERS = { scope: Scope.universe.id, queries: [person.query({})] };
 
 /** Serve people and profiles over a database, following them at the universe through a remote. */
 async function serve(world: Environment, database: DatabaseConnection, remote?: ObjectRemote) {
@@ -801,7 +778,10 @@ async function serve(world: Environment, database: DatabaseConnection, remote?: 
             remote === undefined ? undefined : { kind: "follower", parent: Scope.universe.id },
         environment: world,
         principal: principal.space.reference(Scope.universe.id, spaceId),
-        servers: serversOf([person, profile], remote === undefined ? {} : { follows: [PEOPLE] }),
+        servers: serversOf(
+            [person, profile],
+            remote === undefined ? {} : { follows: [person, profile], shapes: [PEOPLE] },
+        ),
         database,
         ...(remote === undefined ? {} : { remote }),
         callKey: testCallKey,
@@ -820,7 +800,7 @@ test("replicate people's profiles", async () => {
     const home = await TestDatabase.create(tables, { environment: world, isMigrated: true });
     const declared = defineDatabase({
         name: "space",
-        ...tablesOf({ packages: [objectPackage], follows: [PEOPLE], tables: [] }),
+        ...tablesOf({ packages: [objectPackage], follows: [person, profile], tables: [] }),
     });
     const spaceStorage = await TestDatabase.create(declared, {
         environment: world,
@@ -978,7 +958,7 @@ test("replicate shown badges", async () => {
     const spaceStorage = await TestDatabase.create(
         defineDatabase({
             name: "space",
-            ...tablesOf({ packages: [objectPackage], follows: [SHOWN], tables: [] }),
+            ...tablesOf({ packages: [objectPackage], follows: [person, badge], tables: [] }),
         }),
         { environment: world, isMigrated: true },
     );
@@ -1070,7 +1050,7 @@ test("replicate shown badges", async () => {
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: principal.space.reference(Scope.universe.id, spaceId),
-        servers: serversOf([person, badge], { follows: [SHOWN] }),
+        servers: serversOf([person, badge], { follows: [person, badge], shapes: [SHOWN] }),
         database: spaceStorage.database,
         remote: TestRemote.of({
             request: async () => {},
@@ -1115,7 +1095,7 @@ test("replicate guarded rows whole", async () => {
     const spaceStorage = await TestDatabase.create(
         defineDatabase({
             name: "space",
-            ...tablesOf({ packages: [objectPackage], follows: [CARDS], tables: [] }),
+            ...tablesOf({ packages: [objectPackage], follows: [card], tables: [] }),
         }),
         { environment: world, isMigrated: true },
     );
@@ -1163,7 +1143,7 @@ test("replicate guarded rows whole", async () => {
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spaceSubject,
-        servers: serversOf([card], { follows: [CARDS] }),
+        servers: serversOf([card], { follows: [card], shapes: [CARDS] }),
         database: spaceStorage.database,
         remote: TestRemote.of({
             request: async () => {},
@@ -1206,7 +1186,7 @@ test("replicate each person once", async () => {
     const spaceStorage = await TestDatabase.create(
         defineDatabase({
             name: "space",
-            ...tablesOf({ packages: [objectPackage], follows: [MEMBERS], tables: [] }),
+            ...tablesOf({ packages: [objectPackage], follows: [person], tables: [] }),
         }),
         { environment: world, isMigrated: true },
     );
@@ -1258,7 +1238,7 @@ test("replicate each person once", async () => {
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: spaceSubject,
-        servers: serversOf([person], { follows: [MEMBERS] }),
+        servers: serversOf([person], { follows: [person], shapes: [MEMBERS] }),
         database: spaceStorage.database,
         remote: TestRemote.of({
             request: async () => {},

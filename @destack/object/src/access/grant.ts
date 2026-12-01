@@ -4,9 +4,6 @@ import { type MethodBuilder } from "../method/builder.ts";
 import { defineObject } from "../object/object.ts";
 import { Execution } from "../method/execution.ts";
 import { ObjectPolicy } from "../object/access.ts";
-import { defineShape } from "../replica/shape.ts";
-import { schema } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
 import { argument, plural, t } from "@destack/locale";
 
 /** The grants of a scope: what its principal lets delegates do for it. */
@@ -46,14 +43,3 @@ export const grant = defineObject(
         ),
     }),
 );
-
-/** The grants delegated to one principal, which it follows to act for their delegators. */
-export const grantShape = defineShape({
-    name: "grant",
-    parameters: schema.object({
-        /** The principal the grants delegate to. */
-        delegate: ObjectReference,
-    }),
-    objects: [grant],
-    queries: ({ delegate }) => [grant.query({ scopes: "every", where: { delegate } })],
-});
