@@ -721,7 +721,7 @@ test("push review requests", async () => {
     expect(refused).toEqual([
         "BAD_REQUEST",
         "TEXT_INVALID",
-        "action 'document.approve' of 'review' is invalid: it takes text exactly when it declares text",
+        "action 'document.approve' of 'review' is invalid: takes text exactly when it declares text",
     ]);
     await fixture.call(
         "bob",

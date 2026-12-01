@@ -20,7 +20,7 @@ export function implementSubscription(): typeof subscription {
                 if (!(await call.permits(owner, host.permission("read"), parent))) {
                     throw NotificationError.of(
                         "RECIPIENT_DENIED",
-                        `${parent.type} '${parent.id}' is forbidden: ${owner.type} '${owner.id}' cannot read it`,
+                        `${parent.type} '${parent.id}' is forbidden: unreadable by ${owner.type} '${owner.id}'`,
                     );
                 }
 

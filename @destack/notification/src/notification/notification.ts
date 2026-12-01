@@ -220,7 +220,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         if (bytes > PAYLOAD_BYTES) {
             throw NotificationError.of(
                 "PAYLOAD_INVALID",
-                `notification '${this.name}' is invalid: it exceeds ${PAYLOAD_BYTES} bytes`,
+                `notification '${this.name}' is invalid: exceeds ${PAYLOAD_BYTES} bytes`,
             );
         }
 
@@ -318,14 +318,14 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         if (declared === undefined) {
             throw NotificationError.of(
                 "ACTION_INVALID",
-                `action '${name}' is invalid: notification '${this.name}' has no such action`,
+                `action '${name}' is invalid: unknown to notification '${this.name}'`,
             );
         }
         // require text exactly where the action asks for it
         else if ((declared.text === undefined) !== (text === undefined)) {
             throw NotificationError.of(
                 "TEXT_INVALID",
-                `action '${name}' of '${this.name}' is invalid: it takes text exactly when it declares text`,
+                `action '${name}' of '${this.name}' is invalid: takes text exactly when it declares text`,
             );
         }
 

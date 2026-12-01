@@ -65,7 +65,7 @@ export class NotificationServer {
         if (declared === undefined) {
             throw NotificationError.of(
                 "NOTIFICATION_INVALID",
-                `notification '${name}' is invalid: this package declares no such notification`,
+                `notification '${name}' is invalid: unknown to this package`,
             );
         }
 
