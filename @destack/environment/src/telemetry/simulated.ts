@@ -48,6 +48,8 @@ interface SpanTotals {
     world: number;
     /** Their summed host milliseconds, as the machine spent them. */
     host: number;
+    /** Their host times, whose union is the wall time they cover. */
+    readonly times: HostTime[];
     /** The statements run inside them, nested spans included. */
     statements: number;
     /** The paths below, by span name. */
@@ -325,6 +327,7 @@ export class SimulatedTelemetry implements Telemetry {
             count: 0,
             world: 0,
             host: 0,
+            times: [],
             statements: 0,
             children: new Map(),
         };
@@ -343,7 +346,14 @@ export class SimulatedTelemetry implements Telemetry {
             for (const name of names) {
                 let child = path.children.get(name);
                 if (child === undefined) {
-                    child = { count: 0, world: 0, host: 0, statements: 0, children: new Map() };
+                    child = {
+                        count: 0,
+                        world: 0,
+                        host: 0,
+                        times: [],
+                        statements: 0,
+                        children: new Map(),
+                    };
                     path.children.set(name, child);
                 }
                 path = child;
@@ -353,12 +363,15 @@ export class SimulatedTelemetry implements Telemetry {
             path.world += seconds * MILLISECONDS_PER_SECOND + nanoseconds / 1_000_000;
             const time = this.#hostTimes.times.get(span.spanContext().spanId);
             path.host += time === undefined ? 0 : time.end - time.start;
+            if (time !== undefined) {
+                path.times.push(time);
+            }
             const statements = span.attributes[STATEMENTS];
             path.statements += typeof statements === "number" ? statements : 0;
         }
 
         // write the paths, the costliest first, then each histogram's count and summed milliseconds
-        const lines = ["spans: count, world ms, host ms, statements"];
+        const lines = ["spans: count, world ms, host ms, covered ms, statements"];
         SimulatedTelemetry.#write(root, 0, lines);
 
         // write each captured exception once with how often it was captured
@@ -447,18 +460,45 @@ export class SimulatedTelemetry implements Telemetry {
         return `${count}  ${total.toFixed(0)}  ${p50.toFixed(1)}  ${p95.toFixed(1)}`;
     }
 
-    /** Write a path's children, the costliest by host time first, indented by depth. */
+    /** Write a path's children, those covering the most wall time first, indented by depth. */
     static #write(path: SpanTotals, depth: number, lines: string[]): void {
-        const children = [...path.children].toSorted(
-            ([, left], [, right]) => right.host - left.host,
-        );
-        for (const [name, child] of children) {
+        // write the paths covering the most wall time first
+        const children = [...path.children]
+            .map(([name, child]) => ({
+                name,
+                child,
+                covered: SimulatedTelemetry.#covered(child.times),
+            }))
+            .toSorted((left, right) => right.covered - left.covered);
+        for (const { name, child, covered } of children) {
             const indent = "  ".repeat(depth + 1);
             lines.push(
-                `${indent}${name}  ×${child.count}  ${child.world.toFixed(0)}  ${child.host.toFixed(0)}  ${child.statements}`,
+                `${indent}${name}  ×${child.count}  ${child.world.toFixed(0)}  ${child.host.toFixed(0)}  ${covered.toFixed(0)}  ${child.statements}`,
             );
             SimulatedTelemetry.#write(child, depth + 1, lines);
         }
+    }
+
+    /** Measure the wall time some host times cover, counting overlaps once. */
+    static #covered(times: readonly HostTime[]): number {
+        // merge the times in start order, adding each gap-free run once
+        let covered = 0;
+        let start = Number.NEGATIVE_INFINITY;
+        let end = Number.NEGATIVE_INFINITY;
+        for (const time of times.toSorted((left, right) => left.start - right.start)) {
+            // extend the run when the time overlaps it
+            if (time.start <= end) {
+                end = Math.max(end, time.end);
+            }
+            // close the run, if any, and open the next one
+            else {
+                covered += Number.isFinite(start) ? end - start : 0;
+                start = time.start;
+                end = time.end;
+            }
+        }
+
+        return Number.isFinite(start) ? covered + end - start : 0;
     }
 
     /** Count each sum, and each histogram's records and sum, in all and by target. */
