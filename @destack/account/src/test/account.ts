@@ -1,10 +1,10 @@
 import { AUTHORIZATION_REQUEST_PATH } from "../authentication/path.ts";
 import { Bookmark } from "@destack/object/client";
 import type { Environment, HostCapability } from "@destack/environment";
-import { type Dialect, eq, defineDatabase } from "@destack/db";
+import { eq, defineDatabase } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { MemoryBlobStorage } from "@destack/resource";
-import { TestTemplate, TestDatabase, TestRun } from "@destack/db/test";
+import { TestDatabase, FixtureWorld } from "@destack/db/test";
 import { Scope, Subject, RequestId } from "@destack/sync";
 import { InstallationId, type Policy, principal, type Relationship } from "@destack/access";
 import {
@@ -299,7 +299,7 @@ export interface TestAccountOptions {
     readonly resolver?: DnsResolver;
 }
 
-/** How a test serves the account package over its template's stacks and homes, in its world. */
+/** How a test serves the account package over its fixture's stacks and homes, in its world. */
 type ServeOptions = TestAccountOptions & {
     /** The world the store runs in. */
     readonly simulation: Simulation;
@@ -309,17 +309,15 @@ type ServeOptions = TestAccountOptions & {
     readonly homes: HomeServer;
 };
 
-/** The rows an account template writes, and the world a further write puts on them. */
-export interface AccountTemplateOptions<World extends JsonValue> {
-    /** The template's name in its run. */
+/** The rows an account fixture writes, and the world a further write puts on them. */
+export interface AccountFixtureOptions<World extends JsonValue> {
+    /** The fixture's name in its run. */
     readonly name: string;
     /** The stacks spaces are born with, STACKS by default. */
     readonly stacks?: PlatformDefinition["stacks"];
     /** Who serves the platform's homes, the fixture by default. */
     readonly homes?: HomeServer;
-    /** The dialects tests copy it in, every test dialect by default. */
-    readonly dialects?: readonly Dialect[];
-    /** How the template's write serves the account package. */
+    /** How the fixture's write serves the account package. */
     readonly serve?: TestAccountOptions;
     /** Write a world on the fixture's rows, returning what its copies share. */
     readonly world: {
@@ -330,8 +328,8 @@ export interface AccountTemplateOptions<World extends JsonValue> {
     };
 }
 
-/** What an account template's copies share: its write's keys, stacks and homes, and its world. */
-export type AccountTemplateValue<World extends JsonValue> = {
+/** What an account fixture's copies share: its write's keys, stacks and homes, and its world. */
+export type AccountFixtureValue<World extends JsonValue> = {
     /** The keychains' secrets the write ended with. */
     readonly keys: AccountKeysValue;
     /** The sessions of the people with an authenticator, by email. */
@@ -477,19 +475,18 @@ export class TestAccount implements AsyncDisposable {
         return this.simulation.environment(WORLD_NODE);
     }
 
-    /** Define a template of the fixture's rows, and of a world a further write puts on them. */
-    static template<World extends JsonValue>(
-        options: AccountTemplateOptions<World>,
-    ): TestTemplate<AccountTemplateValue<World>, AccountTemplateDatabases> {
-        // write the fixture's rows with the template's stacks and homes
+    /** Define the fixture world of the account rows, and the world a further write puts on them. */
+    static fixture<World extends JsonValue>(
+        options: AccountFixtureOptions<World>,
+    ): FixtureWorld<AccountFixtureValue<World>, AccountFixtureDatabases> {
+        // write the rows with the fixture's stacks and homes
         const stacks = options.stacks ?? STACKS;
         const homes = options.homes ?? "fixture";
         const world = options.world;
 
-        return new TestTemplate({
+        return {
             name: options.name,
             databases: { universe: TestAccount.database },
-            ...(options.dialects === undefined ? {} : { dialects: options.dialects }),
             value: schema.object({
                 keys: AccountKeys.schema,
                 sessions: schema.record(schema.string(), TestSession),
@@ -497,7 +494,8 @@ export class TestAccount implements AsyncDisposable {
                 homes: schema.enum(["fixture", "machine"]),
                 world: world.value,
             }),
-            world: { seed: WORLD_SEED, start: WORLD_START },
+            seed: WORLD_SEED,
+            start: WORLD_START,
             build: async ({ databases: { universe: storage }, directory, simulation }) => {
                 // write and serve the fixture's rows, then the world over them
                 const served = {
@@ -518,13 +516,13 @@ export class TestAccount implements AsyncDisposable {
 
                 return { keys: keys.value(), sessions, stacks, homes, world: value };
             },
-        });
+        };
     }
 
     /** Write and serve the fixture's rows in a fresh database, as a simulation builds one. */
     static async create(
         options: TestAccountOptions &
-            Partial<Pick<AccountTemplateOptions<null>, "stacks" | "homes">> = {},
+            Partial<Pick<AccountFixtureOptions<null>, "stacks" | "homes">> = {},
     ): Promise<TestAccount> {
         // write the fixture's rows with the given stacks and homes, the defaults when absent
         const simulation = TestAccount.#world();
@@ -547,19 +545,18 @@ export class TestAccount implements AsyncDisposable {
 
     /** Serve the account package with the owner's accounts and the platform's organization. */
     static async open(options: TestAccountOptions = {}): Promise<TestAccount> {
-        return (await TestAccount.copy(ACCOUNT_TEMPLATE, options)).accounts;
+        return (await TestAccount.copy(ACCOUNT_FIXTURE, options)).accounts;
     }
 
-    /** Serve a copy of a template's rows, with the world its write put on them. */
+    /** Serve a copy of a fixture's rows, with the world its write put on them. */
     static async copy<World extends JsonValue>(
-        template: TestTemplate<AccountTemplateValue<World>, AccountTemplateDatabases>,
+        fixture: FixtureWorld<AccountFixtureValue<World>, AccountFixtureDatabases>,
         options: TestAccountOptions = {},
     ): Promise<{ readonly accounts: TestAccount; readonly world: World }> {
-        // fork the template's image
-        const image = await TestRun.image(template);
-        const { simulation, databases, value } = await image.fork("copy");
+        // copy the fixture's world
+        const { simulation, databases, value } = await FixtureWorld.copy(fixture);
 
-        // serve it with the keys, stacks and homes the template's write ended with
+        // serve it with the keys, stacks and homes the fixture's write ended with
         const keys = AccountKeys.of(value.keys);
         const { stacks, homes, sessions } = value;
         const serving = { ...options, stacks, homes, simulation };
@@ -1033,7 +1030,7 @@ export class TestAccount implements AsyncDisposable {
     async #signUpPeople(): Promise<void> {
         const context = await this.authenticator.auth.$context;
         for (const { isEnrolled: _, ...person } of PEOPLE) {
-            // seed each person proven, as no mailbox answers the template's write
+            // seed each person proven, as no mailbox answers the fixture's write
             await context.internalAdapter.createUser(
                 { ...person, emailVerified: true, ...SIGN_UP, regionId: "eu" },
                 { method: "email-otp" },
@@ -1483,7 +1480,7 @@ async function managedMachine(
 
 /** The keys of the universe and the declared managed machines, which each seed copy shares. */
 class AccountKeys {
-    /** The keychains' secrets, as an account template's value stores them. */
+    /** The keychains' secrets, as an account fixture's value stores them. */
     static readonly schema = schema.object({
         /** The universe keychain's secrets, by name. */
         universe: schema.record(schema.string(), schema.string()),
@@ -1507,7 +1504,7 @@ class AccountKeys {
         return new AccountKeys(new MemoryKeychain(), new Map());
     }
 
-    /** Open keychains with the secrets of a template's value. */
+    /** Open keychains with the secrets of a fixture's value. */
     static of(value: AccountKeysValue): AccountKeys {
         const managed = Object.entries(value.managed).map(
             ([machineId, secrets]) =>
@@ -1520,7 +1517,7 @@ class AccountKeys {
         return new AccountKeys(AccountKeys.#keychain(value.universe), new Map(managed));
     }
 
-    /** Read the keychains' secrets as a template's value stores them. */
+    /** Read the keychains' secrets as a fixture's value stores them. */
     value(): AccountKeysValue {
         return {
             universe: Object.fromEntries(this.universe.secrets),
@@ -1544,14 +1541,14 @@ class AccountKeys {
     }
 }
 
-/** The one database an account template writes: the universe's. */
-type AccountTemplateDatabases = { readonly universe: typeof TestAccount.database };
+/** The one database an account fixture writes: the universe's. */
+type AccountFixtureDatabases = { readonly universe: typeof TestAccount.database };
 
-/** The keychains' secrets, as an account template's value stores them. */
+/** The keychains' secrets, as an account fixture's value stores them. */
 type AccountKeysValue = schema.Infer<typeof AccountKeys.schema>;
 
 /** The account fixture's rows with the default stacks and the fixture's homes, which tests copy. */
-export const ACCOUNT_TEMPLATE = TestAccount.template({
+export const ACCOUNT_FIXTURE = TestAccount.fixture({
     name: "account",
     world: { value: schema.null(), write: async () => null },
 });
