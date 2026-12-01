@@ -1,4 +1,4 @@
-import { defineInteraction, Interaction } from "@destack/package/declare";
+import type { Interaction } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 
 /** A node's name in a world. */
@@ -61,6 +61,11 @@ const step = schema.union([
     }),
 ]);
 
+/** The verbs of a simulation's own steps, which a union of interactions checks. */
+const VERBS: ReadonlySet<string> = new Set(
+    step.options.flatMap((option) => Object.keys(option.shape)),
+);
+
 /** A step a simulation takes itself: moving its clock, or a fault of its network or nodes. */
 export const SimulationStep = Object.assign(step, {
     /** Report whether a step is one a simulation takes itself. */
@@ -68,7 +73,7 @@ export const SimulationStep = Object.assign(step, {
         return (
             typeof value === "object" &&
             value !== null &&
-            Interaction.verbs(simulationInteraction).some((verb) => verb in value)
+            Object.keys(value).some((key) => VERBS.has(key))
         );
     },
 });
@@ -76,13 +81,10 @@ export const SimulationStep = Object.assign(step, {
 export type SimulationStep = schema.Infer<typeof step>;
 
 /** The interaction of simulations: their own steps, observing nothing of their own. */
-export const simulationInteraction = defineInteraction<
-    SimulationStep,
-    never,
-    Record<never, never>
->({
-    name: "simulation",
-    step: SimulationStep,
-    observation: schema.never(),
-    globals: schema.object({}),
-});
+export const simulationInteraction: Interaction<SimulationStep, never, Record<never, never>> =
+    Object.freeze({
+        name: "simulation",
+        step: SimulationStep,
+        observation: schema.never(),
+        globals: schema.object({}),
+    });
