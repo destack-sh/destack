@@ -16,7 +16,6 @@ import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { expect, test } from "@destack/test";
 import type { Address } from "@destack/view/declare";
 import { Link } from "../link/index.ts";
-import { window } from "../object/index.ts";
 import { BannerCapabilities, Menu, PERSON_PROFILE } from "../server/index.ts";
 import { desktopObjects, localObjects, recordShell } from "../test/index.ts";
 import { Workbench } from "./workbench.ts";
@@ -58,7 +57,7 @@ async function signedIn(
     const { shell, sent } = recordShell();
     const localization = Localization.of(SOURCE_LOCALE, []);
     const logins = await localObjects({ login }, environment);
-    const created = logins.mutate(login).create({
+    const created = logins.login.create({
         issuer: "https://destack.test",
         subject: principal.user.reference(
             Scope.universe.id,
@@ -71,9 +70,9 @@ async function signedIn(
         name: "Florian",
         status: "authenticated",
     });
-    await created.confirmed;
+    await created;
     const row = present(
-        await logins.query.login.findFirst({ where: { id: (await created.predicted).id } }),
+        await logins.login.findFirst({ where: { id: (await created.predicted).id } }),
         "the login",
     );
     const signedInLogin = new Login(
@@ -87,8 +86,8 @@ async function signedIn(
     // record this computer's machine with an open tunnel, replicating nothing from the person's scopes
     const machineId = Identifier.create("machine", environment);
     const computers = await localObjects({ computer }, environment);
-    await computers.call(computer, "create", {
-        ...computer.in(computers.scope),
+    await computers.$call(computer, "create", {
+        ...computer.in(computers.$scope),
         machine: principal.machine.reference(Scope.universe.id, machineId),
         version: "2026.11.0",
         pid: 1,
@@ -164,10 +163,10 @@ test("restore and clear windows", async () => {
             space: SPACE,
         }),
     });
-    const notes = await objects.mutate(window).open({ link: NOTES }).predicted;
+    const notes = await objects.window.open({ link: NOTES }).predicted;
     await simulation.jump(simulation.clock.now() + 1);
-    const board = await objects.mutate(window).open({ link: TASKS }).predicted;
-    await person.showWindows(await objects.query.window.findMany());
+    const board = await objects.window.open({ link: TASKS }).predicted;
+    await person.showWindows(await objects.window.findMany());
 
     // return to the first shown, then to the one focused last
     const first = person.front()?.id;
@@ -183,7 +182,7 @@ test("restore and clear windows", async () => {
         first,
         focused,
         cleared: sent,
-        rows: await objects.query.window.findMany(),
+        rows: await objects.window.findMany(),
         front: person.front(),
     }).toEqual({
         first: notes.id,
@@ -213,12 +212,12 @@ test("open views signed in", async () => {
     });
 
     // open notes and a link addressing nothing
-    const windows = objects.mutate(window);
+    const windows = objects.window;
     const notes = await windows.open({ link: NOTES }).predicted;
     await simulation.jump(simulation.clock.now() + 1);
     const nothing = await windows.open({ link: "destack://nothing" }).predicted;
-    await person.showWindows(await objects.query.window.findMany());
-    const rows = await objects.query.window.findMany();
+    await person.showWindows(await objects.window.findMany());
+    const rows = await objects.window.findMany();
 
     // expect notes shown in the person's profile within the universe, and the failed link closed
     expect({
@@ -260,14 +259,14 @@ test("open navigations in new windows", async () => {
             space: SPACE,
         }),
     });
-    const notes = await objects.mutate(window).open({ link: NOTES }).predicted;
-    await person.showWindows(await objects.query.window.findMany());
+    const notes = await objects.window.open({ link: NOTES }).predicted;
+    await person.showWindows(await objects.window.findMany());
     sent.length = 0;
 
     // navigate to the board beside notes, then to a site off the views
     await person.navigated(notes.id, "http://tasks--personal--florian.localhost:7470/board");
     await person.navigated(notes.id, "https://example.test/docs");
-    const rows = await objects.query.window.findMany();
+    const rows = await objects.window.findMany();
 
     // expect the board opened as a second row beside notes, and the site in the browser
     expect({ links: rows.map((row) => row.link), sent }).toEqual({

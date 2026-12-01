@@ -1,5 +1,5 @@
 import type { Identifier } from "@destack/schema";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 import { type setting, SettingValue } from "@destack/setting/object";
 import { shortcut } from "@destack/view/setting";
 import type { Shell } from "../shell/index.ts";
@@ -21,18 +21,18 @@ export class GlobalShortcut {
 
     /** Register the keys the person's setting resolves to, at every change until aborted. */
     async follow(
-        settings: ObjectClient<{ readonly setting: typeof setting }>,
+        settings: ObjectReplica<{ readonly setting: typeof setting }>,
         person: Identifier<"user">,
         signal: AbortSignal,
     ): Promise<void> {
         // watch the shortcut's values, which arrive once the replica has the person's access rows
         const selection = { scope: person };
         const where = shortcut.condition(selection);
-        const watched = settings.query.setting.findMany({ where }).watch(signal);
+        const watched = settings.setting.findMany({ where }).watch(signal);
 
         // register the keys the values along the person's chain resolve to, at each change
         for await (const values of watched) {
-            const chain = await SettingValue.chain(settings.database.snapshot(), person);
+            const chain = await SettingValue.chain(settings.$database.snapshot(), person);
             await this.register(shortcut.resolve(selection, values, chain).value);
         }
     }

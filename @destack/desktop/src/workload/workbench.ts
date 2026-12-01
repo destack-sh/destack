@@ -6,7 +6,7 @@ import type { Session, UserIdentity } from "@destack/account/client";
 import type { SpaceAddress } from "@destack/account/address";
 import type { ViewCategory } from "@destack/package/manifest";
 import type { Address, ViewAddress } from "@destack/view/declare";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 import { setting } from "@destack/setting/object";
 import { message } from "@destack/message/client";
 import { activity, Inbox, type InboxRow, notification } from "@destack/notification/client";
@@ -17,7 +17,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import type { Telemetry } from "@destack/telemetry/sdk";
-import { type DESKTOP_OBJECTS, window, type WindowRow } from "../object/index.ts";
+import { type DESKTOP_OBJECTS, type WindowRow } from "../object/index.ts";
 import { Link } from "../link/index.ts";
 import {
     Badge,
@@ -84,19 +84,19 @@ export class Workbench {
     /** The shortcut floating the command palette. */
     readonly shortcut: GlobalShortcut;
     /** The person's inbox replicated from their home, which the banners and the badge follow. */
-    readonly inbox: ObjectClient<{
+    readonly inbox: ObjectReplica<{
         readonly notification: typeof notification;
         readonly activity: typeof activity;
         readonly message: typeof message;
     }>;
     /** This computer's machine and the account's spaces, replicated for the tray. */
-    readonly account: ObjectClient<{
+    readonly account: ObjectReplica<{
         readonly machine: typeof machine;
         readonly placement: typeof placement;
         readonly space: typeof space;
     }>;
     /** The person's settings replicated from the universe, which the shortcut follows. */
-    readonly settings: ObjectClient<{ readonly setting: typeof setting }>;
+    readonly settings: ObjectReplica<{ readonly setting: typeof setting }>;
     /** The desktop's telemetry while the person is signed in, exported to their home. */
     readonly telemetry: Telemetry;
     /** The desktop's failures, captured in that telemetry. */
@@ -304,10 +304,10 @@ export class Workbench {
     /** Close every palette, as at most one floats and only while it has focus. */
     async closePalettes(): Promise<void> {
         // close each open palette's row
-        const floating = await this.#desktop.objects.query.window.findMany({
+        const floating = await this.#desktop.objects.window.findMany({
             where: { kind: "palette", deletedAt: { isNull: true } },
         });
-        await Promise.all(floating.map((row) => this.#rows().close({ id: row.id }).confirmed));
+        await Promise.all(floating.map((row) => this.#rows().close({ id: row.id })));
     }
 
     /** Close the row of a window the shell closed, which the next plan removes. */
@@ -321,7 +321,7 @@ export class Workbench {
         // stop the window's place waiting out a drag, then close its row
         shown.stop();
         this.#windows.delete(id);
-        await this.#rows().close({ id }).confirmed;
+        await this.#rows().close({ id });
     }
 
     /** Open a location a window navigated to off its origin. */
@@ -334,7 +334,7 @@ export class Workbench {
         }
         // open the view in a new window, closing the palette or an object's window that led to it
         else {
-            await this.#rows().open({ link: this.#desktop.links.format(address) }).confirmed;
+            await this.#rows().open({ link: this.#desktop.links.format(address) });
             if (source.kind === "palette" || "object" in source.address) {
                 await this.closed(id);
                 await source.close();
@@ -363,7 +363,7 @@ export class Workbench {
         rows: readonly InboxRow[],
     ): Promise<void> {
         // select the banners of the client's unread messages, and plan the shell's commands
-        const now = this.inbox.environment.clock.now();
+        const now = this.inbox.$environment.clock.now();
         const selected = Banner.select(messages, new Inbox(rows, now), this.#client);
         const commands = Banner.plan(this.banners, selected, this.#capabilities);
         for (const command of commands) {
@@ -378,8 +378,8 @@ export class Workbench {
         const shown = commands.flatMap((command) =>
             command.action === "banner.show" ? [command.id] : [],
         );
-        const receipts = this.inbox.mutate(message);
-        await Promise.all(shown.map((id) => receipts.receive({ id }).confirmed));
+        const receipts = this.inbox.message;
+        await Promise.all(shown.map((id) => receipts.receive({ id })));
     }
 
     /** Stop the follows and the windows' places, then close the clients and flush. */
@@ -406,11 +406,11 @@ export class Workbench {
             }
         }
         this.#windows.clear();
-        for (const row of await this.#desktop.objects.query.window.findMany()) {
+        for (const row of await this.#desktop.objects.window.findMany()) {
             if (row.deletedAt === null) {
-                await this.#rows().close({ id: row.id }).confirmed;
+                await this.#rows().close({ id: row.id });
             }
-            await this.#rows().finalize({ id: row.id }).confirmed;
+            await this.#rows().finalize({ id: row.id });
         }
 
         // withdraw the banners, then empty the badge, the tray, the shortcut and the settings item
@@ -463,10 +463,10 @@ export class Workbench {
 
     /** Show the windows at each change of their rows, until stopped. */
     async #followWindows(
-        objects: ObjectClient<typeof DESKTOP_OBJECTS>,
+        objects: ObjectReplica<typeof DESKTOP_OBJECTS>,
         signal: AbortSignal,
     ): Promise<void> {
-        for await (const rows of objects.query.window.findMany().watch(signal)) {
+        for await (const rows of objects.window.findMany().watch(signal)) {
             await this.showWindows(rows);
         }
     }
@@ -494,8 +494,8 @@ export class Workbench {
         }
         // close a duplicate row and focus the window showing its link
         else if (step.kind === "merge") {
-            await this.#rows().close({ id: step.id }).confirmed;
-            await this.#rows().focus({ id: step.into }).confirmed;
+            await this.#rows().close({ id: step.id });
+            await this.#rows().focus({ id: step.into });
         }
         // close a removed row's window, and remove a closing row
         else {
@@ -503,7 +503,7 @@ export class Workbench {
             this.#windows.delete(step.id);
             await shown?.close();
             if (step.isClosing) {
-                await this.#rows().finalize({ id: step.id }).confirmed;
+                await this.#rows().finalize({ id: step.id });
             }
         }
     }
@@ -557,7 +557,7 @@ export class Workbench {
             this.#desktop.localization.render(t`Cannot open link`),
             reason,
         );
-        await this.#rows().close({ id }).confirmed;
+        await this.#rows().close({ id });
     }
 
     /** Read a shown window, absent for a row not shown here. */
@@ -574,6 +574,6 @@ export class Workbench {
 
     /** Change the window rows in the desktop's local objects. */
     #rows() {
-        return this.#desktop.objects.mutate(window);
+        return this.#desktop.objects.window;
     }
 }

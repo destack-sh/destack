@@ -1,13 +1,8 @@
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 import { type Decision, Status } from "@destack/object";
 import type { Address } from "@destack/view/declare";
 import { Link } from "../link/index.ts";
-import {
-    type DESKTOP_OBJECTS,
-    window,
-    type WindowBounds,
-    type WindowRow,
-} from "../object/index.ts";
+import { type DESKTOP_OBJECTS, type WindowBounds, type WindowRow } from "../object/index.ts";
 import type { Shell } from "../shell/index.ts";
 
 /** The browser profile of the person signed in on this computer, removed once they sign out. */
@@ -75,7 +70,7 @@ export type WindowState =
 /** What a window works with: the rows it observes, the shell it shows in and its failures. */
 export interface WindowContext {
     /** The desktop's local objects, which store the window rows. */
-    readonly objects: ObjectClient<typeof DESKTOP_OBJECTS>;
+    readonly objects: ObjectReplica<typeof DESKTOP_OBJECTS>;
     /** The native shell. */
     readonly shell: Shell;
     /** Report a failure no event answers, such as a place written late. */
@@ -253,12 +248,11 @@ export class Window {
         const { objects, report } = this.#context;
         const write = () => {
             this.#placing = undefined;
-            objects
-                .mutate(window)
-                .place({ id: this.id, bounds })
-                .confirmed.catch((error: unknown) => report(error));
+            Promise.resolve(objects.window.place({ id: this.id, bounds })).catch((error: unknown) =>
+                report(error),
+            );
         };
-        void objects.environment.clock
+        void objects.$environment.clock
             .sleep(PLACE_DELAY_MILLISECONDS, resting.signal)
             .then(write, (error: unknown) => {
                 // report a failure other than the stop of the wait
@@ -278,11 +272,11 @@ export class Window {
         row: WindowRow,
         fields?: { readonly title: string; readonly profile: string },
     ): Promise<void> {
-        await this.#context.objects.mutate(window).observe({
+        await this.#context.objects.window.observe({
             id: row.id,
             observedGeneration: row.generation,
             conditions: { [READY]: SHOWN },
             ...(fields === undefined ? {} : { fields }),
-        }).confirmed;
+        });
     }
 }

@@ -5,7 +5,7 @@ import {
     type notification,
 } from "@destack/notification/client";
 import type { message } from "@destack/message/client";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 import type { Shell } from "../shell/index.ts";
 
 /** The application icon's badge: the unread count of the person's inbox. */
@@ -25,7 +25,7 @@ export class Badge {
 
     /** Show the inbox's unread count as it changes, until aborted or its client fails. */
     async follow(
-        inbox: ObjectClient<{
+        inbox: ObjectReplica<{
             readonly notification: typeof notification;
             readonly activity: typeof activity;
             readonly message: typeof message;
@@ -33,8 +33,8 @@ export class Badge {
         signal: AbortSignal,
     ): Promise<void> {
         // count the unread notifications at each change of the inbox
-        const { clock } = inbox.environment;
-        const rows = inbox.query.notification.findMany({ with: { activity: true } }).watch(signal);
+        const { clock } = inbox.$environment;
+        const rows = inbox.notification.findMany({ with: { activity: true } }).watch(signal);
         for await (const read of rows) {
             await this.show(Badge.count(read, clock.now()));
         }

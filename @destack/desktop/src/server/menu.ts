@@ -1,6 +1,6 @@
 import type { Localization } from "@destack/locale";
 import type { Action } from "@destack/object";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 import { present } from "@destack/schema";
 import type { MenuItem, MenuName, Shell } from "../shell/index.ts";
 import { DesktopError } from "../error/index.ts";
@@ -102,7 +102,7 @@ export class Menu {
     /** List an action's entry on a target, none where the target misses its call's condition. */
     async offer(
         offered: MenuAction,
-        client: Pick<ObjectClient, "queryType" | "perform" | "scope">,
+        client: Pick<ObjectReplica, "$collection" | "$perform" | "$scope">,
         id: string,
     ): Promise<MenuEntry[]> {
         // leave out an action calling nothing, or whose condition the target misses, or which the person may not call
@@ -111,7 +111,7 @@ export class Menu {
         const found =
             call === undefined
                 ? undefined
-                : await client.queryType(call.object).findFirst(call.query([id]));
+                : await client.$collection(call.object).findFirst(call.query([id]));
         if (call === undefined || found === undefined) {
             return [];
         }
@@ -119,9 +119,9 @@ export class Menu {
         // call it on the target, then run what follows it
         const run = async () => {
             // perform it on the object in the client's scope
-            const target = call.object.policy.reference(client.scope, id);
+            const target = call.object.policy.reference(client.$scope, id);
             const values = call.target === undefined ? {} : { [call.target]: target };
-            await client.perform(action, { values }).confirmed;
+            await client.$perform(action, { values });
             await after?.(id);
         };
         const title = this.#localization.render(action.title);
@@ -132,7 +132,7 @@ export class Menu {
     /** Offer a watched row's actions in a section at each change, none without a row. */
     async follow(
         section: MenuSection,
-        client: Pick<ObjectClient, "queryType" | "perform" | "scope">,
+        client: Pick<ObjectReplica, "$collection" | "$perform" | "$scope">,
         rows: AsyncIterable<{ readonly id: string } | undefined>,
         actions: readonly MenuAction[],
     ): Promise<void> {

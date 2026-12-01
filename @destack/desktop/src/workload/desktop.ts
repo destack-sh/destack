@@ -9,12 +9,12 @@ import { MachineProcess } from "@destack/machine/computer";
 import { checkForUpdates, distribution, restartToUpdate } from "@destack/update/object";
 import { Profile } from "@destack/update/release";
 import { computer, Device } from "@destack/machine/device";
-import { RelationalQuery } from "@destack/object/client";
-import { type ObjectClient } from "@destack/object/device";
+import { Subscription } from "@destack/object/client";
+import { type ObjectReplica } from "@destack/object/device";
 import { schema } from "@destack/schema";
 import { FOCUS_PARAMETER } from "@destack/view/declare";
 import { start } from "@destack/view/setting";
-import { DESKTOP_OBJECTS, window } from "../object/index.ts";
+import { DESKTOP_OBJECTS } from "../object/index.ts";
 import { Autostart, Menu, type MenuEntry, PERSON_PROFILE } from "../server/index.ts";
 import { type Event, Shell } from "../shell/index.ts";
 import { DesktopLock } from "./lock.ts";
@@ -52,15 +52,15 @@ export class Desktop implements AsyncDisposable {
     /** The native shell. */
     readonly shell: Shell;
     /** The desktop's local objects: its windows and the objects people opened. */
-    readonly objects: ObjectClient<typeof DESKTOP_OBJECTS>;
+    readonly objects: ObjectReplica<typeof DESKTOP_OBJECTS>;
     /** The host's items in the tray and the application menu. */
     readonly menu: Menu;
     /** The desktop's registration at login. */
     readonly autostart: Autostart;
     /** This machine's distribution, which the update commands act on. */
-    readonly #distributions: ObjectClient<{ readonly distribution: typeof distribution }>;
+    readonly #distributions: ObjectReplica<{ readonly distribution: typeof distribution }>;
     /** This computer's record followed from its machine, with the enrollment a person needs. */
-    readonly computers: ObjectClient<{ readonly computer: typeof computer }>;
+    readonly computers: ObjectReplica<{ readonly computer: typeof computer }>;
     /** The links of this profile's desktop. */
     readonly links: Link;
     /** The host's language the desktop shows its menus in, as native applications do. */
@@ -82,9 +82,9 @@ export class Desktop implements AsyncDisposable {
     private constructor(
         device: Device,
         shell: Shell,
-        objects: ObjectClient<typeof DESKTOP_OBJECTS>,
-        distributions: ObjectClient<{ readonly distribution: typeof distribution }>,
-        computers: ObjectClient<{ readonly computer: typeof computer }>,
+        objects: ObjectReplica<typeof DESKTOP_OBJECTS>,
+        distributions: ObjectReplica<{ readonly distribution: typeof distribution }>,
+        computers: ObjectReplica<{ readonly computer: typeof computer }>,
         links: Link,
         environment: DesktopHost,
     ) {
@@ -350,7 +350,7 @@ export class Desktop implements AsyncDisposable {
     async openLink(url: string | null): Promise<void> {
         // open it as a window row, which the person's windows show
         const link = url ?? (await this.#startLink(this.#requireWorkbench()));
-        await this.#windows().open({ link }).confirmed;
+        await this.#windows().open({ link });
     }
 
     /** Bring the window the person returns to into focus, or open the start link without one. */
@@ -362,7 +362,7 @@ export class Desktop implements AsyncDisposable {
         }
         // ask for the window's focus, which the person's windows give it
         else {
-            await this.#windows().focus({ id: front.id }).confirmed;
+            await this.#windows().focus({ id: front.id });
         }
     }
 
@@ -382,8 +382,7 @@ export class Desktop implements AsyncDisposable {
     async openSettings(): Promise<void> {
         // open it as a window row
         const view = await this.#requireWorkbench().view("home");
-        await this.#windows().open({ link: this.links.format({ ...view, view: SETTINGS_VIEW }) })
-            .confirmed;
+        await this.#windows().open({ link: this.links.format({ ...view, view: SETTINGS_VIEW }) });
     }
 
     /** Float the command palette over a space, the focused window's by default, as a window row. */
@@ -406,8 +405,7 @@ export class Desktop implements AsyncDisposable {
                     : `/?${FOCUS_PARAMETER}=${encodeURIComponent(focus.link)}`;
             const view = await workbench.view("command", path);
             await workbench.closePalettes();
-            await this.#windows().open({ link: this.links.format(view), kind: "palette" })
-                .confirmed;
+            await this.#windows().open({ link: this.links.format(view), kind: "palette" });
         }
     }
 
@@ -454,11 +452,11 @@ export class Desktop implements AsyncDisposable {
     async #followLogin(link: string | undefined, signal: AbortSignal): Promise<void> {
         // follow the signed-in people, the setting choosing among them and the machine's enrollment
         const { local } = this.device;
-        const followed = RelationalQuery.latest(
+        const followed = Subscription.latest(
             {
-                signedIn: local.query.login.findMany({}),
-                chosen: local.query.deviceSetting.findMany({ where: currentLogin.reference }),
-                computers: this.computers.query.computer.findMany({}),
+                signedIn: local.login.findMany({}),
+                chosen: local.deviceSetting.findMany({ where: currentLogin.reference }),
+                computers: this.computers.computer.findMany({}),
             },
             signal,
         );
@@ -470,7 +468,7 @@ export class Desktop implements AsyncDisposable {
                 // open the launch link for the first person shown, or the start link without windows
                 const [record] = computers;
                 const isShown = await this.#replace(this.device.choose(signedIn, chosen), record);
-                const windows = await this.objects.query.window.findMany();
+                const windows = await this.objects.window.findMany();
                 if (isShown && (pending !== undefined || windows.length === 0)) {
                     await this.openLink(pending ?? null);
                     pending = undefined;
@@ -486,7 +484,7 @@ export class Desktop implements AsyncDisposable {
         await this.menu.follow(
             "update",
             this.#distributions,
-            this.#distributions.query.distribution.findFirst().watch(signal),
+            this.#distributions.distribution.findFirst().watch(signal),
             [
                 { action: checkForUpdates, after: (id) => this.#tellCurrent(id) },
                 { action: restartToUpdate },
@@ -496,7 +494,7 @@ export class Desktop implements AsyncDisposable {
 
     /** Tell the person the installed release is the latest once a check staged none. */
     async #tellCurrent(id: string): Promise<void> {
-        const checked = await this.#distributions.query.distribution.findFirst({
+        const checked = await this.#distributions.distribution.findFirst({
             where: { id: schema.identifier("distribution").parse(id) },
         });
         if (checked === undefined) {
@@ -591,6 +589,6 @@ export class Desktop implements AsyncDisposable {
 
     /** Change the window rows in the desktop's local objects. */
     #windows() {
-        return this.objects.mutate(window);
+        return this.objects.window;
     }
 }

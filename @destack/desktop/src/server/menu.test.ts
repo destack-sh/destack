@@ -48,12 +48,12 @@ test("fill menu sections", async () => {
 test("offer conditional actions", async () => {
     // open a view's window and a palette, and declare an action focusing views
     const objects = await desktopObjects(testSimulation().environment("desktop"));
-    const view = await objects
-        .mutate(window)
-        .open({ link: "destack://notes--personal--florian/home" }).predicted;
-    const palette = await objects
-        .mutate(window)
-        .open({ link: "destack://home--personal--florian/command", kind: "palette" }).predicted;
+    const view = await objects.window.open({ link: "destack://notes--personal--florian/home" })
+        .predicted;
+    const palette = await objects.window.open({
+        link: "destack://home--personal--florian/command",
+        kind: "palette",
+    }).predicted;
     const focus = defineAction(
         {
             name: "window.focusView",
@@ -73,7 +73,7 @@ test("offer conditional actions", async () => {
     ];
     await menu.set("settings", offered);
     await menu.choose("settings.focus");
-    const focused = await objects.query.window.findFirst({ where: { id: view.id } });
+    const focused = await objects.window.findFirst({ where: { id: view.id } });
 
     // expect it offered on the view only, which it focused now, and no item it no longer shows
     expect({

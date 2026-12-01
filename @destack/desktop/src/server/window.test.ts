@@ -1,8 +1,8 @@
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 import { testSimulation } from "@destack/object/test";
 import { expect, test } from "@destack/test";
 import { Link } from "../link/index.ts";
-import { type DESKTOP_OBJECTS, window, type WindowRow } from "../object/index.ts";
+import { type DESKTOP_OBJECTS, type WindowRow } from "../object/index.ts";
 import { desktopObjects, recordShell } from "../test/index.ts";
 import { present } from "@destack/schema";
 import { Window, type WindowState } from "./window.ts";
@@ -20,7 +20,7 @@ const TASKS = "destack://tasks--personal--florian/board";
 function opened(
     row: WindowRow,
     url: string,
-    objects: ObjectClient<typeof DESKTOP_OBJECTS>,
+    objects: ObjectReplica<typeof DESKTOP_OBJECTS>,
 ): Window {
     const address = present(links.parse(row.link), `the address of ${row.link}`);
     const context = {
@@ -39,7 +39,7 @@ function opened(
 function shown(
     row: WindowRow,
     url: string,
-    objects: ObjectClient<typeof DESKTOP_OBJECTS>,
+    objects: ObjectReplica<typeof DESKTOP_OBJECTS>,
 ): WindowState {
     return { kind: "shown", window: opened(row, url, objects) };
 }
@@ -47,7 +47,7 @@ function shown(
 test("plan windows from rows", async () => {
     const simulation = testSimulation();
     const objects = await desktopObjects(simulation.environment("desktop"));
-    const windows = objects.mutate(window);
+    const windows = objects.window;
 
     // open notes twice and the board once a millisecond apart, so they order as opened
     const notes = await windows.open({ link: NOTES }).predicted;
@@ -55,19 +55,19 @@ test("plan windows from rows", async () => {
     const again = await windows.open({ link: NOTES }).predicted;
     await simulation.jump(simulation.clock.now() + 1);
     const board = await windows.open({ link: TASKS }).predicted;
-    const first = await objects.query.window.findMany();
+    const first = await objects.window.findMany();
 
     // show notes, then ask for its focus and close the board
     const device = new Map([
         [notes.id, shown(notes, "http://notes--personal--florian.localhost:7470/home", objects)],
     ]);
-    await windows.focus({ id: notes.id }).confirmed;
-    await windows.close({ id: board.id }).confirmed;
+    await windows.focus({ id: notes.id });
+    await windows.close({ id: board.id });
     device.set(
         board.id,
         shown(board, "http://tasks--personal--florian.localhost:7470/board", objects),
     );
-    const second = await objects.query.window.findMany();
+    const second = await objects.window.findMany();
 
     // expect the duplicate merged into the earliest row and the closed board removed
     expect({
@@ -91,12 +91,12 @@ test("plan palettes apart", async () => {
     // open a view and a palette at the same link
     const simulation = testSimulation();
     const objects = await desktopObjects(simulation.environment("desktop"));
-    const windows = objects.mutate(window);
+    const windows = objects.window;
     const link = "destack://home--personal--florian/command";
     const view = await windows.open({ link }).predicted;
     await simulation.jump(simulation.clock.now() + 1);
     const palette = await windows.open({ link, kind: "palette" }).predicted;
-    const rows = await objects.query.window.findMany();
+    const rows = await objects.window.findMany();
 
     // show each of them, merging neither into the other
     expect(Window.plan(new Map(), rows)).toEqual([
@@ -109,7 +109,7 @@ test("skip launching windows", async () => {
     // open notes and the board, both launching
     const simulation = testSimulation();
     const objects = await desktopObjects(simulation.environment("desktop"));
-    const windows = objects.mutate(window);
+    const windows = objects.window;
     const notes = await windows.open({ link: NOTES }).predicted;
     await simulation.jump(simulation.clock.now() + 1);
     const board = await windows.open({ link: TASKS }).predicted;
@@ -117,11 +117,11 @@ test("skip launching windows", async () => {
         [notes.id, { kind: "launching" }],
         [board.id, { kind: "launching" }],
     ]);
-    const open = await objects.query.window.findMany();
+    const open = await objects.window.findMany();
 
     // close the board while it launches
-    await windows.close({ id: board.id }).confirmed;
-    const closed = await objects.query.window.findMany();
+    await windows.close({ id: board.id });
+    const closed = await objects.window.findMany();
 
     // expect no step while both launch, then the board removed
     expect({ open: Window.plan(states, open), closed: Window.plan(states, closed) }).toEqual({
@@ -133,7 +133,7 @@ test("skip launching windows", async () => {
 test("write the last drag place", async () => {
     const simulation = testSimulation();
     const objects = await desktopObjects(simulation.environment("desktop"));
-    const windows = objects.mutate(window);
+    const windows = objects.window;
     const notes = await windows.open({ link: NOTES }).predicted;
     const board = await windows.open({ link: TASKS }).predicted;
     const notesWindow = opened(
@@ -156,9 +156,9 @@ test("write the last drag place", async () => {
     boardWindow.stop();
 
     // read the places before and after the windows rest
-    const before = await objects.query.window.findMany();
+    const before = await objects.window.findMany();
     await simulation.run(simulation.clock.now() + 1_000);
-    const after = await objects.query.window.findMany();
+    const after = await objects.window.findMany();
 
     // expect nothing written while dragging, then notes' last place in one write after its open
     expect({

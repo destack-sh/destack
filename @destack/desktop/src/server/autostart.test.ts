@@ -38,12 +38,10 @@ test("toggle autostart", async () => {
 
     // apply the default, then this computer's value once it is stored
     const show = async () =>
-        atLogin.show(await settings.query.deviceSetting.findMany({ where: autostart.reference }));
+        atLogin.show(await settings.deviceSetting.findMany({ where: autostart.reference }));
     await show();
     const release = autostart.package.version;
-    await settings
-        .mutate(deviceSetting)
-        .set({ ...autostart.reference, value: false, release, edition: 1 }).confirmed;
+    await settings.deviceSetting.set({ ...autostart.reference, value: false, release, edition: 1 });
     await show();
 
     // toggle the applied value from the tray

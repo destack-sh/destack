@@ -1,8 +1,8 @@
 import { installation } from "@destack/stack/object";
 import type { Device } from "@destack/machine/device";
 import type { Workbench } from "../workload/workbench.ts";
-import { RelationalQuery } from "@destack/object/client";
-import { type ObjectClient } from "@destack/object/device";
+import { Subscription } from "@destack/object/client";
+import { type ObjectReplica } from "@destack/object/device";
 import { type Message, message } from "@destack/message/client";
 import { activity, type Activity, Inbox, notification } from "@destack/notification/client";
 import { type Identifier, present } from "@destack/schema";
@@ -54,19 +54,17 @@ export class Banner {
 
     /** Follow the messages a desktop shows and the inbox they tell of, read together. */
     static follow(
-        inbox: ObjectClient<{
+        inbox: ObjectReplica<{
             readonly notification: typeof notification;
             readonly activity: typeof activity;
             readonly message: typeof message;
         }>,
         signal: AbortSignal,
     ) {
-        const { query } = inbox;
-
-        return RelationalQuery.latest(
+        return Subscription.latest(
             {
-                messages: query.message.findMany({ where: { status: { in: FOLLOWED_STATUSES } } }),
-                notifications: query.notification.findMany({ with: { activity: true } }),
+                messages: inbox.message.findMany({ where: { status: { in: FOLLOWED_STATUSES } } }),
+                notifications: inbox.notification.findMany({ with: { activity: true } }),
             },
             signal,
         );
@@ -158,7 +156,7 @@ export class Banner {
             { installation },
             stack,
         );
-        const declaring = await installations.query.installation.findFirst({
+        const declaring = await installations.installation.findFirst({
             where: { packageId: shown.packageId },
         });
         if (declaring === undefined) {
@@ -178,12 +176,12 @@ export class Banner {
             { activity },
             stack,
         );
-        const submission = activities.mutate(activity).act({
+        const submission = activities.activity.act({
             id: shown.id,
             action: name,
             ...(text === undefined ? {} : { text }),
         });
-        await submission.confirmed;
+        await submission;
     }
 
     /** List an activity's actions as a banner offers them. */
