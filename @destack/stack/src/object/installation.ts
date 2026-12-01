@@ -747,7 +747,7 @@ export const Installation = {
                 },
             };
             const isRecorded =
-                row.servedRevision?.id === served && Observation.isRecorded(row, report);
+                (row.servedRevision?.id ?? null) === served && Observation.isRecorded(row, report);
 
             // answer a refusal once Serving changes to it
             const before = row.conditions["Serving"];
