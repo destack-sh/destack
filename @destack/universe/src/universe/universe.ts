@@ -288,7 +288,8 @@ export class Universe implements AsyncDisposable {
                     await Account.byHandle(database.snapshot(), handle),
                     "the platform's account",
                 );
-                const plan = new Entitlement(database, accountId, Account.home(platform.id));
+                const followed = Entitlement.shape("every", Account.home(platform.id));
+                const plan = new Entitlement(database, accountId, followed);
 
                 return await plan.decide(use, clock.now());
             },
