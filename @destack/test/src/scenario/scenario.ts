@@ -209,19 +209,42 @@ export const Runner = {
         });
     },
 
-    /** Resolve a scenario's parameter references. */
+    /** Resolve a scenario's parameters for the current tier. */
     resolve(scenario: Scenario): {
         readonly when: readonly unknown[];
         readonly then: readonly Check[];
     } {
+        // set the repetition parameters to one outside the bench, as Go's -benchtime=1x does
+        const isBenched = inject("tier") === "bench";
+        const parameters = isBenched ? scenario.parameters : Runner.once(scenario);
+
         // resolve the steps, then the end's checks
-        const { parameters } = scenario;
         const when = scenario.when.map((step) => Reference.resolve(step, parameters));
         const then = schema
             .array(Check)
             .parse((scenario.then ?? []).map((check) => Reference.resolve(check, parameters)));
 
         return { when, then };
+    },
+
+    /** Set the parameters a scenario's operations repeat by to one, keeping their warm-ups. */
+    once(scenario: Scenario): Readonly<Record<string, number>> {
+        // find the parameters operations repeat by, less those they warm up by
+        const measured = scenario.when.filter((step) => Operation.is(step));
+        const warmed = new Set(measured.flatMap((step) => Reference.names(step.warmup)));
+        const repeated = new Set(
+            measured
+                .flatMap((step) => Reference.names(step.times))
+                .filter((name) => !warmed.has(name)),
+        );
+
+        // set them to one
+        return Object.fromEntries(
+            Object.entries(scenario.parameters).map(([name, value]) => [
+                name,
+                repeated.has(name) ? 1 : value,
+            ]),
+        );
     },
 
     /** Name the first step two plays differ after, none when they agree. */
@@ -414,11 +437,12 @@ async function measure(
         recorded: await Recording.read(driver.telemetry),
     };
 
-    // check metric growth only in a seeded world
+    // check metric growth only on the bench, in a seeded world
     const isSeeded = Object.values(inject("targets") ?? {}).every(
         (target) => !EXTERNAL_TARGETS.has(target),
     );
-    const checks = (operation.then ?? []).filter((check) => isSeeded || !("metric" in check));
+    const isMeasured = isSeeded && inject("tier") === "bench";
+    const checks = (operation.then ?? []).filter((check) => isMeasured || !("metric" in check));
 
     // record the totals and the failed checks
     const cpu = after.usage.user + after.usage.system - before.usage.user - before.usage.system;

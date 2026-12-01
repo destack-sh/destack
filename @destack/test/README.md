@@ -157,7 +157,7 @@ export const countTwice = defineScenario({
 
 ### Bound an operation
 
-An operation step repeats a step and checks the telemetry it recorded; metric checks hold in a seeded world alone, as an external server such as PostgreSQL races, and the bench tier measures time beside the counts.
+The scenario tier sets an operation's repetition parameters to one, and the bench tier checks its metrics.
 
 ```ts
 import { t } from "@destack/locale";
@@ -166,18 +166,18 @@ import { defineScenario, type Interaction } from "@destack/package/declare";
 /** The counter interaction of the scenario above. */
 declare const counter: Interaction;
 
-// allow at most one database operation per increment, without errors
+// allow one database operation per increment
 export const incrementOnce = defineScenario({
     of: "counter",
     interaction: counter,
     name: "increment",
     description: t`Increment a counter with one database operation.`,
     given: { examples: [] },
-    parameters: {},
+    parameters: { calls: 10 },
     when: [
         {
             operation: "increment",
-            times: 10,
+            times: "{calls}",
             step: { action: "increment" },
             then: [
                 { metric: { name: "db.client.operation.duration" }, atMost: 1 },
@@ -185,6 +185,8 @@ export const incrementOnce = defineScenario({
             ],
         },
     ],
+    // count the increments, at any repetition
+    then: [{ observe: { kind: "count" }, is: "{calls}" }],
 });
 ```
 
@@ -310,5 +312,6 @@ Benchmark results follow Go's format, so benchstat compares two runs.
 | Go               | `@destack/test`   | Difference                                    |
 | ---------------- | ----------------- | --------------------------------------------- |
 | `BenchmarkX(b)`  | an operation step | Declares the steps it repeats as data.        |
+| `-benchtime=1x`  | the scenario tier | Repeats once and skips the metric checks.     |
 | `b.ReportMetric` | its `then` checks | Counts come from the world's telemetry.       |
 | benchstat        | `Runner.save`     | Saves results under a baseline for benchstat. |
