@@ -27,6 +27,7 @@ export {
     type Playthrough,
     Recording,
     testImages,
+    testImageStore,
     testModule,
     testScenario,
 } from "./scenario/index.ts";
