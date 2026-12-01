@@ -10,6 +10,7 @@ import {
     or,
     type SQLWrapper,
     BLOB_TABLES,
+    Cache,
 } from "@destack/db";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import { type DependencyRelease, graph, type PackageId } from "@destack/package";
@@ -39,6 +40,14 @@ import {
     buildAttachment,
     buildRoot,
 } from "./table.ts";
+
+/**
+ * The manifests a store keeps parsed, the least recently used dropped first.
+ *
+ * A large package's manifest parses to about 300 KB with its outputs' file lists.
+ * An image loads about 60 builds, so 256 keeps a few images' builds within about 80 MB.
+ */
+const MANIFESTS = 256;
 
 /** The rows one statement binds: 500, far under SQLite's 32,766 parameters at two columns. */
 export const BATCH_ROWS = 500;
@@ -298,8 +307,8 @@ export class BuildStore<
     readonly environment: StoreEnvironment;
     /** The parsed lists of the builds it opens, shared by their readers within a byte budget. */
     readonly lists = new BuildListCache();
-    /** The manifest of each build its users read, parsed once, by digest. */
-    readonly #manifests = new Map<Digest, Promise<BuildManifest>>();
+    /** The manifest of each build its users read lately, parsed once, by digest. */
+    readonly #manifests: Cache<Promise<BuildManifest>>;
     /** The source keeping each build of an image read through it, which keeps the image whole. */
     readonly #located = new Map<Digest, BuildStore>();
     /** The images read so far, by digest, as images never change. */
@@ -331,6 +340,11 @@ export class BuildStore<
         this.sources = options.sources ?? [];
         this.#pullRemote = options.pull;
         this.scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
+        this.#manifests = new Cache({
+            name: "build_manifest",
+            capacity: MANIFESTS,
+            scope: this.scope,
+        });
         this.cache = new BuildCache(this);
     }
 
@@ -1290,15 +1304,15 @@ export class BuildStore<
         }
 
         // read its manifest once, sharing its source's, and forget a failed read
-        let manifest = this.#manifests.get(digest);
-        if (manifest === undefined) {
-            manifest =
+        const manifest = this.#manifests.take(digest, () => {
+            const reading =
                 placed.source === undefined
                     ? this.file(placed.head).then((bytes) => BuildManifest.deserialize(bytes))
                     : placed.source.get(digest);
-            this.#manifests.set(digest, manifest);
-            manifest.catch(() => this.#manifests.delete(digest));
-        }
+            reading.catch(() => this.#manifests.delete(digest));
+
+            return reading;
+        });
 
         return this.#open(await manifest, placed.head);
     }
