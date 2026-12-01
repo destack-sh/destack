@@ -557,10 +557,7 @@ export class TestUniverse implements AsyncDisposable {
                     .delete(quota.table)
                     .where(
                         and(
-                            eq(
-                                quota.table.accountId,
-                                account.id,
-                            ),
+                            eq(quota.table.accountId, account.id),
                             eq(quota.table.packageId, terms.packageId),
                             eq(quota.table.feature, terms.feature),
                         ),
