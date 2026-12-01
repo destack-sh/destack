@@ -61,7 +61,7 @@ test("manage a local repository", async () => {
     expect(await refusal(storage.create("../escape"))).toEqual([
         "BAD_REQUEST",
         "NAME_INVALID",
-        "repository name '../escape' is invalid: it must be letters, digits, '_' and '-', starting with a letter or digit",
+        "repository name '../escape' is invalid: must be letters, digits, '_' and '-', starting with a letter or digit",
     ]);
     await storage.delete(id);
     await storage.delete(id);

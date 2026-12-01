@@ -329,7 +329,7 @@ export class LocalGitStorage implements GitStorage {
         if (!NAME.test(name)) {
             throw GitError.of(
                 "NAME_INVALID",
-                `repository name '${name}' is invalid: it must be letters, digits, '_' and '-', starting with a letter or digit`,
+                `repository name '${name}' is invalid: must be letters, digits, '_' and '-', starting with a letter or digit`,
             );
         }
 
@@ -370,7 +370,7 @@ export class LocalGitStorage implements GitStorage {
             taggedType === undefined
         ) {
             throw new TypeError(
-                `git for-each-ref line '${line}' is invalid: it has fewer than five fields`,
+                `git for-each-ref line '${line}' is invalid: has fewer than five fields`,
             );
         }
 
