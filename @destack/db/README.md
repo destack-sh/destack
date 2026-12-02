@@ -87,7 +87,6 @@ Each column takes `.primaryKey()`, `.notNull()`, `.default(value)`, `.references
 | `log`              | that commits are logged, with their `retention`               |
 | `fullText`         | the text properties a full-text index covers                  |
 | `tree`             | the `id`, `scope` and `parent` properties of a tree per scope |
-| `aggregates`       | counts, sums, minimums and maximums kept on referenced rows   |
 | `dependents`       | rows of other tables that cascade or restrict deletion        |
 | `convert`, `moved` | how an edition converts stored rows, and the previous names   |
 | `predefined`       | rows every database has                                       |
@@ -294,7 +293,7 @@ const relations = defineRelations({ space, note }, (r) => ({
 export const countNotes = (write: (account: string) => Promise<void>): Projection => ({
     name: "note-usage",
     key: "account",
-    all: { table: space, column: "account" },
+    all: [{ table: space, column: "account" }],
     reads: [
         { table: space, fields: ["account"] },
         { table: note, fields: [], path: [relations.get(note, "space")] },
@@ -587,25 +586,32 @@ export const folder = defineTable(
 );
 ```
 
-### Aggregate referencing rows
+### Count related rows
 
-An aggregate stores a count, sum, minimum or maximum of one table's rows on the rows they reference, kept current on every write.
+A rollup measures a relation's rows at query time: a count, sum, average, minimum or maximum.
 
 ```ts
-import { defineTable, integer, text } from "@destack/db";
+import { defineDatabase, defineRelations, defineTable, Expression, text } from "@destack/db";
+import { connectBunSqlite } from "@destack/db/bun";
+import { BunEnvironment } from "@destack/environment/bun";
 
-// define tasks, each in a project
+// define projects and their tasks, each project relating its tasks
+const project = defineTable("project", { id: text("id").primaryKey() });
 const task = defineTable("task", {
     id: text("id").primaryKey(),
     projectId: text("project_id").notNull(),
 });
+const relations = defineRelations({ project, task }, (r) => ({
+    project: { tasks: r.many.task({ from: r.project.id, to: r.task.projectId }) },
+}));
+const work = defineDatabase({ name: "work", tables: [project, task], relations });
 
-// define projects with a count of their tasks
-export const project = defineTable(
-    "project",
-    { id: text("id").primaryKey(), tasks: integer("tasks").notNull().default(0) },
-    { aggregates: [{ from: () => task, function: "count", column: "tasks", key: "projectId" }] },
-);
+// read each project with its count of tasks
+const environment = BunEnvironment.system;
+const database = await connectBunSqlite("work.db", work, { environment });
+const counted = await database.query.project.findMany({
+    extras: { tasks: Expression.rollup("count", "tasks") },
+});
 ```
 
 ### Limit a rate and lease a slot
