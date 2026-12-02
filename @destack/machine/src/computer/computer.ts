@@ -65,6 +65,7 @@ import {
 import { Authenticator } from "./device/authentication/index.ts";
 import { Device } from "./device/device.ts";
 import { MachineError } from "../error/index.ts";
+import { Failure } from "@destack/error";
 import {
     InstallationOrigin,
     LOOPBACK_DOMAIN,
@@ -1272,9 +1273,25 @@ export class Computer implements AsyncDisposable {
 
     /** Route a request the relay forwards through this machine's tunnel. */
     async relay(request: Request): Promise<Response> {
+        // answer unavailable while the machine finishes its enrollment, which the relay routes to already
+        const known = await this.machine.universe().then(
+            (universe) => ({ universe }),
+            (error: unknown) => ({ error }),
+        );
+        if ("error" in known) {
+            const isEnrolling =
+                Failure.isDeclared(known.error) &&
+                Failure.of(known.error).reason === "ENROLLMENT_BLOCKED";
+            const refused = isEnrolling
+                ? MachineError.of("MACHINE_UNAVAILABLE", "machine is unavailable: it is enrolling")
+                : known.error;
+
+            return refusal(refused, this.machine.environment.telemetry);
+        }
+
         // serve a name the relay routes here, else the machine's peers at its origin or its name
         const url = new URL(request.url);
-        const { domains } = await this.machine.universe();
+        const { domains } = known.universe;
         const isOrigin = MachineOrigin.parse(url.hostname, domains.machine) !== undefined;
         const isName = MachineAddress.parse(url.hostname, domains.machine) !== undefined;
         if (!isOrigin && !isName) {
