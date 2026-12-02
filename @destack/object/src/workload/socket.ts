@@ -17,6 +17,7 @@ import type {} from "@destack/package/import-meta";
 
 import type { Fetch } from "../declare/fetch.ts";
 import { reportError } from "../error/report.ts";
+import { REFUSAL_PROTOCOL } from "../replica/connection.ts";
 import { CallFrame } from "../replica/frame.ts";
 import type { Voucher } from "../server/http.ts";
 
@@ -295,20 +296,33 @@ export interface HostListening {
 export class SocketRefusal {
     /** The failure the upgrade's answer states. */
     readonly failure: Failure;
+    /** The headers of the refused socket's upgrade, naming the refusal subprotocol if offered. */
+    readonly headers: Readonly<Record<string, string>>;
 
-    /** Take the failure a refused upgrade states. */
-    private constructor(failure: Failure) {
+    /** Take the failure a refused upgrade states, and its upgrade's headers. */
+    private constructor(failure: Failure, headers: Readonly<Record<string, string>>) {
         this.failure = failure;
+        this.headers = headers;
     }
 
     /** Read an answer's refusal of an upgrade, absent for one that switches or accepts a socket. */
     static async of(request: Request, answer: Response): Promise<SocketRefusal | undefined> {
-        const isRefused =
-            WebSocketUpgrade.of(request) !== undefined &&
-            answer.status !== SWITCHING_STATUS &&
-            !answer.headers.has(SOCKET_HEADER);
+        // refuse an upgrade the answer neither switches nor accepts
+        const upgrade = WebSocketUpgrade.of(request);
+        if (
+            upgrade === undefined ||
+            answer.status === SWITCHING_STATUS ||
+            answer.headers.has(SOCKET_HEADER)
+        ) {
+            return undefined;
+        }
 
-        return isRefused ? new SocketRefusal(await Failure.read(answer)) : undefined;
+        // name the refusal subprotocol a client offered, as servers otherwise name the first offered
+        const headers = upgrade.protocols.includes(REFUSAL_PROTOCOL)
+            ? { "sec-websocket-protocol": REFUSAL_PROTOCOL }
+            : {};
+
+        return new SocketRefusal(await Failure.read(answer), headers);
     }
 
     /** State the refusal on a socket as it opens: its failure, then a close naming its reason. */
@@ -402,7 +416,7 @@ export class HibernationHost {
                 const refusal = await SocketRefusal.of(request, answer);
                 // open a refused upgrade's socket to state its refusal
                 if (refusal !== undefined) {
-                    return { attachment: refusal };
+                    return { attachment: refusal, headers: refusal.headers };
                 }
                 // keep the socket of an upgrade, passing an acceptance a plain call answers on to its caller
                 else if (isUpgrade && answer.headers.has(SOCKET_HEADER)) {
@@ -519,7 +533,7 @@ export class HibernationHost {
                 // open a socket the instance refused to state its refusal
                 const refusal = await SocketRefusal.of(upgrade.request, answer);
                 if (refusal !== undefined) {
-                    client.opened("");
+                    client.opened(refusal.headers["sec-websocket-protocol"] ?? "");
                     await refusal.send({
                         send: async (message) => client.received(message),
                         close: (code, reason) =>

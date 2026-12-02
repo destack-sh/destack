@@ -50,6 +50,9 @@ export const CONNECTION_PATH = "/store/connect";
 /** The WebSocket subprotocol of a store's connection. */
 export const CONNECTION_PROTOCOL = "destack.store";
 
+/** The WebSocket subprotocol of a refused upgrade's socket, which states its refusal and closes. */
+export const REFUSAL_PROTOCOL = "destack.refusal";
+
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
 
@@ -512,6 +515,7 @@ class StoreSocket {
         });
         const protocols = [
             CONNECTION_PROTOCOL,
+            REFUSAL_PROTOCOL,
             ...(token === undefined ? [] : [BearerProtocol.write(token)]),
         ];
         const websocket =

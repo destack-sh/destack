@@ -38,8 +38,9 @@ test("send a refused upgrade", async () => {
         ...host.listen(async () => Response.json(refused.toJSON(), { status: refused.status })),
     });
 
-    // open a socket, recording its frames and its close
-    const socket = simulation.network.of("client").websocket("ws://host.test/", ["destack.store"]);
+    // open a socket offering the store's and the refusal's subprotocols, recording its frames and its close
+    const offered = ["destack.store", "destack.refusal"];
+    const socket = simulation.network.of("client").websocket("ws://host.test/", offered);
     const frames: unknown[] = [];
     socket.addEventListener("message", (event) => frames.push(JSON.parse(String(event.data))));
     const closed = new Promise<CloseEvent>((resolve) => {
@@ -47,9 +48,9 @@ test("send a refused upgrade", async () => {
     });
     const { code, reason } = await simulation.wait(closed);
 
-    // expect the refusal's body once, no subprotocol, and a policy close naming its reason
+    // expect the refusal's subprotocol, its body once, and a policy close naming its reason
     expect({ protocol: socket.protocol, frames, code, reason }).toEqual({
-        protocol: "",
+        protocol: "destack.refusal",
         frames: [refused.toJSON()],
         code: 1008,
         reason: "upgrade refused: SCOPE_NOT_FOUND",
