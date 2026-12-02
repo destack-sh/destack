@@ -44,7 +44,7 @@ export class ViewPage {
         declared: { readonly theme?: ThemeDescription },
     ): Promise<ViewPage> {
         // load the view's root and its own shell
-        const { FALLBACKS } = await import("../page/fallback.tsx");
+        const { FALLBACKS } = await import("../page/region.tsx");
         const component = await view.load(FALLBACKS);
         const { render } = view;
         const own =
