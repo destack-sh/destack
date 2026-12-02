@@ -7,6 +7,7 @@ import {
     Expression,
     type RelationReader,
     DatabaseError,
+    JsonKey,
     TABLE,
 } from "@destack/db";
 import { Node } from "../query/node.ts";
@@ -63,7 +64,7 @@ export class Filter {
 
         return (
             this.#match({
-                field: (name) => resolved[name],
+                field: (name) => JsonKey.read(resolved, name),
                 placeholder: Predicate.unbound,
                 search: (words) =>
                     this.node.table[TABLE].requireFullText().matches(resolved, words),

@@ -20,6 +20,7 @@ import {
     DatabaseError,
     sql,
     type Path,
+    JsonKey,
     Relations,
     describeLog,
 } from "@destack/db";
@@ -389,11 +390,13 @@ export class Node {
         return [...new Set(names.flatMap((name) => this.columnsRead(name)))];
     }
 
-    /** List the logged columns a column or computed value reads. */
+    /** List the logged columns a column, a key of a JSON column or a computed value reads. */
     columnsRead(name: string): string[] {
         const expression = this.extras[name];
 
-        return expression === undefined ? [name] : [...Expression.columns(expression)];
+        return expression === undefined
+            ? [JsonKey.of(this.table, name)?.column.property ?? name]
+            : [...Expression.columns(expression)];
     }
 
     /** List the tables a query reads: its rows', its includes' and its followed relations'. */
@@ -786,10 +789,13 @@ export class Node {
         return this.aggregate;
     }
 
-    /** Require logged columns or computed values. */
+    /** Require logged columns, keys of logged JSON columns, or computed values. */
     #requireLogged(names: ReadonlySet<string>): void {
         for (const name of names) {
-            if (!Object.hasOwn(this.columns, name) && !Object.hasOwn(this.extras, name)) {
+            const isLogged =
+                Object.hasOwn(this.extras, name) ||
+                this.columnsRead(name).every((column) => Object.hasOwn(this.columns, column));
+            if (!isLogged) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
                     `query column '${this.table[TABLE].name}.${name}' is invalid: not logged`,
