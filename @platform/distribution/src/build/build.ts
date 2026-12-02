@@ -543,16 +543,14 @@ export class PlatformBuild implements AsyncDisposable {
         platform: DistributionPlatform,
         isLayered: boolean,
     ): Promise<void> {
-        // write the layer with every runtime's files
+        // link the layer with every runtime's files, written once per release set
         const { files } = this.store.environment;
         if (isLayered) {
-            const layer = join(directory, DISTRIBUTION_LAYER);
-            await this.store.writeLayer(
+            const layer = await this.store.writeLinkedLayer(
                 [...this.images.values()],
                 Runtime.options,
-                layer,
-                "linked",
             );
+            await this.store.link(layer, join(directory, DISTRIBUTION_LAYER));
         }
 
         // write the platform's manifest
