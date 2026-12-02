@@ -535,7 +535,7 @@ function workloadModule(
     return WorkloadModule.write(
         [
             'import { defineWorkload } from "@destack/object/workload";',
-            packageImport(compilation),
+            PackageModule.import(compilation.package.id, PACKAGE_BINDING),
             `import { ViewServer } from "${VIEW_PACKAGE}/static";`,
             ...views.map((view, index) => WorkloadModule.import(view, `view${index}`)),
             `const start = ViewServer.start([${listed}], ${declared});`,
@@ -652,7 +652,7 @@ function deviceModule(views: readonly LocatedView[], compilation: ViewPackage): 
 
     return [
         `import { BrowserEnvironment, serveDevice } from "${VIEW_PACKAGE}/device/browser";`,
-        packageImport(compilation),
+        PackageModule.import(compilation.package.id, PACKAGE_BINDING),
         ...imports,
         ``,
         `export function serve(scope, request, loading) {`,
@@ -732,18 +732,11 @@ function entryModule(
             baseline,
             ...stylesheets,
             `import { BrowserEnvironment, hydrateIslands } from "${VIEW_PACKAGE}/static/browser";`,
-            packageImport(compilation),
+            PackageModule.import(compilation.package.id, PACKAGE_BINDING),
             ``,
             `const islands = import.meta.glob(${JSON.stringify(ISLAND_MODULES)}, { import: "default" });`,
             `await hydrateIslands(${page}, islands, BrowserEnvironment.system);`,
             ``,
         ].join("\n");
     }
-}
-
-/** Write the import of a package from the module each of its releases provides. */
-function packageImport(compilation: ViewPackage): string {
-    const specifier = JSON.stringify(PackageModule.specifier(compilation.package.id));
-
-    return `import ${PACKAGE_BINDING} from ${specifier};`;
 }
