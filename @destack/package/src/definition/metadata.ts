@@ -49,6 +49,17 @@ export const PackageModule = {
         return `import ${binding} from ${JSON.stringify(PackageModule.specifier(id))};`;
     },
 
+    /** Write a value as module code, each copy of a package as the binding its import gives. */
+    write(value: unknown, release: PackageVersion, binding: string): string {
+        // mark each copy of the package, then put the binding in place of each mark
+        const mark = `\0${binding}`;
+        const marked = JSON.stringify(value, (_key, each: unknown) =>
+            PackageVersion.safeParse(each).data?.id === release.id ? mark : each,
+        );
+
+        return marked.replaceAll(JSON.stringify(mark), binding);
+    },
+
     /** Report whether a specifier names a package's module. */
     isSpecifier(specifier: string): boolean {
         return specifier.startsWith(PACKAGE_SPECIFIER);
