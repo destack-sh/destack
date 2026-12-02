@@ -29,9 +29,9 @@ export const article = defineObject(
             /** The article text. */
             body: field.text(RICH_TEXT),
             /** The number of comments on the article. */
-            commentCount: field.count(),
+            commentCount: field.rollup("count", "comments"),
             /** The number of reactions to the article. */
-            reactionCount: field.count(),
+            reactionCount: field.rollup("count", "reactions"),
         },
         attachments: [
             comment.attach({ by: "comment" }),

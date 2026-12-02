@@ -21,7 +21,6 @@ export const reaction = defineObject(
             /** The emoji. */
             emoji: field.string(schema.emoji().max(EMOJI_LENGTH)),
         },
-        aggregates: { reactionCount: { function: "count" } },
         constraints: {
             authorEmoji: {
                 kind: "unique",

@@ -37,7 +37,7 @@ export const article = defineObject(
         scope: space,
         fields: {
             title: field.string(schema.string().min(1).max(200)),
-            commentCount: field.count(),
+            commentCount: field.rollup("count", "comments"),
         },
         attachments: [
             comment.attach({ by: "comment" }),

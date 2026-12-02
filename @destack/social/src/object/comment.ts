@@ -56,9 +56,8 @@ export const comment = defineObject(
             /** Who resolved the thread, absent while open. */
             resolvedBy: field.subject().optional(),
             /** The number of reactions. */
-            reactionCount: field.count(),
+            reactionCount: field.rollup("count", "reactions"),
         },
-        aggregates: { commentCount: { function: "count" } },
         attachments: [
             reaction.attach({ by: "comment" }),
             // attach a thread's subscriptions and activities
