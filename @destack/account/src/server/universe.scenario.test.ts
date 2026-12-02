@@ -274,7 +274,7 @@ test("move the platform home", async () => {
     await new Platform(fixture.store, PLATFORM).apply(fixture.store.clock.now());
     const released = {
         ...PLATFORM_STACK,
-        version: { ...PLATFORM_STACK.version, version: "2026.9.1" },
+        version: { kind: "release" as const, version: "2026.9.1" },
     };
     const declared: PlatformDefinition = {
         ...PLATFORM,

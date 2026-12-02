@@ -1,5 +1,5 @@
 import { DeclarationReference } from "@destack/package/declare";
-import { CallError } from "@destack/object";
+import { LATEST_CHANNEL } from "@destack/object";
 import type { StackPlan } from "@destack/object/server";
 import type { Call } from "@destack/sync";
 import { claim } from "@destack/account/object";
@@ -10,7 +10,7 @@ import type { BuildReader } from "@destack/package/manifest";
 import { type Identifier, present } from "@destack/schema";
 import type { Environment } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
-import { packageObject } from "@destack/registry/object";
+import { channel, packageObject, release } from "@destack/registry/object";
 import { ReleaseReader } from "../release/reader.ts";
 import { type Publisher, Usage } from "../object/index.ts";
 import { Rating } from "./rating.ts";
@@ -45,18 +45,15 @@ export class Metering {
     async requirePublished(plan: StackPlan, packageId: string): Promise<void> {
         // defer while the registry serves no release of the package, rethrowing other failures
         const waiting = `${packageId} waits for its first release`;
-        const found = await plan
-            .query(
-                packageObject.call("get", { ...packageObject.in(plan.stack.scope), id: packageId }),
-            )
-            .catch((error: unknown) => {
-                if (CallError.of(error) !== undefined) {
-                    plan.wait(waiting, packageObject, { id: packageId });
-                }
-                throw error;
-            });
-        if (found.latest === null) {
-            plan.wait(waiting, packageObject, { id: packageId });
+        const latest = {
+            parent: { id: packageObject.identifier(packageId) },
+            name: LATEST_CHANNEL,
+        };
+        const { items } = await plan.query(
+            channel.call("list", { ...channel.in(plan.stack.scope), where: latest }),
+        );
+        if (items.length === 0) {
+            plan.wait(waiting, channel, latest);
         }
     }
 
@@ -67,12 +64,17 @@ export class Metering {
         scope: string,
     ): ReleaseReader {
         return new ReleaseReader(async (packageId) => {
-            // read the package's latest version
-            const found = await source.query(
+            // read the version of the release the package's latest channel points at
+            const where = { parent: { id: packageId }, name: LATEST_CHANNEL };
+            const { items } = await source.query(
                 caller,
-                packageObject.call("get", { ...packageObject.in(scope), id: packageId }),
+                channel.call("list", { ...channel.in(scope), where }),
             );
-            const version = present(found.latest, `the latest release of '${packageId}'`);
+            const latest = present(items[0], `the latest release of '${packageId}'`);
+            const { version } = await source.query(
+                caller,
+                release.call("get", { ...release.in(scope), id: latest.release.id }),
+            );
 
             // read the declarations of the release's build the first time
             const key = `${packageId}@${version}`;

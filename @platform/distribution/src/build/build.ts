@@ -5,7 +5,7 @@ import type { Session } from "@destack/account/client";
 import type { PlatformDefinition } from "@destack/account/server";
 import * as stacks from "@platform/stack";
 import {
-    CallError,
+    LATEST_CHANNEL,
     Claim,
     PackageMount,
     RetryAfter,
@@ -406,18 +406,16 @@ export class PlatformBuild implements AsyncDisposable {
         };
 
         return async (release) => {
-            // read the package's latest version, none before its first release
+            // read the release the package's latest channel points at, none before its first release
             const { registry, home } = await open(PackageName.split(release.name).handle);
-            const published = await CallError.found(
-                registry.package.get({ scope: home, id: release.id }),
-            );
-            const version = published?.latest;
-            if (version === undefined || version === null) {
+            const [followed] = await registry.channel.findMany({
+                scope: home,
+                where: { parent: { id: release.id }, name: LATEST_CHANNEL },
+            });
+            if (followed === undefined) {
                 return undefined;
             }
-
-            // read its release
-            const latest = await Release.find(registry, home, release.id, version);
+            const latest = await registry.release.get({ scope: home, id: followed.release.id });
 
             return { version: latest.version, image: latest.image };
         };
@@ -744,7 +742,7 @@ export class PlatformBuild implements AsyncDisposable {
 
         return {
             packageId: BuildManifest.package(stack.manifest).id,
-            version: { kind: "release", version: "distribution" },
+            version: { kind: "distribution" },
             export: exported,
             settings: { ...placed.settings },
             routes: { ...placed.routes },

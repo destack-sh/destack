@@ -400,10 +400,10 @@ function describeVersion(installed: Pick<Installation, "selection">): string {
         return `checkout ${selection.checkout} · live as it changes`;
     }
     // describe a release by who moves it
-    else if (selection.version === "distribution") {
+    else if (selection.kind === "distribution") {
         return "shipped with Destack · updates with it";
-    } else if (selection.version === "latest") {
-        return "latest · updates automatically";
+    } else if (selection.kind === "channel") {
+        return `${selection.channel} · updates automatically`;
     }
 
     return `${selection.version} · pinned`;

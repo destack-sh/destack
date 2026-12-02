@@ -175,6 +175,10 @@ export const publishCommand: CommandBody = {
     options: {
         ...OUTPUTS_OPTION,
         yes: { type: "boolean", description: "Allow the space's stack to publish as you" },
+        channel: {
+            type: "string",
+            description: "Move this channel to the releases, latest by default",
+        },
     },
     async run({ arguments: { package: directory }, options, isJson: json }, context) {
         await publish(context, present(directory, "the package argument"), json, options);
@@ -201,10 +205,12 @@ async function publish(
     // publish the build and the account's builds it pins that the forge lacks, as the person
     const consent = values["yes"] === true ? "approve" : "ask";
     const stack = await context.package(stackPackage, await device.locate(home), consent);
+    const channel = values["channel"];
     const published = await stack.build.publish({
         spaceId: built.space,
         id: built.id,
         account,
+        ...(typeof channel === "string" ? { channel } : {}),
     });
 
     // print each release, its dependencies before it

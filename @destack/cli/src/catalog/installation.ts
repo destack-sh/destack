@@ -1,9 +1,9 @@
-import type { InstallationVersion } from "@destack/object";
+import { type InstallationVersion, LATEST_CHANNEL, ReleaseSelection } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { type PackageId, PackageName } from "@destack/package";
 import { MAIN_DATABASE } from "@destack/stack/declare";
 import { database } from "@destack/stack/object";
-import { LATEST_TAG, Release } from "@destack/registry/object";
+import { Release } from "@destack/registry/object";
 import { RegistryError } from "@destack/registry/error";
 import { type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
@@ -28,14 +28,14 @@ const INSTALLATION_ARGUMENT = {
     default: STACK_INSTALLATION,
 } as const;
 
-/** What install reads: a release or tag, or a package directory of a checkout. */
+/** What install reads: a release or channel, or a package directory of a checkout. */
 export type PackageSpecifier =
     | {
-          /** A package's release by version, or the release a tag points at. */
+          /** A package's release by version, or the release a channel points at. */
           readonly kind: "release";
           /** The package's name, such as @ada/tasks. */
           readonly name: string;
-          /** The version or tag, latest by default. */
+          /** The version or channel, latest by default. */
           readonly release: string;
       }
     | {
@@ -54,7 +54,7 @@ export const PackageSpecifier = {
             return { kind: "checkout", directory: text };
         }
 
-        // read a package's version, or latest, after its name's leading separator
+        // read a package's version or channel, latest by default, after its name's leading separator
         const separator = text.lastIndexOf(VERSION_SEPARATOR);
         const name = separator > 0 ? text.slice(0, separator) : text;
         if (!PackageName.safeParse(name).success) {
@@ -67,11 +67,11 @@ export const PackageSpecifier = {
         return {
             kind: "release",
             name,
-            release: separator > 0 ? text.slice(separator + 1) : LATEST_TAG,
+            release: separator > 0 ? text.slice(separator + 1) : LATEST_CHANNEL,
         };
     },
 
-    /** Read `@scope/name[@version|@latest]`, refusing a checkout. */
+    /** Read `@scope/name[@version|@channel]`, refusing a checkout. */
     release(text: string): Extract<PackageSpecifier, { readonly kind: "release" }> {
         const specifier = PackageSpecifier.read(text);
         if (specifier.kind !== "release") {
@@ -396,20 +396,21 @@ export class InstallationTarget {
         this.detail = fields.detail;
     }
 
-    /** Resolve a package's release or latest: a version pins its release, latest follows it. */
+    /** Resolve a package's release or channel: a version pins its release, a channel follows it. */
     static async release(
         specifier: Extract<PackageSpecifier, { readonly kind: "release" }>,
         context: CommandContext,
     ): Promise<InstallationTarget> {
-        // take the package's name and the release asked for, or latest
+        // take the package's name and the version or channel asked for
         const { name: packageName, release: asked } = specifier;
+        const selection = ReleaseSelection.of(asked);
 
         // find the package's release asked, naming the package the person asked for
         const { client, home, package: found } = await context.published(packageName);
         if (found === undefined) {
             throw CliError.of("PACKAGE_NOT_FOUND", `package '${packageName}' not found`);
         }
-        const resolved = await Release.find(client, home, found.id, asked).catch(
+        const resolved = await Release.find(client, home, found.id, selection).catch(
             (error: unknown) => {
                 if (RegistryError.is(error, "RELEASE_NOT_FOUND")) {
                     throw CliError.of(
@@ -423,18 +424,18 @@ export class InstallationTarget {
         );
         const released = resolved.version;
 
-        // follow the latest for latest, else pin the release
-        const isLatest = asked === LATEST_TAG;
-        const updates = isLatest ? "latest, updates automatically" : "pinned";
+        // follow a channel, else pin the release
+        const followed = selection.kind === "channel" ? selection.channel : null;
+        const updates = followed === null ? "pinned" : `${followed}, updates automatically`;
 
         return new InstallationTarget({
             packageId: found.id,
-            selection: { kind: "release", version: isLatest ? "latest" : released },
+            selection: followed === null ? { kind: "release", version: released } : selection,
             fallback: PackageName.split(packageName).local,
             output: {
                 package: packageName,
                 version: released,
-                follows: isLatest ? LATEST_TAG : null,
+                follows: followed,
             },
             detail: `${packageName} ${released} · ${updates}`,
         });

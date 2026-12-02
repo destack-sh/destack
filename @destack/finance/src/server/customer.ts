@@ -1,6 +1,7 @@
 import { account } from "@destack/account/object";
 import type { Relation } from "@destack/db";
-import { packageObject } from "@destack/registry/object";
+import { LATEST_CHANNEL } from "@destack/object";
+import { channel } from "@destack/registry/object";
 import { usage } from "@destack/stack/object";
 import {
     charge,
@@ -87,10 +88,11 @@ export function implementCustomer(home: string, metering: Metering): typeof cust
                         path: [FEATURE_DEFAULT_PRODUCT],
                         isListing: true,
                     },
-                    // derive every account again once a package's latest release moves
+                    // derive every account again once a package's latest channel moves
                     {
-                        table: packageObject.table,
-                        fields: ["latest"],
+                        table: channel.table,
+                        where: { name: LATEST_CHANNEL },
+                        fields: ["releaseId"],
                         isListing: true,
                     },
                 ],

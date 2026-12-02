@@ -26,7 +26,15 @@ import { accountServer, DnsOverHttps, Platform } from "@destack/account/server";
 import type { Bucket } from "@destack/bucket";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import type { Keyring } from "@destack/identity";
-import { call, type CallKey, type Fetch, PackageMount, Shape, tablesOf } from "@destack/object";
+import {
+    call,
+    type CallKey,
+    type Fetch,
+    PackageMount,
+    ReleaseSelection,
+    Shape,
+    tablesOf,
+} from "@destack/object";
 import { ObjectConnectionHost, Health, Server } from "@destack/object/server";
 import objectServer, { implementPackage, ObjectStore } from "@destack/object/server";
 import { PackageVersion, PackageId, PackageRelease } from "@destack/package";
@@ -241,7 +249,12 @@ export class Universe implements AsyncDisposable {
                     fetch,
                     options.environment,
                 );
-                const found = await Release.find(registry, home, packageId, named);
+                const found = await Release.find(
+                    registry,
+                    home,
+                    packageId,
+                    ReleaseSelection.of(named),
+                );
                 const mount = await directory.package(home, registryPackage.id, clock.now());
                 const builds = `${mount}${registryPackage.mounts.builds.path}`;
 
