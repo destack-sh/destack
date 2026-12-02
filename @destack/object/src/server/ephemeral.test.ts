@@ -24,7 +24,7 @@ import {
 } from "../index.ts";
 import { implementPackage, EphemeralStorage } from "./index.ts";
 import { type Subscription, type ObjectConnection } from "../client/index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import { definePackage } from "@destack/object";
 import { user } from "../../tests/fixture/schema.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -566,13 +566,13 @@ async function openClient(
     as: Identifier<"user">,
 ) {
     // store the boards and presence in a local database
-    const storage = await TestDatabase.create(ObjectReplica.tables({ board, profile, presence }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ board, profile, presence }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
 
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: world,
         database: storage.database,
         objects: { board, profile, presence },

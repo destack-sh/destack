@@ -6,7 +6,7 @@ import { expect, refusal, test, onTestFinished } from "@destack/test";
 import { TestDatabase } from "@destack/db/test";
 import { type Identifier, present, schema } from "@destack/schema";
 import { type ObjectConnection } from "../client/index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import {
     ObjectAppearance,
     defineObject,
@@ -461,12 +461,12 @@ async function openDevice(
     remote: ObjectConnection,
 ) {
     // create the local database and replicate the space's orders in it
-    const storage = await TestDatabase.create(ObjectReplica.tables({ order }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ order }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: world,
         database: storage.database,
         objects: { order },

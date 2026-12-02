@@ -13,7 +13,7 @@ import type { Terminal } from "../terminal/index.ts";
 
 import { LIST_OPTIONS } from "../catalog/flag.ts";
 import type { ObjectConnection } from "@destack/object/client";
-import type { ObjectReplica } from "@destack/object/device";
+import type { DeviceReplica } from "@destack/object/device";
 import type { CatalogType } from "./type.ts";
 import { Cell } from "../terminal/cell.ts";
 import { Grid } from "../terminal/grid.ts";
@@ -461,10 +461,10 @@ class StoreSettingValues implements SettingValues {
 /** The values this computer's device stores as its local objects. */
 class DeviceSettingValues implements SettingValues {
     /** The device's local setting values. */
-    readonly #settings: ObjectReplica<{ readonly deviceSetting: typeof deviceSetting }>;
+    readonly #settings: DeviceReplica<{ readonly deviceSetting: typeof deviceSetting }>;
 
     /** Read and write the device's local values. */
-    constructor(settings: ObjectReplica<{ readonly deviceSetting: typeof deviceSetting }>) {
+    constructor(settings: DeviceReplica<{ readonly deviceSetting: typeof deviceSetting }>) {
         this.#settings = settings;
     }
 

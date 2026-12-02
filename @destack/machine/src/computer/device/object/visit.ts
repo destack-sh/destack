@@ -1,5 +1,5 @@
 import { intersection, principal, relation, through } from "@destack/access";
-import type { ObjectReplica } from "@destack/object/device";
+import type { DeviceReplica } from "@destack/object/device";
 import type { SelectRecord } from "@destack/db";
 import { defineObject, device, field } from "@destack/object";
 import { Identifier, schema, type Uuid } from "@destack/schema";
@@ -49,7 +49,7 @@ export type Visit = SelectRecord<typeof visit.table>;
 export const Visit = {
     /** Record that a person opened an object of a space now, one visit per person and object. */
     async record(
-        objects: ObjectReplica<{ readonly visit: typeof visit }>,
+        objects: DeviceReplica<{ readonly visit: typeof visit }>,
         subject: Subject,
         spaceId: Identifier<"space">,
         object: ObjectReference,

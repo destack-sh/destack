@@ -1,6 +1,6 @@
 import { principal, StepUp, Role } from "@destack/access";
 import { ObjectConnection, type TextDocument, ObjectCollection } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { space } from "@destack/account/object";
 import type { Login } from "@destack/account/native";
 import type { Workspace } from "@destack/build";
@@ -74,7 +74,7 @@ interface MemberDevice {
     /** The device's replica. */
     readonly database: DatabaseConnection;
     /** The client following the installed objects. */
-    readonly client: ObjectReplica;
+    readonly client: DeviceReplica;
     /** Stops the client's loops. */
     readonly following: AbortController;
 }
@@ -361,10 +361,10 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const { session, place } = await this.#session(signedIn.id, environment);
         const remote = session.connection({ id: packageId }, world.owner.home, place);
         const objects = Object.fromEntries(installed.map(({ type }) => [type.name, type]));
-        const database = await connectBunSqlite(":memory:", ObjectReplica.tables(objects), {
+        const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment,
         });
-        const client = await ObjectReplica.open({
+        const client = await DeviceReplica.open({
             environment,
             database,
             objects,

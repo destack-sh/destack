@@ -2,11 +2,11 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/package/declare";
 import { clientInteraction } from "../scenario/interaction.ts";
 import { notesExample } from "../test/note.ts";
-import { ObjectReplica } from "./replica.ts";
+import { DeviceReplica } from "./replica.ts";
 
 /** Predict, confirm and read a person's notebooks through their client's replica. */
 export const predictAndConfirm = defineScenario({
-    of: ObjectReplica,
+    of: DeviceReplica,
     interaction: clientInteraction,
     name: "predictAndConfirm",
     description: t`Create notebooks through a person's client, waiting for the prediction or the confirmation, and read them back.`,

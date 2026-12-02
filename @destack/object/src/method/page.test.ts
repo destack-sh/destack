@@ -6,7 +6,7 @@ import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { asc, isNull } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { type ObjectConnection } from "../client/index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
 import { ObjectCollection, type ClientOptions } from "@destack/object/client";
@@ -64,12 +64,12 @@ async function servePages(world: Environment) {
 /** Replicate a user's pages on a device. */
 async function openDevice(world: Environment, user: Identifier<"user">, remote: ObjectConnection) {
     // create the local database and replicate the space's pages in it
-    const storage = await TestDatabase.create(ObjectReplica.tables({ page }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ page }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: world,
         database: storage.database,
         objects: { page },

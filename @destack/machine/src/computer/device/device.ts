@@ -50,7 +50,7 @@ import objectPackage from "@destack/object/package";
 import { distribution } from "@destack/update/object";
 import { implementPackage, ObjectStore, type PackageImplementation } from "@destack/object/server";
 import { ObjectRemote, Bookmark, ObjectCollection } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { PackageVersion, PackageId } from "@destack/package";
 import { Identifier, nth, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
@@ -130,7 +130,7 @@ export class Device<
     /** The device's database of local objects, shared by its processes. */
     readonly database: SqliteDatabase;
     /** The device's local objects: its logins, client settings and visits. */
-    readonly local: ObjectReplica<DeviceObjects>;
+    readonly local: DeviceReplica<DeviceObjects>;
     /** The issuer people sign in with. */
     readonly issuer: Issuer;
     /** The people's credentials: the keychain in the machine, the machine in its clients. */
@@ -194,7 +194,7 @@ export class Device<
         // migrate the local objects' tables beside the device store's own
         const { database } = await Device.#file(options.home, options.environment);
         try {
-            await ObjectReplica.migrate(database, objects, Device.#stored());
+            await DeviceReplica.migrate(database, objects, Device.#stored());
         } finally {
             await database.close();
         }
@@ -340,8 +340,8 @@ export class Device<
         database: SqliteDatabase,
         objects: Objects,
         environment: Environment,
-    ): Promise<ObjectReplica<Objects>> {
-        return ObjectReplica.open({
+    ): Promise<DeviceReplica<Objects>> {
+        return DeviceReplica.open({
             environment,
             database,
             objects,
@@ -371,7 +371,7 @@ export class Device<
     /** Open a client of some local object types as the device. */
     objects<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
-    ): Promise<ObjectReplica<Objects>> {
+    ): Promise<DeviceReplica<Objects>> {
         return Device.#objects(this.subject, this.database, objects, this.environment);
     }
 
@@ -667,7 +667,7 @@ export class Device<
     async follow<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
         stack: AsyncDisposableStack,
-    ): Promise<ObjectReplica<Objects>> {
+    ): Promise<DeviceReplica<Objects>> {
         // require one package's objects in their scope's partition
         const machineId = (await this.loopback.computer()).machine.id;
         const [first] = Object.values(objects);
@@ -677,13 +677,13 @@ export class Device<
         const isLocal = first.scopes.some((type) => type.name === device.name);
 
         // store the objects in memory, closed after the client
-        const database = await connectBunSqlite(":memory:", ObjectReplica.tables(objects), {
+        const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment: this.environment,
         });
         stack.defer(() => database.close());
 
         // follow them as their owner until the stack closes: the device's own as the device, else as the machine in its partition
-        return ObjectReplica.start(
+        return DeviceReplica.start(
             {
                 environment: this.environment,
                 database,
@@ -722,9 +722,9 @@ export class Device<
         objects: Objects,
         stack: AsyncDisposableStack,
         consent: SessionConsent = {},
-    ): Promise<ObjectReplica<Objects>> {
+    ): Promise<DeviceReplica<Objects>> {
         // store the objects in memory, closed after the client
-        const database = await connectBunSqlite(":memory:", ObjectReplica.tables(objects), {
+        const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment: this.environment,
         });
         stack.defer(() => database.close());
@@ -740,7 +740,7 @@ export class Device<
         database: DatabaseConnection,
         stack: AsyncDisposableStack,
         consent: SessionConsent = {},
-    ): Promise<ObjectReplica<Objects>> {
+    ): Promise<DeviceReplica<Objects>> {
         // connect to the package serving the objects, a whole space's at its stack
         const [first] = Object.values(objects);
         if (first === undefined) {
@@ -760,7 +760,7 @@ export class Device<
         );
 
         // follow them as the person until the stack closes, the connection with it
-        return ObjectReplica.start(
+        return DeviceReplica.start(
             {
                 environment: this.environment,
                 database,

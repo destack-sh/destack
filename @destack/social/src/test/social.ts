@@ -5,7 +5,7 @@ import { type Simulation, type SimulatedClock } from "@destack/environment/simul
 import { notification } from "@destack/notification/object";
 import { TestNotification } from "@destack/notification/test";
 import { ObjectType } from "@destack/object";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { type TestCaller, testBuild } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/test";
@@ -268,12 +268,12 @@ export class TestSocial implements AsyncDisposable {
         // replicate presence into a local database through the actor's endpoint of social
         const caller = this.#callers[actor];
         const environment = this.simulation.environment(`follower-${actor}`);
-        const database = await connectBunSqlite(":memory:", ObjectReplica.tables({ presence }), {
+        const database = await connectBunSqlite(":memory:", DeviceReplica.tables({ presence }), {
             environment,
         });
         const resources = new AsyncDisposableStack();
         resources.defer(() => database.close());
-        const client = await ObjectReplica.open({
+        const client = await DeviceReplica.open({
             environment,
             database,
             objects: { presence },
@@ -303,7 +303,7 @@ export class TestSocial implements AsyncDisposable {
 /** A client following presence, reading its rows each time they change. */
 export class TestFollower {
     /** The client replicating presence. */
-    readonly #client: ObjectReplica<{ readonly presence: typeof presence }>;
+    readonly #client: DeviceReplica<{ readonly presence: typeof presence }>;
     /** The resources the client runs on, such as its local database. */
     readonly #resources: AsyncDisposableStack;
     /** The cancellation of the client's run and its watch. */
@@ -319,7 +319,7 @@ export class TestFollower {
 
     /** Run a client and watch its presence rows. */
     constructor(
-        client: ObjectReplica<{ readonly presence: typeof presence }>,
+        client: DeviceReplica<{ readonly presence: typeof presence }>,
         resources: AsyncDisposableStack,
         settle: <Value>(work: Promise<Value>) => Promise<Value>,
     ) {

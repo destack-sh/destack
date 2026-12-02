@@ -8,7 +8,7 @@ import { ObjectError } from "../error/index.ts";
 import type { MutationContext, Submission } from "./submission.ts";
 import type { SearchOptions, SearchResult } from "./search.ts";
 import { ObjectCollection, type ObjectClient, type ObjectSource } from "./collection.ts";
-import { ObjectNode } from "./node.ts";
+import { ObjectReplica } from "./replica.ts";
 import type { Subscription } from "./query.ts";
 import { TextDocument } from "./text.ts";
 import type { Action } from "../declare/action.ts";
@@ -32,10 +32,10 @@ export type BrowserTabEnvironment = Environment<"locks" | "broadcast" | "storage
 /** Start the device worker, returning how to stop it. */
 export type BrowserTabWorker = () => Promise<() => Promise<void>>;
 
-/** A handle on a scope's replica held elsewhere, such as at the device a tab reaches. */
-export class ObjectReplicaHandle<
+/** One scope's objects held elsewhere, such as at the device a tab reaches, over a channel. */
+export class ChannelReplica<
     Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
-> implements ObjectNode<Objects> {
+> implements ObjectReplica<Objects> {
     /** The scope whose objects the tab reads and writes. */
     readonly $scope: string;
     /** The calling principal. */
@@ -50,7 +50,7 @@ export class ObjectReplicaHandle<
     readonly #moment = (): Moment => this.$context().moment;
 
     /** The person's undo and redo at the device. */
-    readonly $undoStack: ObjectNode["$undoStack"];
+    readonly $undoStack: ObjectReplica["$undoStack"];
     /** Settles once the device has the caller's access rows, or refuses with why not. */
     readonly $ready: Promise<void>;
     /** The device the tab reads and writes through, as a party sharing the page's one channel. */
@@ -58,7 +58,7 @@ export class ObjectReplicaHandle<
     /** The page's election of the device. */
     readonly #election: DeviceElection;
     /** The tab that joined the channel, which leaves it, absent for that tab itself. */
-    readonly #base: ObjectReplicaHandle | undefined;
+    readonly #base: ChannelReplica | undefined;
 
     /** Read and write one scope through the device on a channel. */
     private constructor(
@@ -70,7 +70,7 @@ export class ObjectReplicaHandle<
             readonly election: DeviceElection;
             readonly environment: Environment;
         },
-        base?: ObjectReplicaHandle,
+        base?: ChannelReplica,
     ) {
         // read and write the scope's object types at the device
         this.#remote = remote;
@@ -97,7 +97,7 @@ export class ObjectReplicaHandle<
         ObjectCollection.define(this, collections);
     }
 
-    /** Open a tab's node of one scope over the person's device on the origin's channel. */
+    /** Open a tab's replica of one scope over the person's device on the origin's channel. */
     static open<const Objects extends Readonly<Record<string, ObjectType>>>(options: {
         /** The device's name, shared by every tab that opens the same device. */
         readonly name: string;
@@ -111,14 +111,14 @@ export class ObjectReplicaHandle<
         readonly election: DeviceElection;
         /** The environment the tab runs in, with the browser's channels. */
         readonly environment: Environment & BrowserTabEnvironment;
-    }): ObjectReplicaHandle<Objects> & ObjectClient<Objects> {
+    }): ChannelReplica<Objects> & ObjectClient<Objects> {
         // join the device's channel as one party
         const { environment } = options;
         const channel = broadcastChannel(`destack:${options.name}`, environment);
         const remote = new ChannelRemote(channel, RequestId.create(environment), environment);
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the constructor defines each key's collection
-        return new ObjectReplicaHandle(remote, options) as ObjectReplicaHandle<Objects> &
+        return new ChannelReplica(remote, options) as ChannelReplica<Objects> &
             ObjectClient<Objects>;
     }
 
@@ -159,12 +159,12 @@ export class ObjectReplicaHandle<
         action: Action<Inputs>,
         values: ActionArguments<Inputs>,
     ): Submission<readonly unknown[]> {
-        return ObjectNode.perform(this, action, values, (run) => this.$mutation(run));
+        return ObjectReplica.perform(this, action, values, (run) => this.$mutation(run));
     }
 
     /** Read what actions read here: who the tab is for, its scope, the time, and some places. */
     $context(places: readonly Place[] = []): ActionContext {
-        return ObjectNode.context(this, places);
+        return ObjectReplica.context(this, places);
     }
 
     /** Follow one text field of an object as an editor edits it. */
@@ -190,18 +190,18 @@ export class ObjectReplicaHandle<
     $at<const Selected extends Readonly<Record<string, ObjectType>>>(
         scope: string,
         objects: Selected,
-    ): ObjectReplicaHandle<Selected> & ObjectClient<Selected> {
+    ): ChannelReplica<Selected> & ObjectClient<Selected> {
         // open the scope's tab over the same device and election
         const { $caller: caller, $environment: environment } = this;
         const election = this.#election;
-        const tab = new ObjectReplicaHandle(
+        const tab = new ChannelReplica(
             this.#remote.at(),
             { objects, scope, caller, election, environment },
             this.#base ?? this,
         );
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the constructor defines each key's collection
-        return tab as ObjectReplicaHandle<Selected> & ObjectClient<Selected>;
+        return tab as ChannelReplica<Selected> & ObjectClient<Selected>;
     }
 
     /** Abandon the tab's sends, and leave the device's channel as the tab that joined it. */

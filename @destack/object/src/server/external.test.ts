@@ -18,7 +18,7 @@ import { RequestId, Scope } from "@destack/sync";
 import { subjectContext, testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
 import { implementPackage } from "./index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import { definePackage, type MethodVisibility } from "@destack/object";
 import { note, notebook, notesPackage } from "../test/note.ts";
 import objectPackage from "../package.ts";
@@ -203,12 +203,12 @@ test("read external objects", async () => {
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
-    const local = await TestDatabase.create(ObjectReplica.tables({ notebook, note, entry }), {
+    const local = await TestDatabase.create(DeviceReplica.tables({ notebook, note, entry }), {
         environment: world,
         dialect: "sqlite",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: world,
         database: local.database,
         objects: { notebook, note, entry },

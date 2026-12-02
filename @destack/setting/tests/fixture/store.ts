@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { connectBunSqlite } from "@destack/db/bun";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { TestObjectStore } from "@destack/object/test";
 import { Identifier } from "@destack/schema";
 import { onTestFinished } from "@destack/test";
@@ -48,7 +48,7 @@ export async function followScope(
     served: TestObjectStore,
     scope: string,
 ): Promise<
-    ObjectReplica<{
+    DeviceReplica<{
         readonly setting: typeof setting;
         readonly deviceSetting: typeof deviceSetting;
     }>
@@ -56,11 +56,11 @@ export async function followScope(
     // replicate the scope's values into a local database beside the device's own values
     const local = await connectBunSqlite(
         ":memory:",
-        ObjectReplica.tables({ setting, deviceSetting }),
+        DeviceReplica.tables({ setting, deviceSetting }),
         { environment: served.environment },
     );
     onTestFinished(() => local.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: served.environment,
         database: local,
         objects: { setting, deviceSetting },

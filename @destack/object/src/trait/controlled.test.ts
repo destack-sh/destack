@@ -9,7 +9,7 @@ import { TestDatabase } from "@destack/db/test";
 import { Identifier, present, schema } from "@destack/schema";
 import { defineObject, device, field, tablesOf, controlled } from "../index.ts";
 import { ObjectRemote } from "../client/index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import { connectBunSqlite } from "@destack/db/bun";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
@@ -564,7 +564,7 @@ test("control local objects", async () => {
         Scope.universe.id,
         Identifier.create("device", environment),
     );
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment,
         database,
         objects: { lamp },

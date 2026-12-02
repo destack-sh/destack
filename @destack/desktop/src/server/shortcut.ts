@@ -1,5 +1,5 @@
 import type { Identifier } from "@destack/schema";
-import type { ObjectReplica } from "@destack/object/device";
+import type { DeviceReplica } from "@destack/object/device";
 import { type setting, SettingValue } from "@destack/setting/object";
 import { shortcut } from "@destack/view/setting";
 import type { Shell } from "../shell/index.ts";
@@ -21,7 +21,7 @@ export class GlobalShortcut {
 
     /** Register the keys the person's setting resolves to, at every change until aborted. */
     async follow(
-        settings: ObjectReplica<{ readonly setting: typeof setting }>,
+        settings: DeviceReplica<{ readonly setting: typeof setting }>,
         person: Identifier<"user">,
         signal: AbortSignal,
     ): Promise<void> {

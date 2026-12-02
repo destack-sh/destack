@@ -4,7 +4,7 @@ import type { Environment } from "@destack/environment";
 import type {} from "@destack/environment/browser";
 import type { Duration } from "@destack/schema";
 import type { Subject } from "@destack/sync";
-import { ObjectReplica } from "./replica.ts";
+import { DeviceReplica } from "./replica.ts";
 import type { ObjectType } from "../object/object.ts";
 import { ChannelRemote } from "../replica/channel.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -16,16 +16,16 @@ export class BrowserDevice<
     Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
 > {
     /** The device's client of the person's scope, predicting and pushing the tabs' writes. */
-    readonly client: ObjectReplica<Objects>;
+    readonly client: DeviceReplica<Objects>;
     /** The device's client of each other scope its tabs opened, by scope. */
-    readonly #scopes: Map<string, Promise<ObjectReplica<Objects>>>;
+    readonly #scopes: Map<string, Promise<DeviceReplica<Objects>>>;
     /** Stop answering the tabs. */
     readonly #stop: () => void;
 
     /** Serve the clients of the tabs' scopes on a channel. */
     private constructor(
-        client: ObjectReplica<Objects>,
-        scopes: Map<string, Promise<ObjectReplica<Objects>>>,
+        client: DeviceReplica<Objects>,
+        scopes: Map<string, Promise<DeviceReplica<Objects>>>,
         stop: () => void,
     ) {
         this.client = client;
@@ -59,11 +59,11 @@ export class BrowserDevice<
         readonly environment: Environment<"locks"> & Environment;
     }): Promise<BrowserDevice<Objects>> {
         // open the person's client over the device's database
-        const client = await ObjectReplica.open(options);
+        const client = await DeviceReplica.open(options);
 
         // open another scope's client over the device's store once a tab asks for it
-        const scopes = new Map<string, Promise<ObjectReplica<Objects>>>();
-        const scoped = (scope: string): Promise<ObjectReplica<Objects>> => {
+        const scopes = new Map<string, Promise<DeviceReplica<Objects>>>();
+        const scoped = (scope: string): Promise<DeviceReplica<Objects>> => {
             // take the person's or an opened scope's client
             const known = scope === options.scope ? Promise.resolve(client) : scopes.get(scope);
             if (known !== undefined) {

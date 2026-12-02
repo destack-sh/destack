@@ -15,26 +15,26 @@ import type { Subscription } from "./query.ts";
 import type { TextDocument } from "./text.ts";
 import type { UndoStack } from "./undo.ts";
 
-/** A node of one scope's objects that views read and write, on a database or over a channel. */
-export interface ObjectNode<
+/** One scope's objects as views read and write them: on this device, or over a channel to it. */
+export interface ObjectReplica<
     Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
 > {
-    /** The scope whose objects the node holds. */
+    /** The scope whose objects the replica holds. */
     readonly $scope: string;
     /** The calling principal. */
     readonly $caller: Subject;
-    /** The object types the node holds. */
+    /** The object types the replica holds. */
     readonly $objects: readonly ObjectType[];
-    /** The environment the node runs in: its clock, network and randomness. */
+    /** The environment the replica runs in: its clock, network and randomness. */
     readonly $environment: Environment;
-    /** Where the node's collections read live and call, predictions included. */
+    /** Where the replica's collections read live and call, predictions included. */
     readonly $source: ObjectSource;
-    /** Settles once the node has the caller's access rows. */
+    /** Settles once the replica has the caller's access rows. */
     readonly $ready: Promise<void>;
     /** The party's undo and redo. */
     readonly $undoStack: Pick<UndoStack, "undo" | "redo" | "latest" | "watch" | "close">;
 
-    /** Read and call one of the node's object types. */
+    /** Read and call one of the replica's object types. */
     readonly $collection: <Object extends ObjectType>(
         object: Object,
     ) => ObjectCollection<Object, Objects[keyof Objects]>;
@@ -51,13 +51,13 @@ export interface ObjectNode<
         action: Action<Inputs>,
         values: ActionArguments<Inputs>,
     ) => Submission<readonly unknown[]>;
-    /** Read what actions read here: who the node is for, its scope, the time, and some places. */
+    /** Read what actions read here: the caller, the scope, the time, and some places. */
     readonly $context: (places?: readonly Place[]) => ActionContext;
     /** Search the objects of some types live, the best and newest first. */
     readonly $search: (text: string, options: SearchOptions) => Subscription<SearchResult>;
     /** Follow one text field of an object as an editor edits it. */
     readonly $text: (object: ObjectType, id: string, field: string) => TextDocument;
-    /** Read a scope and the scopes above it, nearest first, from the node's access rows. */
+    /** Read a scope and the scopes above it, nearest first, from the replica's access rows. */
     readonly $chain: (scope: string) => Promise<readonly string[]>;
     /** Check whether the caller has a permission on an object. */
     readonly $check: <Object extends ObjectType>(
@@ -69,39 +69,39 @@ export interface ObjectNode<
     readonly $close: () => Promise<void>;
 }
 
-/** The verbs every node runs over its own reads and writes. */
-export const ObjectNode = {
-    /** Read what actions read on a node: who it is for, its scope, the time, and some places. */
+/** The verbs every replica runs over its own reads and writes. */
+export const ObjectReplica = {
+    /** Read what actions read on a replica: who it is for, its scope, the time, and some places. */
     context(
-        node: Pick<ObjectNode, "$caller" | "$scope" | "$environment">,
+        replica: Pick<ObjectReplica, "$caller" | "$scope" | "$environment">,
         places: readonly Place[],
     ): ActionContext {
-        const { packageId, type, scope, id } = node.$caller;
+        const { packageId, type, scope, id } = replica.$caller;
 
         return {
             subject: { packageId, type, scope, id },
-            scope: node.$scope,
-            moment: Moment.of(node.$environment),
+            scope: replica.$scope,
+            moment: Moment.of(replica.$environment),
             places,
         };
     },
 
     /** Run an action's call: ephemeral and local calls one by one, any other as one mutation. */
     perform<Inputs extends ActionInputs>(
-        node: Pick<ObjectNode, "$context" | "$collection" | "$call">,
+        replica: Pick<ObjectReplica, "$context" | "$collection" | "$call">,
         action: Action<Inputs>,
         { values, initial = {} }: ActionArguments<Inputs>,
-        mutation: ObjectNode["$mutation"],
+        mutation: ObjectReplica["$mutation"],
     ): Submission<readonly unknown[]> {
-        // resolve the call's inputs with the node's reads
+        // resolve the call's inputs with the replica's reads
         const call = present(action.call, `the call of action '${action.name}'`);
         const calls = call.calls(
             { values: JsonValue.object(values), initial },
             {
-                context: node.$context(),
+                context: replica.$context(),
                 read: async (type, references) => {
                     // get the referenced objects in one read, from the replica when it has them all
-                    const rows = await node.$collection(type).getMany(references);
+                    const rows = await replica.$collection(type).getMany(references);
 
                     return rows.map((row) => JsonValue.object(row));
                 },
@@ -114,7 +114,7 @@ export const ObjectNode = {
         const submitted = calls.then((each): Submission<readonly unknown[]>[] =>
             isSingle
                 ? each.map(({ input }) => {
-                      const submission = node.$call(object, method, input);
+                      const submission = replica.$call(object, method, input);
 
                       return new Submission(
                           submission.predicted.then((result) => [result]),

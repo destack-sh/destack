@@ -11,8 +11,8 @@ import { none } from "@destack/access";
 import { defineObject, field, ObjectType } from "@destack/object";
 import { useClient, useQuery } from "../scope/index.ts";
 import { connectBunSqlite } from "@destack/db/bun";
-import { type ObjectNode, ObjectConnection } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
+import { type ObjectReplica, ObjectConnection } from "@destack/object/client";
+import { DeviceReplica } from "@destack/object/device";
 import { ViewServer } from "./server.ts";
 
 /** The package of the served view. */
@@ -115,7 +115,7 @@ test("report waiting queries", async () => {
     const clock = new SimulatedClock(0);
     const environment = { ...testHost(), clock };
     const objects = ObjectType.keyed([card]);
-    const database = await connectBunSqlite(":memory:", ObjectReplica.tables(objects), {
+    const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
         environment,
     });
     const remote = ObjectConnection.open({
@@ -124,7 +124,7 @@ test("report waiting queries", async () => {
         environment,
     });
     await using opened = new AsyncDisposableStack();
-    const client = await ObjectReplica.start(
+    const client = await DeviceReplica.start(
         { database, objects, scope: CONTEXT.space, caller: CONTEXT.user, environment, remote },
         opened,
     );
@@ -153,7 +153,7 @@ function captureReports(): unknown[] {
 /** Render a page listing cards, its scopes opened by a function, once its shell streamed. */
 async function renderCards(
     environment: Environment,
-    open: (scope: string) => Promise<ObjectNode>,
+    open: (scope: string) => Promise<ObjectReplica>,
 ): Promise<Response> {
     // declare a view listing cards
     const Cards = () => {

@@ -5,7 +5,7 @@ import { Identifier } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ObjectRemote } from "../client/index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
 import { device } from "../object/device.ts";
@@ -167,7 +167,7 @@ async function openClient() {
     onTestFinished(() => database.close());
     const id = Identifier.create("device", environment);
     const caller = principal.device.reference(Scope.universe.id, id);
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment,
         database,
         objects: { task, label, taskLabel },

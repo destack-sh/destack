@@ -5,7 +5,7 @@ import { textChunk } from "../text/object.ts";
 import type { textChunkTable } from "../text/table.ts";
 import { Submission } from "./submission.ts";
 import type { Subscription } from "./query.ts";
-import type { ObjectNode } from "./node.ts";
+import type { ObjectReplica } from "./replica.ts";
 import { Observable } from "./observable.ts";
 
 /** A chunk row of the replica. */
@@ -16,7 +16,7 @@ export class TextDocument {
     /** Settles once the replica has the text. */
     readonly ready: Promise<void>;
     /** The client editing the text. */
-    readonly #client: ObjectNode;
+    readonly #client: ObjectReplica;
     /** The object type with the text. */
     readonly #object: ObjectType;
     /** The object's identifier. */
@@ -45,7 +45,7 @@ export class TextDocument {
     readonly #following: Promise<void>;
 
     /** Follow one text field of an object on a client. */
-    constructor(client: ObjectNode, object: ObjectType, id: string, field: string) {
+    constructor(client: ObjectReplica, object: ObjectType, id: string, field: string) {
         // require a text field
         if (!object.text.includes(field)) {
             throw new TypeError(`object '${object.name}' has no text field '${field}'`);

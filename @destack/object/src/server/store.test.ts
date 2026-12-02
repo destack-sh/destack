@@ -51,7 +51,7 @@ import { ObjectCollection } from "@destack/object/client";
 import type { ServerContext } from "@destack/object/workload";
 import { TestRemote } from "../test/publisher.ts";
 import { type ObjectConnection } from "../client/index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 
 test("refuse a package served twice", async () => {
     // serve the notes package's notebooks and notes through two servers
@@ -1579,13 +1579,13 @@ async function serveBookmarks(world: Environment) {
 /** Open a user's device client of the space. */
 async function openClient(world: Environment, name: Identifier<"user">, remote: ObjectConnection) {
     // create the local database
-    const storage = await TestDatabase.create(ObjectReplica.tables(OBJECTS), {
+    const storage = await TestDatabase.create(DeviceReplica.tables(OBJECTS), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => storage.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: world,
         database: storage.database,
         objects: OBJECTS,

@@ -25,12 +25,12 @@ import * as sync from "@destack/sync";
 
 import type { Step } from "../method/step.ts";
 
-import type { ObjectReplica } from "../device/replica.ts";
+import type { DeviceReplica } from "../device/replica.ts";
 import { Submission } from "./submission.ts";
 
 /** The members of a client its undo stack reads and writes through. */
 type UndoClient = Pick<
-    ObjectReplica,
+    DeviceReplica,
     | "$database"
     | "$environment"
     | "$method"
@@ -191,6 +191,9 @@ export class UndoStack {
                     this.client.$method({ type: step.object, method: step.name }).method.inverse !==
                     undefined,
             );
+
+                return object.storage !== "ephemeral" && method.inverse !== undefined;
+            });
         if (!isUndoable) {
             return undefined;
         }

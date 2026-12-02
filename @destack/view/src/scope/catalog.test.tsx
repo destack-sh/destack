@@ -13,8 +13,8 @@ import {
     property,
 } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
-import type { ObjectNode } from "@destack/object/client";
+import { DeviceReplica } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/client";
 import { Digest, schema } from "@destack/schema";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { Scope } from "@destack/sync";
@@ -119,7 +119,7 @@ test("list saved and declared views", async () => {
                 },
                 signal: new AbortController().signal,
                 clients: () =>
-                    new Map<string, ObjectNode>([
+                    new Map<string, ObjectReplica>([
                         [SPACE_ID, space],
                         [USER.id, person],
                     ]),
@@ -195,9 +195,9 @@ async function openClient<
     environment: ReturnType<ReturnType<typeof testWorld>["simulation"]["environment"]>,
     objects: Objects,
     scope: string,
-): Promise<ObjectReplica<Objects>> {
-    const storage = await TestDatabase.create(ObjectReplica.tables(objects), { environment });
-    const client = await ObjectReplica.open({
+): Promise<DeviceReplica<Objects>> {
+    const storage = await TestDatabase.create(DeviceReplica.tables(objects), { environment });
+    const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects,

@@ -42,12 +42,12 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { Identifier, nth, schema } from "@destack/schema";
 import { testCallKey } from "@destack/object/test";
-import { ObjectReplicaHandle, type BrowserTabWorker, DeviceElection } from "../client/browser.ts";
+import { ChannelReplica, type BrowserTabWorker, DeviceElection } from "../client/browser.ts";
 import { type BrowserDevice } from "./browser.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "../client/index.ts";
-import { ObjectReplica } from "./index.ts";
+import { DeviceReplica } from "./index.ts";
 import { ChannelRemote } from "../replica/channel.ts";
 import { ObjectStore, implementPackage } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
@@ -114,7 +114,7 @@ test("read local objects across tabs", async () => {
         environment,
     });
     const open = () =>
-        ObjectReplicaHandle.open({
+        ChannelReplica.open({
             environment,
             name: "notes",
             objects,
@@ -299,7 +299,7 @@ test("open another scope over a party", async () => {
         }),
         environment,
     );
-    const tab = ObjectReplicaHandle.open({
+    const tab = ChannelReplica.open({
         environment,
         name: "notes",
         objects,
@@ -347,7 +347,7 @@ test("ready space tabs after chains", async () => {
     });
 
     // open the tab on the space, then let the machine answer
-    const tab = ObjectReplicaHandle.open({
+    const tab = ChannelReplica.open({
         environment,
         name: "notes",
         objects,
@@ -416,9 +416,9 @@ test("hide local objects across users", async () => {
     // open the users' object clients over one local database, as the laptop and as the phone
     const objects = { notebook, note, draft, panel };
     const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
-    await ObjectReplica.migrate(storage.database, objects);
+    await DeviceReplica.migrate(storage.database, objects);
     const openClient = (person: Identifier<"user">, on: string) =>
-        ObjectReplica.open({
+        DeviceReplica.open({
             environment,
             database: storage.database,
             objects,
@@ -720,14 +720,14 @@ test("report why a database failed", async () => {
     // open a tab leading the device through the real worker start
     const alice = Identifier.create("user", world);
     const environment = new BrowserSimulation(simulation).environment("browser");
-    const tab = ObjectReplicaHandle.open({
+    const tab = ChannelReplica.open({
         environment,
         name: "notes",
         objects: { notebook, note, draft },
         scope: spaceId,
         caller: principal.user.reference("universe", alice),
         election: openElection(
-            ObjectReplicaHandle.worker(
+            ChannelReplica.worker(
                 DEVICE_WORKER,
                 "notes",
                 Promise.resolve({ name: "notes" }),
@@ -783,7 +783,7 @@ async function openOwnScope() {
         served: (opened) => devices.push(opened),
     });
     const open = () => ({
-        tab: ObjectReplicaHandle.open({
+        tab: ChannelReplica.open({
             environment,
             name: "notes",
             objects,
@@ -849,7 +849,7 @@ test("follow nested cards through reopen", async () => {
     const memory = await WasmClient.memory(environment);
     const open = async () => {
         const worker = deviceWorker({
-            database: connectWasmSqlite(memory, ObjectReplica.tables(types), {
+            database: connectWasmSqlite(memory, DeviceReplica.tables(types), {
                 name: "notes",
                 environment,
             }),
@@ -859,7 +859,7 @@ test("follow nested cards through reopen", async () => {
             remote: (scope: string) => objects.as(alice).connect(cardsPackage, { scope }),
             environment,
         });
-        const tab = ObjectReplicaHandle.open({
+        const tab = ChannelReplica.open({
             environment,
             name: "notes",
             objects: types,
@@ -1176,13 +1176,13 @@ test("undo a bulk creation", async () => {
     onTestFinished(() => served[Symbol.asyncDispose]());
 
     // store the space's labels on a device that pushes and follows
-    const local = await TestDatabase.create(ObjectReplica.tables({ label }), {
+    const local = await TestDatabase.create(DeviceReplica.tables({ label }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: world,
         database: local.database,
         objects: { label },
@@ -1436,13 +1436,13 @@ test("perform an action as one", async () => {
     onTestFinished(() => served[Symbol.asyncDispose]());
 
     // follow them on a device of Alice's
-    const local = await TestDatabase.create(ObjectReplica.tables({ job }), {
+    const local = await TestDatabase.create(DeviceReplica.tables({ job }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: world,
         database: local.database,
         objects: { job },

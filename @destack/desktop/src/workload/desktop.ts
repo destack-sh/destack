@@ -10,7 +10,7 @@ import { checkForUpdates, distribution, restartToUpdate } from "@destack/update/
 import { Profile } from "@destack/update/release";
 import { computer, Device } from "@destack/machine/device";
 import { Subscription } from "@destack/object/client";
-import { type ObjectReplica } from "@destack/object/device";
+import { type DeviceReplica } from "@destack/object/device";
 import { schema } from "@destack/schema";
 import { FOCUS_PARAMETER } from "@destack/view/declare";
 import { start } from "@destack/view/setting";
@@ -52,15 +52,15 @@ export class Desktop implements AsyncDisposable {
     /** The native shell. */
     readonly shell: Shell;
     /** The desktop's local objects: its windows and the objects people opened. */
-    readonly objects: ObjectReplica<typeof DESKTOP_OBJECTS>;
+    readonly objects: DeviceReplica<typeof DESKTOP_OBJECTS>;
     /** The host's items in the tray and the application menu. */
     readonly menu: Menu;
     /** The desktop's registration at login. */
     readonly autostart: Autostart;
     /** This machine's distribution, which the update commands act on. */
-    readonly #distributions: ObjectReplica<{ readonly distribution: typeof distribution }>;
+    readonly #distributions: DeviceReplica<{ readonly distribution: typeof distribution }>;
     /** This computer's record followed from its machine, with the enrollment a person needs. */
-    readonly computers: ObjectReplica<{ readonly computer: typeof computer }>;
+    readonly computers: DeviceReplica<{ readonly computer: typeof computer }>;
     /** The links of this profile's desktop. */
     readonly links: Link;
     /** The host's language the desktop shows its menus in, as native applications do. */
@@ -82,9 +82,9 @@ export class Desktop implements AsyncDisposable {
     private constructor(
         device: Device,
         shell: Shell,
-        objects: ObjectReplica<typeof DESKTOP_OBJECTS>,
-        distributions: ObjectReplica<{ readonly distribution: typeof distribution }>,
-        computers: ObjectReplica<{ readonly computer: typeof computer }>,
+        objects: DeviceReplica<typeof DESKTOP_OBJECTS>,
+        distributions: DeviceReplica<{ readonly distribution: typeof distribution }>,
+        computers: DeviceReplica<{ readonly computer: typeof computer }>,
         links: Link,
         environment: DesktopHost,
     ) {

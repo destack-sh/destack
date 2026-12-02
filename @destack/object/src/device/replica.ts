@@ -3,7 +3,7 @@ import type { ActionArguments } from "../declare/call.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { Place } from "../declare/place.ts";
 import type { ActionContext } from "../declare/template.ts";
-import { ObjectNode } from "../client/node.ts";
+import { ObjectReplica } from "../client/replica.ts";
 import { TextSpan } from "../sequence/index.ts";
 import { textChunkTable } from "../text/table.ts";
 import { ObjectReference, type Item, Subject, RequestId } from "@destack/sync";
@@ -145,10 +145,10 @@ export interface ObjectClientOptions<Objects extends Readonly<Record<string, Obj
     readonly closed?: (origin: string, signal: AbortSignal) => Promise<void>;
 }
 
-/** One scope's objects on a client. */
+/** One scope's objects on this device, over its database. */
 class Replica<
     Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
-> implements ObjectNode<Objects> {
+> implements ObjectReplica<Objects> {
     /** The local database with the replica and the queued mutations. */
     readonly $database: DatabaseConnection;
     /** The relations between the object types the client replicates, text types among them. */
@@ -442,7 +442,7 @@ class Replica<
             /** Whether another party created the local tables. */
             readonly isMigrated?: boolean;
         },
-    ): Promise<ObjectReplica<Objects>> {
+    ): Promise<DeviceReplica<Objects>> {
         // create the local tables, else read which tables the party that created them replicates
         if (options.isMigrated !== true) {
             await Replica.migrate(options.database, options.objects);
@@ -459,7 +459,7 @@ class Replica<
     }
 
     /** Open the client of another scope over this client's database, store and outbox. */
-    async $at(scope: string): Promise<ObjectReplica<Objects>> {
+    async $at(scope: string): Promise<DeviceReplica<Objects>> {
         // derive the scope's options, its remote toward the scope's home
         const options = this.#options;
         const remote = options.publisher?.(scope) ?? options.remote;
@@ -474,9 +474,9 @@ class Replica<
     /** Read a client as holding a collection per object type, which its constructor defined. */
     static #collected<Objects extends Readonly<Record<string, ObjectType>>>(
         client: Replica<Objects>,
-    ): ObjectReplica<Objects> {
+    ): DeviceReplica<Objects> {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the constructor defines each key's collection
-        return client as ObjectReplica<Objects>;
+        return client as DeviceReplica<Objects>;
     }
 
     /** Follow the scope's access rows, a shape of no queries, when the client replicates any. */
@@ -499,7 +499,7 @@ class Replica<
     static async start<const Objects extends Readonly<Record<string, ObjectType>>>(
         options: ObjectClientOptions<Objects> & { readonly remote: ObjectConnection },
         stack: AsyncDisposableStack,
-    ): Promise<ObjectReplica<Objects>> {
+    ): Promise<DeviceReplica<Objects>> {
         // open the client, closed with the stack before its connection
         stack.defer(() => options.remote.close());
         const client = await Replica.open(options);
@@ -668,14 +668,14 @@ class Replica<
         // run a branch type's calls on the main line
         const call = present(action.call, `the call of action '${action.name}'`);
 
-        return ObjectNode.perform(this, action, values, (run) =>
+        return ObjectReplica.perform(this, action, values, (run) =>
             this.#mutation(run, this.#isBranchType(call.object)),
         );
     }
 
     /** Read what actions read here: who the client is for, its scope, the time, and some places. */
     $context(places: readonly Place[] = []): ActionContext {
-        return ObjectNode.context(this, places);
+        return ObjectReplica.context(this, places);
     }
 
     /** Open one text field of an object for editing. */
@@ -2304,10 +2304,10 @@ function excerptOf(type: ObjectType, search: Search, row: JsonObject): string | 
         .find((excerpt) => excerpt !== undefined);
 }
 
-/** One scope's objects on a client, with each object type's collection by its known key. */
-export type ObjectReplica<
+/** One scope's objects on this device, with each object type's collection by its known key. */
+export type DeviceReplica<
     Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
 > = string extends keyof Objects ? Replica<Objects> : Replica<Objects> & ObjectClient<Objects>;
 
-/** One scope's objects on a client: opened over a database, its tables listed and migrated. */
-export const ObjectReplica = Replica;
+/** One scope's objects on this device: opened over a database, its tables listed and migrated. */
+export const DeviceReplica = Replica;

@@ -3,7 +3,7 @@ import { and, eq } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
 import { MemoryKeychain } from "@destack/identity";
 import { Bookmark, ObjectRemote } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { present, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, single, test } from "@destack/test";
@@ -77,7 +77,7 @@ async function native(accounts: TestAccount) {
     const database = await connectBunSqlite(":memory:", [], { environment: device });
     onTestFinished(() => database.close());
     const subject = principal.device.reference(Scope.universe.id, DEVICE);
-    const logins = await ObjectReplica.open({
+    const logins = await DeviceReplica.open({
         database,
         objects: { login },
         environment: device,

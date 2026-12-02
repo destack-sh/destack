@@ -7,7 +7,7 @@ import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testSimulation } from "../test/index.ts";
 import { ObjectRemote } from "./index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import { defineObject, field, RICH_TEXT, searchable } from "../index.ts";
 import { space } from "../test/space.ts";
 
@@ -75,10 +75,10 @@ const page = defineObject(
 test("search rows live", async () => {
     // open a client whose server never answers
     const environment = testSimulation().environment("view");
-    const storage = await TestDatabase.create(ObjectReplica.tables({ note, task }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ note, task }), {
         environment,
     });
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { note, task },
@@ -217,8 +217,8 @@ test("search rows live", async () => {
 test("search rich text as read", async () => {
     // open a client whose server never answers, with a page of a heading, a split word and a mention
     const environment = testSimulation().environment("view");
-    const storage = await TestDatabase.create(ObjectReplica.tables({ page }), { environment });
-    const client = await ObjectReplica.open({
+    const storage = await TestDatabase.create(DeviceReplica.tables({ page }), { environment });
+    const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { page },

@@ -6,7 +6,7 @@ import { Identifier, type JsonValue, present, schema } from "@destack/schema";
 import type { Driver } from "@destack/test";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import type { ObjectPackage } from "../server/index.ts";
 import { ObjectType } from "../object/index.ts";
 import {
@@ -21,7 +21,7 @@ import { TestObjectStore } from "./store.ts";
 /** One person's client: its replica's database, the client and its running loops. */
 interface PersonClient {
     /** The client. */
-    readonly client: ObjectReplica;
+    readonly client: DeviceReplica;
     /** The live queries it reads, by type: settled once replicated, then read from the replica. */
     readonly queries: Map<
         string,
@@ -212,7 +212,7 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         // store the client's replica in a database of its own
         const { environment } = this.#store;
         const objects = ObjectType.keyed([...this.#types.values()]);
-        const storage = await TestDatabase.create(ObjectReplica.tables(objects), {
+        const storage = await TestDatabase.create(DeviceReplica.tables(objects), {
             environment,
             dialect: "sqlite",
         });
@@ -221,7 +221,7 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         // open the client toward the store as the person, the first package serving the scope
         const user = this.#user(name);
         const served = present(this.#packages[0], "a served package");
-        const client = await ObjectReplica.open({
+        const client = await DeviceReplica.open({
             database: storage.database,
             objects,
             scope: this.#store.scope,

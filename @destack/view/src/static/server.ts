@@ -3,7 +3,7 @@ import { BrowserEnvironment } from "@destack/environment/browser";
 import { account, space } from "@destack/account/object";
 import { ObjectType } from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import type { EphemeralHost, Workload, WorkloadContext } from "@destack/object/workload";
 import { present } from "@destack/schema";
 import type { ThemeDescription } from "@destack/theme";
@@ -284,7 +284,7 @@ export class ViewServer {
         };
 
         // open each scope's replica once for the whole render, as every node of the scope shares it
-        const replicas = new Map<string, Promise<ObjectReplica>>();
+        const replicas = new Map<string, Promise<DeviceReplica>>();
         const open = (scope: string) => {
             const opening =
                 replicas.get(scope) ?? this.#replica(scope, asked, reached, stack, signal);
@@ -337,7 +337,7 @@ export class ViewServer {
         reached: { readonly remote: ObjectConnection; readonly ephemeral: EphemeralHost },
         stack: AsyncDisposableStack,
         signal: AbortSignal,
-    ): Promise<ObjectReplica> {
+    ): Promise<DeviceReplica> {
         // keep the types the view opens in the scope's role in memory, refusing a scope it opens none in
         const { view } = this.page;
         const opened = view.opens(scope === asked.context.account ? account : space);
@@ -359,12 +359,12 @@ export class ViewServer {
         // open the replica on its own stack, which closes what it opened should the open fail
         await using replica = new AsyncDisposableStack();
         const database = await abortable(
-            reached.ephemeral.open(ObjectReplica.tables(named)),
+            reached.ephemeral.open(DeviceReplica.tables(named)),
             signal,
             refuse("open database"),
         );
         replica.defer(() => database.close());
-        const starting = ObjectReplica.start(
+        const starting = DeviceReplica.start(
             {
                 database,
                 objects: named,

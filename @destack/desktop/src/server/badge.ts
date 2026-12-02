@@ -5,7 +5,7 @@ import {
     type notification,
 } from "@destack/notification/client";
 import type { message } from "@destack/message/client";
-import type { ObjectReplica } from "@destack/object/device";
+import type { DeviceReplica } from "@destack/object/device";
 import type { Shell } from "../shell/index.ts";
 
 /** The application icon's badge: the unread count of the person's inbox. */
@@ -25,7 +25,7 @@ export class Badge {
 
     /** Show the inbox's unread count as it changes, until aborted or its client fails. */
     async follow(
-        inbox: ObjectReplica<{
+        inbox: DeviceReplica<{
             readonly notification: typeof notification;
             readonly activity: typeof activity;
             readonly message: typeof message;

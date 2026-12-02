@@ -2,7 +2,7 @@ import { type Localization, t } from "@destack/locale";
 import type { SelectRecord } from "@destack/db";
 import { deviceSetting } from "@destack/setting/object";
 import type { Device } from "@destack/machine/device";
-import type { ObjectReplica } from "@destack/object/device";
+import type { DeviceReplica } from "@destack/object/device";
 import { autostart } from "../setting/index.ts";
 import type { Shell } from "../shell/index.ts";
 import type { Menu } from "./menu.ts";
@@ -10,7 +10,7 @@ import type { Menu } from "./menu.ts";
 /** The device autostart reads and sets: its settings and its identity. */
 export type AutostartDevice = Pick<Device, "set" | "id"> & {
     /** The device's client settings. */
-    readonly local: ObjectReplica<{ readonly deviceSetting: typeof deviceSetting }>;
+    readonly local: DeviceReplica<{ readonly deviceSetting: typeof deviceSetting }>;
 };
 
 /** Open the desktop at login as this computer's `autostart` setting says, offering its toggle. */

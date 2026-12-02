@@ -2,7 +2,7 @@ import { installation } from "@destack/stack/object";
 import type { Device } from "@destack/machine/device";
 import type { Workbench } from "../workload/workbench.ts";
 import { Subscription } from "@destack/object/client";
-import { type ObjectReplica } from "@destack/object/device";
+import { type DeviceReplica } from "@destack/object/device";
 import { type Message, message } from "@destack/message/client";
 import { activity, type Activity, Inbox, notification } from "@destack/notification/client";
 import { type Identifier, present } from "@destack/schema";
@@ -54,7 +54,7 @@ export class Banner {
 
     /** Follow the messages a desktop shows and the inbox they tell of, read together. */
     static follow(
-        inbox: ObjectReplica<{
+        inbox: DeviceReplica<{
             readonly notification: typeof notification;
             readonly activity: typeof activity;
             readonly message: typeof message;

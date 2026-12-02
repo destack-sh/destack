@@ -28,7 +28,7 @@ import journalPackage from "@example/journal/package";
 import binderPackage from "@example/binder/package";
 import { type ObjectStore, ObjectSink } from "@destack/object/server";
 import { TestDatabase } from "@destack/db/test";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import accountPackage from "@destack/account/package";
 import { TABLE, and, eq } from "@destack/db";
@@ -244,12 +244,12 @@ test("follow home installations", async () => {
     const { home } = await TestPartition.open();
     const homeId = Account.home(ids.account);
     const device = home.simulation.environment("device");
-    const local = await TestDatabase.create(ObjectReplica.tables({ installation }), {
+    const local = await TestDatabase.create(DeviceReplica.tables({ installation }), {
         environment: device,
         dialect: "sqlite",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: device,
         database: local.database,
         objects: { installation },

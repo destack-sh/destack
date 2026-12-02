@@ -1,5 +1,5 @@
 import { principal, type StepUp } from "@destack/access";
-import type { ObjectReplica } from "@destack/object/device";
+import type { DeviceReplica } from "@destack/object/device";
 import { Identifier, schema, Uuid } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { untilAborted } from "@destack/environment";
@@ -35,7 +35,7 @@ const SLOW_DOWN_MILLISECONDS = 5000;
 const ENDING_REFUSALS = ["GRANT_INVALID", "CLIENT_UNAUTHENTICATED"] as const;
 
 /** The local logins of a native device, which its sign-ins write. */
-export type LoginClient = ObjectReplica<{ readonly login: typeof login }>;
+export type LoginClient = DeviceReplica<{ readonly login: typeof login }>;
 
 /** What a native device signs people in with. */
 export interface NativeClientOptions {

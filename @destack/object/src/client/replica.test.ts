@@ -37,7 +37,7 @@ import {
     ViewSource,
 } from "../index.ts";
 import { ObjectConnection, type ObjectRemote } from "./index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import { ObjectStore } from "../server/index.ts";
 import { Bookmark } from "../procedure/bookmark.ts";
 import { spacePrincipal, space, openSpace } from "../test/space.ts";
@@ -53,7 +53,7 @@ import { note, notebook } from "../test/note.ts";
 import { Simulation } from "@destack/environment/simulation";
 import { testSimulationOptions } from "@destack/test/world";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import { ObjectReplicaHandle, type BrowserTabWorker, DeviceElection } from "./browser.ts";
+import { ChannelReplica, type BrowserTabWorker, DeviceElection } from "./browser.ts";
 import { type BrowserDevice } from "../device/browser.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
@@ -321,12 +321,12 @@ async function followChain(
 /** Open alice's client of her room, calling her person's home for its rows. */
 async function openRoom(world: Environment, served: Awaited<ReturnType<typeof serveHomes>>) {
     // replicate the room's preferences on the device
-    const storage = await TestDatabase.create(ObjectReplica.tables({ preference }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ preference }), {
         environment: world,
         dialect: "sqlite",
         isMigrated: true,
     });
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         database: storage.database,
         objects: { preference },
         scope: roomId,
@@ -365,7 +365,7 @@ async function setTheme(home: ObjectStore, value: string): Promise<Identifier<"p
 }
 
 /** Wait until a client's database meets a condition, failing after the replica's bound. */
-async function waitFor(client: ObjectReplica, condition: () => Promise<boolean>): Promise<void> {
+async function waitFor(client: DeviceReplica, condition: () => Promise<boolean>): Promise<void> {
     const isMet = await client.$database.log.waitUntil(
         condition,
         client.$environment.clock.timeout(REPLICA_MILLISECONDS),
@@ -376,7 +376,7 @@ async function waitFor(client: ObjectReplica, condition: () => Promise<boolean>)
 }
 
 /** Wait until the client's replica has no queued mutation, its home's commits streamed back. */
-async function settled(client: ObjectReplica): Promise<void> {
+async function settled(client: DeviceReplica): Promise<void> {
     await waitFor(client, async () => {
         const { pending, executed } = (await client.$inspect()).mutations;
 
@@ -385,7 +385,7 @@ async function settled(client: ObjectReplica): Promise<void> {
 }
 
 /** Wait until the client's replica has a preference. */
-async function replicatedTo(client: ObjectReplica, id: string): Promise<void> {
+async function replicatedTo(client: DeviceReplica, id: string): Promise<void> {
     await waitFor(
         client,
         async () => (await client.$row(client.$database, preference, id)) !== undefined,
@@ -470,13 +470,13 @@ test("read universe rows through a room", async () => {
     // replicate alice's person and the room's preferences on her device
     const world = testSimulation().environment("test");
     const served = await serveHomes(world);
-    const storage = await TestDatabase.create(ObjectReplica.tables({ person, preference }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ person, preference }), {
         environment: world,
         dialect: "sqlite",
         isMigrated: true,
     });
     onTestFinished(() => storage.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         database: storage.database,
         objects: { person, preference },
         scope: roomId,
@@ -509,13 +509,13 @@ test("read one's own universe row", async () => {
     // replicate alice's person on her device, through a client of her person's scope at its home
     const world = testSimulation().environment("test");
     const served = await serveHomes(world);
-    const storage = await TestDatabase.create(ObjectReplica.tables({ person, preference }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ person, preference }), {
         environment: world,
         dialect: "sqlite",
         isMigrated: true,
     });
     onTestFinished(() => storage.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         database: storage.database,
         objects: { person, preference },
         scope: personId,
@@ -851,13 +851,13 @@ test("forward writes to a moved scope", async () => {
     );
 
     // push through the source, reconnecting to the machine its refusal refers to
-    const storage = await TestDatabase.create(ObjectReplica.tables({ notebook, note }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ notebook, note }), {
         environment,
         dialect: "sqlite",
     });
     onTestFinished(() => storage.close());
     const machines: string[] = [];
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { notebook, note },
@@ -929,12 +929,12 @@ test("follow a moved scope separately", async () => {
 
     // describe through the other scope, then push the moved space's note, then describe again
     await other.describe();
-    const storage = await TestDatabase.create(ObjectReplica.tables({ notebook, note }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ notebook, note }), {
         environment,
         dialect: "sqlite",
     });
     onTestFinished(() => storage.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { notebook, note },
@@ -1189,8 +1189,8 @@ test("queue and rebase offline writes", async () => {
     // retain the queue and the prediction when the device restarts
     const queued = await device.client.$prediction.pending(device.client.$database);
     await device.offline();
-    const reconnected = await device.storage.connect(ObjectReplica.tables({ notebook, note }));
-    const restarted = await ObjectReplica.open({
+    const reconnected = await device.storage.connect(DeviceReplica.tables({ notebook, note }));
+    const restarted = await DeviceReplica.open({
         environment,
         database: reconnected,
         objects: { notebook, note },
@@ -1434,7 +1434,7 @@ test("share a device between tabs", async () => {
         },
     });
     const open = () =>
-        ObjectReplicaHandle.open({
+        ChannelReplica.open({
             environment,
             name: "notes",
             objects,
@@ -1515,7 +1515,7 @@ test("end an aborted undo watch", async () => {
         remote: (scope: string) => connection(users.alice).at(scope),
         environment,
     });
-    const tab = ObjectReplicaHandle.open({
+    const tab = ChannelReplica.open({
         environment,
         name: "notes",
         objects,
@@ -1558,7 +1558,7 @@ test("reject a refused queued write", async () => {
         remote: (scope: string) => holdRemote(home.at(scope), released.promise, new Set(["push"])),
         environment,
     });
-    const tab = ObjectReplicaHandle.open({
+    const tab = ChannelReplica.open({
         environment,
         name: "notes",
         objects,
@@ -2114,12 +2114,12 @@ test("fail queries the source refuses", async () => {
     const { connection, environment } = await serveNotes();
 
     // follow a space the store does not serve, as alice
-    const storage = await TestDatabase.create(ObjectReplica.tables({ notebook, note }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ notebook, note }), {
         environment,
         dialect: "sqlite",
         storage: "file",
     });
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         database: storage.database,
         objects: { notebook, note },
         scope: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000ff"),
@@ -2226,12 +2226,12 @@ test("back off after dropped connections", async () => {
     };
 
     // push with retries after 20 ms and 40 ms
-    const storage = await TestDatabase.create(ObjectReplica.tables({ notebook, note }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ notebook, note }), {
         environment,
         dialect: "sqlite",
     });
     onTestFinished(() => storage.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { notebook, note },
@@ -2297,12 +2297,12 @@ test("reject a step-up refusal once", async () => {
     };
 
     // open a client pushing through it
-    const storage = await TestDatabase.create(ObjectReplica.tables({ notebook, note }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ notebook, note }), {
         environment,
         dialect: "sqlite",
     });
     onTestFinished(() => storage.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { notebook, note },
@@ -2348,7 +2348,7 @@ test("refuse a rollup without its relation's type", async () => {
     onTestFinished(() => storage.close());
 
     // open a client with notebooks alone, lacking the notes their note count counts
-    const opening = ObjectReplica.open({
+    const opening = DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { notebook },

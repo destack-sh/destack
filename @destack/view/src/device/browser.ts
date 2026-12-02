@@ -3,7 +3,7 @@ import type { BrowserCapability } from "@destack/environment/browser";
 import { broadcastChannel, connectWasmSqlite, WasmClient } from "@destack/db/browser";
 import { BrowserDevice, type DeviceWorkerScope } from "@destack/object/device/browser";
 import { ObjectConnection } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import type { ObjectType } from "@destack/object";
 import { OriginPath, type PackageVersion } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
@@ -61,7 +61,7 @@ export function serveDevice(
                 const database = await instruments.span("destack.device.database", {}, async () =>
                     connectWasmSqlite(
                         await WasmClient.opfs(name, traced),
-                        ObjectReplica.tables(stored),
+                        DeviceReplica.tables(stored),
                         {
                             name,
                             environment: traced,

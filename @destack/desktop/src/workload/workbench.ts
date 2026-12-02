@@ -6,7 +6,7 @@ import type { Session, UserIdentity } from "@destack/account/client";
 import type { SpaceAddress } from "@destack/account/address";
 import type { ViewCategory } from "@destack/package/manifest";
 import type { Address, ViewAddress } from "@destack/view/declare";
-import type { ObjectReplica } from "@destack/object/device";
+import type { DeviceReplica } from "@destack/object/device";
 import { setting } from "@destack/setting/object";
 import { message } from "@destack/message/client";
 import { activity, Inbox, type InboxRow, notification } from "@destack/notification/client";
@@ -84,19 +84,19 @@ export class Workbench {
     /** The shortcut floating the command palette. */
     readonly shortcut: GlobalShortcut;
     /** The person's inbox replicated from their home, which the banners and the badge follow. */
-    readonly inbox: ObjectReplica<{
+    readonly inbox: DeviceReplica<{
         readonly notification: typeof notification;
         readonly activity: typeof activity;
         readonly message: typeof message;
     }>;
     /** This computer's machine and the account's spaces, replicated for the tray. */
-    readonly account: ObjectReplica<{
+    readonly account: DeviceReplica<{
         readonly machine: typeof machine;
         readonly placement: typeof placement;
         readonly space: typeof space;
     }>;
     /** The person's settings replicated from the universe, which the shortcut follows. */
-    readonly settings: ObjectReplica<{ readonly setting: typeof setting }>;
+    readonly settings: DeviceReplica<{ readonly setting: typeof setting }>;
     /** The desktop's telemetry while the person is signed in, exported to their home. */
     readonly telemetry: Telemetry;
     /** The desktop's failures, captured in that telemetry. */
@@ -463,7 +463,7 @@ export class Workbench {
 
     /** Show the windows at each change of their rows, until stopped. */
     async #followWindows(
-        objects: ObjectReplica<typeof DESKTOP_OBJECTS>,
+        objects: DeviceReplica<typeof DESKTOP_OBJECTS>,
         signal: AbortSignal,
     ): Promise<void> {
         for await (const rows of objects.window.findMany().watch(signal)) {

@@ -1,4 +1,4 @@
-import type { ObjectReplica } from "@destack/object/device";
+import type { DeviceReplica } from "@destack/object/device";
 import { type Decision, Status } from "@destack/object";
 import type { Address } from "@destack/view/declare";
 import { Link } from "../link/index.ts";
@@ -70,7 +70,7 @@ export type WindowState =
 /** What a window works with: the rows it observes, the shell it shows in and its failures. */
 export interface WindowContext {
     /** The desktop's local objects, which store the window rows. */
-    readonly objects: ObjectReplica<typeof DESKTOP_OBJECTS>;
+    readonly objects: DeviceReplica<typeof DESKTOP_OBJECTS>;
     /** The native shell. */
     readonly shell: Shell;
     /** Report a failure no event answers, such as a place written late. */

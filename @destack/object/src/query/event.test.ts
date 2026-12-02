@@ -9,7 +9,7 @@ import { testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { defineObject, field, tablesOf } from "../index.ts";
 import { EventView } from "./event.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
@@ -406,7 +406,7 @@ test("follow visits on a client", async () => {
     const { environment } = objects;
     const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
     onTestFinished(() => storage.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         database: storage.database,
         objects: { visit },
         scope: spaceId,

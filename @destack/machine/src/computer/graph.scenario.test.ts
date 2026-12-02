@@ -3,7 +3,7 @@ import { AccessContext, Caller, principal } from "@destack/access";
 import { eq } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { testSimulation } from "@destack/object/test";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { graph, PackageId } from "@destack/package";
 import { BuildReader } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/test";
@@ -131,12 +131,12 @@ test("serve a build's graph", async () => {
 
     // read the service's procedures in the owner's client's live query
     const browser = simulation.environment("reader");
-    const local = await TestDatabase.create(ObjectReplica.tables({ module, declaration }), {
+    const local = await TestDatabase.create(DeviceReplica.tables({ module, declaration }), {
         environment: browser,
         dialect: "sqlite",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: browser,
         database: local.database,
         objects: { module, declaration },

@@ -2,7 +2,7 @@ import type { Localization } from "@destack/locale";
 import { Choice } from "@destack/object";
 import {
     type Subscription,
-    type ObjectNode,
+    type ObjectReplica,
     Observable,
     type SearchOptions,
     type SearchResult,
@@ -63,11 +63,11 @@ export function useSearch(
     const { scope, types, ...rest } = options;
     const searched = () => {
         const typed = settled();
-        const nodes = actions
+        const replicas = actions
             .clients()
-            .filter((node) => scope === undefined || node.$scope === scope);
+            .filter((replica) => scope === undefined || replica.$scope === scope);
 
-        return typed === undefined ? undefined : { typed, nodes };
+        return typed === undefined ? undefined : { typed, replicas };
     };
     createEffect(searched, (search) => {
         // find nothing without a text
@@ -79,13 +79,13 @@ export function useSearch(
         }
 
         // search each scope for the types it has
-        const { typed, nodes } = search;
-        const searches = nodes.map((node) => {
-            const held = types.filter((type) => node.$objects.some((each) => each.same(type)));
+        const { typed, replicas } = search;
+        const searches = replicas.map((replica) => {
+            const held = types.filter((type) => replica.$objects.some((each) => each.same(type)));
 
             return {
-                node,
-                live: node.$search(typed, { typos: "correct", ...rest, types: held }),
+                replica,
+                live: replica.$search(typed, { typos: "correct", ...rest, types: held }),
             };
         });
 
@@ -122,10 +122,10 @@ interface Listing {
     readonly choices: readonly Choice[];
 }
 
-/** A search followed on one node. */
+/** A search followed on one replica. */
 interface Searched {
-    /** The node it runs on. */
-    readonly node: ObjectNode;
+    /** The replica it runs on. */
+    readonly replica: ObjectReplica;
     /** The search. */
     readonly live: Subscription<SearchResult>;
 }
@@ -151,7 +151,7 @@ async function follow(
     }
 }
 
-/** List the best of every node first, of those found by what is typed when there are any. */
+/** List the best of every replica first, of those found by what is typed when there are any. */
 function listing(
     typed: string,
     results: readonly (SearchResult & Searched)[],
@@ -163,7 +163,9 @@ function listing(
     const best = found.find((each) => !each.isCorrected) ?? found[0];
     const choices = found
         .filter((each) => each.text === best?.text)
-        .flatMap(({ hits, node }) => hits.map((hit) => ({ hit, moment: node.$context().moment })))
+        .flatMap(({ hits, replica }) =>
+            hits.map((hit) => ({ hit, moment: replica.$context().moment })),
+        )
         .toSorted((left, right) => right.hit.relevance - left.hit.relevance)
         .slice(0, limit)
         .map(({ hit, moment }) => Choice.hit(hit, moment, locale));

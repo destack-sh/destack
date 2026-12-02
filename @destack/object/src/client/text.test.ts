@@ -16,7 +16,7 @@ import { PackageVersion } from "@destack/package";
 import { definePackage } from "@destack/object";
 import { RequestId, Scope } from "@destack/sync";
 import { type ObjectConnection } from "./index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import {
     textChunkTable,
     CHUNK_CHARACTERS,
@@ -124,14 +124,14 @@ async function serveDocuments(world: Environment) {
 /** Open a user's client of the space on a new local database, following every document. */
 async function openClient(world: Environment, name: Identifier<"user">, remote: ObjectConnection) {
     // create the local database and follow the documents
-    const tables = ObjectReplica.tables({ document });
+    const tables = DeviceReplica.tables({ document });
     const storage = await TestDatabase.create(tables, {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => storage.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: world,
         database: storage.database,
         objects: { document },
