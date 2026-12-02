@@ -37,7 +37,7 @@ import {
     type Table,
     textEnum,
 } from "@destack/db";
-import { Message, NumberFormat } from "@destack/locale";
+import { Message, NumberFormat, type Localization } from "@destack/locale";
 import {
     canonicalize,
     schema,
@@ -55,6 +55,7 @@ import { FractionalIndex } from "./fractional-index.ts";
 import { type ObjectFileLimits, ObjectFile } from "../file/file.ts";
 import type { MethodVisibility } from "../method/method.ts";
 import { ChoiceDefinition, type ChoiceDefinitions, type FieldChoice } from "./choice.ts";
+import { Choice } from "../presentation/choice.ts";
 
 import {
     type TextMarkType,
@@ -160,7 +161,7 @@ export interface FieldAccess {
 
 /** A state machine a field follows. */
 export interface StateMachine {
-    /** The state new objects start in. */
+    /** The state new objects start in unless their creation names another one short of final. */
     readonly initial: string;
     /** The states the work ends in, such as done, which a transition such as reopen may leave. */
     readonly final: readonly string[];
@@ -202,6 +203,13 @@ export const StateMachine = {
         others.delete(machine.initial);
 
         return [machine.initial, ...others];
+    },
+
+    /** List the states short of final, the initial one first, which a creation may start in. */
+    unfinished(machine: StateMachine): [string, ...string[]] {
+        const [initial, ...others] = StateMachine.states(machine);
+
+        return [initial, ...others.filter((state) => !machine.final.includes(state))];
     },
 
     /** Find the transition leading from one state to another, none where no transition does. */
@@ -776,6 +784,13 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             description: this.description,
             default: this.initial === undefined ? undefined : JsonValue.of(this.initial.value),
         });
+    }
+
+    /** Read a stored value as a choice, titled as stored where the field lists it no more. */
+    choice(value: string | number, localization: Localization): Choice {
+        const listed = this.choices?.find((each) => each.value === value);
+
+        return Choice.of(listed ?? { value }, localization);
     }
 
     /** The values an enum, a state or an integer with choices takes, with how each looks. */
@@ -1706,7 +1721,7 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
     FieldConfigurationOf<{
         value: StateOf<Machine>;
         default: true;
-        written: "update";
+        written: true;
         machine: Machine;
     }>
 > {
@@ -1725,14 +1740,13 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
             throw new TypeError(`final state '${unreached}' is invalid: no transition reaches it`);
         }
 
-        // start in the initial state, which updates change through the transitions
+        // start in a state short of final, which updates change through the transitions
         super({
             source: { builder: "state", arguments: [machine] },
             initial: { value: machine.initial },
             build: (name) => textEnum(name, names),
             ...WRITTEN,
             isDefault: true,
-            written: "update",
         });
     }
 }

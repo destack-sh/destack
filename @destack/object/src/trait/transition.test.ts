@@ -5,7 +5,7 @@ import { Identifier, present, schema } from "@destack/schema";
 import { Scope, type Call, RequestId } from "@destack/sync";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { ObjectRemote } from "../client/index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
 import { device } from "../object/device.ts";
@@ -17,7 +17,7 @@ import { tablesOf } from "../index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import objectPackage from "../package.ts";
 
-/** A device's tasks, done or reopened through their state's transitions. */
+/** A device's tasks, created open or started, then moved through their state's transitions. */
 const task = defineObject(
     {
         name: "task",
@@ -32,7 +32,8 @@ const task = defineObject(
                     initial: "open",
                     final: ["done", "canceled"],
                     transitions: {
-                        complete: { from: ["open"], to: "done", permission: "update" },
+                        start: { from: ["open"], to: "started", permission: "update" },
+                        complete: { from: ["open", "started"], to: "done", permission: "update" },
                         cancel: { from: ["open"], to: "canceled", permission: "update" },
                         reopen: { from: ["done"], to: "open", permission: "update" },
                     },
@@ -48,7 +49,7 @@ const task = defineObject(
         },
     },
     (method) => ({
-        create: method.create("create", { fields: ["title"] }),
+        create: method.create("create", { fields: ["title", "status"] }),
         update: method.update("update"),
     }),
 );
@@ -88,6 +89,27 @@ test("refuse unreachable states", async () => {
     });
 });
 
+test("create in an unfinished state", async () => {
+    // create one task in the initial state and one already started
+    const tasks = await openTasks();
+    const open = await tasks.task.create({ title: "Write" }).predicted;
+    const started = await tasks.task.create({ title: "Read", status: "started" }).predicted;
+
+    expect([open.status, started.status]).toEqual(["open", "started"]);
+});
+
+test("refuse a creation in a final state", async () => {
+    // create a task done, which only a transition reaches
+    const tasks = await openTasks();
+    const done = tasks.task.create({ title: "Write", status: "done" }).predicted;
+
+    expect(await refusal(done)).toEqual([
+        "BAD_REQUEST",
+        "INPUT_INVALID",
+        'invalid input: status: invalid option: expected one of "open"|"started"',
+    ]);
+});
+
 test("undo along transitions", () => {
     // undo a completion, which reopening reverses, and a cancellation, which nothing reverses
     const { update } = task.methods;
@@ -117,13 +139,13 @@ test("undo along transitions", () => {
 });
 
 /** Store a device's tasks in memory, as the device. */
-async function openTasks(): Promise<ObjectReplica<{ task: typeof task }>> {
+async function openTasks(): Promise<DeviceReplica<{ task: typeof task }>> {
     const environment = testSimulation().environment("device");
     const database = await connectBunSqlite(":memory:", [], { environment });
     onTestFinished(() => database.close());
     const id = Identifier.create("device", environment);
     const caller = principal.device.reference(Scope.universe.id, id);
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment,
         database,
         objects: { task },
@@ -159,9 +181,9 @@ test("change state by transitions", () => {
         },
     });
 
-    // leave the state out of what creation writes, update it, and add its transition through the modifier
+    // create and update the state, and add its transition through the modifier
     expect([article.created, article.updated, Object.keys(article.methods).toSorted()]).toEqual([
-        ["title"],
+        ["title", "review"],
         ["title", "review"],
         ["approve", "attach", "create", "delete", "detach", "get", "list", "update"],
     ]);
