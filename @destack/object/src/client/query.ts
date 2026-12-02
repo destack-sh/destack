@@ -1,5 +1,5 @@
 import * as db from "@destack/db";
-import { untilAborted } from "@destack/environment";
+import { type Scheduler, untilAborted } from "@destack/environment";
 import { type Duration, mapValues, present } from "@destack/schema";
 import * as sync from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
@@ -150,8 +150,34 @@ export interface Subscription<Value> {
     readonly close: () => Promise<void>;
 }
 
-/** The verbs of subscriptions: read once, shape and combine. */
+/** The verbs of subscriptions: read once, count, shape and combine. */
 export const Subscription = {
+    /** Count a subscription as the world's work until its first value or its close. */
+    counted<Value>(live: Subscription<Value>, scheduler: Scheduler): Subscription<Value> {
+        const first = Promise.withResolvers<void>();
+        void scheduler.task(async () => first.promise);
+
+        return {
+            ready: live.ready,
+            read: live.read,
+            async *watch(signal) {
+                // stop counting at the first value, or once it ends without one
+                try {
+                    for await (const value of live.watch(signal)) {
+                        first.resolve();
+                        yield value;
+                    }
+                } finally {
+                    first.resolve();
+                }
+            },
+            close: async () => {
+                first.resolve();
+                await live.close();
+            },
+        };
+    },
+
     /** Read a subscription once it is ready, and close it. */
     async read<Value>(live: Subscription<Value>): Promise<Value> {
         try {
