@@ -112,7 +112,9 @@ export class Matrix<Of = unknown> {
         const { columns, rows } = this.#axes;
         const frame = this.#frame;
         const properties = this.#values;
-        for (const [name, value] of Object.entries(frameStyle(frame.globals ?? {}, frame.theme))) {
+        for (const [name, value] of Object.entries(
+            frameStyle(frame.globals ?? {}, frame.declared?.theme),
+        )) {
             grid.style.setProperty(name, value);
         }
         Object.assign(grid.style, {

@@ -6,8 +6,8 @@ import type {
 } from "@destack/environment/simulation";
 import type { Scenario, SetStep } from "@destack/package/declare";
 import { OriginPath } from "@destack/package";
-import { type JsonValue, present, schema } from "@destack/schema";
-import { type Driver, expect, inject } from "@destack/test";
+import { JsonValue, schema } from "@destack/schema";
+import { type Driver, inject } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import { type Browser, chromium, type Page, type Response } from "playwright";
 import { STAGE } from "../example/stage.ts";
@@ -65,10 +65,12 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     readonly #browser: Browser;
     /** The mouse, finger or pen the scenario points with. */
     readonly #pointer: BrowserPointer;
-    /** The errors the page threw. */
-    readonly #errors: string[] = [];
+    /** The errors the page threw or logged since it opened. */
+    readonly #errors: string[];
     /** Where the pointer is. */
     #point: ViewportPoint = { x: 0, y: 0 };
+    /** Whether a step other than a call or a set was taken, after which calls are refused. */
+    #hasActed = false;
 
     /** Create a driver of a page playing a scenario. */
     private constructor(
@@ -76,14 +78,15 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         browser: Browser,
         pointer: BrowserPointer,
         simulation: Simulation,
+        errors: string[],
     ) {
-        // set the page and its world, and collect the errors it throws
+        // set the page, its world, and the errors it throws or logs
         this.clock = simulation.clock;
         this.#simulation = simulation;
         this.#page = page;
         this.#browser = browser;
         this.#pointer = pointer;
-        page.on("pageerror", (error) => this.#errors.push(error.message));
+        this.#errors = errors;
     }
 
     /** Open a page that plays the running scenario, its clock the world's. */
@@ -100,12 +103,21 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             hasTouch: kind === "touch",
         });
         const page = await context.newPage();
+
+        // collect the errors the page throws or logs from its start
+        const errors: string[] = [];
+        page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
+        page.on("console", (message) => {
+            if (message.type() === "error") {
+                errors.push(message.text());
+            }
+        });
+
+        // point with the scenario's pointer
         const pointer = await openPointer(kind, context, page);
 
-        // render the scenario of the running test, which the test names
-        const title = present(expect.getState().currentTestName, "the running test's name");
-        const name = present(title.split(" > ").at(-1), "the running scenario's name");
-        const query = new URLSearchParams({ name });
+        // render the scenario it plays, which may be the start of the running test's
+        const query = new URLSearchParams({ name: scenario.name });
         const now = simulation.clock.now();
         await page.clock.install({ time: now });
 
@@ -127,7 +139,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         page.on("pageerror", onError);
         page.on("response", onResponse);
 
-        // wait for the stage, then leave later errors to the driver
+        // wait for the stage, failing at once on an error while it loads
         const load = async () => {
             await page.goto(`${origin}${OriginPath.example}?${query.toString()}`);
             await page.waitForFunction((exposed) => exposed in globalThis, STAGE);
@@ -143,13 +155,10 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         await page.clock.pauseAt(now + LOAD_TIME);
 
         // refuse a page that loads again during the scenario
-        const driver = new BrowserViewDriver(page, browser, pointer, simulation);
+        const driver = new BrowserViewDriver(page, browser, pointer, simulation, errors);
         await driver.#settle();
-        page.on("framenavigated", (frame) => {
-            if (frame === page.mainFrame()) {
-                driver.#errors.push("it loaded again while the scenario played");
-            }
-        });
+        driver.#requireClean();
+        page.on("load", () => driver.#errors.push("it loaded again while the scenario played"));
 
         return driver;
     }
@@ -161,8 +170,14 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
     /** Take one step with real input. */
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
+        // take a call the view made as it opened as done
+        if ("call" in step && !this.#hasActed) {
+            return;
+        }
+
         // send the step's input to the page
         const { keyboard } = this.#page;
+        this.#hasActed ||= !("set" in step) && !("call" in step);
         if ("focus" in step) {
             await this.#call("focus", step.focus, false);
         } else if ("click" in step) {
@@ -190,6 +205,12 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             await this.#call("focus", step.fill, true);
             await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));
         }
+        // refuse a call after other steps, as the view makes its calls as it opens
+        else if ("call" in step) {
+            throw new TypeError(
+                `a page makes '${String(step.call)}' only as its view opens, before other steps`,
+            );
+        }
         // change the properties, or let the page's time pass
         else if ("set" in step) {
             await this.#call("set", step.set);
@@ -201,6 +222,11 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
         // let the page settle and fail on its errors
         await this.#settle();
+        this.#requireClean();
+    }
+
+    /** Refuse a page that threw or logged an error. */
+    #requireClean(): void {
         if (this.#errors.length > 0) {
             throw new TypeError(`the page threw '${this.#errors.join("', '")}'`);
         }
@@ -237,8 +263,9 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         await Promise.race([scrolled, this.#page.waitForTimeout(WHEEL_TIME)]);
     }
 
-    /** Wait for the page's transitions and animations to end. */
+    /** Wait for the world's tasks on the page, then its transitions and animations, to end. */
     async #settle(): Promise<void> {
+        await this.#call("idle");
         await this.#page.evaluate(async () => {
             // wait for every animation that ends
             const ending = document
@@ -272,7 +299,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     /** Call a verb of the page's stage. */
     async #call(verb: string, ...values: unknown[]): Promise<JsonValue> {
         const result: unknown = await this.#page.evaluate(
-            ([exposed, called, given]) => {
+            async ([exposed, called, given]) => {
                 // find the verb on the stage the page exposes
                 const stage: unknown = Reflect.get(globalThis, exposed);
                 const found: unknown =
@@ -282,7 +309,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
                 if (typeof found !== "function") {
                     throw new TypeError(`the page has no stage with a verb '${called}'`);
                 }
-                const answered: unknown = Reflect.apply(found, stage, given);
+                const answered: unknown = await Reflect.apply(found, stage, given);
 
                 return answered ?? null;
             },

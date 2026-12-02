@@ -1,6 +1,7 @@
 import type { ObjectType } from "@destack/object";
 import { InstallationOrigin } from "@destack/account/address";
 import type { BrowserEnvironment } from "@destack/environment/browser";
+import type { Scheduler } from "@destack/environment";
 import { Operation, Reference, Scenario, SetStep } from "@destack/package/declare";
 import { SimulationStep } from "@destack/environment/simulation/step";
 import { type JsonObject, type JsonValue, present, schema } from "@destack/schema";
@@ -16,11 +17,15 @@ import { Globals, type Locator, OBSERVED_STATES, Observation, Step } from "../sc
 import { Keyboard } from "./keyboard.ts";
 import { Pointer } from "./pointer.ts";
 import { renderScenario } from "./frame.ts";
+import type { PageDeclarations } from "../page/view.ts";
 import { Matrix } from "./matrix.ts";
 import { type CheckResult, ExampleRequest, MatrixAxes, ExampleEvent } from "../page/message.ts";
 
 /** The global a page exposes its stage as. */
 export const STAGE = "destackStage";
+
+/** The invisible marks ordering text of both directions, as UAX #9 lists them. */
+const BIDI_CONTROLS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
 
 /** A popover the test DOM marks as shown. */
 const SHOWN_POPOVER = "[data-popover-open]";
@@ -45,6 +50,10 @@ export class Stage {
     readonly #pointer: Pointer;
     /** The keyboard the steps type with. */
     readonly #keyboard: Keyboard;
+    /** The world's tasks in flight on the page, such as a view opening its scopes. */
+    readonly #tasks: ReadonlySet<Promise<unknown>>;
+    /** The page's scheduler, which yields to its event loop. */
+    readonly #scheduler: Scheduler;
 
     /** Create a stage of a rendered declaration. */
     private constructor(
@@ -52,13 +61,28 @@ export class Stage {
         rendered: Rendered,
         mounted: DisposableStack,
         pointer: Pointer,
+        tasks: ReadonlySet<Promise<unknown>>,
+        scheduler: Scheduler,
     ) {
-        // store the container, the declaration, its unmounting, the pointer and the keyboard
+        // store the container, the declaration, its unmounting, the pointer, the keyboard and the tasks
         this.container = container;
         this.#rendered = rendered;
         this.#mounted = mounted;
         this.#pointer = pointer;
         this.#keyboard = new Keyboard(container.ownerDocument);
+        this.#tasks = tasks;
+        this.#scheduler = scheduler;
+    }
+
+    /** Wait until the world has no task in flight, including those the finished ones started. */
+    async idle(): Promise<void> {
+        // run the pending reactive work and the tasks it starts, until a turn of the event loop starts none
+        do {
+            flush();
+            await Promise.allSettled(this.#tasks);
+            await this.#scheduler.yield();
+            flush();
+        } while (this.#tasks.size > 0);
     }
 
     /** Render a scenario's declaration into a container, translated by the catalogs. */
@@ -71,6 +95,7 @@ export class Stage {
             readonly catalogs?: readonly Catalog[];
             readonly globals?: Globals;
             readonly objects?: readonly ObjectType[];
+            readonly declared?: PageDeclarations;
         } = {},
     ): Stage {
         // render over the properties a set step or a host changes: those given, its set steps' and its component's
@@ -94,6 +119,24 @@ export class Stage {
             ),
         );
 
+        // count the world's tasks in flight, which a driver waits out before each step
+        const tasks = new Set<Promise<unknown>>();
+        const counted: BrowserEnvironment = {
+            ...environment,
+            scheduler: {
+                ...environment.scheduler,
+                task: async (start) => {
+                    const running = environment.scheduler.task(start);
+                    tasks.add(running);
+                    try {
+                        return await running;
+                    } finally {
+                        tasks.delete(running);
+                    }
+                },
+            },
+        };
+
         // mount it in its own element with the scenario's globals over the page's
         const mounted = new DisposableStack();
         const element = container.ownerDocument.createElement("div");
@@ -112,8 +155,9 @@ export class Stage {
                     ...(page.catalogs === undefined ? {} : { catalogs: page.catalogs }),
                     ...(page.objects === undefined ? {} : { objects: page.objects }),
                     ...(globals === undefined ? {} : { globals }),
+                    ...(page.declared === undefined ? {} : { declared: page.declared }),
                 },
-                environment,
+                counted,
             ),
         );
         const rendered = {
@@ -121,7 +165,14 @@ export class Stage {
             set: (changed: JsonObject) => setValues((current) => ({ ...current, ...changed })),
         };
 
-        return new Stage(container, rendered, mounted, new Pointer(globals?.pointer ?? "mouse"));
+        return new Stage(
+            container,
+            rendered,
+            mounted,
+            new Pointer(globals?.pointer ?? "mouse"),
+            tasks,
+            environment.scheduler,
+        );
     }
 
     /** Host a page's scenarios: show the one its address gives, then each one its host asks for. */
@@ -129,6 +180,7 @@ export class Stage {
         element: HTMLElement,
         library: Library,
         objects: readonly ObjectType[],
+        declared: PageDeclarations,
         owner: PackageId,
         environment: BrowserEnvironment,
     ): Promise<void> {
@@ -166,10 +218,7 @@ export class Stage {
             if (request.destack === "show") {
                 showing = showing.then(async () => {
                     const next = await show(
-                        element,
-                        { library, catalogs, objects },
-                        environment,
-                        origin,
+                        { element, library, catalogs, objects, declared, environment, origin },
                         request,
                     );
                     current?.dispose();
@@ -196,10 +245,7 @@ export class Stage {
         };
         showing = showing.then(async () => {
             current = await show(
-                element,
-                { library, catalogs, objects },
-                environment,
-                origin,
+                { element, library, catalogs, objects, declared, environment, origin },
                 first,
             );
         });
@@ -334,11 +380,9 @@ export class Stage {
         if ("focused" in observation) {
             return focusedName();
         } else if ("name" in observation) {
-            return computeAccessibleName(this.locate(observation.name));
+            return readName(this.locate(observation.name));
         } else if ("names" in observation) {
-            return this.locateAll(observation.names).map((element) =>
-                computeAccessibleName(element),
-            );
+            return this.locateAll(observation.names).map((element) => readName(element));
         } else if ("text" in observation) {
             return readText(this.locate(observation.text));
         } else if ("texts" in observation) {
@@ -348,7 +392,9 @@ export class Stage {
         }
         // read an attribute or a state, whether an element shows, or how many match
         else if ("attribute" in observation) {
-            return this.locate(observation.of).getAttribute(observation.attribute);
+            const value = this.locate(observation.of).getAttribute(observation.attribute);
+
+            return value === null ? null : value.replaceAll(BIDI_CONTROLS, "");
         } else if ("state" in observation) {
             return isInState(this.locate(observation.of), observation.state);
         } else if ("visible" in observation) {
@@ -384,7 +430,7 @@ export class Stage {
             matched = elements.filter(
                 (element) =>
                     isLabelled(element) &&
-                    computeAccessibleName(element) === locator.label &&
+                    readName(element) === locator.label &&
                     isExposed(element),
             );
         } else if ("text" in locator) {
@@ -409,12 +455,20 @@ export class Stage {
 function focusedName(): string | null {
     const element = document.activeElement;
 
-    return element === null || element === document.body ? null : computeAccessibleName(element);
+    return element === null || element === document.body ? null : readName(element);
 }
 
-/** Read an element's text with its whitespace collapsed. */
+/** Read an element's accessible name as a person sees it, without bidirectional marks. */
+function readName(element: Element): string {
+    return computeAccessibleName(element).replaceAll(BIDI_CONTROLS, "");
+}
+
+/** Read an element's text as a person sees it, without bidirectional marks or extra spaces. */
 function readText(element: Element): string {
-    return (element.textContent ?? "").replaceAll(/\s+/gu, " ").trim();
+    return (element.textContent ?? "")
+        .replaceAll(BIDI_CONTROLS, "")
+        .replaceAll(/\s+/gu, " ")
+        .trim();
 }
 
 /** Read the value of a field. */
@@ -477,7 +531,7 @@ function isVisible(element: HTMLElement): boolean {
 function isRole(element: HTMLElement, locator: Extract<Locator, { role: string }>): boolean {
     return (
         getRole(element) === locator.role &&
-        (locator.name === undefined || computeAccessibleName(element) === locator.name) &&
+        (locator.name === undefined || readName(element) === locator.name) &&
         OBSERVED_STATES.every(
             (state) => locator[state] === undefined || isInState(element, state) === locator[state],
         )
@@ -572,26 +626,20 @@ interface Presentation {
 }
 
 /** Show an example alone, laid out as a matrix, or a scenario, telling the host what it may do. */
-async function show(
-    container: HTMLElement,
-    declared: Pick<Page, "library" | "catalogs" | "objects">,
-    environment: BrowserEnvironment,
-    origin: string,
-    address: Address,
-): Promise<Presentation> {
+async function show(host: Omit<Page, "globals">, address: Address): Promise<Presentation> {
     // load the scenario by its name, refusing anything else
     const { name } = address;
-    const entry = present(declared.library[name], `the scenario '${name}' of the page`);
+    const entry = present(host.library[name], `the scenario '${name}' of the page`);
     const value = await entry.load();
     if (!isShowable(value)) {
         throw new TypeError(`'${name}' is invalid: not a scenario`);
     }
 
     // show it in its own element, removed with it
-    const element = container.ownerDocument.createElement("div");
-    container.append(element);
+    const element = host.element.ownerDocument.createElement("div");
+    host.element.append(element);
     const globals = Globals.parse(address.globals);
-    const page = { ...declared, element, environment, origin, globals };
+    const page = { ...host, element, globals };
 
     // lay a point out along its axes, else show it alone, else play a trajectory
     const isPoint = Scenario.isPoint(value);
@@ -604,7 +652,7 @@ async function show(
     }
 }
 
-/** The page an example or scenario shows on: its element, library, catalogs, types and globals. */
+/** The page an example or scenario shows on, the types it stores, and what its package declares. */
 interface Page {
     /** The element it shows in, which it removes once taken down. */
     readonly element: HTMLElement;
@@ -614,6 +662,8 @@ interface Page {
     readonly catalogs: readonly Catalog[];
     /** The object types of the packages its views open, which its samples store. */
     readonly objects: readonly ObjectType[];
+    /** The declarations of the page's package that its views run with. */
+    readonly declared: PageDeclarations;
     /** The page's environment. */
     readonly environment: BrowserEnvironment;
     /** The globals it renders with. */
@@ -631,12 +681,12 @@ function showMatrix(
     page: Page,
 ): Presentation {
     // draw every cell of the axes with the point's values, telling the host the cell picked
-    const { element, catalogs, objects, environment, globals, origin } = page;
+    const { element, catalogs, objects, declared, environment, globals, origin } = page;
     const values = valuesOf(scenario, given);
     const matrix = new Matrix(
         element,
         name,
-        { scenario, globals, catalogs, objects },
+        { scenario, globals, catalogs, objects, declared },
         values,
         axes,
         environment,
@@ -699,9 +749,10 @@ async function showScenario(
             page.environment.clock.setTimeout(resolve, milliseconds);
         });
 
-    // take the steps of its start that are no properties, then read its own steps with their checks
+    // take the start's steps other than properties and opening calls, each once the page settles
     for (const step of Scenario.start(scenario)) {
-        if (!("set" in Object(step))) {
+        if (!("set" in Object(step)) && !("call" in Object(step))) {
+            await stage.idle();
             await stage.act(StageStep.parse(step), wait);
         }
     }
@@ -750,6 +801,7 @@ function stageOf(
         catalogs: page.catalogs,
         globals: page.globals,
         objects: page.objects,
+        declared: page.declared,
     });
     Reflect.set(globalThis, STAGE, stage);
 

@@ -364,6 +364,7 @@ test("generate a view's mount", async () => {
             'import { BrowserEnvironment } from "@destack/view/browser";',
             'import { appendFaces, destackFonts } from "@destack/view/document";',
             'import { Stage } from "@destack/view/example";',
+            `import __destackPackage from "#destack/package/${owner.id}";`,
             'import { note as module0 } from "/package/src/note.ts";',
             'import { notebook as module1 } from "/package/src/note.ts";',
             'import { objects as module2 } from "@example/social/objects";',
@@ -372,7 +373,7 @@ test("generate a view's mount", async () => {
             `const library = {`,
             `};`,
             `const objects = [module0, module1, ...Object.values(module2)];`,
-            `await Stage.host(document.body, library, objects, ${JSON.stringify(owner.id)}, BrowserEnvironment.system);`,
+            `await Stage.host(document.body, library, objects, ${mounted}, ${JSON.stringify(owner.id)}, BrowserEnvironment.system);`,
             ``,
         ],
         {

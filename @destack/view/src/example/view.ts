@@ -5,7 +5,7 @@ import { WasmClient } from "@destack/db/browser";
 import { SqliteDatabase } from "@destack/db/sqlite";
 import { CallStep, ObjectType } from "@destack/object";
 import { ObjectConnection, ObjectRemote } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { Digest, type JsonValue, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import { Scope } from "@destack/sync";
@@ -15,6 +15,8 @@ import { type Component, type JSX, createComponent } from "../solid/component.ts
 import { Loading } from "../solid/flow.ts";
 import { createMemo, onCleanup } from "../solid/reactive.ts";
 import { useEnvironment, type ViewMount, ViewMountContext } from "../page/context.ts";
+import { type ActionRegistry, useActions } from "../page/action.ts";
+import type { ActionDeclaration } from "../palette/keybinding.ts";
 
 /** The sample space a sample view opens in. */
 const SAMPLE_SPACE = "space-01996ab0-0000-7000-8000-00000000e001";
@@ -50,16 +52,21 @@ interface ViewSampleProperties {
     readonly objects: readonly ObjectType[];
     /** The calls made in its scopes once they open, each the person's own local change. */
     readonly calls: readonly CallStep[];
+    /** The actions its package declares, offered on the types it opens. */
+    readonly actions: readonly ActionDeclaration[];
 }
 
 /** Render a view offline over its scopes, each in memory, after the calls its scenario makes. */
 export function ViewSample(properties: ViewSampleProperties): JSX.Element {
     // open the scopes and load the view's component as the world's work, closing the scopes on unmount
     const environment = useEnvironment();
+    const actions = useActions();
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     const opened = createMemo(() =>
-        environment.scheduler.task(() => openSample(properties, environment, closing.signal)),
+        environment.scheduler.task(() =>
+            openSample(properties, actions, environment, closing.signal),
+        ),
     );
 
     return createComponent(Loading, {
@@ -79,6 +86,7 @@ export function ViewSample(properties: ViewSampleProperties): JSX.Element {
 /** Open a view's scopes in memory and load its component. */
 async function openSample(
     properties: ViewSampleProperties,
+    actions: ActionRegistry,
     environment: Environment,
     signal: AbortSignal,
 ): Promise<{ readonly component: Component; readonly mount: ViewMount }> {
@@ -98,7 +106,7 @@ async function openSample(
     };
 
     // open each scope the context opens
-    const clients = new Map<string, ObjectReplica>();
+    const clients = new Map<string, DeviceReplica>();
     const types = new Map<string, readonly ObjectType[]>();
     for (const name of CONTEXT_SCOPES) {
         const lives = name === "account" ? account : space;
@@ -133,9 +141,18 @@ async function openSample(
     const person = await openScope(context.user.id, [setting], context.user, environment, signal);
     clients.set(context.user.id, person);
 
+    // offer the package's actions on the view's types until it closes
+    for (const declaration of properties.actions) {
+        const action = view.action(declaration);
+        if (action !== undefined) {
+            signal.addEventListener("abort", actions.offer(action), { once: true });
+        }
+    }
+    actions.attach({ clients, scope: SAMPLE_SPACE });
+
     // mount the declared packages offline beside the scopes
     const packages = new Map(view.packages.map((handle) => [handle.id, OFFLINE]));
-    const { FALLBACKS } = await import("../page/fallback.tsx");
+    const { FALLBACKS } = await import("../page/region.tsx");
     const component = await view.load(FALLBACKS);
 
     return {
@@ -177,17 +194,17 @@ async function openScope(
     caller: ViewContext["user"],
     environment: Environment,
     signal: AbortSignal,
-): Promise<ObjectReplica> {
+): Promise<DeviceReplica> {
     // keep the objects in memory, keyed by their package-qualified types
     const named = ObjectType.keyed(objects);
     const memory = await WasmClient.memory(environment);
-    const database = new SqliteDatabase(memory, ObjectReplica.tables(named), "embedded", "writer", {
+    const database = new SqliteDatabase(memory, DeviceReplica.tables(named), "embedded", "writer", {
         environment,
         name: "memory",
     });
 
     // call a service that never answers
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         database,
         objects: named,
         scope,

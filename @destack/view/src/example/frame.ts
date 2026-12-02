@@ -21,11 +21,13 @@ import {
     Density,
     Motion,
     TextSize,
-    type Theme,
+    Theme,
+    type ThemeDescription,
     Typeface,
 } from "@destack/theme";
-import { destackTheme } from "@destack/theme/declare";
+import { destackTheme, THEMES } from "@destack/theme/declare";
 import { ViewError } from "../error/error.ts";
+import type { PageDeclarations } from "../page/view.ts";
 import { Reference } from "@destack/style";
 
 /** The paint of an example's frame, the theme's paint of a page's root in `theme.css`. */
@@ -40,6 +42,11 @@ const FRAME_PAINT: Readonly<Record<string, string>> = {
 
 /** The display the globals set, each choice the person's default when absent. */
 export const GlobalsDisplay = schema.object({
+    /** The name of one of Destack's themes, or null for the package's own. */
+    name: schema
+        .enum(THEMES.map(({ name }) => name))
+        .nullable()
+        .exactOptional(),
     /** The appearance. */
     appearance: Appearance.exactOptional(),
     /** The text size. */
@@ -76,16 +83,19 @@ export interface ScenarioFrame<
     readonly catalogs?: readonly Catalog[];
     /** The object types of the packages its view opens, given on a page that builds them. */
     readonly objects?: readonly ObjectType[];
-    /** The theme of the scenario's package, Destack's own when absent. */
-    readonly theme?: Theme;
+    /** The declarations of the scenario's package, Destack's theme alone when absent. */
+    readonly declared?: PageDeclarations;
 }
 
 /** Read the custom properties of a scenario's frame: the theme's variables, then its paint. */
 export function frameStyle(
     globals: Globals,
-    theme: Theme = destackTheme,
+    description: ThemeDescription | undefined,
 ): Readonly<Record<string, string>> {
-    const display = GlobalsDisplay.parse(globals.theme ?? {});
+    // take the theme the globals name, else the package's own, else Destack's
+    const { name, ...display } = GlobalsDisplay.parse(globals.theme ?? {});
+    const own = description === undefined ? destackTheme : new Theme(description);
+    const theme = THEMES.find((each) => each.name === name) ?? own;
 
     return { ...theme.variables({ ...DEFAULT_DISPLAY, ...display }), ...FRAME_PAINT };
 }
@@ -109,7 +119,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     container.dataset["slot"] = "scenario";
     container.lang = locale;
     container.dir = localization.direction;
-    for (const [name, value] of Object.entries(frameStyle(given, frame.theme))) {
+    for (const [name, value] of Object.entries(frameStyle(given, frame.declared?.theme))) {
         container.style.setProperty(name, value);
     }
 
@@ -128,6 +138,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
         container.style.padding = Reference.css("{space.6}");
         container.style.boxSizing = "border-box";
     } else if (layout === "padded") {
+        container.style.minHeight = "100dvh";
         container.style.padding = Reference.css("{space.6}");
         container.style.boxSizing = "border-box";
     }
@@ -138,12 +149,14 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
         container.style.overflow = "hidden";
         container.style.display = "grid";
         container.style.gridTemplateColumns = "minmax(0, 1fr)";
+        container.style.gridTemplateRows = "minmax(0, 1fr)";
     }
     element.append(container);
 
-    // run the keys of the actions the declaration handles until it unmounts
+    // run the keys of the actions the declaration handles until it unmounts, binding a view's own keys
     const closing = new AbortController();
-    const actions = new ActionRegistry();
+    const keys = frame.scenario.of instanceof View ? { keys: frame.scenario.of.keys } : {};
+    const actions = new ActionRegistry(keys);
     actions.listen(closing.signal);
 
     // render the declaration under the localization, which gives components the frame's direction, removing the frame on unmount
@@ -186,6 +199,7 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
             view: scenario.of,
             objects: present(frame.objects, "the object types of the page's packages"),
             calls: callsOf(scenario),
+            actions: frame.declared?.actions ?? [],
         });
     }
     // refuse a scenario of anything else without a render
@@ -207,13 +221,14 @@ function elementOf(rendered: unknown): JSX.Element {
     return rendered as JSX.Element;
 }
 
-/** List the calls bringing a view scenario's spaces to its state: its start's and a point's. */
+/** List the calls a view makes as it opens: its start's, then its own leading ones. */
 function callsOf(scenario: Scenario): CallStep[] {
-    const own = Scenario.isPoint(scenario)
-        ? scenario.when.map((entry) => Operation.step(entry))
-        : [];
+    // take the start's calls, then the scenario's own until a step other than a call or a property
+    const own = scenario.when.map((entry) => Operation.step(entry));
+    const first = own.findIndex((step) => !("set" in Object(step)) && !("call" in Object(step)));
+    const leading = first === -1 ? own : own.slice(0, first);
 
-    return [...Scenario.start(scenario), ...own].flatMap((step) => {
+    return [...Scenario.start(scenario), ...leading].flatMap((step) => {
         const call = CallStep.safeParse(step);
 
         return call.success ? [call.data] : [];

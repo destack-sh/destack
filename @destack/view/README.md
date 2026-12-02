@@ -17,6 +17,7 @@ Components read and change objects live:
 - `useQuery`: a relational query of an object type, followed live.
 - `useClient`: object types' collections on the view's nodes, their writes predicted at once.
 - `useForm` and `useText`: values as a form edits them, and a collaborative text field.
+- `useDraft`: a form's unfinished edits, kept on all the person's devices.
 - `useSetting`: a person's or a space's setting, followed live.
 - `useAction`: what an action does at a place, as buttons and menus draw it.
 
@@ -295,6 +296,43 @@ export function RenameNote(properties: {
 }
 ```
 
+### Keep a form's edits as a draft
+
+`useDraft` keeps a form's edits under a key once the person pauses, and gives them back on any of their devices.
+The form drops the draft once it has no edits.
+
+```tsx
+import { schema } from "@destack/schema";
+import { useDraft, useForm } from "@destack/view";
+
+/** A note's title. */
+const Title = schema.object({ title: schema.string().min(1).max(20) });
+
+/** Rename a note, keeping the unsaved title on all the person's devices. */
+export function RenameNote(properties: {
+    readonly id: string;
+    readonly title: string;
+    readonly rename: (title: string) => Promise<void>;
+}) {
+    // edit the title, its unsaved edits kept under the note's key
+    const { kept, keep } = useDraft(() => `${properties.id}/rename`);
+    const form = useForm({
+        values: () => ({ title: properties.title }),
+        schema: Title,
+        submit: ({ title }) => properties.rename(title),
+        draft: { schema: schema.object({ title: schema.string().exactOptional() }), kept, keep },
+    });
+    const title = form.field("title");
+
+    return (
+        <form onSubmit={(event) => (event.preventDefault(), form.submit())}>
+            <input value={title.value()} onInput={(event) => title.set(event.currentTarget.value)} />
+            <button>Save</button>
+        </form>
+    );
+}
+```
+
 ### Set a page's metadata
 
 `Metadata` writes the head over the metadata of the pages around it, as in Next.js.
@@ -342,17 +380,21 @@ export function Pages() {
 
 ### Read the person's setting
 
-`useSetting` reads this device's value first.
+`useSetting` reads this device's value first, and sets the value in the person's settings or on this device.
 
 ```tsx
 import { appearance } from "@destack/view/setting";
 import { useSetting } from "@destack/view";
 
-/** Show the person's appearance setting. */
+/** Show the person's appearance setting, and set it to dark on this device. */
 export function Appearance() {
-    const value = useSetting(appearance);
+    const [value, set] = useSetting(appearance);
 
-    return <p>{value() ?? "system"}</p>;
+    return (
+        <button type="button" onClick={() => set("dark", "device")}>
+            {value() ?? "system"}
+        </button>
+    );
 }
 ```
 

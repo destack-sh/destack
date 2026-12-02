@@ -505,6 +505,7 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
                         await compilation.definitions(),
                         packageObjects(views, compilation),
                         compilation,
+                        declared,
                     );
                 }
 
@@ -547,16 +548,16 @@ function workloadModule(
     );
 }
 
-/** Write a browser output's example page module, showing the declaration its address gives. */
+/** Write a browser output's example page module, showing what its address gives. */
 function exampleModule(
     definitions: readonly DefinitionModule[],
     objects: { readonly imports: readonly string[]; readonly served: readonly string[] },
-    compilation: Pick<ViewPackage, "directory" | "package">,
+    compilation: ViewPackage,
+    declared: string,
 ): string {
-    const { directory } = compilation;
     // load each scenario by its name, importing only its own module
     const loaders = definitions.map(({ name, file, export: symbol }) => {
-        const path = `/${relative(directory, file).split(sep).join("/")}`;
+        const path = `/${relative(compilation.directory, file).split(sep).join("/")}`;
         const load = `async () => (await import(${JSON.stringify(path)}))[${JSON.stringify(symbol)}]`;
 
         return `    ${JSON.stringify(name)}: { load: ${load} },`;
@@ -568,6 +569,7 @@ function exampleModule(
         `import { BrowserEnvironment } from "${VIEW_PACKAGE}/browser";`,
         `import { appendFaces, destackFonts } from "${VIEW_PACKAGE}/document";`,
         `import { Stage } from "${VIEW_PACKAGE}/example";`,
+        PackageModule.import(compilation.package.id),
         ...objects.imports,
         ``,
         `appendFaces(document, destackFonts);`,
@@ -575,7 +577,7 @@ function exampleModule(
         ...loaders,
         `};`,
         `const objects = [${objects.served.join(", ")}];`,
-        `await Stage.host(document.body, library, objects, ${JSON.stringify(compilation.package.id)}, BrowserEnvironment.system);`,
+        `await Stage.host(document.body, library, objects, ${declared}, ${JSON.stringify(compilation.package.id)}, BrowserEnvironment.system);`,
         ``,
     ].join("\n");
 }

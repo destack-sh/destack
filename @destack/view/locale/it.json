@@ -113,10 +113,15 @@
             "locations": ["src/form/form.ts"],
             "translation": "Inserisci un valore"
         },
+        "207vrtn1zkt4f": {
+            "source": "The widths you dragged panels and side panels to.",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Le larghezze a cui hai trascinato i pannelli e i pannelli laterali."
+        },
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",
-            "locations": ["src/page/fallback.tsx"],
+            "locations": ["src/page/region.tsx"],
             "translation": "Accedi"
         },
         "281tq0zsf8l1z": {
@@ -145,6 +150,12 @@
             "source": "Enter a number",
             "locations": ["src/form/form.ts"],
             "translation": "Inserisci un numero"
+        },
+        "2py48jfgyqkdy": {
+            "source": "Layouts",
+            "context": "title",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Layout"
         },
         "2rvii1fvyr69g": {
             "source": "Read text smaller or larger.",
@@ -228,7 +239,7 @@
         "3oy4kj0m95r5u": {
             "source": "Try again",
             "context": "action",
-            "locations": ["src/page/fallback.tsx"],
+            "locations": ["src/page/region.tsx"],
             "translation": "Riprova"
         },
         "3pzp5i4dxmohz": {
@@ -240,6 +251,11 @@
             "source": "Use the system appearance or select a light or dark interface.",
             "locations": ["src/setting/display.ts"],
             "translation": "Usare l’aspetto del sistema, o scegliere un’interfaccia chiara o scura."
+        },
+        "3rf70byh6eadw": {
+            "source": "Whether the sidebar stays open, and its width.",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Se la barra laterale resta aperta, e la sua larghezza."
         },
         "3tibp3arrhatx": {
             "source": "Density",
@@ -279,11 +295,21 @@
             "locations": ["src/form/form.ts"],
             "translation": "Inserisci almeno {$p0} caratteri"
         },
+        "5itpbnbl3vmc": {
+            "source": "The commands you ran in each palette, which rank first.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "I comandi che hai eseguito in ogni tavolozza, che compaiono per primi."
+        },
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",
             "locations": ["src/setting/display.ts"],
             "translation": "Aspetto"
+        },
+        "gj7mx6de8bmr": {
+            "source": "Command palette recents",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Recenti della tavolozza dei comandi"
         },
         "m8xlw1qe8051": {
             "source": "Enter more than {$p0}",
@@ -329,6 +355,12 @@
             "context": "title",
             "locations": ["src/declare/state.ts"],
             "translation": "Accedi per continuare"
+        },
+        "vf0tiakxy9qd": {
+            "source": "Sidebar",
+            "context": "title",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Barra laterale"
         },
         "yzidyxnbu7ec": {
             "source": "Add at least {$p0}",
