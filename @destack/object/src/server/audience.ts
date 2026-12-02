@@ -7,7 +7,7 @@ import {
     replica,
     replicaPosition,
 } from "@destack/sync";
-import { ALL_ROWS, NO_ROWS, type Affected, type Audience, Watch } from "@destack/sync/dataflow";
+import { ALL_ROWS, NO_ROWS, Affected, type Audience, Watch } from "@destack/sync/dataflow";
 import {
     AccessContext,
     type Permission,
@@ -421,7 +421,28 @@ export class AccessAudience implements Audience {
         else if (change.table === accessRelationship) {
             return await this.#relatedRows(change);
         }
-        // affect every row on another access change: roles, grants and scopes
+        // affect a changed scope's object, what reads through it and the rows within it
+        else if (change.table === Scope.table) {
+            const rows = [Change.before(change), Change.after(change)].filter(
+                (row) => row !== null,
+            );
+            const scopes = rows.map((row) => AccessAudience.#identifier(row, "scope"));
+
+            // take the scope's object where its type maps here, leaving out the universe's
+            const objects = rows.flatMap((row) => {
+                const type = { packageId: row["packageId"], type: row["type"] };
+                const mapping = this.#store.authorizer.schema.mapping(
+                    ObjectTypeReference.parse(type),
+                );
+
+                return mapping === undefined
+                    ? []
+                    : [{ table: mapping.table, id: AccessAudience.#identifier(row, "scope") }];
+            });
+
+            return this.#rows(objects, scopes);
+        }
+        // affect every row on another access change: roles and grants
         else if (decisionTables.includes(change.table)) {
             return ALL_ROWS;
         }
@@ -449,30 +470,78 @@ export class AccessAudience implements Audience {
             : NO_ROWS;
     }
 
-    /** Read the rows a relationship decides: its object's and what reads through it. */
+    /** Read the rows a relationship decides: its object's and those reading through or in it. */
     async #relatedRows(change: Change): Promise<Affected> {
-        // affect every row for a subject set's or a scope's relationship
+        // affect every row for a subject set's relationship
         const objects: { readonly table: Table; readonly id: string }[] = [];
+        const scopes: string[] = [];
         for (const row of [Change.before(change), Change.after(change)]) {
             if (row === null) {
                 continue;
             }
             const type = { packageId: row["objectPackageId"], type: row["objectType"] };
             const mapping = this.#store.authorizer.schema.mapping(ObjectTypeReference.parse(type));
-            if (
-                row["subjectRelation"] !== null ||
-                mapping === undefined ||
-                mapping.policy.definition.scope === true
-            ) {
+            if (row["subjectRelation"] !== null || mapping === undefined) {
                 return ALL_ROWS;
             }
-            objects.push({
-                table: mapping.table,
-                id: AccessAudience.#identifier(row, "objectId"),
-            });
+
+            // take the object and what reads through it, and a scope object's rows within it
+            const id = AccessAudience.#identifier(row, "objectId");
+            objects.push({ table: mapping.table, id });
+            if (mapping.policy.definition.scope === true) {
+                scopes.push(id);
+            }
         }
 
-        return { kind: "rows", read: (positions) => this.#throughRows(positions, objects) };
+        return this.#rows(objects, scopes);
+    }
+
+    /** Affect some objects' rows, what reads through them, and the rows within some scopes. */
+    #rows(
+        objects: readonly { readonly table: Table; readonly id: string }[],
+        scopes: readonly string[],
+    ): Affected {
+        return {
+            kind: "rows",
+            read: async (positions) =>
+                Affected.join([
+                    await this.#throughRows(positions, objects),
+                    await this.#scopedRows(positions, scopes),
+                ]),
+        };
+    }
+
+    /** Read the rows within some scopes and the scopes below them, at some positions. */
+    async #scopedRows(
+        positions: readonly LogPosition[],
+        scopes: readonly string[],
+    ): Promise<Map<Table, Condition>> {
+        // walk the scopes below them by parent until none is new
+        const found = new Set(scopes);
+        const snapshots = positions.map((position) => this.#store.database.log.at(position));
+        let frontier = [...found];
+        while (frontier.length > 0) {
+            const tuples = frontier.map((scope) => [scope]);
+            const read = await Promise.all(
+                snapshots.map((snapshot) => snapshot.select(Scope.table, ["parent"], tuples)),
+            );
+            frontier = [
+                ...new Set(read.flat().map((row) => AccessAudience.#identifier(row, "scope"))),
+            ].filter((scope) => !found.has(scope));
+            for (const scope of frontier) {
+                found.add(scope);
+            }
+        }
+
+        // take every durable row in those scopes
+        return found.size === 0
+            ? new Map()
+            : new Map(
+                  this.#store.durable.map((object) => [
+                      object.table,
+                      { scope: { in: [...found] } },
+                  ]),
+              );
     }
 
     /** Read some objects' rows and every row reading its access through them, at some positions. */

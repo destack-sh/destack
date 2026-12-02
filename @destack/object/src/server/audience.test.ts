@@ -22,9 +22,9 @@ import {
     permission,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { eq, Table, asc, defineDatabase } from "@destack/db";
+import { eq, Table, TABLE, asc, defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { schema, type Identifier, Uuid, type UuidEnvironment } from "@destack/schema";
+import { schema, nth, type Identifier, Uuid, type UuidEnvironment } from "@destack/schema";
 import { type Page, Scope, type Subject, ReplicaSet } from "@destack/sync";
 import { defineObject, field, tablesOf, nested, propagated, call, relationship } from "../index.ts";
 import { AccessAudience } from "./audience.ts";
@@ -265,12 +265,20 @@ test("redecide on access changes", async () => {
     );
     expect(joined).toEqual(["all"]);
 
-    // decide again once the space is suspended
-    const suspended = await decided(
-        () => new TestAccess(database, world).suspendReplica(spaceId, 2),
-        [Scope.table],
-    );
-    expect(suspended).toEqual(["all"]);
+    // decide again the space's own row and the rows within it once the space is suspended
+    const { sequence } = await database.log.position();
+    await new TestAccess(database, world).suspendReplica(spaceId, 2);
+    const position = await database.log.position();
+    const { changes } = await database.log.read({ tables: [Scope.table], after: sequence });
+    const suspended = await audience.affects(nth(changes, 0));
+    const conditions =
+        suspended.kind === "rows" ? await suspended.read([position]) : new Map<Table, unknown>();
+    const within = { scope: { in: [spaceId] } };
+    expect([...conditions].map(([table, where]) => [table[TABLE].sqlName, where])).toEqual([
+        ["destack__object__space", { OR: [{ id: { in: [spaceId] } }, within] }],
+        ["destack__object__notebook", { OR: [within] }],
+        ["destack__object__note", { OR: [within] }],
+    ]);
 });
 
 /** Shelves of a space, read by their viewers. */
