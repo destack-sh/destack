@@ -512,7 +512,7 @@ export const Installation = {
     waitingForChannel(name: string): Decision {
         return Installation.waiting(
             "WaitingForChannel",
-            `waiting for a release on channel ${name}`,
+            `waiting for a release on channel '${name}'`,
         );
     },
 
@@ -520,7 +520,7 @@ export const Installation = {
     waitingForRelease(version: string): Decision {
         return Installation.waiting(
             "WaitingForRelease",
-            `waiting for release ${version} to be published`,
+            `waiting for release '${version}' to be published`,
         );
     },
 
@@ -933,6 +933,7 @@ export const Installation = {
                 ? []
                 : await database
                       .select({
+                          name: installation.table.name,
                           status: installation.table.status,
                           conditions: installation.table.conditions,
                       })
@@ -940,6 +941,7 @@ export const Installation = {
                       .where(and(installation.inScope(spaceId), eq(installation.table.id, id)));
         const ready = row?.conditions["Ready"];
         const isAwaiting =
+            row !== undefined &&
             ready?.status === "false" &&
             (ready.reason === "WaitingForChannel" || ready.reason === "WaitingForRelease");
 
@@ -967,12 +969,10 @@ export const Installation = {
         }
         // refuse at once an installation waiting for a release nobody published, which no wait serves
         else if (isAwaiting) {
-            const { installation: name } = installed;
-            const message =
-                ready.reason === "WaitingForChannel"
-                    ? `installation '${name}' is unavailable: its channel has no release yet`
-                    : `installation '${name}' is unavailable: its release is not published yet`;
-            throw StackError.of("RELEASE_UNAVAILABLE", message);
+            throw StackError.of(
+                "RELEASE_UNAVAILABLE",
+                `installation '${row.name}' is unavailable: ${ready.message}`,
+            );
         }
         // retry an installation the space does not serve yet
         else if (
