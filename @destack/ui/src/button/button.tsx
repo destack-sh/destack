@@ -36,9 +36,6 @@ import { Hint } from "../tooltip/index.ts";
 import { useJoin } from "../join/index.ts";
 import { Spinner } from "../spinner/index.ts";
 
-/** The sizes that set their text in the extra small style. */
-const SMALL_SIZES: ReadonlySet<ButtonSize> = new Set(["sm"]);
-
 /** The variants that are clear at rest and fill under the pointer. */
 const HOVER_VARIANTS: ReadonlySet<ButtonVariant> = new Set(["outline", "ghost"]);
 
@@ -290,7 +287,7 @@ type ButtonLook = Pick<
 /** Return the StyleX styles of a button in its look. */
 function buttonVariants(look: ButtonLook): style.Styles {
     return [
-        SMALL_SIZES.has(look.size) ? text.xs : text.sm,
+        text.sm,
         state.focus,
         state.disabled,
         state.press,
