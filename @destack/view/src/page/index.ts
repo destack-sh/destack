@@ -13,9 +13,9 @@ export { useNow } from "./now.ts";
 export { useConnect, useOrigin, usePackage } from "./view.ts";
 export { LocaleContext, useLocale } from "./locale.ts";
 export {
-    type ActionAsk,
+    type ActionPrompt,
     type ActionEvent,
-    type ActionFail,
+    type ActionReport,
     type ActionHandler,
     type ActionHost,
     type ActionQuestion,
@@ -23,8 +23,6 @@ export {
     type ActionSubject,
     handle,
     handleOnPage,
-    handleAsking,
-    handleFailing,
     isTextField,
     palette,
     provide,

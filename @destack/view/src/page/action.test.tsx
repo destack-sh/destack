@@ -453,7 +453,7 @@ test("report failed actions", async () => {
             throw failures.shift() ?? broken;
         },
     });
-    const stop = actions.fails((action, reason) => void told.push([action.name, reason]));
+    const stop = actions.report((action, reason) => void told.push([action.name, reason]));
     actions.start(bold, null);
     actions.start(bold, null);
     await Promise.resolve();
@@ -727,7 +727,7 @@ test("ask for missing values", async () => {
     actions.provide(() => Place.current(apples ?? card.policy.reference("", "")));
     const asked: string[][] = [];
     const answers = [undefined, { after: bread ?? null }, { title: "Dates" }];
-    actions.asks(async ({ action, asked: inputs }: ActionQuestion) => {
+    actions.prompt(async ({ action, asked: inputs }: ActionQuestion) => {
         asked.push([action.name, ...inputs.map(({ name }) => name)]);
 
         return answers.shift();
@@ -761,7 +761,7 @@ test("confirm permanent removal", async () => {
         throw new TypeError("the page offers no delete");
     }
     const refused = await actions.run(remove, null).catch((error: unknown) => String(error));
-    actions.asks(async () => ({}));
+    actions.prompt(async () => ({}));
     await actions.run(remove, null);
 
     expect({ refused, state: await state() }).toEqual({

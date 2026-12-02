@@ -163,10 +163,10 @@ export interface ActionQuestion {
 }
 
 /** Ask a person before an action runs, answering what they give, absent once they cancel. */
-export type ActionAsk = (question: ActionQuestion) => Promise<ActionValues | undefined>;
+export type ActionPrompt = (question: ActionQuestion) => Promise<ActionValues | undefined>;
 
 /** Tell a person an action failed, with the reason its error declares, absent for none. */
-export type ActionFail = (action: Action, reason: string | undefined) => void;
+export type ActionReport = (action: Action, reason: string | undefined) => void;
 
 /** The keys a page's registry binds, beside the actions' own. */
 export interface ActionRegistryOptions {
@@ -198,10 +198,10 @@ export class ActionRegistry {
     readonly #setLast: Setter<Element | null>;
     /** What the pointer rests on, null off the page. */
     #pointed: Element | null = null;
-    /** The parts of the page asking the person, the latest last. */
-    #asks: readonly ActionAsk[] = [];
-    /** The parts of the page telling the person of failures, the latest last. */
-    #fails: readonly ActionFail[] = [];
+    /** The parts of the page prompting the person, the latest last. */
+    #prompts: readonly ActionPrompt[] = [];
+    /** The parts of the page reporting failures to the person, the latest last. */
+    #reports: readonly ActionReport[] = [];
     /** Read the person's key combinations by setting key, null for an unbound one. */
     readonly #keybindings: Accessor<Readonly<Record<string, Shortcut | null>>>;
     /** The keys the view binds to actions, by action name, over the actions' own. */
@@ -674,21 +674,21 @@ export class ActionRegistry {
         return this.#clients();
     }
 
-    /** Ask the person through a part of the page, the latest, until it stops. */
-    asks(ask: ActionAsk): () => void {
-        this.#asks = [...this.#asks, ask];
+    /** Prompt the person for missing inputs through a part of the page until it stops. */
+    prompt(prompt: ActionPrompt): () => void {
+        this.#prompts = [...this.#prompts, prompt];
 
         return () => {
-            this.#asks = this.#asks.filter((each) => each !== ask);
+            this.#prompts = this.#prompts.filter((each) => each !== prompt);
         };
     }
 
-    /** Tell the person of failures through a part of the page, the latest, until it stops. */
-    fails(fail: ActionFail): () => void {
-        this.#fails = [...this.#fails, fail];
+    /** Report failures to the person through a part of the page until it stops. */
+    report(report: ActionReport): () => void {
+        this.#reports = [...this.#reports, report];
 
         return () => {
-            this.#fails = this.#fails.filter((each) => each !== fail);
+            this.#reports = this.#reports.filter((each) => each !== report);
         };
     }
 
@@ -957,12 +957,12 @@ export class ActionRegistry {
             : action.call.resolve({ places }, given);
     }
 
-    /** Ask the person through the page, refusing to run without a part that asks. */
+    /** Prompt the person through the page, refusing to run without a part that prompts. */
     #answers(question: ActionQuestion): Promise<ActionValues | undefined> {
-        // ask through the latest part
+        // prompt through the latest part
         const [missing] = question.asked;
-        const ask = this.#asks.at(-1);
-        if (ask === undefined) {
+        const prompt = this.#prompts.at(-1);
+        if (prompt === undefined) {
             const key = DeclarationReference.key(question.action.reference);
             throw new TypeError(
                 missing === undefined
@@ -971,7 +971,7 @@ export class ActionRegistry {
             );
         }
 
-        return ask(question);
+        return prompt(question);
     }
 
     /** Call an action's method for the targets of each space, with that space's client. */
@@ -1034,13 +1034,13 @@ export class ActionRegistry {
 
     /** Tell the person an action failed, and report a failure nothing declares. */
     #failed(action: Action, error: unknown): void {
-        // tell them through the latest part
-        const fail = this.#fails.at(-1);
+        // report it through the latest part
+        const report = this.#reports.at(-1);
         const reason = error instanceof FamilyError ? error.message : undefined;
-        fail?.(action, reason);
+        report?.(action, reason);
 
         // report what no declared error explains, or nobody was told
-        if (fail === undefined || reason === undefined) {
+        if (report === undefined || reason === undefined) {
             globalThis.reportError(error);
         }
     }
@@ -1208,16 +1208,6 @@ function attached(
         stop?.();
         stop = attach(actions, element);
     };
-}
-
-/** Ask the person before actions run, through a part of the page while it is mounted. */
-export function handleAsking(ask: ActionAsk): void {
-    onCleanup(useContext(ActionRegistryContext).asks(ask));
-}
-
-/** Tell the person where actions fail, through a part of the page while it is mounted. */
-export function handleFailing(fail: ActionFail): void {
-    onCleanup(useContext(ActionRegistryContext).fails(fail));
 }
 
 /** Decide which actions the caller may run on all of some objects, one check per permission. */
