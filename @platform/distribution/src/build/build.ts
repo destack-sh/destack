@@ -29,7 +29,8 @@ import { Digest, found, present, schema, Version } from "@destack/schema";
 import { RemoteBuildStore } from "@destack/build/store";
 import { createClient } from "@destack/object/client";
 import type { MethodInput } from "@destack/object";
-import type { packageObject } from "@destack/registry/object";
+import { LATEST_TAG, type packageObject } from "@destack/registry/object";
+import { ForgeError } from "@destack/forge/error";
 import registryPackage from "@destack/registry/package";
 import { RequestId } from "@destack/sync";
 import { Toolchain } from "@destack/check/toolchain";
@@ -212,14 +213,21 @@ export class PlatformBuild implements AsyncDisposable {
         return [...new Set(packages.flatMap((each) => each.members.map((member) => member.name)))];
     }
 
-    /** Publish each image into its account's forge, after the handles it requires. */
-    async publish(session: Session, universe: string, options: PublishOptions): Promise<void> {
+    /** Publish each image into its account's forge, answering whether it released any. */
+    async publish(session: Session, universe: string, options: PublishOptions): Promise<boolean> {
         // publish in a span, which records the releases once they succeed
         const { environment } = this.store;
-        await TelemetryScope.of(import.meta.destack.package, environment.telemetry).span(
+        return await TelemetryScope.of(import.meta.destack.package, environment.telemetry).span(
             "platform.release.publish",
             {},
-            async () => {
+            async (span) => {
+                // leave the forges as they are once their latest releases hold every image's content
+                const isReleased = await this.#isReleased(session, universe);
+                span.setAttribute("platform.release.unchanged", isReleased);
+                if (isReleased) {
+                    return false;
+                }
+
                 // publish each handle's images into its account's forge, after the handles they require
                 for (const { handle, names } of PlatformBuild.#runs(this.releases)) {
                     // find the handle's images its forge has yet to release
@@ -259,9 +267,57 @@ export class PlatformBuild implements AsyncDisposable {
                         );
                     }
                 }
+
+                return true;
             },
             { level: "info" },
         );
+    }
+
+    /** Report whether each forge's latest releases hold every image's content, as stored here. */
+    async #isReleased(session: Session, universe: string): Promise<boolean> {
+        const { environment } = this.store;
+        for (const { handle, names } of PlatformBuild.#runs(this.releases)) {
+            // read the latest release of the package each image roots, none before its first
+            const { registry, home } = await PlatformBuild.#registry(
+                session,
+                universe,
+                handle,
+                environment,
+            );
+            const images = names.map((name) => found(this.images, name));
+            const latest = await Promise.all(
+                images.map(async (image) => {
+                    const root = await this.store.get((await this.store.image(image)).root);
+                    const parentId = BuildManifest.package(root).id;
+
+                    return await registry.release
+                        .resolve({ spaceId: home, parentId, release: LATEST_TAG })
+                        .catch((error: unknown) => {
+                            if (ForgeError.is(error, "RELEASE_NOT_FOUND")) {
+                                return undefined;
+                            }
+                            throw error;
+                        });
+                }),
+            );
+
+            // compare each image's content with its package's latest, unknown while this store lacks one
+            const previous = latest.flatMap((each) => (each === undefined ? [] : [each.image]));
+            const isStored = (await this.store.complete(previous)).every(Boolean);
+            if (previous.length !== images.length || !isStored) {
+                return false;
+            }
+            const [released, current] = await Promise.all([
+                this.store.identify(previous),
+                this.store.identify(images),
+            ]);
+            if (current.some((each, index) => each !== released[index])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Ask the forges for the version every released package may take next, the highest. */
