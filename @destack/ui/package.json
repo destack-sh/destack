@@ -110,6 +110,7 @@
         "./sortable": "./src/sortable/index.ts",
         "./spinner": "./src/spinner/index.ts",
         "./switch": "./src/switch/index.ts",
+        "./sync-status": "./src/sync-status/index.ts",
         "./table": "./src/table/index.ts",
         "./tabs": "./src/tabs/index.ts",
         "./tag-field": "./src/tag-field/index.ts",

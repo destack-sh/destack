@@ -372,6 +372,11 @@
             "locations": ["src/filter/filter.example.tsx"],
             "translation": "Responsable"
         },
+        "15g6d3fyobhuk": {
+            "source": "A page whose changes wait while the device is offline.",
+            "locations": ["src/sync-status/sync-status.example.tsx"],
+            "translation": "Una página cuyos cambios esperan mientras el dispositivo está sin conexión."
+        },
         "15j1mmv4ui08o": {
             "source": "Symbols",
             "context": "title",
@@ -3344,6 +3349,11 @@
             "locations": ["src/form/form.example.tsx"],
             "translation": "Un formulario sin borrador cuyos campos muestran lo que dice el navegador."
         },
+        "2b8ikh2stesnh": {
+            "source": "A page waiting for its first answer.",
+            "locations": ["src/sync-status/sync-status.example.tsx"],
+            "translation": "Una página que espera su primera respuesta."
+        },
         "2bcc9409hiuu": {
             "source": "Today",
             "context": "action",
@@ -3780,6 +3790,12 @@
                 "src/switch/switch.tsx"
             ],
             "translation": "Obligatorio"
+        },
+        "2hatm12fg9veu": {
+            "source": "Offline",
+            "context": "label",
+            "locations": ["src/sync-status/sync-status.tsx"],
+            "translation": "Sin conexión"
         },
         "2hb8ius8o1s9v": {
             "source": "The side of the text it stands at.",
@@ -5779,6 +5795,12 @@
             "context": "option",
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Sombra interior"
+        },
+        "3bsdyp3sosj2r": {
+            "source": "Connecting…",
+            "context": "label",
+            "locations": ["src/sync-status/sync-status.tsx"],
+            "translation": "Conectando…"
         },
         "3bubdenvmzcl5": {
             "source": "Precision",
@@ -7824,6 +7846,16 @@
                 "one {{{$count} línea sin cambios}}",
                 "* {{{$count} líneas sin cambios}}"
             ]
+        },
+        "e1ibewry1pj6": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} change waiting}}",
+                "* {{{$p0} changes waiting}}"
+            ],
+            "locations": ["src/sync-status/sync-status.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} cambio en espera}} * {{{$p0} cambios en espera}}"
         },
         "e3745rf96p6x": {
             "source": "Whether the frame is raised from the page, filled, or drawn by its edge.",
