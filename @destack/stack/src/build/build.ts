@@ -4,6 +4,7 @@ import {
     ComputeDefinition,
     HOST_SANDBOX,
     type DeclarationDescription,
+    PackageModule,
 } from "@destack/package";
 import type {
     BuildExtension,
@@ -21,6 +22,9 @@ import { HOOK_WORKLOAD } from "../workload/hook.ts";
 
 /** The prefix of the generated modules running each workload. */
 const PREFIX = "virtual:@destack/stack/workload/";
+
+/** The binding of the package the hook workload imports from its release module. */
+const PACKAGE_BINDING = "destackPackage";
 
 /** Run each package workload in its own Bun process or Durable Object as its machine starts it. */
 export const stackBuild: BuildExtension = {
@@ -117,14 +121,14 @@ function hookRunnable(
 
     // start the hooks' server over the package's routes
     const routing = hooked.map((_, index) => `routing${index}`).join(", ");
-    const module = JSON.stringify({ package: compilation.package });
     const code = WorkloadModule.write(
         [
             'import { defineWorkload, serveHooks } from "@destack/stack/workload";',
+            PackageModule.import(compilation.package.id, PACKAGE_BINDING),
             ...hooked.map((declaration, index) =>
                 WorkloadModule.import(compilation.locate(declaration), `routing${index}`),
             ),
-            `const workload = defineWorkload({ name: ${JSON.stringify(HOOK_WORKLOAD)}, start: serveHooks([${routing}]) }, ${module});`,
+            `const workload = defineWorkload({ name: ${JSON.stringify(HOOK_WORKLOAD)}, start: serveHooks([${routing}]) }, { package: ${PACKAGE_BINDING} });`,
         ],
         "workload",
         [],
