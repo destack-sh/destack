@@ -34,6 +34,7 @@ import {
     replicaPosition,
     replicaSubscription,
     replicaKey,
+    type ReplicaDirection,
 } from "./table.ts";
 
 /** The scopes each of a replica's tables' rows live in, by the table's SQL name. */
@@ -484,7 +485,7 @@ export class ReplicaSet {
         );
     }
 
-    /** List the replicas including a scope's rows, by name and the scope each replicates. */
+    /** List the pulled replicas including a scope's rows, by name and the scope each replicates. */
     async including(scope: string): Promise<{ readonly name: string; readonly scope: string }[]> {
         const including = await this.#recordsIncluding([scope]);
 
@@ -730,7 +731,7 @@ export class ReplicaSet {
             ),
     );
 
-    /** Read the records of the replicas including some scopes, once per scope and replica. */
+    /** Read the pulled replicas including some scopes, once per scope and replica. */
     async #recordsIncluding(
         scopes: readonly string[],
     ): Promise<{ readonly scope: string; readonly record: ReplicaRecord }[]> {
@@ -741,7 +742,9 @@ export class ReplicaSet {
             keys: JSON.stringify([...keys.keys()]),
         });
 
-        // pair each replica with the scopes it replicates and the scopes whose rows it includes
+        // pair each pulled replica with the scopes it replicates and the scopes whose rows it includes,
+        //  as a pushed one moves only once its publisher pushes
+        const pulled = rows.filter((row) => row.replica_subscription?.direction !== "push");
         const pairs = new Map<string, { scope: string; record: ReplicaRecord }>();
         for (const {
             replica: registration,
@@ -749,7 +752,7 @@ export class ReplicaSet {
             replica_subscription: subscription,
             replica_key: included,
             living,
-        } of rows) {
+        } of pulled) {
             const record = ReplicaSet.#merge(
                 registration,
                 position,
@@ -832,6 +835,7 @@ export class ReplicaSet {
         key: { readonly name: string; readonly scope: string },
         subscription: SubscriptionRecord,
         audience: PublicationAudience,
+        direction: ReplicaDirection,
     ) {
         // store the subject in its columns, then complete the row
         const row = Table.values(replicaSubscription, {
@@ -841,6 +845,7 @@ export class ReplicaSet {
             subject: subscription.subject ?? null,
             parameters: subscription.parameters,
             audience,
+            direction,
         });
 
         return Table.completeRow(replicaSubscription, row);

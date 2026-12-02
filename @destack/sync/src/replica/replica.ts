@@ -65,6 +65,7 @@ import {
     replicaPage,
     replicaResult,
     replicaKey,
+    type ReplicaDirection,
 } from "./table.ts";
 import {
     POSITIONED,
@@ -849,7 +850,14 @@ export class Replica {
             if (subscription !== undefined) {
                 await transaction
                     .insert(replicaSubscription)
-                    .values(ReplicaSet.subscriptionColumns(key, subscription, audience))
+                    .values(
+                        ReplicaSet.subscriptionColumns(
+                            key,
+                            subscription,
+                            audience,
+                            options.direction,
+                        ),
+                    )
                     .onConflictDoNothing();
             }
             const unpositioned = {
@@ -1401,7 +1409,12 @@ export class Replica {
             .onConflictDoUpdate({ target: [replica.name, replica.scope], set: registration });
         await this.#writeLiving(transaction, record);
         if (subscription !== undefined) {
-            const columns = ReplicaSet.subscriptionColumns(key, subscription, audience);
+            const columns = ReplicaSet.subscriptionColumns(
+                key,
+                subscription,
+                audience,
+                options.direction,
+            );
             await transaction
                 .insert(replicaSubscription)
                 .values(columns)
@@ -2345,12 +2358,16 @@ export type RegisterOptions<Followed extends SubscriptionRecord = SubscriptionRe
           readonly subscription: Followed;
           /** Whose access the source decides the rows by. */
           readonly audience: PublicationAudience;
+          /** How the rows arrive: pulled by the follower, or pushed by the publisher. */
+          readonly direction: ReplicaDirection;
       }
     | {
           /** No subscription, for a replica without one. */
           readonly subscription?: undefined;
           /** No audience, for a replica without a subscription. */
           readonly audience?: undefined;
+          /** No direction, for a replica without a subscription. */
+          readonly direction?: undefined;
       };
 
 /** How a replica applies its source's pages. */

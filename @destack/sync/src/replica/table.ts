@@ -5,6 +5,7 @@ import {
     identifier,
     json,
     text,
+    textEnum,
     Scalar,
     Table,
     LogPosition,
@@ -13,6 +14,11 @@ import { schema } from "@destack/schema";
 import { Page } from "../query/page.ts";
 import { PublicationAudience, subscriptionTable } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
+
+/** How a replica's rows arrive: pulled by the replica's follower, or pushed by their publisher. */
+export const REPLICA_DIRECTIONS = ["pull", "push"] as const;
+/** How a replica's rows arrive. */
+export type ReplicaDirection = (typeof REPLICA_DIRECTIONS)[number];
 
 /** The replicas a database stores: what each replicates and from which subscription. */
 export const replica = defineTable(
@@ -117,6 +123,8 @@ export const replicaSubscription = defineTable(
         parameters: json("parameters", schema.jsonObject()).notNull(),
         /** Whose access its source decides the rows by. */
         audience: text("audience").validate(PublicationAudience).notNull(),
+        /** How its rows arrive, a pushed replica moving only as its publisher pushes. */
+        direction: textEnum("direction", REPLICA_DIRECTIONS).notNull().default("pull"),
     },
     {
         log: {},

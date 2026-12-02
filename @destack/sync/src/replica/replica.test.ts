@@ -355,7 +355,7 @@ test("replicate several scopes", async () => {
         local,
         (from, signal) => feed.subscribe(folders.queries, from.after, signal),
         controller.signal,
-        { synced: () => {}, subscription, audience: "contained" },
+        { synced: () => {}, subscription, audience: "contained", direction: "pull" },
     );
     const head = await source.log.position();
     const signal = AbortSignal.timeout(5000);
@@ -960,6 +960,33 @@ test("arrive through a replica", async () => {
         "CONFLICT",
         "EPOCH_CONFLICT",
         "cannot follow 'inbox' from the position: newer epoch",
+    ]);
+});
+
+test("leave pushed replicas out of a scope's replicas", async () => {
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 1,
+        start: START,
+    });
+    // replicate the inbox pulled by a follower, and pushed by its publisher
+    const local = await openReplica({ simulation });
+    const pulled = new Replica({ name: "pulled", scope: "inbox", tables: [note] });
+    const pushed = new Replica({ name: "pushed", scope: "inbox", tables: [note] });
+    await pulled.register(local, {
+        subscription: inboxSubscription("pulled"),
+        audience: "reader",
+        direction: "pull",
+    });
+    await pushed.register(local, {
+        subscription: inboxSubscription("pushed"),
+        audience: "reader",
+        direction: "push",
+    });
+
+    // expect the pulled one alone, as only it moves with the inbox's log
+    expect(await new ReplicaSet(local).including("inbox")).toEqual([
+        { name: "pulled", scope: "inbox" },
     ]);
 });
 
@@ -1625,14 +1652,17 @@ test("match rows by audience", async () => {
     await left.register(local, {
         subscription: inboxSubscription("left"),
         audience: "reader",
+        direction: "pull",
     });
     await right.register(local, {
         subscription: { ...inboxSubscription("right"), subject },
         audience: "caller",
+        direction: "pull",
     });
     await chain.register(local, {
         subscription: inboxSubscription("chain"),
         audience: "contained",
+        direction: "pull",
     });
     await replicate(left, local, snapshot(1, ["a", "shared"]));
     await replicate(right, local, snapshot(1, ["shared", "z"]));
@@ -1685,6 +1715,7 @@ test("apply concurrent deliveries", async () => {
         await each.register(local, {
             subscription: inboxSubscription(each.name),
             audience: "contained",
+            direction: "pull",
         });
     }
     await Promise.all([replicate(left, local, [page]), replicate(right, local, [page])]);
@@ -1719,6 +1750,7 @@ test("replace a moved unique row", async () => {
         await each.register(local, {
             subscription: inboxSubscription(each.name),
             audience: "contained",
+            direction: "pull",
         });
         await replicate(each, local, [
             {
@@ -1773,10 +1805,12 @@ test("drop a replica's rows", async () => {
     await left.register(local, {
         subscription: inboxSubscription("left"),
         audience: "contained",
+        direction: "pull",
     });
     await right.register(local, {
         subscription: inboxSubscription("right"),
         audience: "contained",
+        direction: "pull",
     });
     await replicate(left, local, snapshot(["a", "shared"]));
     await replicate(right, local, snapshot(["shared", "z"]));
@@ -2103,6 +2137,7 @@ test("resume or reshape subscriptions", async () => {
         notes.apply(local, [snapshot], {
             subscription,
             audience: "contained",
+            direction: "pull",
         }),
     );
 
@@ -2350,7 +2385,9 @@ test("move past bare pages", async () => {
             yield next;
         }
     };
-    await Array.fromAsync(notes.apply(local, pages(), { subscription, audience: "contained" }));
+    await Array.fromAsync(
+        notes.apply(local, pages(), { subscription, audience: "contained", direction: "pull" }),
+    );
     await measure();
 
     // expect bare pages to cost nothing and leave the snapshot's recorded position
@@ -2390,6 +2427,7 @@ test("report current replicas", async () => {
         notes.apply(local, [snapshot], {
             subscription,
             audience: "contained",
+            direction: "pull",
         }),
     );
     const completed = await current();
@@ -2400,6 +2438,7 @@ test("report current replicas", async () => {
         notes.apply(local, [next], {
             subscription: reshaped,
             audience: "contained",
+            direction: "pull",
         }),
     );
     expect({ registered, completed, reshaped: await current() }).toEqual({
