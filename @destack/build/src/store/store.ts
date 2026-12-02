@@ -312,6 +312,8 @@ export class BuildStore<
     readonly #located = new Map<Digest, BuildStore>();
     /** The images read so far, by digest, as images never change. */
     readonly #images = new Map<Digest, Promise<BuildImage>>();
+    /** The content of each build digested so far, by digest, as builds never change. */
+    readonly #contents = new Map<Digest, Promise<Digest>>();
     /** What the builds of the images read so far require, by image, as images never change. */
     readonly #requirements = new Map<Digest, Promise<readonly BuildRequirements[]>>();
     /** The builds in flight to the store, by manifest digest, each stored once. */
@@ -1064,55 +1066,52 @@ export class BuildStore<
         );
     }
 
-    /** Digest each image's content: its builds' manifests without the versions a release stamps. */
+    /** Digest each image's content: its builds' content and links, the same across releases. */
     async identify(images: readonly Digest[]): Promise<Digest[]> {
-        // read each image, and digest each of their builds once
-        const { crypto } = this.environment;
-        const read = await Promise.all(images.map((image) => this.image(image)));
-        const builds = [...new Set(read.flatMap((image) => Object.keys(image.builds)))];
-        const unstamped = new Map(
-            await Promise.all(
-                builds.map(async (build) => [build, await this.#unstamped(build)] as const),
-            ),
-        );
-
-        // digest each image over its builds' content and links
-        const of = (build: string) => found(unstamped, build);
-
         return await Promise.all(
-            read.map((image) => {
-                const linked = Object.entries(image.builds).map(([build, links]) => {
-                    const targets = Object.entries(links).map(
-                        ([name, target]): [string, Digest] => [name, of(target)],
-                    );
+            images.map(async (digest) => {
+                // map each build and each of its links to its content
+                const image = await this.image(digest);
+                const builds = await Promise.all(
+                    Object.entries(image.builds).map(async ([build, links]) => {
+                        const linked = await Promise.all(
+                            Object.entries(links).map(
+                                async ([name, target]) =>
+                                    [name, await this.content(target)] as const,
+                            ),
+                        );
 
-                    return [of(build), Object.fromEntries(targets)] as const;
-                });
+                        return [
+                            await this.content(Digest.parse(build)),
+                            Object.fromEntries(linked),
+                        ] as const;
+                    }),
+                );
 
-                return Digest.json(
-                    { root: of(image.root), builds: Object.fromEntries(linked) },
-                    crypto,
+                // digest the image over them
+                const root = await this.content(image.root);
+
+                return await Digest.json(
+                    { root, builds: Object.fromEntries(builds) },
+                    this.environment.crypto,
                 );
             }),
         );
     }
 
-    /** Digest a build's manifest without the versions a release stamps, an npm unit's as it is. */
-    async #unstamped(build: string): Promise<Digest> {
-        // read the manifest of a build an image lists
-        const digest = Digest.parse(build);
-        const manifest = await this.get(digest);
-
-        // keep an npm unit's build, whose version is its content's
-        if (!BuildManifest.isPackage(manifest)) {
-            return digest;
+    /** Digest a build's content once, its manifest without a release's versions. */
+    content(build: Digest): Promise<Digest> {
+        // digest the build's manifest, forgetting a failed read
+        const known = this.#contents.get(build);
+        if (known !== undefined) {
+            return known;
         }
+        const reading = (async () =>
+            await BuildManifest.content(await this.get(build), this.environment.crypto))();
+        this.#contents.set(build, reading);
+        reading.catch(() => this.#contents.delete(build));
 
-        // digest the rest of a package's manifest
-        const { destack: _destack, package: stamped, ...rest } = manifest;
-        const { version: _version, ...named } = stamped;
-
-        return await Digest.json({ ...rest, package: named }, this.environment.crypto);
+        return reading;
     }
 
     /** Read a stored image's blob once, as images never change, recorded or not. */

@@ -1553,17 +1553,10 @@ export class WorkspacePackage {
         isUnreleased: boolean,
     ): Promise<Digest> {
         // key it by every dependency's content, the same across its releases
-        const { crypto } = this.#store.environment;
         const dependencies = await Promise.all(
             Object.entries(options.dependencies).map(
                 async ([name, dependency]) =>
-                    [
-                        name,
-                        await BuildManifest.content(
-                            await this.workspace.manifest(dependency.manifest),
-                            crypto,
-                        ),
-                    ] as const,
+                    [name, await this.#store.content(dependency.manifest)] as const,
             ),
         );
 

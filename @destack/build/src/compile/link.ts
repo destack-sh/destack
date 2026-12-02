@@ -3,7 +3,7 @@ import { posix } from "node:path";
 import MagicString, { type SourceMap } from "magic-string";
 import { type ESTree, parseSync } from "rolldown/utils";
 import { type Plugin, rolldown } from "rolldown";
-import { Digest, type JsonObject, present, Version } from "@destack/schema";
+import { Digest, present, Version } from "@destack/schema";
 import {
     BuildImage,
     BuildListCache,
@@ -222,20 +222,18 @@ export class BuildLink {
 
         // reuse the link of the same content, released at the root's version
         const { crypto } = store.environment;
-        const content = async (digest: Digest) =>
-            await BuildManifest.content(await store.get(digest), crypto);
         const isMinified = Version.isRelease(root.manifest.package.version);
+        const [content] = await store.identify([image]);
+        const builtinContents = await Promise.all(
+            [...builtins.values()].map((builtin) => store.content(builtin.root)),
+        );
         const key = await Digest.json(
             {
                 kind: "link",
                 format: LINK_FORMAT,
                 compiler: COMPILER_VERSION,
-                image: await BuildLink.#content(value, content),
-                builtins: (
-                    await Promise.all(
-                        [...builtins.values()].map((builtin) => content(builtin.root)),
-                    )
-                ).toSorted(),
+                image: content,
+                builtins: builtinContents.toSorted(),
                 isMinified,
             },
             crypto,
@@ -301,27 +299,6 @@ export class BuildLink {
         await store.cache.set(key, { kind: "build", manifest: bundled });
 
         return await store.putImage(await BuildLink.#rooted(value, bundled, store));
-    }
-
-    /** Digest an image's content: each build's content and its links, the same across releases. */
-    static async #content(
-        value: BuildImage,
-        content: (digest: Digest) => Promise<Digest>,
-    ): Promise<JsonObject> {
-        // map each build and each of its links to its content
-        const builds = await Promise.all(
-            Object.entries(value.builds).map(async ([digest, links]) => {
-                const linked = await Promise.all(
-                    Object.entries(links).map(
-                        async ([name, each]) => [name, await content(each)] as const,
-                    ),
-                );
-
-                return [await content(Digest.parse(digest)), Object.fromEntries(linked)] as const;
-            }),
-        );
-
-        return { root: await content(value.root), builds: Object.fromEntries(builds) };
     }
 
     /** Report whether a path holds a module or source map of an output. */
