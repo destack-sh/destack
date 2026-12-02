@@ -2,7 +2,15 @@ import { Caller, principal } from "@destack/access";
 import { PartitionId } from "@destack/access/token";
 import type { Credential } from "@destack/account/client";
 import * as accountObject from "@destack/account/object";
-import type { ApplyResult, ObjectRemote, Push, PushResult, Signer } from "@destack/object";
+import type {
+    ApplyResult,
+    ObjectConnectionState,
+    ObjectRemote,
+    Push,
+    PushResult,
+    Signer,
+} from "@destack/object";
+import { Observable } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import type { PackageId } from "@destack/package";
 import type { JsonValue } from "@destack/schema";
@@ -22,12 +30,20 @@ export class PartitionRemote implements ObjectRemote {
     #located: Promise<{ readonly home: string; readonly partition: string }> | undefined;
     /** The connections to the home, by package and signer. */
     readonly #connected = new Map<string, ObjectRemote & Disposable>();
+    /** Whether the connection following the scope answers, as the latest follower's state. */
+    readonly connection = new Observable<ObjectConnectionState>("connecting");
+    /** The follower whose state the remote takes, and how to stop following it. */
+    #following: { readonly remote: ObjectRemote; readonly stop: AbortController } | undefined;
 
     /** Open a scope's remote at its home for a space's start. */
     constructor(space: Space, start: SpaceStart, scope: string) {
+        // follow the scope for the start
         this.#space = space;
         this.#start = start;
         this.#scope = scope;
+
+        // stop following as the start retires
+        start.connections.defer(() => this.#following?.stop.abort());
     }
 
     /** Follow a subscription as its subject: an installation, else the space. */
@@ -93,13 +109,24 @@ export class PartitionRemote implements ObjectRemote {
     }
 
     /** Connect as a subscription's subject: an installation by its keys, else the space. */
-    #follower(subscription: sync.Subscription): Promise<ObjectRemote> {
+    async #follower(subscription: sync.Subscription): Promise<ObjectRemote> {
+        // connect as the subject
         const { subject } = subscription;
         const space = this.#space;
+        const remote =
+            subject !== undefined && principal.installation.is(subject)
+                ? await this.#connect(Subject.key(subject), space.identityOf(subject))
+                : await this.#connect("", space.identityOf(space.principal).granted);
 
-        return subject !== undefined && principal.installation.is(subject)
-            ? this.#connect(Subject.key(subject), space.identityOf(subject))
-            : this.#connect("", space.identityOf(space.principal).granted);
+        // take the state of the latest follower
+        if (this.#following?.remote !== remote) {
+            this.#following?.stop.abort();
+            const stop = new AbortController();
+            this.#following = { remote, stop };
+            void this.connection.follow(remote.connection, stop.signal);
+        }
+
+        return remote;
     }
 
     /** Connect as a signer: the space or an installation by its keys, else a person by a grant. */

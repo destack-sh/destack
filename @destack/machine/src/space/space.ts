@@ -1206,6 +1206,8 @@ export class Space {
         };
 
         return {
+            // answer as the machine's own connection to the account store does
+            connection: machine.connection,
             async *stream(subscription, signal) {
                 yield* (await followerOf(subscription)).stream(subscription, signal);
             },
