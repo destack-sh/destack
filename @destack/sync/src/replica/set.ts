@@ -823,9 +823,12 @@ export class ReplicaSet {
         );
     }
 
-    /** List the subscriptions of a database's replicas, leaving out replicas without one. */
-    static async subscriptions(reader: Pick<Snapshot, "read">): Promise<SubscriptionRecord[]> {
-        const rows = await reader.read(replicaSubscription).findMany();
+    /** List the subscriptions of a database's replicas in one direction. */
+    static async subscriptions(
+        reader: Pick<Snapshot, "read">,
+        direction: ReplicaDirection,
+    ): Promise<SubscriptionRecord[]> {
+        const rows = await reader.read(replicaSubscription).findMany({ where: { direction } });
 
         return rows.map((row) => ReplicaSet.subscriptionOf(row));
     }

@@ -1819,7 +1819,7 @@ test("drop a replica's rows", async () => {
     await Replica.drop(local, left);
     expect([
         (await local.select({ id: note.id }).from(note).orderBy(asc(note.id))).map((row) => row.id),
-        await ReplicaSet.subscriptions(local.snapshot()),
+        await ReplicaSet.subscriptions(local.snapshot(), "pull"),
     ]).toEqual([["shared", "z"], [inboxSubscription("right")]]);
 });
 
