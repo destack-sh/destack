@@ -1056,7 +1056,7 @@ function requireScoped(object: ObjectType, permission: string, reads: "scope" | 
     const found = named(permission);
     if (found !== undefined) {
         throw new TypeError(
-            `object '${object.name}' scoped method permission '${permission}' is invalid: reads '${found}', not only its '${reads}'`,
+            `object '${object.name}' scoped method permission '${permission}' is invalid: reads ${found}, not only its ${reads}`,
         );
     }
 }
