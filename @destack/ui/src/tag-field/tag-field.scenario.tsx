@@ -33,7 +33,7 @@ export const tagFieldType = defineScenario({
             press: "Backspace",
             then: [
                 { texts: tags, is: ["travel", "lisbon", "spring"] },
-                { text: { role: "status" }, is: "Removed ⁨food⁩" },
+                { text: { role: "status" }, is: "Removed food" },
             ],
         },
     ],

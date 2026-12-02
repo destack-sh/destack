@@ -36,11 +36,11 @@ export const sortableStepPastWindow = defineScenario({
         { press: "ArrowDown" },
         {
             wait: 50,
-            then: [{ text: status, is: "⁨Task 1⁩ moved to position 17 of 1,000 in ⁨Tasks⁩." }],
+            then: [{ text: status, is: "Task 1 moved to position 17 of 1,000 in Tasks." }],
         },
         {
             press: " ",
-            then: [{ text: status, is: "⁨Task 1⁩ dropped at position 17 of 1,000 in ⁨Tasks⁩." }],
+            then: [{ text: status, is: "Task 1 dropped at position 17 of 1,000 in Tasks." }],
         },
     ],
 });
@@ -78,7 +78,7 @@ export const sortableCancelPastWindow = defineScenario({
             then: [
                 {
                     text: status,
-                    is: "Moving ⁨Task 1⁩ was cancelled. It returned to position 1 of 1,000 in ⁨Tasks⁩.",
+                    is: "Moving Task 1 was cancelled. It returned to position 1 of 1,000 in Tasks.",
                 },
                 { visible: { css: "[data-slot=sortable-item]", nth: 0 }, is: true },
                 { text: { css: "[data-slot=sortable-item]", nth: 0 }, is: "Task 1" },
@@ -104,12 +104,12 @@ export const sortableDragPastWindow = defineScenario({
             wait: 100,
             then: [
                 { text: { css: "[data-slot=sortable-item]", nth: 0 }, is: "Task 1" },
-                { text: status, is: "⁨Task 1⁩ moved to position 104 of 1,000 in ⁨Tasks⁩." },
+                { text: status, is: "Task 1 moved to position 104 of 1,000 in Tasks." },
             ],
         },
         {
             pointerUp: {},
-            then: [{ text: status, is: "⁨Task 1⁩ dropped at position 104 of 1,000 in ⁨Tasks⁩." }],
+            then: [{ text: status, is: "Task 1 dropped at position 104 of 1,000 in Tasks." }],
         },
     ],
 });

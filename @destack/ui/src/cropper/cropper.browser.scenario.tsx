@@ -19,11 +19,11 @@ export const cropperResize = defineScenario({
     from: cropperPhoto,
     parameters: {},
     when: [
-        { focus: frame, then: [{ ...size, is: "⁨200⁩ by ⁨120⁩ pixels" }] },
-        { press: "Alt+Shift+ArrowRight", then: [{ ...size, is: "⁨236⁩ by ⁨120⁩ pixels" }] },
+        { focus: frame, then: [{ ...size, is: "200 by 120 pixels" }] },
+        { press: "Alt+Shift+ArrowRight", then: [{ ...size, is: "236 by 120 pixels" }] },
         {
             click: { role: "button", name: "Rotate right" },
-            then: [{ ...size, is: "⁨120⁩ by ⁨236⁩ pixels" }],
+            then: [{ ...size, is: "120 by 236 pixels" }],
         },
     ],
 });
@@ -37,9 +37,9 @@ export const cropperZoom = defineScenario({
     from: cropperProfile,
     parameters: {},
     when: [
-        { focus: frame, then: [{ ...size, is: "⁨360⁩ by ⁨360⁩ pixels" }] },
-        { press: "+", then: [{ ...size, is: "⁨327⁩ by ⁨327⁩ pixels" }] },
+        { focus: frame, then: [{ ...size, is: "360 by 360 pixels" }] },
+        { press: "+", then: [{ ...size, is: "327 by 327 pixels" }] },
         { press: "-" },
-        { press: "-", then: [{ ...size, is: "⁨360⁩ by ⁨360⁩ pixels" }] },
+        { press: "-", then: [{ ...size, is: "360 by 360 pixels" }] },
     ],
 });

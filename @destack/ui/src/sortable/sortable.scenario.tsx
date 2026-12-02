@@ -26,7 +26,7 @@ export const sortableReorderWithKeys = defineScenario({
                 { texts: { css: "[data-slot=sortable-item]" }, is: ["Pack", "Check in", "Board"] },
                 {
                     text: { role: "status" },
-                    is: "Picked up \u2068Pack\u2069, position 1 of 3 in \u2068Steps\u2069.",
+                    is: "Picked up Pack, position 1 of 3 in Steps.",
                 },
             ],
         },
@@ -36,7 +36,7 @@ export const sortableReorderWithKeys = defineScenario({
                 { texts: { css: "[data-slot=sortable-item]" }, is: ["Pack", "Check in", "Board"] },
                 {
                     text: { role: "status" },
-                    is: "\u2068Pack\u2069 moved to position 2 of 3 in \u2068Steps\u2069.",
+                    is: "Pack moved to position 2 of 3 in Steps.",
                 },
             ],
         },
@@ -46,7 +46,7 @@ export const sortableReorderWithKeys = defineScenario({
                 { texts: { css: "[data-slot=sortable-item]" }, is: ["Pack", "Check in", "Board"] },
                 {
                     text: { role: "status" },
-                    is: "\u2068Pack\u2069 moved to position 3 of 3 in \u2068Steps\u2069.",
+                    is: "Pack moved to position 3 of 3 in Steps.",
                 },
             ],
         },
@@ -56,7 +56,7 @@ export const sortableReorderWithKeys = defineScenario({
                 { texts: { css: "[data-slot=sortable-item]" }, is: ["Check in", "Board", "Pack"] },
                 {
                     text: { role: "status" },
-                    is: "\u2068Pack\u2069 dropped at position 3 of 3 in \u2068Steps\u2069.",
+                    is: "Pack dropped at position 3 of 3 in Steps.",
                 },
             ],
         },
@@ -87,7 +87,7 @@ export const sortableCancelWithEscape = defineScenario({
                 { count: { css: "[data-slot=sortable-item][data-dragging]" }, is: 1 },
                 {
                     text: { role: "status" },
-                    is: "Picked up \u2068Check in\u2069, position 2 of 3 in \u2068Steps\u2069.",
+                    is: "Picked up Check in, position 2 of 3 in Steps.",
                 },
             ],
         },
@@ -98,7 +98,7 @@ export const sortableCancelWithEscape = defineScenario({
                 { count: { css: "[data-slot=sortable-item][data-dragging]" }, is: 1 },
                 {
                     text: { role: "status" },
-                    is: "\u2068Check in\u2069 moved to position 1 of 3 in \u2068Steps\u2069.",
+                    is: "Check in moved to position 1 of 3 in Steps.",
                 },
             ],
         },
@@ -109,7 +109,7 @@ export const sortableCancelWithEscape = defineScenario({
                 { count: { css: "[data-slot=sortable-item][data-dragging]" }, is: 0 },
                 {
                     text: { role: "status" },
-                    is: "Moving \u2068Check in\u2069 was cancelled. It returned to position 2 of 3 in \u2068Steps\u2069.",
+                    is: "Moving Check in was cancelled. It returned to position 2 of 3 in Steps.",
                 },
             ],
         },
@@ -134,7 +134,7 @@ export const sortableMoveAcrossColumns = defineScenario({
             then: [
                 {
                     text: { role: "status" },
-                    is: "Picked up \u2068Review the post\u2069, position 2 of 2 in \u2068To do\u2069.",
+                    is: "Picked up Review the post, position 2 of 2 in To do.",
                 },
             ],
         },
@@ -143,7 +143,7 @@ export const sortableMoveAcrossColumns = defineScenario({
             then: [
                 {
                     text: { role: "status" },
-                    is: "\u2068Review the post\u2069 moved to position 2 of 2 in \u2068Done\u2069.",
+                    is: "Review the post moved to position 2 of 2 in Done.",
                 },
             ],
         },

@@ -34,7 +34,7 @@ export const boardDragAcrossColumns = defineScenario({
             pointerMove: doing,
             then: [
                 { visible: preview, is: true },
-                { text: status, is: "⁨Write the launch post⁩ moved to position 2 of 2 in ⁨Doing⁩." },
+                { text: status, is: "Write the launch post moved to position 2 of 2 in Doing." },
             ],
         },
         {
@@ -63,7 +63,7 @@ export const boardDragAcrossColumnsByPen = defineScenario({
             pointerMove: doing,
             then: [
                 { visible: preview, is: true },
-                { text: status, is: "⁨Write the launch post⁩ moved to position 2 of 2 in ⁨Doing⁩." },
+                { text: status, is: "Write the launch post moved to position 2 of 2 in Doing." },
             ],
         },
         {
