@@ -7,15 +7,14 @@ import {
     property,
     type ViewPatch,
 } from "@destack/object";
-import type { ObjectMethods } from "@destack/object/client";
+import type { Submission } from "@destack/object/client";
 import { type Identifier, present, schema } from "@destack/schema";
-import { setting } from "@destack/setting/object";
 import { ObjectTypeReference } from "@destack/sync";
 import { type Accessor, createMemo } from "../solid/reactive.ts";
 import { views } from "../setting/view.ts";
 import { useView } from "../page/context.ts";
 import { useClient, useQuery } from "./query.ts";
-import { useSetting } from "./scope.ts";
+import { type SettingState, useSetting } from "./scope.ts";
 
 /** The views a space keeps of a type, declared, saved and arranged, and its properties. */
 export class ViewCatalog {
@@ -30,7 +29,7 @@ export class ViewCatalog {
     /** How the person arranged each view, by key. */
     readonly #patches: Accessor<Readonly<Record<string, ViewPatch>> | undefined>;
     /** Set the person's values of settings, as their own scope keeps them. */
-    readonly #set: ObjectMethods<typeof setting>["set"];
+    readonly #set: SettingState<typeof views.definition.schema>[1];
     /** The page's installation, where the person's arrangement of its views applies. */
     readonly #installation: Identifier<"installation">;
 
@@ -53,10 +52,10 @@ export class ViewCatalog {
         );
 
         // follow the person's arrangement of them
-        this.#patches = useSetting(views);
-        const context = useView();
-        this.#installation = schema.identifier("installation").parse(context.installation);
-        this.#set = useClient({ setting }, { scope: () => context.user.id }).setting.set;
+        const [kept, set] = useSetting(views);
+        this.#patches = kept;
+        this.#set = set;
+        this.#installation = schema.identifier("installation").parse(useView().installation);
 
         // list the views as the person sees them
         this.views = createMemo(() => {
@@ -82,13 +81,13 @@ export class ViewCatalog {
     }
 
     /** Change how the person sees a view, keeping their other changes to it. */
-    arrange(name: string, patch: ViewPatch): ReturnType<ObjectMethods<typeof setting>["set"]> {
+    arrange(name: string, patch: ViewPatch): Submission<unknown> {
         // set every arrangement again in the page's installation, this view's changed
         const patches = this.#patches() ?? {};
         const key = this.#keyOf(name);
         const changed = { ...patches, [key]: { ...patches[key], ...patch } };
 
-        return this.#set(views.write(changed, { installation: this.#installation }));
+        return this.#set(changed, { installation: this.#installation });
     }
 
     /** Key a view of the type for the person's arrangement. */

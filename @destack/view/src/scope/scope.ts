@@ -1,15 +1,26 @@
 import { schema } from "@destack/schema";
-import type { Setting } from "@destack/setting";
-import { setting, SettingValue } from "@destack/setting/object";
+import type { Setting, SettingPlacement } from "@destack/setting";
+import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
+import type { Submission } from "@destack/object/client";
 import { type Accessor, createSignal, onCleanup } from "solid-js";
 import { useView } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
-import { useNode } from "./query.ts";
+import { useClient } from "./query.ts";
+import { useReplica } from "./replica.ts";
+
+/** A setting where the page stands: its value, and how to place another. */
+export type SettingState<Value extends schema.Schema> = readonly [
+    value: Accessor<schema.Infer<Value> | undefined>,
+    set: (
+        value: schema.Infer<Value>,
+        place?: Omit<SettingPlacement, "scope"> | "device",
+    ) => Submission<unknown>,
+];
 
 /** Follow a person's or a space's setting where the page stands, the device's value first. */
 export function useSetting<Value extends schema.Schema>(
     declared: Setting<Value>,
-): Accessor<schema.Infer<Value> | undefined> {
+): SettingState<Value> {
     // refuse a device's setting, which only the device itself reads
     const kind = declared.definition.scope;
     if (kind === "device") {
@@ -35,14 +46,13 @@ export function useSetting<Value extends schema.Schema>(
     };
 
     // resolve the setting now and after each change along the scope's chain or on the device
-    const node = useNode(setting, { scope: () => selection.scope });
+    const replica = useReplica(setting, { scope: () => selection.scope });
     const [value, setValue] = createSignal<schema.Infer<Value>>();
     const stopping = new AbortController();
     onCleanup(() => stopping.abort());
     void (async () => {
-        // follow the setting once its scope's node opens
-        const scoped = node();
-        const opened = scoped.kind === "open" ? scoped.node : await scoped.node;
+        // follow the setting once its scope's replica opens
+        const opened = await replica().replica;
         const live = SettingValue.query(opened, declared, selection, at).subscribe();
         try {
             for await (const resolution of live.watch(stopping.signal)) {
@@ -57,5 +67,12 @@ export function useSetting<Value extends schema.Schema>(
         }
     });
 
-    return value;
+    // place a value in the setting's scope, or on the page's device
+    const client = useClient({ setting, deviceSetting }, { scope: () => selection.scope });
+    const set: SettingState<Value>[1] = (next, place = {}) =>
+        place === "device"
+            ? client.deviceSetting.set(declared.deviceWrite(next))
+            : client.setting.set(declared.write(next, place));
+
+    return [value, set];
 }
