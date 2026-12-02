@@ -18,6 +18,7 @@ import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
 import { Release, packageObject } from "@destack/registry/object";
 import { favourite, review } from "@destack/social/object";
+import socialPackage from "@destack/social/package";
 import { RegistryError } from "@destack/registry/error";
 import { RemoteBuildStore } from "@destack/build/store";
 import type { BuildLayer, BuildReader } from "@destack/package/manifest";
@@ -117,6 +118,9 @@ export interface ReleaseRegistry {
 
 /** The packages of the universe itself, which its store serves acting as the universe. */
 export const UNIVERSE_PACKAGES = [objectPackage, accountPackage, settingPackage, universePackage];
+
+/** The packages whose followed objects the universe answers reads of: its catalogue. */
+const UNIVERSE_CATALOGUE = [registryPackage, socialPackage];
 
 /** The objects the universe follows: entitlements, public packages, reviews and stars. */
 const UNIVERSE_FOLLOWS = [...Entitlement.objects, packageObject, review, favourite];
@@ -464,8 +468,14 @@ export class Universe implements AsyncDisposable {
             options.environment,
         );
         const connections = new ObjectConnectionHost(options.environment.telemetry);
+        const catalogue = UNIVERSE_CATALOGUE.map((catalogued) =>
+            store.implement(
+                catalogued,
+                UNIVERSE_FOLLOWS.filter((object) => object.package.id === catalogued.id),
+            ),
+        );
         const servers = new Map(
-            store.packages.map((implementation) => [
+            [...store.packages, ...catalogue].map((implementation) => [
                 implementation.package.id,
                 Server.start({
                     ...implementation,
