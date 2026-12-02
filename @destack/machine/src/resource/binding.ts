@@ -31,7 +31,13 @@ import { and, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
 import type { Projection, Snapshot } from "@destack/db/database";
 import { PackageId, Kind, type Provisioning } from "@destack/package";
 import { RequestId } from "@destack/sync";
-import { DRAINING, type ObjectStore, Stack, StackPlan } from "@destack/object/server";
+import {
+    DRAINING,
+    type ObjectStore,
+    type PlanWait,
+    Stack,
+    StackPlan,
+} from "@destack/object/server";
 import type { BuildReader } from "@destack/package/manifest";
 import { Digest, type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import { StackError } from "@destack/stack/error";
@@ -67,14 +73,6 @@ export const ResourceBindingKind = {
         };
     },
 };
-
-/** A bound target: a row of an object type by its identifier. */
-export interface BoundTarget {
-    /** The target's object type. */
-    readonly object: ObjectType;
-    /** The target's identifier. */
-    readonly id: string;
-}
 
 /** Bind declarations to objects of each bindable kind, and capture what deployments run with. */
 export class Binder {
@@ -424,7 +422,7 @@ export class Binder {
         return false;
     }
 
-    /** Declare the installation's own targets as their manager, with what live deployments run. */
+    /** Declare the installation's own and running targets, answering a deferred one's wait. */
     async declare(
         context: MethodContext,
         target: Installation,
@@ -433,7 +431,7 @@ export class Binder {
             readonly running: readonly ResourceRequirement[];
         },
         bindings: readonly Binding[],
-    ): Promise<void> {
+    ): Promise<PlanWait | undefined> {
         // keep what a live deployment still runs beside the build's own requirements
         const owned = declared.requirements.filter((requirement) =>
             this.#isOwned(target, requirement),
@@ -447,7 +445,8 @@ export class Binder {
                         each.name === requirement.name,
                 ),
         );
-        await this.#declare(context, target, [...owned, ...kept], bindings);
+
+        return await this.#declare(context, target, [...owned, ...kept], bindings);
     }
 
     /** Report whether a requirement is the installation's own: a declared kind nothing binds. */
@@ -494,7 +493,7 @@ export class Binder {
 
     /** Report whether a removed installation still manages records its own code finalizes. */
     async isFinalizing(context: MethodContext, target: Installation): Promise<boolean> {
-        const own = this.#managedTypes().filter((object) => object.package.id === target.packageId);
+        const own = this.targets().filter((object) => object.package.id === target.packageId);
         for (const object of own) {
             const [row] = await context.read(Binder.#declarable(object).table).findMany({
                 where: { scope: target.scope, managerInstallationId: target.id },
@@ -512,7 +511,7 @@ export class Binder {
         // release each managed record by its declared name, one document per declaring package
         for (const packageId of await this.#managers(context, target)) {
             const released = [];
-            for (const type of this.#managedTypes()) {
+            for (const type of this.targets()) {
                 const object = Binder.#declarable(type);
                 const rows = await context.read(object.table).findMany({
                     where: Binder.#managedBy(target, packageId),
@@ -531,12 +530,13 @@ export class Binder {
         target: Installation,
         requirements: readonly ResourceRequirement[],
         bindings: readonly Binding[],
-    ): Promise<void> {
+    ): Promise<PlanWait | undefined> {
         // apply a document for each package declaring a requirement or managing a record
         const packages = new Set([
             ...requirements.map((requirement) => requirement.package.id),
             ...(await this.#managers(context, target)),
         ]);
+        let waiting: PlanWait | undefined;
         for (const packageId of packages) {
             // declare each requirement's record in its type's collection, adopting a retained one of the same declaration
             const document: Record<string, Record<string, JsonObject>> = {};
@@ -557,8 +557,10 @@ export class Binder {
                     }
                 }
             }
-            await this.#apply(context, target, packageId, { ...document, adopted });
+            waiting ??= await this.#apply(context, target, packageId, { ...document, adopted });
         }
+
+        return waiting;
     }
 
     /** Read the record a requirement declares and its type, none while a binding is missing. */
@@ -592,11 +594,12 @@ export class Binder {
         target: Installation,
         packageId: PackageId,
         document: JsonObject,
-    ): Promise<void> {
+    ): Promise<PlanWait | undefined> {
+        // plan the document as the installation's stack, answering what it defers
         const { store, transaction } = context.execution;
         const stack = new Stack({
             database: store.database,
-            objects: this.#managedTypes(),
+            objects: this.targets(),
             manager: { installationId: target.id, packageId },
             as: store.principal,
             declarer: (object) => Binder.#caller(context, target, object),
@@ -607,13 +610,15 @@ export class Binder {
             isHome: false,
             ...(store.directory === undefined ? {} : { directory: store.directory }),
         });
-        await StackPlan.open(stack, context.now, transaction);
+        const planned = await StackPlan.open(stack, context.now, transaction);
+
+        return planned.waiting;
     }
 
     /** List the packages whose declarations an installation's records are managed under. */
     async #managers(context: MethodContext, target: Installation): Promise<readonly PackageId[]> {
         const packages = new Set<PackageId>();
-        for (const type of this.#managedTypes()) {
+        for (const type of this.targets()) {
             const rows = await context.read(Binder.#declarable(type).table).findMany({
                 where: { scope: target.scope, managerInstallationId: target.id },
             });
@@ -672,9 +677,9 @@ export class Binder {
         return isAdoptable ? named.id : undefined;
     }
 
-    /** List the types of an installation's records: the bindable kinds'. */
-    #managedTypes(): readonly ObjectType[] {
-        return this.#kinds.map((kind) => kind.object);
+    /** Wait for a row of an object type by its identifier. */
+    static #waitFor(object: ObjectType, id: string): PlanWait {
+        return { object, condition: { id } };
     }
 
     /** Require a bindable kind's type to be declarable, as installations declare its records. */
@@ -716,10 +721,10 @@ export class Binder {
         target: Installation,
         revision: Pick<InstallationRevision, "bindings" | "states">,
         requirements: readonly ResourceRequirement[],
-    ): Promise<BoundTarget | undefined> {
+    ): Promise<PlanWait | undefined> {
         // ready each bound requirement whose target is in the space and whose kind prepares its targets
         const { bindings, states } = revision;
-        let unready: BoundTarget | undefined;
+        let unready: PlanWait | undefined;
         for (const requirement of requirements) {
             const bound = bindings.find(
                 (entry) =>
@@ -727,8 +732,15 @@ export class Binder {
                     entry.name === requirement.name &&
                     entry.targetSpaceId === null,
             );
-            // pass over an unbound requirement
+            // wait for an own record the revision does not bind yet, whose arrival wakes its manager, and pass over the others
             if (bound === undefined) {
+                const managed = this.#isOwned(target, requirement)
+                    ? await this.#managed(context, target, requirement)
+                    : undefined;
+                if (managed !== undefined) {
+                    const kind = this.#bindingKind(requirement);
+                    unready ??= Binder.#waitFor(kind.object, managed.id);
+                }
                 continue;
             }
 
@@ -755,7 +767,7 @@ export class Binder {
                 );
                 const state = provisioned.kind.isStateful() ? states[requirement.name] : undefined;
                 if (row === undefined || row.reference === null || !Binder.#holds(row, state)) {
-                    unready ??= { object: kind.object, id };
+                    unready ??= Binder.#waitFor(kind.object, id);
                 }
             }
         }
@@ -768,7 +780,7 @@ export class Binder {
         if (tables !== undefined && !isMainBound) {
             const main = await Database.main(context, Installation.space(target));
             if (!Binder.#holds(main, tables)) {
-                unready ??= { object: database, id: main.id };
+                unready ??= Binder.#waitFor(database, main.id);
             }
         }
 
@@ -787,9 +799,9 @@ export class Binder {
         declarer: AccessContext,
         bound: Binding,
         requirement: ResourceRequirement,
-    ): Promise<BoundTarget | undefined> {
+    ): Promise<PlanWait | undefined> {
         // wait for the target's row
-        const waited = { object: bindable.object, id: bound.target };
+        const waited = Binder.#waitFor(bindable.object, bound.target);
         const row: Row | undefined = await context
             .read(bindable.object.table)
             .findFirst({ where: { id: bound.target } });
@@ -802,7 +814,7 @@ export class Binder {
         const parentId = row["parentId"];
         if (!(await Binder.#isParentProvisioned(context, bindable.object, row))) {
             return parent !== undefined && parent.object !== "any" && typeof parentId === "string"
-                ? { object: parent.object, id: parentId }
+                ? Binder.#waitFor(parent.object, parentId)
                 : waited;
         }
 
