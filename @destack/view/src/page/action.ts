@@ -462,14 +462,16 @@ export class ActionRegistry {
         element: Element | null,
         localization: Localization,
     ): Promise<readonly Choice[]> {
-        // take what the handler lists, else the choices the input declares
+        // take what the handler lists, else the active choices the input declares
         const chosen = this.#chosen(DeclarationReference.key(action.reference), element);
         const listed = chosen?.handler.choices?.(input.name, element) ?? [];
         const { value } = input;
         if (listed.length > 0) {
             return listed;
         } else if (value.kind === "choice") {
-            return value.choices.map((each) => Choice.of(each, localization));
+            return value.choices
+                .filter((each) => Choice.isOffered(each))
+                .map((each) => Choice.of(each, localization));
         } else if (value.kind !== "object") {
             return [];
         }

@@ -1,4 +1,12 @@
-import { type ObjectType, ObjectView, objectView, type ViewPatch } from "@destack/object";
+import {
+    type Field,
+    type ObjectType,
+    ObjectView,
+    objectView,
+    Property,
+    property,
+    type ViewPatch,
+} from "@destack/object";
 import type { ObjectMethods } from "@destack/object/client";
 import { type Identifier, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
@@ -9,10 +17,14 @@ import { useView } from "../page/context.ts";
 import { useClient, useQuery } from "./query.ts";
 import { useSetting } from "./scope.ts";
 
-/** The views a space keeps of a type: declared and saved, each as the person arranged it. */
+/** The views a space keeps of a type, declared, saved and arranged, and its properties. */
 export class ViewCatalog {
     /** The views in order, a saved one replacing the declared one of its name, each as arranged. */
     readonly views: Accessor<readonly ObjectView[]>;
+    /** The fields of the type's properties in the space, archived ones too, for saved views. */
+    readonly properties: Accessor<Readonly<Record<string, Field>>>;
+    /** The fields of the active properties, which details show and new filters and groups offer. */
+    readonly active: Accessor<Readonly<Record<string, Field>>>;
     /** The type's key, which saved views and arrangements refer to it by. */
     readonly #key: string;
     /** How the person arranged each view, by key. */
@@ -25,11 +37,19 @@ export class ViewCatalog {
     /** Follow a type's views in the view's space, and the person's arrangement of them. */
     constructor(type: ObjectType) {
         // follow the space's saved views of the type
-        const { packageId, type: name } = type.typeReference;
         this.#key = ObjectTypeReference.key(type.typeReference);
-        const client = useClient({ objectView });
+        const client = useClient({ objectView, property });
         const saved = useQuery(() =>
-            client.objectView.findMany({ where: { packageId, type: name } }),
+            client.objectView.findMany({ where: { of: type.typeReference } }),
+        );
+
+        // follow the space's properties of the type, archived ones too, and keep the active ones apart
+        const properties = useQuery(() =>
+            client.property.findMany({ where: { of: type.typeReference }, archived: "include" }),
+        );
+        this.properties = createMemo(() => Property.fields(properties()));
+        this.active = createMemo(() =>
+            Property.fields(properties().filter((each) => each.archivedAt === null)),
         );
 
         // follow the person's arrangement of them

@@ -3,7 +3,15 @@ import { principal, through } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
-import { defineObject, field, objectView, presentable } from "@destack/object";
+import {
+    customizable,
+    defineObject,
+    type Field,
+    field,
+    objectView,
+    presentable,
+    property,
+} from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
 import { ObjectReplica } from "@destack/object/device";
 import type { ObjectNode } from "@destack/object/client";
@@ -28,7 +36,7 @@ const USER = principal.user.reference(
     "user-01996ab0-0000-7000-8000-000000000012",
 );
 
-/** Cards of a space by state, declaring a view of the open ones. */
+/** Cards of a space by state, declaring a view of the open ones, taking the space's properties. */
 const card = defineObject({
     name: "card",
     plural: "cards",
@@ -47,10 +55,18 @@ const card = defineObject({
                 },
             ],
         }),
+        customizable(),
     ],
 });
 
-/** List a catalog's views as name, layout and groups, arranging the open one on a press. */
+/** List fields as name and type. */
+function described(fields: Readonly<Record<string, Field>>): string {
+    return Object.entries(fields)
+        .map(([name, each]) => `${name}:${each.type}`)
+        .join(" ");
+}
+
+/** List a catalog's views as name, layout and groups, and its properties, arranging on a press. */
 function Views() {
     const catalog = new ViewCatalog(card);
     const describe = () =>
@@ -58,10 +74,12 @@ function Views() {
             .views()
             .map((view) => `${view.name}:${view.layout.kind}:${view.groupBy ?? ""}`)
             .join(" ");
+    const properties = () => `${described(catalog.properties())} | ${described(catalog.active())}`;
 
     return (
         <>
             <output>{describe()}</output>
+            <data>{properties()}</data>
             <button
                 type="button"
                 onClick={() => void catalog.arrange("open", { layout: { kind: "list" } })}
@@ -76,7 +94,7 @@ test("list saved and declared views", async () => {
     // keep the space's cards and views, and the person's settings, offline
     const { simulation, tab } = testWorld();
     const environment = simulation.environment("view");
-    const space = await openClient(environment, { card, objectView }, SPACE_ID);
+    const space = await openClient(environment, { card, objectView, property }, SPACE_ID);
     const person = await openClient(environment, { setting, deviceSetting }, USER.id);
 
     // show the declared and derived views
@@ -126,7 +144,7 @@ test("list saved and declared views", async () => {
 
     // save the open view as a board by state, then show it as a list for the person
     await space.objectView.create({
-        ...card.typeReference,
+        of: card.typeReference,
         name: "open",
         view: { title: t`Open`, layout: { kind: "board" }, groupBy: "state" },
     }).predicted;
@@ -135,18 +153,43 @@ test("list saved and declared views", async () => {
     element.querySelector("button")?.click();
     await changed(element, () => output() !== saved, RENDER_MILLISECONDS);
 
-    // list the declared view, the saved board in its place, and the person's list of it
-    expect([declared, saved, output()]).toEqual([
+    // define a priority property of cards, which the catalog follows live
+    const listed = output();
+    const data = () => element.querySelector("data")?.textContent;
+    const priority = await space.property.create({
+        of: card.typeReference,
+        key: "priority",
+        name: "Priority",
+        field: [{ builder: "enum", arguments: [["high", "low"]] }],
+    }).predicted;
+    await changed(element, () => (data() ?? " | ") !== " | ", RENDER_MILLISECONDS);
+    const defined = data();
+
+    // archive it: saved views still read it, new offers leave it out
+    await space.property.archive({ id: priority.id }).predicted;
+    await changed(element, () => data() !== defined, RENDER_MILLISECONDS);
+
+    // list the declared view, the saved board in its place, the person's list of it, and the property
+    expect([declared, saved, listed, defined, data()]).toEqual([
         "open:list:",
         "open:board:state",
         "open:list:state",
+        "properties.priority:enum | properties.priority:enum",
+        "properties.priority:enum | ",
     ]);
 });
 
 /** Open a scope's objects offline, as a view's page keeps them, predicting every change locally. */
 async function openClient<
     const Objects extends Readonly<
-        Record<string, typeof card | typeof objectView | typeof setting | typeof deviceSetting>
+        Record<
+            string,
+            | typeof card
+            | typeof objectView
+            | typeof property
+            | typeof setting
+            | typeof deviceSetting
+        >
     >,
 >(
     environment: ReturnType<ReturnType<typeof testWorld>["simulation"]["environment"]>,
