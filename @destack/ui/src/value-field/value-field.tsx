@@ -1,7 +1,7 @@
 import { type NumberFormat, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
 import { type ActionValue, Choice } from "@destack/object";
-import { canonicalize, type JsonValue, LocalReference, schema } from "@destack/schema";
+import { canonicalize, type JsonValue, LocalReference, PlainDate, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, font } from "@destack/theme/tokens.stylex";
 import {
@@ -25,6 +25,7 @@ import {
     ComboboxInput,
     ComboboxItem,
 } from "../combobox/index.ts";
+import { DateField } from "../date-field/index.ts";
 import { DateTimeField } from "../date-time-field/index.ts";
 import {
     Field,
@@ -332,6 +333,8 @@ function ValueControl(properties: ValueInputProperties): JSX.Element {
             return <inputs.boolean {...properties} type={{ kind: "boolean" }} />;
         case "time":
             return <inputs.time {...properties} type={{ kind: "time" }} />;
+        case "date":
+            return <inputs.date {...properties} type={{ kind: "date" }} />;
         case "choice":
             return <inputs.choice {...properties} type={type} />;
         case "person":
@@ -541,6 +544,20 @@ function TimeInput(properties: ValueInputProperties): JSX.Element {
             aria-label={properties["aria-label"]}
             aria-describedby={properties["aria-describedby"]}
             value={typeof properties.value === "number" ? properties.value : undefined}
+            required={properties.required}
+            disabled={properties.disabled}
+            onValueChange={(value) => properties.onValueChange(value)}
+        />
+    );
+}
+
+/** Render the input of a calendar date. */
+function DateInput(properties: ValueInputProperties): JSX.Element {
+    return (
+        <DateField
+            aria-label={properties["aria-label"]}
+            aria-describedby={properties["aria-describedby"]}
+            value={PlainDate.safeParse(properties.value).data}
             required={properties.required}
             disabled={properties.disabled}
             onValueChange={(value) => properties.onValueChange(value)}
@@ -867,6 +884,7 @@ const DEFAULTS: ValueInputs = {
     number: NumberInput,
     boolean: BooleanInput,
     time: TimeInput,
+    date: DateInput,
     choice: ChoiceInput,
     person: FoundInput,
     object: FoundInput,

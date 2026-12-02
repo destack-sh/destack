@@ -58,6 +58,8 @@ function draw(value: ObjectValue, related: Choice | undefined, locale: Localizat
         );
     } else if (value.kind === "time") {
         return <span>{locale.date(value.value, { month: "short", day: "numeric" })}</span>;
+    } else if (value.kind === "date") {
+        return <span>{locale.plainDate(value.value, { month: "short", day: "numeric" })}</span>;
     }
     // check a true boolean
     else if (value.kind === "boolean" && value.value) {

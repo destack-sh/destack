@@ -1084,6 +1084,8 @@ function wordOf(
         return choice.title;
     } else if (typeof value === "number" && held?.kind === "time") {
         return locale.date(value, { dateStyle: "medium", timeStyle: "short" });
+    } else if (typeof value === "string" && held?.kind === "date") {
+        return locale.plainDate(value, { dateStyle: "medium" });
     } else if (typeof value === "number") {
         return locale.number(value, held?.kind === "number" ? held.format : undefined);
     }
