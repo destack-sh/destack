@@ -135,8 +135,17 @@ async function place(
 async function move(
     context: MethodContextOf<typeof placement, "move">,
 ): Promise<ResultOf<typeof placement, "move">> {
-    // mark the move at the machine's epoch
+    // refuse moving a space of its machine, then mark the move at the machine's epoch
     const { target } = context;
+    const serving = await context
+        .read(machine.table)
+        .findFirst({ where: { id: target.machine.id } });
+    if (serving !== undefined && Machine.spaces(serving).includes(target.space.id)) {
+        throw AccountError.of(
+            "SPACE_MOVE_BLOCKED",
+            `cannot move space '${target.space.id}': it is a space of machine '${target.machine.id}'`,
+        );
+    }
     Placement.requireServed(target, context.input.epoch);
     await Placement.requireMachine(context, target, context.input.target);
 
@@ -319,8 +328,14 @@ export async function decideSchedule(
     });
     const isStanding = serving.status === "enabled" && serving.deletedAt === null;
 
+    // keep a space of its machine on it, whatever its tenancy
+    if (Machine.spaces(serving).includes(placed.id)) {
+        const message = `a space of ${row.machine.id}`;
+
+        return { kind: "stay", condition: { status: "true", reason: "Machine", message } };
+    }
     // refuse a tenancy a person set that the account's plan does not unlock
-    if (placed.tenancy !== null && allowed.status !== "true") {
+    else if (placed.tenancy !== null && allowed.status !== "true") {
         return { kind: "stay", condition: allowed };
     }
     // leave a space on a standing machine of its tenancy, saying whether a person set it

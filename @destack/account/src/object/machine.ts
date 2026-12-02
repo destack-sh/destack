@@ -160,6 +160,12 @@ export const machine = defineObject(
             update: field.json(MachineUpdate).optional(),
             /** When the machine last left its home, or enrolled, in UTC epoch milliseconds. */
             lastSeenAt: field.time().optional(),
+
+            // its spaces, which stay on it
+            /** The machine's local space, for what stays on it, absent until provisioned. */
+            local: field.reference(principal.space).optional(),
+            /** The machine's sandbox space, where development runs, absent until provisioned. */
+            sandbox: field.reference(principal.space).optional(),
         },
         constraints: {
             scopeId: { kind: "unique", on: ["scope", "id"] },
@@ -219,6 +225,8 @@ export const machine = defineObject(
                 enroll: none(),
                 rotate: relation("self"),
                 rename: relation("self"),
+                // let the machine or its account's managers record its spaces
+                provision: union(relation("self"), through("account", "manage")),
                 operate: union(relation("operator"), relation("self")),
                 // let the accounts it admits place their spaces and steps on it
                 host: relation("tenant"),
@@ -307,6 +315,8 @@ export const machine = defineObject(
                 host: MachinePlatform.nullable(),
             }),
         }),
+        /** Record the machine's local and sandbox spaces. */
+        provision: method.update("provision", { fields: ["local", "sandbox"] }),
         rename: method.mutation({
             title: t.context("action")`Rename`,
             permission: "rename",
@@ -356,6 +366,11 @@ export type Machine = Omit<
 
 /** The checks and reads of machines that methods and the token endpoint route by. */
 export const Machine = {
+    /** List the machine's provisioned spaces: its local and its sandbox space. */
+    spaces(row: Pick<SelectRecord<typeof machine.table>, "local" | "sandbox">): string[] {
+        return [row.local, row.sandbox].flatMap((space) => (space === null ? [] : [space.id]));
+    },
+
     /** Read the tenancy a machine runs an account's spaces at: shared, self or dedicated. */
     tenancy(
         row: Pick<SelectRecord<typeof machine.table>, "kind" | "scope">,
