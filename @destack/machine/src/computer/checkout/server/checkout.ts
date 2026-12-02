@@ -1,9 +1,11 @@
 import { Table } from "@destack/db";
 import {
     BearerProtocol,
+    type Clock,
     copyRequest,
     type FileSystem,
     FileSystemError,
+    untilAborted,
     waitAborted,
     WebSocketUpgrade,
 } from "@destack/environment";
@@ -303,8 +305,9 @@ export class CheckoutServer {
         let dependencies: string | undefined;
         let server: DevelopmentServer | undefined;
         let modules: ReadonlySet<string> = new Set();
+        const watch = await TreeWatch.open(row.directory, this.host, signal);
         try {
-            // sync once, then again after each burst of changes
+            // sync once, then again after each settled burst of changes
             for (let changed: ReadonlySet<string> | undefined; !signal.aborted;) {
                 // sync, recording the outcome
                 try {
@@ -342,7 +345,7 @@ export class CheckoutServer {
                     dependencies = undefined;
                     modules = new Set();
                 }
-                changed = await this.#settled(row.directory, signal);
+                changed = await watch.settled(signal);
             }
         } finally {
             this.#servers.delete(installed.installation);
@@ -572,46 +575,6 @@ export class CheckoutServer {
         return JSON.stringify(read);
     }
 
-    /** Collect a settled burst of changed paths below a working tree. */
-    async #settled(root: string, signal: AbortSignal): Promise<ReadonlySet<string>> {
-        // watch the tree
-        const watching = new AbortController();
-        const stopping = AbortSignal.any([signal, watching.signal]);
-        const changed = new Set<string>();
-        try {
-            const changes = (
-                await this.host.files.watch(root, { recursive: true, signal: stopping })
-            )[Symbol.asyncIterator]();
-
-            // collect changes until they settle
-            for (;;) {
-                const quiet =
-                    changed.size === 0
-                        ? undefined
-                        : this.host.clock.sleep(SETTLE_MILLISECONDS, stopping);
-                const next = await (quiet === undefined
-                    ? changes.next()
-                    : Promise.race([changes.next(), quiet.then(() => undefined)]));
-                if (next?.done === true && !stopping.aborted) {
-                    throw MachineError.of(
-                        "CHECKOUT_WATCH_BROKEN",
-                        `watching checkout '${root}' is broken: the watch ended unasked`,
-                    );
-                } else if (next === undefined || next.done === true) {
-                    break;
-                }
-                const { path } = next.value;
-                if (!path.split(sep).some((segment) => IGNORED_DIRECTORIES.has(segment))) {
-                    changed.add(join(root, path));
-                }
-            }
-        } finally {
-            watching.abort();
-        }
-
-        return changed;
-    }
-
     /** Open the stack of an installation's space, as its person. */
     async #stack(
         installed: CheckoutInstallation,
@@ -716,5 +679,96 @@ export class CheckoutServer {
         );
 
         return members.flat().toSorted();
+    }
+}
+
+/** A working tree watched for a whole follow, its changed paths kept until taken. */
+class TreeWatch {
+    /** The clock the settle window runs on. */
+    readonly #clock: Clock;
+    /** The changed paths since the last take. */
+    readonly #changed = new Set<string>();
+    /** Resolved at the next change. */
+    #next = Promise.withResolvers<void>();
+    /** The failure the watch ended with, absent while it runs. */
+    #failure: Error | undefined;
+
+    /** Keep changes on a clock. */
+    private constructor(clock: Clock) {
+        this.#clock = clock;
+    }
+
+    /** Watch a root until the signal aborts, keeping changes outside the ignored directories. */
+    static async open(
+        root: string,
+        host: Pick<CommandHost, "files" | "clock">,
+        signal: AbortSignal,
+    ): Promise<TreeWatch> {
+        // watch the tree, failing the watch once it ends unasked
+        const watch = new TreeWatch(host.clock);
+        const changes = await host.files.watch(root, { recursive: true, signal });
+        void (async () => {
+            for await (const { path } of changes) {
+                if (!path.split(sep).some((segment) => IGNORED_DIRECTORIES.has(segment))) {
+                    watch.#changed.add(join(root, path));
+                    watch.#next.resolve();
+                }
+            }
+            if (!signal.aborted) {
+                watch.#end(
+                    MachineError.of(
+                        "CHECKOUT_WATCH_BROKEN",
+                        `watching checkout '${root}' is broken: the watch ended unasked`,
+                    ),
+                );
+            }
+        })().catch((error: unknown) =>
+            watch.#end(error instanceof Error ? error : Failure.error(Failure.of(error))),
+        );
+
+        return watch;
+    }
+
+    /** Wait for changes, then until none came for the settle window, and take them. */
+    async settled(signal: AbortSignal): Promise<ReadonlySet<string>> {
+        // wait for a first change, then for a quiet window after the last
+        for (;;) {
+            this.#refuse();
+            if (this.#changed.size === 0) {
+                await untilAborted(this.#next.promise, signal);
+                this.#next = Promise.withResolvers<void>();
+            } else {
+                const next = this.#next.promise.then(() => "changed" as const);
+                const quiet = this.#clock
+                    .sleep(SETTLE_MILLISECONDS, signal)
+                    .then(() => "quiet" as const);
+                if ((await Promise.race([next, quiet])) === "quiet") {
+                    break;
+                }
+                this.#next = Promise.withResolvers<void>();
+            }
+            if (signal.aborted) {
+                break;
+            }
+        }
+
+        // take the changes kept so far
+        const taken = new Set(this.#changed);
+        this.#changed.clear();
+
+        return taken;
+    }
+
+    /** End the watch with a failure, which the next wait answers. */
+    #end(failure: Error): void {
+        this.#failure = failure;
+        this.#next.resolve();
+    }
+
+    /** Refuse waiting on a watch that ended. */
+    #refuse(): void {
+        if (this.#failure !== undefined) {
+            throw this.#failure;
+        }
     }
 }
