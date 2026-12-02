@@ -86,10 +86,9 @@ export class TestDatabase<
         variables: Readonly<Record<string, string>> = {},
     ): (project: TestProject) => Promise<() => Promise<void>> {
         return async (project) => {
-            // create the test database, then drop the schemas of ended runs, keyed apart per server
+            // drop the schemas of ended runs, keyed apart per server, creating the test database first
             const isPostgres = TestDatabase.target(project) === "postgresql";
             if (isPostgres) {
-                await TestDatabase.provision();
                 await TestDatabase.prune();
                 await TestDatabase.close();
             }
@@ -139,10 +138,10 @@ export class TestDatabase<
         return address;
     }
 
-    /** Create the test database unless it exists, through its server's maintenance database. */
-    static async provision(): Promise<void> {
+    /** Create a test database unless it exists, through its server's maintenance database. */
+    static async provision(database: string): Promise<void> {
         // name the test database, and reach its server through the maintenance database
-        const address = new URL(TestDatabase.address());
+        const address = new URL(database);
         const name = address.pathname.slice(1);
         address.pathname = "/postgres";
 
@@ -311,7 +310,7 @@ export class TestDatabase<
         }
 
         // create an empty schema for no tables or no migration, dropped once the database closes
-        const server = TestServer.of(address);
+        const server = await TestServer.of(address);
         const schema = `test_${Uuid.v4(HOST.random).replaceAll("-", "")}`;
         await server.session.unsafe(`CREATE SCHEMA "${schema}"`);
         const open: TestConnector = (connected) => server.connect(schema, connected, environment);
@@ -486,7 +485,7 @@ class TestSchema {
         template?: PostgresImage,
     ): Promise<TestSchema> {
         // derive the schema names from the digest of the state, the statements creating it, log and records
-        const server = TestServer.of(address);
+        const server = await TestServer.of(address);
         const { session } = server;
         const created = planTables({
             applied: [],
@@ -552,7 +551,7 @@ class TestSchema {
     /** Drop the expired schemas no test claims. */
     static async prune(address: string): Promise<void> {
         // list the claimed schemas past retention
-        const server = TestServer.of(address);
+        const server = await TestServer.of(address);
         const { session } = server;
         const expired = HOST.clock.now() - SCHEMA_RETENTION_MILLISECONDS;
         const schemas = await session<{ name: string }[]>`
@@ -672,8 +671,8 @@ class TestSchema {
 
 /** A test server of this process: one pool for every schema, one session for every claim. */
 class TestServer {
-    /** The servers of this process, by address. */
-    static readonly #servers = new Map<string, TestServer>();
+    /** The servers of this process, by address, each opened once its database exists. */
+    static readonly #servers = new Map<string, Promise<TestServer>>();
     /** The pool every test database of the process runs on, each in its schema. */
     readonly pool: postgresql.PostgresPool;
     /** The session with the process's schema claims as advisory locks. */
@@ -697,16 +696,16 @@ class TestServer {
         });
     }
 
-    /** Find or open the process's server at an address. */
-    static of(address: string): TestServer {
+    /** Find or open the process's server at an address, creating its database first. */
+    static of(address: string): Promise<TestServer> {
         // reuse the server opened before
         const known = TestServer.#servers.get(address);
         if (known !== undefined) {
             return known;
         }
 
-        // open the address's server once
-        const server = new TestServer(address);
+        // open the address's server once its database exists
+        const server = TestDatabase.provision(address).then(() => new TestServer(address));
         TestServer.#servers.set(address, server);
 
         return server;
@@ -717,7 +716,8 @@ class TestServer {
         // forget the servers, then end each one's connections
         const servers = [...TestServer.#servers.values()];
         TestServer.#servers.clear();
-        for (const server of servers) {
+        for (const opened of servers) {
+            const server = await opened;
             await server.pool.end();
             await server.session.end();
         }
