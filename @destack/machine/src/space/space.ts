@@ -2352,7 +2352,7 @@ export class Space {
             name: "destack.space.place",
             key: "id",
             result: "process",
-            all: { table: accountObject.space.table, column: "id", where: here },
+            all: [{ table: accountObject.space.table, column: "id", where: here }],
             reads: [
                 // take the space's row, its placement and its installations, its stack's among them
                 {
@@ -2384,7 +2384,7 @@ export class Space {
             name: "destack.space.assign",
             key: "id",
             result: "process",
-            all: { table: accountObject.space.table, column: "id" },
+            all: [{ table: accountObject.space.table, column: "id" }],
             reads: [
                 // take a placement's space, and the space of an assignment's placement
                 {

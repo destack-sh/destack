@@ -1232,7 +1232,7 @@ export class SpaceTransfer {
             name: "destack.transfer.finish",
             key: "scope",
             result: "process",
-            all: { table: Scope.table, column: "scope", where: { movedTo: machine } },
+            all: [{ table: Scope.table, column: "scope", where: { movedTo: machine } }],
             reads: [
                 // take a space's scope, its placement and its moves
                 { table: Scope.table, where: { movedTo: machine }, fields: ["movedTo"] },

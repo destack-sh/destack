@@ -963,7 +963,7 @@ export class Binder {
             name: ObjectController.job(object, "specify"),
             key: "id",
             result: "process",
-            all: { table: object.table, column: "id" },
+            all: [{ table: object.table, column: "id" }],
             reads: [
                 // take a resource itself
                 {
