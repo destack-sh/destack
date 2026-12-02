@@ -224,6 +224,7 @@ export type GatewaySpace = Pick<
         | "verifier"
         | "accounts"
         | "fetch"
+        | "universeId"
         | "authorize"
     >;
 };

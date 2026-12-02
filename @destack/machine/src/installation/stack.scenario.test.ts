@@ -30,6 +30,7 @@ import {
 } from "@destack/object";
 import { STACKS } from "@destack/account/test";
 import { space, listing } from "@destack/account/object";
+import { UniverseOrigin } from "@destack/account/address";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { and, defineDatabase, eq, isNotNull } from "@destack/db";
@@ -1756,6 +1757,47 @@ test("follow packages' latest releases", async () => {
         shown: [ids.account, "notes", "2027.1.0"],
         withdrawn: undefined,
     });
+});
+
+test("search the universe's packages by handle and role", async () => {
+    // publish a release, then make the package public
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.publish(
+        await fixtureBuild(ids.package, "2027.1.0", fixture.environment.crypto, "@example/notes"),
+    );
+    await fixture.visibility(ids.package, "public");
+    await fixture.simulation.idle();
+
+    // search the universe's registry, answering any page
+    const { origin } = await fixture.machine.universe();
+    const registry = UniverseOrigin.npm(origin, await fixture.machine.universeId());
+    const handle = present(await fixture.machine.directory.handle(ids.account), "the handle");
+    const search = async (text: string) => {
+        const query = new URLSearchParams({ text });
+        const response = present(
+            await fixture.machine.serveUniverse(
+                new Request(`${registry}/-/v1/search?${query.toString()}`),
+            ),
+            "the search's answer",
+        );
+        const { objects } = schema
+            .looseObject({ objects: schema.array(schema.jsonObject()) })
+            .parse(await response.json());
+
+        return [response.headers.get("access-control-allow-origin"), objects];
+    };
+
+    // find it by its handle and as an app, and nothing for another handle
+    const notes = {
+        package: { name: `@${handle}/notes`, version: "2027.1.0" },
+        destack: { id: ids.package },
+    };
+    expect({
+        byHandle: await search(`scope:${handle}`),
+        asApp: await search(`scope:${handle} is:app`),
+        elsewhere: await search("scope:nobody"),
+    }).toEqual({ byHandle: ["*", [notes]], asApp: ["*", [notes]], elsewhere: ["*", []] });
 });
 
 test("run a declared newer release", async () => {

@@ -4,7 +4,7 @@ import { AccountError } from "@destack/account/error";
 import { Failure, HTTP_DOMAIN } from "@destack/error";
 import { OriginPath, PackageId, PackageVersion, Sandbox } from "@destack/package";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
-import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
+import { InstallationOrigin, SpaceAddress, UniverseOrigin } from "@destack/account/address";
 import { Issuer, Session, UserIdentity } from "@destack/account/client";
 import type { GrantRequest } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
@@ -1528,6 +1528,10 @@ export class InstallationOriginServer {
             build: page.image,
             base,
             universe: this.#space.universe.origin,
+            registry: UniverseOrigin.npm(
+                this.#space.universe.origin,
+                await this.#space.machine.universeId(),
+            ),
             catalogs: await InstallationOriginServer.#memo(
                 this.#catalogs,
                 `${page.image} ${base}`,

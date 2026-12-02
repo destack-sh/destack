@@ -20,7 +20,7 @@ import {
     Role,
 } from "@destack/access";
 import type { Session, UserIdentity } from "@destack/account/client";
-import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
+import { InstallationOrigin, SpaceAddress, UniverseOrigin } from "@destack/account/address";
 import type { Device } from "../computer/device/index.ts";
 import type { Lookup } from "@destack/stack/client";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
@@ -791,6 +791,10 @@ test("launch a view", async () => {
             build: image,
             base: "",
             universe: computer.world.universe.origin,
+            registry: UniverseOrigin.npm(
+                computer.world.universe.origin,
+                await computer.machine.universeId(),
+            ),
             catalogs: [],
             user: person,
         },
@@ -912,6 +916,10 @@ test("serve notes' origin by session", async () => {
                 build: image,
                 base: "",
                 universe: computer.world.universe.origin,
+                registry: UniverseOrigin.npm(
+                    computer.world.universe.origin,
+                    await computer.machine.universeId(),
+                ),
                 catalogs: [],
                 user: ANONYMOUS,
             },
