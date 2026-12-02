@@ -1162,6 +1162,7 @@
         "@destack/package": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/sync": "workspace:*",
+        "@destack/view": "workspace:*",
         "@destack/workflow": "workspace:*",
       },
       "devDependencies": {

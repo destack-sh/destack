@@ -1,0 +1,170 @@
+import { principal } from "@destack/access";
+import { TestDatabase } from "@destack/db/test";
+import { Localization, SOURCE_LOCALE } from "@destack/locale";
+import { type ObjectRemote, type Push } from "@destack/object/client";
+import { DeviceReplica } from "@destack/object/device";
+import { Digest, type JsonObject } from "@destack/schema";
+import { waitAborted } from "@destack/environment";
+import { Scope } from "@destack/sync";
+import { expect, onTestFinished, test } from "@destack/test";
+import { ActionRegistry, createSignal } from "@destack/view";
+import { renderView, testWorld } from "@destack/view/test";
+import { presence } from "../object/index.ts";
+import { type Presence, usePresence } from "./presence.ts";
+
+/** The space the article lives in. */
+const SPACE = "space-01996ab0-0000-7000-8000-000000000005";
+
+/** The person on the article. */
+const USER = principal.user.reference(
+    Scope.universe.id,
+    "user-01996ab0-0000-7000-8000-000000000003",
+);
+
+/** The article the person is on. */
+const ARTICLE = {
+    packageId: presence.package.id,
+    type: "article",
+    scope: SPACE,
+    id: "article-1",
+};
+
+/** Refuse a call a test page cannot make. */
+function refuse(target: string): never {
+    throw new TypeError(`the test page reaches no '${target}'`);
+}
+
+/** Wait for nothing, as a server that never answers. */
+function never(): Promise<never> {
+    return new Promise<never>(() => {});
+}
+
+/** Answer each push as a server does, recording each call by its method and input. */
+function recording(calls: [string, JsonObject][]): ObjectRemote {
+    let sequence = 0;
+
+    return {
+        stream: (_subscription, signal) => ({
+            [Symbol.asyncIterator]: () => ({
+                next: async () => {
+                    // end once stopped
+                    await waitAborted(signal);
+
+                    return { done: true, value: undefined };
+                },
+            }),
+        }),
+        request: never,
+        apply: never,
+        call: never,
+        broadcast: never,
+        push: async (home: string, push: Push) => {
+            // record each call, answering a presence under one id
+            sequence += 1;
+            const outcomes = push.mutations.map((mutation) => {
+                for (const call of mutation.calls) {
+                    calls.push([call.method, call.input]);
+                }
+
+                return {
+                    id: mutation.id,
+                    outcome: { value: mutation.calls.map(() => ({ id: "presence-1" })) },
+                };
+            });
+
+            return {
+                outcomes,
+                queued: [],
+                watermark: { scope: home, log: "log", epoch: "epoch", sequence },
+            };
+        },
+    };
+}
+
+test("show and leave a presence", async () => {
+    // open the space's presences against a server recording each call
+    const { simulation, tab } = testWorld();
+    const calls: [string, JsonObject][] = [];
+    const storage = await TestDatabase.create(DeviceReplica.tables({ presence }), {
+        environment: simulation.environment("view"),
+    });
+    const client = await DeviceReplica.open({
+        environment: simulation.environment("view"),
+        database: storage.database,
+        objects: { presence },
+        scope: SPACE,
+        caller: USER,
+        remote: recording(calls),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+
+    // be on the article while viewing it
+    const [state, setState] = createSignal<Presence>({ status: "viewing" });
+    const element = document.createElement("main");
+    const stop = renderView(
+        () => {
+            usePresence(() => ARTICLE, state);
+
+            return <p />;
+        },
+        element,
+        {
+            package: import.meta.destack.package,
+            actions: new ActionRegistry(),
+            mount: {
+                context: {
+                    installation: "installation-01996ab0-0000-7000-8000-000000000006",
+                    space: SPACE,
+                    account: "account-01996ab0-0000-7000-8000-000000000002",
+                    view: "articles",
+                    build: Digest.parse(
+                        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                    ),
+                    base: "",
+                    universe: "https://destack.app",
+                    catalogs: [],
+                    user: USER,
+                },
+                signal: new AbortController().signal,
+                clients: () => new Map([[SPACE, client]]),
+                packages: new Map(),
+                open: refuse,
+                origin: refuse,
+                connect: refuse,
+            },
+            localization: Localization.of(SOURCE_LOCALE, []),
+            environment: tab,
+        },
+    );
+    const parent = { packageId: ARTICLE.packageId, type: "article", id: "article-1" };
+    await expect.poll(() => calls.length).toBe(1);
+
+    // edit, then type, within one interval, sending only the latest after it
+    setState({ status: "editing" });
+    setState({ status: "typing" });
+    await simulation.jump(tab.clock.now() + 50);
+    const early = calls.length;
+    await simulation.jump(tab.clock.now() + 500);
+    await expect.poll(() => calls.length).toBe(2);
+
+    // leave the article
+    stop();
+    await expect.poll(() => calls.length).toBe(3);
+
+    // send each call with the space, a created presence under a new id
+    const sent = calls.map(([method, input]) => [
+        method,
+        method === "set" ? { ...input, id: typeof input["id"] } : input,
+    ]);
+    expect([early, sent]).toEqual([
+        1,
+        [
+            ["set", { parent, status: "viewing", spaceId: SPACE, id: "string" }],
+            ["set", { parent, status: "typing", spaceId: SPACE, id: "string" }],
+            ["delete", { id: "presence-1", spaceId: SPACE }],
+        ],
+    ]);
+});
