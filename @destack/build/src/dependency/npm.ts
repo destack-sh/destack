@@ -1,3 +1,4 @@
+import { BunLockfile } from "@destack/check/bun";
 import { join } from "node:path";
 import { type Environment, type FileSystem, Once } from "@destack/environment";
 import {
@@ -20,6 +21,7 @@ import type { BuildMode } from "@destack/package/build";
 import { NpmConversion } from "../compile/conversion.ts";
 import { Digest, found, nth, schema } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
+import { readLockedReleases, readLockfileMaybe } from "../source/index.ts";
 import type { BuildStore } from "../store/index.ts";
 
 /** The Destack version this toolchain builds with: its own release's. */
@@ -50,6 +52,8 @@ export class NpmInstallation {
     readonly #environment: Environment<"files">;
     /** The copies opened so far, by their directory in Bun's store. */
     readonly #opened = new Map<string, NpmCopy>();
+    /** The releases each linked checkout locks, by its lockfile's directory. */
+    readonly #linked = new Map<string, Promise<Readonly<Record<string, NpmRelease>>>>();
     /** The last open, which the next one waits for, so each copy opens once. */
     #opening: Promise<unknown> = Promise.resolve();
     /** Schedule a conversion on the machine's cores. */
@@ -69,6 +73,26 @@ export class NpmInstallation {
         this.conversion = conversion;
         this.#schedule = schedule;
         this.#environment = environment;
+    }
+
+    /** Read the releases the lockfile above a linked package locks. */
+    async #lockedAbove(directory: string): Promise<Readonly<Record<string, NpmRelease>>> {
+        // read each linked checkout's lockfile once
+        const { files } = this.#environment;
+        const root = await BunLockfile.locate(directory, files);
+        if (root === undefined) {
+            return {};
+        }
+        const known = this.#linked.get(root);
+        if (known !== undefined) {
+            return await known;
+        }
+        const reading = readLockfileMaybe(root, files).then((lockfile) =>
+            lockfile === undefined ? {} : readLockedReleases(lockfile),
+        );
+        this.#linked.set(root, reading);
+
+        return await reading;
     }
 
     /** Open the npm package installed in a directory and every package it requires, once each. */
@@ -98,7 +122,7 @@ export class NpmInstallation {
             JSON.parse(await this.#environment.files.readTextFile(join(directory, "package.json"))),
         );
         const key = `${manifest.name}@${manifest.version}`;
-        const release = this.locked[key];
+        const release = this.locked[key] ?? (await this.#lockedAbove(directory))[key];
         if (release === undefined) {
             throw BuildError.of("LOCKFILE_INVALID", `lockfile is invalid: missing '${key}'`);
         }

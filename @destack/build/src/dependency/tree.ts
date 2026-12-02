@@ -58,6 +58,9 @@ const AuthoredPackage = RuntimeRequirements.extend({
 /** The file a Destack package declares itself in, a source member and its builds alike. */
 const DEFINITION_FILE = "destack.json";
 
+/** The directory package managers install under; links outside it point to source. */
+export const NODE_MODULES = "node_modules";
+
 /** The package.json a materialized dependency has. */
 const MaterializedPackage = schema.looseObject({
     name: schema.string().min(1),
@@ -490,6 +493,11 @@ export class BuildTree {
                 member.name === undefined ? [] : [[member.name, join(located, path)] as const],
             ),
         );
+        for (const [name, source] of await BuildTree.#linkedSources(located, files)) {
+            if (!sources.has(name)) {
+                sources.set(name, source);
+            }
+        }
 
         // find a package as its owner's source installs it, else as the store has the release
         return {
@@ -498,6 +506,28 @@ export class BuildTree {
                 (await BuildTree.#linked(sources.get(owner), name, files)) ??
                 BuildTree.#installedIf(installed, entries, release, isRequired),
         };
+    }
+
+    /** Find the Destack packages a directory links from source, and theirs, by name. */
+    static async #linkedSources(
+        directory: string,
+        files: FileSystem,
+        found: Map<string, string> = new Map(),
+    ): Promise<Map<string, string>> {
+        // take each link resolving outside node_modules to a Destack package, then its own links
+        for (const link of await BuildTree.#linkedPackages(join(directory, NODE_MODULES), files)) {
+            const source = await files.realPath(link);
+            const isSource =
+                !source.split(sep).includes(NODE_MODULES) &&
+                (await files.exists(join(source, DEFINITION_FILE)));
+            const name = relative(join(directory, NODE_MODULES), link);
+            if (isSource && !found.has(name)) {
+                found.set(name, source);
+                await BuildTree.#linkedSources(source, files, found);
+            }
+        }
+
+        return found;
     }
 
     /** Move a staged directory into place, leaving the one a concurrent writer moved in first. */

@@ -1,6 +1,6 @@
 import type { IndexedDeclarations } from "../build/message.ts";
 import { EvaluatedDeclaration } from "../declaration/evaluation.ts";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import type { BunLockfile } from "@destack/check/bun";
 import { DomainError } from "@destack/error";
@@ -33,7 +33,7 @@ import { BuildStore } from "../store/index.ts";
 import type { BuildCacheOutcome } from "../cache/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 import { BuildLink } from "../compile/link.ts";
-import type { DependencyBuild } from "./tree.ts";
+import { type DependencyBuild, NODE_MODULES } from "./tree.ts";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { Checkout } from "@destack/check/workspace";
@@ -145,6 +145,8 @@ export class Workspace {
     readonly toolchain: Digest;
     /** The files of the enclosing git checkout. */
     readonly checkout: Checkout;
+    /** The git checkouts listed so far, the enclosing one first, then those of linked members. */
+    #checkouts: Promise<readonly Checkout[]>;
     /** The npm packages the lockfile locks. */
     readonly npm: NpmInstallation;
     /** Find the releases the members require from outside the workspace. */
@@ -187,6 +189,7 @@ export class Workspace {
         this.compilers = compilers;
         this.toolchain = shared.toolchain;
         this.checkout = shared.checkout;
+        this.#checkouts = Promise.resolve([shared.checkout]);
         this.npm = shared.npm;
         this.#directories = shared.directories;
 
@@ -196,6 +199,21 @@ export class Workspace {
         this.version = options.version;
         this.links = options.links ?? {};
         this.#selection = options.selection ?? "all";
+    }
+
+    /** Read the git checkout enclosing a member's directory, listing a linked member's once. */
+    async checkoutOf(directory: string): Promise<Checkout> {
+        // list the checkout of a directory no listed checkout encloses, one listing at a time
+        const enclosing = (checkouts: readonly Checkout[]) =>
+            checkouts.find((each) => !relative(each.root, directory).startsWith(".."));
+        const listed = this.#checkouts.then(async (checkouts) =>
+            enclosing(checkouts) === undefined
+                ? [...checkouts, await Checkout.list(directory, this.compilers.store.environment)]
+                : checkouts,
+        );
+        this.#checkouts = listed;
+
+        return present(enclosing(await listed), `the git checkout of '${directory}'`);
     }
 
     /** Open a checkout's workspace. */
@@ -649,9 +667,11 @@ export class Workspace {
                 !listed.includes(dependency) && PackageJson.isOptional(packageJson, dependency);
             const isDestack =
                 resolved !== undefined && (await walk.files.exists(join(resolved, "destack.json")));
+            const isLinked =
+                isDestack && resolved !== undefined && !resolved.split(sep).includes(NODE_MODULES);
             const isMember =
                 resolved !== undefined &&
-                walk.directories.has(resolved) &&
+                (walk.directories.has(resolved) || isLinked) &&
                 (!isDestack || walk.compiled(dependency));
             // refuse a missing dependency
             if (resolved === undefined && !isOptional) {
@@ -1333,7 +1353,8 @@ export class WorkspacePackage {
         isUnreleased: boolean,
     ): Promise<BuildCacheOutcome> {
         // read the member's current sources
-        const sources = await this.workspace.checkout.identify(member.directory, UNREAD_FILES);
+        const checkout = await this.workspace.checkoutOf(member.directory);
+        const sources = await checkout.identify(member.directory, UNREAD_FILES);
         const given = WorkspacePackage.#versionsOf(options);
         const source = import.meta.destack.package.version;
         const versions = isUnreleased ? { ...given, [member.name]: source } : given;
