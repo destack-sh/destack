@@ -3,7 +3,7 @@ import { TestDatabase } from "@destack/db/test";
 import { argument, plural, t } from "@destack/locale";
 import { defineAction, defineObject, field, searchable } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -72,7 +72,8 @@ test("list actions in place first", async () => {
                         })}
                     />
                     <ActionPalette
-                        id="test"
+                        uses={[]}
+                        onUsesChange={() => undefined}
                         title="Notes"
                         groups={[
                             {
@@ -118,8 +119,8 @@ test("find and open objects by search", async () => {
     // keep some cards on a device whose server never answers
     stubPopovers();
     const environment = testWorld().simulation.environment("view");
-    const storage = await TestDatabase.create(ObjectReplica.tables({ card }), { environment });
-    const client = await ObjectReplica.open({
+    const storage = await TestDatabase.create(DeviceReplica.tables({ card }), { environment });
+    const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { card },
@@ -145,7 +146,8 @@ test("find and open objects by search", async () => {
     render(
         () => (
             <ActionPalette
-                id="found"
+                uses={[]}
+                onUsesChange={() => undefined}
                 title="Cards"
                 objects={{ types: [card], onOpen: ({ type, scope }) => opened.push(type, scope) }}
             />

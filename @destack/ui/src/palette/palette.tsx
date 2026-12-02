@@ -1,3 +1,4 @@
+import type { PaletteUse } from "@destack/view/setting";
 import { Search } from "@destack/db";
 import caretRight from "@destack/icon/phosphor/caret-right";
 import { Shortcut, t } from "@destack/locale";
@@ -76,8 +77,10 @@ const NONE: PaletteResults = { recent: [], groups: [] };
 
 /** The properties of a command palette. */
 export interface CommandPaletteProperties {
-    /** The key the palette remembers its entries' uses under, unique on the page. */
-    readonly id: string;
+    /** The entries' uses, which rank them, the most frecent first. */
+    readonly uses: readonly PaletteUse[];
+    /** Handle a use of an entry, with the uses to keep. */
+    readonly onUsesChange: (uses: readonly PaletteUse[]) => void;
     /** The root page: its groups of entries. */
     readonly root: PalettePage;
     /** Whether it is open. */
@@ -98,7 +101,8 @@ export function CommandPalette(properties: CommandPaletteProperties): JSX.Elemen
             loop
         >
             <PaletteContent
-                id={properties.id}
+                uses={properties.uses}
+                onUsesChange={(uses) => properties.onUsesChange(uses)}
                 root={properties.root}
                 close={() => properties.onOpenChange(false)}
                 onSearchChange={(text) => properties.onSearchChange?.(text)}
@@ -109,8 +113,10 @@ export function CommandPalette(properties: CommandPaletteProperties): JSX.Elemen
 
 /** Render a palette's search, entries, detail, footer and actions panel inside its command. */
 function PaletteContent(properties: {
-    /** The key the palette remembers its entries' uses under. */
-    readonly id: string;
+    /** The entries' uses. */
+    readonly uses: readonly PaletteUse[];
+    /** Handle a use of an entry. */
+    readonly onUsesChange: (uses: readonly PaletteUse[]) => void;
     /** The root page. */
     readonly root: PalettePage;
     /** Close the palette. */
@@ -126,10 +132,10 @@ function PaletteContent(properties: {
     const control = new PaletteControl({
         command,
         root: () => properties.root,
-        key: properties.id,
+        uses: () => properties.uses,
+        onUsesChange: (uses) => properties.onUsesChange(uses),
         close: properties.close,
     });
-    onSettled(() => control.restore());
     createEffect(command.search.value, (text) => properties.onSearchChange(text));
 
     // rank the shown page's entries while open, and leave the last ones as it closes

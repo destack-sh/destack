@@ -1,3 +1,4 @@
+import type { PaletteUse } from "@destack/view/setting";
 import { t } from "@destack/locale";
 import type { IconBodies } from "@destack/icon";
 import archive from "@destack/icon/phosphor/archive";
@@ -177,6 +178,7 @@ export const commandPaletteLaunch = defineScenario({
     render: () => {
         // open the palette from a button, and show what its last action did
         const [isOpen, setOpen] = createSignal(false);
+        const [uses, setUses] = createSignal<readonly PaletteUse[]>([]);
         const [summary, setSummary] = createSignal("");
         const root = rootOf(setSummary);
 
@@ -186,7 +188,13 @@ export const commandPaletteLaunch = defineScenario({
                     Open palette
                 </Button>
                 <p>{summary()}</p>
-                <CommandPalette id="launch" root={root} open={isOpen()} onOpenChange={setOpen} />
+                <CommandPalette
+                    uses={uses()}
+                    onUsesChange={setUses}
+                    root={root}
+                    open={isOpen()}
+                    onOpenChange={setOpen}
+                />
             </>
         );
     },

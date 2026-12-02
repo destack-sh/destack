@@ -3,6 +3,7 @@ import { createMemo, createSignal, flush } from "@destack/view";
 import { renderHook } from "@destack/view/test";
 import { AutocompleteControl } from "../autocomplete/index.ts";
 import { CommandControl } from "../command/index.ts";
+import type { PaletteUse } from "@destack/view/setting";
 import { type PaletteItem, PaletteControl, type PalettePage } from "./control.ts";
 
 /** Make an entry that records its runs. */
@@ -15,8 +16,8 @@ function entryOf(id: string, title: string, ran: string[], keywords?: readonly s
     } satisfies PaletteItem;
 }
 
-/** Open a palette over a root of tasks and a page of people, recording runs and closes. */
-function openPalette(key: string) {
+/** Open a palette over a root of tasks and a page of people, recording runs, uses and closes. */
+function openPalette(uses = createSignal<readonly PaletteUse[]>([])) {
     const ran: string[] = [];
     let closes = 0;
     const people: PalettePage = {
@@ -49,10 +50,16 @@ function openPalette(key: string) {
     const { result } = renderHook(() => {
         const command = new CommandControl(new AutocompleteControl({}));
 
-        return new PaletteControl({ command, root: () => root, key, close: () => (closes += 1) });
+        return new PaletteControl({
+            command,
+            root: () => root,
+            uses: uses[0],
+            onUsesChange: uses[1],
+            close: () => (closes += 1),
+        });
     });
 
-    return { palette: result, ran, assign, closes: () => closes };
+    return { palette: result, ran, assign, uses, closes: () => closes };
 }
 
 /** List the ids the palette shows: recent first, then each group's. */
@@ -67,7 +74,7 @@ function shownIds(palette: PaletteControl): string[][] {
 
 test("rank search matches", () => {
     // search for "arc", which starts one title, starts a keyword's word, and is inside neither else
-    const { palette } = openPalette("rank");
+    const { palette } = openPalette();
     palette.command.search.type("arc");
     flush();
 
@@ -76,7 +83,7 @@ test("rank search matches", () => {
 
 test("run and remember an entry", async () => {
     // run the demo entry, then read the root again with an empty search
-    const { palette, ran, closes } = openPalette("recent");
+    const { palette, ran, uses, closes } = openPalette();
     const demo = palette.results().groups[0]?.items[0];
     if (demo === undefined) {
         throw new TypeError("the root lists no tasks");
@@ -84,9 +91,8 @@ test("run and remember an entry", async () => {
     await palette.run(demo);
     flush();
 
-    // a reopened palette under the same key restores the use
-    const reopened = openPalette("recent");
-    reopened.palette.restore();
+    // a reopened palette over the same uses ranks the use first
+    const reopened = openPalette(uses);
     flush();
 
     expect({
@@ -104,7 +110,7 @@ test("run and remember an entry", async () => {
 
 test("open and leave a page", () => {
     // drill into the people page, then pop it
-    const { palette, ran, assign } = openPalette("pages");
+    const { palette, ran, assign } = openPalette();
     palette.drill(assign);
     flush();
     const onPage = [palette.page().id, shownIds(palette)];
@@ -137,7 +143,8 @@ test("limit long groups", () => {
         return new PaletteControl({
             command,
             root: () => root,
-            key: "long",
+            uses: () => [],
+            onUsesChange: () => undefined,
             close: () => undefined,
         });
     });
@@ -176,7 +183,8 @@ test("list once per change", () => {
         const palette = new PaletteControl({
             command: new CommandControl(new AutocompleteControl({})),
             root: () => root,
-            key: "listings",
+            uses: () => [],
+            onUsesChange: () => undefined,
             close: () => undefined,
         });
 

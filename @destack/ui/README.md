@@ -794,14 +794,22 @@ export function Song(properties: { readonly source: string; readonly onNext: () 
 
 ```tsx
 import { ActionDialog, ActionMenu, ActionPalette, ShortcutDialog } from "@destack/ui/action";
+import { useSetting } from "@destack/view";
+import { recents } from "@destack/view/setting";
 
-/** Render what lists the page's actions. */
+/** Render what lists the page's actions, the ones the person ran first. */
 export function Actions() {
+    const [kept, keep] = useSetting(recents);
+
     return (
         <>
             <ActionMenu />
             <ActionDialog />
-            <ActionPalette id="tasks" title="Tasks" />
+            <ActionPalette
+                title="Tasks"
+                uses={kept()?.["tasks"] ?? []}
+                onUsesChange={(uses) => keep({ ...kept(), tasks: [...uses] })}
+            />
             <ShortcutDialog />
         </>
     );
@@ -816,6 +824,8 @@ export function Actions() {
 import type { ObjectType } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { ActionPalette } from "@destack/ui/action";
+import { createSignal } from "@destack/view";
+import type { PaletteUse } from "@destack/view/setting";
 
 /** Render the palette of a page's actions and its objects. */
 export function Palette(properties: {
@@ -824,10 +834,13 @@ export function Palette(properties: {
     /** Open an object. */
     readonly onOpen: (reference: ObjectReference) => void;
 }) {
+    const [uses, setUses] = createSignal<readonly PaletteUse[]>([]);
+
     return (
         <ActionPalette
-            id="tasks"
             title="Tasks"
+            uses={uses()}
+            onUsesChange={setUses}
             objects={{ types: properties.types, onOpen: properties.onOpen }}
         />
     );
@@ -885,11 +898,12 @@ import { Field, FieldConflict, FieldError, FieldLabel } from "@destack/ui/field"
 import { Form, FormError, FormGuard, FormStatus, FormSubmit } from "@destack/ui/form";
 import { Input } from "@destack/ui/input";
 import { NumberField } from "@destack/ui/number-field";
-import { useForm } from "@destack/view";
+import { useDraft, useForm } from "@destack/view";
 import { useBlocker } from "@destack/view/router";
 
 /** A trip. */
 const Trip = schema.object({
+    id: schema.string(),
     title: schema.string().min(1).max(40),
     guests: schema.int().min(1).max(8),
 });
@@ -897,19 +911,17 @@ const Trip = schema.object({
 /** A trip. */
 type Trip = schema.Infer<typeof Trip>;
 
-/** Edit a trip, keeping the edits past a reload and asking before they are left. */
+/** Edit a trip, keeping its edits on all the person's devices and asking before they are left. */
 export function EditTrip(properties: {
     readonly trip: Trip;
     readonly save: (trip: Trip) => Promise<void>;
 }) {
+    const { kept, keep } = useDraft(() => `${properties.trip.id}/edit`);
     const form = useForm({
         values: () => properties.trip,
         schema: Trip,
         submit: (trip) => properties.save(trip),
-        draft: {
-            name: "trip",
-            schema: schema.object({ title: schema.string().exactOptional() }),
-        },
+        draft: { schema: schema.object({ title: schema.string().exactOptional() }), kept, keep },
     });
 
     return (

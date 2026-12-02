@@ -13,6 +13,7 @@ import {
     useLocale,
     useSearch,
 } from "@destack/view";
+import type { PaletteUse } from "@destack/view/setting";
 import {
     clearSelection,
     moveItemsDown,
@@ -51,8 +52,10 @@ const STEPS: ReadonlySet<Action> = new Set<Action>([
 
 /** The properties of a palette of actions. */
 export interface ActionPaletteProperties {
-    /** The key the palette remembers its entries' uses under, unique on the page. */
-    readonly id: string;
+    /** The entries' uses, which rank them, the most frecent first. */
+    readonly uses: readonly PaletteUse[];
+    /** Handle a use of an entry, with the uses to keep. */
+    readonly onUsesChange: (uses: readonly PaletteUse[]) => void;
     /** The title of the root page, such as the app's name. */
     readonly title: string;
     /** The objects it finds, live and as the person may see them, none by default. */
@@ -180,7 +183,8 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
 
     return (
         <CommandPalette
-            id={properties.id}
+            uses={properties.uses}
+            onUsesChange={(uses) => properties.onUsesChange(uses)}
             open={isOpen()}
             onOpenChange={(next) => void setOpen(next)}
             onSearchChange={(typed) => void setText(typed)}

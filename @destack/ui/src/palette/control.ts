@@ -1,8 +1,6 @@
 import type { Search } from "@destack/db";
 import type { Hue } from "@destack/style";
 import type { IconBodies } from "@destack/icon";
-import { schema } from "@destack/schema";
-import { TelemetryScope } from "@destack/telemetry";
 import {
     type Accessor,
     createMemo,
@@ -11,7 +9,7 @@ import {
     type Setter,
     useEnvironment,
 } from "@destack/view";
-import { StoredItem } from "@destack/view/primitives/storage";
+import type { PaletteUse } from "@destack/view/setting";
 import type { CommandControl } from "../command/index.ts";
 
 /** The recent entries the root page lists while the search is empty. */
@@ -32,20 +30,8 @@ const HALF_LIFE = 7 * 24 * 60 * 60 * 1000;
 /** The most a remembered use lifts an entry above an equal match, under one match step. */
 const FRECENCY_WEIGHT = 0.5;
 
-/** The uses of a palette's entries as saved: each entry's use count and last use. */
-const SavedUses = schema.array(
-    schema.object({
-        /** The entry's id. */
-        id: schema.string().min(1),
-        /** How often it ran. */
-        count: schema.number().int().positive(),
-        /** When it last ran, in milliseconds since the epoch. */
-        last: schema.number(),
-    }),
-);
-
 /** The remembered uses of a palette's entries. */
-type Uses = schema.Infer<typeof SavedUses>;
+type Uses = readonly PaletteUse[];
 
 /** An icon, or a function that draws any other. */
 export type PaletteIcon = IconBodies | (() => JSX.Element);
@@ -156,43 +142,39 @@ export class PaletteControl {
     readonly uses: Accessor<Uses>;
     /** Replace the entry whose actions panel is open. */
     readonly #setActing: Setter<PaletteItem | undefined>;
-    /** Replace the remembered uses. */
-    readonly #setUses: Setter<Uses>;
+    /** Handle the remembered uses changing. */
+    readonly #onUsesChange: (uses: Uses) => void;
     /** The root page. */
     readonly #root: () => PalettePage;
     /** The pages opened over the root, by name. */
     readonly #opened = new Map<string, PalettePage>();
     /** Close the palette. */
     readonly #close: () => void;
-    /** The saved uses, under the palette's key. */
-    readonly #stored: StoredItem;
     /** Read the time now, in milliseconds since the epoch. */
     readonly #now: () => number;
     /** The shown page's groups with their entries, listed once per change to them. */
     readonly #listed: Accessor<readonly PaletteResult[]>;
 
-    /** Create a palette over a command and its root page, remembering uses under a key. */
+    /** Create a palette over a command, its root page and the uses its owner keeps. */
     constructor(options: {
         readonly command: CommandControl;
         readonly root: () => PalettePage;
-        readonly key: string;
+        readonly uses: Accessor<Uses>;
+        readonly onUsesChange: (uses: Uses) => void;
         readonly close: () => void;
     }) {
-        // start without an open panel or remembered uses
+        // start without an open panel
         const [acting, setActing] = createSignal<PaletteItem | undefined>(undefined, {
             ownedWrite: true,
         });
-        const [uses, setUses] = createSignal<Uses>([], { ownedWrite: true });
         const environment = useEnvironment();
-        const telemetry = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         this.command = options.command;
         this.acting = acting;
-        this.uses = uses;
+        this.uses = options.uses;
         this.#setActing = setActing;
-        this.#setUses = setUses;
+        this.#onUsesChange = options.onUsesChange;
         this.#root = options.root;
         this.#close = options.close;
-        this.#stored = new StoredItem(`destack-palette:${options.key}`, environment, telemetry);
         this.#now = () => environment.clock.now();
 
         // list the entries apart from the search, which ranks them on every key
@@ -214,12 +196,6 @@ export class PaletteControl {
         }
 
         return page;
-    }
-
-    /** Take the uses the viewer left, which the server never reads. */
-    restore(): void {
-        const text = this.#stored.read();
-        this.#setUses(text === undefined ? [] : SavedUses.parse(JSON.parse(text)));
     }
 
     /** Open an entry's page over the shown one. */
@@ -339,7 +315,7 @@ export class PaletteControl {
         return FRECENCY_WEIGHT * (1 - 1 / (1 + weight));
     }
 
-    /** Count a use of an entry and save the uses, saving the most frecent. */
+    /** Count a use of an entry and hand on the most frecent uses. */
     #remember(id: string): void {
         // put the entry's use first with one more count, then the others by frecency up to the limit
         const now = this.#now();
@@ -351,8 +327,7 @@ export class PaletteControl {
             0,
             RECENT_KEPT,
         );
-        this.#setUses(next);
-        this.#stored.write(JSON.stringify(next));
+        this.#onUsesChange(next);
     }
 }
 

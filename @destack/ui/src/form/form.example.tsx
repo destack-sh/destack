@@ -299,6 +299,7 @@ export const formDraft = defineScenario({
         // hold a navigation as a router does
         const [isHeld, setHeld] = createSignal(false);
         const [note, setNote] = createSignal("");
+        const [kept, keep] = createSignal<unknown>();
         const form = useForm({
             values: () => ({ note: note() }),
             submit: (values) => {
@@ -306,7 +307,7 @@ export const formDraft = defineScenario({
 
                 return undefined;
             },
-            draft: { name: "example-note", schema: schema.object({ note: schema.string() }) },
+            draft: { schema: schema.object({ note: schema.string() }), kept, keep },
         });
 
         return (

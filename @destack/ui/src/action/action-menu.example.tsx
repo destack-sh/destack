@@ -166,7 +166,7 @@ function Notes(): JSX.Element {
             <ActionBar items={selected()} onClear={() => list.selection?.clear()} />
             <ActionMenu />
             <ActionDialog />
-            <ActionPalette id="notes" title="Notes" />
+            <ActionPalette uses={[]} onUsesChange={() => undefined} title="Notes" />
             <ShortcutDialog />
             <ShortcutHint />
         </div>
