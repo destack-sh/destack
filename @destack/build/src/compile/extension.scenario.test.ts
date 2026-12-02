@@ -8,6 +8,7 @@ import { expect, refusal, test } from "@destack/test";
 import { Compiler, Workspace, CompilerPool } from "../index.ts";
 import { loadExtensions } from "./extension.ts";
 import { readPackageJson } from "../source/index.ts";
+import { copySource } from "../test/source.ts";
 import { LocalBuildStore } from "../store/local.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
@@ -385,8 +386,11 @@ test("load listed extensions", async () => {
     const loaded = await extensions();
     const listed = await members();
 
-    // build no member of a package the lockfile does not list as a member
+    // build no member of a package installed as a copy, which the lockfile does not list as a member
     await writeLockfile(root, ["leaf", "middle", "other", "application", "site"], files);
+    const installed = join(root, "site", "node_modules", "@fixture", "tool");
+    await files.remove(installed);
+    await copySource(join(root, "tool"), installed, files);
     const released = await members();
     expect({
         developed,

@@ -378,10 +378,20 @@ test("build against outside releases", async () => {
     const manifest = await BuildStore.digest(released.manifest, crypto);
     const release = await releasing.image(manifest);
 
-    // install it into an application whose workspace has no library member
+    // install a copy of it into an application whose workspace has no library member
     await copyUnit("member-application", application, files);
-    await files.mkdir(join(application, "node_modules", "@example"), { recursive: true });
-    await files.symlink(libraryDirectory, join(application, "node_modules", LIBRARY));
+    const installed = join(application, "node_modules", LIBRARY);
+    await copyUnit("member-library", installed, files);
+
+    // write the release's version into the copy, as an install does
+    const packageJson = schema
+        .looseObject({})
+        .parse(JSON.parse(await files.readTextFile(join(installed, "package.json"))));
+    const { version } = released.manifest.package;
+    await files.writeTextFile(
+        join(installed, "package.json"),
+        JSON.stringify({ ...packageJson, version }),
+    );
     await initializeWorkspace(
         join(directory, "application"),
         { application: APPLICATION },
