@@ -4,7 +4,7 @@ import { BucketBlobStorage } from "@destack/bucket/blob";
 import { S3Client, S3Location } from "@destack/bucket/s3";
 import { BuildLayer, type AssetBinding } from "@destack/package/manifest";
 import type { DurableObjectNamespace } from "@destack/db/cloudflare";
-import { connectPostgres } from "@destack/db/postgres";
+import { connectPostgres, PostgresPool } from "@destack/db/postgres";
 import { Envelope, EnvelopeConfiguration, UNIVERSE_OWNER } from "@destack/identity/aws";
 import { MailSender } from "@destack/mail/sender";
 import { UniverseOrigin } from "@destack/account/address";
@@ -30,7 +30,9 @@ export interface UniverseBindings {
     /** The namespace of the one object running the universe. */
     readonly INSTANCE: DurableObjectNamespace;
     /** The account database through Hyperdrive. */
-    readonly DATABASE: { readonly connectionString: string };
+    readonly DATABASE: { readonly connectionString: string; readonly database: string };
+    /** The server's maintenance database through Hyperdrive, creating the account database. */
+    readonly MAINTENANCE: { readonly connectionString: string };
     /** The releases the Worker version ships, a build layer in its static assets. */
     readonly RELEASES: AssetBinding;
     /** The universe's bucket, an S3 location in its region, as `S3Location` JSON. */
@@ -66,8 +68,18 @@ export class DurableObjectUniverse extends DurableObjectWorkload {
 
     /** Start the universe over the Worker's bindings, waking its controllers by the alarm. */
     static async #start(bindings: UniverseBindings, alarm: Alarm) {
-        // open the migrated database, the root keys through their envelope and the universe's own mail sender
+        // create the account database byte-collated where missing, as only the Worker reaches the server
         const environment = WorkerdEnvironment.system;
+        const maintenance = new PostgresPool(bindings.MAINTENANCE.connectionString, environment, {
+            connections: 1,
+        });
+        try {
+            await maintenance.create(bindings.DATABASE.database, environment);
+        } finally {
+            await maintenance.end();
+        }
+
+        // open the migrated database, the root keys through their envelope and the universe's own mail sender
         const database = await connectPostgres(
             bindings.DATABASE.connectionString,
             Universe.database,
