@@ -635,9 +635,9 @@ export class Server implements AsyncDisposable {
 
     /** Drain within the deadline. */
     async #close(): Promise<void> {
-        // refuse new requests and end the open streams at their next consistent point
+        // refuse new requests, and end the open calls with the same refusal
         this.health.set("draining", "the server drains its requests");
-        this.#draining.abort(new DOMException("the server drains", "AbortError"));
+        this.#draining.abort(this.health.refusal());
         if (!this.#requests.size) {
             this.#drained.resolve();
         }
