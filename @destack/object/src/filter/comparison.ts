@@ -1,4 +1,4 @@
-import { Condition, type JsonCondition, Now } from "@destack/db";
+import { Condition, type JsonCondition, Now, type NowScale } from "@destack/db";
 import { type Localization, type Message, t } from "@destack/locale";
 import type { JsonValue } from "@destack/schema";
 import type { ActionValue } from "../declare/index.ts";
@@ -248,28 +248,37 @@ const BETWEEN: Comparison = {
 };
 
 /** The comparison of times with a span relative to now. */
-const WITHIN: Comparison = {
-    name: "within",
-    arity: "span",
-    title: (locale) => locale.render(t.context("option")`is`),
-    write: ([name]) => {
-        const span = TIME_SPANS.find((each) => each.name === name);
+const WITHIN = within(1);
 
-        return span === undefined ? undefined : writeSpan(span);
-    },
-    read: (comparison) => {
-        const written = JSON.stringify(comparison);
-        const span = TIME_SPANS.find((each) => JSON.stringify(writeSpan(each)) === written);
+/** The comparison of dates with a span relative to today. */
+const WITHIN_DATES = within("date");
 
-        return span === undefined ? undefined : [span.name];
-    },
-};
+/** Compare with a span relative to now, in the compared field's units. */
+function within(scale: NowScale): Comparison {
+    // read the time some days from now, rounded to the span's unit
+    const at = (days: number, unit: TimeSpan["unit"]) => new Now(days * DAY, scale, unit);
 
-/** Write a span as the times a field is between. */
-function writeSpan({ start, end, unit }: TimeSpan): JsonCondition {
+    // write a span as the values a field is between
+    const write = ({ start, end, unit }: TimeSpan): JsonCondition => ({
+        gte: { placeholder: at(start, unit).placeholder },
+        lt: { placeholder: at(end, unit).placeholder },
+    });
+
     return {
-        gte: { placeholder: new Now(start * DAY, 1, unit).placeholder },
-        lt: { placeholder: new Now(end * DAY, 1, unit).placeholder },
+        name: "within",
+        arity: "span",
+        title: (locale) => locale.render(t.context("option")`is`),
+        write: ([name]) => {
+            const span = TIME_SPANS.find((each) => each.name === name);
+
+            return span === undefined ? undefined : write(span);
+        },
+        read: (comparison) => {
+            const written = JSON.stringify(comparison);
+            const span = TIME_SPANS.find((each) => JSON.stringify(write(each)) === written);
+
+            return span === undefined ? undefined : [span.name];
+        },
     };
 }
 
@@ -316,6 +325,17 @@ const COMPARISONS: Readonly<Record<ActionValue["kind"], readonly Comparison[]>> 
     ],
     time: [
         WITHIN,
+        comparing("before", (locale) => locale.render(t.context("option")`is before`), "lt"),
+        comparing("after", (locale) => locale.render(t.context("option")`is after`), "gt"),
+        comparing("since", (locale) => locale.render(t`is on or after`), "gte"),
+        comparing("until", (locale) => locale.render(t`is on or before`), "lte"),
+        BETWEEN,
+        IS_EMPTY,
+        IS_PRESENT,
+    ],
+    date: [
+        WITHIN_DATES,
+        comparing("on", (locale) => locale.render(t.context("option")`is on`), "eq"),
         comparing("before", (locale) => locale.render(t.context("option")`is before`), "lt"),
         comparing("after", (locale) => locale.render(t.context("option")`is after`), "gt"),
         comparing("since", (locale) => locale.render(t`is on or after`), "gte"),

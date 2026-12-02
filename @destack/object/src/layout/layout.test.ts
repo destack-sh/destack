@@ -21,6 +21,7 @@ const task = defineObject({
         title: field.string(),
         state: field.enum(["todo", "started", "done"]),
         dueAt: field.time().optional(),
+        dueOn: field.date().optional(),
         startsAt: field.time(),
         minutes: field.integer(),
     },
@@ -49,6 +50,7 @@ test("offer layouts", () => {
         { kind: "tree", id: "id", parent: "parentId" },
         { kind: "board" },
         { kind: "calendar", by: "dueAt" },
+        { kind: "calendar", by: "dueOn" },
         { kind: "calendar", by: "startsAt" },
         { kind: "timeline", start: "startsAt", end: { duration: "minutes" }, unit: "millisecond" },
     ]);
@@ -80,7 +82,17 @@ test("extend list queries", () => {
         board: task.viewed(board, query, { now: 0, timeZone: "UTC" }),
         list: task.viewed(list, query, { now: 0, timeZone: "UTC" }),
         nested: task.viewed({ ...list, hasNested: true }, query, { now: 0, timeZone: "UTC" }),
-        calendar: Layout.query({ kind: "calendar", by: "dueAt" }, query, window),
+        calendar: Layout.query(
+            { kind: "calendar", by: "dueAt" },
+            query,
+            task.fields,
+            "UTC",
+            window,
+        ),
+        dates: Layout.query({ kind: "calendar", by: "dueOn" }, query, task.fields, "UTC", {
+            start: Date.UTC(2026, 11, 1),
+            end: Date.UTC(2027, 0, 1),
+        }),
         timeline: Layout.query(
             {
                 kind: "timeline",
@@ -89,14 +101,19 @@ test("extend list queries", () => {
                 unit: "millisecond",
             },
             query,
+            task.fields,
+            "UTC",
             window,
         ),
-        table: Layout.query({ kind: "table" }, query),
+        table: Layout.query({ kind: "table" }, query, task.fields, "UTC"),
     }).toEqual({
         board: { where: { AND: [query.where, top] }, orderBy: { state: "asc" } },
         list: { where: { AND: [query.where, top] } },
         nested: query,
         calendar: { where: { AND: [query.where, { dueAt: { gte: 100, lt: 200 } }] } },
+        dates: {
+            where: { AND: [query.where, { dueOn: { gte: "2026-12-01", lt: "2027-01-01" } }] },
+        },
         timeline: {
             where: { AND: [query.where, { startsAt: { lt: 200 } }] },
             orderBy: { startsAt: "asc" },

@@ -176,6 +176,7 @@ const INDEXED_TYPES: ReadonlySet<string> = new Set([
     "number",
     "boolean",
     "time",
+    "date",
     "enum",
     "reference",
     "subject",

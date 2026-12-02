@@ -666,6 +666,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "è vuoto"
         },
+        "bsj2ilczh0rp": {
+            "source": "is on",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "è il"
+        },
         "degwy6b1lh98": {
             "source": [
                 ".input {$count :number}",

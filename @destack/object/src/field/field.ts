@@ -42,6 +42,7 @@ import {
     type Identifier,
     JsonValue,
     MergePatch,
+    PlainDate,
 } from "@destack/schema";
 import type { BuilderCall } from "../object/description.ts";
 import type { ObjectConstraint } from "../object/constraint.ts";
@@ -76,6 +77,7 @@ export const FIELD_TYPES = [
     "boolean",
     "binary",
     "time",
+    "date",
     "enum",
     "json",
     "message",
@@ -104,6 +106,7 @@ const BUILDER_TYPES: Readonly<Record<FieldSource["builder"], FieldType>> = {
     binary: "binary",
     boolean: "boolean",
     time: "time",
+    date: "date",
     fractionalIndex: "fractionalIndex",
     text: "text",
     count: "integer",
@@ -133,6 +136,7 @@ const VALUE_KIND: Readonly<Partial<Record<FieldType, (typeof VALUE_KINDS)[number
     text: "text",
     boolean: "boolean",
     time: "time",
+    date: "date",
     subject: "person",
 };
 
@@ -225,6 +229,7 @@ export type FieldSource =
               | "binary"
               | "boolean"
               | "time"
+              | "date"
               | "fractionalIndex"
               | "message"
               | "type"
@@ -1878,6 +1883,13 @@ export const field = {
     /** An instant in UTC epoch milliseconds. */
     time() {
         return Field.required({ builder: "time", arguments: [] }, integer);
+    },
+
+    /** A calendar date without a time zone, written YYYY-MM-DD so text order is date order. */
+    date(): FieldOf<{ value: PlainDate }> {
+        return Field.required({ builder: "date", arguments: [] }, (name) =>
+            Field.validated(name, PlainDate),
+        );
     },
 
     /** One of a fixed set of strings: a list, or each value with how it looks. */

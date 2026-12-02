@@ -34,6 +34,10 @@ const task = defineObject({
             .time()
             .optional()
             .labeled(t.context("label")`Due`),
+        startsOn: field
+            .date()
+            .optional()
+            .labeled(t.context("label")`Start`),
         list: field
             .reference(list, { delete: "keep" })
             .optional()
@@ -72,9 +76,51 @@ test("derive filters from fields", () => {
             "time",
             ["within", "before", "after", "since", "until", "between", "is-empty", "is-present"],
         ],
+        [
+            "startsOn",
+            "date",
+            [
+                "within",
+                "on",
+                "before",
+                "after",
+                "since",
+                "until",
+                "between",
+                "is-empty",
+                "is-present",
+            ],
+        ],
         ["list", "object", ["is", "is-not", "is-empty", "is-present"]],
         ["taggings", "object", ["has"]],
     ]);
+});
+
+/** Read the first comparison of a task's field, its span relative to the moment. */
+function within(name: string) {
+    return task.filters().find(({ input }) => input.name === name)?.comparisons[0];
+}
+
+test("compare spans of times and dates", () => {
+    // write this week as times and as dates from now, and read each back
+    const times = within("dueAt")?.write(["this-week"]);
+    const dates = within("startsOn")?.write(["this-week"]);
+
+    expect({
+        times,
+        dates,
+        read: [
+            times === undefined ? undefined : within("dueAt")?.read(times),
+            dates === undefined ? undefined : within("startsOn")?.read(dates),
+        ],
+    }).toEqual({
+        times: { gte: { placeholder: "now1_0_week" }, lt: { placeholder: "now1_604800000_week" } },
+        dates: {
+            gte: { placeholder: "nowdate_0_week" },
+            lt: { placeholder: "nowdate_604800000_week" },
+        },
+        read: [["this-week"], ["this-week"]],
+    });
 });
 
 test("compare attachments", () => {
@@ -96,6 +142,7 @@ test("derive sorts from fields", () => {
         ["title", "text"],
         ["priority", "choice"],
         ["dueAt", "time"],
+        ["startsOn", "date"],
         ["createdAt", "time"],
         ["updatedAt", "time"],
     ]);

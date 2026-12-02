@@ -6,6 +6,7 @@ import {
     fromJsonSchema,
     type JsonObject,
     JsonValue,
+    PlainDate,
     present,
     schema,
     toJsonSchema,
@@ -22,7 +23,7 @@ import {
 } from "./variable.ts";
 
 /** The kinds of value a person gives, objects and choices aside. */
-export const VALUE_KINDS = ["text", "boolean", "time", "person"] as const;
+export const VALUE_KINDS = ["text", "boolean", "time", "date", "person"] as const;
 
 /** The type of the JSON value of each kind a person gives. */
 const VALUE_TYPES = {
@@ -249,6 +250,8 @@ export class ActionInput {
             return typeof value === "string" && taken.choices.some((each) => each.value === value);
         } else if (taken.kind === "person") {
             return ObjectReference.safeParse(value).success;
+        } else if (taken.kind === "date") {
+            return PlainDate.safeParse(value).success;
         }
 
         // take a number within its limits

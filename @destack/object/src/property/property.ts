@@ -23,6 +23,7 @@ const PROPERTY_BUILDERS: ReadonlySet<string> = new Set([
     "number",
     "boolean",
     "time",
+    "date",
     "enum",
 ]);
 

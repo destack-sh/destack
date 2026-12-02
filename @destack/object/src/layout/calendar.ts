@@ -1,5 +1,6 @@
 import { type JsonObject, PlainDate, schema, TimeZone } from "@destack/schema";
 import type { TimeScale } from "@destack/schema";
+import type { Field } from "../field/field.ts";
 
 /** One day of a calendar in a time zone and the objects placed on it. */
 export interface CalendarDay {
@@ -9,17 +10,17 @@ export interface CalendarDay {
     readonly rows: readonly JsonObject[];
 }
 
-/** Objects on the days of a time field. */
+/** Objects on the days of a time or date field. */
 const calendarLayout = schema.object({
     /** The kind. */
     kind: schema.literal("calendar"),
-    /** The time field placing the objects. */
+    /** The time or date field placing the objects. */
     by: schema.string().min(1),
 });
-/** Objects on the days of a time field. */
+/** Objects on the days of a time or date field. */
 export type CalendarLayout = schema.Infer<typeof calendarLayout>;
 
-/** Objects on the days of a time field. */
+/** Objects on the days of a time or date field. */
 export const CalendarLayout = Object.assign(calendarLayout, {
     /** List a window's days in a time zone, each with its objects. */
     days(
@@ -28,12 +29,15 @@ export const CalendarLayout = Object.assign(calendarLayout, {
         timeZone: TimeZone,
         window?: TimeScale,
     ): CalendarDay[] {
-        // group the objects by their date in the time zone
+        // group the objects by their date, a time's in the time zone
         const placed = new Map<PlainDate, JsonObject[]>();
         for (const row of rows) {
-            const time = row[layout.by];
-            if (typeof time === "number") {
-                const date = TimeZone.date(timeZone, time);
+            const value = row[layout.by];
+            const date =
+                typeof value === "number"
+                    ? TimeZone.date(timeZone, value)
+                    : PlainDate.safeParse(value).data;
+            if (date !== undefined) {
                 const listed = placed.get(date) ?? [];
                 listed.push(row);
                 placed.set(date, listed);
@@ -70,10 +74,12 @@ export const CalendarLayout = Object.assign(calendarLayout, {
         };
     },
 
-    /** Extend a list query to read the objects within a window. */
+    /** Extend a list query to read the objects within a window, a date field's by its days. */
     query<Query extends { readonly where?: object; readonly orderBy?: object }>(
         layout: CalendarLayout,
         query: Query,
+        by: Field,
+        timeZone: TimeZone,
         window?: TimeScale,
     ): Query {
         // read every object without a window
@@ -81,7 +87,15 @@ export const CalendarLayout = Object.assign(calendarLayout, {
             return query;
         }
 
-        const within = { [layout.by]: { gte: window.start, lt: window.end } };
+        // compare a date field with the window's first date and the date it ends on
+        const range =
+            by.type === "date"
+                ? {
+                      gte: TimeZone.date(timeZone, window.start),
+                      lt: TimeZone.date(timeZone, window.end),
+                  }
+                : { gte: window.start, lt: window.end };
+        const within = { [layout.by]: range };
 
         return {
             ...query,

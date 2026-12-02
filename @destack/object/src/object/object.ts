@@ -341,6 +341,7 @@ const SET_TYPES: ReadonlySet<FieldType> = new Set([
     "number",
     "boolean",
     "time",
+    "date",
     "enum",
     "state",
     "reference",
@@ -1548,7 +1549,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ...(Object.keys(orderBy).length === 0 ? {} : { orderBy }),
         };
 
-        return Layout.query(view.layout, ordered, window);
+        return Layout.query(view.layout, ordered, this.fields, moment.timeZone, window);
     }
 
     /** List the values a view groups by in order, none for a reference or a subject field. */
@@ -1707,6 +1708,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     value.kind === "text" ||
                     value.kind === "number" ||
                     value.kind === "time" ||
+                    value.kind === "date" ||
                     (value.kind === "choice" &&
                         value.choices.every((choice) => typeof choice.value === "number"));
 

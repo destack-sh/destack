@@ -46,7 +46,7 @@ const salesPackage = definePackage({
 });
 
 test("define, set and query properties", async () => {
-    // serve alice's space with a customer, a priority whose low option is archived, and a renewal flag
+    // serve alice's space with a customer, a priority whose low option is archived, a renewal flag and date
     await using objects = await TestObjectStore.open({
         packages: [salesPackage],
         owners: [principal.user.reference(Scope.universe.id, users.alice)],
@@ -84,17 +84,24 @@ test("define, set and query properties", async () => {
             { builder: "default", arguments: [false] },
         ],
     });
+    await sales.property.create({
+        scope,
+        of,
+        key: "renews",
+        name: "Renews",
+        field: [{ builder: "date", arguments: [] }],
+    });
 
     // start deals with the defaults, then set a renewal and clear a priority
     const acme = await sales.deal.create({
         scope,
         title: "Acme",
-        properties: { customer: "Acme" },
+        properties: { customer: "Acme", renews: "2026-12-20" },
     });
     const globex = await sales.deal.create({
         scope,
         title: "Globex",
-        properties: { customer: "Globex" },
+        properties: { customer: "Globex", renews: "2027-01-15" },
     });
     const changed = await sales.deal.update({
         scope,
@@ -103,13 +110,21 @@ test("define, set and query properties", async () => {
         properties: { renewal: true, priority: null },
     });
 
-    // refuse a key no property defines
+    // refuse a key no property defines, and a day the calendar lacks
     const unknown = await refusal(
         sales.deal.update({
             scope,
             id: globex.id,
             revision: globex.revision,
             properties: { owner: "x" },
+        }),
+    );
+    const badDate = await refusal(
+        sales.deal.update({
+            scope,
+            id: globex.id,
+            revision: globex.revision,
+            properties: { renews: "2026-13-01" },
         }),
     );
 
@@ -163,11 +178,15 @@ test("define, set and query properties", async () => {
     // search deals by a property's text, as by their titles
     const searched = await sales.deal.findMany({ scope, where: { SEARCH: "initech" } });
 
-    // find deals by a property's value, sorted by another
+    // find deals by a property's value, sorted by another, and by a date before the year's end
     const found = await sales.deal.findMany({
         scope,
         where: { "properties.priority": "high" },
         orderBy: { "properties.customer": "desc" },
+    });
+    const renewing = await sales.deal.findMany({
+        scope,
+        where: { "properties.renews": { lt: "2027-01-01" } },
     });
 
     // group deals on a board by priority, its archived option shown while a deal holds it
@@ -207,22 +226,31 @@ test("define, set and query properties", async () => {
         changed: changed.properties,
         kept: [kept.stage, kept.properties],
         searched: searched.map((each) => each.title),
-        refusals: [unknown, uncustomizable, badDefault, rebuilt],
+        refusals: [unknown, badDate, uncustomizable, badDefault, rebuilt],
         found: found.map((each) => each.title),
+        renewing: renewing.map((each) => each.title),
         board: board.map((group) => [group.value, group.rows.map((row) => row.title)]),
         offered,
         shown,
     }).toEqual({
-        acme: { customer: "Acme", priority: "high", renewal: false },
-        globex: { customer: "Globex", priority: "high", renewal: false },
-        changed: { customer: "Acme", renewal: true },
-        kept: ["lost", { customer: "Initech", priority: "low", renewal: true }],
+        acme: { customer: "Acme", priority: "high", renewal: false, renews: "2026-12-20" },
+        globex: { customer: "Globex", priority: "high", renewal: false, renews: "2027-01-15" },
+        changed: { customer: "Acme", renewal: true, renews: "2026-12-20" },
+        kept: [
+            "lost",
+            { customer: "Initech", priority: "low", renewal: true, renews: "2026-12-20" },
+        ],
         searched: ["Acme"],
         refusals: [
             [
                 "BAD_REQUEST",
                 "INPUT_INVALID",
                 "invalid input: properties.owner: no property defines it",
+            ],
+            [
+                "BAD_REQUEST",
+                "INPUT_INVALID",
+                "invalid input: properties.renews: must be a calendar date such as 2026-12-31",
             ],
             [
                 "BAD_REQUEST",
@@ -237,13 +265,14 @@ test("define, set and query properties", async () => {
             ["BAD_REQUEST", "INPUT_INVALID", "invalid input: field.0.builder: stays 'enum'"],
         ],
         found: ["Globex"],
+        renewing: ["Acme"],
         board: [
             ["high", ["Globex"]],
             ["low", ["Acme"]],
         ],
         offered: {
-            filters: ["Priority", "Renewal"],
-            sorts: ["createdAt", "updatedAt"],
+            filters: ["Priority", "Renewal", "Renews"],
+            sorts: ["properties.renews", "createdAt", "updatedAt"],
             groupings: ["properties.priority"],
         },
         shown: {

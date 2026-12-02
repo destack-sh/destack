@@ -1,5 +1,5 @@
 import { ObjectReference } from "@destack/sync";
-import { type JsonValue, schema } from "@destack/schema";
+import { type JsonValue, PlainDate, schema } from "@destack/schema";
 import { type Field, type FieldType, StateMachine, type StateStage } from "../field/field.ts";
 import { type Localization, Message, type NumberFormat } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
@@ -17,6 +17,7 @@ export type ObjectValue =
       }
     | { readonly kind: "boolean"; readonly value: boolean }
     | { readonly kind: "time"; readonly value: number }
+    | { readonly kind: "date"; readonly value: PlainDate }
     | (Choice & { readonly kind: "choice"; readonly value: string | number })
     | (Choice & { readonly kind: "state"; readonly value: string; readonly stage: StateStage })
     | { readonly kind: "reference"; readonly value: string; readonly target: string }
@@ -33,6 +34,7 @@ const KINDS: Readonly<Record<FieldType, Exclude<ObjectValue["kind"], "absent">>>
     number: "number",
     boolean: "boolean",
     time: "time",
+    date: "date",
     enum: "choice",
     state: "state",
     reference: "reference",
@@ -85,6 +87,8 @@ export const ObjectValue = {
             return { kind, value: schema.number().parse(value), format: field.format };
         } else if (kind === "time") {
             return { kind, value: schema.number().parse(value) };
+        } else if (kind === "date") {
+            return { kind, value: PlainDate.parse(value) };
         } else if (kind === "boolean") {
             return { kind, value: schema.boolean().parse(value) };
         } else if (kind === "state" && machine !== undefined) {

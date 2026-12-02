@@ -1,5 +1,4 @@
-import { schema } from "@destack/schema";
-import type { TimeScale } from "@destack/schema";
+import { present, schema, type TimeScale, type TimeZone } from "@destack/schema";
 import type { TreeColumns } from "@destack/db";
 import type { Field } from "../field/field.ts";
 import { BoardLayout } from "./board.ts";
@@ -50,7 +49,7 @@ export const Layout = Object.assign(kinds, {
                 : [{ kind: "tree" as const, id: source.tree.id, parent: source.tree.parent }]),
             ...(fields.some(([, field]) => field.isGrouping) ? [{ kind: "board" as const }] : []),
             ...fields
-                .filter(([, field]) => field.type === "time")
+                .filter(([, field]) => field.type === "time" || field.type === "date")
                 .map(([property]) => ({ kind: "calendar" as const, by: property })),
             ...(source.hasCover ? [{ kind: "gallery" as const }] : []),
         ];
@@ -64,15 +63,19 @@ export const Layout = Object.assign(kinds, {
         ];
     },
 
-    /** Extend a list query to read what a layout shows, by its kind. */
+    /** Extend a list query to read what a layout shows, by its kind and its type's fields. */
     query<Query extends { readonly where?: object; readonly orderBy?: object }>(
         layout: Layout,
         query: Query,
+        fields: Readonly<Record<string, Field>>,
+        timeZone: TimeZone,
         window?: TimeScale,
     ): Query {
         // extend it by the kinds that window their objects
         if (layout.kind === "calendar") {
-            return CalendarLayout.query(layout, query, window);
+            const by = present(fields[layout.by], "the calendar's field");
+
+            return CalendarLayout.query(layout, query, by, timeZone, window);
         } else if (layout.kind === "timeline") {
             return TimelineLayout.query(layout, query, window);
         }

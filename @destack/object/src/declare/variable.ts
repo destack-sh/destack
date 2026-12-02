@@ -52,7 +52,8 @@ export type VariableInput<Input> = {
         | Input[Name]
         | Variable<Input[Name]>
         | Variable<NonNullable<Input[Name]>>
-        | (number extends Input[Name] ? Now : never);
+        | (number extends Input[Name] ? Now : never)
+        | (string extends Input[Name] ? Now : never);
 };
 
 /** The call an action makes, its values variables where it reads them. */
