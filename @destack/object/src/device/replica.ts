@@ -43,7 +43,11 @@ import {
     schema,
     zip,
 } from "@destack/schema";
-import type { ObjectRemote } from "../replica/remote.ts";
+import {
+    ObjectConnectionSet,
+    type ObjectConnectionState,
+    type ObjectRemote,
+} from "../replica/remote.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import { Replay } from "../audit/replay.ts";
 import { decisionTables } from "@destack/access";
@@ -156,20 +160,7 @@ class Replica<
     /** Read the moment views bind their times at: the client's clock in its zone. */
     readonly #moment = (): Moment => this.$context().moment;
     /** Read over the local replica and call the client's methods, for collections and tabs. */
-    readonly $source: ObjectSource = {
-        rows: (object, query, options) => {
-            const live = this.#live(object, query, options);
-
-            return ObjectQuery.nest(live, live.query, query);
-        },
-        results: (object, query, options) => this.#measured(object, query, options),
-        find: (object, query, scope) => this.#find(object, ObjectCollection.scoped(query, scope)),
-        get: (object, query, references) => this.#get(object, query, references),
-        measure: (object, query, scope) =>
-            this.#measure(object, ObjectCollection.scoped(query, scope)),
-        call: (object, name, input) => this.$call(object, name, input),
-        ask: (object, name, input) => this.$ask(object, name, input),
-    };
+    readonly $source: ObjectSource;
     /** The presentation of read rows' texts, each row and list presented once. */
     readonly #presenter: TextPresenter;
     /** The scope whose objects the client replicates. */
@@ -214,6 +205,8 @@ class Replica<
     readonly $environment: Environment;
     /** Aborts outcome waits, lookups and watches on close. */
     readonly #closing = new AbortController();
+    /** The connections of the remotes the store uses, shared with the scopes' clients. */
+    readonly #connections: ObjectConnectionSet;
     /** The refusal the queries open now fail with once the source refuses a follow for good. */
     #refusal = new FollowRefusal();
     /** Settles once the replica has the caller's access rows, or false once the client closes. */
@@ -262,6 +255,8 @@ class Replica<
 
         // follow the live queries of replicated types, predicting the party's calls in the node's store
         this.#remote = options.remote;
+        this.#connections = base === undefined ? new ObjectConnectionSet() : base.#connections;
+        this.#connections.add(this.#remote.connection, this.#closing.signal);
         this.#isLocalFollowed = options.local === "followed";
         const tables = Replica.#storedTables(this.$objects, "durable");
         this.$branch = options.branch;
@@ -272,6 +267,24 @@ class Replica<
                 this.#refusal = this.#refusal.refuse(error);
             }
         });
+
+        // read over the local replica and call the client's methods, for collections and tabs
+        this.$source = {
+            connection: this.#connections.connection,
+            rows: (object, query, subscribing) => {
+                const live = this.#live(object, query, subscribing);
+
+                return ObjectQuery.nest(live, live.query, query);
+            },
+            results: (object, query, subscribing) => this.#measured(object, query, subscribing),
+            find: (object, query, scope) =>
+                this.#find(object, ObjectCollection.scoped(query, scope)),
+            get: (object, query, references) => this.#get(object, query, references),
+            measure: (object, query, scope) =>
+                this.#measure(object, ObjectCollection.scoped(query, scope)),
+            call: (object, name, input) => this.$call(object, name, input),
+            ask: (object, name, input) => this.$ask(object, name, input),
+        };
 
         // read the store's replicas of the scope: durable, ephemeral and external objects
         this.$replica = new syncDataflow.Replica({
@@ -310,7 +323,7 @@ class Replica<
 
     /** Open the store of a base client's database, settling undo entries as the server answers. */
     #openStore(options: ObjectClientOptions<Objects>): ObjectStore {
-        const { branch, storage, refresh } = options;
+        const { branch, storage, refresh, publisher } = options;
 
         return new ObjectStore({
             servers: Replica.#servers(this.$objects, this.#follows, {
@@ -322,7 +335,17 @@ class Replica<
             origin: { package: nth(this.$objects, 0).package },
             chain: async () => undefined,
             remote: options.remote,
-            ...(options.publisher === undefined ? {} : { publisher: options.publisher }),
+            ...(publisher === undefined
+                ? {}
+                : {
+                      publisher: (home: string) => {
+                          // follow the connection of each home's remote the store opens
+                          const remote = publisher(home);
+                          this.#connections.add(remote.connection, this.#closing.signal);
+
+                          return remote;
+                      },
+                  }),
             ...(options.device === undefined ? {} : { device: options.device }),
             ...(storage === undefined ? {} : { storage }),
             ...(refresh === undefined ? {} : { refresh }),
@@ -1327,6 +1350,16 @@ class Replica<
         return (await sync.Scope.chain(this.$database.snapshot(), scope)).map(
             (link) => link.object.id,
         );
+    }
+
+    /** Whether the replica's remote answers now, followed through each change. */
+    get $connection(): Observable<ObjectConnectionState> {
+        return this.#connections.connection;
+    }
+
+    /** How many changes made through the store wait for their homes, counted while it pushes. */
+    get $waiting(): Observable<number> {
+        return this.#outbox.waiting;
     }
 
     /** Settle once the replica has the caller's access rows, or once the client closes. */

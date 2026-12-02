@@ -18,6 +18,8 @@ import type { ProcedureRouter } from "../procedure/index.ts";
 import { ObjectLink } from "./link.ts";
 import type { ClientOptions, ClientTarget, ObjectsOf } from "./package.ts";
 import { Subscription, ObjectQuery, type SubscribeOptions } from "./query.ts";
+import type { Observable } from "./observable.ts";
+import type { ObjectConnectionState } from "../replica/remote.ts";
 
 /** What a read takes beside its query: the scope it reads, and the view it shows. */
 export interface ReadOptions {
@@ -31,6 +33,8 @@ export interface ReadOptions {
 
 /** Where a collection's reads and calls go: a replica followed live, a server's view, or HTTP. */
 export interface ObjectSource {
+    /** Whether the remote that makes the source's queries whole answers now. */
+    readonly connection: Observable<ObjectConnectionState>;
     /** Follow a query's objects live, each selected and nested as the query asks. */
     readonly rows: (
         object: ObjectType,
@@ -184,6 +188,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         return new ObjectQuery(
             this.object,
             scoped,
+            this.#source.connection,
             (subscribed) => {
                 const live = this.#source.rows(this.object, scoped, subscribed);
 
@@ -210,6 +215,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         return new ObjectQuery(
             this.object,
             scoped,
+            this.#source.connection,
             (subscribed) => {
                 const live = this.#source.rows(this.object, scoped, subscribed);
 
@@ -260,6 +266,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         return new ObjectQuery(
             this.object,
             opened,
+            this.#source.connection,
             (subscribed) => {
                 const live = this.#source.rows(this.object, opened, subscribed);
 
@@ -298,6 +305,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         return new ObjectQuery(
             this.object,
             opened,
+            this.#source.connection,
             (subscribed) => {
                 const live = this.#source.rows(this.object, opened, subscribed);
 
@@ -321,10 +329,14 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const object: ObjectType = this.object;
         const rows = this.findMany<Computed, Options>(options);
         if (view.groupBy === undefined) {
-            return new ObjectQuery(this.object, rows.options, (subscribed) =>
-                Subscription.presented(rows.subscribe(subscribed), (items) => [
-                    { value: null, rows: items, object: undefined },
-                ]),
+            return new ObjectQuery(
+                this.object,
+                rows.options,
+                this.#source.connection,
+                (subscribed) =>
+                    Subscription.presented(rows.subscribe(subscribed), (items) => [
+                        { value: null, rows: items, object: undefined },
+                    ]),
             );
         }
 
@@ -336,17 +348,21 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         if (listed === undefined && target !== undefined) {
             const referenced = Collection.of(this.#source, target, this.#moment).findMany();
 
-            return new ObjectQuery(this.object, rows.options, (subscribed) =>
-                Subscription.joined(
-                    rows.subscribe(subscribed),
-                    referenced.subscribe(subscribed),
-                    (items, objects) => object.groups(view, items, objects),
-                ),
+            return new ObjectQuery(
+                this.object,
+                rows.options,
+                this.#source.connection,
+                (subscribed) =>
+                    Subscription.joined(
+                        rows.subscribe(subscribed),
+                        referenced.subscribe(subscribed),
+                        (items, objects) => object.groups(view, items, objects),
+                    ),
             );
         }
 
         // else group by the field's choices, or by the subjects in the order the rows give them
-        return new ObjectQuery(this.object, rows.options, (subscribed) =>
+        return new ObjectQuery(this.object, rows.options, this.#source.connection, (subscribed) =>
             Subscription.presented(rows.subscribe(subscribed), (items) =>
                 object.groups(view, items, listed, properties),
             ),
@@ -383,6 +399,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         return new ObjectQuery(
             this.object,
             scoped,
+            this.#source.connection,
             (subscribed) =>
                 Subscription.presented(
                     this.#source.results(this.object, scoped, subscribed),

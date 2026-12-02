@@ -12,9 +12,12 @@ import type { ObjectType } from "../object/object.ts";
 import { Failure } from "@destack/error";
 import { waitAborted } from "@destack/environment";
 import type { ApplyResult, PushResult } from "./replica.ts";
+import { Observable } from "../client/observable.ts";
 
 /** The results of a mutation's calls, in call order. */
 const CALL_RESULTS = schema.array(schema.json());
+/** The states of a connection, in the order a remote goes through them. */
+const CONNECTION_STATES = ["connecting", "online", "offline"] as const;
 
 /** Whom a forwarding node signs as: a principal it holds keys for, or one acting under grants. */
 export type Signer = Pick<Caller, "subject" | "actors" | "grants">;
@@ -33,8 +36,67 @@ export interface Push {
     readonly origin?: string;
 }
 
+/** Whether a remote answers: before its first answer, answering, or unreachable since the last. */
+export type ObjectConnectionState = (typeof CONNECTION_STATES)[number];
+
+/** The verbs of connection states. */
+export const ObjectConnectionState = {
+    /** Every state. */
+    all: CONNECTION_STATES,
+
+    /** Combine remotes' states: offline once any is, else online once any is, else connecting. */
+    combine(states: readonly ObjectConnectionState[]): ObjectConnectionState {
+        // offline while any remote is
+        if (states.includes("offline")) {
+            return "offline";
+        }
+        // online once a remote answered, the others yet untried
+        else if (states.includes("online")) {
+            return "online";
+        }
+        // connecting before any answered
+        else {
+            return "connecting";
+        }
+    },
+};
+
+/** The connections of the remotes a node uses, combined into one. */
+export class ObjectConnectionSet {
+    /** The combined connection, connecting until a remote answers. */
+    readonly connection = new Observable<ObjectConnectionState>("connecting");
+    /** Each followed connection's latest state. */
+    readonly #states = new Map<Observable<ObjectConnectionState>, ObjectConnectionState>();
+
+    /** Follow a remote's connection until the signal aborts, once for each connection. */
+    add(connection: Observable<ObjectConnectionState>, signal: AbortSignal): void {
+        // follow each connection once
+        if (this.#states.has(connection)) {
+            return;
+        }
+        this.#states.set(connection, connection.value);
+
+        // combine the states at each change, dropping the connection once it stops
+        void (async () => {
+            for await (const state of connection.watch(signal)) {
+                this.#states.set(connection, state);
+                this.#combine();
+            }
+            this.#states.delete(connection);
+            this.#combine();
+        })();
+    }
+
+    /** Take the combined state of the followed connections, connecting without any. */
+    #combine(): void {
+        this.connection.setIfChanged(ObjectConnectionState.combine([...this.#states.values()]));
+    }
+}
+
 /** A node another node follows and writes through: the machine serving a scope, or a device. */
 export interface ObjectRemote extends sync.Publisher {
+    /** Whether the remote answers now, followed through each change. */
+    readonly connection: Observable<ObjectConnectionState>;
     /** Push one home's mutations, answering their outcomes and watermark. */
     readonly push: (home: string, push: Push, signal?: AbortSignal) => Promise<PushResult>;
     /** Apply pages to a replica at its target's home, as a signing principal or the caller. */
@@ -66,6 +128,7 @@ export const ObjectRemote = {
         const refuse = () => Promise.reject(refusal());
 
         return {
+            connection: new Observable<ObjectConnectionState>("offline"),
             stream: () => ({ [Symbol.asyncIterator]: () => ({ next: refuse }) }),
             request: refuse,
             push: refuse,
@@ -78,6 +141,7 @@ export const ObjectRemote = {
     /** A remote that never answers, as an offline machine: its follows wait until stopped. */
     unanswered(): ObjectRemote {
         return {
+            connection: new Observable<ObjectConnectionState>("offline"),
             stream: (_subscription, signal) => ({
                 [Symbol.asyncIterator]: () => ({
                     next: async () => {

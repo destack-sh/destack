@@ -1499,6 +1499,48 @@ test("share a device between tabs", async () => {
     await second.$close();
 });
 
+test("show the device's connection and waiting changes in a tab", async () => {
+    const simulation = testSimulation();
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+
+    // serve a device whose pushes wait for a release
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note };
+    const caller = principal.user.reference("universe", users.alice);
+    const { promise: released, resolve: release } = Promise.withResolvers<void>();
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference("universe", "device-browser"),
+        remote: (scope: string) =>
+            holdRemote(connection(users.alice).at(scope), released, new Set(["push"])),
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    await tab.$ready;
+    const seen = async (expected: readonly [string, number]) => {
+        await expect.poll(() => [tab.$connection.value, tab.$waiting.value]).toEqual(expected);
+    };
+
+    // write while the push is held, then release it
+    await seen(["online", 0]);
+    const travel = tab.notebook.create({ name: "Travel" });
+    await travel.predicted;
+    await seen(["online", 1]);
+    release();
+    await travel;
+    await seen(["online", 0]);
+    await tab.$close();
+});
+
 test("end an aborted undo watch", async () => {
     const simulation = testSimulation();
     const { connection } = await serveNotes({ simulation, node: "browser" });
@@ -2210,6 +2252,7 @@ test("back off after dropped connections", async () => {
     // fail the first two pushes as a dropped connection does, recording each start
     const attempts: number[] = [];
     const remote: ObjectRemote = {
+        connection: alice.connection,
         stream: (subscription, signal) => alice.stream(subscription, signal),
         request: (subscription) => alice.request(subscription),
         push: async (home, push, signal) => {
@@ -2277,6 +2320,7 @@ test("reject a step-up refusal once", async () => {
     // refuse the first push as a call needing a step-up does, counting each push
     let pushes = 0;
     const remote: ObjectRemote = {
+        connection: alice.connection,
         stream: (subscription, signal) => alice.stream(subscription, signal),
         request: (subscription) => alice.request(subscription),
         push: async (home, push, signal) => {

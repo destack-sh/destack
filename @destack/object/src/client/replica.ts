@@ -15,6 +15,9 @@ import type { Subscription } from "./query.ts";
 import type { TextDocument } from "./text.ts";
 import type { UndoStack } from "./undo.ts";
 
+import type { ObjectConnectionState } from "../replica/remote.ts";
+import type { Observable } from "./observable.ts";
+
 /** One scope's objects as views read and write them: on this device, or over a channel to it. */
 export interface ObjectReplica<
     Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
@@ -31,6 +34,10 @@ export interface ObjectReplica<
     readonly $source: ObjectSource;
     /** Settles once the replica has the caller's access rows. */
     readonly $ready: Promise<void>;
+    /** Whether the replica's remote answers now, followed through each change. */
+    readonly $connection: Observable<ObjectConnectionState>;
+    /** How many changes made here wait for their homes, followed through each change. */
+    readonly $waiting: Observable<number>;
     /** The party's undo and redo. */
     readonly $undoStack: Pick<UndoStack, "undo" | "redo" | "latest" | "watch" | "close">;
 

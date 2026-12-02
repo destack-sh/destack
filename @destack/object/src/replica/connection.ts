@@ -35,7 +35,8 @@ import type { Client } from "../procedure/index.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { procedureHeaders } from "../client/package.ts";
 import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
-import { ObjectRemote, type Push, type Signer } from "./remote.ts";
+import { type ObjectConnectionState, ObjectRemote, type Push, type Signer } from "./remote.ts";
+import { Observable } from "../client/observable.ts";
 import {
     type ObjectQueryInput,
     type PushResult,
@@ -174,6 +175,11 @@ export class ObjectConnection implements ObjectRemote {
     /** The socket serving the scope: its own after a move, else the origin's shared one. */
     get #socket(): StoreSocket {
         return this.#moved ?? this.#shared;
+    }
+
+    /** Whether the socket serving the scope answers now, followed through each change. */
+    get connection(): Observable<ObjectConnectionState> {
+        return this.#socket.connection;
     }
 
     /** The URL the connection opens at, absent for one located at each opening. */
@@ -456,6 +462,8 @@ export class ObjectConnection implements ObjectRemote {
 class StoreSocket {
     /** The store procedures over the socket. */
     readonly store: Client<StoreProcedures>;
+    /** Whether a socket is open: connecting before the first, then as the last one went. */
+    readonly connection = new Observable<ObjectConnectionState>("connecting");
     /** How the socket opens. */
     readonly #options: ConnectionOptions;
     /** Read where the socket opens at each opening. */
@@ -508,11 +516,15 @@ class StoreSocket {
         if (this.#opened === undefined) {
             const opening = this.#open();
             this.#opened = opening;
-            opening.catch(() => {
-                if (this.#opened === opening) {
-                    this.#opened = undefined;
-                }
-            });
+            opening.then(
+                () => this.connection.setIfChanged("online"),
+                () => {
+                    this.connection.setIfChanged("offline");
+                    if (this.#opened === opening) {
+                        this.#opened = undefined;
+                    }
+                },
+            );
         }
 
         return this.#opened;
@@ -600,6 +612,7 @@ class StoreSocket {
             if (this.#live === socket) {
                 this.#live = undefined;
                 this.#opened = undefined;
+                this.connection.setIfChanged("offline");
             }
         });
 

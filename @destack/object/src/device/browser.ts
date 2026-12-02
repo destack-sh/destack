@@ -80,6 +80,7 @@ export class BrowserDevice<
         // answer the tabs with the store and the scopes' clients as the person, whose tabs share them
         const stop = ChannelRemote.serve(
             options.channel,
+            client,
             client.$store.remote,
             options.caller,
             options.environment,

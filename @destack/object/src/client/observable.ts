@@ -90,6 +90,31 @@ export class Observable<Value> {
         }
     }
 
+    /** Set the value only when it differs, waking the subscribers only then. */
+    setIfChanged(value: Value): void {
+        if (value !== this.#value) {
+            this.set(value);
+        }
+    }
+
+    /** Take each value of another observable until the signal aborts. */
+    async follow(source: Observable<Value>, signal: AbortSignal): Promise<void> {
+        for await (const value of source.watch(signal)) {
+            this.setIfChanged(value);
+        }
+    }
+
+    /** Wait until the value meets a predicate, refusing with the signal's reason once it aborts. */
+    async until(isMet: (value: Value) => boolean, signal: AbortSignal): Promise<Value> {
+        for await (const value of this.watch(signal)) {
+            if (isMet(value)) {
+                return value;
+            }
+        }
+
+        throw signal.reason;
+    }
+
     /** Close the observable. */
     close(): void {
         // release the subscribers

@@ -7,6 +7,8 @@ import type { ObjectQueryInput } from "../replica/replica.ts";
 import { RelationName } from "../query/name.ts";
 import type { FindResult } from "../query/item.ts";
 import { relateItems } from "../query/item.ts";
+import type { Observable } from "./observable.ts";
+import type { ObjectConnectionState } from "../replica/remote.ts";
 
 /** How long a closed subscription stays followed: for a while, always, or not at all. */
 export interface SubscribeOptions {
@@ -29,6 +31,8 @@ export class ObjectQuery<Value> implements PromiseLike<Value> {
     readonly object: ObjectType;
     /** The query in its open form. */
     readonly options: Omit<ObjectQueryInput, "object" | "package">;
+    /** Whether the remote that makes the query whole answers now. */
+    readonly connection: Observable<ObjectConnectionState>;
     /** Follow the read live, its reads shaped into its value. */
     readonly #follow: (options: SubscribeOptions) => Subscription<Value>;
     /** Read the value once. */
@@ -38,12 +42,14 @@ export class ObjectQuery<Value> implements PromiseLike<Value> {
     constructor(
         object: ObjectType,
         options: Omit<ObjectQueryInput, "object" | "package">,
+        connection: Observable<ObjectConnectionState>,
         follow: (options: SubscribeOptions) => Subscription<Value>,
         once?: () => Promise<Value>,
     ) {
-        // keep what the read reads, and how it reads live and once
+        // keep what the read reads, through which remote, and how it reads live and once
         this.object = object;
         this.options = options;
+        this.connection = connection;
         this.#follow = follow;
         this.#once = once ?? (async () => await Subscription.read(follow({})));
     }

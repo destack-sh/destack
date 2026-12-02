@@ -64,6 +64,7 @@ export function holdRemote(
     held: ReadonlySet<"stream" | "push">,
 ): ObjectRemote {
     return {
+        connection: remote.connection,
         stream: async function* (subscription, signal) {
             // follow once released
             if (held.has("stream")) {

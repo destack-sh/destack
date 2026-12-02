@@ -17,7 +17,8 @@ import { type SubscribeOptions, Subscription } from "../client/query.ts";
 import type { ObjectSource } from "../client/collection.ts";
 import { ObjectType } from "../object/object.ts";
 import type { FindResult } from "../query/item.ts";
-import type { ObjectRemote, Push } from "./remote.ts";
+import { ObjectConnectionState, type ObjectRemote, type Push } from "./remote.ts";
+import { Observable } from "../client/observable.ts";
 import { ApplyResult, ObjectQueryInput, PushResult } from "./replica.ts";
 
 /** The fields of a read a party sends the serving node once. */
@@ -142,7 +143,11 @@ type Send = schema.Infer<typeof Send>;
 const Frame = schema.discriminatedUnion("kind", [
     // presence
     schema.object({ kind: schema.literal("probe") }),
-    schema.object({ kind: schema.literal("serving") }),
+    schema.object({
+        kind: schema.literal("serving"),
+        connection: schema.enum(ObjectConnectionState.all),
+        waiting: schema.number().int().nonnegative(),
+    }),
     schema.object({ kind: schema.literal("stopped") }),
 
     // a party's sends
@@ -288,6 +293,10 @@ export class ChannelRemote implements ObjectRemote {
     readonly #environment: Environment;
     /** Never aborts: a channel's node does not move. */
     readonly moves = new AbortController().signal;
+    /** The serving node's connection, connecting until a node serves, shared by the parties. */
+    readonly connection: Observable<ObjectConnectionState>;
+    /** How many changes made through the serving node wait, shared by the parties. */
+    readonly waiting: Observable<number>;
 
     /** Join a channel as one party, or share another party's, in an environment. */
     constructor(
@@ -304,10 +313,14 @@ export class ChannelRemote implements ObjectRemote {
         if ("base" in channel) {
             this.#base = channel.base;
             this.#channel = channel.base.#channel;
+            this.connection = channel.base.connection;
+            this.waiting = channel.base.waiting;
         }
         // else listen for every party sharing the channel, then ask whether a node serves
         else {
             this.#base = undefined;
+            this.connection = new Observable<ObjectConnectionState>("connecting");
+            this.waiting = new Observable<number>(0);
             this.#channel = ChannelRemote.#trace(
                 channel,
                 (to) => to === party || to === PARTIES || this.#parties.has(to),
@@ -336,6 +349,7 @@ export class ChannelRemote implements ObjectRemote {
     /** Serve a node's remote to every party of a channel as a principal, until stopped. */
     static serve(
         channel: Channel<unknown>,
+        node: Pick<ObjectReplica, "$connection" | "$waiting">,
         remote: ObjectRemote,
         signer: Subject,
         environment: Environment,
@@ -357,7 +371,7 @@ export class ChannelRemote implements ObjectRemote {
             receive: (frame) => {
                 // answer a probe
                 if (frame.kind === "probe") {
-                    typed.notify({ kind: "serving" });
+                    typed.notify(serving());
                 }
                 // answer a send
                 else if (frame.kind === "send") {
@@ -379,12 +393,31 @@ export class ChannelRemote implements ObjectRemote {
                 }
             },
         });
-        typed.notify({ kind: "serving" });
+        // tell the parties the node serves, with its connection and waiting changes at each change
+        const watching = new AbortController();
+        const serving = (): Frame => ({
+            kind: "serving",
+            connection: node.$connection.value,
+            waiting: node.$waiting.value,
+        });
+        const changes = Observable.latest<ObjectConnectionState | number, Frame>(
+            [node.$connection.watch(watching.signal), node.$waiting.watch(watching.signal)],
+            serving,
+        );
+        void (async () => {
+            for await (const frame of changes) {
+                typed.notify(frame);
+            }
+        })();
 
         // tell the parties the node stopped before aborting its answers
         return () => {
+            // stop telling the node's state, and tell it stopped
+            watching.abort();
             typed.notify({ kind: "stopped" });
             stop();
+
+            // abort the open answers
             for (const controller of running.values()) {
                 controller.abort();
             }
@@ -439,6 +472,7 @@ export class ChannelRemote implements ObjectRemote {
         const groups = schema.array(sync.AggregateGroup);
 
         return {
+            connection: this.connection,
             find: (object, query) =>
                 this.#found({ verb: "find", scope, query: ChannelRemote.#whole(object, query) }),
             get: (object, query, references) =>
@@ -964,10 +998,13 @@ export class ChannelRemote implements ObjectRemote {
         // send once a node serves
         if (frame.kind === "serving") {
             this.#serving.resolve();
+            this.connection.setIfChanged(frame.connection);
+            this.waiting.setIfChanged(frame.waiting);
         }
         // fail the open sends once it stops, holding later ones until the next node serves
         else if (frame.kind === "stopped") {
             this.#serving = Promise.withResolvers<void>();
+            this.connection.setIfChanged("connecting");
             for (const open of this.#open.values()) {
                 open.fail(
                     ChannelRemote.#unavailable("the channel's replica is unavailable: stopped"),

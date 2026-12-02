@@ -1,3 +1,4 @@
+import { Observable } from "../client/observable.ts";
 import { type Table, TABLE } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Failure } from "@destack/error";
@@ -102,6 +103,8 @@ export class Outbox {
     #settling: Promise<void> | undefined;
     /** The results the home answered each executed mutation, until its waiters read them. */
     readonly #results = new Map<string, JsonValue>();
+    /** How many mutations wait for their homes, counted while the outbox pushes. */
+    readonly waiting = new Observable<number>(0);
 
     /** Queue a store's writes of rows homed elsewhere, pushing them to their homes. */
     constructor(store: ObjectStore, options: OutboxOptions = {}) {
@@ -280,8 +283,20 @@ export class Outbox {
         return canonicalize(subject ?? null);
     }
 
-    /** Push the queued mutations until aborted, retrying transient failures. */
+    /** Push the queued mutations until aborted, counting the waiting ones meanwhile. */
     async push(signal: AbortSignal): Promise<void> {
+        await Promise.all([this.#push(signal), this.#count(signal)]);
+    }
+
+    /** Count the mutations waiting for their homes at each change until aborted. */
+    async #count(signal: AbortSignal): Promise<void> {
+        for await (const waiting of this.prediction.waiting(this.#store.database, signal)) {
+            this.waiting.setIfChanged(waiting);
+        }
+    }
+
+    /** Push the queued mutations until aborted, retrying transient failures. */
+    async #push(signal: AbortSignal): Promise<void> {
         // push as this node's log, under which a queueing receiver publishes the outcomes
         const { database, clock } = this.#store;
         const origin = (await database.log.position()).log;

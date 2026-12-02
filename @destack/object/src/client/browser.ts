@@ -18,6 +18,8 @@ import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
 import { ChannelRemote } from "../replica/channel.ts";
+import type { ObjectConnectionState } from "../replica/remote.ts";
+import type { Observable } from "./observable.ts";
 import type {} from "@destack/package/import-meta";
 
 /** What the device worker tells the tab that started it: it serves, or it failed to open. */
@@ -59,6 +61,16 @@ export class ChannelReplica<
     readonly #election: DeviceElection;
     /** The tab that joined the channel, which leaves it, absent for that tab itself. */
     readonly #base: ChannelReplica | undefined;
+
+    /** Whether the replica's remote answers now, followed through each change. */
+    get $connection(): Observable<ObjectConnectionState> {
+        return this.#remote.connection;
+    }
+
+    /** How many changes made through the device wait for their homes. */
+    get $waiting(): Observable<number> {
+        return this.#remote.waiting;
+    }
 
     /** Read and write one scope through the device on a channel. */
     private constructor(

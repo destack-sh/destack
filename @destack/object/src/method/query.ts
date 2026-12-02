@@ -27,6 +27,8 @@ import { ObjectError } from "../error/error.ts";
 import type { RelationGraph } from "../query/query.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { ObjectQueryInput } from "../replica/replica.ts";
+import { Observable } from "../client/observable.ts";
+import type { ObjectConnectionState } from "../replica/remote.ts";
 
 /** Read a table's rows in a call's view, recording each read. */
 export type TableReader = (table: Table) => RelationalQueryBuilder<Table>;
@@ -40,6 +42,8 @@ type LevelItem = {
 
 /** Follow queries over a call's view, which stays the same through the call: one read each. */
 export class ViewSource implements ObjectSource {
+    /** Online: a call's view is whole as it is. */
+    readonly connection = new Observable<ObjectConnectionState>("online");
     /** The relations between the object types the queries reach. */
     readonly #relations: RelationGraph;
     /** Read a table's rows in the view. */
