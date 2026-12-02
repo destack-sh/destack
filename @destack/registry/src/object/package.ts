@@ -3,11 +3,9 @@ import { account, space, AccountReference } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { defineObject, field, listed, PackageDescription, presentable } from "@destack/object";
 import { Digest, schema, Version } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
 import {
     graph,
     PACKAGE_ROLES,
-    PackageName,
     PackageRelease,
     PackageRole,
     PackageVersion,
@@ -162,26 +160,10 @@ export const packageObject = defineObject(
             }),
         }),
         list: method.list("discover"),
-        /** Find the package of a global name, `@<account handle>/<name>`. */
-        resolve: method.query({
-            title: t.context("action")`Resolve`,
-            permission: "read",
-            target: "scope",
-            input: schema.object({
-                /** The global name, such as @example/notebooks. */
-                name: PackageName,
-            }),
-            prepared: ObjectReference,
-        }),
-        /** Read the version the next release of a package name takes, published yet or not. */
+        /** Read the version the package's next release takes. */
         next: method.query({
             title: t.context("action")`Next`,
             permission: "read",
-            target: "scope",
-            input: schema.object({
-                /** The package's global name, such as @example/notebooks. */
-                name: PackageName,
-            }),
             output: schema.object({
                 /** The version the next release takes. */
                 version: Version,

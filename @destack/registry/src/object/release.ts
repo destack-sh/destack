@@ -3,9 +3,11 @@ import { space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { PACKAGE_ROLES, PackageId } from "@destack/package";
-import { schema } from "@destack/schema";
+import { schema, Version } from "@destack/schema";
 import { NpmRelease } from "../npm/packument.ts";
-import { Candidate, packageObject } from "./package.ts";
+import type { ObjectClient } from "@destack/object/client";
+import { RegistryError } from "../error/index.ts";
+import { Candidate, LATEST_TAG, packageObject } from "./package.ts";
 import { nested } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -73,18 +75,6 @@ export const release = defineObject(
             fields: [],
             input: Candidate,
         }),
-        /** Find a package's published release of a version, or its latest. */
-        resolve: method.query({
-            title: t.context("action")`Resolve`,
-            permission: "read",
-            target: "scope",
-            input: schema.object({
-                /** The package. */
-                parentId: PackageId,
-                /** The version, or latest for the package's latest release. */
-                release: schema.string().min(1),
-            }),
-        }),
         deprecate: method.mutation({
             title: t.context("action")`Deprecate`,
             permission: "publish",
@@ -106,3 +96,52 @@ export const release = defineObject(
 
 /** A persisted release record. */
 export type Release = SelectRecord<typeof release.table>;
+
+/** The releases of packages as clients of their forges find them. */
+export const Release = {
+    /** Find a package's release of a version, or its latest for latest, refusing a missing one. */
+    async find(
+        client: ObjectClient<{
+            readonly package: typeof packageObject;
+            readonly release: typeof release;
+        }>,
+        home: string,
+        packageId: PackageId,
+        named: string,
+    ): Promise<Release> {
+        // take the package's latest version for latest, else the version named
+        const version =
+            named === LATEST_TAG
+                ? (await client.package.get({ scope: home, id: packageId })).latest
+                : named;
+
+        // find its release, yanked or not
+        const [found] =
+            version === null
+                ? []
+                : await client.release.findMany({
+                      scope: home,
+                      where: { parent: { id: packageId }, version },
+                  });
+        if (found === undefined) {
+            throw RegistryError.of(
+                "RELEASE_NOT_FOUND",
+                `release '${named}' of '${packageId}' not found`,
+            );
+        }
+
+        return found;
+    },
+
+    /** Read the version a package's next release takes, this month's first before its first. */
+    async next(
+        client: ObjectClient<{ readonly package: typeof packageObject }>,
+        home: string,
+        packageId: PackageId | undefined,
+        now: number,
+    ): Promise<string> {
+        return packageId === undefined
+            ? Version.first(now)
+            : (await client.package.next({ spaceId: home, id: packageId })).version;
+    },
+};
