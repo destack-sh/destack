@@ -98,6 +98,7 @@ export async function publishPlatform(
     const commit = await readReleaseCommit(CHECKOUT, environment);
     await using build = await PlatformBuild.build(CHECKOUT, environment, {
         version: releaseVersion(environment),
+        latest: PlatformBuild.latest(session, deployment.universe.origin, environment),
     });
     await build.publish(session, deployment.universe.origin, { commit });
 }

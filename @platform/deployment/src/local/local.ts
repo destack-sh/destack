@@ -378,8 +378,8 @@ export class LocalUniverse {
         });
     }
 
-    /** Publish the checkout's releases into the universe's forge, as a deploy's workflow does. */
-    async publish(): Promise<void> {
+    /** Publish the checkout's releases as a deploy does, answering whether it released any. */
+    async publish(): Promise<boolean> {
         // sign in as the local release client, whose issuer the serving universe answers
         const { deployment, environment } = this;
         const publisher = await this.#publisher();
@@ -399,10 +399,11 @@ export class LocalUniverse {
         );
         await using build = await PlatformBuild.build(CHECKOUT, environment, {
             version,
+            latest: PlatformBuild.latest(session, deployment.universe.origin, environment),
         });
 
-        // publish them at the checkout's commit
-        await build.publish(session, deployment.universe.origin, {
+        // publish the changed ones at the checkout's commit
+        return await build.publish(session, deployment.universe.origin, {
             commit: await readCommit(CHECKOUT, environment),
         });
     }
