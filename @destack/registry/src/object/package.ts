@@ -1,7 +1,15 @@
 import { resource, through, union, universe } from "@destack/access";
 import { account, space, AccountReference } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
-import { defineObject, field, listed, PackageDescription, presentable } from "@destack/object";
+import {
+    ChannelName,
+    defineObject,
+    field,
+    LATEST_CHANNEL,
+    listed,
+    PackageDescription,
+    presentable,
+} from "@destack/object";
 import { Digest, schema, Version } from "@destack/schema";
 import {
     graph,
@@ -22,9 +30,6 @@ export const VISIBILITIES = ["public", "unlisted", "private"] as const;
 
 /** Who can read a package or a repository, and whether a package is listed to them. */
 export type Visibility = (typeof VISIBILITIES)[number];
-
-/** The specifier of a package's latest release, and the npm dist-tag naming it. */
-export const LATEST_TAG = "latest";
 
 /** A pushed image checked for its release, before the release's transaction. */
 export const Candidate = schema.object({
@@ -87,8 +92,6 @@ export const packageObject = defineObject(
             role: field.enum(PACKAGE_ROLES),
             /** The terms of the package's releases. */
             vocabulary: field.json(Vocabulary).default({}),
-            /** Its highest published release not yanked, absent before its first. */
-            latest: field.string(Version).optional(),
             /** The title its last published release declares, absent for a library. */
             title: field.message().optional(),
             /** What it does in one sentence, as its last release declares, absent for a library. */
@@ -129,8 +132,8 @@ export const packageObject = defineObject(
         traits: [
             // present it by its last release's title, description, icon and color
             presentable({ title: "title", subtitle: "description", icon: true }),
-            // list its name, latest release and face in the universe's directory while public
-            listed({ fields: ["name", "latest", "role", "title", "description", "icon", "color"] }),
+            // list its name and face in the universe's directory while public
+            listed({ fields: ["name", "role", "title", "description", "icon", "color"] }),
         ],
     },
     (method) => ({
@@ -149,6 +152,8 @@ export const packageObject = defineObject(
                 account: AccountReference,
                 /** Who can read each, else as its package file asks, else unlisted at first. */
                 visibility: schema.enum(VISIBILITIES).exactOptional(),
+                /** The channel each release moves, latest unless named. */
+                channel: ChannelName.default(LATEST_CHANNEL),
                 /** The digest of the pushed image. */
                 image: Digest,
                 /** The commit its root compiled, which every release is built from. */
@@ -171,7 +176,7 @@ export const packageObject = defineObject(
         }),
         advance: method.update("publish", {
             visibility: "package",
-            fields: ["vocabulary", "role", "latest", "title", "description", "icon", "color"],
+            fields: ["vocabulary", "role", "title", "description", "icon", "color"],
         }),
         update: method.update("publish", { fields: ["visibility"] }),
     }),

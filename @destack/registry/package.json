@@ -3,7 +3,7 @@
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,
-    "description": "Publish and resolve packages, releases and tags, and push builds and Git, through the registry a space installs.",
+    "description": "Publish and resolve packages, releases and channels, and push builds and Git, through the registry a space installs.",
     "exports": {
         ".": "./src/index.ts",
         "./object": "./src/object/index.ts",

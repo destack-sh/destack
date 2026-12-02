@@ -1,0 +1,45 @@
+import { through } from "@destack/access";
+import { space } from "@destack/account/object";
+import type { SelectRecord } from "@destack/db";
+import { argument, plural, t } from "@destack/locale";
+import { ChannelName, defineObject, field, nested } from "@destack/object";
+import { packageObject } from "./package.ts";
+import { release } from "./release.ts";
+
+/** A named line of a package's releases that installations follow, such as latest or next. */
+export const channel = defineObject(
+    {
+        name: "channel",
+        plural: "channels",
+        title: t`${plural(argument("count"), { one: "Channel", other: "Channels" })}`,
+        scope: space,
+        fields: {
+            /** The channel's name. */
+            name: field.string(ChannelName),
+            /** The release the channel points at. */
+            release: field.reference(release).local(),
+        },
+        constraints: {
+            name: { kind: "unique", on: ["parent", "name"] },
+        },
+        access: {
+            permissions: { read: through("parent", "read"), publish: through("parent", "publish") },
+        },
+        traits: [nested({ in: packageObject, add: "publish" })],
+    },
+    (method) => ({
+        get: method.get("read"),
+        list: method.list("read"),
+        /** Point a channel at a release of its package, moving it once it exists. */
+        create: method.create("publish", {
+            fields: ["name", "release"],
+            onConflict: { key: "name", update: ["release"] },
+        }),
+        update: method.update("publish", { fields: ["release"] }),
+        /** Remove the channel, which latest refuses while any release is left. */
+        delete: method.delete("publish"),
+    }),
+);
+
+/** A persisted channel record. */
+export type Channel = SelectRecord<typeof channel.table>;

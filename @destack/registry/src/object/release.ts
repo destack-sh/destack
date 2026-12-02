@@ -7,8 +7,9 @@ import { schema, Version } from "@destack/schema";
 import { NpmRelease } from "../npm/packument.ts";
 import type { ObjectClient } from "@destack/object/client";
 import { RegistryError } from "../error/index.ts";
-import { Candidate, LATEST_TAG, packageObject } from "./package.ts";
-import { nested } from "@destack/object";
+import type { channel } from "./channel.ts";
+import { Candidate, packageObject } from "./package.ts";
+import { nested, type ReleaseSelection } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** The longest deprecation message: 1 KiB, a paragraph. */
@@ -99,30 +100,45 @@ export type Release = SelectRecord<typeof release.table>;
 
 /** The releases of packages as clients of their forges find them. */
 export const Release = {
-    /** Find a package's release of a version, or its latest for latest, refusing a missing one. */
+    /** Find the release of a package a version or channel selects, refusing a missing one. */
     async find(
         client: ObjectClient<{
             readonly package: typeof packageObject;
             readonly release: typeof release;
+            readonly channel: typeof channel;
         }>,
         home: string,
         packageId: PackageId,
-        named: string,
+        selection: Exclude<ReleaseSelection, { readonly kind: "distribution" }>,
     ): Promise<Release> {
-        // take the package's latest version for latest, else the version named
-        const version =
-            named === LATEST_TAG
-                ? (await client.package.get({ scope: home, id: packageId })).latest
-                : named;
+        // find the release the channel points at, none before it exists
+        const parent = { id: packageId };
+        let found: Release | undefined;
+        let named: string;
+        if (selection.kind === "channel") {
+            named = selection.channel;
+            const [followed] = await client.channel.findMany({
+                scope: home,
+                where: { parent, name: named },
+            });
+            [found] =
+                followed === undefined
+                    ? []
+                    : await client.release.findMany({
+                          scope: home,
+                          where: { parent, id: followed.release.id },
+                      });
+        }
+        // find the version's release, yanked or not
+        else {
+            named = selection.version;
+            [found] = await client.release.findMany({
+                scope: home,
+                where: { parent, version: named },
+            });
+        }
 
-        // find its release, yanked or not
-        const [found] =
-            version === null
-                ? []
-                : await client.release.findMany({
-                      scope: home,
-                      where: { parent: { id: packageId }, version },
-                  });
+        // refuse a missing one
         if (found === undefined) {
             throw RegistryError.of(
                 "RELEASE_NOT_FOUND",
