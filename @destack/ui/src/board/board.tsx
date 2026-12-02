@@ -60,7 +60,12 @@ import {
     toggleSelection,
 } from "../action/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Collection, CollectionBuilder } from "../collection/index.ts";
+import {
+    Collection,
+    CollectionBuilder,
+    type CollectionLoad,
+    type CollectionState,
+} from "../collection/index.ts";
 import { Focus, type KeyboardDelegate } from "../focus/index.ts";
 import { useCommandPlatform } from "../kbd/index.ts";
 import { Press, type InteractionEvent } from "../interaction/index.ts";
@@ -104,6 +109,9 @@ const CARD_HEIGHT = 64;
 
 /** The styles of a board and its parts. */
 const styles = style.create({
+    note: {
+        color: color.mutedForeground,
+    },
     board: {
         display: "flex",
         flexDirection: "column",
@@ -498,6 +506,8 @@ export interface BoardProperties extends SortableElementProperties<
     readonly onCollapsedLanesChange?: (lanes: readonly string[]) => void;
     /** The name announcements call the row of columns by. */
     readonly label?: string;
+    /** The load the cards wait for, loaded at once without one. */
+    readonly load?: CollectionLoad;
 }
 
 /** The properties of a board's column, the native element's attributes included. */
@@ -702,6 +712,7 @@ export class BoardControl {
             },
             key: (card) => card.key,
             text: (card) => card.text(),
+            ...(properties.load === undefined ? {} : { load: properties.load }),
         });
 
         // follow the collapsed columns and lanes, controlled or the board's
@@ -738,6 +749,13 @@ export class BoardControl {
         this.#hiddenLists = new CollectionBuilder();
         this.#hiddenRows = new CollectionBuilder(undefined, (row) => row.column);
         this.#columnMenus = new CollectionBuilder();
+    }
+
+    /** Read whether the cards are loading, partly there, or loaded, raising a failed load. */
+    state(): CollectionState {
+        this.properties.load?.check();
+
+        return this.collection.state();
     }
 
     /** Read the id of the board's row of columns, unique among boards. */
@@ -1631,6 +1649,7 @@ export function Board(properties: BoardProperties): JSX.Element {
         "defaultCollapsedLanes",
         "onCollapsedLanesChange",
         "label",
+        "load",
         "children",
         "xstyle",
     );
@@ -1640,6 +1659,7 @@ export function Board(properties: BoardProperties): JSX.Element {
             <Sortable
                 ref={[(element: HTMLElement) => control.setRoot(element), ...handlers]}
                 data-slot="board"
+                data-state={control.state()}
                 onMove={(move) => control.drop(move)}
                 {...mergeProperties(keys, rest)}
                 xstyle={[styles.board, properties.xstyle]}
@@ -1647,6 +1667,19 @@ export function Board(properties: BoardProperties): JSX.Element {
                 {properties.children}
             </Sortable>
         </BoardContext>
+    );
+}
+
+/** Render what the nearest board shows while its cards load. */
+export function BoardLoading(
+    properties: SortableElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    const control = useBoard();
+
+    return (
+        <Show when={control.collection.isWaiting()}>
+            {renderPart("div", "board-loading", properties, styles.note, { role: "status" })}
+        </Show>
     );
 }
 

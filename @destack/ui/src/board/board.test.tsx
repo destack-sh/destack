@@ -23,7 +23,9 @@ import {
     BoardColumnHandle,
     BoardColumnHeader,
     BoardItem,
+    BoardLoading,
 } from "./index.ts";
+import { Load } from "../collection/index.ts";
 
 /** The marks that isolate interpolated names in rendered messages. */
 const ISOLATES = /[⁦-⁩]/gu;
@@ -1587,3 +1589,59 @@ function pressKeyOn(target: Element | null, key: string, modifiers: KeyboardEven
     );
     flush();
 }
+
+/** Render a board of one column whose cards wait for a load, its failure drawn as an alert. */
+function drawLoading(load: Load<readonly string[]>): HTMLElement {
+    return render(() => (
+        <Errored fallback={(error) => <p role="alert">{String(error())}</p>}>
+            <Board label="Launch" load={load}>
+                <BoardLoading>Loading cards</BoardLoading>
+                <BoardColumnList>
+                    <BoardColumn id="todo" label="To do">
+                        <BoardColumnContent>
+                            <Show when={load.state() === "loaded"}>
+                                <For each={load.value()}>
+                                    {(card) => <BoardItem id={card}>{card}</BoardItem>}
+                                </For>
+                            </Show>
+                        </BoardColumnContent>
+                    </BoardColumn>
+                </BoardColumnList>
+            </Board>
+        </Errored>
+    )).container;
+}
+
+test("wait for the cards' load", async () => {
+    // draw the board before and after its cards arrive
+    const { promise, resolve } = Promise.withResolvers<readonly string[]>();
+    const container = drawLoading(new Load(promise));
+    flush();
+    const read = () => ({
+        state: container.querySelector("[data-slot=board]")?.getAttribute("data-state"),
+        note: container.querySelector("[data-slot=board-loading]")?.textContent ?? null,
+        cards: [...container.querySelectorAll("[data-slot=board-item]")].map(
+            (card) => card.textContent,
+        ),
+    });
+    const loading = read();
+    resolve(["Write the post"]);
+    await promise;
+    flush();
+
+    expect([loading, read()]).toEqual([
+        { state: "loading", note: "Loading cards", cards: [] },
+        { state: "loaded", note: null, cards: ["Write the post"] },
+    ]);
+});
+
+test("raise the cards' load failure", async () => {
+    const failed = Promise.reject(new TypeError("the cards are offline"));
+    const container = drawLoading(new Load(failed));
+    await failed.catch(() => undefined);
+    flush();
+
+    expect(container.querySelector("[role=alert]")?.textContent).toBe(
+        "TypeError: the cards are offline",
+    );
+});
