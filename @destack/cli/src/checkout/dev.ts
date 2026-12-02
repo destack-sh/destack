@@ -1,7 +1,7 @@
 import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { type PackageJson, PackageName } from "@destack/package";
-import { type Identifier, present, type Version } from "@destack/schema";
+import { type Identifier, present, Version } from "@destack/schema";
 import * as stackObject from "@destack/stack/object";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
@@ -13,6 +13,7 @@ import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
 import { Interrupt } from "../command/failure.ts";
 import { InstallationTarget, PackageSpecifier } from "../catalog/installation.ts";
+import { Release } from "@destack/registry/object";
 
 /** The option selecting the outputs a build builds. */
 const OUTPUTS_OPTION = {
@@ -219,10 +220,10 @@ async function publish(
 
 /** Ask the forge of a package name's account for the version its next release takes. */
 async function nextRelease(context: CommandContext, name: string): Promise<Version> {
-    const { client, home } = await context.registry(name);
-    const { version } = await client.package.next({ spaceId: home, name });
+    const { client, home, package: found } = await context.published(name);
+    const next = await Release.next(client, home, found?.id, context.environment.clock.now());
 
-    return version;
+    return Version.parse(next);
 }
 
 /** Build the checkout containing a directory in a space. */

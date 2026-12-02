@@ -1,6 +1,6 @@
 import type { SpaceAddress } from "@destack/account/address";
 import type { Lookup } from "@destack/stack/client";
-import { Address } from "@destack/object";
+import { Address, CallError, Claim } from "@destack/object";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,6 +11,7 @@ import { type ObjectType, type Package } from "@destack/object";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { ObjectReplica } from "@destack/object/device";
 import type registryPackage from "@destack/registry/package";
+import { packageObject } from "@destack/registry/object";
 import { PackageName } from "@destack/package";
 import type { Setting } from "@destack/setting";
 import { Account, type PlacementEndpoint, AccountReference } from "@destack/account/object";
@@ -289,6 +290,25 @@ export class CommandContext implements AsyncDisposable {
             home,
             account,
         };
+    }
+
+    /** Read the package published under a name as the person, none before its first release. */
+    async published(name: string) {
+        // find the package claiming the name within its account
+        const forge = await this.registry(name);
+        const { local } = PackageName.split(name);
+        const key = Claim.key(packageObject, "name", [forge.account.id, local]);
+        const claimed = await (await this.session()).accounts().claim.owner(key);
+
+        // read it as the person, a hidden one as none
+        const found =
+            claimed === null
+                ? undefined
+                : await CallError.found(
+                      forge.client.package.get({ scope: forge.home, id: claimed.objectId }),
+                  );
+
+        return { ...forge, package: found };
     }
 
     /** Open some local object types of a package as this computer's client, closed with a stack. */

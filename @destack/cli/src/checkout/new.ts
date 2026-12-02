@@ -6,6 +6,7 @@ import { present } from "@destack/schema";
 import { CommandOption, type CommandBody } from "../command/command.ts";
 import { PackageSpecifier } from "../catalog/installation.ts";
 import { readPackageJson } from "@destack/build/local";
+import { CliError } from "../error/index.ts";
 
 /** The toolchain package a package pins to check and configure itself. */
 const CHECK_PACKAGE = "@destack/check";
@@ -35,11 +36,10 @@ export const newCommand: CommandBody = {
         );
 
         // find the template at its forge
-        const templates = await context.registry(template.name);
-        const found = await templates.client.package.resolve({
-            spaceId: templates.home,
-            name: template.name,
-        });
+        const { package: found } = await context.published(template.name);
+        if (found === undefined) {
+            throw CliError.of("PACKAGE_NOT_FOUND", `package '${template.name}' not found`);
+        }
 
         // create the package's repository in its account, at its universe's address
         const device = await context.device();

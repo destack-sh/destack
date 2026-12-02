@@ -14,6 +14,8 @@ export const CliError = defineErrorFamily({
 
         INVITATION_NOT_FOUND: {},
 
+        PACKAGE_NOT_FOUND: {},
+
         RELEASE_NOT_FOUND: {},
 
         REPOSITORY_NOT_FOUND: {},

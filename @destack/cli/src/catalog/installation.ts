@@ -3,8 +3,8 @@ import objectPackage from "@destack/object/package";
 import { type PackageId, PackageName } from "@destack/package";
 import { MAIN_DATABASE } from "@destack/stack/declare";
 import { database } from "@destack/stack/object";
-import { ForgeError } from "@destack/forge/error";
-import { LATEST_TAG } from "@destack/registry/object";
+import { LATEST_TAG, Release } from "@destack/registry/object";
+import { RegistryError } from "@destack/registry/error";
 import { type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
 import { type CommandBody, type CommandCall, CommandOption } from "../command/command.ts";
@@ -350,11 +350,14 @@ function decideCommand(decision: "approve" | "reject"): CommandBody {
     };
 }
 
-/** Find a package by its name at its forge. */
+/** Find a package by its name at its forge, refusing a missing one. */
 async function packageOf(name: string, context: CommandContext): Promise<PackageId> {
-    const { client, home } = await context.registry(name);
+    const { package: found } = await context.published(name);
+    if (found === undefined) {
+        throw CliError.of("PACKAGE_NOT_FOUND", `package '${name}' not found`);
+    }
 
-    return (await client.package.resolve({ spaceId: home, name })).id;
+    return found.id;
 }
 
 /** The export a stack installation evaluates, and its arguments. */
@@ -401,14 +404,14 @@ export class InstallationTarget {
         // take the package's name and the release asked for, or latest
         const { name: packageName, release: asked } = specifier;
 
-        // resolve the release at the package's forge
-        const { client, home } = await context.registry(packageName);
-        const found = await client.package.resolve({ spaceId: home, name: packageName });
-        const resolved = await client.release
-            .resolve({ spaceId: home, parentId: found.id, release: asked })
-            .catch((error: unknown) => {
-                // name the package the person asked for, as the forge names it by its id
-                if (ForgeError.is(error, "RELEASE_NOT_FOUND")) {
+        // find the package's release asked, naming the package the person asked for
+        const { client, home, package: found } = await context.published(packageName);
+        if (found === undefined) {
+            throw CliError.of("PACKAGE_NOT_FOUND", `package '${packageName}' not found`);
+        }
+        const resolved = await Release.find(client, home, found.id, asked).catch(
+            (error: unknown) => {
+                if (RegistryError.is(error, "RELEASE_NOT_FOUND")) {
                     throw CliError.of(
                         "RELEASE_NOT_FOUND",
                         `release '${asked}' of '${packageName}' not found`,
@@ -416,7 +419,8 @@ export class InstallationTarget {
                     );
                 }
                 throw error;
-            });
+            },
+        );
         const released = resolved.version;
 
         // follow the latest for latest, else pin the release
