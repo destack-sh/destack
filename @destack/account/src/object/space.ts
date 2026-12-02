@@ -24,6 +24,7 @@ import {
     permission,
     principal,
     relation,
+    self,
     union,
     type Creation,
 } from "@destack/access";
@@ -110,6 +111,8 @@ export const space = defineObject(
                 unmask: permission("manage"),
                 // let the machine it is placed on and its account's home serve it
                 serve: union(relation("machine"), relation("home")),
+                // let the space and the machines serving it control it, as a machine outlives its removal
+                control: union(self(), permission("serve")),
             },
             reserved: ["replicate", "upgrade", "receive", "serve", "provision"],
             elevated: { delete: sudo, rotate: sudo },
