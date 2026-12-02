@@ -31,7 +31,7 @@
             "DOM",
             "DOM.Iterable"
         ],
-        "types": ["bun", "@destack/view/client"],
+        "types": ["@destack/view/client"],
         "jsx": "preserve",
         "jsxImportSource": "@destack/view"
     },
