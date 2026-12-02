@@ -87,6 +87,13 @@ export const PolicyDescription = schema.object({
     relationships: schema.object({ read: AccessName }).exactOptional(),
     /** The scope types the objects live in, any scope when absent. */
     scopes: schema.array(schema.object({ packageId: PackageId, type: AccessName })).exactOptional(),
+    /** Where the objects also list, decided by their own fields: the universe, or a scope type. */
+    publishes: schema
+        .union([
+            schema.literal("universe"),
+            schema.object({ packageId: PackageId, type: AccessName }),
+        ])
+        .exactOptional(),
     /** The open relations of other types this type's objects may be subjects of. */
     contributes: schema
         .array(

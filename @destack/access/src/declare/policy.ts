@@ -4,6 +4,7 @@ import {
     type ObjectReference,
     AccessName,
     type ObjectTypeReference,
+    Scope,
     type Subject,
 } from "@destack/sync";
 import { Condition, type Predicate } from "@destack/db";
@@ -125,6 +126,23 @@ export class Policy<
             type: this.definition.name,
             name,
         });
+    }
+
+    /** Decide whether the objects publish to a caller's scope, the universe or a target. */
+    publishesTo(access: {
+        readonly scope: string;
+        readonly scopes: readonly ObjectReference[];
+    }): boolean {
+        // match the universe, or a scope of the target's type
+        const target = this.definition.publishes;
+        const first = access.scopes[0];
+
+        return target === "universe"
+            ? access.scope === Scope.universe.id
+            : target !== undefined &&
+                  first?.id === access.scope &&
+                  first.packageId === target.packageId &&
+                  first.type === target.type;
     }
 
     /** Determine whether a subject is one object of this type, not a set or another type's. */
@@ -262,6 +280,17 @@ export class Policy<
                           packageId: scope.definition.packageId,
                           type: scope.name,
                       })),
+                  }),
+            ...(input.publishes === undefined
+                ? {}
+                : {
+                      publishes:
+                          input.publishes === "universe"
+                              ? "universe"
+                              : {
+                                    packageId: input.publishes.definition.packageId,
+                                    type: input.publishes.name,
+                                },
                   }),
             ...(input.contributes === undefined || input.contributes.length === 0
                 ? {}
@@ -481,6 +510,8 @@ interface PolicyFields<Name extends string, Kind extends string> {
     readonly isGlobal?: boolean;
     /** The scope types the objects live in, any scope when absent. */
     readonly scopes?: readonly Policy[];
+    /** Where the objects also list, decided by their own fields: the universe, or a scope type. */
+    readonly publishes?: "universe" | Policy;
     /** The open relations of other types this type's objects join, as an attachment's parent. */
     readonly contributes?: readonly {
         readonly policy: Policy;

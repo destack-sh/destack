@@ -790,12 +790,16 @@ export class Reader {
         trail: Trail,
     ): Promise<Tree> {
         // find the related type: the relation's one type, or the type in the row's columns
-        const relation = this.#authorizer.schema.relation(mapping.policy, expression.relation);
+        const targets = this.#authorizer.schema.targets(
+            mapping.policy,
+            expression.relation,
+            expression.permission,
+        );
         const typed = field.subject;
         const subject =
             typed === undefined
-                ? relation.subjects[0]
-                : relation.subjects.find(
+                ? targets[0]
+                : targets.find(
                       (type) =>
                           type.packageId === row[typed.packageId] && type.type === row[typed.type],
                   );

@@ -917,13 +917,15 @@ export class Authorizer {
         return access.gate(permission, mapping, row, related);
     }
 
-    /** Report whether a listed row is the mapped type's, in the caller's scope chain. */
+    /** Report whether a listed row is the mapped type's, in or published to the caller's chain. */
     static #isListed(mapping: TableMapping, row: Row, access: Access): boolean {
-        // require the row's scope on the chain, and the mapped type in a shared table
+        // require the row's scope on the chain or the type publishing to it, and the mapped type in a shared table
         const definition = mapping.policy.definition;
         const scope = TableMapping.scope(mapping, row);
         const isChained =
-            scope === access.scope || access.scopes.some((object) => object.scope === scope);
+            scope === access.scope ||
+            access.scopes.some((object) => object.scope === scope) ||
+            mapping.policy.publishesTo(access);
         const isTyped =
             mapping.isShared !== true ||
             (row["packageId"] === definition.packageId && row["type"] === definition.name);

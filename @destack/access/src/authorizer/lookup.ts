@@ -292,8 +292,11 @@ export class Lookup {
         }
 
         // reach through each related type this database stores, by the identifiers its hop reached
-        const subjects = this.#authorizer.schema.relation(mapping.policy, relation).subjects;
         const field = mapping.relations[relation];
+        const subjects =
+            field === undefined
+                ? this.#authorizer.schema.relation(mapping.policy, relation).subjects
+                : this.#authorizer.schema.targets(mapping.policy, relation, permission);
         const arrows = await Promise.all(
             subjects.map(async (subject): Promise<Reach> => {
                 // reach nothing through a type this database stores none of

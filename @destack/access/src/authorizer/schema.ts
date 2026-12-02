@@ -135,6 +135,9 @@ export class AccessSchema {
     /** The scope types each permission reads through, nearest first, by permission key. */
     readonly #paths = new Map<string, readonly (readonly ObjectTypeReference[])[]>();
 
+    /** The types each field relation leads a permission to, by relation and permission. */
+    readonly #targets = new Map<string, readonly SubjectType[]>();
+
     /** The tables the database stores rows of, every mapped one when absent. */
     readonly #tables: ReadonlySet<Table> | undefined;
 
@@ -783,6 +786,44 @@ export class AccessSchema {
             ...relation,
             subjects: [...relation.subjects, ...(this.#contributions.get(key) ?? [])],
         };
+    }
+
+    /** List the types a field relation leads a permission to, any mapped type when open. */
+    targets(type: Policy, name: string, permission: string): readonly SubjectType[] {
+        // reuse the types listed before
+        const { packageId } = type.definition;
+        const key = `${PermissionReference.key({ packageId, type: type.name, name })}:${permission}`;
+        const known = this.#targets.get(key);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // read the declared and contributed subjects, which a closed relation keeps
+        const relation = this.relation(type, name);
+        if (!relation.open) {
+            this.#targets.set(key, relation.subjects);
+
+            return relation.subjects;
+        }
+
+        // add each mapped type deciding the permission, which a row of an open relation may name
+        const mapped = [...this.tableMappings.values()]
+            .map((mapping) => mapping.policy.definition)
+            .filter((definition) => Object.hasOwn(definition.permissions, permission))
+            .map((definition) => ({ packageId: definition.packageId, type: definition.name }))
+            .filter(
+                (target) =>
+                    !relation.subjects.some(
+                        (subject) =>
+                            subject.packageId === target.packageId && subject.type === target.type,
+                    ),
+            );
+
+        // keep the subjects first, then the mapped types
+        const targets = [...relation.subjects, ...mapped];
+        this.#targets.set(key, targets);
+
+        return targets;
     }
 
     /** Read an object type's table mapping, failing for a type without a mapped table. */

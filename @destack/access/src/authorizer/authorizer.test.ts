@@ -1471,7 +1471,7 @@ async function decide(
     return { join: await both("join"), visit: await both("visit") };
 }
 
-/** Remarks attached to any object with a type that contributes itself to their parent. */
+/** Remarks attached to any object, read by whoever reads their parent. */
 const remark = new Policy(module1.package, {
     name: "remark",
     relations: { parent: { subjects: [], open: true, grantedBy: null } },
@@ -1486,12 +1486,11 @@ const article = new Policy(module1.package, {
     contributes: [{ policy: remark, relation: "parent" }],
 });
 
-/** Photos with remarks that their owner reads. */
+/** Photos that their owner reads, remarked on without contributing to the remarks' parent. */
 const photo = new Policy(module1.package, {
     name: "photo",
     relations: { owner: { subjects: [principal.user], grantedBy: null } },
     permissions: { read: relation("owner") },
-    contributes: [{ policy: remark, relation: "parent" }],
 });
 
 /** The rows of a host type with an owner. */
@@ -1629,7 +1628,7 @@ test("allow remarks by parent access", async () => {
         )
     ).map((row) => ({ id: row["id"] }));
 
-    // allow the remarks on her article and photo, never bob's article or a photo that does not exist
+    // allow the remarks on her contributing article and her photo, never bob's article or a missing photo
     expect(decided).toEqual([
         ["r1", true],
         ["r2", true],
