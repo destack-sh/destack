@@ -15,7 +15,7 @@ import {
     SidebarProvider,
     SidebarTrigger,
 } from "./index.ts";
-import { flush } from "@destack/view";
+import { createSignal, flush } from "@destack/view";
 import { classes, render, stubPopovers } from "@destack/view/test";
 
 /** Open a tab whose storage starts empty, removing its world once the test ends. */
@@ -97,15 +97,27 @@ test("render links or buttons", () => {
     expect(buttons).toEqual(["A page true", "BUTTON  false"]);
 });
 
-test("remember collapse", () => {
-    const tab = openTab();
-    tab.storage.setItem("destack-sidebar-open", "false");
-    const container = drawPage([], tab);
-    const sidebar = container.querySelector("[data-slot=sidebar]");
-    const started = sidebar?.hasAttribute("data-open");
-    container.querySelector<HTMLElement>("[data-slot=sidebar-trigger]")?.click();
+test("take a given width", () => {
+    // size the sidebar by a width kept elsewhere, then by the theme's again
+    const [width, setWidth] = createSignal<number | undefined>(undefined);
+    const { container } = render(() => (
+        <SidebarProvider width={width()}>
+            <Sidebar>
+                <SidebarContent />
+            </Sidebar>
+        </SidebarProvider>
+    ));
     flush();
-    expect([started, tab.storage.getItem("destack-sidebar-open")]).toEqual([false, "true"]);
+    const sized = () =>
+        classes(container.querySelector("[data-slot=sidebar]")?.parentElement ?? container)[0];
+    const themed = sized();
+    setWidth(300);
+    flush();
+    const given = sized();
+    setWidth(undefined);
+    flush();
+
+    expect([given !== themed, sized() === themed]).toEqual([true, true]);
 });
 
 test("tooltip collapsed buttons", () => {

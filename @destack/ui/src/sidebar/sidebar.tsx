@@ -1,8 +1,7 @@
+import sidebarSimpleIcon from "@destack/icon/phosphor/sidebar-simple";
 import { field } from "@destack/object";
 import { state } from "@destack/theme/state";
 import type { Environment } from "@destack/environment";
-import { schema } from "@destack/schema";
-import { TelemetryScope } from "@destack/telemetry";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -22,6 +21,7 @@ import {
     type Accessor,
     createContext,
     createControllableSignal,
+    createEffect,
     createSignal,
     createUniqueId,
     handleOnPage,
@@ -36,7 +36,6 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { StoredItem } from "@destack/view/primitives/storage";
 import { Hover, Move } from "../interaction/index.ts";
 import {
     type ElementPartProperties,
@@ -65,15 +64,6 @@ const FNV_OFFSET = 2_166_136_261;
 
 /** The 32-bit FNV-1a prime, which mixes each character into the hash. */
 const FNV_PRIME = 16_777_619;
-
-/** The key the open state is remembered under in the viewer's local storage. */
-const STORAGE_KEY = "destack-sidebar-open";
-
-/** The key the dragged width is remembered under in the viewer's local storage. */
-const WIDTH_KEY = "destack-sidebar-width";
-
-/** A width the viewer left the sidebar at, in pixels. */
-const StoredWidth = schema.number().positive();
 
 /** The narrowest a dragged sidebar gets in pixels, 13rem, wide enough to read a project's name. */
 const MIN_WIDTH = 208;
@@ -331,8 +321,6 @@ export class SidebarControl {
     readonly #setMobile: (isMobile: boolean) => void;
     /** The page's environment, whose display the sidebar follows. */
     readonly #environment: Environment<"display">;
-    /** The open state the viewer left the sidebar in. */
-    readonly #stored: StoredItem;
     /** The width the viewer dragged the sidebar to in pixels, the theme's while never dragged. */
     readonly width: Accessor<number | undefined>;
     /** Whether the sidebar follows a drag of its rail, its width transition off meanwhile. */
@@ -345,8 +333,6 @@ export class SidebarControl {
     readonly #setInstant: Setter<boolean>;
     /** Replace whether the sidebar follows a drag. */
     readonly #setResizing: Setter<boolean>;
-    /** The width the viewer left the sidebar at. */
-    readonly #storedWidth: StoredItem;
 
     /** Create the state of a sidebar. */
     constructor(properties: SidebarProviderProperties) {
@@ -376,29 +362,15 @@ export class SidebarControl {
         this.#setOpen = setOpen;
         this.#setMobileOpen = setMobileOpen;
         this.#setMobile = setMobile;
-        const environment = useEnvironment();
-        const telemetry = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-        this.#environment = environment;
-        this.#stored = new StoredItem(STORAGE_KEY, environment, telemetry);
+        this.#environment = useEnvironment();
         this.width = sidebarWidth;
         this.isResizing = isResizing;
         this.#setWidth = setWidth;
         this.#setResizing = setResizing;
-        this.#storedWidth = new StoredItem(WIDTH_KEY, environment, telemetry);
     }
 
-    /** Take the state the viewer left the sidebar in, and follow the viewport's width. */
+    /** Follow the viewport's width. */
     follow(): () => void {
-        // start as the viewer left it, at the width they dragged it to
-        const stored = this.#stored.read();
-        if (stored !== undefined) {
-            this.#setOpen(stored === "true");
-        }
-        const storedWidth = this.#storedWidth.read();
-        if (storedWidth !== undefined) {
-            this.#setWidth(this.#clamp(StoredWidth.parse(Number(storedWidth))));
-        }
-
         // follow the viewport's width
         const query = this.#environment.display.media(MOBILE_QUERY);
         const follow = (event: MediaQueryListEvent) => this.#setMobile(event.matches);
@@ -412,7 +384,6 @@ export class SidebarControl {
     setOpen(isOpen: boolean): void {
         this.#setOpen(isOpen);
         this.#properties.onOpenChange?.(isOpen);
-        this.#stored.write(String(isOpen));
     }
 
     /** Open or close the sheet of a narrow viewport. */
@@ -437,12 +408,17 @@ export class SidebarControl {
         }
     }
 
-    /** Start or end following a drag, remembering the width it ends at. */
+    /** Take a given width within the sidebar's limits, none for the theme's. */
+    take(pixels: number | undefined): void {
+        this.#setWidth(pixels === undefined ? undefined : this.#clamp(pixels));
+    }
+
+    /** Start or end following a drag, telling the commit handler the width it ends at. */
     setResizing(isResizing: boolean): void {
         this.#setResizing(isResizing);
         const dragged = this.width();
         if (!isResizing && dragged !== undefined) {
-            this.#storedWidth.write(String(dragged));
+            this.#properties.onWidthCommit?.(dragged);
         }
     }
 
@@ -479,6 +455,10 @@ export interface SidebarProviderProperties extends Omit<
     readonly defaultOpen?: boolean;
     /** Handle the sidebar opening or closing on wide screens. */
     readonly onOpenChange?: (open: boolean) => void;
+    /** The sidebar's width in pixels, taken whenever it changes, none for the theme's. */
+    readonly width?: number | undefined;
+    /** Handle a finished drag of the rail, with the width it left in pixels. */
+    readonly onWidthCommit?: (width: number) => void;
     /** The narrowest a dragged sidebar gets in pixels, 208 by default. */
     readonly minWidth?: number;
     /** The widest a dragged sidebar gets in pixels, 400 by default. */
@@ -629,12 +609,18 @@ export function SidebarProvider(properties: SidebarProviderProperties): JSX.Elem
         "open",
         "defaultOpen",
         "onOpenChange",
+        "width",
+        "onWidthCommit",
         "minWidth",
         "maxWidth",
         "scroll",
     );
 
-    // follow the remembered state and the viewport's width once mounted, and the person's keys
+    // take the given width, follow the viewport's width once mounted, and the person's keys
+    createEffect(
+        () => properties.width,
+        (pixels) => control.take(pixels),
+    );
     onSettled(() => control.follow());
     handleOnPage(toggleSidebar, { run: () => control.toggle(true) });
 
@@ -770,7 +756,7 @@ export function SidebarTrigger(properties: Omit<ButtonProperties, "onClick">): J
                 properties,
             )}
         >
-            <Icon name="sidebar-simple" />
+            <Icon icon={sidebarSimpleIcon} />
         </Button>
     );
 }
