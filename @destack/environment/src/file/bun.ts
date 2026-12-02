@@ -1,4 +1,12 @@
-import { constants, type Dirent, readdirSync, rmSync, type Stats, watch } from "node:fs";
+import {
+    constants,
+    type Dirent,
+    readdirSync,
+    renameSync,
+    rmSync,
+    type Stats,
+    watch,
+} from "node:fs";
 import {
     chmod,
     copyFile,
@@ -72,10 +80,27 @@ export class BunFileSystem implements FileSystem {
                 kill(owner, 0);
             } catch (error) {
                 if (error instanceof Error && "code" in error && error.code === "ESRCH") {
-                    rmSync(join(directory, name), { recursive: true, force: true });
+                    BunFileSystem.#claim(directory, name, prefix);
                 }
             }
         }
+    }
+
+    /** Take a dead owner's directory under this process with an atomic rename, then remove it. */
+    static #claim(directory: string, name: string, prefix: string): void {
+        // rename it below this process's own prefix, leaving one another process claimed first
+        const claimed = join(directory, `${BunFileSystem.owned(prefix)}${name}`);
+        try {
+            renameSync(join(directory, name), claimed);
+        } catch (error) {
+            if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+                return;
+            }
+            throw error;
+        }
+
+        // remove the claimed directory, which a later prune takes if this process ends first
+        rmSync(claimed, { recursive: true, force: true });
     }
 
     /** Read a file's bytes. */
