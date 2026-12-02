@@ -44,6 +44,11 @@ export const PackageModule = {
         return `${PACKAGE_SPECIFIER}${id}`;
     },
 
+    /** Write the import a generated module takes its package by, as each release answers it. */
+    import(id: string, binding: string): string {
+        return `import ${binding} from ${JSON.stringify(PackageModule.specifier(id))};`;
+    },
+
     /** Report whether a specifier names a package's module. */
     isSpecifier(specifier: string): boolean {
         return specifier.startsWith(PACKAGE_SPECIFIER);

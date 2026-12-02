@@ -336,7 +336,7 @@ export async function transformModule(
     const start = code.startsWith("#!") ? code.indexOf("\n") + 1 : 0;
     source.prependLeft(
         start,
-        `import ${PACKAGE_BINDING} from ${JSON.stringify(PackageModule.specifier(owner.metadata.package.id))}; const ${BINDING} = Object.freeze({ package: ${PACKAGE_BINDING} }); `,
+        `${PackageModule.import(owner.metadata.package.id, PACKAGE_BINDING)} const ${BINDING} = Object.freeze({ package: ${PACKAGE_BINDING} }); `,
     );
     if (isDeclaring) {
         source.prependLeft(
