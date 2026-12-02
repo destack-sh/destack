@@ -729,7 +729,7 @@ export class StackPlan {
     }
 
     /** Run a query as the stack's principal in its transaction. */
-    query(call: Call): Promise<unknown> {
+    query<Result>(call: Call<Result>): Promise<Result> {
         return this.stack.options.store.query(this.caller, call, CallSite.store, {
             transaction: this.transaction,
         });
