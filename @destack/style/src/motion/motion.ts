@@ -25,6 +25,20 @@ const STAGGER_PROPERTY = `@property ${STAGGER} { syntax: "<time>"; inherits: fal
 /** The children a stagger reaches where `sibling-index()` is missing, a screen of list rows. */
 const STAGGERED_CHILDREN = 24;
 
+/** A CSS identifier other than none and auto, spelled out by length as RE2 has no lookarounds. */
+const VIEW_TRANSITION_NAME = new RegExp(
+    [
+        "^(?:-[_a-z][\\w-]*",
+        "|[_a-z][\\w-]{0,2}",
+        "|[_a-z][\\w-]{4,}",
+        "|[_b-mo-z][\\w-]{3}",
+        "|n(?:[0-9_a-np-z-][\\w-]{2}|o[0-9_a-mo-z-][\\w-]|on[0-9_a-df-z-])",
+        "|a(?:[0-9_a-tv-z-][\\w-]{2}|u[0-9_a-su-z-][\\w-]|ut[0-9_a-np-z-])",
+        ")$",
+    ].join(""),
+    "iu",
+);
+
 /** The style values motion animates, as CSS properties a browser interpolates. */
 export const MotionProperty = schema.enum([
     "opacity",
@@ -328,7 +342,7 @@ export const Stagger = schema.object({
 export type Stagger = schema.Infer<typeof Stagger>;
 
 /** A name an element morphs under between views, as CSS's `view-transition-name` takes one. */
-export const ViewTransitionName = schema.string().regex(/^(?!(?:none|auto)$)-?[_a-z][\w-]*$/iu, {
+export const ViewTransitionName = schema.string().regex(VIEW_TRANSITION_NAME, {
     message: "a view transition name is a CSS identifier other than none and auto",
 });
 
