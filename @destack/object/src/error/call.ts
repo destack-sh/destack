@@ -149,6 +149,17 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
         return isRefused ? known : undefined;
     }
 
+    /** Await a lookup's object, none when the call finds none. */
+    static async found<Found>(lookup: PromiseLike<Found>): Promise<Found | undefined> {
+        return await Promise.resolve(lookup).catch((error: unknown) => {
+            // answer none for a missing object, and fail otherwise
+            if (CallError.of(error)?.code === "NOT_FOUND") {
+                return undefined;
+            }
+            throw error;
+        });
+    }
+
     /** Read the data of a failure of a code that declares data. */
     static data(
         error: unknown,
