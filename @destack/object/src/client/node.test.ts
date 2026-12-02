@@ -21,7 +21,7 @@ import {
     AccessError,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { defineDatabase, eq, Table } from "@destack/db";
+import { defineDatabase, eq, Expression, Table } from "@destack/db";
 import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
 import { Identifier, present, schema, nth } from "@destack/schema";
 import { definePackage } from "@destack/object";
@@ -1944,6 +1944,115 @@ test("read with limited includes", async () => {
     });
 });
 
+test("compute rollups in method reads as clients do", async () => {
+    const { connect, database, relations } = await serveNotes();
+    const alice = connect(users.alice);
+
+    // file two notes into travel, one into work beside a trashed one, one loose, and leave one empty
+    const create = (name: string) => alice.notebook.create({ spaceId, name });
+    const file = (title: string, words: number, parentId?: string) =>
+        alice.note.create({
+            spaceId,
+            title,
+            words,
+            starred: title === "Plan",
+            ...(parentId === undefined
+                ? {}
+                : { parent: { id: schema.identifier("notebook").parse(parentId) } }),
+        });
+    const travel = await create("Travel");
+    const work = await create("Work");
+    await create("Empty");
+    await file("Packing", 3, travel.id);
+    await file("Tickets", 4, travel.id);
+    await file("Plan", 5, work.id);
+    await file("Ideas", 6);
+    const draft = await file("Draft", 10, work.id);
+    await alice.note.delete({ spaceId, id: draft.id });
+
+    // measure the notebooks, filter and sort by rollups, fields and relations, and look up notebooks
+    const measured = {
+        orderBy: { name: "asc" },
+        extras: {
+            total: Expression.rollup("sum", "notes", "words"),
+            average: Expression.rollup("avg", "notes", "words"),
+            first: Expression.rollup("min", "notes", "title"),
+            last: Expression.rollup("max", "notes", "title"),
+            share: Expression.divide(Expression.column("noteCount"), Expression.literal(4)),
+        },
+    } as const;
+    const fullest = {
+        where: { noteCount: { gt: 0 }, name: { ne: "Travel" } },
+        orderBy: { noteCount: "desc" },
+        limit: 1,
+    } as const;
+    const starred = { where: { noteCount: { gt: 0 }, notes: { starred: true } } } as const;
+    const either = {
+        where: { OR: [{ noteCount: { gt: 1 } }, { notes: { starred: true } }] },
+        orderBy: { name: "asc" },
+    } as const;
+    const looked = {
+        orderBy: { title: "asc" },
+        extras: { book: Expression.lookup("parent", "name") },
+    } as const;
+    const read = async (queries: {
+        readonly books: (
+            query: object,
+        ) => PromiseLike<readonly Readonly<Record<string, unknown>>[]>;
+        readonly notes: (
+            query: object,
+        ) => PromiseLike<readonly Readonly<Record<string, unknown>>[]>;
+    }) => ({
+        books: columns(
+            await queries.books(measured),
+            "name",
+            "noteCount",
+            "total",
+            "average",
+            "first",
+            "last",
+            "share",
+        ),
+        fullest: columns(await queries.books(fullest), "name"),
+        starred: columns(await queries.books(starred), "name"),
+        either: columns(await queries.books(either), "name"),
+        notes: columns(await queries.notes(looked), "title", "book"),
+    });
+    const method = ViewSource.collections(
+        { notebook, note },
+        relations,
+        (table) => database.snapshot().read(table),
+        () => ({ now: 0, timeZone: "UTC" }),
+    );
+
+    // read the same values in a method as clients do, leaving the trashed note out
+    const expected = {
+        books: [
+            ["Empty", 0, null, null, null, null, 0],
+            ["Travel", 2, 7, 3.5, "Packing", "Tickets", 0.5],
+            ["Work", 1, 5, 5, "Plan", "Plan", 0.25],
+        ],
+        fullest: [["Work"]],
+        starred: [["Work"]],
+        either: [["Travel"], ["Work"]],
+        notes: [
+            ["Ideas", null],
+            ["Packing", "Travel"],
+            ["Plan", "Work"],
+            ["Tickets", "Travel"],
+        ],
+    };
+    const clients = await read({
+        books: (query) => alice.notebook.findMany({ ...query, scope: spaceId }),
+        notes: (query) => alice.note.findMany({ ...query, scope: spaceId }),
+    });
+    const methods = await read({
+        books: (query) => method.notebook.findMany(query),
+        notes: (query) => method.note.findMany(query),
+    });
+    expect([clients, methods]).toEqual([expected, expected]);
+});
+
 test("watch queries until aborted", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
@@ -2224,3 +2333,8 @@ test("reject a step-up refusal once", async () => {
         ["Plans"],
     ]);
 });
+
+/** Read some named columns of each row, in order. */
+function columns(rows: readonly Readonly<Record<string, unknown>>[], ...names: string[]) {
+    return rows.map((row) => names.map((name) => row[name]));
+}

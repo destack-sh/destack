@@ -99,9 +99,12 @@ export async function get(
         return target;
     }
 
-    // read the object's row through a query of it alone, which computes its rollups
+    // compute its rollups through a query of it alone, in the scope the loaded target names
     const id = schema.string().parse(target["id"]);
-    const compiled = await compile(call, execution, { where: { id }, limit: 1 });
+    const compiled = {
+        ...call.relations.compile(call.object, { where: { id }, limit: 1 }),
+        scopes: [schema.string().parse(target["scope"])],
+    };
     const items = await readList(call, execution, compiled, undefined, execution.view, (dataflow) =>
         dataflow.read("list"),
     );
@@ -127,7 +130,7 @@ async function compile(
     );
 
     return {
-        ...call.relations.compile(call.object, options, "computed"),
+        ...call.relations.compile(call.object, options),
         scopes: [...new Set([...call.object.readScopes(call.chain), ...replicated])],
     };
 }

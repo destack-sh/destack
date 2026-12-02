@@ -22,9 +22,6 @@ import { Searchable } from "../trait/searchable.ts";
 
 import type {} from "@destack/package/import-meta";
 
-/** Whether a query computes its types' rollups: always, but for a method's recorded reads. */
-export type Rollups = "computed" | "omitted";
-
 /** The lifecycle states a root query selects: the trash and the archive. */
 const SELECTIONS = [
     {
@@ -173,7 +170,7 @@ export class RelationGraph {
                 }
                 // read every scope's rows, each decided by its access
                 else if (scopes === "every") {
-                    return [name, { ...this.compile(object, options, "computed"), scopes }];
+                    return [name, { ...this.compile(object, options), scopes }];
                 }
                 // refuse a type of another scope level
                 else if ((object.scope === Scope.universe.id) !== isGlobal) {
@@ -186,7 +183,7 @@ export class RelationGraph {
                 return [
                     name,
                     {
-                        ...this.compile(object, options, "computed"),
+                        ...this.compile(object, options),
                         scopes: object.readScopes(chain),
                     },
                 ];
@@ -198,7 +195,6 @@ export class RelationGraph {
     compile(
         object: ObjectType,
         options: Omit<ObjectQueryInput, "object" | "package">,
-        rollups: Rollups,
     ): Omit<Query, "scopes"> {
         // refuse a permission the type does not declare
         const { permission, ...found } = options;
@@ -212,7 +208,7 @@ export class RelationGraph {
         return {
             table: object.table,
             relations: this.relations,
-            ...QueryDerivation.compileOptions(object, found, this, true, rollups),
+            ...QueryDerivation.compileOptions(object, found, this, true),
             ...(permission === undefined ? {} : { permission }),
         };
     }
@@ -437,7 +433,6 @@ const QueryDerivation = {
         options: Omit<ObjectQueryInput, "object" | "package">,
         graph: RelationGraph,
         isRoot: boolean,
-        rollups: Rollups,
     ): FindOptions {
         // require a listed object type, selecting its trash and archive at the root only
         if (object.listing === undefined) {
@@ -463,7 +458,6 @@ const QueryDerivation = {
                         selected,
                         graph,
                         false,
-                        rollups,
                     ),
                 ],
             ),
@@ -486,9 +480,7 @@ const QueryDerivation = {
                       ]),
                   );
         const extras =
-            rollups === "computed" && options.aggregate === undefined
-                ? { ...object.rollups, ...computed }
-                : computed;
+            options.aggregate === undefined ? { ...object.rollups, ...computed } : computed;
 
         return {
             ...(extras === undefined || Object.keys(extras).length === 0 ? {} : { extras }),

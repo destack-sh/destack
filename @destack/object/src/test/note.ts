@@ -56,6 +56,7 @@ export const note = defineObject(
             title: field.string(schema.string().max(500)).default(""),
             text: field.string(schema.string().max(100_000)).default(""),
             starred: field.boolean().default(false),
+            words: field.integer().default(0),
         },
         traits: [
             nested({

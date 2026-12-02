@@ -1,13 +1,24 @@
 import {
     type RelationalQueryBuilder,
     Comparable,
-    type Condition,
+    Condition,
+    type ColumnValue,
+    Expression,
+    JsonKey,
+    Namespace,
+    Order,
+    Predicate,
+    type Relation,
+    type RelationReader,
     type Row,
+    type Scalar,
     type Table,
     TABLE,
 } from "@destack/db";
+import { present } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
-import { included, type Item, type Query } from "@destack/sync";
+import { included, type Item, Node, type Query } from "@destack/sync";
+import { Tally } from "@destack/sync/dataflow";
 import type { Moment } from "@destack/db";
 import { ObjectQuery, Subscription } from "../client/query.ts";
 import type { FindResult } from "../query/item.ts";
@@ -65,7 +76,7 @@ export class ViewSource implements ObjectSource {
     ): Subscription<readonly FindResult[]> {
         // read the compiled query's items, selected and nested as the query asks
         const compiled: Query = {
-            ...this.#relations.compile(object, query, "omitted"),
+            ...this.#relations.compile(object, query),
             scopes: "every",
         };
         const read = () => this.#items(compiled, undefined);
@@ -117,37 +128,58 @@ export class ViewSource implements ObjectSource {
         await waitAborted(signal);
     }
 
-    /** Read a level's items meeting a condition too, each with its included relations. */
+    /** Read a level's items meeting a condition too, with their computed values and includes. */
     async #items(query: Query, condition: Condition | undefined): Promise<LevelItem[]> {
-        // refuse what recorded reads cannot compute
-        if (query.extras !== undefined && Object.keys(query.extras).length > 0) {
-            throw ObjectError.of(
-                "READ_INVALID",
-                "method read is invalid: extras unsupported in method reads",
-            );
-        } else if (query.aggregate !== undefined) {
+        // refuse an aggregate, which recorded reads cannot measure
+        if (query.aggregate !== undefined) {
             throw ObjectError.of(
                 "READ_INVALID",
                 "method read is invalid: aggregates unsupported in method reads",
             );
         }
 
-        // read the level's records, a first unordered one by one point read where a key names it, as rows
-        const where = ViewSource.#joined([query.where, condition]);
-        const reader = this.#read(query.table);
-        const rows =
-            query.limit === 1 && query.orderBy === undefined
-                ? ViewSource.#listed(await reader.findFirst(where === undefined ? {} : { where }))
-                : await reader.findMany({
-                      ...(where === undefined ? {} : { where }),
-                      ...(query.orderBy === undefined ? {} : { orderBy: query.orderBy }),
-                      ...(query.limit === undefined ? {} : { limit: query.limit }),
-                  });
-        const items = rows.map((record): LevelItem => ({
-            row: query.table[TABLE].row(record),
-            with: {},
-            measures: {},
-        }));
+        // meet stored conditions in the view, and conditions on computed values in memory after
+        const formulas = Object.entries(query.extras ?? {});
+        const fields = Namespace.fields(query.table, { extras: query.extras ?? {} });
+        const order = Order.of(query.orderBy ?? {});
+        const names = new Set(formulas.map(([name]) => name));
+        const { stored, computed } = ViewSource.#split(query.where ?? {}, fields, names);
+        const isComputed = computed.length > 0 || ViewSource.#compares(order, names);
+        // NOTE #Performance: meeting computed values reads every row meeting the stored conditions
+        const rows = isComputed
+            ? await this.#rows({ table: query.table }, ViewSource.#joined([...stored, condition]))
+            : await this.#rows(query, condition);
+
+        // measure the relations the values and the computed conditions read, as clients do
+        const reads = formulas.flatMap(([, expression]) => ViewSource.#reads(expression));
+        const node =
+            reads.length === 0 && computed.length === 0
+                ? undefined
+                : new Node(query.table[TABLE].sqlName, query, query.scopes);
+        const filter =
+            node === undefined || computed.length === 0
+                ? undefined
+                : node.resolve(query.table[TABLE].condition({ AND: computed }));
+        const relations = [...reads, ...(filter === undefined ? [] : Predicate.relations(filter))];
+        const measured =
+            node === undefined
+                ? new Map<Node, Readonly<Record<string, Scalar>>[]>()
+                : await this.#measure(query, node, relations, rows);
+
+        // compute each row's values from its relations' measures
+        const resolved = rows.map((row, index) => {
+            const related = node?.reader((relation) =>
+                present(measured.get(relation)?.[index], `the measures of '${relation.name}'`),
+            );
+
+            return { row: ViewSource.#compute(row, formulas, related), related };
+        });
+
+        // meet the condition, order and limit computed rows in memory
+        const selected = isComputed
+            ? ViewSource.#select(query, filter, order, resolved)
+            : resolved.map(({ row }) => row);
+        const items = selected.map((row): LevelItem => ({ row, with: {}, measures: {} }));
 
         // include each relation's items
         for (const name of Object.keys(query.with ?? {})) {
@@ -157,25 +189,94 @@ export class ViewSource implements ObjectSource {
         return items;
     }
 
+    /** Read a level's rows meeting its condition and a condition too, ordered and limited. */
+    async #rows(
+        query: Pick<Query, "table" | "where" | "orderBy" | "limit">,
+        condition: Condition | undefined,
+    ): Promise<Row[]> {
+        // read a first unordered one by one point read where a key names it
+        const where = ViewSource.#joined([query.where, condition]);
+        const reader = this.#read(query.table);
+        const records =
+            query.limit === 1 && query.orderBy === undefined
+                ? ViewSource.#listed(await reader.findFirst(where === undefined ? {} : { where }))
+                : await reader.findMany({
+                      ...(where === undefined ? {} : { where }),
+                      ...(query.orderBy === undefined ? {} : { orderBy: query.orderBy }),
+                      ...(query.limit === undefined ? {} : { limit: query.limit }),
+                  });
+
+        return records.map((record) => query.table[TABLE].row(record));
+    }
+
+    /** Measure each row's related rows of some relations and conditions, one batched read each. */
+    async #measure(
+        query: Query,
+        node: Node,
+        relations: readonly { readonly via: string; readonly where: Condition }[],
+        rows: readonly Row[],
+    ): Promise<Map<Node, Readonly<Record<string, Scalar>>[]>> {
+        const measured = new Map<Node, Readonly<Record<string, Scalar>>[]>();
+        for (const { via, where } of relations) {
+            // read a relation and condition's rows once
+            const measuring = node.relation(via, where);
+            if (measured.has(measuring)) {
+                continue;
+            }
+            const relation = node.schema.get(query.table, via);
+            const target = { table: relation.table, scopes: query.scopes, where };
+            const related = await this.#relate(via, relation, target, rows);
+
+            // measure each row's related rows
+            measured.set(
+                measuring,
+                related.map((items) =>
+                    Tally.of(
+                        measuring,
+                        items.map((item) => item.row),
+                    ).values(),
+                ),
+            );
+        }
+
+        return measured;
+    }
+
     /** Set a relation's items on each item, one batched read per relation. */
     async #include(query: Query, name: string, items: LevelItem[]): Promise<void> {
-        // meet the relation's condition and the include's
         const { relation, query: nested } = included(query, name);
+        const related = await this.#relate(
+            name,
+            relation,
+            nested,
+            items.map((item) => item.row),
+        );
+        for (const [index, item] of items.entries()) {
+            item.with[name] = present(related[index], `the items of relation '${name}'`);
+        }
+    }
+
+    /** Read each row's related items through a relation, in the rows' order, one batched read. */
+    async #relate(
+        name: string,
+        relation: Relation,
+        nested: Query,
+        rows: readonly Row[],
+    ): Promise<LevelItem[][]> {
+        // meet the relation's condition and the nested query's
         const where = ViewSource.#joined([relation.where, nested.where]);
         const target = where === undefined ? nested : { ...nested, where };
         const { on } = relation;
-        const rows = items.map((item) => item.row);
 
-        // join a related column to the item's column
+        // join a related column to the row's column
         if (on.kind === "key") {
             const related = await this.#related(
                 target,
                 on.column,
                 ViewSource.#values(rows, on.parent),
             );
-            for (const item of items) {
-                item.with[name] = related.get(ViewSource.#key(item.row[on.parent])) ?? [];
-            }
+
+            return rows.map((row) => related.get(ViewSource.#key(row[on.parent])) ?? []);
         }
         // join through a join table's rows
         else if (on.kind === "junction") {
@@ -188,12 +289,14 @@ export class ViewSource implements ObjectSource {
                 on.to.key,
                 ViewSource.#values(joins, on.to.column),
             );
-            for (const item of items) {
-                const key = ViewSource.#key(item.row[on.from.key]);
-                item.with[name] = joins
+
+            return rows.map((row) => {
+                const key = ViewSource.#key(row[on.from.key]);
+
+                return joins
                     .filter((join) => ViewSource.#key(join[on.from.column]) === key)
                     .flatMap((join) => related.get(ViewSource.#key(join[on.to.column])) ?? []);
-            }
+            });
         }
         // refuse a tree's walk, which recorded reads cannot follow
         else {
@@ -222,6 +325,101 @@ export class ViewSource implements ObjectSource {
         return Map.groupBy(reads.flat(), (item) => ViewSource.#key(item.row[column]));
     }
 
+    /** Split a condition's conjuncts into those on stored fields and those on computed values. */
+    static #split(
+        where: Condition,
+        fields: ReadonlySet<string>,
+        names: ReadonlySet<string>,
+    ): { readonly stored: Condition[]; readonly computed: Condition[] } {
+        const conjuncts = Object.entries(where).map(([key, value]): Condition => ({
+            [key]: value,
+        }));
+        const isComputed = (conjunct: Condition) =>
+            [...Predicate.fields(Condition.resolve(conjunct, fields))].some((name) =>
+                ViewSource.#isNamed(name, names),
+            );
+
+        return {
+            stored: conjuncts.filter((conjunct) => !isComputed(conjunct)),
+            computed: conjuncts.filter(isComputed),
+        };
+    }
+
+    /** Decide whether an order sorts by computed values. */
+    static #compares(order: Order, names: ReadonlySet<string>): boolean {
+        return order.some((key) => ViewSource.#isNamed(key.column, names));
+    }
+
+    /** Decide whether a field is one of some computed values or a JSON key inside one. */
+    static #isNamed(name: string, names: ReadonlySet<string>): boolean {
+        return names.has(JsonKey.split(name)?.column ?? name);
+    }
+
+    /** List the relations and conditions an expression's lookups and rollups read. */
+    static #reads(expression: Expression): { readonly via: string; readonly where: Condition }[] {
+        return [
+            ...Expression.lookups(expression).map(({ via }) => ({ via, where: {} })),
+            ...Expression.rollups(expression).map(({ via, where }) => ({ via, where })),
+        ];
+    }
+
+    /** Compute a row's values from its relations' rows. */
+    static #compute(
+        row: Row,
+        formulas: readonly (readonly [string, Expression])[],
+        related: RelationReader | undefined,
+    ): Row {
+        // pass a row computing nothing as it is
+        if (formulas.length === 0) {
+            return row;
+        }
+
+        // compute each value from the stored row
+        const values: Record<string, ColumnValue> = { ...row };
+        for (const [name, expression] of formulas) {
+            values[name] = Expression.evaluate(expression, row, related);
+        }
+
+        return values;
+    }
+
+    /** Meet a condition on computed values, then order and limit rows by them. */
+    static #select(
+        query: Query,
+        predicate: Predicate | undefined,
+        order: Order,
+        resolved: readonly { readonly row: Row; readonly related: RelationReader | undefined }[],
+    ): Row[] {
+        // meet any condition, counting each relation's rows for an exists
+        const table = query.table[TABLE];
+        const match =
+            predicate === undefined ? undefined : Predicate.compile(predicate, query.table);
+        const meeting = resolved
+            .filter(
+                ({ row, related }) =>
+                    match === undefined ||
+                    match({
+                        field: (name) => JsonKey.read(row, name),
+                        placeholder: Predicate.unbound,
+                        search: (words) => table.requireFullText().matches(row, words),
+                        exists: (via, where) =>
+                            present(related, "a row's relations").rollup(
+                                "count",
+                                via,
+                                undefined,
+                                where,
+                            ) !== 0,
+                    }) === true,
+            )
+            .map(({ row }) => row);
+
+        // order and limit the rows met, by their keys last
+        const complete = Order.complete(order, query.table);
+        const ordered = meeting.toSorted((left, right) => Order.rows(complete, left, right));
+
+        return query.limit === undefined ? ordered : ordered.slice(0, query.limit);
+    }
+
     /** List the distinct key values of a column among rows, leaving out null ones. */
     static #values(
         rows: readonly Readonly<Record<string, unknown>>[],
@@ -248,8 +446,8 @@ export class ViewSource implements ObjectSource {
 
     /** Meet the present conditions, none for none. */
     static #joined(conditions: readonly (Condition | undefined)[]): Condition | undefined {
-        const present = conditions.filter((condition) => condition !== undefined);
+        const given = conditions.filter((condition) => condition !== undefined);
 
-        return present.length <= 1 ? present[0] : { AND: present };
+        return given.length <= 1 ? given[0] : { AND: given };
     }
 }
