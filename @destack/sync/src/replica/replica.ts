@@ -1067,7 +1067,10 @@ export class Replica {
             database,
             options.lag,
             AbortSignal.any([signal, ended.signal]),
-            () => silent.abort(),
+            () =>
+                silent.abort(
+                    new DOMException("the stream sent no page for two lags", "AbortError"),
+                ),
         );
         let isSynced = false;
         let lapses = 0;
