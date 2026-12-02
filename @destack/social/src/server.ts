@@ -181,6 +181,12 @@ export default implementPackage(socialPackage, {
 
                     return next();
                 },
+                set: async (context, next) => {
+                    // refuse a large place outside text
+                    requireLocation(context.input.location);
+
+                    return next();
+                },
             },
         }),
     ],

@@ -115,6 +115,18 @@ test("show presence", async () => {
         "'presence' with the same 'parent, principal, and writerId' already exists",
     ]);
 
+    // move the writer's own presence by setting it again
+    await fixture.call(
+        "bob",
+        presence.call("set", {
+            ...scope,
+            ...TestSocial.host(article, draft.id),
+            status: "editing",
+            selection: cursor(4),
+        }),
+    );
+    expect(await rows(bob)).toEqual([[actors.bob, "editing", cursor(4)]]);
+
     // let another principal reuse the writer only for its own row
     const reused = await fixture.call(
         "bob",
@@ -126,7 +138,7 @@ test("show presence", async () => {
         "writer-alice",
     );
     expect(await rows(bob)).toEqual([
-        [actors.bob, "viewing", null],
+        [actors.bob, "editing", cursor(4)],
         [actors.bob, "idle", null],
     ]);
     expect(
