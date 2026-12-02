@@ -2101,7 +2101,7 @@ const LOCAL_REPLICAS = JSON.stringify([[ObjectSink.chainName(spaceId), spaceId]]
 
 /** List a database's replicas as their names and scopes, to compare with the store's. */
 async function localReplicas(database: DatabaseConnection): Promise<string> {
-    const replicas = (await ReplicaSet.subscriptions(database.snapshot()))
+    const replicas = (await ReplicaSet.subscriptions(database.snapshot(), "pull"))
         .map((replica) => [replica.name, replica.scope])
         .toSorted((left, right) => left.join().localeCompare(right.join()));
 

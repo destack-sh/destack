@@ -185,7 +185,7 @@ export class ObjectSink {
     async #isSettled(view: Snapshot): Promise<boolean> {
         const requested = await view.read(replicaRequest).findMany({ where: { action: "follow" } });
         const held = new Map(
-            (await sync.ReplicaSet.subscriptions(view)).map((replica) => [
+            (await sync.ReplicaSet.subscriptions(view, "pull")).map((replica) => [
                 ObjectSink.#key(replica),
                 canonicalize(replica.parameters),
             ]),
@@ -263,7 +263,7 @@ export class ObjectSink {
 
         // read the replicas whose chain reads the scope, such as an enclosed room's of its home
         const chained: syncDataflow.Replica[] = [];
-        for (const subscription of await sync.ReplicaSet.subscriptions(view)) {
+        for (const subscription of await sync.ReplicaSet.subscriptions(view, "pull")) {
             const replica = this.store.source.buildReplica(subscription);
             if ((await replica.chain(this.store.database)).includes(scope)) {
                 chained.push(replica);
@@ -380,7 +380,7 @@ export class ObjectSink {
             (entry) => !isPrimary || entry.subscription.scope !== scope,
         );
         const named = new Set(entries.map((entry) => ObjectSink.#key(entry.subscription)));
-        const held = await sync.ReplicaSet.subscriptions(view);
+        const held = await sync.ReplicaSet.subscriptions(view, "pull");
         const requests = await Promise.all(
             [
                 ...held
