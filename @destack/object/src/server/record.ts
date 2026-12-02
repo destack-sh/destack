@@ -784,7 +784,7 @@ export const RecordExecution = {
                   );
 
         // check the permission on a new object with those columns, under an unused identifier
-        // TODO #Architecture: authorize scoped calls on a candidate without an identifier
+        // TODO #Architecture: check scoped mutations on their written columns alone, without a placeholder identifier
         const id = context.object.generateId(execution.store.environment);
         const row = definition.defaults({ ...named, id, scope: context.scope });
         await RecordExecution.requirePermitted(

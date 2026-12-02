@@ -1,4 +1,5 @@
 import { present, type JsonObject, schema } from "@destack/schema";
+import type { PolicyDescription } from "@destack/access";
 import { type Expression, type InsertRecord, type JsonCondition, Table, TABLE } from "@destack/db";
 
 import { MethodContext } from "./context.ts";
@@ -935,6 +936,14 @@ export class MethodBuilder<
                 ? {
                       authorize: (context: MethodContext, execution: StoreExecution) =>
                           execution.store.record.authorizeScoped(context, execution, selected),
+                      // decide a scoped query on its scope, as a scoped mutation checks the rows it writes
+                      //  and a selecting query checks the objects its condition names
+                      ...(mutates || selected !== undefined
+                          ? {}
+                          : {
+                                validate: (object: ObjectType) =>
+                                    requireScoped(object, definition.permission),
+                            }),
                   }
                 : {}),
             ...(inverse === undefined
@@ -970,3 +979,55 @@ export class MethodBuilder<
 
 /** The method builder of object types whose table its callers' types state. */
 export const method = new MethodBuilder();
+
+/** Refuse a scoped query whose permission reads more of a row than its scope. */
+function requireScoped(object: ObjectType, permission: string): void {
+    // follow named permissions, allowing only the scope's relation and request attributes
+    const { permissions } = object.policy.definition;
+    const seen = new Set<string>();
+    const unscoped = (expression: PolicyDescription["permissions"][string]): string | undefined => {
+        // decide the expression by its kind
+        switch (expression.kind) {
+            case "none":
+            case "context":
+            case "contained":
+                return undefined;
+            case "permission":
+                return named(expression.name);
+            case "union":
+            case "intersection":
+                return expression.expressions.map(unscoped).find((found) => found !== undefined);
+            case "exclusion":
+                return unscoped(expression.include) ?? unscoped(expression.exclude);
+            case "through":
+                return expression.relation === "scope"
+                    ? undefined
+                    : `through '${expression.relation}'`;
+            case "relation":
+            case "resource":
+            case "granters":
+            case "readers":
+            case "subjectSet":
+            case "self":
+                return expression.kind;
+        }
+    };
+    const named = (name: string): string | undefined => {
+        // decide a named permission once, a role-only one by its roles
+        if (seen.has(name)) {
+            return undefined;
+        }
+        seen.add(name);
+        const expression = permissions[name];
+
+        return expression === undefined ? undefined : unscoped(expression);
+    };
+
+    // refuse the first part reading more than the scope
+    const found = named(permission);
+    if (found !== undefined) {
+        throw new TypeError(
+            `object '${object.name}' scoped query permission '${permission}' is invalid: reads '${found}', not only its scope`,
+        );
+    }
+}
