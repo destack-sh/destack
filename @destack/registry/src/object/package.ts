@@ -132,11 +132,11 @@ export const packageObject = defineObject(
         traits: [
             // present it by its last release's title, description, icon and color
             presentable({ title: "title", subtitle: "description", icon: true }),
-            // publish its name and face to the universe while public
+            // publish its name, face and visibility to the universe while public
             published({
                 to: "universe",
                 where: { visibility: "public" },
-                fields: ["name", "role", "title", "description", "icon", "color"],
+                fields: ["name", "visibility", "role", "title", "description", "icon", "color"],
             }),
         ],
     },
