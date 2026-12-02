@@ -339,13 +339,13 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
                 isObserving: true,
                 on: { id: "id" },
             },
-            // a stack once a record it manages detaches or attaches, which it applies again
-            {
-                table: installation.table,
-                fields: ["detachedAt", "detachedFields"],
+            // an installation once a record it manages arrives, detaches or attaches, which it binds or applies again
+            ...managedTypes(options).map((object): ObjectWatch => ({
+                table: object.table,
+                fields: ["managerInstallationId", "detachedAt", "detachedFields"],
                 isObserving: true,
                 on: { id: "managerInstallationId" },
-            },
+            })),
             // an installation following the host once the host's image of its package changes
             {
                 table: installation.table,
@@ -494,6 +494,15 @@ const UNAPPLIED: Relation = {
         ],
     },
 };
+
+/** The types whose records installations manage: installations and the types they bind. */
+function managedTypes(options: InstallationOptions): ObjectType[] {
+    const managed = [installation, ...options.binder.targets()];
+
+    return managed.filter(
+        (object, index) => managed.findIndex((each) => each.same(object)) === index,
+    );
+}
 
 /** Wake an installation once something outside it that it waits on arrives. */
 function resumeWatches(waited: readonly ObjectType[]): ObjectWatch[] {
