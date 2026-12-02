@@ -74,3 +74,72 @@ test("write placeholders as JSON", () => {
         bound: Condition.at(condition, VIENNA),
     });
 });
+
+test("round dates by zone", () => {
+    // half past eleven in UTC is already the next day in Vienna
+    const late = { now: Date.UTC(2026, 10, 19, 23, 30), timeZone: "Europe/Vienna" };
+    const today = now.date();
+
+    expect({
+        today: today.at(late),
+        utc: today.at({ now: late.now, timeZone: "UTC" }),
+        yesterday: today.start("day").minus({ days: 1 }).at(late),
+        week: today.start("week").at(late),
+        nextWeek: today.start("week").plus({ days: 7 }).at(late),
+        month: today.start("month").at(late),
+    }).toEqual({
+        today: "2026-11-20",
+        utc: "2026-11-19",
+        yesterday: "2026-11-19",
+        week: "2026-11-16",
+        nextWeek: "2026-11-23",
+        month: "2026-11-01",
+    });
+});
+
+test("read and bind dates by placeholder", () => {
+    const next = now.start("week").plus({ days: 7 }).date();
+    const condition = Condition.json({ dueOn: { gte: now.start("week").date(), lt: next } });
+
+    expect({
+        parsed: Now.parse(next.placeholder),
+        written: condition,
+        bound: Condition.at(condition, VIENNA),
+    }).toEqual({
+        parsed: next,
+        written: {
+            dueOn: {
+                gte: { placeholder: "nowdate_0_week" },
+                lt: { placeholder: "nowdate_604800000_week" },
+            },
+        },
+        bound: { dueOn: { gte: "2026-11-16", lt: "2026-11-23" } },
+    });
+});
+
+test("find when values come due", () => {
+    // read the UTC time from which now reaches or passes a field's value, none for another kind
+    const today = now.date();
+
+    expect({
+        reached: today.due("2026-11-20", true),
+        passed: today.due("2026-11-20", false),
+        weekAhead: today.plus({ days: 7 }).due("2026-11-20", true),
+        nextMonday: today.start("week").due("2026-11-18", true),
+        monday: today.start("week").due("2026-11-16", true),
+        nextMonth: today.start("month").due("2026-11-02", true),
+        roundedTime: now.start("day").due(NOON, true),
+        absent: [today.due(null, true), today.due(NOON, true), now.due("2026-11-20", true)],
+        last: [today.last, now.last],
+    }).toEqual({
+        reached: Date.UTC(2026, 10, 20),
+        passed: Date.UTC(2026, 10, 21),
+        weekAhead: Date.UTC(2026, 10, 13),
+        nextMonday: Date.UTC(2026, 10, 23),
+        monday: Date.UTC(2026, 10, 16),
+        nextMonth: Date.UTC(2026, 11, 1),
+        roundedTime: Date.UTC(2026, 10, 20),
+        absent: [undefined, undefined, undefined],
+        last: ["9999-12-31", Number.MAX_SAFE_INTEGER],
+    });
+});

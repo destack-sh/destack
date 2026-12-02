@@ -821,9 +821,7 @@ export class ControlLoop {
     /** Bind the loop's time at its offsets, by placeholder name, or past every time with none. */
     #bound(compiled: Compiled, at: number | undefined): Readonly<Record<string, Scalar>> {
         if (at === undefined) {
-            return Object.fromEntries(
-                [...compiled.times.keys()].map((name) => [name, Number.MAX_SAFE_INTEGER]),
-            );
+            return Object.fromEntries([...compiled.times].map(([name, time]) => [name, time.last]));
         }
 
         return Object.fromEntries(
@@ -1375,13 +1373,7 @@ export class ControlLoop {
     static #dueOf(compiled: Compiled, row: Row): number | undefined {
         // read when each branch's comparisons all hold
         const dues = compiled.branches.flatMap((terms) => {
-            const times = terms.map((term) => {
-                const value = row[term.field];
-
-                return typeof value === "number"
-                    ? term.now.due(value, term.isInclusive)
-                    : undefined;
-            });
+            const times = terms.map((term) => term.now.due(row[term.field], term.isInclusive));
 
             return terms.length === 0 || times.some((time) => time === undefined)
                 ? []
@@ -1507,9 +1499,9 @@ export class ControlLoop {
                 .select({ value: min(column) })
                 .from(table)
                 .where(and(rest, term.isInclusive ? gt(column, bound) : gte(column, bound)));
-            const value: unknown = oldest?.value;
-            if (typeof value === "number") {
-                this.#wakeAt(controller, term.now.due(value, term.isInclusive));
+            const due = term.now.due(oldest?.value, term.isInclusive);
+            if (due !== undefined) {
+                this.#wakeAt(controller, due);
             }
         }
     }

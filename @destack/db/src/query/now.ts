@@ -1,4 +1,4 @@
-import { Duration, PlainDate, schema, TimeZone } from "@destack/schema";
+import { Duration, type Period, PlainDate, schema, TimeZone } from "@destack/schema";
 import type { Environment } from "@destack/environment";
 import { Placeholder } from "../sql/index.ts";
 
@@ -8,8 +8,8 @@ const MICROSECONDS_PER_MILLISECOND = 1000;
 /** The prefix of the placeholders that read the time, followed by their scale, offset and unit. */
 const NOW = "now";
 
-/** A placeholder's name as a time: its scale, its offset and the unit it rounds down to. */
-const NAME = /^now(\d+)_(-?\d+)(?:_(day|week|month))?$/u;
+/** A placeholder's name as a time: its scale or `date`, its offset and its rounding unit. */
+const NAME = /^now(\d+|date)_(-?\d+)(?:_(day|week|month))?$/u;
 
 /** The calendar units a time rounds down to. */
 const UNIT = schema.enum(["day", "week", "month"]);
@@ -17,8 +17,21 @@ const UNIT = schema.enum(["day", "week", "month"]);
 /** The milliseconds of a day. */
 const DAY_MILLISECONDS = 86_400_000;
 
+/** The last date four-digit years write, past every date a field holds. */
+const LAST_DATE = "9999-12-31";
+
+/** The step from the start of each unit to the next one's. */
+const NEXT: Readonly<Record<NowUnit, Period>> = {
+    day: { days: 1 },
+    week: { weeks: 1 },
+    month: { months: 1 },
+};
+
 /** The calendar units a time rounds down to, as Elasticsearch's date math rounds `now/d`. */
 export type NowUnit = schema.Infer<typeof UNIT>;
+
+/** The compared field's units: its units per millisecond, or `date` for calendar dates. */
+export type NowScale = number | "date";
 
 /** The moment relative times read from, and the time zone their days fall in. */
 export interface Moment {
@@ -40,13 +53,13 @@ export const Moment = {
 export class Now extends Placeholder {
     /** The offset from the time, in milliseconds, its whole days by the calendar after rounding. */
     readonly offset: number;
-    /** The compared field's units per millisecond: 1 for milliseconds, 1,000 for microseconds. */
-    readonly scale: number;
+    /** The compared field's units: 1 for milliseconds, 1,000 for microseconds, `date` for dates. */
+    readonly scale: NowScale;
     /** The unit the time rounds down to before the offset, absent to read it exactly. */
     readonly unit: NowUnit | undefined;
 
     /** Read the time at an offset, rounded down to a unit, in a field's units. */
-    constructor(offset = 0, scale = 1, unit?: NowUnit) {
+    constructor(offset = 0, scale: NowScale = 1, unit?: NowUnit) {
         // name the placeholder by the scale, the offset and the unit
         super(`${NOW}${String(scale)}_${String(offset)}${unit === undefined ? "" : `_${unit}`}`);
         this.offset = offset;
@@ -67,9 +80,14 @@ export class Now extends Placeholder {
 
         return new Now(
             Number(offset),
-            Number(scale),
+            scale === "date" ? "date" : Number(scale),
             unit === undefined ? undefined : UNIT.parse(unit),
         );
+    }
+
+    /** Read the last value a field holds, past which nothing comes due. */
+    get last(): number | PlainDate {
+        return this.scale === "date" ? LAST_DATE : Number.MAX_SAFE_INTEGER;
     }
 
     /** Read the time a duration earlier. */
@@ -92,25 +110,62 @@ export class Now extends Placeholder {
         return new Now(this.offset, MICROSECONDS_PER_MILLISECOND, this.unit);
     }
 
-    /** Bind the time at a moment in the field's units, rounded in the moment's time zone. */
-    at(moment: Moment): number {
-        // read it exactly, at its offset
-        if (this.unit === undefined) {
-            return (moment.now + this.offset) * this.scale;
-        }
-
-        // step whole days by the calendar, as a day has 23 to 25 hours, then the rest of the offset
-        const days = Math.trunc(this.offset / DAY_MILLISECONDS);
-        const rest = this.offset - days * DAY_MILLISECONDS;
-
-        return (startOf(moment, this.unit, days) + rest) * this.scale;
+    /** Read the time as the calendar date it falls on, for date fields. */
+    date(): Now {
+        return new Now(this.offset, "date", this.unit);
     }
 
-    /** Read the time at which a field's value comes due, inclusive or after it. */
-    due(value: number, isInclusive: boolean): number {
-        return isInclusive
-            ? Math.ceil(value / this.scale) - this.offset
-            : Math.floor(value / this.scale) - this.offset + 1;
+    /** Bind the time at a moment in the field's units, rounded and dated in its time zone. */
+    at(moment: Moment): number | PlainDate {
+        // read it exactly at its offset, or step whole days by the calendar from its unit's start
+        const days = Math.trunc(this.offset / DAY_MILLISECONDS);
+        const rest = this.offset - days * DAY_MILLISECONDS;
+        const instant =
+            this.unit === undefined
+                ? moment.now + this.offset
+                : startOf(moment, this.unit, days) + rest;
+
+        return this.scale === "date"
+            ? TimeZone.date(moment.timeZone, instant)
+            : instant * this.scale;
+    }
+
+    /** Read the UTC time the time reaches or passes a field's value from, none for no value. */
+    due(value: unknown, isInclusive: boolean): number | undefined {
+        // read the first millisecond the time must reach, none for a value of another kind
+        const reached = this.#reached(value, isInclusive);
+        if (reached === undefined) {
+            return undefined;
+        }
+
+        // take the first moment whose unit's start, at the offset, reaches it
+        const target = reached - this.offset;
+        if (this.unit === undefined) {
+            return target;
+        }
+        const start = startOf({ now: target, timeZone: "UTC" }, this.unit, 0);
+        const first = TimeZone.date("UTC", start);
+
+        return start === target
+            ? target
+            : TimeZone.instant("UTC", PlainDate.add(first, NEXT[this.unit]), "00:00");
+    }
+
+    /** Read the first millisecond that reaches or passes a field's value, none for another kind. */
+    #reached(value: unknown, isInclusive: boolean): number | undefined {
+        // reach a date at its day's start, passing it at the next day's
+        const date = PlainDate.safeParse(value).data;
+        if (this.scale === "date" && date !== undefined) {
+            const day = PlainDate.add(date, { days: isInclusive ? 0 : 1 });
+
+            return TimeZone.instant("UTC", day, "00:00");
+        }
+        // reach a time in the field's units, passing it a millisecond later
+        else if (this.scale !== "date" && typeof value === "number") {
+            return isInclusive ? Math.ceil(value / this.scale) : Math.floor(value / this.scale) + 1;
+        }
+
+        return undefined;
     }
 }
 
@@ -119,17 +174,20 @@ export const now = new Now();
 
 /** Read the start of a moment's day, ISO week or month in its time zone, some days from there. */
 function startOf(moment: Moment, unit: NowUnit, days: number): number {
-    // step back from the moment's local date to the unit's first date
+    // step back from the moment's local date to the unit's first date, then by the days
     const date = TimeZone.date(moment.timeZone, moment.now);
-    const start =
-        unit === "day"
-            ? date
-            : unit === "week"
-              ? PlainDate.add(date, { days: 1 - PlainDate.dayOfWeek(date) })
-              : PlainDate.with(date, { day: 1 });
-
-    // move by the days, then to that date's local midnight
-    const first = PlainDate.add(start, { days });
+    const first = PlainDate.add(startDate(date, unit), { days });
 
     return TimeZone.instant(moment.timeZone, first, "00:00");
+}
+
+/** Read the first date of a date's ISO week or month, the date itself for a day. */
+function startDate(date: PlainDate, unit: NowUnit): PlainDate {
+    if (unit === "week") {
+        return PlainDate.add(date, { days: 1 - PlainDate.dayOfWeek(date) });
+    } else if (unit === "month") {
+        return PlainDate.with(date, { day: 1 });
+    }
+
+    return date;
 }

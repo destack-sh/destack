@@ -15,7 +15,7 @@ import type { Projection } from "../database.ts";
 import { TestDatabase } from "../test/index.ts";
 import { testSimulation } from "@destack/test/world";
 import { testHost } from "@destack/test/host";
-import { canonicalize, nth, found } from "@destack/schema";
+import { canonicalize, nth, found, PlainDate, TimeZone } from "@destack/schema";
 import { ControlLoop, type Controller, type Cursor } from "./control.ts";
 import { now } from "../query/now.ts";
 import { waitAborted, yieldToEventLoop } from "@destack/environment";
@@ -35,6 +35,22 @@ const job = defineTable(
         status: text("status").notNull(),
         /** When the job is due, in UTC epoch milliseconds. */
         dueAt: integer("due_at").notNull(),
+    },
+    { log: {} },
+);
+
+/** Reminders a controller reconciles: open ones, each due on a day. */
+const reminder = defineTable(
+    "controller_reminder",
+    {
+        /** The reminder's name. */
+        id: text("id").primaryKey(),
+        /** The space with the reminder. */
+        scope: text("scope").notNull(),
+        /** Whether the reminder is open or done. */
+        status: text("status").notNull(),
+        /** The day the reminder is due, written YYYY-MM-DD. */
+        dueOn: text("due_on").notNull(),
     },
     { log: {} },
 );
@@ -379,6 +395,83 @@ test("reconcile when time comes due", async () => {
             ["later", 80],
         ],
         alarms: [0, 50, 80, null],
+    });
+});
+
+test("reconcile when a date comes due", async () => {
+    // record reminders due today, tomorrow and the day after, in UTC as the loop reads days
+    const simulation = testSimulation();
+    const { database } = await openJobs(simulation, [reminder, lock]);
+    const clock = simulation.clock;
+    const started = clock.now();
+    const day = (days: number) => PlainDate.add(TimeZone.date("UTC", started), { days });
+    const midnight = (days: number) => TimeZone.instant("UTC", day(days), "00:00") - started;
+    await database.transaction((transaction) =>
+        transaction
+            .insert(reminder)
+            .values(
+                [0, 1, 2].map((days) => ({
+                    id: day(days),
+                    scope: "space",
+                    status: "open",
+                    dueOn: day(days),
+                })),
+            )
+            .execute(),
+    );
+
+    // reconcile the open reminders due today, closing each
+    const reconciled: [string, number][] = [];
+    const alarms: (number | null)[] = [];
+    const controller: Controller<typeof reminder> = {
+        name: "reminder",
+        table: reminder,
+        when: { status: "open", dueOn: { lte: now.date() } },
+        reconcile: async (rows) => {
+            for (const row of rows) {
+                reconciled.push([row.id, clock.now() - started]);
+                await database.transaction((transaction) =>
+                    transaction
+                        .update(reminder)
+                        .set({ status: "done" })
+                        .where(eq(reminder.id, row.id))
+                        .execute(),
+                );
+            }
+        },
+    };
+    const loop = new ControlLoop(
+        database,
+        [{ projections: [], controllers: [controller], cursors: [] }],
+        {
+            alarm: {
+                setAlarm: async (at) => {
+                    alarms.push(at - started);
+                },
+                deleteAlarm: async () => {
+                    alarms.push(null);
+                },
+            },
+        },
+    );
+    const stopping = new AbortController();
+    const run = loop.run(stopping.signal);
+
+    // run today's reminder, then each later one at its day's midnight
+    await loop.idle();
+    await simulation.jump(started + midnight(1));
+    await loop.idle();
+    await simulation.jump(started + midnight(2));
+    await loop.idle();
+    stopping.abort();
+    await run;
+    expect({ reconciled, alarms }).toEqual({
+        reconciled: [
+            [day(0), 0],
+            [day(1), midnight(1)],
+            [day(2), midnight(2)],
+        ],
+        alarms: [0, midnight(1), midnight(2), null],
     });
 });
 
