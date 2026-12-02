@@ -641,7 +641,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
                     event.target instanceof Element
                         ? event.target.closest<HTMLElement>("[data-slot=data-table-row-handle]")
                         : null;
-                if (grip !== null && actions.has(openMenu.reference, grip)) {
+                if (grip !== null && actions.has(openMenu, grip)) {
                     actions.start(openMenu, grip);
                 }
             },

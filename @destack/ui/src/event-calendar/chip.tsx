@@ -516,7 +516,7 @@ export function EventCalendarPreview(properties: {
                 <div {...style.attrs(styles.actions)}>
                     <For each={PREVIEW_ACTIONS}>
                         {({ action, icon }) => (
-                            <Show when={actions.has(action.reference, chip())}>
+                            <Show when={actions.has(action, chip())}>
                                 <ActionButton
                                     action={action}
                                     element={chip()}
