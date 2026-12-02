@@ -300,6 +300,11 @@ test("generate a view's mount", async () => {
         },
         { packageId: owner.id, name: "archive", description: action("archive", owner) },
     ];
+    // take the package from its release module wherever the mount names it
+    const mounted = JSON.stringify({ actions, theme: ocean }).replaceAll(
+        JSON.stringify(owner),
+        "destackPackage",
+    );
     expect([[...entries.keys()], loaded.split("\n"), device.split("\n"), described]).toEqual([
         ["./view/main", "./device"],
         [
@@ -308,11 +313,12 @@ test("generate a view's mount", async () => {
             'import "virtual:stylex.css";',
             'import { BrowserEnvironment, mount } from "@destack/view/browser";',
             'import { main as view } from "/package/src/view.ts";',
+            `import destackPackage from "#destack/package/${owner.id}";`,
             'import device from "virtual:@destack/view/worker?worker&url";',
             ``,
             `const worker = new URL(device, import.meta.url);`,
             `worker.searchParams.set("entry", new URL("./device.js", import.meta.url).href);`,
-            `await mount(view, ${JSON.stringify({ actions, theme: ocean })}, BrowserEnvironment.system, worker);`,
+            `await mount(view, ${mounted}, BrowserEnvironment.system, worker);`,
             ``,
         ],
         [

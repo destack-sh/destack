@@ -449,7 +449,11 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
                       },
                   ];
         });
-    const declared = JSON.stringify({ actions, ...(theme === undefined ? {} : { theme }) });
+    const declared = PackageModule.write(
+        { actions, ...(theme === undefined ? {} : { theme }) },
+        compilation.package,
+        PACKAGE_BINDING,
+    );
     const generated = new RegExp(`^\\0${RegExp.escape(GENERATED)}`, "u");
 
     return {
@@ -669,8 +673,11 @@ function entryModule(
     compilation: ViewPackage,
     declared: string,
 ): string {
-    // import the view and its stylesheets
-    const imported = `import { ${view.export} as view } from ${JSON.stringify(view.file)};`;
+    // import the view, its package and its stylesheets
+    const imported = [
+        `import { ${view.export} as view } from ${JSON.stringify(view.file)};`,
+        PackageModule.import(compilation.package.id, PACKAGE_BINDING),
+    ].join("\n");
     const stylesheets = STYLESHEETS.map((path) => `import ${JSON.stringify(path)};`);
 
     // import the browser baseline first, so it runs before the other imports
