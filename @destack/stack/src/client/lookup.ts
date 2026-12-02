@@ -25,6 +25,7 @@ import {
 import { StackError } from "../error/index.ts";
 import { type Installation, installation, InstallationView } from "../object/index.ts";
 import registryPackage from "@destack/registry/package";
+import { packageObject } from "@destack/registry/object";
 import stackPackage from "../package.ts";
 
 /** The origin of a client before the machine it calls, never resolving (RFC 2606). */
@@ -79,7 +80,7 @@ export class Lookup {
                 spaceId = space.identifier(found.id);
                 below = rest;
             } else if (isName && rest.length === 0) {
-                return { object: await this.#package(home, `@${named}/${first}`, address), state };
+                return { object: await this.#package(home, accountId, first, address), state };
             } else {
                 spaceId = home;
                 below = path;
@@ -123,27 +124,30 @@ export class Lookup {
         }
     }
 
-    /** Find an account's package by its global name, which the registry of its home keeps. */
+    /** Find an account's package by its name's claim, read at its home's registry as the caller. */
     async #package(
         home: Identifier<"space">,
+        accountId: Identifier<"account">,
         name: string,
         address: Address,
     ): Promise<ObjectReference> {
-        // ask the home's registry, refusing a name it lacks
+        // find the package claiming the name within the account
+        const key = Claim.key(packageObject, "name", [accountId, name]);
+        const claimed = await this.session.accounts().claim.owner(key);
+
+        // read it at the home's registry as the caller, refusing a missing or hidden one
         const place = await this.#locate(home);
         const registry = ObjectCollection.http(
             registryPackage,
             this.session.endpoint(registryPackage.id, place),
             this.session.environment,
         );
-        const found = await registry.package
-            .resolve({ spaceId: home, name })
-            .catch((error: unknown) => {
-                if (CallError.of(error)?.code === "NOT_FOUND") {
-                    return undefined;
-                }
-                throw error;
-            });
+        const found =
+            claimed === null
+                ? undefined
+                : await CallError.found(
+                      registry.package.get({ scope: home, id: claimed.objectId }),
+                  );
         if (found === undefined) {
             throw StackError.of(
                 "ADDRESS_NOT_FOUND",
