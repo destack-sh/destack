@@ -38,6 +38,7 @@ const WorkerOutputs = schema.object({
 const UniverseOutputs = WorkerOutputs.extend({
     account: output(schema.string().min(1)),
     hyperdrive: output(schema.string().min(1)),
+    maintenance: output(schema.string().min(1)),
     files: output(schema.string().min(1)),
     files_region: output(schema.string().min(1)),
 });
@@ -71,6 +72,8 @@ export interface UniverseOutputs extends WorkerOutputs {
     readonly account: string;
     /** The Hyperdrive configuration the universe Worker connects through. */
     readonly hyperdrive: string;
+    /** The Hyperdrive configuration the universe Worker creates its database through. */
+    readonly maintenance: string;
     /** The S3 bucket keeping the universe's files: its call events' segments and its blobs. */
     readonly files: S3Location;
 }
@@ -252,6 +255,7 @@ export class Root {
         return {
             account: parsed.account.value,
             hyperdrive: parsed.hyperdrive.value,
+            maintenance: parsed.maintenance.value,
             files: {
                 endpoint: new URL(`https://s3.${region}.amazonaws.com`),
                 bucket: parsed.files.value,

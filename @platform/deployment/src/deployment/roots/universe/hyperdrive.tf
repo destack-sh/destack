@@ -22,6 +22,27 @@ resource "cloudflare_hyperdrive_config" "universe" {
     scheme   = "postgres"
     host     = module.database.role.host
     port     = 5432
+    database = "destack"
+    user     = module.database.role.user
+    password = module.database.role.password
+  }
+  mtls = {
+    ca_certificate_id = cloudflare_mtls_certificate.database.id
+    sslmode           = "verify-full"
+  }
+}
+
+# reach the server's maintenance database, where the universe Worker creates its own byte-collated database
+resource "cloudflare_hyperdrive_config" "maintenance" {
+  account_id = var.account_id
+  name       = "destack-${var.environment}-maintenance"
+  caching = {
+    disabled = true
+  }
+  origin = {
+    scheme   = "postgres"
+    host     = module.database.role.host
+    port     = 5432
     database = "postgres"
     user     = module.database.role.user
     password = module.database.role.password

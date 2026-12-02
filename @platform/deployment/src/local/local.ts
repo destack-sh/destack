@@ -318,14 +318,7 @@ export class LocalUniverse {
     async serve(signal: AbortSignal): Promise<void> {
         // create the database once
         const { deployment, environment } = this;
-        await this.#administer(async (sql) => {
-            const existing = await sql<
-                { readonly found: number }[]
-            >`SELECT 1 AS found FROM pg_database WHERE datname = ${this.database}`;
-            if (existing.length === 0) {
-                await sql.unsafe(`CREATE DATABASE "${this.database}"`);
-            }
-        });
+        await this.#administer((pool) => pool.create(this.database, environment));
 
         // read the fixed keys, then build the checkout
         const custody = await this.custody();
@@ -433,9 +426,7 @@ export class LocalUniverse {
             (service) => new BunKeychain(service, environment.files, { kind: "system" }),
             environment,
         );
-        await this.#administer(async (sql) => {
-            await sql.unsafe(`DROP DATABASE IF EXISTS "${this.database}" WITH (FORCE)`);
-        });
+        await this.#administer((pool) => pool.drop(this.database, environment));
 
         // remove the universe's state, leaving the build store and the distribution, which content addresses
         for (const state of STATE_DIRECTORIES) {
@@ -670,6 +661,7 @@ export class LocalUniverse {
         const universe: UniverseOutputs = {
             account: PLACEHOLDER_IDENTIFIER,
             hyperdrive: PLACEHOLDER_IDENTIFIER,
+            maintenance: PLACEHOLDER_IDENTIFIER,
             files: { endpoint: listener.url, bucket, region: PLACEHOLDER_REGION },
             ...PLACEHOLDER_WORKER,
         };
@@ -734,9 +726,11 @@ export class LocalUniverse {
                     { mode: 0o600 },
                 );
 
-                // connect local Hyperdrive to the universe's database with the password it requires
+                // connect local Hyperdrive to the universe's database and the server's maintenance one, with the password it requires
                 const hyperdrive = new URL(`${SERVER}/${this.database}`);
                 hyperdrive.password ||= HYPERDRIVE_PASSWORD;
+                const maintenance = new URL(`${SERVER}/postgres`);
+                maintenance.password ||= HYPERDRIVE_PASSWORD;
 
                 // start local workerd, the universe's on its own port, waiting until it serves or exits
                 const port =
@@ -771,6 +765,8 @@ export class LocalUniverse {
                                 ),
                                 CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DATABASE:
                                     hyperdrive.href,
+                                CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_MAINTENANCE:
+                                    maintenance.href,
                                 WRANGLER_SEND_METRICS: "false",
                                 // register the universe's Workers with each other alone, apart from any other universe on this computer
                                 WRANGLER_REGISTRY_PATH: join(storage, WORKER_REGISTRY),
@@ -983,11 +979,10 @@ export class LocalUniverse {
     }
 
     /** Run work on the server's maintenance database over one connection, closed after it. */
-    async #administer(work: Parameters<PostgresPool["run"]>[1]): Promise<void> {
-        const { environment } = this;
-        const pool = new PostgresPool(`${SERVER}/postgres`, environment, { connections: 1 });
+    async #administer(work: (pool: PostgresPool) => Promise<void>): Promise<void> {
+        const pool = new PostgresPool(`${SERVER}/postgres`, this.environment, { connections: 1 });
         try {
-            await pool.run(environment, work);
+            await work(pool);
         } finally {
             await pool.end();
         }

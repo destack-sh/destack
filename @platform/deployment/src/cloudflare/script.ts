@@ -262,7 +262,10 @@ export class WorkerScript {
             assets: WorkerScript.#releases(releases),
             durable_objects: { bindings: [{ name: "INSTANCE", class_name: UNIVERSE_CLASS }] },
             migrations: UNIVERSE_MIGRATIONS,
-            hyperdrive: [{ binding: "DATABASE", id: outputs.hyperdrive }],
+            hyperdrive: [
+                { binding: "DATABASE", id: outputs.hyperdrive },
+                { binding: "MAINTENANCE", id: outputs.maintenance },
+            ],
             vars: {
                 DESTACK_LOG_FORMAT: this.deployment.logFormat,
                 DESTACK_UNIVERSE: JSON.stringify(this.deployment.universe),

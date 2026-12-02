@@ -3,6 +3,11 @@ output "hyperdrive" {
   value       = cloudflare_hyperdrive_config.universe.id
 }
 
+output "maintenance" {
+  description = "The Hyperdrive configuration the universe Worker creates its database through."
+  value       = cloudflare_hyperdrive_config.maintenance.id
+}
+
 output "account" {
   description = "The Cloudflare account running the universe Worker."
   value       = var.account_id
