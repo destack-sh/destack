@@ -1064,6 +1064,57 @@ export class BuildStore<
         );
     }
 
+    /** Digest each image's content: its builds' manifests without the versions a release stamps. */
+    async identify(images: readonly Digest[]): Promise<Digest[]> {
+        // read each image, and digest each of their builds once
+        const { crypto } = this.environment;
+        const read = await Promise.all(images.map((image) => this.image(image)));
+        const builds = [...new Set(read.flatMap((image) => Object.keys(image.builds)))];
+        const unstamped = new Map(
+            await Promise.all(
+                builds.map(async (build) => [build, await this.#unstamped(build)] as const),
+            ),
+        );
+
+        // digest each image over its builds' content and links
+        const of = (build: string) => found(unstamped, build);
+
+        return await Promise.all(
+            read.map((image) => {
+                const linked = Object.entries(image.builds).map(([build, links]) => {
+                    const targets = Object.entries(links).map(
+                        ([name, target]): [string, Digest] => [name, of(target)],
+                    );
+
+                    return [of(build), Object.fromEntries(targets)] as const;
+                });
+
+                return Digest.json(
+                    { root: of(image.root), builds: Object.fromEntries(linked) },
+                    crypto,
+                );
+            }),
+        );
+    }
+
+    /** Digest a build's manifest without the versions a release stamps, an npm unit's as it is. */
+    async #unstamped(build: string): Promise<Digest> {
+        // read the manifest of a build an image lists
+        const digest = Digest.parse(build);
+        const manifest = await this.get(digest);
+
+        // keep an npm unit's build, whose version is its content's
+        if (!BuildManifest.isPackage(manifest)) {
+            return digest;
+        }
+
+        // digest the rest of a package's manifest
+        const { destack: _destack, package: stamped, ...rest } = manifest;
+        const { version: _version, ...named } = stamped;
+
+        return await Digest.json({ ...rest, package: named }, this.environment.crypto);
+    }
+
     /** Read a stored image's blob once, as images never change, recorded or not. */
     image(digest: Digest): Promise<BuildImage> {
         // read the image's bytes, forgetting a failed read

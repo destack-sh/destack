@@ -745,6 +745,34 @@ test("serve builds over HTTP", async () => {
     await present((await fetchPackage(path)).body, "the file body").cancel();
 });
 
+test("identify images by content, not by release version", async () => {
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    await using opened = await openStore(await temporary(environment.files), environment);
+    const { store } = opened;
+
+    // store one npm unit and the same package at two versions, then a changed source at the first
+    const tiny = await store.put(await written({ "index.js": "1" }, environment.crypto, {}, TINY));
+    const imageAt = async (sources: Readonly<Record<string, string>>, version: string) => {
+        const built = await written(sources, environment.crypto, {}, { ...ANSWER, version });
+
+        return await store.putImage(imageOf(await store.put(built), { tiny }));
+    };
+    const images = [
+        await imageAt(SOURCES, "2026.9.0"),
+        await imageAt(SOURCES, "2026.9.1"),
+        await imageAt({ ...SOURCES, "src/answer.ts": "export const answer = 43;" }, "2026.9.0"),
+    ];
+
+    // identify the versions alike and the changed source apart, the same in every order
+    const [first, second, changed] = await store.identify(images);
+    expect([
+        first === second,
+        first === changed,
+        await store.identify(images.toReversed()),
+    ]).toEqual([true, false, [changed, second, first]]);
+});
+
 test("open a served image's root build", async () => {
     // serve a stored image of the fixture build to every reader
     await using simulation = testSimulation();
