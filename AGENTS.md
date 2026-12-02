@@ -1,8 +1,8 @@
 # Agents
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY follow RFC 2119.
-- Every rule has a code: verb letter, noun letter, number.
-- A lint name in parentheses, like (`destack/comment-style`), marks a rule our linters enforce.
+- Every rule MUST have a code: category letter, subcategory letter, number.
+- A lint name in parentheses, like (`destack/comment-style`), marks a rule our linters MAY enforce.
 
 ## Plan (P)
 
@@ -23,7 +23,7 @@ Model the real problem for the real targets:
 
 Combine boxes and lines with tracer bullets:
 - **PS20** Designs SHOULD combine two tools: big boxes with lines (with concrete data structures, interfaces and methods), and tracer bullets that run and connect a vertical slice.
-- **PS21** Designs SHOULD start with boxes and lines to center the discussion, then sketch and implement a tracer bullet, then fill in the rest in bursts.
+- **PS21** Designs SHOULD start with boxes and lines to center the discussion, then sketch and implement a tracer bullet or the "shape" first, then fill in the rest in bursts (but only for large non trivial changes, otherwise just go upstream->downstream or inside->outside for maximum efficiency).
 
 Show designs as code and diagrams:
 - **PS30** Data structures SHOULD come first in any design, as real code in the target language with the expected values and value ranges.
@@ -39,7 +39,7 @@ Trace callers and scenarios first:
 
 ## Design (D)
 
-Model the problem with the fewest, most pristine nouns and verbs that model the problem idiomatically in a way that the target machine understands well.
+Model the problem with the fewest, most pristine nouns and verbs that represent the problem idiomatically in a way that the target machine and developer understand well.
 
 ### Modeling (DM)
 
@@ -57,19 +57,20 @@ Keep types few and complete:
 - **DM13** Components SHOULD NOT pull in a deep object graph when used ("banana and the jungle"), except where an obvious god object exists, such as a game's current `World`.
 - **DM14** State and responsibility SHOULD be bundled with the nouns they belong to, without inheritance hierarchies (unless mechanically required).
 
-Give each fact one owner:
-- **DM20** Every piece of the model SHOULD have one clear representation and "way of doing things", with one obvious owner
+Model everything in one obvious consistent way, with an obvious owner:
+- **DM20** Every piece of the model SHOULD have one clear representation and "way of doing things", with one obvious owner.
 - **DM21** One source of truth for all values SHOULD be preferred, and derived-at-runtime or at query time values SHOULD be preferred where feasible.
 
-Expose granular, reusable parts:
+Model with granular, reusable, composable parts; and compose them:
 - **DM30** Logic and state SHOULD be incrementally granular, reusable at several levels of granularity.
 - **DM31** Internal code SHOULD expose details and treat callers inside the codebase as consenting adults.
+- **DM32** "Onion composability", that is, extending by _composing_ parts that point "inside" SHOULD be preferred over a "fat" internal god noun that can do everything (for example, an object that points 1:1 into an inner object is better than an optional field *on* the inner object when modeling across domains / packages).
 
 Put verbs on appropriate nouns:
 - **DM40** Associated functions SHOULD live on their noun when one presents itself, even when they use no state.
 - **DM41** Verbs SHOULD live on the noun that performs them, such as `authorization.grant` or `Scope.own`, instead of exported free functions; modules MAY keep their helpers unexported behind that noun.
-- **DM42** Instance nouns (or even singleton nouns) SHOULD be preferred over static nouns that act as just "namespaces"; that is, reshaping to allow the logic to live on "instances" SHOULD BE preferred over both static methods and generic free functions where feasible.
-- **DM43** Functions that *could* be methods SHOULD be methods: `foo(definition: &Definition) -> bool` becomes `Definition.foo` (this applies to both free functions and static methods); having loads of static methods / free functions that carry a related set of state is a strong smell that we SHOULD introduce proper nouns.
+- **DM42** Instance nouns (or even singleton nouns) SHOULD be preferred over static nouns that act as just "namespaces"; that is, reshaping to allow the logic to live on "instances" SHOULD BE preferred over both static methods and generic free functions (where feasible).
+- **DM43** Functions that *could* be methods on instances SHOULD be methods on instances: `foo(definition: &Definition) -> bool` becomes `Definition.foo` (this applies to both free functions and static methods); having loads of static methods / free functions that carry a related set of state is a strong smell that we SHOULD introduce proper nouns.
 - **DM44** Method matrices such as `x_for_y` SHOULD be replaced by realigned state and construction flows.
 - **DM45** Functions SHOULD operate on individual "units", with callers looping / mapping, instead of taking entire collections / arrays (wherever feasible).
 - **DM46** "Clean" verbs on nouns SHOULD be preferred over "verb noun" constructions where feasible, or in any case where the target noun is inferrable or plausibly redundant (e.g., `Registry.pull` is better than `Registry.pullRepository`).
@@ -127,9 +128,9 @@ Bound and calculate before optimising:
 - **DP12** Performance work SHOULD start bottom up from the bits and cycles actually needed.
 - **DP13** Slow code SHOULD first be reformulated to remove the requirement or do less work, before it is optimised.
 
-Lay out data for the machine:
+Lay out data for the target machine:
 - **DP20** Designs SHOULD use data oriented design by default.
-- **DP21** Collections SHOULD default to arrays and linear passes, with maps where they help.
+- **DP21** Collections SHOULD default to arrays and linear passes, with maps where they help (especially in slower languages).
 - **DP22** Designs SHOULD favor tight memory access patterns, such as dense arrays over maps, even at large scale.
 - **DP23** Designs SHOULD avoid work and data structures that are not needed, and SHOULD rarely need textbook structures or algorithms.
 
@@ -140,7 +141,7 @@ Respect the machine that runs the code:
 
 ### Dependency (DD)
 
-Own as much as is reasonable:
+Own as much as is reasonable (and MAYbe a little bit more just because it's nice):
 - **DD01** Dependencies SHOULD be few.
 - **DD02** Simple logic MUST be implemented in the repository.
 - **DD03** Moderately complex logic MAY be vendored.
@@ -161,15 +162,15 @@ Name the thing itself, plainly:
 - **WN02** Names SHOULD use shorter, stronger nouns and verbs.
 - **WN03** Names SHOULD name the thing itself, not where it came from, what it is for or what stage it has reached (e.g., `Permission`, not `DeclaredPermission`; `Log`, not `ChangeLog`).
 - **WN04** Idiomatic, independent, shorter / namespaced nouns SHOULD be preferred over "verbed nouns" (e.g., `Outcome` over `SettledMutation`, `Submission` over `Pending`, `Advance` over `Applied`, `Call` over `Invocation`); participle nouns generally imply that the model is over-reified in the state dimension.
-- **WN05** Relatedly, typestate or "adjective nouns" SHOULD be discouraged for the same reason and general, composable nouns SHOULD be preferred (e.g. `Mutation` with a status field over separate `PendingMutation` and `CompletedMutation`).
+- **WN05** Relatedly, typestate / participle / "adjective" nouns SHOULD be discouraged for the same reason and general, composable nouns SHOULD be preferred (e.g. `Mutation` with a status field over separate `PendingMutation` and `CompletedMutation`).
 - **WN06** Names MUST describe actual behavior or purpose, and where applicable shouuld immediately reveal their purpose and mechanism (e.g., a function that creates or updates is `upsert*`, one that allocates conditionally is `allocate*_maybe` or `allocate*_if*`).
 
 Use the idiomatic vocabulary with zero fluff:
-- **WN10** Names SHOULD follow Simplified Technical English (STE).
+- **WN10** Names (and all prose) SHOULD follow Simplified Technical English (STE).
 - **WN11** Names SHOULD follow modern prior art terminology where it exists.
-- **WN12** Names MUST NOT invent vocabulary where the codebase already has a concept / word.
+- **WN12** Names MUST NOT invent vocabulary where the codebase already has a concept / word (and, corollarily, fewer and simpler nouns / verbs SHOULD always be preferred).
 - **WN13** Terminology MUST be established and kept consistent, continously, across nouns, verbs and their families for types, methods, enums, variants and fields.
-- **WN14** Names and prose SHOULD NOT use abstraction sludge words (_unless_ the topic idiomatically requires them): seam, lane, part, parts, info, factory, syntax, semantics, data, inner, wrapper, facts, seat, summary, channel, boundary, contract, surface, currency, accounting, load bearing, any "-bearing", spine, spelling, computation, recipe, glue, judge, proof, evidence, drive, carry, own, demand, grammar, reach, truth, product, atom, axes, coordinates, transcribe, law, knot, tie, seal, pin, tighten, slot, mint, helper, util, support, misc, name (as a verb), carry, admit, keep.
+- **WN14** Names and prose SHOULD NOT use abstraction sludge words (_unless_ the topic idiomatically requires them): seam, lane, part, parts, info, factory, syntax, semantics, data, inner, wrapper, facts, seat, summary, channel, boundary, contract, surface, currency, accounting, load bearing, any "-bearing", spine, spelling, computation, recipe, glue, judge, proof, evidence, drive, carry, own, demand, grammar, reach, truth, product, atom, axes, coordinates, transcribe, law, knot, tie, seal, pin, tighten, slot, mint, helper, util, support, misc, name (as a verb), carry, admit, hold, keep.
 
 Keep names symmetric and general:
 - **WN20** Names of related logic and state SHOULD be symmetric (across nouns, verbs, adjectives, etc.).
@@ -382,6 +383,10 @@ Declare and assign class fields explicitly:
 Prefer web-standard APIs:
 - **WT10** Shared code SHOULD use web-standard APIs, such as `Uint8Array.toHex` or `crypto.subtle`, so it runs on every target; Node or Bun APIs MAY be used in target-specific modules.
 
+Lean on the type system:
+- **WT20** Untyped or loosely typed types and values SHOULD be avoided at almost any cost; strongly prefer strict typing, even if the TS gets a little awkward (and ideally, it shouldn't, if we do it right, which in itself is also backpressure..).
+- **WT21** In particular, any field or column or parameter SHOULD be strongly typed against its actual name and type in whichever situation it is needed, and we SHOULD figure out how to make that possible in all key APIs (in the right prior art way).
+
 ### Rust-y (WR)
 
 Keep modules flat and real:
@@ -469,14 +474,19 @@ Surface issues in other systems:
 - **RR20** Issues in other systems MUST be surfaced and discussed instead of papered over or hidden.
 - **RR21** Surfaced issues MAY be ignored only once explicitly acknowledged and deferred.
 
-### Fixing (RF)
+### Debugging (RD)
 
-Fix the model, not the symptom:
-- **RF01** Bugs MUST be treated as model misalignment, not as a natural phenomenon; correct systems come from clarity, simplicity, strong invariants and clear expectations.
-- **RF02** Issues of any kind MUST be treated as challenges to the model, answered by the model's long term shape rather than by standalone fixes.
-- **RF03** Fixes SHOULD NOT be additive or applied en masse; checking invariants is fine, making bad states impossible is better, and simplifying / compressing the model or avoiding the problem alltogether is best.
-- **RF04** Failures SHOULD act as a searchlight: study the model they expose, find its gaps, and correct the model in the most general, compressed, subtractive way.
-- **RF05** Failures SHOULD NOT be debugged using bissections or anything that is, in effect, a bissection-like approach because that is way too slow.
+Understand the model, enforce the right model everywhere, correct the model in totality:
+- **RD01** Bugs MUST be treated as "model misalignment", not as a natural phenomenon; correct systems come from clarity, simplicity, strong invariants and clear expectations.
+- **RD02** Issues of any kind MUST be treated as challenges to the model, answered by the model's long term shape rather than by standalone fixes.
+- **RD03** "Fixes" SHOULD NOT be additive or applied en masse; checking invariants is fine, making bad states impossible is better, and simplifying / compressing the model or avoiding the problem alltogether is best.
+- **RD04** Failures SHOULD act as a "searchlight": study the model they expose, find its gaps, enforce the right invariants, and correct the model in the most general, compressed, subtractive way *in totality* (i.e. in all places where this comes up).
+
+Make debugging simple and keep it fast:
+- **RD10** Failures SHOULD NOT be debugged using bissections or anything that is, in effect, a bissection-like approach because that is way too slow.
+- **RD11** Manual probing - that is, the insertion of temporary log lines and other temporary instrumentation - SHOULD be avoided in favor of more logging.
+- **RD12** If the telemetry and inspection tools are insufficient to debug the issue, they SHOULD be extended to catch issues faster (again, avoid hapless probing; when stuck in "probe loop" step back and think through this entire section and the model).
+- **RD13** As with all work, the total length of a task, like a debugging task, SHOULD be optimised, that is, slow steps SHOULD be minimised and the sum total of all steps to be done mapped out and batched / parallelised in the most efficient overall sequence.
 
 ## Check (C)
 
@@ -493,10 +503,10 @@ Test the real thing in its scope:
 Name tests by behavior:
 - **CT10** Tests MUST be named with a verb that states their content, such as `send and receive duration` or `test_send_receive_message`.
 - **CT11** Test first lines or docstrings MUST describe the desired behavior without mentioning "test".
-- **CT22** As with everything, shoret test names and descriptions SHOULD be preferred, and multi-clause packing prose slop MUST be avoided.
+- **CT22** As with everything, shoret test names and descriptions SHOULD be preferred, and multi-clause packing prose slop SHOULD be avoided hard.
 
 Test whole outputs, as hard as possible:
-- **CT20** Tests SHOULD be the strongest, most brutal form we can think of: PBT, DST, roundtrip tests, whatever is applicable.
+- **CT20** Tests SHOULD be the strongest, most brutal form we can think of: PBT, DST, roundtrip tests, whatever is applicable (as long as they are reasonably efficient to execute, which is also backpressure into "keep tests fast").
 - **CT21** Tests SHOULD exercise the entire thing over a part, asserting over complete output and behavior as much as is feasible.
 - **CT22** Tests SHOULD assert the entire expected output as some sort of snapshot or invasive assertion where possible.
 
@@ -544,9 +554,9 @@ Ship forward only:
 
 ### Branching (SB)
 
-Work on branches off main:
-- **SB01** Work SHOULD happen on branches and worktrees off a main branch.
-- **SB02** Branches SHOULD rebase off main frequently and merge back into main.
+Work on branches off main only when needed:
+- **SB01** Work MAY happen on branches and worktrees off a main branch.
+- **SB02** When branching, branches SHOULD rebase off main frequently and merge back into main to avoid divergence.
 
 Merge back with history intact:
 - **SB10** Merges into main SHOULD fast-forward (or cherry-pick) to retain history.
@@ -554,7 +564,7 @@ Merge back with history intact:
 
 ### Committing (SC)
 
-Commit only when explicitly approved (when in manual mode):
+Commit only when explicitly approved *when in manual mode*:
 - **SC01** Agents SHOULD NOT commit or merge without explicit instruction.
 - **SC02** Agents MAY present suggested commit slices after re-reviewing their work.
 
