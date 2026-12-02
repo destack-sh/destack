@@ -86,7 +86,10 @@ export class TestDatabase<
         variables: Readonly<Record<string, string>> = {},
     ): (project: TestProject) => Promise<() => Promise<void>> {
         return async (project) => {
-            // drop the schemas of ended runs, keyed apart per server, creating the test database first
+            // create the test database, which any project's tests may open
+            await TestDatabase.provision(TestDatabase.address());
+
+            // drop the schemas of ended runs against PostgreSQL, keyed apart per server
             const isPostgres = TestDatabase.target(project) === "postgresql";
             if (isPostgres) {
                 await TestDatabase.prune();
