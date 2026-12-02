@@ -4,8 +4,8 @@ import type { Environment } from "@destack/environment";
 import { Digest, Identifier, schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { NpmTarball } from "@destack/registry/npm";
-import { packageObject, release } from "@destack/registry/object";
-import { eq } from "@destack/db";
+import { channel, packageObject, release } from "@destack/registry/object";
+import { LATEST_CHANNEL } from "@destack/object";
 
 /** The commit a test release records, the all-zero SHA-1. */
 export const TEST_COMMIT = "0".repeat(40);
@@ -42,11 +42,12 @@ export async function publishBuild(
     );
 
     // store the release, its tarball's digest as a publish records it
+    const released = Identifier.create("release", environment);
     const packed = await NpmTarball.of(build, {}, environment);
     await database.transaction(
         async (transaction) =>
             await transaction.insert(release.table).values({
-                id: Identifier.create("release", environment),
+                id: released,
                 scope,
                 parentId: owner.id,
                 version: owner.version,
@@ -60,12 +61,23 @@ export async function publishBuild(
             }),
     );
 
-    // make it the package's latest
+    // point the package's latest channel at it
     await database.transaction(
         async (transaction) =>
             await transaction
-                .update(packageObject.table)
-                .set({ latest: owner.version, updatedAt: now })
-                .where(eq(packageObject.table.id, owner.id)),
+                .insert(channel.table)
+                .values({
+                    id: Identifier.create("channel", environment),
+                    scope,
+                    parentId: owner.id,
+                    name: LATEST_CHANNEL,
+                    releaseId: released,
+                    createdAt: now,
+                    updatedAt: now,
+                })
+                .onConflictDoUpdate({
+                    target: [channel.table.parentId, channel.table.name],
+                    set: { releaseId: released, updatedAt: now },
+                }),
     );
 }

@@ -16,25 +16,21 @@ import {
     type Fetch,
     PackageMount,
     CallError,
+    LATEST_CHANNEL,
 } from "@destack/object";
 import type { ObjectStore, ImplementationInput, RequestContext } from "@destack/object/server";
 import { PackageName } from "@destack/package";
 import { type Digest, type Identifier, present, schema, Version } from "@destack/schema";
 import { RequestId, type ObjectReference, Scope } from "@destack/sync";
 import type { PackageContext } from "@destack/object/workload";
-import {
-    LATEST_TAG,
-    packageObject,
-    reference,
-    release,
-    repository,
-} from "@destack/registry/object";
+import { channel, packageObject, reference, release, repository } from "@destack/registry/object";
 import { NPM_PREFIX_HEADER, NpmPackument, NpmTarball } from "@destack/registry/npm";
 import forgePackage from "../package.ts";
 import { credentialVault, repositoryStorage } from "../stack/index.ts";
 import type { GitStorage } from "@destack/git";
 import { ForgeError, type ForgeReason } from "../error/index.ts";
 import { implementPackageObject } from "./package.ts";
+import { implementChannel } from "./channel.ts";
 import { implementRelease } from "./release.ts";
 import { implementRepository, RepositoryHosting } from "./repository.ts";
 
@@ -121,6 +117,7 @@ export class Forge {
             reference,
             implementPackageObject(this.store),
             implementRelease(),
+            implementChannel(),
         ];
     }
 
@@ -387,7 +384,7 @@ export class Forge {
             }
 
             return Response.json(
-                NpmPackument.of(full, { [LATEST_TAG]: builtin.version }, [
+                NpmPackument.of(full, { [LATEST_CHANNEL]: builtin.version }, [
                     {
                         version: builtin.version,
                         listed: builtin.packed.listed,
@@ -396,7 +393,8 @@ export class Forge {
                 ]),
             );
         }
-        const read = await Forge.conceal("PACKAGE_NOT_FOUND", `package '${full}' not found`, () =>
+        // refuse a package the caller cannot read, as if it did not exist
+        await Forge.conceal("PACKAGE_NOT_FOUND", `package '${full}' not found`, () =>
             objects.query(
                 context.access(found.scope),
                 packageObject.call("get", { spaceId: found.scope, id: found.id }),
@@ -419,13 +417,21 @@ export class Forge {
             });
         }
 
-        // answer the listing of each release new installs take, with the package's latest
+        // answer the listing of each release new installs take, with its channels as dist-tags
+        const parent = { id: parentId };
         const published = await snapshot
             .read(release.table)
-            .findMany({ where: { parent: { id: parentId }, yankedAt: { isNull: true } } });
+            .findMany({ where: { parent, yankedAt: { isNull: true } } });
+        const channels = await snapshot.read(channel.table).findMany({ where: { parent } });
+        const versions = new Map(published.map((each) => [each.id, each.version]));
         const listing = NpmPackument.of(
             full,
-            read.latest === null ? {} : { [LATEST_TAG]: read.latest },
+            Object.fromEntries(
+                channels.map((each) => [
+                    each.name,
+                    present(versions.get(each.release.id), "a channel's release"),
+                ]),
+            ),
             published.map((each) => ({
                 version: each.version,
                 listed: each.npm,

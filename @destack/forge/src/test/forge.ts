@@ -14,7 +14,13 @@ import { Forge } from "../server/forge.ts";
 import type { SelectRecord } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
-import { ClaimLookup, claimTable, type MethodInput } from "@destack/object";
+import {
+    ClaimLookup,
+    claimTable,
+    LATEST_CHANNEL,
+    type MethodInput,
+    ReleaseSelection,
+} from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
 import registryPackage from "@destack/registry/package";
 import objectPackage from "@destack/object/package";
@@ -26,7 +32,7 @@ import { FORGE_HOME_OPTIONS, OWNER_EMAIL, TestSpace, ids } from "@destack/machin
 import { type Subject, Scope } from "@destack/sync";
 import { LocalGitStorage } from "@destack/git/local";
 import { TEST_COMMIT } from "./release.ts";
-import { LATEST_TAG, packageObject, Release } from "@destack/registry/object";
+import { packageObject, Release } from "@destack/registry/object";
 import forgePackage from "../package.ts";
 import { repositoryStorage } from "../stack/index.ts";
 
@@ -297,13 +303,16 @@ export class TestForge {
             image,
             commit: TEST_COMMIT,
         });
-        const release = await Release.find(client, this.space, packageId, version);
+        const release = await Release.find(client, this.space, packageId, {
+            kind: "release",
+            version,
+        });
         const manifest = await BuildStore.digest(reader.manifest, this.environment.crypto);
 
         return { reader, packageId, manifest, image, release };
     }
 
-    /** Publish a pushed image of a package as a person, answering its latest release. */
+    /** Publish a pushed image of a package as a person, answering its channel's release. */
     async release(
         input: {
             readonly parentId: PackageId;
@@ -311,6 +320,7 @@ export class TestForge {
             readonly image: Digest;
             readonly requestId?: string;
             readonly commit: string;
+            readonly channel?: string;
         },
         person: TestPerson = this.owner,
     ): Promise<Release> {
@@ -324,9 +334,13 @@ export class TestForge {
             ),
             image: input.image,
             commit: input.commit,
+            ...(input.channel === undefined ? {} : { channel: input.channel }),
         });
 
-        return await Release.find(client, this.space, input.parentId, LATEST_TAG);
+        return await Release.find(client, this.space, input.parentId, {
+            kind: "channel",
+            channel: input.channel ?? LATEST_CHANNEL,
+        });
     }
 
     /** Push a stored image as the owner, then publish the account's packages in it. */
@@ -537,10 +551,13 @@ export class TestForge {
         return this.home.simulation;
     }
 
-    /** Read the build of a package's release, by version or tag, as an anonymous reader. */
+    /** Read the build of a package's release, by version or channel, as an anonymous reader. */
     async read(packageId: PackageId, release: string): Promise<BuildReader> {
-        const resolved = await Release.find(this.client(), this.space, packageId, release);
+        // find the release the version or channel selects
+        const selection = ReleaseSelection.of(release);
+        const resolved = await Release.find(this.client(), this.space, packageId, selection);
 
+        // read its root build from the forge's store
         const store = await this.store();
 
         return await store.contents((await store.image(resolved.image)).root);

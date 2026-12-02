@@ -1,9 +1,9 @@
-import { type MethodContextOf, type NextOf, type ResultOf } from "@destack/object";
+import { LATEST_CHANNEL, type MethodContextOf, type NextOf, type ResultOf } from "@destack/object";
 import { Vocabulary } from "@destack/resource";
 import { Version } from "@destack/schema";
 import { ForgeError } from "../error/index.ts";
 import { Forge } from "./forge.ts";
-import { type Candidate, packageObject, release } from "@destack/registry/object";
+import { type Candidate, channel, packageObject, release } from "@destack/registry/object";
 
 /** Implement releases. */
 export function implementRelease(): typeof release {
@@ -68,29 +68,53 @@ async function deprecate(
 ): Promise<ResultOf<typeof release, "deprecate">> {
     return context.update({ deprecation: context.input.message });
 }
-/** Yank a release from new installs, or restore it, and move the package's latest to match. */
+/** Yank a release from new installs, or restore it, moving the channels on it to match. */
 async function yank(
     context: MethodContextOf<typeof release, "yank">,
 ): Promise<ResultOf<typeof release, "yank">> {
-    // read the versions left unyanked once this release is yanked or restored
+    // read the package's other unyanked releases, newest first, and its channels
     const target = context.target;
-    const { isYanked } = context.input;
+    const parent = { id: target.parent.id };
     const kept = await context.read(release).findMany({
-        where: {
-            parent: { id: target.parent.id },
-            id: { ne: target.id },
-            yankedAt: { isNull: true },
-        },
+        where: { parent, id: { ne: target.id }, yankedAt: { isNull: true } },
     });
-    const versions = [...kept.map((each) => each.version), ...(isYanked ? [] : [target.version])];
+    const newest = kept.toSorted((left, right) => Version.compare(right.version, left.version));
+    const channels = await context.read(channel).findMany({ where: { parent } });
 
-    // move the package's latest to the highest of them, none once every release is yanked
-    const [latest] = versions.toSorted((left, right) => Version.compare(right, left));
-    await context.mutate(context.caller, [
-        packageObject.call("advance", { id: target.parent.id, latest: latest ?? null }),
-    ]);
+    // move each channel on a yanked release to the newest older one, latest to the newest, else delete it
+    const older = newest.find((each) => Version.compare(each.version, target.version) < 0);
+    const moved = context.input.isYanked
+        ? channels
+              .filter((each) => each.release.id === target.id)
+              .map((each) => {
+                  const next = older ?? (each.name === LATEST_CHANNEL ? newest[0] : undefined);
 
-    return context.update({ yankedAt: isYanked ? (target.yankedAt ?? context.now) : null });
+                  return next === undefined
+                      ? channel.call("delete", { id: each.id })
+                      : channel.call("update", { id: each.id, release: { id: next.id } });
+              })
+        : [];
+
+    // point latest at a restored release while the package has none
+    const isLatest = channels.some((each) => each.name === LATEST_CHANNEL);
+    const restored =
+        context.input.isYanked || isLatest
+            ? []
+            : [
+                  channel.call("create", {
+                      parent,
+                      name: LATEST_CHANNEL,
+                      release: { id: target.id },
+                  }),
+              ];
+
+    // mark the release, then move the channels its yank or restore changes
+    const updated = await context.update({
+        yankedAt: context.input.isYanked ? (target.yankedAt ?? context.now) : null,
+    });
+    await context.mutate(context.self, [...moved, ...restored]);
+
+    return updated;
 }
 /** Refuse a version before the package's newest release. */
 async function requireNextVersion(
@@ -106,7 +130,7 @@ async function requireNextVersion(
         );
     }
 }
-/** Advance the package's vocabulary, role, latest and look to a release. */
+/** Advance the package's vocabulary, role and look to a release. */
 async function advance(
     context: MethodContextOf<typeof release, "create">,
     packed: Candidate,
@@ -127,7 +151,6 @@ async function advance(
             id: parentId,
             vocabulary: Vocabulary.advance(owner.vocabulary, packed.declarations, packed.version),
             role: packed.role,
-            latest: packed.version,
             title: packed.presentation?.title ?? null,
             description: packed.presentation?.description ?? null,
             icon: packed.presentation === null ? null : { icon: packed.presentation.icon },

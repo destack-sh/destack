@@ -10,7 +10,13 @@ import { type MethodContextOf, PackageDescription, type ResultOf } from "@destac
 import { type Digest, present, schema, Version } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { NpmTarball } from "@destack/registry/npm";
-import { packageObject, type Visibility, release, type Candidate } from "@destack/registry/object";
+import {
+    channel,
+    packageObject,
+    type Visibility,
+    release,
+    type Candidate,
+} from "@destack/registry/object";
 import { ForgeError } from "../error/index.ts";
 import { Forge } from "./forge.ts";
 
@@ -272,9 +278,18 @@ async function publish(
             }),
         ]);
 
-        // insert the release, which advances the package's role, vocabulary and latest
-        await context.mutate(context.self, [
+        // insert the release, which advances the package's role and vocabulary
+        const [created] = await context.mutate(context.self, [
             release.call("create", { parent: { id }, ...published.release }),
+        ]);
+
+        // point the publish's channel at the release
+        await context.mutate(context.self, [
+            channel.call("create", {
+                parent: { id },
+                name: context.input.channel,
+                release: { id: present(created, "a published release").id },
+            }),
         ]);
     }
 
