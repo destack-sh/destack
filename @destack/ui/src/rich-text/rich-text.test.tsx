@@ -1,7 +1,5 @@
-import type { Choice } from "@destack/object";
 import { Markdown, MarkdownParser, Mention } from "@destack/object/markdown";
-import { ObjectReference, Subject } from "@destack/sync";
-import { present } from "@destack/schema";
+import { Subject } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { markup, render, testWorld } from "@destack/view/test";
@@ -220,31 +218,17 @@ test("label todo boxes", () => {
     });
 });
 
-test("draw mentions live", () => {
-    // mention Ada and Grace, of whom the reader can read Ada alone, then rename Ada
-    const [ada, grace] = ["ada", "grace"].map((id) =>
-        Subject.parse({
-            packageId: "package-01996ab0-0000-7000-8000-000000000009",
-            type: "person",
-            scope: "team",
-            id,
-        }),
-    );
-    const key = ObjectReference.key(present(ada, "Ada"));
-    const choiceOf = (title: string): ReadonlyMap<string, Choice> =>
-        new Map([[key, { value: key, title }]]);
-    const [mentions, setMentions] = createSignal(choiceOf("Ada"));
-    const text = `Ask ${Mention.markdown(present(ada, "Ada"), "Ada")} and ${Mention.markdown(present(grace, "Grace"), "Grace")}`;
-    const { container } = render(() => (
-        <RichText blocks={Markdown.parse(text)} mentions={mentions()} />
-    ));
-    flush();
-    const before = container.querySelector("p")?.textContent;
-    setMentions(choiceOf("Ada Lovelace"));
+test("draw mentions by type outside a view", () => {
+    // mention Ada with no mounted view to read her through
+    const ada = Subject.parse({
+        packageId: "package-01996ab0-0000-7000-8000-000000000009",
+        type: "person",
+        scope: "team",
+        id: "ada",
+    });
+    const text = `Ask ${Mention.markdown(ada, "Ada")}`;
+    const { container } = render(() => <RichText blocks={Markdown.parse(text)} />);
     flush();
 
-    expect([before, container.querySelector("p")?.textContent]).toEqual([
-        "Ask @Ada and @No access",
-        "Ask @Ada Lovelace and @No access",
-    ]);
+    expect(container.querySelector("p")?.textContent).toBe("Ask @mention");
 });

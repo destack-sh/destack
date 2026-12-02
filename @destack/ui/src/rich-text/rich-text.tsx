@@ -1,5 +1,6 @@
 import type { Grammar } from "@destack/code";
-import type { Block, Choice, TextSpan } from "@destack/object";
+import { type Block, Choice, type TextSpan } from "@destack/object";
+import type { Localization } from "@destack/locale";
 import { t } from "@destack/locale";
 import { type JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
@@ -18,7 +19,10 @@ import {
     Show,
     untrack,
     useContext,
+    useEnvironment,
     useLocale,
+    useObject,
+    ObjectLookupContext,
 } from "@destack/view";
 import { Checkbox } from "../checkbox/index.ts";
 import {
@@ -160,8 +164,6 @@ export type RichTextProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class
         readonly grammar?: (language: string) => Grammar | undefined;
         /** Handle a person checking a todo, which none can by default. */
         readonly onTodoChange?: (block: Block, isChecked: boolean) => void;
-        /** The mentioned objects the reader can read, by `ObjectReference.key`. */
-        readonly mentions?: ReadonlyMap<string, Choice>;
     };
 
 /** What the blocks of a rich text read from it. */
@@ -178,8 +180,6 @@ interface RichTextControl {
     readonly reveal: Pick<Reveal, "isWaiting" | "isFading" | "add">;
     /** Read what handles a person checking a todo. */
     readonly onTodoChange: () => ((block: Block, isChecked: boolean) => void) | undefined;
-    /** Read the mentioned objects the reader can read, none where mentions show as written. */
-    readonly mentions: () => ReadonlyMap<string, Choice> | undefined;
 }
 
 /** The rich text around its blocks. */
@@ -190,7 +190,6 @@ const RichTextContext = createContext<RichTextControl>({
     isStreaming: () => false,
     reveal: { isWaiting: () => false, isFading: () => false, add: () => {} },
     onTodoChange: () => undefined,
-    mentions: () => undefined,
 });
 
 /** Render rich text: its blocks as they change, each drawn by its type. */
@@ -205,7 +204,6 @@ export function RichText(properties: RichTextProperties): JSX.Element {
         "allowsImage",
         "grammar",
         "onTodoChange",
-        "mentions",
     );
     const reveal = createReveal({
         blocks: () => properties.blocks,
@@ -219,7 +217,6 @@ export function RichText(properties: RichTextProperties): JSX.Element {
         isStreaming: () => properties.isStreaming === true,
         reveal,
         onTodoChange: () => properties.onTodoChange,
-        mentions: () => properties.mentions,
     };
 
     return (
@@ -573,12 +570,13 @@ function SpanView(properties: {
     readonly span: TextSpan;
 }): JSX.Element {
     // draw a node as its owner does, a mention as its object looks now, else by its type
-    const { components, mentions } = useContext(RichTextContext);
+    const { components } = useContext(RichTextContext);
+    const lookup = useContext(ObjectLookupContext);
     const span = untrack(() => properties.span);
     if (!("text" in span)) {
         const { type, value } = span.node;
         const own = untrack(() => components().nodes?.[type]);
-        const isMention = type === "mention" && untrack(mentions) !== undefined;
+        const isMention = type === "mention" && lookup !== null;
 
         // draw it by its owner's component, as a mention, or by its type
         if (own !== undefined) {
@@ -755,6 +753,22 @@ function Anchor(properties: {
     );
 }
 
+/** Title a mention its reader cannot see yet or at all. */
+function absent(status: "waiting" | "missing" | "failed", locale: Localization): string {
+    // nothing while it is read
+    if (status === "waiting") {
+        return "";
+    }
+    // no access where the reader cannot read it
+    else if (status === "missing") {
+        return locale.render(t.context("label")`No access`);
+    }
+    // unavailable where it failed to read
+    else {
+        return locale.render(t.context("label")`Unavailable`);
+    }
+}
+
 /** Read the text of spans alone. */
 function plainOf(spans: readonly TextSpan[]): string {
     return spans.map((span) => ("text" in span ? span.text : "")).join("");
@@ -765,16 +779,22 @@ function MentionNode(properties: {
     /** The subject mentioned. */
     readonly subject: Subject;
 }): JSX.Element {
-    // read the object by its reference's key, without the subject's relation
-    const { mentions } = useContext(RichTextContext);
+    // follow the object by its reference, without the subject's relation
     const locale = useLocale();
+    const { clock, timeZone } = useEnvironment();
     const { packageId, type, scope, id } = untrack(() => properties.subject);
-    const key = ObjectReference.key({ packageId, type, scope, id });
-    const choice = (): Choice =>
-        mentions()?.get(key) ?? {
-            value: key,
-            title: locale.render(t.context("label")`No access`),
-        };
+    const reference = { packageId, type, scope, id };
+    const found = useObject(() => reference);
+
+    // draw it as its type presents it, else as waiting, missing or failed
+    const choice = (): Choice => {
+        const state = found();
+        const moment = { now: clock.now(), timeZone };
+
+        return state.status === "found"
+            ? Choice.object(state.type, reference, state.row, moment, locale)
+            : { value: ObjectReference.key(reference), title: absent(state.status, locale) };
+    };
 
     return <Mention choice={choice()} />;
 }
