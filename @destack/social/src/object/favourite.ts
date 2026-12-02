@@ -1,9 +1,9 @@
 import { space } from "@destack/account/object";
 import { relation } from "@destack/access";
-import { defineObject, field, orderable } from "@destack/object";
+import { defineObject, field, orderable, published } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
-/** A principal's private star on any object, in the principal's own order, as bookmarks are. */
+/** A principal's star on any object, in their own order, published while its object is. */
 export const favourite = defineObject(
     {
         name: "favourite",
@@ -14,7 +14,7 @@ export const favourite = defineObject(
             /** The principal. */
             owner: field.subject().caller(),
             /** The object starred, of any type and in any space. */
-            object: field.object(),
+            object: field.object().inverse("favourites"),
         },
         constraints: {
             owner: { kind: "unique", on: ["owner", "object"] },
@@ -22,7 +22,10 @@ export const favourite = defineObject(
         access: {
             permissions: { own: relation("owner") },
         },
-        traits: [orderable({ within: "owner", move: "own" })],
+        traits: [
+            orderable({ within: "owner", move: "own" }),
+            published({ to: "universe", fields: ["owner", "object"] }),
+        ],
     },
     (method) => ({
         /** Star an object, once per principal. */
