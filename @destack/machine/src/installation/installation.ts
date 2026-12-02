@@ -94,42 +94,41 @@ export function implementInstallations(options: InstallationOptions) {
         },
         methods: {
             create: async (call, next) => {
-                // identify it by its scope and name, as readers derive it, then roll it out as its installer
+                // identify it by its scope and name, as readers derive it
                 const id = await InstallationId.of(
                     { id: call.scope },
                     call.input.name,
                     call.environment.crypto,
                 );
-                const created = await next(call.identify(id));
 
-                return await deployed(call, created);
+                return await next(call.identify(id));
             },
             update: async (call, next) => {
-                // apply its version now
+                // record its spec
                 const { selection } = call.input;
                 const updated = await next(call);
 
-                // deploy a changed selection unresolved, which its reconcile resolves again
+                // record a person updating it as the submitter, who consents to what the revision requests
+                const { subject } = call.caller;
+                const submitted = principal.user.is(subject)
+                    ? { submittedBy: Subject.object(subject) }
+                    : {};
+
+                // leave a changed selection unresolved, which its reconcile resolves again
                 const isMoved =
                     selection !== undefined &&
                     canonicalize(selection) !== canonicalize(call.target.selection);
-                if (isMoved) {
-                    const unresolved = { version: null };
-                    await call.observe(installation, updated, {
-                        conditions: {},
-                        fields: unresolved,
-                    });
-
-                    return await deployed(call, { ...updated, ...unresolved });
+                const fields = { ...submitted, ...(isMoved ? { version: null } : {}) };
+                if (Object.keys(fields).length > 0) {
+                    await call.observe(installation, updated, { conditions: {}, fields });
                 }
 
-                return await deployed(call, updated);
+                return { ...updated, ...fields };
             },
             delete: async (call, next) => {
-                // refuse uninstalling one another installation requires, then drain it and what only it required
+                // refuse uninstalling one another installation requires, then remove it and what only it required
                 await refuseDependents(call, call.target, options);
                 const deleted = await next(call);
-                await applyDirect(call, call.target);
                 await removeUnrequired(call, call.target.scope, options);
 
                 return deleted;
@@ -180,16 +179,7 @@ export function implementInstallations(options: InstallationOptions) {
                     await new ApplicationInstallation(target, options).reconcile(call);
                 }
 
-                // record a person deploying as the submitter, who consents to what the revision requests
-                const { subject } = call.caller;
-                const isSubmitted =
-                    principal.user.is(subject) &&
-                    Subject.key(subject) !==
-                        (target.submittedBy === null ? undefined : Subject.key(target.submittedBy));
-
-                return isSubmitted
-                    ? call.updateStatus({ submittedBy: Subject.object(subject) })
-                    : stored(call);
+                return stored(call);
             },
             follow: {
                 handle: (context) => {
@@ -208,17 +198,10 @@ export function implementInstallations(options: InstallationOptions) {
                 },
             },
             approve: async (call) => {
-                // accept each plan waiting as the approver reviewed them, then apply
-                const target = call.target;
+                // accept each plan waiting as the approver reviewed them
                 await (
-                    await Approval.of(call, options.resources, target)
+                    await Approval.of(call, options.resources, call.target)
                 ).approve(call.input.plan, call);
-                await call.mutate(call.self, [
-                    installation.call(
-                        "reconcile",
-                        installation.target({ scope: target.scope, id: target.id }),
-                    ),
-                ]);
 
                 return stored(call);
             },
@@ -237,33 +220,6 @@ function checkController(): ObjectController<typeof installation> {
         by: ["id"],
         call: "reconcile",
     };
-}
-
-/** Reconcile an installation written directly, leaving a declared one to its stack. */
-async function applyDirect(
-    call: MethodContext,
-    installed: Pick<Installation, "id" | "scope" | "managerInstallationId">,
-): Promise<void> {
-    if (installed.managerInstallationId === null) {
-        await call.mutate(call.self, [
-            installation.call(
-                "reconcile",
-                installation.target({ scope: installed.scope, id: installed.id }),
-            ),
-        ]);
-    }
-}
-
-/** Reconcile a written installation directly, answering it as the reconcile left it. */
-async function deployed<Written extends Installation>(
-    call: MethodContext,
-    written: Written,
-): Promise<Written> {
-    // deploy it, then read it again, as the deploy observes its status
-    await applyDirect(call, written);
-    const read = await call.read(installation).findFirst({ where: { id: written.id } });
-
-    return { ...written, ...present(read, `the deployed installation ${written.id}`) };
 }
 
 /** Read a call's installation after its writes, as loaded once the call removed it. */
@@ -289,7 +245,7 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
         // key by identifier, as a name addresses an installation only within its space
         by: ["id"],
         reads: [
-            // the installation once its spec changes, unless the call changing it reconciled it
+            // the installation once its spec changes
             {
                 table: installation.table,
                 where: { generation: { gt: { field: "syncedGeneration" } } },
