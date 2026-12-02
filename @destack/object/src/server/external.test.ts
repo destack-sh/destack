@@ -20,7 +20,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { implementPackage } from "./index.ts";
 import { ObjectReplica } from "../device/index.ts";
 import { definePackage, type MethodVisibility } from "@destack/object";
-import { notebook, notesPackage } from "../test/note.ts";
+import { note, notebook, notesPackage } from "../test/note.ts";
 import objectPackage from "../package.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -203,7 +203,7 @@ test("read external objects", async () => {
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
-    const local = await TestDatabase.create(ObjectReplica.tables({ notebook, entry }), {
+    const local = await TestDatabase.create(ObjectReplica.tables({ notebook, note, entry }), {
         environment: world,
         dialect: "sqlite",
     });
@@ -211,7 +211,7 @@ test("read external objects", async () => {
     const client = await ObjectReplica.open({
         environment: world,
         database: local.database,
-        objects: { notebook, entry },
+        objects: { notebook, note, entry },
         scope: spaceId,
         caller: principal.user.reference("universe", users.alice),
         remote: served.as(users.alice).connect(notebooks, { scope: spaceId }),

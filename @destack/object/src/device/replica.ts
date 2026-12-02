@@ -254,9 +254,7 @@ class Replica<
 
         // replicate the scope's objects for the caller, and the principals storing local objects
         this.#relations =
-            base === undefined
-                ? new RelationGraph(Object.values(options.objects))
-                : base.#relations;
+            base === undefined ? Replica.#related(Object.values(options.objects)) : base.#relations;
         this.$scope = options.scope;
         this.$caller = options.caller;
         this.#owners = [options.caller, ...(options.device === undefined ? [] : [options.device])];
@@ -585,6 +583,29 @@ class Replica<
             })),
             ...(await database.unapplied(local)),
         ];
+    }
+
+    /** Relate a client's types, refusing a rollup over a relation they lack. */
+    static #related(objects: readonly ObjectType[]): RelationGraph {
+        // relate the types, as their packages declare them
+        const graph = new RelationGraph(objects);
+
+        // find a rollup counting over a type the client lacks, such as a package's other types
+        const missing = graph.objects.flatMap((object) =>
+            Object.entries(object.rollups).flatMap(([name, expression]) =>
+                Expression.rollups(expression)
+                    .filter(({ via }) => graph.relations.of(object.table)[via] === undefined)
+                    .map(({ via }) => ({ object, name, via })),
+            ),
+        );
+        const first = missing[0];
+        if (first !== undefined) {
+            throw new TypeError(
+                `rollup '${first.name}' of '${first.object.name}' is invalid: the client's types lack its relation '${first.via}'`,
+            );
+        }
+
+        return graph;
     }
 
     /** Split a client's tables into replicated tables and local object tables. */

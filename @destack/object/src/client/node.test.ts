@@ -2342,6 +2342,27 @@ function columns(rows: readonly Readonly<Record<string, unknown>>[], ...names: s
     return rows.map((row) => names.map((name) => row[name]));
 }
 
+test("refuse a rollup without its relation's type", async () => {
+    const { connection, environment } = await serveNotes();
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+
+    // open a client with notebooks alone, lacking the notes their note count counts
+    const opening = ObjectReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    });
+    await expect(opening).rejects.toThrow(
+        new TypeError(
+            "rollup 'noteCount' of 'notebook' is invalid: the client's types lack its relation 'notes'",
+        ),
+    );
+});
+
 test("read once from the replica, offline too", async () => {
     const { connect, openDevice, simulation, clock } = await serveNotes();
     const alice = connect(users.alice);
