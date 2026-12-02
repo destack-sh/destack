@@ -4,7 +4,7 @@ import { Entitlement } from "@destack/finance/object";
 import { enforceSpace } from "./entitlement.ts";
 import { eq } from "@destack/db";
 import type { ObjectController, ObjectReconciliation, Observation } from "@destack/object";
-import { present, type UuidEnvironment, type JsonObject } from "@destack/schema";
+import { present, type UuidEnvironment } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { ObjectRemote } from "@destack/object/client";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
@@ -72,7 +72,6 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
                 await report(
                     options.remote,
                     row,
-                    "observe",
                     { observedGeneration: row.generation, conditions },
                     store.environment,
                 );
@@ -152,8 +151,12 @@ async function remove(
         return;
     }
 
-    // remove its row at the universe as the space
-    await report(options.remote, row, "finalize", {}, store.environment).catch(refuseUnlessRemoved);
+    // remove its row at the universe as this machine, which a repeated removal finds gone
+    const finalize = space.call("finalize", { accountId: row.scope, id: row.id });
+    await ObjectRemote.mutate(options.remote, row.scope, {
+        id: RequestId.create(store.environment),
+        calls: [finalize],
+    }).catch(refuseUnlessRemoved);
 }
 
 /** Rethrow a call's failure unless the universe already removed the row the call targets. */
@@ -164,15 +167,17 @@ function refuseUnlessRemoved(error: unknown): void {
     }
 }
 
-/** Run a method of a space's row at its home, the universe, as the space itself. */
+/** Record a space's conditions on its row at its home, the universe, as the space itself. */
 async function report(
     remote: ObjectRemote,
     row: Pick<Space, "id" | "scope">,
-    name: "observe" | "finalize",
-    input: JsonObject,
+    observation: {
+        readonly observedGeneration: number;
+        readonly conditions: Observation["conditions"];
+    },
     environment: UuidEnvironment,
 ): Promise<void> {
-    const call = space.call(name, { accountId: row.scope, id: row.id, ...input });
+    const call = space.call("observe", { accountId: row.scope, id: row.id, ...observation });
     await ObjectRemote.mutate(
         remote,
         row.scope,

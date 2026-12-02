@@ -24,7 +24,7 @@ import {
     InstallationBindingState,
     InstallationKind,
 } from "@destack/object";
-import { placement, Space, space } from "@destack/account/object";
+import { Space, space } from "@destack/account/object";
 import { ResourceId } from "@destack/resource";
 import { and, eq, isNull, now, or, Condition, type Relation, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -39,7 +39,7 @@ import {
     Version,
 } from "@destack/schema";
 import { RetryPolicy, untilAborted } from "@destack/environment";
-import { Scope } from "@destack/sync";
+import { Scope, replica } from "@destack/sync";
 import { Failure } from "@destack/error";
 import {
     InstanceExit,
@@ -133,17 +133,9 @@ export function implementDeployment(options: DeploymentOptions) {
                         fields: ["status"],
                         on: { installationId: "installationId" },
                     },
-                    // wake the space's live deployments once a move fences or lifts its scope, or its placement changes
-                    {
-                        table: Scope.table,
-                        fields: ["movedTo", "suspendedAt"],
-                        on: { scope: "scope" },
-                    },
-                    {
-                        table: placement.table,
-                        fields: ["machineId", "targetId", "status", "epoch"],
-                        on: { scope: "spaceId" },
-                    },
+                    // wake the space's live deployments once it stops or starts being served here, as Space.served reads
+                    { table: Scope.table, fields: ["fencedAt"], on: { scope: "scope" } },
+                    { table: replica, fields: [], on: { scope: "scope" } },
                 ],
                 reconcile: async (reconciliation) => {
                     // reconcile a deployment of a served space the machine runs
