@@ -93,11 +93,49 @@ A static view has an `origin`, `pages` with its paths, an optional `document`, a
 
 ### Live data
 
-`useClient({ note })` reads and calls notes as collections, as in `@destack/object`: `client.note.update(…)` shows its prediction at once.
-It reads and writes the scope the type lives in for the view, or `{ scope }`: `"home"`, `"account"`, or a space's identifier.
-`useQuery(() => client.note.findMany(…))` follows a collection's read live on the person's device, anew whenever what it reads changes.
-`useSearch(text, { types, limit })` finds objects as a person types, in the scopes of the view.
-`useFiles(note)` sends files of notes and writes their addresses, as `ObjectFileClient` in `@destack/object`.
+`useClient` and `useQuery` read and write the objects of the view's scopes, and `useObject` follows one object by its reference in any scope.
+
+```tsx
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, field, shareable } from "@destack/object";
+import type { ObjectReference } from "@destack/sync";
+import { useClient, useObject, useQuery } from "@destack/view";
+
+/** A note. */
+const note = defineObject({
+    name: "note",
+    plural: "notes",
+    title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+    container: "scope",
+    fields: { title: field.string() },
+    traits: [shareable({})],
+});
+
+/** Count the notes and add one, and show the note another one mentions. */
+export function Notes(properties: { readonly mention: ObjectReference }) {
+    // follow the notes, each write shown at once
+    const client = useClient({ note });
+    const notes = useQuery(() => client.note.findMany({ orderBy: { title: "asc" } }));
+    const add = () => client.note.create({ title: "Groceries" });
+
+    // follow the mentioned note, read in one query with the view's other mentions
+    const mentioned = useObject(() => properties.mention);
+    const title = () => {
+        const state = mentioned();
+
+        return state.status === "found" ? String(state.row["title"]) : "…";
+    };
+
+    return (
+        <section data-state={notes.state()}>
+            <p>{notes().length} notes, mentioning {title()}</p>
+            <button type="button" onClick={add}>
+                Add
+            </button>
+        </section>
+    );
+}
+```
 
 ### Actions
 
@@ -111,10 +149,10 @@ A key of a longer shortcut such as `"g m"` waits for the next, and `sequence.pro
 | `at(element)`                    | lists every action there, with the methods of the objects            |
 | `on(element)`                    | lists the actions on the nearest row, card or page                   |
 | `subjectAt(element)`             | finds that row, card or page                                         |
-| `has(reference, element)`        | reports whether it runs there                                        |
+| `has(action, element)`           | reports whether it runs there                                        |
+| `prompt(prompt)`                 | prompts the person for missing inputs, as `ActionDialog` does        |
+| `report(report)`                 | reports failures to the person, as `Toaster` does                    |
 | `keybindings(action, isCommand)` | lists the person's keys for it, else its own                         |
-
-`handleAsking` asks the person for what is missing, and `handleFailing` tells what failed, as `ActionDialog` and `Toaster` of `@destack/ui` do.
 
 ### Handlers
 
@@ -298,8 +336,7 @@ export function RenameNote(properties: {
 
 ### Keep a form's edits as a draft
 
-`useDraft` keeps a form's edits under a key once the person pauses, and gives them back on any of their devices.
-The form drops the draft once it has no edits.
+`useDraft` gives a form a key to keep its unsaved edits under.
 
 ```tsx
 import { schema } from "@destack/schema";
@@ -308,28 +345,16 @@ import { useDraft, useForm } from "@destack/view";
 /** A note's title. */
 const Title = schema.object({ title: schema.string().min(1).max(20) });
 
-/** Rename a note, keeping the unsaved title on all the person's devices. */
-export function RenameNote(properties: {
-    readonly id: string;
-    readonly title: string;
-    readonly rename: (title: string) => Promise<void>;
-}) {
-    // edit the title, its unsaved edits kept under the note's key
-    const { kept, keep } = useDraft(() => `${properties.id}/rename`);
-    const form = useForm({
-        values: () => ({ title: properties.title }),
+/** Edit a note's title, its unsaved edits kept on all the person's devices. */
+export function useTitle(id: string, title: string, rename: (title: string) => Promise<void>) {
+    const { kept, keep } = useDraft(() => `${id}/title`);
+
+    return useForm({
+        values: () => ({ title }),
         schema: Title,
-        submit: ({ title }) => properties.rename(title),
+        submit: (values) => rename(values.title),
         draft: { schema: schema.object({ title: schema.string().exactOptional() }), kept, keep },
     });
-    const title = form.field("title");
-
-    return (
-        <form onSubmit={(event) => (event.preventDefault(), form.submit())}>
-            <input value={title.value()} onInput={(event) => title.set(event.currentTarget.value)} />
-            <button>Save</button>
-        </form>
-    );
 }
 ```
 
@@ -378,22 +403,28 @@ export function Pages() {
 }
 ```
 
-### Read the person's setting
+### Change a person's setting
 
-`useSetting` reads this device's value first, and sets the value in the person's settings or on this device.
+`useSetting` reads a person's setting, and sets it for them or for this device alone.
 
 ```tsx
 import { appearance } from "@destack/view/setting";
 import { useSetting } from "@destack/view";
 
-/** Show the person's appearance setting, and set it to dark on this device. */
+/** Switch the person to dark, everywhere or on this device alone. */
 export function Appearance() {
     const [value, set] = useSetting(appearance);
 
     return (
-        <button type="button" onClick={() => set("dark", "device")}>
-            {value() ?? "system"}
-        </button>
+        <section>
+            <p>{value() ?? "system"}</p>
+            <button type="button" onClick={() => set("dark")}>
+                Dark everywhere
+            </button>
+            <button type="button" onClick={() => set("dark", "device")}>
+                Dark here
+            </button>
+        </section>
     );
 }
 ```
