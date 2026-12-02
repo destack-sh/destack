@@ -98,7 +98,7 @@ type ObjectTrigger<Object extends ObjectType> =
           /** The one field keying the objects worked on, the type's key field by default. */
           readonly by?: readonly [keyof RecordImage<Object["table"]> & string];
           /** The other table whose column lists every key, the type's own by default. */
-          readonly for?: Projection["all"];
+          readonly for?: Projection["all"][number];
           /** The controlled objects a pass reports Synced on, its own by default. */
           readonly reports?: ObjectReport<Object>;
       } & Exclude<ObjectWork<Object>, { follow: unknown }>);
@@ -284,7 +284,7 @@ export const ObjectController = {
                 ...reads.map((watch) => ObjectController.watch(store, watch)),
                 ObjectController.released(),
             ],
-            all,
+            all: [all],
             result: "rows",
             project: async (key, reconciliation) => {
                 // project an absent object or one of the store's scopes, left to its home where it is a replica

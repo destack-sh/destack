@@ -2973,7 +2973,20 @@ export class ObjectStore {
             };
         });
 
-        return [syncing, store, ...own, ...packages];
+        // push each target's published types in one stream, again once a package's version changes
+        const streams = Published.streams(this.objects);
+        const versions = [...new Set(streams.flat().map((object) => object.package))]
+            .map((each) => `${each.id}@${each.version}`)
+            .toSorted();
+        const publishing: ControllerSet = {
+            controllers: [],
+            projections: streams.map((types) => Published.projection(this, types)),
+            cursors: [],
+            activation: synced,
+            position: `${POSITION_PREFIX}publish@${versions.join(",")}`,
+        };
+
+        return [syncing, store, publishing, ...own, ...packages];
     }
 
     /** Run the store's jobs in one loop until stopped, restarting it as the jobs change. */
@@ -3095,12 +3108,9 @@ export class ObjectStore {
 
     /** List the jobs of the types a filter selects by their package's id. */
     #objectControl(isSelected: (packageId: PackageId) => boolean): ControllerSet {
-        // select the types, and the served ones that publish
+        // select the types
         const selected = [...this.objects, ...this.#catalog.provisioned].filter((object) =>
             isSelected(object.package.id),
-        );
-        const published = this.objects.filter(
-            (object) => isSelected(object.package.id) && Published.is(object),
         );
 
         // work the controllers with a condition by their rows, the ones without by key
@@ -3115,14 +3125,9 @@ export class ObjectStore {
             controllers: declared.flatMap(({ object, controller }) =>
                 "when" in controller ? [ObjectController.control(this, object, controller)] : [],
             ),
-            projections: [
-                ...declared.flatMap(({ object, controller }) =>
-                    "when" in controller
-                        ? []
-                        : [ObjectController.project(this, object, controller)],
-                ),
-                ...published.map((object) => Published.projection(this, object)),
-            ],
+            projections: declared.flatMap(({ object, controller }) =>
+                "when" in controller ? [] : [ObjectController.project(this, object, controller)],
+            ),
             cursors: selected.flatMap((object) => object.cursors.map((cursor) => cursor(this))),
         };
     }

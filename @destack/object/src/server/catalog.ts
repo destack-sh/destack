@@ -1,3 +1,4 @@
+import { Published } from "../trait/published.ts";
 import { Failure } from "@destack/error";
 import { BuildManifest } from "@destack/package/manifest";
 import type { ObjectRemote } from "../replica/remote.ts";
@@ -419,7 +420,12 @@ export class Catalog {
             policies,
             installed,
             follows,
-            shapes: served.flatMap((each) => each.definition.shapes ?? []),
+            shapes: [
+                ...served.flatMap((each) => each.definition.shapes ?? []),
+                ...objects
+                    .filter((object) => Published.is(object))
+                    .flatMap((object) => Published.shapes(object, [...objects, ...replicas])),
+            ],
             standing: served.flatMap((each) => each.definition.standing ?? []),
             onDemand: [...new Set(onDemand)],
             external,
