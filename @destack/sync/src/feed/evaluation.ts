@@ -19,7 +19,7 @@ import { Dataflow, type DataflowInspection } from "../dataflow/dataflow.ts";
 import { Run, type Walk } from "../dataflow/run.ts";
 import { type Decision, Patch, ViewRecord } from "../dataflow/sink.ts";
 import { View } from "../dataflow/view.ts";
-import { type Affected, ALL_ROWS, type Audience, NO_ROWS, Watch } from "./audience.ts";
+import { Affected, ALL_ROWS, type Audience, NO_ROWS, Watch } from "./audience.ts";
 import type { Feed } from "./feed.ts";
 
 /** The recent advances an evaluation stores for the streams that share it. */
@@ -788,18 +788,8 @@ export class Evaluation {
             : {
                   kind: "rows",
                   read: async (positions) =>
-                      Evaluation.#joined(await Promise.all(reads.map((read) => read(positions)))),
+                      Affected.join(await Promise.all(reads.map((read) => read(positions)))),
               };
-    }
-
-    /** Join the conditions of several affected row sets, table by table. */
-    static #joined(sets: readonly ReadonlyMap<Table, Condition>[]): Map<Table, Condition> {
-        const wheres = new Map<Table, Condition[]>();
-        for (const [table, where] of sets.flatMap((set) => [...set])) {
-            wheres.set(table, [...(wheres.get(table) ?? []), where]);
-        }
-
-        return new Map([...wheres].map(([table, each]) => [table, { OR: each }]));
     }
 
     /** Show the feed's database as of a position. */

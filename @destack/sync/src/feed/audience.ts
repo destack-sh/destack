@@ -15,7 +15,7 @@ import type { Query } from "../query/query.ts";
 /** No rows beyond the changed row. */
 export const NO_ROWS: Affected = { kind: "none" };
 
-/** Every row, as a change of the scope's own access decides them all. */
+/** Every row, as a change of a role, a grant or a subject set decides them all. */
 export const ALL_ROWS: Affected = { kind: "all" };
 
 /** An audience that shows and reads every row. */
@@ -76,6 +76,19 @@ export type Affected =
           ) => Promise<ReadonlyMap<Table, Condition>>;
       }
     | { readonly kind: "all" };
+
+/** The rows beyond a changed row whose visibility the change may change. */
+export const Affected = {
+    /** Join the conditions of several row sets, table by table. */
+    join(sets: readonly ReadonlyMap<Table, Condition>[]): Map<Table, Condition> {
+        const wheres = new Map<Table, Condition[]>();
+        for (const [table, where] of sets.flatMap((set) => [...set])) {
+            wheres.set(table, [...(wheres.get(table) ?? []), where]);
+        }
+
+        return new Map([...wheres].map(([table, each]) => [table, { OR: each }]));
+    },
+};
 
 /** The tables and scopes whose changes decide what a subscriber has. */
 export interface Watch {
