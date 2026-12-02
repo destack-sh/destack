@@ -1,5 +1,6 @@
 export {
     ActionRegistryContext,
+    ObjectLookupContext,
     EnvironmentContext,
     TelemetryContext,
     useEnvironment,
@@ -39,3 +40,4 @@ export {
     STROKE_TIME,
 } from "./sequence.ts";
 export * from "./message.ts";
+export { Region, RegionError, type RegionProperties } from "./region.tsx";

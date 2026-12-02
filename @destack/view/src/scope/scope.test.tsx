@@ -4,14 +4,14 @@ import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { defineObject, field } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { Digest, schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { renderView } from "../page/mount.ts";
 import { Errored, For, Loading } from "../solid/flow.ts";
 import { createSignal } from "../solid/reactive.ts";
-import { useClient, useQuery, useSetting } from "./index.ts";
+import { useClient, useObject, useQuery, useSetting } from "./index.ts";
 import { defineSetting } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { changed, frame } from "../test/dom.ts";
@@ -87,12 +87,12 @@ const CONTEXT = {
 /** Open a board's cards offline, as a view's page keeps them, predicting every change locally. */
 async function openClient(
     environment: Environment,
-): Promise<ObjectReplica<{ readonly card: typeof card }>> {
+): Promise<DeviceReplica<{ readonly card: typeof card }>> {
     // keep the cards in a local database whose server never answers
-    const storage = await TestDatabase.create(ObjectReplica.tables({ card }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ card }), {
         environment,
     });
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { card },
@@ -115,7 +115,7 @@ function Cards() {
     const update = objects.card.update;
 
     return (
-        <ul data-complete={String(cards.isComplete())}>
+        <ul data-complete={String(cards.isComplete())} data-state={cards.state()}>
             <For each={cards()}>
                 {(entry) => (
                     <li onClick={() => void update({ id: entry.id, title: `${entry.title}!` })}>
@@ -174,8 +174,9 @@ test("show and rerender rows", async () => {
     await changed(element, () => element.textContent === "ApplesBread", RENDER_MILLISECONDS);
     const [apples, bread] = element.querySelectorAll("li");
 
-    // show the local rows at once, incomplete while the server never answers
-    expect(element.querySelector("ul")?.dataset["complete"]).toBe("false");
+    // show the local rows at once, partial while the server never answers
+    const list = element.querySelector("ul");
+    expect([list?.dataset["complete"], list?.dataset["state"]]).toEqual(["false", "partial"]);
 
     // rename the first card and keep the second card's element
     if (apples === undefined) {
@@ -254,6 +255,66 @@ test("follow a changing filter", async () => {
     await settle("Bread");
     expect([...new Set(shown)]).toEqual(["Apples", "Bread"]);
 });
+
+test("follow objects by reference", async () => {
+    // refer to two cards and one that does not exist, read in one query
+    const { simulation, tab } = testWorld();
+    const client = await openClient(simulation.environment("view"));
+    const apples = await client.card.create({ title: "Apples" }).predicted;
+    const bread = await client.card.create({ title: "Bread" }).predicted;
+    const references = [apples.id, bread.id, "card-01996ab0-0000-7000-8000-00000000000f"].map(
+        (id) => ({ ...card.typeReference, scope: BOARD_ID, id }),
+    );
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(
+            () => (
+                <For each={references}>{(reference) => <Referenced reference={reference} />}</For>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                mount: {
+                    context: CONTEXT,
+                    signal: new AbortController().signal,
+                    clients: () => new Map([[BOARD_ID, client]]),
+                    packages: new Map(),
+                    open: noSpace,
+                    origin: noOrigin,
+                    connect: noConnect,
+                },
+                localization: Localization.of(SOURCE_LOCALE, []),
+                environment: tab,
+            },
+        ),
+    );
+    await changed(
+        element,
+        () => element.textContent === "Apples;Bread;missing;",
+        RENDER_MILLISECONDS,
+    );
+
+    // follow a rename live
+    await client.card.update({ id: apples.id, title: "Pears" }).predicted;
+    await changed(
+        element,
+        () => element.textContent === "Pears;Bread;missing;",
+        RENDER_MILLISECONDS,
+    );
+});
+
+/** Show a referenced card's title, else its state. */
+function Referenced(properties: { readonly reference: ObjectReference }) {
+    const found = useObject(() => properties.reference);
+    const shown = () => {
+        const state = found();
+
+        return state.status === "found" ? schema.string().parse(state.row["title"]) : state.status;
+    };
+
+    return <span>{shown()};</span>;
+}
 
 test("open and close a space", async () => {
     // keep a card in a space the view's context does not open, and open it on request
@@ -344,7 +405,7 @@ test("fail unheld types", async () => {
             },
         ),
     );
-    await expect.poll(() => element.textContent).toBe("the node has no object board");
+    await expect.poll(() => element.textContent).toBe("the replica has no object board");
 });
 
 /** An editor mode the person sets, which a device may override. */
@@ -363,7 +424,7 @@ const DEVICE_ID = schema.identifier("device").parse("device-01996ab0-0000-7000-8
 
 /** Show the person's editor mode. */
 function EditorMode() {
-    const mode = useSetting(editor);
+    const [mode] = useSetting(editor);
 
     return <p>{mode()}</p>;
 }
@@ -371,10 +432,10 @@ function EditorMode() {
 test("show a setting's value", async () => {
     // keep the person's settings and the device's own offline
     const { simulation, tab } = testWorld();
-    const storage = await TestDatabase.create(ObjectReplica.tables({ setting, deviceSetting }), {
+    const storage = await TestDatabase.create(DeviceReplica.tables({ setting, deviceSetting }), {
         environment: simulation.environment("view"),
     });
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: simulation.environment("view"),
         database: storage.database,
         objects: { setting, deviceSetting },

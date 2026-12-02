@@ -1,8 +1,14 @@
 import { type Accessor, createContext, NotReadyError, useContext } from "solid-js";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { TelemetryScope } from "@destack/telemetry";
-import type { ClientOptions, Endpoint, ObjectNode, ObjectConnection } from "@destack/object/client";
+import type {
+    ClientOptions,
+    Endpoint,
+    ObjectReplica,
+    ObjectConnection,
+} from "@destack/object/client";
 import type { ViewContext } from "../declare/context.ts";
+import type { ObjectLookup } from "../scope/lookup.ts";
 import type { ActionRegistry } from "./action.ts";
 
 /** A mounted view. */
@@ -10,9 +16,9 @@ export interface ViewMount {
     /** What the host gives the view. */
     readonly context: ViewContext;
     /** The clients of the scopes the view opens, by scope: the server's, then the device's. */
-    readonly clients: Accessor<ReadonlyMap<string, ObjectNode>>;
+    readonly clients: Accessor<ReadonlyMap<string, ObjectReplica>>;
     /** Open another space with the objects the view opens in spaces, until the signal aborts. */
-    readonly open: (scope: string, signal: AbortSignal) => Promise<ObjectNode>;
+    readonly open: (scope: string, signal: AbortSignal) => Promise<ObjectReplica>;
     /** How the view calls the packages it declares, by package identifier. */
     readonly packages: ReadonlyMap<string, ClientOptions>;
     /** Address a path below the page's origin with the page's credential. */
@@ -31,6 +37,9 @@ export const ViewMountContext = createContext<ViewMount | null>(null);
 
 /** The environment views and components run in, which every render provides. */
 export const EnvironmentContext = createContext<BrowserEnvironment>();
+
+/** The objects a mounted view shows by reference, none outside a mounted view. */
+export const ObjectLookupContext = createContext<ObjectLookup | null>(null);
 
 /** The actions a page's components handle while they are mounted, which every render provides. */
 export const ActionRegistryContext = createContext<ActionRegistry>();

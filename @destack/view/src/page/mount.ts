@@ -7,7 +7,13 @@ import type { Localization } from "@destack/locale";
 import type { ActionRegistry } from "./action.ts";
 import { LocaleContext } from "./locale.ts";
 import { PageRoot } from "./root.ts";
-import { TelemetryContext, type ViewMount, ViewMountContext } from "./context.ts";
+import { ObjectLookup } from "../scope/lookup.ts";
+import {
+    ObjectLookupContext,
+    TelemetryContext,
+    type ViewMount,
+    ViewMountContext,
+} from "./context.ts";
 
 /** What a view's components render under, mounted in a page or prerendered as a static page. */
 export interface ViewRootProperties {
@@ -50,7 +56,12 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                         : createComponent(ViewMountContext, {
                               value: mount,
                               get children() {
-                                  return localized();
+                                  return createComponent(ObjectLookupContext, {
+                                      value: new ObjectLookup(mount),
+                                      get children() {
+                                          return localized();
+                                      },
+                                  });
                               },
                           });
                 },
