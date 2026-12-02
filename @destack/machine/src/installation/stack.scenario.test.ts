@@ -28,13 +28,13 @@ import {
     Status,
     CallError,
 } from "@destack/object";
-import { STACKS } from "@destack/account/test";
+import { STACKS, STRANGER_EMAIL } from "@destack/account/test";
 import { Account, space } from "@destack/account/object";
 import socialPackage from "@destack/social/package";
 import { favourite, review } from "@destack/social/object";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { and, defineDatabase, eq, isNotNull } from "@destack/db";
+import { and, defineDatabase, eq, Expression, isNotNull } from "@destack/db";
 import { databaseProvider } from "@destack/db/database";
 import { BunSqliteDatabaseHost } from "@destack/db/bun";
 import { pathToFileURL } from "node:url";
@@ -1774,8 +1774,10 @@ test("publish reviews and stars of public packages", async () => {
         const universe = fixture.universe.universe.store.database.snapshot();
         const reviews = await universe.read(review.table).findMany({});
         const favourites = await universe.read(favourite.table).findMany({});
+        const packages = await universe.read(packageObject.table).findMany({});
 
         return {
+            packages: packages.map((row) => [row["name"], row["visibility"]]),
             reviews: reviews.map((row) => [row["rating"], row["text"]]),
             favourites: favourites.length,
         };
@@ -1786,6 +1788,23 @@ test("publish reviews and stars of public packages", async () => {
     await fixture.visibility(ids.package, "public");
     await fixture.simulation.idle();
     const shown = await published();
+
+    // read the package with its rating and the reviews at the universe, as someone else
+    const stranger = await fixture.universe.signIn(STRANGER_EMAIL);
+    const [listed] = await stranger.client(registryPackage).package.findMany({
+        scope: Scope.universe.id,
+        where: { id: ids.package },
+        extras: {
+            reviews: Expression.rollup("count", "reviews"),
+            rating: Expression.rollup("avg", "reviews", "rating"),
+        },
+    });
+    const read = {
+        package: [listed?.["name"], listed?.["reviews"], listed?.["rating"]],
+        reviews: (
+            await stranger.client(socialPackage).review.findMany({ scope: Scope.universe.id })
+        ).map((row) => [row.rating, row.text]),
+    };
     await social.review.delete({ spaceId: home, id: created.id });
     await fixture.simulation.idle();
     const deleted = await published();
@@ -1794,12 +1813,13 @@ test("publish reviews and stars of public packages", async () => {
     await fixture.visibility(ids.package, "unlisted");
     await fixture.simulation.idle();
 
-    // expect both held while unlisted, shown once public, and withdrawn on delete and unlisting
-    expect({ held, shown, deleted, withdrawn: await published() }).toEqual({
-        held: { reviews: [], favourites: 0 },
-        shown: { reviews: [[4, "Clear"]], favourites: 1 },
-        deleted: { reviews: [], favourites: 1 },
-        withdrawn: { reviews: [], favourites: 0 },
+    // expect both held while unlisted, shown once public and read with the rating, and withdrawn on delete and unlisting
+    expect({ held, shown, read, deleted, withdrawn: await published() }).toEqual({
+        held: { packages: [], reviews: [], favourites: 0 },
+        shown: { packages: [["notes", "public"]], reviews: [[4, "Clear"]], favourites: 1 },
+        read: { package: ["notes", 1, 4], reviews: [[4, "Clear"]] },
+        deleted: { packages: [["notes", "public"]], reviews: [], favourites: 1 },
+        withdrawn: { packages: [], reviews: [], favourites: 0 },
     });
 });
 
