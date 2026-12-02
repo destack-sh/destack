@@ -409,6 +409,11 @@ export class Compiler implements AsyncDisposable {
         for await (const message of readMessages(sandbox.stdout, (value) =>
             CompilerMessage.parse(value),
         )) {
+            // drop the output of a compiler that stopped or was replaced, whose request already failed
+            if (this.#sandbox !== sandbox || this.#stopping) {
+                return;
+            }
+
             // deliver a result to its request
             if (message.kind === "result") {
                 const pending = this.#pending;
