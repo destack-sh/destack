@@ -1356,11 +1356,13 @@ export class WorkspacePackage {
             this.#compile(member, stamped, sources, declarations),
         );
 
-        // release the content at the versions asked, a new manifest over the same files
+        // release the content at the versions asked, with the toolchain's version in its closure, else the running one's
         const { files } = this.#store.environment;
         const { version } = (await readPackageJson(member.directory, files, versions)).package;
-        const destack =
-            versions[import.meta.destack.package.name] ?? import.meta.destack.package.version;
+        const toolchain = import.meta.destack.package;
+        const isToolchained =
+            member.name === toolchain.name || options.dependencies[toolchain.name] !== undefined;
+        const destack = (isToolchained ? versions[toolchain.name] : undefined) ?? toolchain.version;
         const manifest = await this.#store.release(built.manifest, { version, destack });
 
         return { ...built, manifest };

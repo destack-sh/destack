@@ -263,6 +263,45 @@ test("build browser re-exports", async () => {
     }).toEqual({ outputs: ["browser"], library: "2026.9.0" });
 });
 
+test("stamp the toolchain's version only within its closure", async () => {
+    // write a package outside the toolchain's closure
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-build-stamp-"));
+    const workspaces = { library: { name: "@fixture/library" } };
+    await files.writeTextFile(
+        join(root, "bun.lock"),
+        JSON.stringify({ lockfileVersion: 2, workspaces, packages: {} }),
+    );
+    const directory = join(root, "library");
+    await writePackage(
+        directory,
+        { name: "@fixture/library", exports: { ".": "./src/index.ts" } },
+        { id: "package-01a10a00-0000-7000-8000-000000000021", runtimes: ["bun"] },
+        "export const library = true;\n",
+        files,
+    );
+    expect((await environment.process.spawn(["git", "init", "--quiet", root]).output()).code).toBe(
+        0,
+    );
+
+    // build it with a version for the toolchain too, as a release keeping the toolchain's does
+    await using store = await LocalBuildStore.temporary(environment);
+    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const build = await workspacePackage.build({
+        outputs: { bun: { kind: "module", runtime: "bun" } },
+        versions: { "@destack/build": "2026.12.1", "@fixture/library": "2026.10.0" },
+    });
+
+    // record the running toolchain's version, as the package builds on none of the toolchain's
+    expect({
+        version: build.manifest.package.version,
+        destack: build.manifest.destack,
+    }).toEqual({ version: "2026.10.0", destack: import.meta.destack.package.version });
+});
+
 test("refuse star export cycles", async () => {
     // write a package whose modules star-export each other
     await using simulation = testSimulation();
