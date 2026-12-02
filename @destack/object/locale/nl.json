@@ -31,6 +31,16 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Pushen"
         },
+        "19q24z3vsyyi": {
+            "source": [".input {$count :number}", ".match $count", "one {{Draft}}", "* {{Drafts}}"],
+            "locations": ["src/draft/draft.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Concept}}",
+                "* {{Concepten}}"
+            ]
+        },
         "1a4hxmnm96zw7": {
             "source": "Merge the edits two and then twenty parties made concurrently on one base.",
             "locations": ["src/sequence/rope.scenario.ts"],

@@ -59,11 +59,11 @@ const note = defineObject(
     }),
 );
 
-/** Drafts the universe does not follow. */
-const draft = defineObject({
-    name: "draft",
-    plural: "drafts",
-    title: t`${plural(argument("count"), { one: "Draft", other: "Drafts" })}`,
+/** Scribbles the universe does not follow. */
+const scribble = defineObject({
+    name: "scribble",
+    plural: "scribbles",
+    title: t`${plural(argument("count"), { one: "Scribble", other: "Scribbles" })}`,
     scope: space,
     fields: { title: field.string() },
     access: {
@@ -332,7 +332,9 @@ test("refuse pages outside the published chain", async () => {
         publication: await refusal(apply({ publication: "access" })),
         unfollowed: await refusal(
             apply({
-                parameters: { queries: { draft: { object: "draft", package: draft.package.id } } },
+                parameters: {
+                    queries: { scribble: { object: "scribble", package: scribble.package.id } },
+                },
             }),
         ),
     }).toEqual({
@@ -352,7 +354,7 @@ test("refuse pages outside the published chain", async () => {
             "PUBLICATION_INVALID",
             "publication 'access' is invalid: only queries publish",
         ],
-        unfollowed: ["NOT_FOUND", "OBJECT_NOT_FOUND", "object 'draft' not found"],
+        unfollowed: ["NOT_FOUND", "OBJECT_NOT_FOUND", "object 'scribble' not found"],
     });
 });
 
@@ -400,7 +402,7 @@ test("refuse rows outside the publishing scope", async () => {
 
     // send it into another scope, into another table, then over a note stored in another scope
     const elsewhere = await apply([{ ...written, row: { ...written.row, scope: otherSpaceId } }]);
-    const table = await apply([{ ...written, table: draft.table[TABLE].sqlName }]);
+    const table = await apply([{ ...written, table: scribble.table[TABLE].sqlName }]);
     await universe.database.transaction((transaction) =>
         transaction.log.asReplica(() =>
             transaction
@@ -422,7 +424,7 @@ test("refuse rows outside the publishing scope", async () => {
         table: [
             "FORBIDDEN",
             "TABLE_DENIED",
-            `table '${draft.table[TABLE].sqlName}' is forbidden: a publisher cannot write it`,
+            `table '${scribble.table[TABLE].sqlName}' is forbidden: a publisher cannot write it`,
         ],
         stored: [
             "FORBIDDEN",
@@ -481,7 +483,10 @@ async function openPublishing(): Promise<{
         defineDatabase({
             name: "main",
             ...tablesOf({
-                packages: [objectPackage, { objects: { note, draft, excerpt, star }, tables: [] }],
+                packages: [
+                    objectPackage,
+                    { objects: { note, scribble, excerpt, star }, tables: [] },
+                ],
                 follows: [],
                 tables: [],
             }),
@@ -517,7 +522,7 @@ async function openPublishing(): Promise<{
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([note, draft, excerpt, star]),
+        servers: serversOf([note, scribble, excerpt, star]),
         remote: universe.remote,
         database: owned.database,
         callKey: testCallKey,

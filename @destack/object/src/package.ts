@@ -14,6 +14,7 @@ import { textChunk, textNode } from "./text/object.ts";
 import { link } from "./link/link.ts";
 import { tag, tagging } from "./tag/tag.ts";
 import { property } from "./property/property.ts";
+import { draft } from "./draft/draft.ts";
 
 /** The handle a space and a machine serve their call log and access objects through. */
 export default definePackage({
@@ -38,6 +39,7 @@ export default definePackage({
         tag,
         tagging,
         property,
+        draft,
         link,
         textChunk,
         textNode,

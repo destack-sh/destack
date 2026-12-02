@@ -39,6 +39,7 @@ import * as historyExports from "../history/index.ts";
 import * as sequenceExports from "../sequence/index.ts";
 import * as textExports from "../text/index.ts";
 import * as linkExports from "../link/index.ts";
+import * as draftExports from "../draft/index.ts";
 import * as tagExports from "../tag/index.ts";
 import * as propertyExports from "../property/index.ts";
 import * as stackExports from "../stack/index.ts";
@@ -139,6 +140,7 @@ export class ExportIndex {
                 ...tagExports,
                 ...propertyExports,
                 ...linkExports,
+                ...draftExports,
                 ...stackExports,
                 ...branchExports,
                 ...approvalExports,
