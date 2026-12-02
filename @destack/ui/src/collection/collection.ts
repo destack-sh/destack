@@ -21,8 +21,16 @@ export interface CollectionSection<Item> {
     readonly items: readonly Item[];
 }
 
-/** Whether a collection's items are still loading, loaded, or failed to load. */
-export type CollectionState = "loading" | "loaded" | "failed";
+/** Whether a collection's items are loading, partly there with more to come, loaded, or failed. */
+export type CollectionState = "loading" | "partial" | "loaded" | "failed";
+
+/** What a collection's items wait for: a promise's load, or a query a view follows. */
+export interface CollectionLoad {
+    /** Whether the items are loading, partly there with more to come, loaded, or failed. */
+    readonly state: Accessor<CollectionState>;
+    /** Throw a failed load's error to the nearest error boundary. */
+    readonly check: () => void;
+}
 
 /** The sections of a collection and how it reads the key, text and availability of each item. */
 export interface CollectionOptions<Item> {
@@ -35,7 +43,7 @@ export interface CollectionOptions<Item> {
     /** Report whether an item is unavailable, every item available by default. */
     readonly isDisabled?: (item: Item) => boolean;
     /** The load the items wait for, loaded at once without one. */
-    readonly load?: Load<unknown>;
+    readonly load?: CollectionLoad;
 }
 
 /** The items of a collection laid out for lookups by key and by place. */
@@ -105,6 +113,13 @@ export class Collection<Item> {
         return this.#index().keys.length;
     }
 
+    /** Report whether the first items are pending: loading, or partial with none yet. */
+    isWaiting(): boolean {
+        const state = this.state();
+
+        return state === "loading" || (state === "partial" && this.size() === 0);
+    }
+
     /** Report whether an item has a key. */
     has(key: string): boolean {
         return this.#members[key] === true;
@@ -146,7 +161,7 @@ export class Collection<Item> {
 }
 
 /** A value a promise delivers, followed from loading to loaded or failed. */
-export class Load<Value> {
+export class Load<Value> implements CollectionLoad {
     /** Whether the value is still loading, loaded, or failed to load. */
     readonly state: Accessor<CollectionState>;
     /** The outcome once the promise settles. */

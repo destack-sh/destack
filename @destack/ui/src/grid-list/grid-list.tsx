@@ -79,7 +79,7 @@ const UNMEASURED_ROWS = 24;
 /** The grid list of the nearest grid list as its parts read it, null outside one. */
 const GridListContext = createContext<Pick<
     GridListControl<never>,
-    "focus" | "observe" | "state" | "isEmpty" | "isFitted" | "isFocusedOnHover"
+    "focus" | "observe" | "state" | "isWaiting" | "isEmpty" | "isFitted" | "isFocusedOnHover"
 > | null>(null);
 
 /** The overlays that keep the focus while they are open. */
@@ -323,9 +323,14 @@ export class GridListControl<Item> {
         });
     }
 
-    /** Whether the items are still loading, loaded, or failed to load. */
+    /** Whether the items are loading, partly there with more to come, loaded, or failed. */
     state(): CollectionState {
         return this.collection.state();
+    }
+
+    /** Report whether the list waits for its first items: loading, or partial with none yet. */
+    isWaiting(): boolean {
+        return this.collection.isWaiting();
     }
 
     /** Report whether the items loaded and none are there. */
@@ -623,6 +628,21 @@ export class GridListControl<Item> {
         const isDropped = document.activeElement === document.body;
         if (this.focus.mode === "roving" && this.focus.isFocused() && isDropped) {
             this.#elementOf(key)?.focus({ preventScroll: true });
+        }
+    }
+
+    /** Focus the list from outside it: its current item, else the edge the step comes from. */
+    enter(step: 1 | -1): void {
+        // take the current item, else the first going down and the last going up
+        const current = this.focus.current();
+        const edge = step === 1 ? 0 : this.collection.size() - 1;
+        const key =
+            current !== undefined && this.collection.has(current)
+                ? current
+                : this.collection.at(edge);
+        if (key !== undefined) {
+            this.focus.enter(key);
+            this.focus.reveal(key);
         }
     }
 
@@ -944,7 +964,7 @@ interface GridListHeadingAttributes extends Pick<JSX.HTMLAttributes<HTMLDivEleme
 /** Read the grid list of the nearest grid list, refusing parts outside one. */
 export function useGridList(): Pick<
     GridListControl<never>,
-    "focus" | "observe" | "state" | "isEmpty" | "isFitted" | "isFocusedOnHover"
+    "focus" | "observe" | "state" | "isWaiting" | "isEmpty" | "isFitted" | "isFocusedOnHover"
 > {
     const control = useContext(GridListContext);
     if (control === null) {
@@ -1114,7 +1134,7 @@ export function GridListLoading(
     const control = useGridList();
 
     return (
-        <Show when={control.state() === "loading"}>
+        <Show when={control.isWaiting()}>
             {renderPart("div", "grid-list-loading", properties, styles.note, { role: "status" })}
         </Show>
     );

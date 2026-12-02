@@ -8,10 +8,11 @@ import {
     AutocompleteControl,
     AutocompleteInput,
 } from "../autocomplete/index.ts";
-import { type CollectionSection, Load } from "../collection/index.ts";
+import { type CollectionSection, type CollectionState, Load } from "../collection/index.ts";
 import {
     GridList,
     GridListControl,
+    GridListEmpty,
     GridListLoading,
     type GridListMove,
     GridListProvider,
@@ -259,6 +260,50 @@ test("throw load failures", async () => {
     expect(container.querySelector("[role=alert]")?.textContent).toBe(
         "TypeError: the digits are offline",
     );
+});
+
+test("wait on a partial load", () => {
+    // follow items live, partial until their source has them whole
+    const [items, setItems] = createSignal<readonly string[]>([]);
+    const [state, setState] = createSignal<CollectionState>("partial");
+    const { container } = render(() => {
+        const grid = new GridListControl<string>({
+            load: { state, check: () => undefined },
+            sections: () => [{ key: "digits", items: items() }],
+            key: (digit) => digit,
+            text: (digit) => digit,
+        });
+
+        return (
+            <GridListProvider control={grid}>
+                <GridListLoading>Loading digits</GridListLoading>
+                <GridListEmpty>No digits</GridListEmpty>
+                <GridList control={grid} aria-label="Digits" label={(digit) => digit} />
+            </GridListProvider>
+        );
+    });
+    const shown = () => {
+        flush();
+
+        return [
+            container.querySelector("[role=status]")?.textContent ?? null,
+            [...container.querySelectorAll("[role=gridcell]")].map((cell) => cell.textContent),
+        ];
+    };
+
+    // wait with none, show the first while partial, then empty once loaded
+    const waiting = shown();
+    setItems(["1"]);
+    const partial = shown();
+    setItems([]);
+    setState("loaded");
+    const empty = [shown(), container.querySelector("[data-slot=grid-list-empty]")?.textContent];
+
+    expect({ waiting, partial, empty }).toEqual({
+        waiting: ["Loading digits", []],
+        partial: [null, ["1"]],
+        empty: [[null, []], "No digits"],
+    });
 });
 
 /** Press and release a key on the focused element. */
