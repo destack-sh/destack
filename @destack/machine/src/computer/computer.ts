@@ -36,6 +36,7 @@ import { BunKeychain, type KeychainStore } from "@destack/identity/bun";
 import { mailConnector } from "@destack/mail/transport";
 import { PrintTransport } from "@destack/mail/print";
 import { traceSampling } from "@destack/stack/setting";
+import { installation } from "@destack/stack/object";
 import { ResourceContext } from "@destack/resource/context";
 import { Identifier, present, schema } from "@destack/schema";
 import {
@@ -189,8 +190,8 @@ export class Computer implements AsyncDisposable {
             // index the machine's build store beside its objects
             tables: BUILD_STORE_TABLES,
         }),
-        // replicate the universe's directory and the steps placed on this machine
-        replicated: [BUILD_COMPILE.workflow.step.table, ...Machine.replicated],
+        // replicate the universe's directory, the steps placed on this machine and the installations selecting its checkouts
+        replicated: [BUILD_COMPILE.workflow.step.table, installation.table, ...Machine.replicated],
     });
 
     /** The machine serving its spaces while enrolled. */
@@ -772,15 +773,16 @@ export class Computer implements AsyncDisposable {
             builtins,
             egress,
             // serve an installation below this machine's origin, where its space runs
-            url: async (scope, installation) => InstallationMount.url(origin, scope, installation),
+            url: async (scope, installationId) =>
+                InstallationMount.url(origin, scope, installationId),
             // name the universe the machine is enrolled in
             universe: async () => (await machine().universe()).origin,
             // sample each installation as its settings set, batching as the machine's own variables set
-            workloadTelemetry: async (scope, installation) => ({
+            workloadTelemetry: async (scope, installationId) => ({
                 sampling: await SettingValue.resolve(
                     (await machine().space(scope)).database.snapshot(),
                     traceSampling,
-                    { scope, installation },
+                    { scope, installation: installationId },
                 ),
                 delay: OtlpExporter.delay(options.environment.process.variables),
             }),

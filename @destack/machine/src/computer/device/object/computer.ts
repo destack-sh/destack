@@ -37,8 +37,6 @@ export const computer = defineObject(
             machine: field.reference(principal.machine).immutable(),
             /** The enrollment, absent before the machine enrolled. */
             enrollment: field.json(MachineEnrollment).optional(),
-            /** The computer's own space in its account, absent before the machine enrolled. */
-            space: field.string(schema.identifier("space")).optional(),
 
             // process
             /** The machine version running. */
@@ -80,15 +78,20 @@ export const computer = defineObject(
             }),
             prepared: MachineEnrollment,
         }),
-        /** Provision the computer's own space in its account, unless it has one. */
+        /** Provision the machine's local and sandbox spaces, keeping those it has. */
         provision: method.mutation({
             title: t.context("action")`Provision`,
             permission: "enroll",
             input: schema.object({
-                /** The signed-in person the space is created as. */
+                /** The signed-in person the spaces are created as. */
                 login: schema.identifier("login"),
             }),
-            prepared: schema.identifier("space"),
+            prepared: schema.object({
+                /** The machine's local space. */
+                local: schema.identifier("space"),
+                /** The machine's sandbox space. */
+                sandbox: schema.identifier("space"),
+            }),
         }),
         revoke: method.mutation({
             title: t.context("action")`Revoke`,

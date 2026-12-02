@@ -46,7 +46,12 @@ import {
     Scope,
 } from "@destack/sync";
 import { TestBearer, TestCaller, type TestSigner, type TestScope } from "@destack/object/test";
-import { FixtureWorld, type FixtureWorldCopy, type FixtureWorldStorage, TestDatabase } from "@destack/db/test";
+import {
+    FixtureWorld,
+    type FixtureWorldCopy,
+    type FixtureWorldStorage,
+    TestDatabase,
+} from "@destack/db/test";
 import { onTestFinished, single, expect } from "@destack/test";
 import { Failure } from "@destack/error";
 import { AccessContext, type Authentication, Caller, principal } from "@destack/access";
@@ -1751,7 +1756,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // open the forge's home, then find the release there
         await this.#openedHome();
         const selection = { kind: "release", version } as const;
-        const { version: row } = await this.machine.select(packageId, selection, this.id);
+        const { version: row } = await this.machine.select(packageId, selection);
 
         return present(row, `the release ${version} of ${packageId}`);
     }

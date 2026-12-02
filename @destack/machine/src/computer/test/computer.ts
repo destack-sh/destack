@@ -403,7 +403,6 @@ export class TestComputer implements AsyncDisposable {
         return { url: `${region.relay}${TUNNEL_PATH}`, computer: this };
     }
 
-
     /** Start a computer in a world, a new one by default, as its process composes it. */
     static async open(
         options: TestComputerOptions & { readonly world?: TestWorld } = {},
@@ -811,7 +810,7 @@ export class TestComputer implements AsyncDisposable {
         }, stepUp);
     }
 
-    /** Enroll the computer's machine in an account as a person, with its own space. */
+    /** Enroll the computer's machine in an account as a person, with its spaces. */
     async enroll(login: Login["row"], accountId: Identifier<"account">): Promise<void> {
         // enroll as the person
         const { id } = this.machine;
@@ -830,7 +829,7 @@ export class TestComputer implements AsyncDisposable {
             return received !== undefined;
         });
 
-        // provision its own space once it serves
+        // provision its spaces once it serves
         await this.connect(machinePackage).computer.provision({
             deviceId: this.device.id,
             id,
@@ -1042,7 +1041,7 @@ export class TestComputer implements AsyncDisposable {
                 .findFirst({ where: { id: installationId } });
 
         // wait until the space applied and serves the targeted revision, or the installation failed
-        const settled = async () => {
+        const isDone = async () => {
             const row = await read();
 
             return (
@@ -1050,7 +1049,7 @@ export class TestComputer implements AsyncDisposable {
                 (Installation.isServed(row) || Status.progress(row) === "failed")
             );
         };
-        await this.waitUntil(database, settled, INSTALL_MILLISECONDS).catch(
+        await this.waitUntil(database, isDone, INSTALL_MILLISECONDS).catch(
             async (error: unknown) => {
                 const conditions = JSON.stringify((await read())?.conditions);
                 throw this.#failure(`${name} did not apply: ${conditions}`, error);

@@ -1,6 +1,7 @@
 import type { Environment, OperatingSystem } from "@destack/environment";
 import { principal, StepUp, type TableMapping } from "@destack/access";
 import { assignment, placement, Platform } from "@destack/account/object";
+import { SPACE_NAME_LENGTH } from "@destack/account/address";
 import type { Session, UserIdentity } from "@destack/account/client";
 import {
     defineMount,
@@ -34,6 +35,7 @@ import { ScopeReceiver } from "./scope.ts";
 import { Runner } from "../runner.ts";
 import machinePackage from "../../package.ts";
 import { CheckoutServer } from "../checkout/server/index.ts";
+import { installation } from "@destack/stack/object";
 import type {} from "@destack/package/import-meta";
 
 /** The longest machine name taken from a computer's name: a DNS label (RFC 1035 2.3.4). */
@@ -185,8 +187,6 @@ export class ComputerServer {
             ...this.build,
             machine: this.machine,
             builder: this.runner.builder,
-            device: this.device,
-            session: this.session,
         });
         const servers = [this.#implementMachine(checkouts), objectServer];
 
@@ -250,12 +250,13 @@ export class ComputerServer {
 
         return implementPackage(machinePackage, {
             objects: [checkouts.checkout()],
-            follows: [...Machine.follows, ...steps],
+            follows: [...Machine.follows, ...steps, installation],
             shapes: [
                 // follow the directory, the identities and this machine's placements
                 ...Machine.shapes(id),
-                // follow the steps placed on this machine where it serves or has work
+                // follow the steps placed on this machine and the installations selecting its checkouts
                 ...Runner.shapes(id, steps),
+                ...CheckoutServer.shapes(id),
             ],
             mounts: { development: (request, caller) => checkouts.development(request, caller) },
         });
@@ -396,7 +397,7 @@ export class ComputerServer {
                 },
                 provision: {
                     prepare: (context) => this.#provision(context),
-                    handle: (context) => context.update({ space: context.prepared }),
+                    handle: async (context) => context.target,
                 },
                 revoke: {
                     prepare: async (context) => {
@@ -454,33 +455,74 @@ export class ComputerServer {
         });
     }
 
-    /** Create the computer's own space on it as the person, keeping one it has. */
-    async #provision(context: MethodContextOf<typeof computer, "provision", unknown>) {
-        // keep the space the computer has
+    /** Create the machine's local and sandbox spaces as the person, keeping those it has. */
+    async #provision(
+        context: MethodContextOf<typeof computer, "provision", unknown>,
+    ): Promise<{ readonly local: Identifier<"space">; readonly sandbox: Identifier<"space"> }> {
+        // refuse an unenrolled machine, and wait until the machine serves to place spaces on it
         const { target, input } = context;
-        if (target.space !== null) {
-            return target.space;
-        }
-
-        // refuse an unenrolled machine, and wait until the machine serves to place a space on it
         const { enrollment } = target;
         if (enrollment?.status !== "enrolled") {
-            throw MachineError.unenrolled("provisioning its space");
+            throw MachineError.unenrolled("provisioning its spaces");
         }
         await this.machine.health.waitUp(context.environment.clock.timeout(SERVE_MILLISECONDS));
 
-        // create it in the machine's account, named as the machine
-        const session = await this.session(input.login);
-        const machine = await session
-            .accounts()
-            .machine.get({ scope: enrollment.accountId, id: this.machine.id });
-        const created = await session.accounts().space.create({
-            accountId: enrollment.accountId,
-            name: machine.name,
+        // read the machine as its account records it
+        const accounts = (await this.session(input.login)).accounts();
+        const scope = enrollment.accountId;
+        const machine = await accounts.machine.get({ scope, id: this.machine.id });
+
+        // take each of its spaces, creating a missing one
+        const local = await this.#space(accounts, scope, machine.name, machine.local, "local");
+        const sandbox = await this.#space(
+            accounts,
+            scope,
+            machine.name,
+            machine.sandbox,
+            "sandbox",
+        );
+
+        // record them once it lacked one
+        if (machine.local === null || machine.sandbox === null) {
+            await accounts.machine.provision({
+                accountId: scope,
+                id: this.machine.id,
+                local: principal.space.reference(Scope.universe.id, local),
+                sandbox: principal.space.reference(Scope.universe.id, sandbox),
+            });
+        }
+
+        return { local, sandbox };
+    }
+
+    /** Take a space of the machine, creating a missing one on it in its account, named after it. */
+    async #space(
+        accounts: ReturnType<Session["accounts"]>,
+        accountId: Identifier<"account">,
+        machine: string,
+        space: { readonly id: string } | null,
+        suffix: string,
+    ): Promise<Identifier<"space">> {
+        // keep the space it has
+        if (space !== null) {
+            return schema.identifier("space").parse(space.id);
+        }
+
+        // create one on it, named after it
+        const created = await accounts.space.create({
+            accountId,
+            name: ComputerServer.#spaceName(machine, suffix),
             machine: this.machine.id,
         });
 
         return created.id;
+    }
+
+    /** Name a space of a machine: its name cut to fit, then the suffix. */
+    static #spaceName(machine: string, suffix: string): string {
+        const kept = machine.slice(0, SPACE_NAME_LENGTH - suffix.length - 1).replace(/-+$/u, "");
+
+        return `${kept}-${suffix}`;
     }
 
     /** Make a computer's name into a machine name of 63 characters at most. */

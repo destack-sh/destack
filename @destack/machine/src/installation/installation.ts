@@ -43,7 +43,6 @@ import { ViewDescription } from "@destack/package/manifest";
 import { type ApplicationOptions, ApplicationInstallation } from "./application.ts";
 import { Approval } from "./approval.ts";
 import { waitedTypes } from "./wait.ts";
-import { checkout } from "../computer/checkout/object/index.ts";
 import { StackInstallation } from "./stack.ts";
 import type { TokenIssuer } from "@destack/access/token";
 import { StackError } from "@destack/stack/error";
@@ -100,21 +99,28 @@ export function implementInstallations(options: InstallationOptions) {
                     call.input.name,
                     call.environment.crypto,
                 );
-                const created = await next(call.identify(id));
+                const machine = machineOf(call.input.selection);
+                const created = await next(
+                    call.identify(id).with({ input: { ...call.input, machine } }),
+                );
 
                 return await deployed(call, created);
             },
             update: async (call, next) => {
-                // apply its version now
+                // apply its version now, with the machine of a checkout it selects
                 const { selection } = call.input;
-                const updated = await next(call);
+                const updated = await next(
+                    selection === undefined
+                        ? call
+                        : call.with({ input: { ...call.input, machine: machineOf(selection) } }),
+                );
 
                 // deploy a changed selection unresolved, which its reconcile resolves again
                 const isMoved =
                     selection !== undefined &&
                     canonicalize(selection) !== canonicalize(call.target.selection);
                 if (isMoved) {
-                    const unresolved = { version: null };
+                    const unresolved = { version: null, declarations: null };
                     await call.observe(installation, updated, {
                         conditions: {},
                         fields: unresolved,
@@ -303,6 +309,13 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
                 isObserving: true,
                 on: { id: "id" },
             },
+            // the installation once its checkout's machine serves other declarations, which it builds
+            {
+                table: installation.table,
+                fields: ["declarations"],
+                isObserving: true,
+                on: { id: "id" },
+            },
             // a stack without a target once it follows its space's stack
             {
                 table: installation.table,
@@ -367,7 +380,7 @@ async function resume(
 
     // pull the release its selection resolves to onto the machine
     const pulled = await telemetry.span("destack.installation.pull", attributes, async () => {
-        const resolved = await selected.resolve();
+        const resolved = await selected.resolve(snapshot);
 
         return await resolved?.pull(snapshot);
     });
@@ -482,6 +495,13 @@ async function removeUnrequired(
     }
 }
 
+/** Reference the machine whose checkout a selection names, null for another selection. */
+function machineOf(selection: InstallationVersion) {
+    const machine = InstallationVersion.machine(selection);
+
+    return machine === undefined ? null : principal.machine.reference(Scope.universe.id, machine);
+}
+
 /** The installations whose version is a row, by that row. */
 const FOLLOWERS: Relation = {
     table: installation.table,
@@ -556,17 +576,17 @@ function resumeWatches(waited: readonly ObjectType[]): ObjectWatch[] {
             path: [FOLLOWERS],
             on: { id: "id" },
         },
-        // the space's installations following a checkout once a build succeeds
+        // the space's installations selecting a checkout once a build of a checkout ends
         {
             table: build.table,
-            where: { state: "succeeded" },
+            where: { state: { in: ["succeeded", "failed"] }, checkout: { isNotNull: true } },
             fields: ["state"],
             path: [
                 {
                     table: installation.table,
                     cardinality: "many",
                     on: { kind: "key", column: "scope", parent: "scope" },
-                    where: { version: { type: checkout.name } },
+                    where: { machine: { isNotNull: true } },
                 },
             ],
             on: { id: "id" },

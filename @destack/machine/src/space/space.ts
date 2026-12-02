@@ -22,7 +22,7 @@ import {
     StoreProvider,
 } from "@destack/stack/object";
 import { TelemetryScope } from "@destack/telemetry";
-import { reference, repository } from "@destack/registry/object";
+import { repository } from "@destack/registry/object";
 import { callRegistry, findOwnerHome } from "../machine/registry.ts";
 import type * as packageRuntime from "@destack/package/runtime";
 import {
@@ -197,13 +197,6 @@ const ASSIGNMENT_PLACEMENT: Relation = {
     table: accountObject.placement.table,
     cardinality: "one",
     on: { kind: "key", column: "id", parent: "placementId" },
-};
-
-/** The installations following a reference, whose spaces its change touches. */
-const REFERENCE_FOLLOWERS: Relation = {
-    table: installation.table,
-    cardinality: "many",
-    on: { kind: "key", column: "versionId", parent: "id" },
 };
 
 /** The origin in-process installations call their space's stack service at, in process. */
@@ -867,7 +860,7 @@ export class Space {
         }
         // resolve a planned installation's release, none while it is unpublished
         else if (target !== undefined && target.row.selection.kind === "release") {
-            const selected = await (await target.resolve())?.release(snapshot);
+            const selected = await (await target.resolve(snapshot))?.release(snapshot);
 
             return selected === undefined ? undefined : this.root(packageId, selected.image);
         }
@@ -2410,16 +2403,10 @@ export class Space {
                     on: { id: "scope" },
                 },
                 { table: deployment.table, fields: ["status", "machineId"], on: { id: "scope" } },
-                // take the space of an installation following a machine's checkout, and of its reference once it arrives
+                // take the space of an installation selecting a machine's checkout
                 {
                     table: installation.table,
-                    fields: ["versionType", "versionId", "deletedAt"],
-                    on: { id: "scope" },
-                },
-                {
-                    table: reference.table,
-                    fields: ["name"],
-                    path: [REFERENCE_FOLLOWERS],
+                    fields: ["machineId", "deletedAt"],
                     on: { id: "scope" },
                 },
             ],
@@ -2501,11 +2488,7 @@ export class Space {
             .findMany({ where: { id: spaceId } });
         const { stack } = present(declared, `the row of ${spaceId}`);
         const digest = await Digest.json(stack, this.machine.environment.crypto);
-        const { version, hostImage } = await this.machine.select(
-            stack.packageId,
-            stack.version,
-            spaceId,
-        );
+        const { version, hostImage } = await this.machine.select(stack.packageId, stack.version);
 
         // refuse a stack whose release is not published, as the space runs nothing without it
         if (
@@ -2731,9 +2714,9 @@ export class Space {
 
     /** List the machines working in a space: its compiles' runners and deployments' machines. */
     async #working(scope: Identifier<"space">): Promise<Identifier<"machine">[]> {
-        // read the open compiles' runners and the live deployments' machines
+        // read the open compiles' runners, the live deployments' machines and the checkouts' machines
         const steps = BUILD_COMPILE.workflow.step.table;
-        const [runners, deployments] = await Promise.all([
+        const [runners, deployments, developers] = await Promise.all([
             this.database
                 .select({ runnerId: steps.runnerId })
                 .from(steps)
@@ -2754,13 +2737,24 @@ export class Space {
                         isNotNull(deployment.table.machineId),
                     ),
                 ),
+            this.database
+                .select({ machineId: installation.table.machineId })
+                .from(installation.table)
+                .where(
+                    and(
+                        eq(installation.table.scope, scope),
+                        isNotNull(installation.table.machineId),
+                    ),
+                ),
         ]);
 
         return [
             ...runners.map((row) =>
                 schema.identifier("machine").parse(present(row.runnerId, "a placed step's runner")),
             ),
-            ...deployments.flatMap((row) => (row.machineId === null ? [] : [row.machineId])),
+            ...[...deployments, ...developers].flatMap((row) =>
+                row.machineId === null ? [] : [row.machineId],
+            ),
         ];
     }
 

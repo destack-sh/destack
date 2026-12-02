@@ -299,7 +299,6 @@ test("record each start", async () => {
             startedAt,
             tunnel: "none",
             enrollment: null,
-            space: null,
             labels: {},
             createdBy: Subject.object(writer),
             updatedBy: Subject.object(writer),
@@ -504,7 +503,7 @@ test("decide checkout permissions", async () => {
         Identifier.create("user", opened.environment),
     );
     const target = checkout.reference(machine.id, registered.id);
-    const decide = async (subject: ObjectReference, name: "read" | "relocate" | "push") => {
+    const decide = async (subject: ObjectReference, name: "read" | "update" | "push") => {
         const snapshot = partition.database.snapshot();
         const access = await partition.authorizer.resolve(
             snapshot,
@@ -527,7 +526,7 @@ test("decide checkout permissions", async () => {
     );
     const permissions = async (subject: ObjectReference) => [
         await decide(subject, "read"),
-        await decide(subject, "relocate"),
+        await decide(subject, "update"),
         await decide(subject, "push"),
     ];
     const decided = {

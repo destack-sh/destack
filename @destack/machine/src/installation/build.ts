@@ -133,8 +133,8 @@ export function implementBuild(options: BuildOptions) {
                     const destack = options.space.machine.destack.newest;
                     const key = Build.key({ source, outputs, version, destack });
 
-                    // record an image the space already holds
-                    if (source.kind !== "commit") {
+                    // record a release the space already holds
+                    if (source.kind === "release") {
                         const { image } = source;
                         const { targets } = options.space.machine;
                         const provided = await options.space.machine.provides();
@@ -143,31 +143,18 @@ export function implementBuild(options: BuildOptions) {
                             targets,
                             provided,
                         );
-                        // refuse an image the space does not hold yet
+                        // refuse a release the space does not hold yet
                         if (store === undefined) {
-                            // ask for a release to be pulled
-                            if (source.kind === "release") {
-                                throw StackError.of(
-                                    "RELEASE_BLOCKED",
-                                    `cannot create a build of release '${image}': pull it into the build store first`,
-                                );
-                            }
-                            // ask for a checkout's image to be pushed
-                            else {
-                                throw StackError.of(
-                                    "BUILD_BLOCKED",
-                                    `cannot create a build of checkout '${source.checkout}': push its image '${image}' to the space first`,
-                                );
-                            }
+                            throw StackError.of(
+                                "RELEASE_BLOCKED",
+                                `cannot create a build of release '${image}': pull it into the build store first`,
+                            );
                         }
 
                         // refuse a release of another package or version
                         const root = await store.get((await store.image(image)).root);
                         const built = BuildManifest.package(root);
-                        if (
-                            source.kind === "release" &&
-                            (built.id !== source.package || built.version !== source.version)
-                        ) {
+                        if (built.id !== source.package || built.version !== source.version) {
                             throw StackError.of(
                                 "MANIFEST_INVALID",
                                 `image '${image}' is invalid: its root builds ${built.id} '${built.version}', not ${source.package} '${source.version}'`,
@@ -189,10 +176,15 @@ export function implementBuild(options: BuildOptions) {
                         );
                     }
 
-                    // run it on the machine asked for, else on the space's own runner
+                    // run a checkout on its machine, else on the machine asked for or the space's own runner
                     const runner =
-                        context.input.runner ??
-                        principal.machine.reference(Scope.universe.id, options.space.runner());
+                        source.kind === "checkout"
+                            ? principal.machine.reference(Scope.universe.id, source.machine)
+                            : (context.input.runner ??
+                              principal.machine.reference(
+                                  Scope.universe.id,
+                                  options.space.runner(),
+                              ));
 
                     // record it running under its source's key
                     const created = await next(
@@ -201,7 +193,9 @@ export function implementBuild(options: BuildOptions) {
                                 ...context.input,
                                 key,
                                 runner,
-                                commit: source.commit,
+                                ...(source.kind === "commit"
+                                    ? { commit: source.commit }
+                                    : { checkout: source.checkout }),
                                 state: "running",
                                 startedAt: context.now,
                             },

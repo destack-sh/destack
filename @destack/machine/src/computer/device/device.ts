@@ -979,7 +979,7 @@ export class Device<
         return signedIn;
     }
 
-    /** Enroll the machine in the signed-in person's own account, then provision its own space. */
+    /** Enroll the machine in the signed-in person's own account, then provision its spaces. */
     async enroll(signedIn: Login["row"]): Promise<void> {
         // enroll a machine that is not enrolled, as the person
         const recorded = await this.loopback.computer();
@@ -994,10 +994,10 @@ export class Device<
             });
         }
 
-        // provision its space unless it has one or serves another account, resuming an earlier enrollment's
+        // provision its spaces unless it serves another account, keeping those it has
         const enrolled = await this.loopback.computer();
         const { accountId } = present(enrolled.enrollment, "the enrollment of the machine");
-        if (enrolled.space === null && accountId === personal.id) {
+        if (accountId === personal.id) {
             await this.machine().computer.provision({
                 deviceId: recorded.scope,
                 id: recorded.id,

@@ -93,35 +93,6 @@ export class Builder {
         return await (await this.#package(directory)).serve({ isUnreleased: true });
     }
 
-    /** Build a package directory's development image and push it to a space. */
-    async image(
-        directory: string,
-        space: Identifier<"space">,
-        isStandalone: boolean,
-        signal: AbortSignal,
-    ): Promise<Digest> {
-        // compile every output as unreleased code, then make its image
-        const workspacePackage = await this.#package(directory);
-        const compiled = await workspacePackage.build({
-            outputs: outputsOf(workspacePackage.root.packageJson),
-            isUnreleased: true,
-            signal,
-        });
-        const built = await workspacePackage.image(await compiled.digest());
-
-        // link a standalone image
-        const image = isStandalone
-            ? await workspacePackage.link(built, await workspacePackage.hosted())
-            : built;
-
-        // push the image and its graphs to the space
-        const endpoint = await this.#machine.options(stackPackage, space);
-        const pushing = new RemoteBuildStore(`${endpoint.url}${PUSH_PATH}/`, endpoint.fetch);
-        await pushing.push(this.#compilers.store, [image], signal);
-
-        return image;
-    }
-
     /** Compile every output of a package directory as unreleased code. */
     async compile(directory: string, signal: AbortSignal): Promise<void> {
         const workspacePackage = await this.#package(directory);
@@ -192,6 +163,24 @@ export class Builder {
             }
 
             return local ?? (await this.#fetch(source, input.scope, directory, isFrozen, signal));
+        }
+        // compile a checkout of this machine from its working tree as it is
+        else if (source.kind === "checkout") {
+            const row = await this.#machine.database
+                .snapshot()
+                .read(checkout.table)
+                .findFirst({ where: { id: source.checkout, scope: this.#machine.id } });
+            if (row === undefined) {
+                throw MachineError.of(
+                    "CHECKOUT_NOT_FOUND",
+                    `checkout '${source.checkout}' not found: build '${input.id}' compiles it`,
+                );
+            }
+
+            const git = new Git(this.#environment);
+            const member = await git.member(row.directory, source.package);
+
+            return { directory: member, [Symbol.asyncDispose]: async () => {} };
         }
         // refuse a release, which needs no compile
         else {

@@ -1,9 +1,11 @@
 import type { GitAuthor } from "@destack/git";
 import { Uuid } from "@destack/schema";
-import { dirname, isAbsolute } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { FileSystemError } from "@destack/environment";
 import { Command, type CommandHost } from "../../process/command.ts";
-import type { WorkingTree, WorkingTreeSource } from "../object/tree.ts";
+import { WorkingTree, type WorkingTreeSource } from "../object/tree.ts";
+import { PackageDefinition, type PackageId } from "@destack/package";
+import * as check from "@destack/check/workspace";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
 
@@ -36,6 +38,50 @@ export class Git {
     /** Run Git on a host. */
     constructor(host: CommandHost) {
         this.host = host;
+    }
+
+    /** List the members of a working tree declaring a Destack package, by path below its root. */
+    async members(root: string): Promise<string[]> {
+        // read the enclosing workspace
+        const { files } = this.host;
+        const workspace = await check.Workspace.read(root, files);
+        if (workspace === undefined) {
+            return [];
+        }
+
+        // take the members below the root with a destack.json
+        const members = await Promise.all(
+            workspace.members.map(async (member) => {
+                // take a member by its path below the root
+                const path = join(workspace.root, member.directory);
+                const below = WorkingTree.below(root, path);
+                const isMember =
+                    below !== undefined && (await files.exists(join(path, "destack.json")));
+
+                return isMember ? [below] : [];
+            }),
+        );
+
+        return members.flat().toSorted();
+    }
+
+    /** Find the directory of the member declaring a package, refusing a missing one. */
+    async member(root: string, packageId: PackageId): Promise<string> {
+        // read each member's declared package
+        const { files } = this.host;
+        for (const member of await this.members(root)) {
+            const path = join(root, member);
+            const file = join(path, "destack.json");
+            const declared = PackageDefinition.read(await files.readTextFile(file), file);
+            if (declared.id === packageId) {
+                return path;
+            }
+        }
+
+        throw MachineError.of(
+            "CHECKOUT_PACKAGE_NOT_FOUND",
+            `package '${packageId}' not found: no member of checkout '${root}' declares it`,
+        );
     }
 
     /** Resolve a directory to its canonical path, its Git root and its universe's remote. */

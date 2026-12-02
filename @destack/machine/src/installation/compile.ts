@@ -29,8 +29,8 @@ export function implementCompile(space: Space) {
                     );
                     const { source } = row;
 
-                    // place a commit's compile on its runner, refusing a release
-                    if (source.kind === "commit") {
+                    // place a commit's or a checkout's compile on its runner, refusing a release
+                    if (source.kind !== "release") {
                         return principal.machine.reference(
                             Scope.universe.id,
                             present(row.runner, `the runner of build '${row.id}'`).id,

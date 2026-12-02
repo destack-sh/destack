@@ -125,24 +125,57 @@ export class InstallationTarget {
         return { "destack.space.id": this.row.scope, "destack.id": this.row.id };
     }
 
-    /** Resolve the row its selection names: itself once it runs one, none while unpublished. */
-    async resolve(): Promise<InstallationTarget | undefined> {
+    /** Resolve the row its selection names: itself once it runs one, none while unbuilt. */
+    async resolve(reader: Pick<Snapshot, "read">): Promise<InstallationTarget | undefined> {
         // keep a resolved row, resolving a moving selection again
-        const { selection: followed } = this.row;
-        const isMoving = InstallationVersion.isLatest(followed) || followed.kind === "checkout";
+        const { selection, packageId, scope } = this.row;
+        const isMoving = InstallationVersion.isLatest(selection) || selection.kind === "checkout";
         if (!this.isPending && !isMoving) {
             return this;
         }
 
-        // resolve the row its selection names at the machine
-        const { selection, packageId, scope } = this.row;
-        const resolved = await this.space.machine.select(packageId, selection, scope);
-        if (resolved.version === undefined) {
+        // resolve a release at the machine, a build or a checkout's newest build in the space
+        let version: ObjectReference | undefined;
+        if (selection.kind === "release") {
+            ({ version } = await this.space.machine.select(packageId, selection));
+        }
+        // take the named build
+        else if (selection.kind === "build") {
+            version = build.reference(scope, selection.build);
+        }
+        // take the checkout's succeeded build of the declarations its machine serves
+        else {
+            const latest = await this.latest(reader);
+            version = latest?.state === "succeeded" ? build.reference(scope, latest.id) : undefined;
+        }
+        if (version === undefined) {
             return undefined;
         }
 
         // take it at the resolved row
-        return new InstallationTarget({ ...this.row, version: resolved.version }, this.space);
+        return new InstallationTarget({ ...this.row, version }, this.space);
+    }
+
+    /** The checkout build its machine's declarations ask for, absent for another selection. */
+    get source(): Extract<BuildSource, { readonly kind: "checkout" }> | undefined {
+        const { selection, declarations, packageId } = this.row;
+
+        return selection.kind === "checkout" && declarations !== null
+            ? { ...selection, package: packageId, declarations }
+            : undefined;
+    }
+
+    /** Find the latest build of the checkout source its machine asks for, absent before one. */
+    async latest(reader: Pick<Snapshot, "read">): Promise<Build | undefined> {
+        // key the source as a development build by the newest toolchain
+        const { source } = this;
+        if (source === undefined) {
+            return undefined;
+        }
+        const destack = this.space.machine.destack.newest;
+        const keyed = { source, outputs: null, version: null, destack };
+
+        return await Build.latest(reader, space.identifier(this.row.scope), keyed);
     }
 
     /** Record the row its selection resolves to, reporting it waiting while unpublished. */
@@ -150,7 +183,7 @@ export class InstallationTarget {
         call: MethodContextOf<typeof installation, "reconcile">,
     ): Promise<Installation | undefined> {
         // wait while the selection names nothing yet
-        const resolved = await this.resolve();
+        const resolved = await this.resolve(call);
         if (resolved === undefined) {
             const { selection } = this.row;
             const pinned = InstallationVersion.pinned(selection);
@@ -159,12 +192,30 @@ export class InstallationTarget {
             if (pinned !== undefined) {
                 waiting = Installation.waitingForRelease(pinned);
             }
-            // wait for a checkout's first build
-            else if (selection.kind === "checkout") {
+            // wait for the checkout's machine to serve its declarations
+            else if (selection.kind === "checkout" && this.source === undefined) {
                 waiting = Installation.waiting(
-                    "WaitingForBuild",
-                    "waiting for its checkout's first build",
+                    "WaitingForMachine",
+                    `waiting for machine '${selection.machine}' to serve checkout '${selection.checkout}'`,
                 );
+            }
+            // build the declarations its checkout's machine serves once, and wait for the build
+            else if (selection.kind === "checkout") {
+                let latest = await this.latest(call);
+                if (latest === undefined) {
+                    const source = present(this.source, "a served checkout's source");
+                    const created = build.call("create", { spaceId: this.row.scope, source });
+                    latest = Build.of((await call.mutate(call.self, [created]))[0]);
+                }
+                const named = `build '${latest.id}' of checkout '${selection.checkout}'`;
+                waiting =
+                    latest.state === "failed"
+                        ? {
+                              status: "false",
+                              reason: "BuildFailed",
+                              message: `${named} failed: ${latest.failure.message}`,
+                          }
+                        : Installation.waiting("WaitingForBuild", `waiting for ${named}`);
             }
             // wait for the latest release
             else {
@@ -534,8 +585,12 @@ async function selectBuild(
 
         return { image, source: { kind: "release", package: packageId, version, image } };
     }
-    // leave a release to its pull
-    const named = InstallationVersion.build(installed.selection);
+    // leave a release to its pull, else take the build its selection resolved to
+    const { version } = installed;
+    const named =
+        installed.selection.kind === "release" || version?.type !== "build"
+            ? undefined
+            : schema.identifier("build").parse(version.id);
     if (named === undefined) {
         return undefined;
     }

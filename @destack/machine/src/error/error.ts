@@ -8,6 +8,8 @@ const machineError = defineErrorFamily({
         // not found
         ACCOUNT_NOT_FOUND: {},
         CALLS_NOT_FOUND: {},
+        CHECKOUT_NOT_FOUND: {},
+        CHECKOUT_PACKAGE_NOT_FOUND: {},
         FUNCTION_NOT_FOUND: {},
         HEAD_NOT_FOUND: {},
         CLIENT_PATH_NOT_FOUND: {},
@@ -43,7 +45,6 @@ const machineError = defineErrorFamily({
         // required
         LAUNCH_TOKEN_REQUIRED: {},
         OBJECTS_REQUIRED: {},
-        RELOCATION_TARGET_REQUIRED: {},
 
         // unauthenticated
         CONNECTION_UNAUTHENTICATED: {},

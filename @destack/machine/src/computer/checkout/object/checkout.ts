@@ -1,7 +1,7 @@
 import { contained, principal, through, union } from "@destack/access";
 import * as accountObject from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
-import { controlled, defineObject, field, PackageDirectory } from "@destack/object";
+import { controlled, defineObject, field } from "@destack/object";
 import { Commit, schema } from "@destack/schema";
 import { GitAuthor } from "@destack/git";
 import { Lease } from "@destack/resource";
@@ -18,22 +18,11 @@ export const CheckoutPush = schema.object({
 /** A checkout's working tree pushed to its reference. */
 export type CheckoutPush = schema.Infer<typeof CheckoutPush>;
 
+/** How long a burst of saves stays quiet before a sync by default: longer than an editor's save. */
+export const DEBOUNCE_MILLISECONDS = 200;
+
 /** The path below the machine package at which a computer serves development. */
 export const DEVELOPMENT_PATH = "/development";
-
-/** An installation running a checkout, and the login the machine acts as. */
-export const CheckoutInstallation = schema.object({
-    /** The installation's space. */
-    space: schema.identifier("space"),
-    /** The installation selecting the checkout. */
-    installation: schema.identifier("installation"),
-    /** The installation's package directory in the working tree. */
-    directory: PackageDirectory,
-    /** The login on this machine whose person the machine develops as. */
-    login: schema.identifier("login"),
-});
-/** An installation running a checkout. */
-export type CheckoutInstallation = schema.Infer<typeof CheckoutInstallation>;
 
 /** A Git working tree registered on a machine. */
 export const checkout = defineObject(
@@ -47,8 +36,8 @@ export const checkout = defineObject(
             directory: field.string(schema.string().min(1)),
             /** The URL of the working tree's origin as registered, absent without one. */
             remote: field.string().optional(),
-            /** The installations running the working tree, developed while any do. */
-            installations: field.json(schema.array(CheckoutInstallation)).default([]),
+            /** How long a burst of saves stays quiet before a sync, in milliseconds. */
+            debounce: field.integer().default(DEBOUNCE_MILLISECONDS),
         },
         constraints: {
             directory: { kind: "unique", on: ["scope", "directory"] },
@@ -58,10 +47,9 @@ export const checkout = defineObject(
             permissions: {
                 read: union(contained(principal.machine), through("scope", "operate")),
                 create: union(contained(principal.machine), through("scope", "operate")),
-                relocate: union(contained(principal.machine), through("scope", "operate")),
+                update: union(contained(principal.machine), through("scope", "operate")),
                 delete: union(contained(principal.machine), through("scope", "operate")),
                 push: union(contained(principal.machine), through("scope", "operate")),
-                follow: union(contained(principal.machine), through("scope", "operate")),
             },
         },
         traits: [
@@ -80,8 +68,8 @@ export const checkout = defineObject(
             isPredicted: false,
             onConflict: { key: "directory", update: ["remote"] },
         }),
-        relocate: method.update("relocate", {
-            fields: ["directory"],
+        update: method.update("update", {
+            fields: ["directory", "debounce"],
             prepared: WorkingTree,
             isPredicted: false,
         }),
@@ -92,18 +80,6 @@ export const checkout = defineObject(
             permission: "read",
             output: schema.array(schema.string().min(1)),
             prepared: schema.array(schema.string().min(1)),
-        }),
-        /** Run the working tree in an installation, developed as the login's person. */
-        follow: method.mutation({
-            title: t.context("action")`Follow`,
-            permission: "follow",
-            input: CheckoutInstallation,
-        }),
-        /** Stop running the working tree in an installation. */
-        unfollow: method.mutation({
-            title: t.context("action")`Unfollow`,
-            permission: "follow",
-            input: CheckoutInstallation.pick({ installation: true }),
         }),
         /** Commit the working tree as it is and point the checkout's reference at the commit. */
         push: method.mutation({

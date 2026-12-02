@@ -1,10 +1,14 @@
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { Clock, FileSystem } from "@destack/environment";
 import { PackageId, PackageName } from "@destack/package";
 import { schema } from "@destack/schema";
 import { GitAuthor } from "@destack/git";
 import { Lease } from "@destack/resource";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
+
+/** The directories whose changes no build reads: Git's own files and installed dependencies. */
+const IGNORED_DIRECTORIES = new Set([".git", "node_modules"]);
 
 /** Where a checkout's working tree comes from. */
 export const WorkingTreeSource = schema.discriminatedUnion("kind", [
@@ -80,6 +84,56 @@ export const WorkingTree = Object.assign(shape, {
         }
 
         return { path, directory: below };
+    },
+
+    /** Watch a working tree, yielding nothing at once, then the changes of each quiet burst. */
+    async *watch(
+        root: string,
+        debounce: number,
+        host: { readonly files: Pick<FileSystem, "watch">; readonly clock: Clock },
+        signal: AbortSignal,
+    ): AsyncGenerator<ReadonlySet<string>> {
+        // open the watch before the first batch, so no save goes unseen
+        const events = await host.files.watch(root, { recursive: true, signal });
+        const changes = events[Symbol.asyncIterator]();
+        let next = changes.next();
+        let changed = new Set<string>();
+        try {
+            yield changed;
+            while (!signal.aborted) {
+                // wait for a change, or for a quiet window once changes wait, as an abort ends the watch
+                const quiet =
+                    changed.size === 0
+                        ? new Promise<never>(() => {})
+                        : host.clock.sleep(debounce).then(() => undefined);
+                const step = await Promise.race([next, quiet]);
+
+                // yield the burst once the window passed quietly
+                if (step === undefined) {
+                    yield changed;
+                    changed = new Set();
+                }
+                // refuse a watch that ended unasked
+                else if (step.done === true) {
+                    if (!signal.aborted) {
+                        throw MachineError.of(
+                            "CHECKOUT_WATCH_BROKEN",
+                            `watching checkout '${root}' is broken: the watch ended unasked`,
+                        );
+                    }
+                }
+                // keep a change outside the ignored directories
+                else {
+                    const { path } = step.value;
+                    if (!path.split(sep).some((segment) => IGNORED_DIRECTORIES.has(segment))) {
+                        changed.add(join(root, path));
+                    }
+                    next = changes.next();
+                }
+            }
+        } finally {
+            await changes.return?.();
+        }
     },
 
     /** Normalize an absolute path below a working tree's root as installations record it. */

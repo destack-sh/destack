@@ -658,11 +658,10 @@ export class Machine {
         return pulling;
     }
 
-    /** Resolve what a selection names in a scope: its row or the distribution's image. */
+    /** Resolve the release a selection names: its registry's row or the distribution's image. */
     async select(
         packageId: PackageId,
-        selection: InstallationVersion,
-        scope: string,
+        selection: Release,
     ): Promise<{
         readonly version: ObjectReference | undefined;
         /** The host's image it runs, absent unless this machine carries the selected release. */
@@ -677,17 +676,7 @@ export class Machine {
         }
 
         // find a release at its registry's home
-        if (selection.kind === "release") {
-            return { version: await this.#published(packageId, selection), hostImage: null };
-        }
-        // take the named build, none before a checkout's first build
-        else {
-            const named = InstallationVersion.build(selection);
-            const version =
-                named === undefined ? undefined : stackObject.build.reference(scope, named);
-
-            return { version, hostImage: null };
-        }
+        return { version: await this.#published(packageId, selection), hostImage: null };
     }
 
     /** Read a package's latest release: its listing here while public, else its home. */
@@ -1606,6 +1595,10 @@ export class Machine {
                 return;
             }
         }
+
+        // require the machine's key before anything signs
+        this.health.set("starting", "it loads its key");
+        await this.identity.key();
 
         // let the follows of its universe start, then serve its own partition while enrolled
         this.#enrolling.resolve();
