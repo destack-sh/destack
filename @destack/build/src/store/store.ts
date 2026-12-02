@@ -1154,17 +1154,47 @@ export class BuildStore<
 
     /** Store a build's graph: each module's file, all attached together at its module's path. */
     async attachGraph(subject: Digest, modules: readonly graph.Module[]): Promise<void> {
-        // encode and store each module's file
+        // encode each module's file, storing them in one put
         const { crypto } = this.environment;
-        const files: PackageFile[] = [];
-        for (const module of modules) {
-            const { digest, bytes } = await graph.Module.file(module, crypto);
-            await this.#write(digest, bytes);
-            const path = `${GRAPH_PREFIX}${module.path}`;
-            files.push({ path, digest, size: bytes.byteLength, mediaType: "application/json" });
-        }
+        const encoded = await Promise.all(
+            modules.map(async (module) => ({
+                path: `${GRAPH_PREFIX}${module.path}`,
+                ...(await graph.Module.file(module, crypto)),
+            })),
+        );
+        await this.blobs.put(
+            encoded.map(({ digest, bytes }) => ({
+                digest,
+                size: bytes.byteLength,
+                open: async () => BuildStore.#chunks(bytes),
+            })),
+            this.#leasedUntil,
+        );
 
         // attach the files at once, so a build carries its whole graph or none
+        const files = encoded.map(({ path, digest, bytes }) => ({
+            path,
+            digest,
+            size: bytes.byteLength,
+            mediaType: "application/json",
+        }));
+        await this.attach(subject, files);
+    }
+
+    /** Attach a source build's graph files to a build as they are, a graph naming no versions. */
+    async copyGraph(source: Digest, subject: Digest): Promise<void> {
+        // store the files in one put, copying those only the source's store holds
+        const files = await this.#graphFiles(source);
+        await this.blobs.put(
+            files.map((file) => ({
+                digest: file.digest,
+                size: file.size,
+                open: async () => BuildStore.#chunks(await this.file(file)),
+            })),
+            this.#leasedUntil,
+        );
+
+        // attach them at once
         await this.attach(subject, files);
     }
 
@@ -1322,9 +1352,9 @@ export class BuildStore<
         );
         const stored = await this.put(released);
 
-        // give it the source's graph, which names packages without versions, unless it has one
+        // give it the source's graph, unless it has one
         if (!(await this.isIndexed(stored)) && (await this.isIndexed(digest))) {
-            await this.attachGraph(stored, await this.graph(digest));
+            await this.copyGraph(digest, stored);
         }
 
         return stored;

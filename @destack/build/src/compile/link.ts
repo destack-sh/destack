@@ -198,7 +198,7 @@ export class BuildLink {
         // copy the source root's graph to the linked root
         const bundled = (await store.image(linked)).root;
         if (bundled !== value.root && (await store.isIndexed(value.root))) {
-            await store.attachGraph(bundled, await store.graph(value.root));
+            await store.copyGraph(value.root, bundled);
         }
 
         return linked;
