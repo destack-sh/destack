@@ -7,7 +7,7 @@ import type { ActionInput, ActionValues, Choice } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
 import {
     type Accessor,
-    type ActionAsk,
+    type ActionPrompt,
     type ActionQuestion,
     createEffect,
     createMemo,
@@ -122,7 +122,7 @@ export function ActionDialog(): JSX.Element {
     const [asking, setAsking] = createSignal<Asking | undefined>(undefined, { ownedWrite: true });
     const cancel = () => untrack(asking)?.answer(undefined);
     onCleanup(cancel);
-    const ask: ActionAsk = async (question) => {
+    const prompt: ActionPrompt = async (question) => {
         // read the choices of each input
         const { action, asked, element } = question;
         const choices = new Map(
@@ -157,9 +157,9 @@ export function ActionDialog(): JSX.Element {
         });
     };
 
-    // ask while what is around it is open, as a closed dialog shows nothing
+    // prompt while what is around it is open, as a closed dialog shows nothing
     createEffect(useContext(OpenContext), (isShown) =>
-        isShown ? untrack(() => actions.asks(ask)) : undefined,
+        isShown ? untrack(() => actions.prompt(prompt)) : undefined,
     );
 
     // pick the one input left where it has choices

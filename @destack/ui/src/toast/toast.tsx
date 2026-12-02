@@ -37,8 +37,8 @@ import {
     untrack,
     useContext,
     useEnvironment,
+    useActions,
     useLocale,
-    handleFailing,
 } from "@destack/view";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
@@ -391,8 +391,8 @@ export const Toaster = defineComponent({
         const locale = useLocale();
         const manager = new ToastManager();
 
-        // tell the person of an action that failed, with the reason its error declares
-        handleFailing((action, reason) => {
+        // report an action that failed to the person, with the reason its error declares
+        const reporting = useActions().report((action, reason) => {
             // replace the toast of its last failure
             const title = locale.render(action.title);
             manager.error(locale.render(t`“${title}” did not work`), {
@@ -402,6 +402,7 @@ export const Toaster = defineComponent({
                     : { description: `${reason.charAt(0).toUpperCase()}${reason.slice(1)}` }),
             });
         });
+        onCleanup(reporting);
         let region: HTMLElement | undefined;
         let stack: HTMLElement | undefined;
 
