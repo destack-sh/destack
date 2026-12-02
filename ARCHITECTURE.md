@@ -50,7 +50,7 @@ How packages are built, tested and published.
 |---|---|---|
 | [`@destack/build`](@destack/build) | Compile Destack packages into one module output per runtime, and keep the builds by content. | Vite, Rolldown, OCI registries |
 | [`@destack/git`](@destack/git) | Declare Git storage in Destack and keep its repositories locally or in Cloudflare Artifacts. | — |
-| [`@destack/registry`](@destack/registry) | Publish and resolve packages, releases and tags, and push builds and Git, through the registry a space installs. | npm registry |
+| [`@destack/registry`](@destack/registry) | Publish and resolve packages, releases and channels, and push builds and Git, through the registry a space installs. | npm registry |
 | [`@destack/test`](@destack/test) | Write and run Destack tests: unit tests on Vitest, simulated worlds, and scenarios played through drivers. | Vitest, Playwright |
 | [`@destack/check`](@destack/check) | Lint, format and check Destack packages and their READMEs with one command. | Oxlint |
 | [`@destack/sandbox`](@destack/sandbox) | Launch processes with operating system filesystem and network restrictions. | Seatbelt, bubblewrap |

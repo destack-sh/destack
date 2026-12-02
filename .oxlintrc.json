@@ -409,7 +409,7 @@
                 {
                     "directory": "@destack/registry",
                     "name": "@destack/registry",
-                    "description": "Publish and resolve packages, releases and tags, and push builds and Git, through the registry a space installs."
+                    "description": "Publish and resolve packages, releases and channels, and push builds and Git, through the registry a space installs."
                 },
                 {
                     "directory": "@destack/relay",
