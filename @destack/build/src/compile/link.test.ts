@@ -59,6 +59,7 @@ test("drop pure unused imports", async () => {
         ROOT,
         PREFIXES,
         async () => MANIFEST,
+        async (build) => build,
         crypto,
     );
     const buildOf = (url: string) => resolution.locate(url)?.build;
@@ -91,6 +92,7 @@ test("place hashed assets", async () => {
         ROOT,
         PREFIXES,
         async () => MANIFEST,
+        async (build) => build,
         crypto,
     );
     const code = [

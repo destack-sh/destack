@@ -27,7 +27,7 @@ import type { LocalBuildStore } from "../store/local.ts";
 const MODULE_SUFFIX = ".mjs";
 
 /** The format of a link's cache entry, bumped whenever linking changes. */
-const LINK_FORMAT = 15;
+const LINK_FORMAT = 16;
 
 /** The directory of a bundle's assets, below its browser output's. */
 const ASSET_DIRECTORY = "asset";
@@ -262,7 +262,15 @@ export class BuildLink {
                 "export",
             );
 
-            return await ModuleResolution.of(map, value.root, PREFIXES, read, crypto);
+            // name each build by its content, so the bundle is the same across releases
+            return await ModuleResolution.of(
+                map,
+                value.root,
+                PREFIXES,
+                read,
+                (build) => store.content(build),
+                crypto,
+            );
         });
         const reading = BuildLink.#reading(resolution, store);
 
