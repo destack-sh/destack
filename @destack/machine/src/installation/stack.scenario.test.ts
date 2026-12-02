@@ -1739,7 +1739,7 @@ test("follow packages' latest releases", async () => {
         refused: [
             "SERVICE_UNAVAILABLE",
             "RELEASE_UNAVAILABLE",
-            "installation 'unclaimed' is unavailable: its channel has no release yet",
+            "installation 'unclaimed' is unavailable: waiting for a release on channel 'latest'",
         ],
         before: "2026.12.0",
         after: "2027.1.0",
