@@ -81,6 +81,7 @@ export class StaticExport {
             opened.root,
             { builds: prefix, modules: `${OriginPath.module}/` },
             (build) => this.#builds.get(build),
+            async (build) => build,
             this.#environment.crypto,
         );
         const page = (text: string) => resolution.document(text, "");
