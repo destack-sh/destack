@@ -102,8 +102,9 @@ export class ViewSource implements ObjectSource {
     find(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
+        scope?: string,
     ): Promise<readonly FindResult[]> {
-        return Subscription.read(this.rows(object, query));
+        return Subscription.read(this.rows(object, ObjectCollection.scoped(query, scope)));
     }
 
     /** Get the objects in the view a query addresses by reference. */

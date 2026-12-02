@@ -175,16 +175,17 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     >(
         options?: FindInput<Object, Objects, Options, Computed> & ReadOptions,
     ): ObjectQuery<readonly FindResult<Object, Objects, Options>[]> {
-        // narrow the read by its view, each row typed as the options select it
+        // narrow the read by its view, and live rows by its scope, each row typed as the options select it
         const opened = this.#narrowed(options ?? {});
+        const scoped = Collection.scoped(opened, options?.scope);
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
         const typed = (row: FindResult) => row as FindResult<Object, Objects, Options>;
 
         return new ObjectQuery(
             this.object,
-            opened,
+            scoped,
             (subscribed) => {
-                const live = this.#source.rows(this.object, opened, subscribed);
+                const live = this.#source.rows(this.object, scoped, subscribed);
 
                 return Subscription.presented(live, (items) => items.map(typed));
             },
@@ -200,16 +201,17 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     >(
         options?: FindInput<Object, Objects, Options, Computed> & ReadOptions,
     ): ObjectQuery<FindResult<Object, Objects, Options> | undefined> {
-        // narrow the read by its view to its first row, typed as the options select it
+        // narrow the read by its view to its first row, and live rows by its scope, typed as the options select it
         const first = { ...this.#narrowed(options ?? {}), limit: 1 };
+        const scoped = Collection.scoped(first, options?.scope);
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
         const typed = (row: FindResult) => row as FindResult<Object, Objects, Options>;
 
         return new ObjectQuery(
             this.object,
-            first,
+            scoped,
             (subscribed) => {
-                const live = this.#source.rows(this.object, first, subscribed);
+                const live = this.#source.rows(this.object, scoped, subscribed);
 
                 return Subscription.presented(live, ([item]) =>
                     item === undefined ? undefined : typed(item),
@@ -375,12 +377,18 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 mapValues<sync.AggregateGroup, AggregateGroup<Options>>(row, (value) => value),
             );
 
+        // measure live groups by the scope's rows, and once through the source, which reads the scope its own way
+        const scoped = Collection.scoped(asked, scope);
+
         return new ObjectQuery(
             this.object,
-            asked,
+            scoped,
             (subscribed) =>
-                Subscription.presented(this.#source.results(this.object, asked, subscribed), shape),
-            async () => shape(await this.#source.measure(this.object, asked, options.scope)),
+                Subscription.presented(
+                    this.#source.results(this.object, scoped, subscribed),
+                    shape,
+                ),
+            async () => shape(await this.#source.measure(this.object, asked, scope)),
         );
     }
 
@@ -388,18 +396,23 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     #narrowed(
         options: Omit<ObjectQueryInput, "object" | "package"> & ReadOptions,
     ): Omit<ObjectQueryInput, "object" | "package"> {
-        // narrow to the scope's objects, then to what the view shows at the moment
-        const { scope, view, window, ...given } = options;
-        const query =
-            scope === undefined
-                ? given
-                : {
-                      ...given,
-                      where:
-                          given.where === undefined ? { scope } : { AND: [given.where, { scope }] },
-                  };
+        // narrow to what the view shows at the moment, leaving the scope to the reads
+        const { scope: _scope, view, window, ...query } = options;
 
         return view === undefined ? query : this.object.viewed(view, query, this.#moment(), window);
+    }
+
+    /** Narrow a query to the rows living in a scope, for a replica holding several scopes. */
+    static scoped(
+        query: Omit<ObjectQueryInput, "object" | "package">,
+        scope: string | undefined,
+    ): Omit<ObjectQueryInput, "object" | "package"> {
+        return scope === undefined
+            ? query
+            : {
+                  ...query,
+                  where: query.where === undefined ? { scope } : { AND: [query.where, { scope }] },
+              };
     }
 
     /** Define each collection on a client by its key, refusing a key the client already has. */

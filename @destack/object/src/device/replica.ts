@@ -163,9 +163,10 @@ class Replica<
             return ObjectQuery.nest(live, live.query, query);
         },
         results: (object, query, options) => this.#measured(object, query, options),
-        find: (object, query) => this.#find(object, query),
+        find: (object, query, scope) => this.#find(object, ObjectCollection.scoped(query, scope)),
         get: (object, query, references) => this.#get(object, query, references),
-        measure: (object, query) => this.#measure(object, query),
+        measure: (object, query, scope) =>
+            this.#measure(object, ObjectCollection.scoped(query, scope)),
         call: (object, name, input) => this.$call(object, name, input),
         ask: (object, name, input) => this.$ask(object, name, input),
     };
