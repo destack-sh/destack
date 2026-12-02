@@ -21,20 +21,9 @@ export interface CollectionSection<Item> {
     readonly items: readonly Item[];
 }
 
-/** Whether a collection's items are loading, partly there with more to come, loaded, or failed. */
-export type CollectionState = "loading" | "partial" | "loaded" | "failed";
-
-/** What a collection's items wait for: a promise's load, or a query a view follows. */
-export interface CollectionLoad {
-    /** Whether the items are loading, partly there with more to come, loaded, or failed. */
-    readonly state: Accessor<CollectionState>;
-    /** Throw a failed load's error to the nearest error boundary. */
-    readonly check: () => void;
-}
-
 /** The sections of a collection and how it reads the key, text and availability of each item. */
 export interface CollectionOptions<Item> {
-    /** The sections in order, read once the load the items wait for has finished. */
+    /** The sections in order, pending while an async read of them is. */
     readonly sections: Accessor<readonly CollectionSection<Item>[]>;
     /** Read the key of an item, unique in the collection. */
     readonly key: (item: Item) => string;
@@ -42,8 +31,6 @@ export interface CollectionOptions<Item> {
     readonly text: (item: Item) => string;
     /** Report whether an item is unavailable, every item available by default. */
     readonly isDisabled?: (item: Item) => boolean;
-    /** The load the items wait for, loaded at once without one. */
-    readonly load?: CollectionLoad;
 }
 
 /** The items of a collection laid out for lookups by key and by place. */
@@ -60,29 +47,18 @@ interface CollectionIndex<Item> {
 
 /** The items of a collection component in order by key. */
 export class Collection<Item> {
-    /** Whether the items are still loading, loaded, or failed to load. */
-    readonly state: Accessor<CollectionState>;
     /** How the collection reads each item. */
     readonly #options: CollectionOptions<Item>;
-    /** The items laid out by key and place, none while loading, throwing a failed load's error. */
+    /** The items laid out by key and place, pending while the sections are. */
     readonly #index: Accessor<CollectionIndex<Item>>;
     /** Whether each key has an item, which only the keys that come or go read anew. */
     readonly #members: Readonly<Record<string, boolean>>;
 
-    /** Lay out a collection's sections once their load finishes. */
+    /** Lay out a collection's sections by key and place. */
     constructor(options: CollectionOptions<Item>) {
-        // lay the items out by key and place once their load finishes
+        // lay the items out by key and place
         this.#options = options;
-        this.state = options.load?.state ?? (() => "loaded");
-        this.#index = createMemo(() => {
-            // throw a failed load to the nearest error boundary and list no items while loading
-            options.load?.check();
-            if (this.state() === "loading") {
-                return layOut([], options.key);
-            }
-
-            return layOut(options.sections(), options.key);
-        });
+        this.#index = createMemo(() => layOut(options.sections(), options.key));
 
         // mark each key, so a change reruns only the items that come or go
         this.#members = createProjection<Record<string, boolean>>((draft) => {
@@ -111,13 +87,6 @@ export class Collection<Item> {
     /** The number of items. */
     size(): number {
         return this.#index().keys.length;
-    }
-
-    /** Report whether the first items are pending: loading, or partial with none yet. */
-    isWaiting(): boolean {
-        const state = this.state();
-
-        return state === "loading" || (state === "partial" && this.size() === 0);
     }
 
     /** Report whether an item has a key. */
@@ -159,52 +128,6 @@ export class Collection<Item> {
         return item === undefined || this.#options.isDisabled?.(item) === true;
     }
 }
-
-/** A value a promise delivers, followed from loading to loaded or failed. */
-export class Load<Value> implements CollectionLoad {
-    /** Whether the value is still loading, loaded, or failed to load. */
-    readonly state: Accessor<CollectionState>;
-    /** The outcome once the promise settles. */
-    readonly #outcome: Accessor<LoadOutcome<Value>>;
-
-    /** Follow a promise until it settles. */
-    constructor(promise: Promise<Value>) {
-        // start loading and store the outcome the promise settles with
-        const [outcome, setOutcome] = createSignal<LoadOutcome<Value>>({ kind: "loading" });
-        this.#outcome = outcome;
-        this.state = () => this.#outcome().kind;
-        promise.then(
-            (value) => setOutcome({ kind: "loaded", value }),
-            (error: unknown) => setOutcome({ kind: "failed", error }),
-        );
-    }
-
-    /** Read the loaded value. */
-    value(): Value {
-        const outcome = this.#outcome();
-        if (outcome.kind === "loading") {
-            throw new TypeError("the load has no value yet");
-        } else if (outcome.kind === "failed") {
-            throw outcome.error;
-        }
-
-        return outcome.value;
-    }
-
-    /** Throw a failure's error, so the nearest error boundary shows it. */
-    check(): void {
-        const outcome = this.#outcome();
-        if (outcome.kind === "failed") {
-            throw outcome.error;
-        }
-    }
-}
-
-/** How a load settled: still loading, loaded with its value, or failed with its error. */
-type LoadOutcome<Value> =
-    | { readonly kind: "loading" }
-    | { readonly kind: "loaded"; readonly value: Value }
-    | { readonly kind: "failed"; readonly error: unknown };
 
 /** The items child components add as they mount, in the order of their elements. */
 export class CollectionBuilder<Item> {

@@ -10,8 +10,10 @@ import {
     type Accessor,
     createContext,
     createControllableSignal,
+    createMemo,
     For,
     type JSX,
+    Loading,
     omit,
     Show,
     untrack,
@@ -26,7 +28,7 @@ import {
     type AutocompleteValueProperties,
     useAutocomplete,
 } from "../autocomplete/index.ts";
-import { type CollectionSection, Load } from "../collection/index.ts";
+import type { CollectionSection } from "../collection/index.ts";
 import {
     GridList,
     GridListCell,
@@ -299,17 +301,11 @@ export const EmojiPicker = defineComponent({
 
         // load the emoji once and lay out the ones the search finds in the chosen tone
         const autocomplete = new AutocompleteControl({});
-        const emoji = new Load(loadEmoji(untrack(() => locale.tag)));
+        const emoji = createMemo(async () => await loadEmoji(untrack(() => locale.tag)));
         const fit = new ColumnFit(() => properties.columns);
         const grid = new GridListControl<EmojiEntry>({
-            load: emoji,
             sections: () =>
-                layOutEmoji(
-                    emoji.value(),
-                    autocomplete.value().trim().toLowerCase(),
-                    skinTone(),
-                    locale,
-                ),
+                layOutEmoji(emoji(), autocomplete.value().trim().toLowerCase(), skinTone(), locale),
             key: (entry) => entry.emoji,
             text: (entry) => entry.label,
             columns: fit.columns,
@@ -336,10 +332,26 @@ export const EmojiPicker = defineComponent({
                         {renderPart(
                             "div",
                             "emoji-picker",
-                            rest,
+                            omit(rest, "children"),
                             () => [layout.picker, fit.style()],
                             {
                                 ref: fit.measure,
+                                // hold the parts behind one note until the emoji load
+                                get children() {
+                                    return (
+                                        <Loading
+                                            fallback={
+                                                <GridListLoading data-slot="emoji-picker-loading">
+                                                    {locale.render(
+                                                        t.context("option")`Loading emoji…`,
+                                                    )}
+                                                </GridListLoading>
+                                            }
+                                        >
+                                            {properties.children}
+                                        </Loading>
+                                    );
+                                },
                             },
                         )}
                         {fit.render()}
@@ -382,9 +394,6 @@ export function EmojiPickerContent(
 
     return (
         <GridListViewport data-slot="emoji-picker-content" {...properties}>
-            <GridListLoading data-slot="emoji-picker-loading">
-                {locale.render(t.context("option")`Loading emoji…`)}
-            </GridListLoading>
             <GridListEmpty data-slot="emoji-picker-empty">
                 {locale.render(t`No emoji found`)}
             </GridListEmpty>

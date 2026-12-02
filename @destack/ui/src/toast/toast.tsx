@@ -391,12 +391,12 @@ export const Toaster = defineComponent({
         const locale = useLocale();
         const manager = new ToastManager();
 
-        // report an action that failed to the person, with the reason its error declares
-        const reporting = useActions().report((action, reason) => {
+        // report a change that failed to the person, with the reason its error declares
+        const reporting = useActions().report(({ key, title, reason }) => {
             // replace the toast of its last failure
-            const title = locale.render(action.title);
-            manager.error(locale.render(t`“${title}” did not work`), {
-                id: `action-${action.package.id}/${action.name}`,
+            const rendered = locale.render(title);
+            manager.error(locale.render(t`“${rendered}” did not work`), {
+                id: key,
                 ...(reason === undefined
                     ? {}
                     : { description: `${reason.charAt(0).toUpperCase()}${reason.slice(1)}` }),

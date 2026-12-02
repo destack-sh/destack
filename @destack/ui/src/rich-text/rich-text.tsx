@@ -13,8 +13,10 @@ import {
     createMemo,
     createUniqueId,
     dynamic,
+    Errored,
     For,
     type JSX,
+    Loading,
     omit,
     Show,
     untrack,
@@ -753,19 +755,25 @@ function Anchor(properties: {
     );
 }
 
-/** Title a mention its reader cannot see yet or at all. */
-function absent(status: "waiting" | "missing" | "failed", locale: Localization): string {
+/** Present a mention its reader cannot see yet or at all. */
+function absent(
+    reference: ObjectReference,
+    status: "waiting" | "missing" | "failed",
+    locale: Localization,
+): Choice {
+    const value = ObjectReference.key(reference);
+
     // nothing while it is read
     if (status === "waiting") {
-        return "";
+        return { value, title: "" };
     }
     // no access where the reader cannot read it
     else if (status === "missing") {
-        return locale.render(t.context("label")`No access`);
+        return { value, title: locale.render(t.context("label")`No access`) };
     }
     // unavailable where it failed to read
     else {
-        return locale.render(t.context("label")`Unavailable`);
+        return { value, title: locale.render(t.context("label")`Unavailable`) };
     }
 }
 
@@ -786,15 +794,21 @@ function MentionNode(properties: {
     const reference = { packageId, type, scope, id };
     const found = useObject(() => reference);
 
-    // draw it as its type presents it, else as waiting, missing or failed
+    // draw it as its type presents it, else as missing
     const choice = (): Choice => {
-        const state = found();
+        const object = found();
         const moment = { now: clock.now(), timeZone };
 
-        return state.status === "found"
-            ? Choice.object(state.type, reference, state.row, moment, locale)
-            : { value: ObjectReference.key(reference), title: absent(state.status, locale) };
+        return object === undefined
+            ? absent(reference, "missing", locale)
+            : Choice.object(object.type, reference, object.row, moment, locale);
     };
 
-    return <Mention choice={choice()} />;
+    return (
+        <Errored fallback={() => <Mention choice={absent(reference, "failed", locale)} />}>
+            <Loading fallback={<Mention choice={absent(reference, "waiting", locale)} />}>
+                <Mention choice={choice()} />
+            </Loading>
+        </Errored>
+    );
 }

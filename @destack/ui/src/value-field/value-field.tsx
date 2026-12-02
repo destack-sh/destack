@@ -11,6 +11,8 @@ import {
     Errored,
     flush,
     For,
+    lazy,
+    Loading,
     Show,
     type JSX,
     omit,
@@ -45,7 +47,6 @@ import { Switch } from "../switch/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { Textarea } from "../textarea/index.ts";
-import { Load } from "../collection/index.ts";
 import { BINDABLE, Binding } from "./binding.ts";
 import { ValueSet } from "./group.tsx";
 import {
@@ -409,134 +410,173 @@ function BooleanInput(properties: ValueInputProperties): JSX.Element {
     );
 }
 
+/** A component loaded on first draw, as Solid's lazy returns it. */
+type Lazy<Shown> = Shown & { readonly preload: () => Promise<unknown> };
+
 /** What a named input draws: one control a field labels, or a set of parts under its own legend. */
 type NamedInputKind = "control" | "set";
 
 /** The kit's input of each named schema, such as a color's, each loaded as a chunk of its own. */
 const NAMED_INPUTS: Readonly<
-    Record<string, { readonly kind: NamedInputKind; readonly load: () => Promise<NamedValueInput> }>
+    Record<string, { readonly kind: NamedInputKind; readonly input: Lazy<NamedValueInput> }>
 > = {
-    "style.color": { kind: "control", load: async () => (await import("./color.tsx")).ColorInput },
-    "style.palette": { kind: "set", load: async () => (await import("./color.tsx")).PaletteInput },
+    "style.color": {
+        kind: "control",
+        input: lazy(async () => await import("./color.tsx"), { export: "ColorInput" }),
+    },
+    "style.palette": {
+        kind: "set",
+        input: lazy(async () => await import("./color.tsx"), { export: "PaletteInput" }),
+    },
     "style.gradient": {
         kind: "control",
-        load: async () => (await import("./paint.tsx")).GradientInput,
+        input: lazy(async () => await import("./paint.tsx"), { export: "GradientInput" }),
     },
-    "style.paint": { kind: "control", load: async () => (await import("./paint.tsx")).PaintInput },
+    "style.paint": {
+        kind: "control",
+        input: lazy(async () => await import("./paint.tsx"), { export: "PaintInput" }),
+    },
     "style.fillStack": {
         kind: "set",
-        load: async () => (await import("./paint.tsx")).FillStackInput,
+        input: lazy(async () => await import("./paint.tsx"), { export: "FillStackInput" }),
     },
     "style.dimension": {
         kind: "control",
-        load: async () => (await import("./dimension.tsx")).DimensionInput,
+        input: lazy(async () => await import("./dimension.tsx"), { export: "DimensionInput" }),
     },
     "style.cubicBezier": {
         kind: "control",
-        load: async () => (await import("./bezier.tsx")).CubicBezierInput,
+        input: lazy(async () => await import("./bezier.tsx"), { export: "CubicBezierInput" }),
     },
     "style.fontFamily": {
         kind: "control",
-        load: async () => (await import("./font.tsx")).FontFamilyInput,
+        input: lazy(async () => await import("./font.tsx"), { export: "FontFamilyInput" }),
     },
     "style.fontWeight": {
         kind: "control",
-        load: async () => (await import("./font.tsx")).FontWeightInput,
+        input: lazy(async () => await import("./font.tsx"), { export: "FontWeightInput" }),
     },
     "style.fontStyle": {
         kind: "control",
-        load: async () => (await import("./font.tsx")).FontStyleInput,
+        input: lazy(async () => await import("./font.tsx"), { export: "FontStyleInput" }),
     },
     "style.fontFeatures": {
         kind: "control",
-        load: async () => (await import("./font.tsx")).FontFeaturesInput,
+        input: lazy(async () => await import("./font.tsx"), { export: "FontFeaturesInput" }),
     },
     "style.fontVariations": {
         kind: "control",
-        load: async () => (await import("./font.tsx")).FontVariationsInput,
+        input: lazy(async () => await import("./font.tsx"), { export: "FontVariationsInput" }),
     },
-    "style.corners": { kind: "set", load: async () => (await import("./box.tsx")).CornersInput },
-    "style.boxSides": { kind: "set", load: async () => (await import("./box.tsx")).BoxSidesInput },
-    "style.size": { kind: "set", load: async () => (await import("./size.tsx")).SizeInput },
-    "style.sizing": { kind: "set", load: async () => (await import("./size.tsx")).SizingInput },
+    "style.corners": {
+        kind: "set",
+        input: lazy(async () => await import("./box.tsx"), { export: "CornersInput" }),
+    },
+    "style.boxSides": {
+        kind: "set",
+        input: lazy(async () => await import("./box.tsx"), { export: "BoxSidesInput" }),
+    },
+    "style.size": {
+        kind: "set",
+        input: lazy(async () => await import("./size.tsx"), { export: "SizeInput" }),
+    },
+    "style.sizing": {
+        kind: "set",
+        input: lazy(async () => await import("./size.tsx"), { export: "SizingInput" }),
+    },
     "style.position": {
         kind: "set",
-        load: async () => (await import("./position.tsx")).PositionInput,
+        input: lazy(async () => await import("./position.tsx"), { export: "PositionInput" }),
     },
     "style.opacity": {
         kind: "set",
-        load: async () => (await import("./opacity.tsx")).OpacityInput,
+        input: lazy(async () => await import("./opacity.tsx"), { export: "OpacityInput" }),
     },
     "style.overflow": {
         kind: "control",
-        load: async () => (await import("./overflow.tsx")).OverflowInput,
+        input: lazy(async () => await import("./overflow.tsx"), { export: "OverflowInput" }),
     },
-    "style.stroke": { kind: "set", load: async () => (await import("./stroke.tsx")).StrokeInput },
-    "style.shadow": { kind: "set", load: async () => (await import("./shadow.tsx")).ShadowInput },
+    "style.stroke": {
+        kind: "set",
+        input: lazy(async () => await import("./stroke.tsx"), { export: "StrokeInput" }),
+    },
+    "style.shadow": {
+        kind: "set",
+        input: lazy(async () => await import("./shadow.tsx"), { export: "ShadowInput" }),
+    },
     "style.shadowStack": {
         kind: "set",
-        load: async () => (await import("./shadow.tsx")).ShadowStackInput,
+        input: lazy(async () => await import("./shadow.tsx"), { export: "ShadowStackInput" }),
     },
-    "style.filter": { kind: "set", load: async () => (await import("./filter.tsx")).FilterInput },
+    "style.filter": {
+        kind: "set",
+        input: lazy(async () => await import("./filter.tsx"), { export: "FilterInput" }),
+    },
     "style.filterStack": {
         kind: "set",
-        load: async () => (await import("./filter.tsx")).FilterStackInput,
+        input: lazy(async () => await import("./filter.tsx"), { export: "FilterStackInput" }),
     },
     "style.typography": {
         kind: "set",
-        load: async () => (await import("./typography.tsx")).TypographyInput,
+        input: lazy(async () => await import("./typography.tsx"), { export: "TypographyInput" }),
     },
     "style.textFormat": {
         kind: "set",
-        load: async () => (await import("./text.tsx")).TextFormatInput,
+        input: lazy(async () => await import("./text.tsx"), { export: "TextFormatInput" }),
     },
     "style.textStroke": {
         kind: "set",
-        load: async () => (await import("./text.tsx")).TextStrokeInput,
+        input: lazy(async () => await import("./text.tsx"), { export: "TextStrokeInput" }),
     },
     "style.transform": {
         kind: "set",
-        load: async () => (await import("./transform.tsx")).TransformInput,
+        input: lazy(async () => await import("./transform.tsx"), { export: "TransformInput" }),
     },
-    "style.layout": { kind: "set", load: async () => (await import("./layout.tsx")).LayoutInput },
+    "style.layout": {
+        kind: "set",
+        input: lazy(async () => await import("./layout.tsx"), { export: "LayoutInput" }),
+    },
     "style.motion": {
         kind: "set",
-        load: async () => (await import("./motion.tsx")).MotionInput,
+        input: lazy(async () => await import("./motion.tsx"), { export: "MotionInput" }),
     },
     "style.timingFunction": {
         kind: "set",
-        load: async () => (await import("./timing.tsx")).TimingFunctionInput,
+        input: lazy(async () => await import("./timing.tsx"), { export: "TimingFunctionInput" }),
     },
     "style.transition": {
         kind: "set",
-        load: async () => (await import("./transition.tsx")).TransitionInput,
+        input: lazy(async () => await import("./transition.tsx"), { export: "TransitionInput" }),
     },
     [BINDABLE]: {
         kind: "control",
-        load: async () => (await import("./bindable.tsx")).BindableInput,
+        input: lazy(async () => await import("./bindable.tsx"), { export: "BindableInput" }),
     },
     "schema.duration": {
         kind: "set",
-        load: async () => (await import("./duration.tsx")).DurationInput,
+        input: lazy(async () => await import("./duration.tsx"), { export: "DurationInput" }),
     },
     "schema.dateRange": {
         kind: "control",
-        load: async () => (await import("./range.tsx")).DateRangeInput,
+        input: lazy(async () => await import("./range.tsx"), { export: "DateRangeInput" }),
     },
     "schema.recurrence": {
         kind: "set",
-        load: async () => (await import("./recurrence.tsx")).RecurrenceInput,
+        input: lazy(async () => await import("./recurrence.tsx"), { export: "RecurrenceInput" }),
     },
-    "schema.money": { kind: "set", load: async () => (await import("./money.tsx")).MoneyInput },
+    "schema.money": {
+        kind: "set",
+        input: lazy(async () => await import("./money.tsx"), { export: "MoneyInput" }),
+    },
     "schema.rating": {
         kind: "control",
-        load: async () => (await import("./rating.tsx")).RatingInput,
+        input: lazy(async () => await import("./rating.tsx"), { export: "RatingInput" }),
     },
-    "schema.url": { kind: "control", load: async () => (await import("./url.tsx")).UrlInput },
+    "schema.url": {
+        kind: "control",
+        input: lazy(async () => await import("./url.tsx"), { export: "UrlInput" }),
+    },
 };
-
-/** The kit's named inputs loaded so far, by schema name, so later fields of one render at once. */
-const LOADED = new Map<string, NamedValueInput>();
 
 /** Render the input of an instant. */
 function TimeInput(properties: ValueInputProperties): JSX.Element {
@@ -701,8 +741,7 @@ function JsonInput(properties: ValueInputProperties<JsonValueType>): JSX.Element
     const { named } = useContext(ValueFieldsContext);
     const name = untrack(() => nameOf(properties.type));
     const own = name === null ? undefined : named[name];
-    const load = name === null ? undefined : NAMED_INPUTS[name]?.load;
-    const loaded = name === null ? undefined : LOADED.get(name);
+    const kit = name === null ? undefined : NAMED_INPUTS[name]?.input;
     if (own !== undefined) {
         const Named = own;
 
@@ -712,34 +751,16 @@ function JsonInput(properties: ValueInputProperties<JsonValueType>): JSX.Element
             </Unreadable>
         );
     }
-    // show the kit's input at once where it loaded before
-    else if (loaded !== undefined) {
-        const Named = loaded;
+    // load the kit's input once, showing nothing meanwhile, its failure thrown to the error boundary
+    else if (kit !== undefined) {
+        const Named = kit;
 
         return (
-            <Unreadable label={properties["aria-label"]}>
-                <Named {...properties} />
-            </Unreadable>
-        );
-    }
-    // load the kit's input, showing nothing meanwhile, its failure thrown to the error boundary
-    else if (name !== null && load !== undefined) {
-        const input = new Load(loadNamed(name, load));
-        const settled = () => (input.state() === "loading" ? undefined : input);
-
-        return (
-            <Show when={settled()}>
-                {(ready) => {
-                    // take the input once, as it arrives once
-                    const Named = untrack(() => ready().value());
-
-                    return (
-                        <Unreadable label={properties["aria-label"]}>
-                            <Named {...properties} />
-                        </Unreadable>
-                    );
-                }}
-            </Show>
+            <Loading>
+                <Unreadable label={properties["aria-label"]}>
+                    <Named {...properties} />
+                </Unreadable>
+            </Loading>
         );
     }
     // type JSON as text for any other schema
@@ -789,20 +810,7 @@ function nameOf(type: JsonValueType): string | null {
 
 /** Load every named input of the kit, so a field of any named schema renders at once. */
 export async function preloadNamedInputs(): Promise<void> {
-    await Promise.all(
-        Object.entries(NAMED_INPUTS).map(([name, input]) => loadNamed(name, input.load)),
-    );
-}
-
-/** Load the kit's input of a schema name, keeping it for the fields after. */
-async function loadNamed(
-    name: string,
-    load: () => Promise<NamedValueInput>,
-): Promise<NamedValueInput> {
-    const input = await load();
-    LOADED.set(name, input);
-
-    return input;
+    await Promise.all(Object.values(NAMED_INPUTS).map(({ input }) => input.preload()));
 }
 
 /** Render JSON as text, kept while it is typed and given once it parses. */

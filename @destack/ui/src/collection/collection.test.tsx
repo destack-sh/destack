@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test } from "@destack/test";
 import { createEffect, createMemo, createRoot, createSignal, flush, Show } from "@destack/view";
 import { render, wait } from "@destack/view/test";
-import { Collection, CollectionBuilder, type CollectionSection, Load } from "./collection.ts";
+import { Collection, CollectionBuilder, type CollectionSection } from "./collection.ts";
 
 /** A note of a test collection. */
 interface Note {
@@ -41,11 +41,8 @@ function rooted<Value>(run: () => Value): Value {
     });
 }
 
-/** Create a collection of notes from sections and a load, disposed after the test. */
-function createNotes(
-    sections: () => readonly CollectionSection<Note>[],
-    load?: Load<unknown>,
-): Collection<Note> {
+/** Create a collection of notes from sections, disposed after the test. */
+function createNotes(sections: () => readonly CollectionSection<Note>[]): Collection<Note> {
     return rooted(
         () =>
             new Collection<Note>({
@@ -53,7 +50,6 @@ function createNotes(
                 key: (note) => note.id,
                 text: (note) => note.title,
                 isDisabled: (note) => note.isArchived === true,
-                ...(load === undefined ? {} : { load }),
             }),
     );
 }
@@ -62,7 +58,6 @@ test("number section items", () => {
     const notes = createNotes(() => SECTIONS);
 
     expect({
-        state: notes.state(),
         keys: notes.keys(),
         size: notes.size(),
         places: [notes.index("groceries"), notes.index("taxes"), notes.index("missing")],
@@ -72,7 +67,6 @@ test("number section items", () => {
         has: [notes.has("plans"), notes.has("missing")],
         disabled: [notes.isDisabled("plans"), notes.isDisabled("taxes"), notes.isDisabled("x")],
     }).toEqual({
-        state: "loaded",
         keys: ["groceries", "lisbon", "plans", "taxes"],
         size: 4,
         places: [0, 3, undefined],
@@ -118,51 +112,6 @@ test("rerun only changed readers", () => {
     expect({ keys: notes.keys(), runs }).toEqual({
         keys: ["groceries"],
         runs: { plans: 2, groceries: 1 },
-    });
-});
-
-test("list items after loading", async () => {
-    // load one collection's notes and fail another's
-    const loaded = new Load(Promise.resolve(SECTIONS));
-    const failed = new Load<readonly CollectionSection<Note>[]>(
-        Promise.reject(new TypeError("offline")),
-    );
-    const notes = createNotes(() => loaded.value(), loaded);
-    const broken = createNotes(() => failed.value(), failed);
-    const before = { state: notes.state(), keys: notes.keys() };
-    await Promise.resolve();
-    flush();
-
-    expect({
-        before,
-        after: { state: notes.state(), keys: notes.keys() },
-        failed: broken.state(),
-        error: (() => {
-            try {
-                broken.keys();
-
-                return "none";
-            } catch (error) {
-                const cause: unknown = error instanceof Error ? error.cause : undefined;
-
-                return cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown";
-            }
-        })(),
-        early: (() => {
-            try {
-                new Load(Promise.withResolvers<never>().promise).value();
-
-                return "none";
-            } catch (error) {
-                return String(error);
-            }
-        })(),
-    }).toEqual({
-        before: { state: "loading", keys: [] },
-        after: { state: "loaded", keys: ["groceries", "lisbon", "plans", "taxes"] },
-        failed: "failed",
-        error: "TypeError: offline",
-        early: "TypeError: the load has no value yet",
     });
 });
 

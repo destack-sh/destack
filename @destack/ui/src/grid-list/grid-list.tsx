@@ -43,12 +43,7 @@ import {
     toggleSelection,
 } from "../action/action.ts";
 import type { AutocompleteControl } from "../autocomplete/index.ts";
-import {
-    Collection,
-    CollectionBuilder,
-    type CollectionOptions,
-    type CollectionState,
-} from "../collection/index.ts";
+import { Collection, CollectionBuilder, type CollectionOptions } from "../collection/index.ts";
 import { Focus, GridDelegate, type GridLine, type GridRow } from "../focus/index.ts";
 import type { RowLayout } from "../gallery/layout.ts";
 import { useCommandPlatform } from "../kbd/index.ts";
@@ -79,7 +74,7 @@ const UNMEASURED_ROWS = 24;
 /** The grid list of the nearest grid list as its parts read it, null outside one. */
 const GridListContext = createContext<Pick<
     GridListControl<never>,
-    "focus" | "observe" | "state" | "isWaiting" | "isEmpty" | "isFitted" | "isFocusedOnHover"
+    "focus" | "observe" | "isEmpty" | "isFitted" | "isFocusedOnHover"
 > | null>(null);
 
 /** The overlays that keep the focus while they are open. */
@@ -323,19 +318,9 @@ export class GridListControl<Item> {
         });
     }
 
-    /** Whether the items are loading, partly there with more to come, loaded, or failed. */
-    state(): CollectionState {
-        return this.collection.state();
-    }
-
-    /** Report whether the list waits for its first items: loading, or partial with none yet. */
-    isWaiting(): boolean {
-        return this.collection.isWaiting();
-    }
-
-    /** Report whether the items loaded and none are there. */
+    /** Report whether the list has no items, pending while they are. */
     isEmpty(): boolean {
-        return this.collection.state() === "loaded" && this.collection.size() === 0;
+        return this.collection.size() === 0;
     }
 
     /** The focused item, undefined while the grid list has none. */
@@ -964,7 +949,7 @@ interface GridListHeadingAttributes extends Pick<JSX.HTMLAttributes<HTMLDivEleme
 /** Read the grid list of the nearest grid list, refusing parts outside one. */
 export function useGridList(): Pick<
     GridListControl<never>,
-    "focus" | "observe" | "state" | "isWaiting" | "isEmpty" | "isFitted" | "isFocusedOnHover"
+    "focus" | "observe" | "isEmpty" | "isFitted" | "isFocusedOnHover"
 > {
     const control = useContext(GridListContext);
     if (control === null) {
@@ -1127,20 +1112,14 @@ export function GridListCell(properties: GridListCellFrameProperties): JSX.Eleme
     );
 }
 
-/** Render what the nearest grid list shows while its items load. */
+/** Render the note a grid list shows while its items load, as a loading boundary's fallback. */
 export function GridListLoading(
     properties: GridListElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const control = useGridList();
-
-    return (
-        <Show when={control.isWaiting()}>
-            {renderPart("div", "grid-list-loading", properties, styles.note, { role: "status" })}
-        </Show>
-    );
+    return renderPart("div", "grid-list-loading", properties, styles.note, { role: "status" });
 }
 
-/** Render what the nearest grid list shows once its items load and none are there. */
+/** Render what the nearest grid list shows when it has no items. */
 export function GridListEmpty(
     properties: GridListElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {

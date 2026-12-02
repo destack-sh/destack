@@ -1,14 +1,14 @@
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { createSignal, Errored, flush, handle, omit } from "@destack/view";
+import { createMemo, createSignal, flush, handle, Loading, omit } from "@destack/view";
 import { markup, render } from "@destack/view/test";
 import {
     AutocompleteContext,
     AutocompleteControl,
     AutocompleteInput,
 } from "../autocomplete/index.ts";
-import { type CollectionSection, type CollectionState, Load } from "../collection/index.ts";
+import type { CollectionSection } from "../collection/index.ts";
 import {
     GridList,
     GridListControl,
@@ -77,6 +77,37 @@ test("render rows without a viewport", () => {
             '<div style="touch-action: pan-x pan-y pinch-zoom;" id="id-2-4" role="gridcell" data-item="4" aria-colindex="1" aria-label="digit 4" tabindex="-1">4</div></div></div>',
         picked: ["2"],
     });
+});
+
+test("wait in a loading boundary, then tell it is empty", async () => {
+    // render a list whose items arrive once released, empty
+    const { promise: arriving, resolve: release } = Promise.withResolvers<readonly string[]>();
+    const { container } = render(() => {
+        const items = createMemo(async () => await arriving);
+        const grid = new GridListControl<string>({
+            sections: () => [{ key: "digits", items: items() }],
+            key: (digit) => digit,
+            text: (digit) => digit,
+            columns: () => 3,
+        });
+
+        return (
+            <Loading fallback={<GridListLoading>Loading digits</GridListLoading>}>
+                <GridListProvider control={grid}>
+                    <GridListEmpty>No digits</GridListEmpty>
+                </GridListProvider>
+            </Loading>
+        );
+    });
+    const waiting = markup(container);
+    release([]);
+    await expect.poll(() => markup(container)).not.toBe(waiting);
+
+    // hold the place with the loading note, then tell the list is empty
+    expect([waiting, markup(container)]).toEqual([
+        '<div data-slot="grid-list-loading" role="status">Loading digits</div>',
+        '<div data-slot="grid-list-empty">No digits</div>',
+    ]);
 });
 
 test("refuse disabled cells", () => {
@@ -157,36 +188,6 @@ test("navigate from a search field", () => {
     });
 });
 
-/** Render a search over a grid list whose items wait for a load, inside an error boundary. */
-function drawLoading(load: Load<readonly string[]>): HTMLElement {
-    return render(() => (
-        <Errored fallback={(error) => <p role="alert">{String(error())}</p>}>
-            {(() => {
-                const autocomplete = new AutocompleteControl({});
-                const grid = new GridListControl<string>({
-                    load,
-                    sections: () => [{ key: "digits", items: load.value() }],
-                    key: (digit) => digit,
-                    text: (digit) => digit,
-                    columns: () => 3,
-                    autocomplete,
-                    onAction: () => undefined,
-                });
-
-                return (
-                    <AutocompleteContext value={autocomplete}>
-                        <GridListProvider control={grid}>
-                            <AutocompleteInput aria-label="Digit" />
-                            <GridListLoading>Loading digits</GridListLoading>
-                            <GridList control={grid} aria-label="Digits" label={(digit) => digit} />
-                        </GridListProvider>
-                    </AutocompleteContext>
-                );
-            })()}
-        </Errored>
-    )).container;
-}
-
 test("fill the current cell", () => {
     const { container } = render(() => {
         const autocomplete = new AutocompleteControl({});
@@ -215,95 +216,6 @@ test("fill the current cell", () => {
         1,
         false,
     ]);
-});
-
-test("type while loading", async () => {
-    // type before the load finishes, then let it finish
-    const { promise, resolve } = Promise.withResolvers<readonly string[]>();
-    const container = drawLoading(new Load(promise));
-    flush();
-    const input = container.querySelector("input");
-    if (input !== null) {
-        input.value = "1";
-        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    }
-    flush();
-    const loading = {
-        search: input?.value,
-        note: container.querySelector("[role=status]")?.textContent,
-        cells: container.querySelectorAll("[role=gridcell]").length,
-    };
-    resolve(["1", "2"]);
-    await promise;
-    flush();
-
-    expect({
-        loading,
-        loaded: {
-            note: container.querySelector("[role=status]"),
-            cells: [...container.querySelectorAll("[role=gridcell]")].map(
-                (cell) => cell.textContent,
-            ),
-        },
-    }).toEqual({
-        loading: { search: "1", note: "Loading digits", cells: 0 },
-        loaded: { note: null, cells: ["1", "2"] },
-    });
-});
-
-test("throw load failures", async () => {
-    const failed = Promise.reject(new TypeError("the digits are offline"));
-    const container = drawLoading(new Load(failed));
-    await failed.catch(() => undefined);
-    flush();
-
-    expect(container.querySelector("[role=alert]")?.textContent).toBe(
-        "TypeError: the digits are offline",
-    );
-});
-
-test("wait on a partial load", () => {
-    // follow items live, partial until their source has them whole
-    const [items, setItems] = createSignal<readonly string[]>([]);
-    const [state, setState] = createSignal<CollectionState>("partial");
-    const { container } = render(() => {
-        const grid = new GridListControl<string>({
-            load: { state, check: () => undefined },
-            sections: () => [{ key: "digits", items: items() }],
-            key: (digit) => digit,
-            text: (digit) => digit,
-        });
-
-        return (
-            <GridListProvider control={grid}>
-                <GridListLoading>Loading digits</GridListLoading>
-                <GridListEmpty>No digits</GridListEmpty>
-                <GridList control={grid} aria-label="Digits" label={(digit) => digit} />
-            </GridListProvider>
-        );
-    });
-    const shown = () => {
-        flush();
-
-        return [
-            container.querySelector("[role=status]")?.textContent ?? null,
-            [...container.querySelectorAll("[role=gridcell]")].map((cell) => cell.textContent),
-        ];
-    };
-
-    // wait with none, show the first while partial, then empty once loaded
-    const waiting = shown();
-    setItems(["1"]);
-    const partial = shown();
-    setItems([]);
-    setState("loaded");
-    const empty = [shown(), container.querySelector("[data-slot=grid-list-empty]")?.textContent];
-
-    expect({ waiting, partial, empty }).toEqual({
-        waiting: ["Loading digits", []],
-        partial: [null, ["1"]],
-        empty: [[null, []], "No digits"],
-    });
 });
 
 /** Press and release a key on the focused element. */

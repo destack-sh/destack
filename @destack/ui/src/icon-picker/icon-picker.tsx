@@ -6,7 +6,16 @@ import { LazyIcon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, size, space } from "@destack/theme/tokens.stylex";
-import { type JSX, omit, Show, useContext, useLocale, createContext } from "@destack/view";
+import {
+    createContext,
+    createMemo,
+    type JSX,
+    Loading,
+    omit,
+    Show,
+    useContext,
+    useLocale,
+} from "@destack/view";
 import {
     AutocompleteContext,
     AutocompleteControl,
@@ -15,7 +24,7 @@ import {
     type AutocompleteValueProperties,
     useAutocomplete,
 } from "../autocomplete/index.ts";
-import { type CollectionSection, Load } from "../collection/index.ts";
+import type { CollectionSection } from "../collection/index.ts";
 import {
     GridList,
     GridListCell,
@@ -152,12 +161,10 @@ export const IconPicker = defineComponent({
         const locale = useLocale();
         const rest = omit(properties, "onIconSelect", "columns", "cell", "activeCell");
         const autocomplete = new AutocompleteControl({});
-        const icons = new Load(loadIcons());
+        const icons = createMemo(async () => await loadIcons());
         const fit = new ColumnFit(() => properties.columns);
         const grid = new GridListControl<IconName>({
-            load: icons,
-            sections: () =>
-                layOutIcons(icons.value(), autocomplete.value().trim().toLowerCase(), locale),
+            sections: () => layOutIcons(icons(), autocomplete.value().trim().toLowerCase(), locale),
             key: (icon) => icon,
             text: (icon) => icon,
             columns: fit.columns,
@@ -182,10 +189,26 @@ export const IconPicker = defineComponent({
                         {renderPart(
                             "div",
                             "icon-picker",
-                            rest,
+                            omit(rest, "children"),
                             () => [styles.picker, fit.style()],
                             {
                                 ref: fit.measure,
+                                // hold the parts behind one note until the icons load
+                                get children() {
+                                    return (
+                                        <Loading
+                                            fallback={
+                                                <GridListLoading data-slot="icon-picker-loading">
+                                                    {locale.render(
+                                                        t.context("option")`Loading icons…`,
+                                                    )}
+                                                </GridListLoading>
+                                            }
+                                        >
+                                            {properties.children}
+                                        </Loading>
+                                    );
+                                },
                             },
                         )}
                         {fit.render()}
@@ -228,9 +251,6 @@ export function IconPickerContent(
 
     return (
         <GridListViewport data-slot="icon-picker-content" {...properties}>
-            <GridListLoading data-slot="icon-picker-loading">
-                {locale.render(t.context("option")`Loading icons…`)}
-            </GridListLoading>
             <GridListEmpty data-slot="icon-picker-empty">
                 {locale.render(t`No icon found`)}
             </GridListEmpty>
