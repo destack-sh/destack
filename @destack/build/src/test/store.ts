@@ -9,7 +9,7 @@ import { testHost } from "@destack/test/host";
 import { LocalBuildStore } from "../store/local.ts";
 import { BuildStore } from "../store/store.ts";
 import { fixtureGraph } from "./graph.ts";
-import { BuildImage, BuildLayer, type BuildReader } from "@destack/package/manifest";
+import { BuildLayer, type BuildReader } from "@destack/package/manifest";
 import type { Digest } from "@destack/schema";
 
 /** Open the store of builds tests share across runs, the host's, or a world's view of it. */
@@ -64,23 +64,6 @@ export class TestBuildStore extends BuildStore implements AsyncDisposable {
         const database = await TestBuildStore.#migrated(join(directory, "store.db"), environment);
 
         return new TestBuildStore(storage, database, environment, layer);
-    }
-
-    /** Write a layer shipping each build as an image of its own, as a distribution does. */
-    static async layer(
-        builds: readonly BuildReader[],
-        directory: string,
-        environment: Environment<"files" | "process" | "host">,
-    ): Promise<{ readonly layer: BuildLayer; readonly images: readonly Digest[] }> {
-        // put each build and its image in a store beside the layer, which links into it
-        await using distributor = await LocalBuildStore.open(join(directory, "store"), environment);
-        const images: Digest[] = [];
-        for (const build of builds) {
-            images.push(await distributor.putImage(BuildImage.of(await distributor.put(build))));
-        }
-        await distributor.writeLayer(images, ["bun"], join(directory, "layer"), "linked");
-
-        return { layer: await BuildLayer.open(join(directory, "layer"), environment), images };
     }
 
     /** Put a build with its fixture graph attached, as a builder stores what it ships. */
