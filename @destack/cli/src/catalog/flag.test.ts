@@ -96,7 +96,13 @@ test("build input from flags", async () => {
     const filter = flags.filter("user-1", NOW, "UTC");
 
     // write the flags over the JSON input, leaving the scope and request to the call
-    expect(Object.keys(flags.options())).toEqual(["title", "assignee", "due", "priority"]);
+    expect(Object.keys(flags.options())).toEqual([
+        "title",
+        "assignee",
+        "due",
+        "priority",
+        "status",
+    ]);
     expect(flags.options()["due"]?.argument).toEqual("date|@day");
     expect(
         flags.input(

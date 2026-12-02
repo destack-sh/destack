@@ -266,7 +266,7 @@ test("call cards from the command line", async () => {
             "  build     new  dev  check  fix  test  build  publish  git",
             "  settings  setting  settings",
             "  objects   computers  machine:visits  sign-ins  windows  distributions",
-            "            checkouts  users  account:sessions  user-logins  passkeys",
+            "            checkouts  drafts  users  account:sessions  user-logins  passkeys",
         ],
         card: `Get, create and change cards (work)
 
