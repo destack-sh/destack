@@ -632,7 +632,7 @@ async function installedDirectory(
 }
 
 /** Read the package a directory's destack.json defines. */
-async function readDefinition(
+export async function readDefinition(
     directory: string,
     files: FileSystem,
 ): Promise<PackageDefinition | undefined> {

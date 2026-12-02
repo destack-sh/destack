@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { Environment } from "@destack/environment";
+import { readDefinition } from "../check/configuration.ts";
 import { type ToolResult, runBun } from "../check/tool.ts";
 import { CheckError } from "../error/index.ts";
 import { Toolchain } from "../toolchain/index.ts";
@@ -28,16 +29,20 @@ export const Readme = {
         }));
     },
 
-    /** Typecheck a package's README listings in their own program, on the package's tsconfig. */
+    /** Typecheck a package's README listings in their own program, none for an app without one. */
     async check(
         directory: string,
         toolchain: Toolchain,
         environment: Environment<"files" | "process">,
     ): Promise<ToolResult> {
-        // read the README, which every package has
+        // read the README, which every library has and an app may leave out
         const { files } = environment;
         const source = join(directory, "README.md");
-        if (!(await files.exists(source))) {
+        const isApp = (await readDefinition(directory, files))?.role === "app";
+        const isWritten = await files.exists(source);
+        if (!isWritten && isApp) {
+            return { code: 0, stdout: "", stderr: "" };
+        } else if (!isWritten) {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
                 `package '${directory}' is invalid: missing README.md`,
