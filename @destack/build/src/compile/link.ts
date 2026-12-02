@@ -3,7 +3,7 @@ import { posix } from "node:path";
 import MagicString, { type SourceMap } from "magic-string";
 import { type ESTree, parseSync } from "rolldown/utils";
 import { type Plugin, rolldown } from "rolldown";
-import { Digest, type JsonObject, present, Version } from "@destack/schema";
+import { Digest, present, Version } from "@destack/schema";
 import {
     BuildImage,
     BuildListCache,
@@ -27,7 +27,7 @@ import type { LocalBuildStore } from "../store/local.ts";
 const MODULE_SUFFIX = ".mjs";
 
 /** The format of a link's cache entry, bumped whenever linking changes. */
-const LINK_FORMAT = 14;
+const LINK_FORMAT = 16;
 
 /** The directory of a bundle's assets, below its browser output's. */
 const ASSET_DIRECTORY = "asset";
@@ -198,7 +198,7 @@ export class BuildLink {
         // copy the source root's graph to the linked root
         const bundled = (await store.image(linked)).root;
         if (bundled !== value.root && (await store.isIndexed(value.root))) {
-            await store.attachGraph(bundled, await store.graph(value.root));
+            await store.copyGraph(value.root, bundled);
         }
 
         return linked;
@@ -222,33 +222,32 @@ export class BuildLink {
 
         // reuse the link of the same content, released at the root's version
         const { crypto } = store.environment;
-        const content = async (digest: Digest) =>
-            await BuildManifest.content(await store.get(digest), crypto);
         const isMinified = Version.isRelease(root.manifest.package.version);
+        const content = await store.identify(image);
+        const builtinContents = await Promise.all(
+            [...builtins.values()].map((builtin) => store.content(builtin.root)),
+        );
         const key = await Digest.json(
             {
                 kind: "link",
                 format: LINK_FORMAT,
                 compiler: COMPILER_VERSION,
-                image: await BuildLink.#content(value, content),
-                builtins: (
-                    await Promise.all(
-                        [...builtins.values()].map((builtin) => content(builtin.root)),
-                    )
-                ).toSorted(),
+                image: content,
+                builtins: builtinContents.toSorted(),
                 isMinified,
             },
             crypto,
         );
         const cached = await store.cache.get(key);
-        span.setAttribute("destack.bundle.cached", cached?.kind === "build");
-        if (cached?.kind === "build") {
+        span.setAttribute("destack.bundle.cached", cached?.kind === "link");
+        if (cached?.kind === "link") {
             const released = await store.release(cached.manifest, {
                 version: BuildManifest.package(root.manifest).version,
                 destack: root.manifest.destack,
             });
+            const rooted = BuildLink.#rooted(value, released, cached.imports, root.manifest);
 
-            return await store.putImage(await BuildLink.#rooted(value, released, store));
+            return await store.putImage(rooted);
         }
 
         // resolve the browser modules of the image and its builtins
@@ -263,7 +262,15 @@ export class BuildLink {
                 "export",
             );
 
-            return await ModuleResolution.of(map, value.root, PREFIXES, read, crypto);
+            // identify each build by its content, so the bundle is the same across releases
+            return await ModuleResolution.of(
+                map,
+                value.root,
+                PREFIXES,
+                read,
+                (build) => store.content(build),
+                crypto,
+            );
         });
         const reading = BuildLink.#reading(resolution, store);
 
@@ -293,35 +300,15 @@ export class BuildLink {
             return bundled;
         });
 
-        // write the linked build and cache it
+        // write the linked build and cache it with the packages its bundle imports
         const requires = await BuildLink.#ranges(value, bundle, root, store);
         const bundled = await scope.span("destack.bundle.write", {}, () =>
             BuildLink.#write(root, output, bundle, requires, store),
         );
-        await store.cache.set(key, { kind: "build", manifest: bundled });
+        const imports = bundle.packages();
+        await store.cache.set(key, { kind: "link", manifest: bundled, imports });
 
-        return await store.putImage(await BuildLink.#rooted(value, bundled, store));
-    }
-
-    /** Digest an image's content: each build's content and its links, the same across releases. */
-    static async #content(
-        value: BuildImage,
-        content: (digest: Digest) => Promise<Digest>,
-    ): Promise<JsonObject> {
-        // map each build and each of its links to its content
-        const builds = await Promise.all(
-            Object.entries(value.builds).map(async ([digest, links]) => {
-                const linked = await Promise.all(
-                    Object.entries(links).map(
-                        async ([name, each]) => [name, await content(each)] as const,
-                    ),
-                );
-
-                return [await content(Digest.parse(digest)), Object.fromEntries(linked)] as const;
-            }),
-        );
-
-        return { root: await content(value.root), builds: Object.fromEntries(builds) };
+        return await store.putImage(BuildLink.#rooted(value, bundled, imports, root.manifest));
     }
 
     /** Report whether a path holds a module or source map of an output. */
@@ -403,29 +390,22 @@ export class BuildLink {
         };
     }
 
-    /** Root an image at its bundled build. */
-    static async #rooted(
+    /** Root an image at its bundled build, linking the packages its bundle imports. */
+    static #rooted(
         value: BuildImage,
         bundled: Digest,
-        store: LocalBuildStore,
-    ): Promise<BuildImage> {
-        // read the packages the bundled build imports
-        const reader = await store.contents(bundled);
-        const imported = new Set(
-            [...(await reader.specifiers("browser"))].map((specifier) =>
-                DependencyName.of(specifier),
-            ),
-        );
-
+        imports: readonly string[],
+        manifest: BuildManifest,
+    ): BuildImage {
         // link each package to its one build in the image
         const taken = BuildImage.builds(value);
         const carried: Record<string, Digest> = {};
-        for (const name of imported) {
+        for (const name of imports) {
             const targets = new Set(taken.flatMap((build) => value.builds[build]?.[name] ?? []));
             if (targets.size > 1) {
                 throw BuildError.of(
                     "DEPENDENCY_INVALID",
-                    `dependency '${name}' of '${reader.manifest.package.name}' is invalid: its bundle takes in builds linking ${targets.size} builds of it`,
+                    `dependency '${name}' of '${manifest.package.name}' is invalid: its bundle takes in builds linking ${targets.size} builds of it`,
                 );
             }
             const [target] = targets;
@@ -450,11 +430,7 @@ export class BuildLink {
         store: LocalBuildStore,
     ): Promise<Readonly<Record<string, string>>> {
         // take each external package's range from a build that requires it
-        const names = new Set(
-            bundle.chunks
-                .flatMap((chunk) => bundle.externals(chunk.path))
-                .map((specifier) => DependencyName.of(specifier)),
-        );
+        const names = bundle.packages();
         const manifests = await Promise.all(
             BuildImage.builds(value).map((digest) => store.get(digest)),
         );
@@ -545,6 +521,17 @@ export class BuildLink {
         );
 
         return await store.put(reader);
+    }
+
+    /** List the packages the bundle's chunks import, sorted. */
+    packages(): string[] {
+        // take each import of another build, leaving the chunks and the package modules releases provide
+        const paths = new Set(this.chunks.map((chunk) => chunk.path));
+        const specifiers = this.chunks
+            .flatMap((chunk) => [...chunk.imports, ...chunk.dynamicImports])
+            .filter((each) => !paths.has(each) && !PackageModule.isSpecifier(each));
+
+        return [...new Set(specifiers.map((specifier) => DependencyName.of(specifier)))].toSorted();
     }
 
     /** List the external specifiers a chunk reaches through its imports. */
