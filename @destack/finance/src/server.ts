@@ -1,4 +1,5 @@
 import { RemoteBuildStore } from "@destack/build/store";
+import { Release } from "@destack/registry/object";
 import type { PackageId } from "@destack/package";
 import registryPackage from "@destack/registry/package";
 import { ObjectCollection } from "@destack/object/client";
@@ -30,11 +31,7 @@ export default implementPackage(financePackage, (context) => {
     const registry = ObjectCollection.http(registryPackage, forge, context.environment);
     const builds = `${forge.url}${registryPackage.mounts.builds.path}`;
     const open = async (packageId: PackageId, named: string) => {
-        const found = await registry.release.resolve({
-            spaceId: home,
-            parentId: packageId,
-            release: named,
-        });
+        const found = await Release.find(registry, home, packageId, named);
 
         return await RemoteBuildStore.open(
             builds,
