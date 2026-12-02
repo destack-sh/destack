@@ -1,52 +1,49 @@
 import { present, schema, type TimeScale, type TimeZone } from "@destack/schema";
-import type { TreeColumns } from "@destack/db";
 import type { Field } from "../field/field.ts";
-import { BoardLayout } from "./board.ts";
-import { ListLayout } from "./list.ts";
-import { CalendarLayout } from "./calendar.ts";
-import { GalleryLayout } from "./gallery.ts";
-import { TableLayout } from "./table.ts";
-import { TimelineLayout } from "./timeline.ts";
+import { ObjectBoardLayout } from "./board.ts";
+import { ObjectListLayout } from "./list.ts";
+import { ObjectCalendarLayout } from "./calendar.ts";
+import { ObjectGalleryLayout } from "./gallery.ts";
+import { ObjectTableLayout } from "./table.ts";
+import { ObjectTimelineLayout } from "./timeline.ts";
 
-import { TreeLayout } from "./tree.ts";
+import { ObjectTreeLayout } from "./tree.ts";
 
 /** The fields, tree and declared layouts of an object type. */
-export interface LayoutSource {
+export interface ObjectLayoutSource {
     /** The fields, by property. */
     readonly fields: Readonly<Record<string, Field>>;
-    /** The tree over the type's own parent field, absent without one. */
-    readonly tree: TreeColumns | undefined;
+    /** Whether the type nests under objects of its own type through its parent field. */
+    readonly isTree: boolean;
     /** Whether the type presents a cover, which a gallery shows. */
     readonly hasCover: boolean;
     /** The layouts the type declares beside the derived ones. */
-    readonly declared: readonly Layout[];
+    readonly declared: readonly ObjectLayout[];
 }
 
 /** How a set of objects draws: a table, list, tree, board, calendar, timeline or gallery. */
 const kinds = schema.discriminatedUnion("kind", [
-    TableLayout,
-    ListLayout,
-    TreeLayout,
-    BoardLayout,
-    CalendarLayout,
-    TimelineLayout,
-    GalleryLayout,
+    ObjectTableLayout,
+    ObjectListLayout,
+    ObjectTreeLayout,
+    ObjectBoardLayout,
+    ObjectCalendarLayout,
+    ObjectTimelineLayout,
+    ObjectGalleryLayout,
 ]);
 /** How a list of objects draws. */
-export type Layout = schema.Infer<typeof kinds>;
+export type ObjectLayout = schema.Infer<typeof kinds>;
 
 /** How a list of objects draws: a table, a tree, a board, a calendar, a timeline or a gallery. */
-export const Layout = Object.assign(kinds, {
+export const ObjectLayout = Object.assign(kinds, {
     /** List the layouts of a type. */
-    list(source: LayoutSource): Layout[] {
+    list(source: ObjectLayoutSource): ObjectLayout[] {
         // derive a tree from the type's own parent, a board with a grouping field, a calendar per time field
         const fields = Object.entries(source.fields);
-        const derived: Layout[] = [
+        const derived: ObjectLayout[] = [
             { kind: "table" },
             { kind: "list" },
-            ...(source.tree === undefined
-                ? []
-                : [{ kind: "tree" as const, id: source.tree.id, parent: source.tree.parent }]),
+            ...(source.isTree ? [{ kind: "tree" as const, id: "id", parent: "parent" }] : []),
             ...(fields.some(([, field]) => field.isGrouping) ? [{ kind: "board" as const }] : []),
             ...fields
                 .filter(([, field]) => field.type === "time" || field.type === "date")
@@ -65,7 +62,7 @@ export const Layout = Object.assign(kinds, {
 
     /** Extend a list query to read what a layout shows, by its kind and its type's fields. */
     query<Query extends { readonly where?: object; readonly orderBy?: object }>(
-        layout: Layout,
+        layout: ObjectLayout,
         query: Query,
         fields: Readonly<Record<string, Field>>,
         timeZone: TimeZone,
@@ -75,9 +72,9 @@ export const Layout = Object.assign(kinds, {
         if (layout.kind === "calendar") {
             const by = present(fields[layout.by], "the calendar's field");
 
-            return CalendarLayout.query(layout, query, by, timeZone, window);
+            return ObjectCalendarLayout.query(layout, query, by, timeZone, window);
         } else if (layout.kind === "timeline") {
-            return TimelineLayout.query(layout, query, window);
+            return ObjectTimelineLayout.query(layout, query, window);
         }
 
         return query;

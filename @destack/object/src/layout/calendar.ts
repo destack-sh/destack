@@ -18,13 +18,13 @@ const calendarLayout = schema.object({
     by: schema.string().min(1),
 });
 /** Objects on the days of a time or date field. */
-export type CalendarLayout = schema.Infer<typeof calendarLayout>;
+export type ObjectCalendarLayout = schema.Infer<typeof calendarLayout>;
 
 /** Objects on the days of a time or date field. */
-export const CalendarLayout = Object.assign(calendarLayout, {
+export const ObjectCalendarLayout = Object.assign(calendarLayout, {
     /** List a window's days in a time zone, each with its objects. */
     days(
-        layout: CalendarLayout,
+        layout: ObjectCalendarLayout,
         rows: readonly JsonObject[],
         timeZone: TimeZone,
         window?: TimeScale,
@@ -76,7 +76,7 @@ export const CalendarLayout = Object.assign(calendarLayout, {
 
     /** Extend a list query to read the objects within a window, a date field's by its days. */
     query<Query extends { readonly where?: object; readonly orderBy?: object }>(
-        layout: CalendarLayout,
+        layout: ObjectCalendarLayout,
         query: Query,
         by: Field,
         timeZone: TimeZone,

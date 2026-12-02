@@ -1,5 +1,5 @@
 import type { ObjectType } from "@destack/object";
-import { TreeLayout } from "@destack/object";
+import { ObjectTreeLayout } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Frame } from "../frame.ts";
 import { Page } from "../page.ts";
@@ -7,8 +7,13 @@ import { Page } from "../page.ts";
 /** A tree drawn for a terminal: rows nested under their parents behind guides. */
 export const TreePage = {
     /** Draw a tree as a page: each row's line behind its guides. */
-    of(frame: Frame, rows: readonly JsonObject[], layout: TreeLayout, type: ObjectType): Page {
-        const placed = TreeLayout.nest(layout, rows).map(({ row, isLast }) => ({
+    of(
+        frame: Frame,
+        rows: readonly JsonObject[],
+        layout: ObjectTreeLayout,
+        type: ObjectType,
+    ): Page {
+        const placed = ObjectTreeLayout.nest(layout, rows).map(({ row, isLast }) => ({
             row,
             depth: isLast.length,
             guide: TreePage.guide(isLast),
@@ -41,10 +46,10 @@ export const TreePage = {
     records(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: TreeLayout,
+        layout: ObjectTreeLayout,
         type: ObjectType,
     ): string[][] {
-        return TreeLayout.nest(layout, rows).map(({ row, isLast }) => [
+        return ObjectTreeLayout.nest(layout, rows).map(({ row, isLast }) => [
             String(isLast.length),
             Frame.key(row[layout.id]),
             frame.titleText(type, row),

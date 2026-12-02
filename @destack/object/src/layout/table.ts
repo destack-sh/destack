@@ -11,12 +11,12 @@ const tableLayout = schema.object({
     fields: schema.array(schema.string().min(1)).exactOptional(),
 });
 /** One row per object. */
-export type TableLayout = schema.Infer<typeof tableLayout>;
+export type ObjectTableLayout = schema.Infer<typeof tableLayout>;
 
 /** One row per object. */
-export const TableLayout = Object.assign(tableLayout, {
+export const ObjectTableLayout = Object.assign(tableLayout, {
     /** Read the fields a table shows beside the title: the layout's, else the first shown ones. */
-    columns(layout: TableLayout, shown: readonly string[]): readonly string[] {
+    columns(layout: ObjectTableLayout, shown: readonly string[]): readonly string[] {
         return layout.fields ?? shown.slice(0, DEFAULT_FIELDS);
     },
 });

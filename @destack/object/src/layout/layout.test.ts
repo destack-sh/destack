@@ -4,11 +4,11 @@ import { through } from "@destack/access";
 import { defineObject, field } from "../index.ts";
 import { nested } from "../trait/index.ts";
 import { space } from "../test/space.ts";
-import { Layout } from "./layout.ts";
+import { ObjectLayout } from "./layout.ts";
 import { ObjectView } from "../presentation/view.ts";
-import { CalendarLayout } from "./calendar.ts";
-import { TimelineLayout } from "./timeline.ts";
-import { TreeLayout } from "./tree.ts";
+import { ObjectCalendarLayout } from "./calendar.ts";
+import { ObjectTimelineLayout } from "./timeline.ts";
+import { ObjectTreeLayout } from "./tree.ts";
 import { ObjectError } from "../error/error.ts";
 
 /** Tasks nested under each other, with a state, two times and a declared timeline. */
@@ -47,7 +47,7 @@ test("offer layouts", () => {
     expect(task.layouts).toEqual([
         { kind: "table" },
         { kind: "list" },
-        { kind: "tree", id: "id", parent: "parentId" },
+        { kind: "tree", id: "id", parent: "parent" },
         { kind: "board" },
         { kind: "calendar", by: "dueAt" },
         { kind: "calendar", by: "dueOn" },
@@ -82,18 +82,18 @@ test("extend list queries", () => {
         board: task.viewed(board, query, { now: 0, timeZone: "UTC" }),
         list: task.viewed(list, query, { now: 0, timeZone: "UTC" }),
         nested: task.viewed({ ...list, hasNested: true }, query, { now: 0, timeZone: "UTC" }),
-        calendar: Layout.query(
+        calendar: ObjectLayout.query(
             { kind: "calendar", by: "dueAt" },
             query,
             task.fields,
             "UTC",
             window,
         ),
-        dates: Layout.query({ kind: "calendar", by: "dueOn" }, query, task.fields, "UTC", {
+        dates: ObjectLayout.query({ kind: "calendar", by: "dueOn" }, query, task.fields, "UTC", {
             start: Date.UTC(2026, 11, 1),
             end: Date.UTC(2027, 0, 1),
         }),
-        timeline: Layout.query(
+        timeline: ObjectLayout.query(
             {
                 kind: "timeline",
                 start: "startsAt",
@@ -105,7 +105,7 @@ test("extend list queries", () => {
             "UTC",
             window,
         ),
-        table: Layout.query({ kind: "table" }, query, task.fields, "UTC"),
+        table: ObjectLayout.query({ kind: "table" }, query, task.fields, "UTC"),
     }).toEqual({
         board: { where: { AND: [query.where, top] }, orderBy: { state: "asc" } },
         list: { where: { AND: [query.where, top] } },
@@ -123,13 +123,14 @@ test("extend list queries", () => {
 });
 
 test("nest rows and read periods", () => {
-    // nest a child under its root, an orphan as a second root
+    // nest a child under its root by key and one by reference, an orphan as a second root
     const rows = [
         { id: "b", parent: "a" },
         { id: "a", parent: null },
         { id: "c", parent: "missing" },
+        { id: "d", parent: task.reference("space-1", "a") },
     ];
-    const placed = TreeLayout.nest({ kind: "tree", id: "id", parent: "parent" }, rows);
+    const placed = ObjectTreeLayout.nest({ kind: "tree", id: "id", parent: "parent" }, rows);
 
     // read periods by an end field, by a duration in microseconds, and none for an open row
     const byEnd = {
@@ -146,13 +147,14 @@ test("nest rows and read periods", () => {
     } as const;
     expect({
         nested: placed.map((each) => [each.row["id"], each.isLast]),
-        byEnd: TimelineLayout.period(byEnd, { start: 10, end: 25 }),
-        byDuration: TimelineLayout.period(byDuration, { start: 10_000, length: 5000 }),
-        open: TimelineLayout.period(byEnd, { start: 10, end: null }),
+        byEnd: ObjectTimelineLayout.period(byEnd, { start: 10, end: 25 }),
+        byDuration: ObjectTimelineLayout.period(byDuration, { start: 10_000, length: 5000 }),
+        open: ObjectTimelineLayout.period(byEnd, { start: 10, end: null }),
     }).toEqual({
         nested: [
             ["a", []],
-            ["b", [true]],
+            ["b", [false]],
+            ["d", [true]],
             ["c", []],
         ],
         byEnd: { start: 10, end: 25 },
@@ -178,14 +180,14 @@ test("lay out boards calendars timelines", () => {
     const groups = task.groups(view, tasks, task.groupValues(view) ?? []);
 
     // place them on days, and on an axis from the first start to the last end
-    const days = CalendarLayout.days({ kind: "calendar", by: "dueAt" }, tasks, "UTC");
+    const days = ObjectCalendarLayout.days({ kind: "calendar", by: "dueAt" }, tasks, "UTC");
     const timeline = {
         kind: "timeline",
         start: "start",
         end: { field: "end" },
         unit: "millisecond",
     } as const;
-    const axis = TimelineLayout.axis(timeline, [
+    const axis = ObjectTimelineLayout.axis(timeline, [
         { id: "x", start: 100, end: 150 },
         { id: "y", start: 150, end: 300 },
         { id: "z", start: 120, end: null },
@@ -197,7 +199,7 @@ test("lay out boards calendars timelines", () => {
             window: axis?.window,
             entries: axis?.entries.map((each) => [each.row["id"], each.start, each.end]),
         },
-        open: TimelineLayout.axis(timeline, [{ id: "z", start: 120, end: null }]),
+        open: ObjectTimelineLayout.axis(timeline, [{ id: "z", start: 120, end: null }]),
     }).toEqual({
         groups: [
             [null, ["c"]],
@@ -240,10 +242,12 @@ test("mark failures and critical path", () => {
         { id: "commit", parent: "write", start: 80, end: 94, status: "ok" },
         { id: "log", parent: "write", start: 45, end: 50, status: "ok" },
     ];
-    const critical = TimelineLayout.critical(timeline, tree, rows);
+    const critical = ObjectTimelineLayout.critical(timeline, tree, rows);
 
     expect({
-        failed: rows.filter((row) => TimelineLayout.isFailed(timeline, row)).map((row) => row.id),
+        failed: rows
+            .filter((row) => ObjectTimelineLayout.isFailed(timeline, row))
+            .map((row) => row.id),
         critical: rows.filter((row) => critical.has(row)).map((row) => row.id),
     }).toEqual({
         failed: ["cache"],

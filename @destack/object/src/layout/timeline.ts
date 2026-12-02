@@ -1,6 +1,6 @@
 import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 import type { TimeScale } from "@destack/schema";
-import { TreeLayout } from "./tree.ts";
+import { ObjectTreeLayout } from "./tree.ts";
 
 /** The microseconds in a millisecond. */
 const MICROSECONDS_PER_MILLISECOND = 1000;
@@ -62,13 +62,13 @@ const timelineLayout = schema.object({
     failed: TimelineFailure.exactOptional(),
 });
 /** One bar per object on a shared time axis. */
-export type TimelineLayout = schema.Infer<typeof timelineLayout>;
+export type ObjectTimelineLayout = schema.Infer<typeof timelineLayout>;
 
 /** One bar per object on a shared time axis. */
-export const TimelineLayout = Object.assign(timelineLayout, {
+export const ObjectTimelineLayout = Object.assign(timelineLayout, {
     /** Read an object's start and end in milliseconds, absent for an object without them. */
     period(
-        layout: TimelineLayout,
+        layout: ObjectTimelineLayout,
         row: JsonObject,
     ): { readonly start: number; readonly end: number } | undefined {
         // read the start, then the end by its field or after the duration
@@ -85,10 +85,10 @@ export const TimelineLayout = Object.assign(timelineLayout, {
     },
 
     /** Place objects with a start and an end on one axis, absent when none has both. */
-    axis(layout: TimelineLayout, rows: readonly JsonObject[]): TimelineAxis | undefined {
+    axis(layout: ObjectTimelineLayout, rows: readonly JsonObject[]): TimelineAxis | undefined {
         // read each object's period
         const timed = rows.flatMap((row) => {
-            const period = TimelineLayout.period(layout, row);
+            const period = ObjectTimelineLayout.period(layout, row);
 
             return period === undefined ? [] : [{ row, ...period }];
         });
@@ -105,24 +105,24 @@ export const TimelineLayout = Object.assign(timelineLayout, {
     },
 
     /** Tell whether an object failed, by the layout's failure field. */
-    isFailed(layout: TimelineLayout, row: JsonObject): boolean {
+    isFailed(layout: ObjectTimelineLayout, row: JsonObject): boolean {
         return layout.failed !== undefined && row[layout.failed.field] === layout.failed.value;
     },
 
     /** Read the objects on the critical path: the chain of children that sets each parent's end. */
     critical(
-        layout: TimelineLayout,
-        tree: TreeLayout,
+        layout: ObjectTimelineLayout,
+        tree: ObjectTreeLayout,
         rows: readonly JsonObject[],
     ): ReadonlySet<JsonObject> {
         // read each timed object's period under its parent
         const timed = rows.flatMap((row) => {
-            const period = TimelineLayout.period(layout, row);
+            const period = ObjectTimelineLayout.period(layout, row);
 
             return period === undefined ? [] : [{ row, ...period }];
         });
         const roots = new Set(
-            TreeLayout.nest(
+            ObjectTreeLayout.nest(
                 tree,
                 timed.map((each) => each.row),
             )
@@ -148,7 +148,7 @@ export const TimelineLayout = Object.assign(timelineLayout, {
 
     /** Extend a list query to read the objects starting before a window ends, in start order. */
     query<Query extends { readonly where?: object; readonly orderBy?: object }>(
-        layout: TimelineLayout,
+        layout: ObjectTimelineLayout,
         query: Query,
         window?: TimeScale,
     ): Query {
@@ -182,7 +182,7 @@ interface TimedRow {
 /** Mark an object critical, then the children on its critical path. */
 function markCritical(
     entry: TimedRow,
-    tree: TreeLayout,
+    tree: ObjectTreeLayout,
     children: ReadonlyMap<string, readonly TimedRow[]>,
     critical: Set<JsonObject>,
 ): void {

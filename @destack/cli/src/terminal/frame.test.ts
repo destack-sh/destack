@@ -1,7 +1,13 @@
 import { TerminalSize } from "@destack/environment";
 import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, presentable, type Layout, type ObjectView } from "@destack/object";
+import {
+    defineObject,
+    field,
+    presentable,
+    type ObjectLayout,
+    type ObjectView,
+} from "@destack/object";
 import { expect, test } from "@destack/test";
 import { TerminalFixture } from "../test/terminal.ts";
 import { Frame } from "./frame.ts";
@@ -363,7 +369,7 @@ test("draw a calendar", () => {
 });
 
 /** Write a view drawing a layout, grouped by a field when given. */
-function viewOf(layout: Layout, groupBy?: string): ObjectView {
+function viewOf(layout: ObjectLayout, groupBy?: string): ObjectView {
     return {
         name: layout.kind,
         title: t`View`,

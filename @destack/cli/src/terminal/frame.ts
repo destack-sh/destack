@@ -5,7 +5,7 @@ import {
     type ObjectType,
     ObjectValue,
     ObjectView,
-    TableLayout,
+    ObjectTableLayout,
 } from "@destack/object";
 import { TABLE } from "@destack/db";
 import { account, space, user } from "@destack/account/object";
@@ -259,7 +259,7 @@ export class Frame {
     }
 
     /** Read the columns a table shows: its layout's, else the title, key fields and id. */
-    static columns(type: ObjectType, layout: TableLayout): readonly string[] {
+    static columns(type: ObjectType, layout: ObjectTableLayout): readonly string[] {
         // take the layout's columns as named, else the title, the key fields a card shows and the identifier
         const title = type.presentation.title;
         const shown = type.card;

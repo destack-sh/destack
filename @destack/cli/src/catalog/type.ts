@@ -1,8 +1,13 @@
 import { Condition, TABLE } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type ObjectConnection } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
-import { CalendarLayout, ObjectType, ObjectView, type ObjectQueryInput } from "@destack/object";
+import { DeviceReplica } from "@destack/object/device";
+import {
+    ObjectCalendarLayout,
+    ObjectType,
+    ObjectView,
+    type ObjectQueryInput,
+} from "@destack/object";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { type JsonObject, JsonValue, nth, present, schema, type TimeScale } from "@destack/schema";
@@ -213,7 +218,9 @@ function listCommand(noun: CatalogType): CommandBody {
                 const now = context.environment.clock.now();
                 const { timeZone } = context.environment;
                 const window =
-                    layout.kind === "calendar" ? CalendarLayout.month(now, timeZone) : undefined;
+                    layout.kind === "calendar"
+                        ? ObjectCalendarLayout.month(now, timeZone)
+                        : undefined;
                 const drawn = { ...view, layout };
                 const laidOut = noun.type.viewed(drawn, query, { now, timeZone }, window);
 
@@ -1010,11 +1017,11 @@ async function* watch(
     // replicate the type's rows in memory as the person signed in
     const { environment } = await context.device();
     const objects = ObjectType.keyed([noun.type]);
-    const database = await connectBunSqlite(":memory:", ObjectReplica.tables(objects), {
+    const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
         environment,
     });
     const { userId } = (await context.session()).credential;
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         database,
         objects,
         scope: present(remote.scope, `the scope of ${noun.plural}`),

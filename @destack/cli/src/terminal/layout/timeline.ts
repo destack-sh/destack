@@ -1,4 +1,4 @@
-import { type ObjectType, TimelineLayout, TreeLayout } from "@destack/object";
+import { type ObjectType, ObjectTimelineLayout, ObjectTreeLayout } from "@destack/object";
 import { type JsonObject, present, TimeScale } from "@destack/schema";
 import { Axis } from "../axis.ts";
 import { Cell } from "../cell.ts";
@@ -27,19 +27,24 @@ const FAILED = "✗";
 /** A timeline drawn for a terminal: bars on one time axis, nested by the type's tree. */
 export const TimelinePage = {
     /** Draw a timeline page: a tick axis, one bar per timed row, and a summary. */
-    of(frame: Frame, rows: readonly JsonObject[], layout: TimelineLayout, type: ObjectType): Page {
+    of(
+        frame: Frame,
+        rows: readonly JsonObject[],
+        layout: ObjectTimelineLayout,
+        type: ObjectType,
+    ): Page {
         // nest the rows by the type's tree, and place the timed ones on one axis
         const { terminal } = frame;
         const tree = type.layouts.find((each) => each.kind === "tree");
         const placed =
             tree?.kind === "tree"
-                ? TreeLayout.nest(tree, rows).map(({ row, isLast }) => ({
+                ? ObjectTreeLayout.nest(tree, rows).map(({ row, isLast }) => ({
                       row,
                       depth: isLast.length,
                       guide: TreePage.guide(isLast),
                   }))
                 : rows.map((row) => ({ row, depth: 0, guide: "" }));
-        const axis = TimelineLayout.axis(
+        const axis = ObjectTimelineLayout.axis(
             layout,
             placed.map((each) => each.row),
         );
@@ -58,7 +63,7 @@ export const TimelinePage = {
             ...entry,
             label: frame.cells(type, entry.row, [Frame.title(type)])[0] ?? Cell.plain(""),
             duration: Cell.duration(entry.end - entry.start),
-            isFailed: TimelineLayout.isFailed(layout, entry.row),
+            isFailed: ObjectTimelineLayout.isFailed(layout, entry.row),
         }));
 
         // fit the labels, the bars, the durations and the failure marks into the width
@@ -78,7 +83,7 @@ export const TimelinePage = {
         // mark the critical path when the type nests its objects, and draw the axis over a rule
         const critical =
             tree?.kind === "tree"
-                ? TimelineLayout.critical(layout, tree, rows)
+                ? ObjectTimelineLayout.critical(layout, tree, rows)
                 : new Set<JsonObject>();
         const length = axis.window.end - axis.window.start;
         const ruler = Axis.ruler(length, barWidth);
@@ -134,10 +139,10 @@ export const TimelinePage = {
     records(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: TimelineLayout,
+        layout: ObjectTimelineLayout,
         type: ObjectType,
     ): string[][] {
-        return (TimelineLayout.axis(layout, rows)?.entries ?? []).map((each) => [
+        return (ObjectTimelineLayout.axis(layout, rows)?.entries ?? []).map((each) => [
             new Date(each.start).toISOString(),
             new Date(each.end).toISOString(),
             frame.titleText(type, each.row),

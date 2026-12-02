@@ -1,4 +1,5 @@
 import { type JsonObject, type JsonValue, schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 
 /** One object of a tree in depth-first order, with its last-sibling path. */
 export interface TreeRow {
@@ -14,16 +15,16 @@ const treeLayout = schema.object({
     kind: schema.literal("tree"),
     /** The field with each object's identifier, which parents point to. */
     id: schema.string().min(1),
-    /** The field with the parent's key. */
+    /** The field with the parent's key, or a reference to the parent. */
     parent: schema.string().min(1),
 });
 /** Objects nested under the object their parent field points to. */
-export type TreeLayout = schema.Infer<typeof treeLayout>;
+export type ObjectTreeLayout = schema.Infer<typeof treeLayout>;
 
 /** Objects nested under the object their parent field points to. */
-export const TreeLayout = Object.assign(treeLayout, {
+export const ObjectTreeLayout = Object.assign(treeLayout, {
     /** Order objects depth first under their parents, one without a parent among them a root. */
-    nest(layout: TreeLayout, rows: readonly JsonObject[]): TreeRow[] {
+    nest(layout: ObjectTreeLayout, rows: readonly JsonObject[]): TreeRow[] {
         // group the objects under their parents
         const keys = new Set(rows.map((row) => keyOf(row[layout.id])));
         const children = new Map<string, JsonObject[]>();
@@ -52,7 +53,7 @@ export const TreeLayout = Object.assign(treeLayout, {
 
 /** Place an object and its subtree depth first below the levels above it. */
 function placeBelow(
-    layout: TreeLayout,
+    layout: ObjectTreeLayout,
     row: JsonObject,
     isLast: readonly boolean[],
     children: ReadonlyMap<string, readonly JsonObject[]>,
@@ -66,9 +67,11 @@ function placeBelow(
     }
 }
 
-/** Read a key or parent value as the text the tree matches by. */
+/** Read a key or parent value as the text the tree matches by, a reference by its object's id. */
 function keyOf(value: JsonValue | undefined): string {
-    return typeof value === "string" || typeof value === "number"
-        ? String(value)
-        : JSON.stringify(value);
+    // match a reference field by the id of the object it refers to
+    const reference = ObjectReference.safeParse(value).data;
+    const key = reference === undefined ? value : reference.id;
+
+    return typeof key === "string" || typeof key === "number" ? String(key) : JSON.stringify(key);
 }

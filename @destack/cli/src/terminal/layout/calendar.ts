@@ -1,4 +1,4 @@
-import { type CalendarDay, CalendarLayout, type ObjectType } from "@destack/object";
+import { type CalendarDay, ObjectCalendarLayout, type ObjectType } from "@destack/object";
 
 import { Locale } from "@destack/locale";
 import { type JsonObject, PlainDate, TimeZone, WEEK_DAYS, type TimeScale } from "@destack/schema";
@@ -18,12 +18,12 @@ export const CalendarPage = {
     of(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: CalendarLayout,
+        layout: ObjectCalendarLayout,
         type: ObjectType,
         window?: TimeScale,
     ): Page {
         // group the rows under their days, below the month
-        const days = CalendarLayout.days(layout, rows, frame.terminal.timeZone, window)
+        const days = ObjectCalendarLayout.days(layout, rows, frame.terminal.timeZone, window)
             .filter((day) => day.rows.length > 0)
             .map((day) => ({
                 key: day.date,
@@ -58,19 +58,19 @@ export const CalendarPage = {
     month(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: CalendarLayout,
+        layout: ObjectCalendarLayout,
         type: ObjectType,
         window: TimeScale | undefined,
     ): string[] {
         // read the days, and the day the frame draws at
         const { terminal } = frame;
-        const days = CalendarLayout.days(layout, rows, terminal.timeZone, window);
+        const days = ObjectCalendarLayout.days(layout, rows, terminal.timeZone, window);
         const [start] = days;
         const end = days.at(-1);
         if (start === undefined || end === undefined) {
             return [`${MARGIN}${terminal.style("dim", `no ${type.plural} with ${layout.by}`)}`];
         }
-        const [today] = CalendarLayout.days(
+        const [today] = ObjectCalendarLayout.days(
             layout,
             [{ [layout.by]: frame.now }],
             terminal.timeZone,
@@ -136,12 +136,12 @@ export const CalendarPage = {
     records(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: CalendarLayout,
+        layout: ObjectCalendarLayout,
         type: ObjectType,
         window?: TimeScale,
     ): string[][] {
-        return CalendarLayout.days(layout, rows, frame.terminal.timeZone, window).flatMap((day) =>
-            day.rows.map((row) => [day.date, frame.titleText(type, row)]),
+        return ObjectCalendarLayout.days(layout, rows, frame.terminal.timeZone, window).flatMap(
+            (day) => day.rows.map((row) => [day.date, frame.titleText(type, row)]),
         );
     },
 };

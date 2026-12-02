@@ -1,4 +1,4 @@
-import type { ObjectType, TableLayout } from "@destack/object";
+import type { ObjectType, ObjectTableLayout } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Frame } from "../frame.ts";
 import { Grid } from "../grid.ts";
@@ -7,7 +7,12 @@ import { Page } from "../page.ts";
 /** A table drawn for a terminal: one row a line under headings ruled off. */
 export const TablePage = {
     /** Draw a table as a page: its headings as the header, one line per row. */
-    of(frame: Frame, rows: readonly JsonObject[], layout: TableLayout, type: ObjectType): Page {
+    of(
+        frame: Frame,
+        rows: readonly JsonObject[],
+        layout: ObjectTableLayout,
+        type: ObjectType,
+    ): Page {
         // draw the columns' headings and each row's cells, one row a line
         const columns = Frame.columns(type, layout);
         const drawn = Grid.lines(
