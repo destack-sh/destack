@@ -44,9 +44,9 @@ export interface Localization {
     /** The week of the locale. */
     readonly week: Week;
 
-    /** Render a message with its arguments in the nearest locale its catalogs translate it into. */
+    /** Render a message in the nearest locale translating it, and a person's text as written. */
     readonly render: <Names extends string>(
-        message: Message<Names>,
+        message: Message<Names> | string,
         ...rest: RenderArguments<Names>
     ) => string;
 
@@ -112,7 +112,7 @@ export const Localization = {
                 return current().week;
             },
             render: <Names extends string>(
-                message: Message<Names>,
+                message: Message<Names> | string,
                 ...rest: RenderArguments<Names>
             ) => current().render(message, ...rest),
             number: (...number) => current().number(...number),
@@ -171,6 +171,11 @@ export const Localization = {
             direction: runs,
             week: Locale.week(tag),
             render: function rendered(message, ...[supplied]) {
+                // show a person's text as written
+                if (typeof message === "string") {
+                    return message;
+                }
+
                 // ask for the catalogs of a package rendering without any
                 if (!packages.has(message.package)) {
                     request?.(message.package);

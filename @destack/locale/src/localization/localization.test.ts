@@ -96,6 +96,19 @@ test("render untranslated source", () => {
     ]);
 });
 
+test("render a person's text as written", () => {
+    // show text a person wrote in every locale, asking for no catalog
+    const requested: string[] = [];
+    const german = Localization.of("de", [GERMAN], {
+        request: (packageId) => requested.push(packageId),
+    });
+
+    expect({ rendered: german.render("Kundin {name}"), requested }).toEqual({
+        rendered: "Kundin {name}",
+        requested: [],
+    });
+});
+
 test("translate per package", () => {
     // write "Close" in both packages, each translated differently into German
     const notes = t.withModule(NOTES)`Close`;
