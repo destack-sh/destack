@@ -59,8 +59,10 @@ export const BuildSource = schema.discriminatedUnion("kind", [
         machine: schema.identifier("machine"),
         /** The checkout. */
         checkout: schema.identifier("checkout"),
-        /** The image the computer built. */
-        image: Digest,
+        /** The package of the checkout's member compiled. */
+        package: PackageId,
+        /** The digest of the declarations the machine serves from the checkout. */
+        declarations: Digest,
     }),
 ]);
 /** The source a build has. */
@@ -99,7 +101,9 @@ export const build = defineObject(
             key: field.string(),
             /** The commit of a commit build, which the followers of its references join on. */
             commit: field.string(Commit).optional(),
-            /** The machine compiling a commit build. */
+            /** The checkout of a checkout build, which installations selecting it resolve by. */
+            checkout: field.string(schema.identifier("checkout")).optional(),
+            /** The machine compiling a commit or checkout build. */
             runner: field.reference(principal.machine).optional(),
             /** The stored build's image once succeeded, kept until retention expires it. */
             image: field.blob({ while: { expiredAt: { isNull: true } } }).optional(),
@@ -145,7 +149,12 @@ export const build = defineObject(
                 condition: {
                     OR: [
                         { commit: { isNotNull: true }, runner: { isNotNull: true } },
-                        { commit: { isNull: true }, runner: { isNull: true } },
+                        { checkout: { isNotNull: true }, runner: { isNotNull: true } },
+                        {
+                            commit: { isNull: true },
+                            checkout: { isNull: true },
+                            runner: { isNull: true },
+                        },
                     ],
                 },
             },

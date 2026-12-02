@@ -6,8 +6,10 @@ import {
     none,
     PermissionReference,
     principal,
+    relation,
     self,
     through,
+    union,
     type GrantDeclaration,
     type GrantContext,
     PermissionSet,
@@ -112,6 +114,10 @@ export const installation = defineObject(
             selection: field.json(InstallationVersion),
             /** The row its selection resolves to, which its controller observes. */
             version: field.object().optional(),
+            /** The machine whose checkout it selects, absent for another selection. */
+            machine: field.reference(principal.machine).optional(),
+            /** The digest of the declarations its checkout serves, which its machine observes. */
+            declarations: field.string(Digest).optional(),
             /** When it last checked its package's latest release, absent unless it follows it. */
             checkedAt: field.time().optional(),
             /** The targets it selects for its package's declarations. */
@@ -236,15 +242,17 @@ export const installation = defineObject(
             // let permissions read the scope an installation lives in
             attributes: { scope: "string" },
             permissions: {
-                // let the space's readers see its apps
-                read: through("scope", "read"),
-                list: through("scope", "read"),
+                // let the space's readers see its apps, and a machine the ones running its checkouts
+                read: union(through("scope", "read"), relation("machine")),
+                list: union(through("scope", "read"), relation("machine")),
                 install: none(),
                 update: none(),
                 delete: none(),
                 replicate: self(),
                 run: self(),
                 observe: none(),
+                // let a machine observe the declarations of its checkout, beside the space's controller
+                control: union(self(), relation("machine")),
                 analyze: none(),
                 unmask: none(),
                 allow: none(),
@@ -445,6 +453,7 @@ export const WaitingReason = schema.enum([
     "WaitingForSettings",
     "WaitingForSpace",
     "WaitingForStack",
+    "WaitingForMachine",
     "WaitingForBuild",
     "WaitingForLatest",
     "WaitingForRelease",
