@@ -79,12 +79,12 @@ A workload gets only the abilities its sandbox lists.
 
 A module declares things by calling constructors, and the build lists them.
 
-| Constructor                                                   | What it declares                                          |
-| ------------------------------------------------------------- | --------------------------------------------------------- |
-| `defineKind({ name, description })`                           | a kind whose declarations are described by a schema       |
-| `defineKind({ name, provisioned: { spec, state } })`          | a kind of resource that providers provision               |
-| `defineScenario({ of, name, from, render, when, then })`      | a declaration at a point, or its steps and checks         |
-| `defineInteraction({ name, step, observation, globals })`     | the steps a world takes and the observations it answers   |
+| Constructor                                               | What it declares                                        |
+| --------------------------------------------------------- | ------------------------------------------------------- |
+| `defineKind({ name, description })`                       | a kind whose declarations are described by a schema     |
+| `defineKind({ name, provisioned: { spec, state } })`      | a kind of resource that providers provision             |
+| `defineScenario({ of, name, from, render, when, then })`  | a declaration at a point, or its steps and checks       |
+| `defineInteraction({ name, step, observation, globals })` | the steps a world takes and the observations it answers |
 
 The module transform passes each constructor its package, as `import.meta.destack.package` has it.
 `@destack/package/bun/preload` installs the transform in Bun, and `@destack/package/vite` in Vite and Vitest.
@@ -199,7 +199,10 @@ export const tallyEraseAll = defineScenario({
     name: "eraseAll",
     description: t`Erase every mark of a tally, refused once it is empty.`,
     from: tallyTwo,
-    when: [{ erase: {}, times: 2 }, { erase: {}, refuses: "TALLY_EMPTY" }],
+    when: [
+        { erase: {}, times: 2 },
+        { erase: {}, refuses: "TALLY_EMPTY" },
+    ],
     then: [{ count: "marks", is: 0 }],
 });
 ```
@@ -302,10 +305,33 @@ src/
         tasks/
             view.ts
             root.tsx
-            row.tsx
+            item.tsx
     component/
         header.tsx
 ```
+
+Every view folder uses the same file names.
+Views use `@destack/ui` components with the queries and methods of their objects.
+Creating goes through a declared action, which the `@destack/ui` action dialog asks for.
+Packages that declare objects do not declare views for them.
+
+| File                        | Contents                                          |
+| --------------------------- | ------------------------------------------------- |
+| `view.ts`                   | The view declaration.                             |
+| `root.tsx`                  | The root component, which picks the screen.       |
+| `header.tsx`                | The bar at the top of each screen.                |
+| `toolbar.tsx`               | The places, filter and display options.           |
+| `list.tsx`, `board.tsx`     | The objects as a list and as a board.             |
+| `group.tsx`                 | The heading of one group of objects.              |
+| `item.tsx`, `card.tsx`      | One object as a list item and as a board card.    |
+| `peek.tsx`, `page.tsx`      | One object in the side panel and on its own page. |
+| `properties.tsx`            | The properties of one object.                     |
+| `activity.tsx`              | The history and comments of one object.           |
+| `read.ts`, `write.ts`       | The queries and the writes.                       |
+| `view.example.ts`           | The examples.                                     |
+| `view.browser.scenario.tsx` | The browser scenarios.                            |
+
+Component files put constants first, then styles, then components, with the main component first.
 
 ### Scenarios
 
@@ -343,37 +369,37 @@ A trajectory's description is a `t` sentence saying what happens, verb first: "S
 
 A step is one approved verb from `VERBS`, with its argument.
 
-| Step | What it does |
-| --- | --- |
-| `{ set: { count: 120 } }` | sets properties |
-| `{ press: "Control+i", as: "alice" }` | an argument as the value, `as` the person |
-| `{ merge: { parties: 2, changes: 50 } }` | several arguments as an object |
-| `{ unmark: {} }` | no argument |
-| `{ call: "notebook.create", as: "alice", input, bind }` | calls a method, binding its output |
-| `{ query: "notebook", as: "alice" }` | follows a type in a person's client |
-| `{ call: …, refuses: "PERMISSION_DENIED" }` | expects a refusal |
-| `{ call: …, times, warmup, operation, then }` | repeats, measures and checks |
+| Step                                                    | What it does                              |
+| ------------------------------------------------------- | ----------------------------------------- |
+| `{ set: { count: 120 } }`                               | sets properties                           |
+| `{ press: "Control+i", as: "alice" }`                   | an argument as the value, `as` the person |
+| `{ merge: { parties: 2, changes: 50 } }`                | several arguments as an object            |
+| `{ unmark: {} }`                                        | no argument                               |
+| `{ call: "notebook.create", as: "alice", input, bind }` | calls a method, binding its output        |
+| `{ query: "notebook", as: "alice" }`                    | follows a type in a person's client       |
+| `{ call: …, refuses: "PERMISSION_DENIED" }`             | expects a refusal                         |
+| `{ call: …, times, warmup, operation, then }`           | repeats, measures and checks              |
 
 A check names what it reads and the value it expects.
 
-| Check | What it reads |
-| --- | --- |
-| `{ count: "notebook", is: 2 }` | a type's objects |
+| Check                                                        | What it reads                |
+| ------------------------------------------------------------ | ---------------------------- |
+| `{ count: "notebook", is: 2 }`                               | a type's objects             |
 | `{ rows: "instance", fields: ["status"], is: [["failed"]] }` | some fields of a type's rows |
-| `{ answer: "secret.read", as, input, is }` | a query method's answer |
+| `{ answer: "secret.read", as, input, is }`                   | a query method's answer      |
 
 ### References
 
 A string in a step or check can refer to an earlier output, a person or a parameter.
 
-| Reference      | What it is                                      |
-| -------------- | ----------------------------------------------- |
-| `$name`        | the id of the output bound as `name` last       |
-| `$name.2`      | the id of the third output bound as `name`      |
-| `$name.field`  | a field of that output, along a dotted path     |
-| `@name`        | the principal of the person `name`              |
-| `{parameter}`  | a parameter, or sums of products of them        |
-| `{n}`          | the repetition an operation takes, from zero    |
+| Reference     | What it is                                   |
+| ------------- | -------------------------------------------- |
+| `$name`       | the id of the output bound as `name` last    |
+| `$name.2`     | the id of the third output bound as `name`   |
+| `$name.field` | a field of that output, along a dotted path  |
+| `@name`       | the principal of the person `name`           |
+| `{parameter}` | a parameter, or sums of products of them     |
+| `{n}`         | the repetition an operation takes, from zero |
 
 ### README
 
