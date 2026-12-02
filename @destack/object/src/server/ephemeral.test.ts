@@ -327,6 +327,33 @@ test("follow presence across clients", async () => {
     })();
 });
 
+test("leave presence out of undo", async () => {
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    await (async () => {
+        const { east } = await serveBoards(world);
+        const plans = await east.call(users.alice, board, "create", {});
+        const alice = await openClient(world, east, users.alice);
+
+        // show and move her cursor, then undo
+        const parent = {
+            packageId: board.policy.definition.packageId,
+            type: "board",
+            id: plans.id,
+        };
+        const shown = await alice.client.presence.create({ parent, activity: "editing", cursor: 3 })
+            .predicted;
+        await alice.client.presence.update({ id: shown.id, cursor: 4 }).predicted;
+        const isUndone = await alice.client.$undoStack.undo().predicted;
+
+        // find nothing to undo, the cursor where she moved it
+        const shownRows = alice.client.presence.findMany().subscribe();
+        await shownRows.ready;
+        const [row] = await shownRows.read();
+        expect([isUndone, row?.["cursor"]]).toEqual([false, 4]);
+    })();
+});
+
 test("deliver events to new readers", async () => {
     // run in a world of its own, moving its time while the work waits
     const simulation = testSimulation();

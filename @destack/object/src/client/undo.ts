@@ -183,14 +183,14 @@ export class UndoStack {
         const isOpen = latest !== undefined && latest.id === this.#open;
         this.#open = undefined;
 
-        // require an inverse for every call
+        // require an inverse for every call, and stored changes: ephemeral objects have none to take back
         const isUndoable =
             steps.length > 0 &&
-            steps.every(
-                (step) =>
-                    this.client.$method({ type: step.object, method: step.name }).method.inverse !==
-                    undefined,
-            );
+            steps.every((step) => {
+                const { object, method } = this.client.$method({
+                    type: step.object,
+                    method: step.name,
+                });
 
                 return object.storage !== "ephemeral" && method.inverse !== undefined;
             });
