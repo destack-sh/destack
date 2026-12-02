@@ -23,33 +23,21 @@
         "@destack/locale": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/schema": "workspace:*",
-        "@destack/telemetry": "workspace:*"
-    },
-    "devDependencies": {
-        "@destack/test": "workspace:*",
+        "@destack/telemetry": "workspace:*",
         "@oxlint/plugins": "1.83.0",
-        "@types/bun": "1.4.4",
         "oxfmt": "0.68.0",
         "oxlint": "1.83.0",
         "typescript": "7.0.2"
     },
-    "peerDependencies": {
+    "devDependencies": {
         "@destack/test": "workspace:*",
-        "@oxlint/plugins": "1.83.0",
-        "oxfmt": "0.68.0",
-        "typescript": "7.0.2"
+        "@types/bun": "1.4.4"
+    },
+    "peerDependencies": {
+        "@destack/test": "workspace:*"
     },
     "peerDependenciesMeta": {
         "@destack/test": {
-            "optional": true
-        },
-        "@oxlint/plugins": {
-            "optional": true
-        },
-        "oxfmt": {
-            "optional": true
-        },
-        "typescript": {
             "optional": true
         }
     }
