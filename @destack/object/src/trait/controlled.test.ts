@@ -46,6 +46,11 @@ const machine = defineObject(
         create: method.create("write", { fields: ["size"] }),
         provision: method.create("provision", { visibility: "package" }),
         update: method.update("write", { fields: ["size"] }),
+        resize: method.mutation({
+            title: t`Resize`,
+            permission: "write",
+            prepared: schema.string(),
+        }),
         delete: method.delete("write"),
     }),
 );
@@ -203,6 +208,74 @@ test("observe and finalize", async () => {
         [2, 4, 4_000],
         undefined,
     ]);
+});
+
+test("refuse prepared work whose spec changed", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(machineDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+
+    // resize at the provider, letting a caller move the spec meanwhile
+    let moving: (() => Promise<unknown>) | undefined;
+    const served = machine.implement({
+        methods: {
+            resize: {
+                prepare: async (context) => {
+                    await moving?.();
+
+                    return `resized ${context.target.size}`;
+                },
+                handle: async (context) => context.update({ address: context.prepared }),
+            },
+        },
+    });
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([served]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: machine.package },
+        environment: world,
+    });
+    const access = AccessContext.of(Caller.of(spacePrincipal(spaceId)), 0);
+    const call = (...calls: Parameters<typeof store.mutate>[1]["calls"]) =>
+        store.mutate(access, { id: RequestId.create(world), calls });
+    const read = async () =>
+        present((await storage.database.select().from(machine.table))[0], "the machine");
+    const spec = async () => {
+        const { generation, size, address } = await read();
+
+        return { generation, size, address };
+    };
+    await call(
+        machine.call("provision", {
+            ...machine.target({ scope: spaceId, id: MACHINE }),
+            owner: principal.user.reference(Scope.universe.id, users.frank),
+            size: "small",
+        }),
+    );
+
+    // refuse the resize once the size moved while it prepared
+    moving = async () =>
+        call(machine.call("update", { ...machine.target(await read()), size: "large" }));
+    expect(await refusal(call(machine.call("resize", machine.target(await read()))))).toEqual([
+        "CONFLICT",
+        "GENERATION_CONFLICT",
+        "cannot 'resize' machine: its spec changed while it prepared",
+    ]);
+    expect(await spec()).toEqual({ generation: 2, size: "large", address: null });
+
+    // take it at a spec that holds still, its own write advancing the generation
+    moving = undefined;
+    await call(machine.call("resize", machine.target(await read())));
+    expect(await spec()).toEqual({ generation: 3, size: "large", address: "resized large" });
 });
 
 test("keep newer conditions", async () => {

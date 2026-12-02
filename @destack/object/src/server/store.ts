@@ -4201,6 +4201,18 @@ export class ObjectStore {
             ...(targetId === undefined ? {} : { "destack.object.id": targetId }),
         });
 
+        // refuse a target whose spec moved to another generation while its work was prepared
+        const preparedGeneration = prepared?.context.target?.["generation"];
+        if (
+            preparedGeneration !== undefined &&
+            context.target?.["generation"] !== preparedGeneration
+        ) {
+            throw ObjectError.of(
+                "GENERATION_CONFLICT",
+                `cannot '${name}' ${object.name}: its spec changed while it prepared`,
+            );
+        }
+
         // refuse a listing of a scope the caller cannot see, as the scope's absence
         if (method.kind === "list") {
             await authorization.requireSeen(this.objects);
