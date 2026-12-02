@@ -62,8 +62,7 @@ import { space, Space } from "@destack/account/object";
 import { StackError } from "../error/index.ts";
 import { InstallationWait } from "./wait.ts";
 import { Failure } from "@destack/error";
-import { InstallationRevision, installationRevision } from "./revision.ts";
-import { InstallationPreparation } from "./stack.ts";
+import { InstallationPreparation, InstallationRevision, installationRevision } from "./revision.ts";
 import { argument, type Message, plural, t } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
@@ -337,7 +336,8 @@ export const installation = defineObject(
                 /** The space's build to target, absent to take the build of what it follows. */
                 build: schema.identifier("build").exactOptional(),
             }),
-            prepared: InstallationPreparation,
+            // read late, as revisions import this module
+            prepared: schema.lazy(() => InstallationPreparation),
         }),
 
         /** Record what it follows now: the space's stack's digest, the host's image, or both. */

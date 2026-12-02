@@ -6,13 +6,14 @@ import { defineObject, field, type ObjectOf } from "@destack/object";
 import { PackageId, PackageBuild } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
 import { Digest, type DigestCrypto, Identifier, schema, type Uuid, Version } from "@destack/schema";
-import { build, Build } from "./build.ts";
+import { build, Build, BuildSource } from "./build.ts";
 import { space } from "@destack/account/object";
 import { StackEvaluation } from "./stack.ts";
 import { StackError } from "../error/index.ts";
 import { Binding } from "./binding.ts";
 import { ResourceRequirement } from "./requirement.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectReference } from "@destack/sync";
 
 /** The revision namespace: the DNS namespace's UUIDv8 of installation-revision.destack.app. */
 const REVISION_NAMESPACE: Uuid = "472ed1a0-20d1-8e8e-b9d9-c6879123e146";
@@ -100,6 +101,56 @@ export type RevisionDescription = Pick<
     InstallationRevision,
     "dependencies" | "states" | "release" | "declarations"
 >;
+
+/** The build a selection resolves to: the space's build, its image and source. */
+export const SelectedBuild = schema.object({
+    /** The space's build, absent for a release its apply records. */
+    build: schema.identifier("build").exactOptional(),
+    /** The digest of the build's image. */
+    image: Digest,
+    /** Where the build comes from, read late as builds import this module. */
+    source: schema.lazy(() => BuildSource),
+});
+/** The build a selection resolves to. */
+export type SelectedBuild = schema.Infer<typeof SelectedBuild>;
+
+/** A build an installation runs and what its revision records of it. */
+export const ChosenBuild = SelectedBuild.extend({
+    /** The installable packages its build depends on, at the builds its image has. */
+    dependencies: schema.array(PackageBuild),
+    /** The state each declaration requires, such as main's tables, by name. */
+    states: schema.record(schema.string(), Digest),
+    /** The release of the build's package, which the next upgrade plans from. */
+    release: Version,
+    /** The build's declarations as a blob, which the next upgrade compares against. */
+    declarations: Digest,
+});
+/** A build an installation runs and what its revision records of it. */
+export type ChosenBuild = schema.Infer<typeof ChosenBuild>;
+
+/** A stack's chosen build and its export's evaluation at its inputs. */
+export const StackPreparation = schema.object({
+    /** The build the stack runs. */
+    chosen: ChosenBuild,
+    /** The stack's evaluation at the build's image, read late as stacks import this module. */
+    evaluation: schema.lazy(() => StackEvaluation),
+});
+/** A stack's chosen build and its export's evaluation. */
+export type StackPreparation = schema.Infer<typeof StackPreparation>;
+
+/** What an installation's reconcile derives before its transaction. */
+export const InstallationPreparation = schema.object({
+    /** The installation's generation it read, which its write refuses once changed. */
+    generation: schema.number().int().nonnegative(),
+    /** The row its selection resolved to, null for the distribution's, absent while none. */
+    resolved: schema.object({ version: ObjectReference.nullable() }).exactOptional(),
+    /** The release its pull brought onto the machine, absent for a build of the space. */
+    pulled: SelectedBuild.exactOptional(),
+    /** The stack's preparation, absent for an application or without a build here. */
+    stack: StackPreparation.exactOptional(),
+});
+/** What an installation's reconcile derives before its transaction. */
+export type InstallationPreparation = schema.Infer<typeof InstallationPreparation>;
 
 /** The revisions of an installation: one per distinct build and stack evaluation. */
 export const InstallationRevision = {
