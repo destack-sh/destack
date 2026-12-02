@@ -52,6 +52,16 @@ const task = defineObject({
     },
 });
 
+/** Apps titled by a message, as packages title them. */
+const app = defineObject({
+    name: "app",
+    plural: "apps",
+    title: t`${plural(argument("count"), { one: "App", other: "Apps" })}`,
+    scope: space,
+    fields: { title: field.message() },
+    access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
+});
+
 /** The moment views read their times at: noon of 2026-11-19 in Vienna. */
 const MOMENT = { now: Date.UTC(2026, 10, 19, 12), timeZone: "Europe/Vienna" };
 
@@ -261,4 +271,12 @@ test("read columns outside fields", () => {
         { kind: "number", value: 6 },
         { kind: "json", value: { area: "launch" } },
     ]);
+});
+
+test("read message fields in the locale", () => {
+    // read a stored message as the text the locale renders
+    expect(ObjectValue.of(app, "title", t`Notes`, SOURCE)).toEqual({
+        kind: "text",
+        value: "Notes",
+    });
 });
