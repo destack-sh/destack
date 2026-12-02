@@ -28,12 +28,10 @@ const ICON_PROPERTIES = {
         .default("regular"),
 };
 
-/** The properties of an icon besides its declared ones: what it draws, its size and name. */
+/** The properties of an icon besides its declared ones: what it draws, its size and label. */
 export interface IconAttributes {
-    /** The Phosphor icon to draw, written as a literal so the build passes its bodies as `icon`. */
-    readonly name?: IconName;
     /** The bodies to draw, imported from `@destack/icon/phosphor/<name>`. */
-    readonly icon?: IconBodies;
+    readonly icon: IconBodies;
     /** The width and height as a CSS length or user units, 1em by default. */
     readonly size?: number | string;
     /** The accessible name, which exposes the icon as an image instead of hiding it. */
@@ -52,15 +50,6 @@ export const Icon = defineComponent({
     name: "icon",
     properties: ICON_PROPERTIES,
     render(properties: RenderProperties<IconAttributes, typeof ICON_PROPERTIES>): JSX.Element {
-        // draw the body of the passed bodies, which the build passes for a literal name
-        const body = (): string => {
-            if (properties.icon === undefined) {
-                throw new TypeError(`icon without bodies: '${properties.name ?? "unnamed"}'`);
-            }
-
-            return properties.icon[properties.weight];
-        };
-
         return (
             <svg
                 viewBox="0 0 256 256"
@@ -71,7 +60,7 @@ export const Icon = defineComponent({
                 aria-label={properties.label}
                 aria-hidden={properties.label === undefined ? "true" : undefined}
                 data-slot="icon"
-                innerHTML={body()}
+                innerHTML={properties.icon[properties.weight]}
                 {...style.attrs(styles.icon, properties.xstyle)}
             />
         );
@@ -85,7 +74,7 @@ export type IconProperties = ComponentProperties<typeof Icon>;
 const EMPTY: IconBodies = { thin: "", light: "", regular: "", bold: "", fill: "", duotone: "" };
 
 /** The properties of an icon chosen at run time. */
-export interface LazyIconProperties extends Omit<IconProperties, "name" | "icon"> {
+export interface LazyIconProperties extends Omit<IconProperties, "icon"> {
     /** The Phosphor icon to draw. */
     readonly name: IconName;
 }

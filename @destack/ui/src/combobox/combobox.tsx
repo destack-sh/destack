@@ -1,3 +1,5 @@
+import checkIcon from "@destack/icon/phosphor/check";
+import xIcon from "@destack/icon/phosphor/x";
 import { contentOr, renderPart, type Render } from "../part/index.ts";
 import { Icon } from "@destack/ui/icon";
 import caretDown from "@destack/icon/phosphor/caret-down";
@@ -537,7 +539,7 @@ export function ComboboxItemIndicator(properties: ComboboxItemIndicatorPropertie
                     return isChosen() ? "" : undefined;
                 },
                 get children() {
-                    return contentOr(properties, () => <Icon name="check" />);
+                    return contentOr(properties, () => <Icon icon={checkIcon} />);
                 },
             })}
         </Show>
@@ -680,7 +682,7 @@ export function ComboboxChipRemove(
         },
         onClick: () => control.selection.toggle(value),
         get children() {
-            return contentOr(properties, () => <Icon name="x" size="0.75em" />);
+            return contentOr(properties, () => <Icon icon={xIcon} size="0.75em" />);
         },
     });
 }

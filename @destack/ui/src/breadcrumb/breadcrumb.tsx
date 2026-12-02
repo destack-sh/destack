@@ -1,3 +1,4 @@
+import dotsThreeIcon from "@destack/icon/phosphor/dots-three";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import caretLeft from "@destack/icon/phosphor/caret-left";
@@ -161,7 +162,7 @@ export function BreadcrumbEllipsis(
         get children() {
             return (
                 <>
-                    <Icon name="dots-three" />
+                    <Icon icon={dotsThreeIcon} />
                     <span {...style.attrs(visuallyHiddenStyle())}>
                         {locale.render(t.context("title")`More`)}
                     </span>

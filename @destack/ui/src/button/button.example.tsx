@@ -1,3 +1,4 @@
+import trashIcon from "@destack/icon/phosphor/trash";
 import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/package/declare";
 import { Icon } from "@destack/ui/icon";
@@ -30,7 +31,7 @@ function renderSave(properties: PropertiesOf<typeof Button>): JSX.Element {
 function renderDelete(properties: PropertiesOf<typeof Button>): JSX.Element {
     return (
         <Button {...properties}>
-            <Icon name="trash" />
+            <Icon icon={trashIcon} />
             Delete
         </Button>
     );
@@ -43,7 +44,7 @@ export const buttonIconOnly = defineScenario({
     description: t`A note's delete button showing only its icon, named for assistive technology.`,
     render: (properties) => (
         <Button aria-label="Delete note" {...properties}>
-            <Icon name="trash" />
+            <Icon icon={trashIcon} />
         </Button>
     ),
     when: [{ set: { isIconOnly: true } }],

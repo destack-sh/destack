@@ -1,3 +1,4 @@
+import xIcon from "@destack/icon/phosphor/x";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -404,7 +405,7 @@ export const DialogContent = defineComponent({
                                         }
                                         xstyle={styles.close}
                                     >
-                                        <Icon name="x" />
+                                        <Icon icon={xIcon} />
                                     </Button>
                                 </Show>
                             </Show>

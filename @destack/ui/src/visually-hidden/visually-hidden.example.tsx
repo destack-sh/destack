@@ -1,3 +1,4 @@
+import trashIcon from "@destack/icon/phosphor/trash";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/package/declare";
 import { Icon } from "@destack/ui/icon";
@@ -12,7 +13,7 @@ export const visuallyHiddenIconButton = defineScenario({
     description: t`An icon button named by text only assistive technology reads.`,
     render: () => (
         <Button isIconOnly variant="outline">
-            <Icon name="trash" />
+            <Icon icon={trashIcon} />
             <VisuallyHidden>Delete note</VisuallyHidden>
         </Button>
     ),

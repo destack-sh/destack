@@ -1,3 +1,4 @@
+import xIcon from "@destack/icon/phosphor/x";
 import { Icon } from "@destack/ui/icon";
 import type { IconBodies } from "@destack/icon";
 import checkCircle from "@destack/icon/phosphor/check-circle";
@@ -838,7 +839,7 @@ function ToastButtons(properties: {
                     data-slot="toast-close"
                     onClick={() => properties.onDismiss()}
                 >
-                    <Icon name="x" />
+                    <Icon icon={xIcon} />
                 </Button>
             </Show>
         </div>

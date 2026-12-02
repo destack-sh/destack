@@ -1,3 +1,4 @@
+import dotsThreeIcon from "@destack/icon/phosphor/dots-three";
 import { field } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
 import caretLeft from "@destack/icon/phosphor/caret-left";
@@ -194,7 +195,7 @@ export function PaginationEllipsis(
         get children() {
             return (
                 <>
-                    <Icon name="dots-three" />
+                    <Icon icon={dotsThreeIcon} />
                     <span {...style.attrs(visuallyHiddenStyle())}>
                         {locale.render(t.context("title")`More pages`)}
                     </span>

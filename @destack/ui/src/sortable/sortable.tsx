@@ -1,3 +1,4 @@
+import dotsSixVerticalIcon from "@destack/icon/phosphor/dots-six-vertical";
 import { state } from "@destack/theme/state";
 import { type Axis, ORIENTATION } from "../position/index.ts";
 import { Icon } from "@destack/ui/icon";
@@ -1242,7 +1243,7 @@ export function SortableHandle(properties: SortableHandleProperties): JSX.Elemen
             )}
         >
             {contentOr(properties, () => (
-                <Icon name="dots-six-vertical" />
+                <Icon icon={dotsSixVerticalIcon} />
             ))}
         </button>
     );

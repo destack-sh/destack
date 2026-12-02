@@ -19,7 +19,7 @@ function svg(attributes: string, body: string): string {
 
 test("draw at 1em hidden", async () => {
     // an unlabeled icon draws the regular body at 1em, hidden from assistive technology
-    const { container } = render(() => <Icon name="trash" />);
+    const { container } = render(() => <Icon icon={trash} />);
     await expect
         .poll(() => container.innerHTML)
         .toBe(svg('width="1em" height="1em" aria-hidden="true"', TRASH));
@@ -27,7 +27,7 @@ test("draw at 1em hidden", async () => {
 
 test("expose a labeled icon", async () => {
     // a labeled icon is an image with the label as its accessible name
-    const { container } = render(() => <Icon name="trash" label="Delete" />);
+    const { container } = render(() => <Icon icon={trash} label="Delete" />);
     await expect
         .poll(() => container.innerHTML)
         .toBe(svg('width="1em" height="1em" role="img" aria-label="Delete"', TRASH));
@@ -35,7 +35,7 @@ test("expose a labeled icon", async () => {
 
 test("draw the selected weight", async () => {
     // the bold weight draws its own body, which differs from the regular one
-    const { container } = render(() => <Icon name="trash" weight="bold" />);
+    const { container } = render(() => <Icon icon={trash} weight="bold" />);
     await expect
         .poll(() => container.innerHTML)
         .toBe(
@@ -51,8 +51,8 @@ test("size by length or units", async () => {
     // a size sets both dimensions, as a CSS length or in user units
     const { container } = render(() => (
         <>
-            <Icon name="trash" size="2rem" />
-            <Icon name="trash" size={24} />
+            <Icon icon={trash} size="2rem" />
+            <Icon icon={trash} size={24} />
         </>
     ));
     await expect

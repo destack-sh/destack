@@ -1,3 +1,4 @@
+import notebookIcon from "@destack/icon/phosphor/notebook";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
@@ -29,7 +30,7 @@ export const itemRecentNotes = defineScenario({
         <ItemGroup aria-label="Recent notes">
             <Item {...properties}>
                 <ItemMedia variant="icon">
-                    <Icon name="notebook" />
+                    <Icon icon={notebookIcon} />
                 </ItemMedia>
                 <ItemContent>
                     <ItemTitle>Groceries</ItemTitle>
@@ -60,7 +61,7 @@ export const itemRecentNotesOutlined = defineScenario({
         <ItemGroup aria-label="Recent notes" xstyle={styles.apart}>
             <Item {...properties}>
                 <ItemMedia variant="icon">
-                    <Icon name="notebook" />
+                    <Icon icon={notebookIcon} />
                 </ItemMedia>
                 <ItemContent>
                     <ItemTitle>Groceries</ItemTitle>
@@ -99,7 +100,7 @@ export const itemMediaDefault = defineScenario({
     render: (properties) => (
         <Item variant="outline">
             <ItemMedia {...properties}>
-                <Icon name="notebook" />
+                <Icon icon={notebookIcon} />
             </ItemMedia>
             <ItemContent>
                 <ItemTitle>Trip to Lisbon</ItemTitle>

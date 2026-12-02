@@ -1,3 +1,4 @@
+import arrowsLeftRightIcon from "@destack/icon/phosphor/arrows-left-right";
 import { type NumberFormat, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
 import { type ActionValue, Choice } from "@destack/object";
@@ -386,7 +387,7 @@ function NumberInput(
             <InputGroup>
                 <InputGroupAddon>
                     <NumberFieldScrubArea xstyle={styles.scrub}>
-                        <Icon name="arrows-left-right" />
+                        <Icon icon={arrowsLeftRightIcon} />
                     </NumberFieldScrubArea>
                 </InputGroupAddon>
                 <NumberFieldInput />

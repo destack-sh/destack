@@ -1,3 +1,4 @@
+import archiveIcon from "@destack/icon/phosphor/archive";
 import { t } from "@destack/locale";
 import { Button } from "../button/index.ts";
 import { defineScenario } from "@destack/package/declare";
@@ -15,7 +16,7 @@ export const tooltipArchiveButton = defineScenario({
                 render={(attributes) => <Button isIconOnly {...attributes} variant="ghost" />}
                 aria-label="Archive"
             >
-                <Icon name="archive" />
+                <Icon icon={archiveIcon} />
             </TooltipTrigger>
             <TooltipContent>Archive note</TooltipContent>
         </Tooltip>
@@ -33,7 +34,7 @@ export const tooltipContentDefault = defineScenario({
                 render={(attributes) => <Button isIconOnly {...attributes} variant="ghost" />}
                 aria-label="Archive"
             >
-                <Icon name="archive" />
+                <Icon icon={archiveIcon} />
             </TooltipTrigger>
             <TooltipContent {...properties}>Archive note</TooltipContent>
         </Tooltip>

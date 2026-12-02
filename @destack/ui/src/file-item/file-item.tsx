@@ -537,7 +537,9 @@ export function FileItemPicture(properties: {
 }
 
 /** Render the icon of a file's kind, or a warning for a failed one, nothing while it is sent. */
-export function FileItemIcon(properties: Omit<IconProperties, "name">): JSX.Element {
+export function FileItemIcon(
+    properties: Omit<IconProperties, "icon"> & { readonly icon?: IconProperties["icon"] },
+): JSX.Element {
     const item = useFileItem();
 
     return (

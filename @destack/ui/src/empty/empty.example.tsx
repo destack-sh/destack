@@ -1,3 +1,5 @@
+import magnifyingGlassIcon from "@destack/icon/phosphor/magnifying-glass";
+import notebookIcon from "@destack/icon/phosphor/notebook";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/package/declare";
 import { Icon } from "@destack/ui/icon";
@@ -20,7 +22,7 @@ export const emptyNoNotebooks = defineScenario({
         <Empty>
             <EmptyHeader>
                 <EmptyMedia {...properties}>
-                    <Icon name="notebook" />
+                    <Icon icon={notebookIcon} />
                 </EmptyMedia>
                 <EmptyTitle>No notebooks yet</EmptyTitle>
                 <EmptyDescription>Notebooks keep related notes together.</EmptyDescription>
@@ -42,7 +44,7 @@ export const emptySearchNoResults = defineScenario({
         <Empty>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
-                    <Icon name="magnifying-glass" />
+                    <Icon icon={magnifyingGlassIcon} />
                 </EmptyMedia>
                 <EmptyTitle>No notes match</EmptyTitle>
                 <EmptyDescription>Try another word, or clear the search.</EmptyDescription>
