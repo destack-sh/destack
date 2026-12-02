@@ -12,7 +12,6 @@ import { ObjectReference, Scope, RequestId } from "@destack/sync";
 import { type Identifier, type JsonValue, mapValues, schema } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { FractionalIndex } from "../field/fractional-index.ts";
-import { StateMachine } from "../field/field.ts";
 import { Procedure } from "../procedure/index.ts";
 import { MAX_PAGE_LIMIT } from "./page.ts";
 import { ParentInput } from "../trait/nested.ts";
@@ -728,14 +727,6 @@ const ObjectProcedure = {
                                     : patch.nullable()
                                 ).exactOptional(),
                             ];
-                        }
-
-                        // take a creation's state among its machine's unfinished ones
-                        const machine = field?.machine;
-                        if (!isPartial && machine !== undefined) {
-                            const states = StateMachine.unfinished(machine);
-
-                            return [name, schema.enum(states).exactOptional()];
                         }
 
                         // take each written column's schema

@@ -161,7 +161,7 @@ export interface FieldAccess {
 
 /** A state machine a field follows. */
 export interface StateMachine {
-    /** The state new objects start in unless their creation names another one short of final. */
+    /** The state new objects start in, which only transitions change. */
     readonly initial: string;
     /** The states the work ends in, such as done, which a transition such as reopen may leave. */
     readonly final: readonly string[];
@@ -203,13 +203,6 @@ export const StateMachine = {
         others.delete(machine.initial);
 
         return [machine.initial, ...others];
-    },
-
-    /** List the states short of final, the initial one first, which a creation may start in. */
-    unfinished(machine: StateMachine): [string, ...string[]] {
-        const [initial, ...others] = StateMachine.states(machine);
-
-        return [initial, ...others.filter((state) => !machine.final.includes(state))];
     },
 
     /** Find the transition leading from one state to another, none where no transition does. */
@@ -1721,7 +1714,7 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
     FieldConfigurationOf<{
         value: StateOf<Machine>;
         default: true;
-        written: true;
+        written: "update";
         machine: Machine;
     }>
 > {
@@ -1740,13 +1733,14 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
             throw new TypeError(`final state '${unreached}' is invalid: no transition reaches it`);
         }
 
-        // start in a state short of final, which updates change through the transitions
+        // start in the initial state, which updates change through the transitions
         super({
             source: { builder: "state", arguments: [machine] },
             initial: { value: machine.initial },
             build: (name) => textEnum(name, names),
             ...WRITTEN,
             isDefault: true,
+            written: "update",
         });
     }
 }

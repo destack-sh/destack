@@ -17,7 +17,7 @@ import { tablesOf } from "../index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import objectPackage from "../package.ts";
 
-/** A device's tasks, created open or started, then moved through their state's transitions. */
+/** A device's tasks, done or reopened through their state's transitions. */
 const task = defineObject(
     {
         name: "task",
@@ -32,8 +32,7 @@ const task = defineObject(
                     initial: "open",
                     final: ["done", "canceled"],
                     transitions: {
-                        start: { from: ["open"], to: "started", permission: "update" },
-                        complete: { from: ["open", "started"], to: "done", permission: "update" },
+                        complete: { from: ["open"], to: "done", permission: "update" },
                         cancel: { from: ["open"], to: "canceled", permission: "update" },
                         reopen: { from: ["done"], to: "open", permission: "update" },
                     },
@@ -49,7 +48,7 @@ const task = defineObject(
         },
     },
     (method) => ({
-        create: method.create("create", { fields: ["title", "status"] }),
+        create: method.create("create", { fields: ["title"] }),
         update: method.update("update"),
     }),
 );
@@ -87,27 +86,6 @@ test("refuse unreachable states", async () => {
         reason: "TRANSITION_BLOCKED",
         message: "cannot move task 'status' from 'done' to 'canceled': missing transition",
     });
-});
-
-test("create in an unfinished state", async () => {
-    // create one task in the initial state and one already started
-    const tasks = await openTasks();
-    const open = await tasks.task.create({ title: "Write" }).predicted;
-    const started = await tasks.task.create({ title: "Read", status: "started" }).predicted;
-
-    expect([open.status, started.status]).toEqual(["open", "started"]);
-});
-
-test("refuse a creation in a final state", async () => {
-    // create a task done, which only a transition reaches
-    const tasks = await openTasks();
-    const done = tasks.task.create({ title: "Write", status: "done" }).predicted;
-
-    expect(await refusal(done)).toEqual([
-        "BAD_REQUEST",
-        "INPUT_INVALID",
-        'invalid input: status: invalid option: expected one of "open"|"started"',
-    ]);
 });
 
 test("undo along transitions", () => {
@@ -181,9 +159,9 @@ test("change state by transitions", () => {
         },
     });
 
-    // create and update the state, and add its transition through the modifier
+    // leave the state out of what creation writes, update it, and add its transition through the modifier
     expect([article.created, article.updated, Object.keys(article.methods).toSorted()]).toEqual([
-        ["title", "review"],
+        ["title"],
         ["title", "review"],
         ["approve", "attach", "create", "delete", "detach", "get", "list", "update"],
     ]);
@@ -260,13 +238,34 @@ test("record transition fields", async () => {
     const { reason: _reason, ...unreasoned } = rejection.input;
     const refused = await refusal(mutate({ ...rejection, input: unreasoned }));
     await mutate(rejection);
-    const [row] = await database.select().from(article.table);
-    expect({ refused, stored: [row?.review, row?.reason] }).toEqual({
+
+    // create an article and reject it in one request, under the rejection's permission and fields
+    const spam = Identifier.create("article", world);
+    await store.mutate(caller, {
+        id: RequestId.create(world),
+        calls: [
+            article.call("create", { spaceId: SPACE_ID, id: spam, title: "Spam" }),
+            article.call("reject", { spaceId: SPACE_ID, id: spam, reason: "spam" }),
+        ],
+    });
+    const rows = await database.select().from(article.table);
+    const stored = (wanted: string) => {
+        const row = present(
+            rows.find((each) => each.id === wanted),
+            `article '${wanted}'`,
+        );
+
+        return [row.review, row.reason];
+    };
+
+    // expect the refusal, the rejection, and the article created rejected
+    expect({ refused, stored: stored(id), created: stored(spam) }).toEqual({
         refused: [
             "BAD_REQUEST",
             "INPUT_INVALID",
             "invalid input: reason: invalid input: expected string, received undefined",
         ],
         stored: ["rejected", "off topic"],
+        created: ["rejected", "spam"],
     });
 });
