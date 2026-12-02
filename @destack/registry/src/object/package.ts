@@ -6,7 +6,7 @@ import {
     defineObject,
     field,
     LATEST_CHANNEL,
-    listed,
+    published,
     PackageDescription,
     presentable,
 } from "@destack/object";
@@ -132,8 +132,12 @@ export const packageObject = defineObject(
         traits: [
             // present it by its last release's title, description, icon and color
             presentable({ title: "title", subtitle: "description", icon: true }),
-            // list its name and face in the universe's directory while public
-            listed({ fields: ["name", "role", "title", "description", "icon", "color"] }),
+            // publish its name and face to the universe while public
+            published({
+                to: "universe",
+                where: { visibility: "public" },
+                fields: ["name", "role", "title", "description", "icon", "color"],
+            }),
         ],
     },
     (method) => ({
