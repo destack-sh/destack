@@ -4,6 +4,7 @@ import {
     ComputeDefinition,
     HOST_SANDBOX,
     type DeclarationDescription,
+    PackageModule,
 } from "@destack/package";
 import type {
     BuildExtension,
@@ -117,14 +118,14 @@ function hookRunnable(
 
     // start the hooks' server over the package's routes
     const routing = hooked.map((_, index) => `routing${index}`).join(", ");
-    const module = JSON.stringify({ package: compilation.package });
     const code = WorkloadModule.write(
         [
             'import { defineWorkload, serveHooks } from "@destack/stack/workload";',
+            PackageModule.import(compilation.package.id),
             ...hooked.map((declaration, index) =>
                 WorkloadModule.import(compilation.locate(declaration), `routing${index}`),
             ),
-            `const workload = defineWorkload({ name: ${JSON.stringify(HOOK_WORKLOAD)}, start: serveHooks([${routing}]) }, ${module});`,
+            `const workload = defineWorkload({ name: ${JSON.stringify(HOOK_WORKLOAD)}, start: serveHooks([${routing}]) }, { package: ${PackageModule.binding} });`,
         ],
         "workload",
         [],
