@@ -84,6 +84,8 @@ export interface CreateOptions<
     readonly creator?: string;
     /** Whether clients predict the creation. */
     readonly isPredicted?: boolean;
+    /** Whether undo takes the creation back, true by default. */
+    readonly isUndoable?: boolean;
     /** The input fields each release computes from earlier input, by introducing release. */
     readonly convert?: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
     /** How often the method runs per key, and whose limit a call counts against. */
@@ -122,6 +124,8 @@ export interface UpdateOptions<
     readonly prepared?: Prepared;
     /** Whether clients predict the update. */
     readonly isPredicted?: boolean;
+    /** Whether undo takes the update back, true by default. */
+    readonly isUndoable?: boolean;
     /** The input fields each release computes from earlier input, by introducing release. */
     readonly convert?: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
     /** How often the method runs per key, and whose limit a call counts against. */
@@ -166,6 +170,8 @@ export interface RemoveOptions<
     readonly prepared?: Prepared;
     /** Whether clients predict the deletion. */
     readonly isPredicted?: boolean;
+    /** Whether undo takes the deletion back, true by default. */
+    readonly isUndoable?: boolean;
     /** The fields of a unique key the deletion finds its object by, in place of its identifier. */
     readonly key?: readonly Key[];
     /** The action the deletion offers as people read it, none for none. */
@@ -289,6 +295,8 @@ export interface CustomDefinition<
     readonly limits?: MethodLimits;
     /** Whether clients predict the method once handled. */
     readonly isPredicted?: boolean;
+    /** Whether undo takes the method back through its inverse, true by default. */
+    readonly isUndoable?: boolean;
 }
 
 /** The procedure each record method derives. */

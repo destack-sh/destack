@@ -312,6 +312,8 @@ export type MethodDefinition<Configuration extends MethodConfiguration> = Omit<
     Method<Configuration>,
     typeof METHOD | "execute" | "isPredicted" | "handler" | "authorize"
 > & {
+    /** Whether undo takes the method back through its inverse, true by default. */
+    readonly isUndoable?: boolean;
     /** Authorize a call as the method types it before its external work, where it executes. */
     readonly authorize?: (
         context: MethodContext<Configuration, PreparedOf<Configuration> | undefined>,
@@ -676,10 +678,14 @@ export const Method = {
 export function defineMethod<Configuration extends MethodConfiguration>(
     definition: MethodDefinition<Configuration>,
 ): MethodDeclaration<Configuration> {
+    // drop the inverse of a method undo leaves alone
+    const { handler, execute, authorize, isUndoable, inverse, ...shared } = definition;
+    const undone = isUndoable === false || inverse === undefined ? {} : { inverse };
+
     // hand the handler each call as the method types it, refused once here where it is not
-    const { handler, execute, authorize, ...shared } = definition;
     const declared: MethodDeclaration<Configuration> = Method.declaration({
         ...shared,
+        ...undone,
         [METHOD]: true,
         isPredicted: definition.isPredicted ?? true,
         ...(handler === undefined

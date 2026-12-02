@@ -9,7 +9,7 @@ import { TestDatabase } from "@destack/db/test";
 import { definePackage } from "@destack/object";
 import { Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import { undoEntry } from "./undo.ts";
 import {
     defineObject,
@@ -125,6 +125,34 @@ const badge = defineObject(
         delete: method.delete("write"),
     }),
 );
+
+/** Preferences whose writes undo leaves alone, beside a title undo takes back. */
+const preference = defineObject(
+    {
+        name: "preference",
+        plural: "preferences",
+        title: t`${plural(argument("count"), { one: "Preference", other: "Preferences" })}`,
+        scope: space,
+        fields: { value: field.string() },
+        access: { permissions: ["write"] },
+    },
+    (method) => ({
+        create: method.create("write", { isUndoable: false }),
+        update: method.update("write"),
+        delete: method.delete("write", { isUndoable: false }),
+    }),
+);
+
+test("leave methods alone that undo skips", () => {
+    // drop the inverse of the creation and deletion, keeping the update's
+    const { create, update, delete: remove } = preference.methods;
+
+    expect([create.inverse, update.inverse === undefined, remove.inverse]).toEqual([
+        undefined,
+        false,
+        undefined,
+    ]);
+});
 
 test("invert trait methods", () => {
     // invert a call of the page type
@@ -331,7 +359,7 @@ test("undo and redo across restarts", async () => {
     const { id } = await created.predicted;
     await created;
     await device.client.note.update({ id, title: "Plan", text: "first" });
-    const read = async (client: ObjectReplica) => {
+    const read = async (client: DeviceReplica) => {
         const [row] = await client.$database
             .select({
                 title: note.table.title,
@@ -369,9 +397,9 @@ test("undo and redo across restarts", async () => {
 
     // retain the client's stack across a restart, and redo the update from it
     await device.offline();
-    const restarted = await ObjectReplica.open({
+    const restarted = await DeviceReplica.open({
         environment,
-        database: await device.storage.connect(ObjectReplica.tables({ notebook, note })),
+        database: await device.storage.connect(DeviceReplica.tables({ notebook, note })),
         objects: { notebook, note },
         scope: spaceId,
         caller: principal.user.reference("universe", users.alice),
@@ -408,7 +436,7 @@ test("share an outbox across scopes", async () => {
         storage: "file",
     });
     const caller = principal.user.reference("universe", users.alice);
-    const base = await ObjectReplica.open({
+    const base = await DeviceReplica.open({
         database: storage.database,
         objects: { notebook, note },
         scope: caller.id,
@@ -652,13 +680,13 @@ test("undo an exact integer", async () => {
     onTestFinished(() => served[Symbol.asyncDispose]());
 
     // store the space's tallies on a device that pushes and follows
-    const local = await TestDatabase.create(ObjectReplica.tables({ tally }), {
+    const local = await TestDatabase.create(DeviceReplica.tables({ tally }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: world,
         database: local.database,
         objects: { tally },
@@ -730,13 +758,13 @@ test("undo a bytes field", async () => {
     onTestFinished(() => served[Symbol.asyncDispose]());
 
     // store the space's stamps on a device that pushes and follows
-    const local = await TestDatabase.create(ObjectReplica.tables({ stamp }), {
+    const local = await TestDatabase.create(DeviceReplica.tables({ stamp }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: world,
         database: local.database,
         objects: { stamp },
@@ -804,13 +832,13 @@ test("undo an upsert", async () => {
     onTestFinished(() => served[Symbol.asyncDispose]());
 
     // store the space's badges on a device that pushes and follows
-    const local = await TestDatabase.create(ObjectReplica.tables({ badge }), {
+    const local = await TestDatabase.create(DeviceReplica.tables({ badge }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment: world,
         database: local.database,
         objects: { badge },
