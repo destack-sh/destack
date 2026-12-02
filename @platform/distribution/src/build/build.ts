@@ -4,7 +4,14 @@ import { Account, account, type StackRelease } from "@destack/account/object";
 import type { Session } from "@destack/account/client";
 import type { PlatformDefinition } from "@destack/account/server";
 import * as stacks from "@platform/stack";
-import { Claim, PackageMount, RetryAfter, SERVER_EXPORT, SpaceMount } from "@destack/object";
+import {
+    CallError,
+    Claim,
+    PackageMount,
+    RetryAfter,
+    SERVER_EXPORT,
+    SpaceMount,
+} from "@destack/object";
 import { VIEW_EXPORT } from "@destack/view/declare";
 import { InstallationDefinition } from "@destack/stack/declare";
 import {
@@ -28,12 +35,10 @@ import { type BuildReader, LAYER_INDEX, BuildManifest } from "@destack/package/m
 import { Runtime } from "@destack/package/runtime";
 import { Digest, found, present, schema, Version } from "@destack/schema";
 import { RemoteBuildStore } from "@destack/build/store";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import type { MethodInput } from "@destack/object";
-import { LATEST_TAG, type packageObject } from "@destack/registry/object";
-import { ForgeError } from "@destack/forge/error";
+import { packageObject, Release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
-import { RequestId } from "@destack/sync";
 import { Toolchain } from "@destack/check/toolchain";
 
 /** The prefix of a layer written beside the asset layers before it moves under its digest. */
@@ -243,6 +248,7 @@ export class PlatformBuild implements AsyncDisposable {
         }
 
         // compare each image with its package's latest release, unknown while this store lacks it
+        const scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
         const compared = await Promise.all(
             [...built.images].map(async ([name, image]) => {
                 // read the latest release, if stored here
@@ -251,12 +257,24 @@ export class PlatformBuild implements AsyncDisposable {
                 const [isStored] =
                     release === undefined ? [false] : await store.complete([release.image]);
                 if (release === undefined || isStored !== true) {
+                    const reason = release === undefined ? "unreleased" : "unstored";
+                    scope.log.info("platform.release.changed", {
+                        "destack.package.name": name,
+                        "platform.release.reason": reason,
+                    });
+
                     return [];
                 }
 
                 // retain it while its content is the same
                 const held = await store.identify(release.image);
                 const current = await store.identify(image);
+                if (held !== current) {
+                    scope.log.info("platform.release.changed", {
+                        "destack.package.name": name,
+                        "platform.release.reason": "content",
+                    });
+                }
 
                 return held === current ? [[name, release] as const] : [];
             }),
@@ -332,8 +350,8 @@ export class PlatformBuild implements AsyncDisposable {
                         handle,
                         environment,
                     );
-                    const { items } = await registry.release.list({
-                        spaceId: home,
+                    const items = await registry.release.findMany({
+                        scope: home,
                         where: { image: { in: names.map((name) => found(this.images, name)) } },
                         limit: names.length,
                     });
@@ -354,7 +372,6 @@ export class PlatformBuild implements AsyncDisposable {
                             layer.map((name) =>
                                 registry.package.publish({
                                     spaceId: home,
-                                    requestId: RequestId.create(environment),
                                     account: owner,
                                     image: found(this.images, name),
                                     ...options,
@@ -389,20 +406,20 @@ export class PlatformBuild implements AsyncDisposable {
         };
 
         return async (release) => {
-            // resolve the package's latest release, none before its first
+            // read the package's latest version, none before its first release
             const { registry, home } = await open(PackageName.split(release.name).handle);
-            const latest = await registry.release
-                .resolve({ spaceId: home, parentId: release.id, release: LATEST_TAG })
-                .catch((error: unknown) => {
-                    if (ForgeError.is(error, "RELEASE_NOT_FOUND")) {
-                        return undefined;
-                    }
-                    throw error;
-                });
+            const published = await CallError.found(
+                registry.package.get({ scope: home, id: release.id }),
+            );
+            const version = published?.latest;
+            if (version === undefined || version === null) {
+                return undefined;
+            }
 
-            return latest === undefined
-                ? undefined
-                : { version: latest.version, image: latest.image };
+            // read its release
+            const latest = await Release.find(registry, home, release.id, version);
+
+            return { version: latest.version, image: latest.image };
         };
     }
 
@@ -417,14 +434,22 @@ export class PlatformBuild implements AsyncDisposable {
         const handles = Map.groupBy(names, (name) => PackageName.split(name).handle);
         const versions: string[] = [];
         for (const [handle, named] of handles) {
-            const { registry, home } = await PlatformBuild.#registry(
+            const { registry, home, owner } = await PlatformBuild.#registry(
                 session,
                 universe,
                 handle,
                 environment,
             );
             for (const name of named) {
-                versions.push((await registry.package.next({ spaceId: home, name })).version);
+                // take this month's first release before the package's first, else ask the package
+                const { local } = PackageName.split(name);
+                const key = Claim.key(packageObject, "name", [owner.id, local]);
+                const claimed = await session.accounts().claim.owner(key);
+                const packageId =
+                    claimed === null ? undefined : packageObject.identifier(claimed.objectId);
+                versions.push(
+                    await Release.next(registry, home, packageId, environment.clock.now()),
+                );
             }
         }
 
@@ -456,7 +481,7 @@ export class PlatformBuild implements AsyncDisposable {
         const mount = await PlatformBuild.#locate(SpaceMount.url(universe, home), network, clock);
         const url = `${mount}${PackageMount.path(registryPackage.id)}`;
         const fetch = session.fetch(registryPackage.id, { partition: home });
-        const registry = createClient(registryPackage, { url, fetch }, environment);
+        const registry = ObjectCollection.http(registryPackage, { url, fetch }, environment);
 
         return { registry, home, owner, url, fetch };
     }
@@ -687,6 +712,7 @@ export class PlatformBuild implements AsyncDisposable {
     ): Promise<void> {
         // link the layer with every runtime's files, written once per release set
         const { files } = this.store.environment;
+        await files.mkdir(directory, { recursive: true });
         if (isLayered) {
             const layer = await this.store.writeLinkedLayer(
                 [...this.images.values()],
@@ -698,7 +724,6 @@ export class PlatformBuild implements AsyncDisposable {
         // write the platform's manifest
         const distribution = { ...this.distribution(platform), isLayered };
         const text = JSON.stringify(DistributionManifest.parse(distribution));
-        await files.mkdir(directory, { recursive: true });
         await files.writeTextFile(join(directory, DISTRIBUTION_MANIFEST), text);
     }
 
