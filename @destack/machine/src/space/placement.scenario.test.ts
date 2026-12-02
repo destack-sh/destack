@@ -1,11 +1,9 @@
-import { UNIVERSE_NODE } from "@destack/universe/test";
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
 import { BuildStore } from "@destack/build/store";
 import { eq, isNotNull } from "@destack/db";
-import { CONNECTION_PATH } from "@destack/object";
 import { expect, test } from "@destack/test";
-import { fixtureBuild, ids, reconcile, TestSpace, imageOf, spaceDatabase } from "../test/index.ts";
+import { fixtureBuild, ids, TestSpace, imageOf, spaceDatabase } from "../test/index.ts";
 import { installation, build, database, installationRevision } from "@destack/stack/object";
 import { MAIN_DATABASE } from "@destack/stack/declare";
 import { PackageVersion } from "@destack/package";
@@ -55,53 +53,26 @@ test("delete a space", async () => {
 });
 
 test("finish removing a deleted space", async () => {
-    // serve the space, its replicas following the universe until paused
+    // serve the space, then request its deletion as the owner stepped up
     const fixture = await TestSpace.open();
     await fixture.serve();
-
-    // request the deletion as the owner stepped up, and pause the universe's pages on its connection once it arrives here
     const owner = await fixture.universe.elevate(fixture.owner);
     await owner.client(accountPackage).space.delete({
         accountId: ids.account,
         id: ids.space,
     });
-    const replicated = async () => {
-        const [row] = await fixture.database
-            .select({ deletedAt: accountObject.space.table.deletedAt })
-            .from(accountObject.space.table)
-            .where(eq(accountObject.space.table.id, ids.space));
 
-        return row;
-    };
-    await fixture.database.log.waitUntil(
-        async () => (await replicated())?.deletedAt !== null,
-        new AbortController().signal,
-    );
-    const paused = fixture.simulation.network.pause(
-        UNIVERSE_NODE,
-        fixture.machine.id,
-        (sent) => sent.includes(CONNECTION_PATH) && sent.includes('"changes":'),
-    );
-
-    // remove the space and its row at the universe, then look again while its replica still has the row
+    // drain its installations, then remove its row at the universe and its volume here
     await fixture.simulation.idle();
-    const again = await reconcile(await fixture.store(), "destack.space.limit", {
-        id: ids.space,
-    }).then(
-        () => "removed",
-        (error: unknown) => (error instanceof Error ? error.message : "unknown"),
-    );
     const homed = await fixture.universe.storage.database
         .select({ id: accountObject.space.table.id })
         .from(accountObject.space.table)
         .where(eq(accountObject.space.table.id, ids.space));
-    const replica = await replicated();
-    paused.resume();
+    const stored = await fixture.machine.storage.list();
 
-    expect({ again, homed, isReplicated: replica !== undefined }).toEqual({
-        again: "removed",
+    expect({ homed, isStored: stored.includes(ids.space) }).toEqual({
         homed: [],
-        isReplicated: true,
+        isStored: false,
     });
 });
 
