@@ -1,4 +1,5 @@
 import { ProcessError } from "./error.ts";
+import { DarwinMemory } from "./darwin.ts";
 import { closeSync, openSync, writeSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import type { BunPlugin, FileSink } from "bun";
@@ -49,6 +50,8 @@ export class BunProcess implements Process {
     #parent: ProcessChannel | undefined;
     /** The runtime, read on first use. */
     #runtime: (Runtime & { readonly plugin: (plugin: BunPlugin) => Promise<void> }) | undefined;
+    /** The machine's memory on macOS, where Bun counts free pages alone, absent elsewhere. */
+    readonly #memory = process.platform === "darwin" ? new DarwinMemory() : undefined;
 
     /** The standard input, read from its first access on. */
     get stdin(): Input {
@@ -245,7 +248,8 @@ export class BunProcess implements Process {
 
     /** Read the memory the machine has for more work, in bytes, within its container's limit. */
     availableMemory(): number {
-        return process.availableMemory();
+        // count macOS's reclaimable pages, which Bun's free pages leave out
+        return this.#memory?.available() ?? process.availableMemory();
     }
 
     /** Read how many threads the process may run at once, within its CPU affinity. */

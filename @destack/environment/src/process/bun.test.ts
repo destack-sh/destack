@@ -1,3 +1,4 @@
+import { totalmem } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@destack/test";
 import { Simulation } from "../simulation/index.ts";
@@ -42,4 +43,13 @@ test("echo through a connected child", async () => {
     const code = await child.exited;
 
     expect({ echo, code }).toEqual({ echo: { echo: { ping: 1 } }, code: 0 });
+});
+
+test("count reclaimable memory as available", () => {
+    // read the memory new work may take, some of the machine's and never more
+    const available = new BunProcess().availableMemory();
+    expect({ isSome: available > 0, isWithin: available <= totalmem() }).toEqual({
+        isSome: true,
+        isWithin: true,
+    });
 });
