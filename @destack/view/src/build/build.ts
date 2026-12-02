@@ -15,6 +15,7 @@ import {
     type DeclarationDescription,
     OriginPath,
     type PackageId,
+    PackageModule,
     Sandbox,
 } from "@destack/package";
 import {
@@ -57,6 +58,9 @@ const EXAMPLE_MODULE = `${GENERATED}example`;
 
 /** The entrypoint of a browser output's example page, which the example view mounts. */
 const EXAMPLE_ENTRYPOINT = "./example";
+
+/** The binding of the package a generated module imports from the module each release provides. */
+const PACKAGE_BINDING = "destackPackage";
 
 /** The directory of the assets an output emits, as the build names them. */
 const ASSET_DIRECTORY = "asset/";
@@ -527,15 +531,15 @@ function workloadModule(
     // host the workload on the output's runtime, its views listed by local name
     const runtime = compilation.runtime === "bun" ? "bun" : "workerd";
     const listed = views.map((_, index) => `view${index}`).join(", ");
-    const module = JSON.stringify({ package: compilation.package });
 
     return WorkloadModule.write(
         [
             'import { defineWorkload } from "@destack/object/workload";',
+            packageImport(compilation),
             `import { ViewServer } from "${VIEW_PACKAGE}/static";`,
             ...views.map((view, index) => WorkloadModule.import(view, `view${index}`)),
             `const start = ViewServer.start([${listed}], ${declared});`,
-            `const workload = defineWorkload({ name: ${JSON.stringify(VIEW_WORKLOAD)}, start }, ${module});`,
+            `const workload = defineWorkload({ name: ${JSON.stringify(VIEW_WORKLOAD)}, start }, { package: ${PACKAGE_BINDING} });`,
             "export default workload;",
         ],
         "workload",
@@ -648,10 +652,11 @@ function deviceModule(views: readonly LocatedView[], compilation: ViewPackage): 
 
     return [
         `import { BrowserEnvironment, serveDevice } from "${VIEW_PACKAGE}/device/browser";`,
+        packageImport(compilation),
         ...imports,
         ``,
         `export function serve(scope, request, loading) {`,
-        `    serveDevice([${served.join(", ")}], scope, request, ${JSON.stringify(compilation.package)}, loading, BrowserEnvironment.system);`,
+        `    serveDevice([${served.join(", ")}], scope, request, ${PACKAGE_BINDING}, loading, BrowserEnvironment.system);`,
         `}`,
         ``,
     ].join("\n");
@@ -721,16 +726,24 @@ function entryModule(
     }
     // hydrate only the components of the package's islands directories, as Fresh does, loading no view code
     else {
-        const page = JSON.stringify({ name: view.name, package: compilation.package });
+        const page = `{ name: ${JSON.stringify(view.name)}, package: ${PACKAGE_BINDING} }`;
 
         return [
             baseline,
             ...stylesheets,
             `import { BrowserEnvironment, hydrateIslands } from "${VIEW_PACKAGE}/static/browser";`,
+            packageImport(compilation),
             ``,
             `const islands = import.meta.glob(${JSON.stringify(ISLAND_MODULES)}, { import: "default" });`,
             `await hydrateIslands(${page}, islands, BrowserEnvironment.system);`,
             ``,
         ].join("\n");
     }
+}
+
+/** Write the import of a package from the module each of its releases provides. */
+function packageImport(compilation: ViewPackage): string {
+    const specifier = JSON.stringify(PackageModule.specifier(compilation.package.id));
+
+    return `import ${PACKAGE_BINDING} from ${specifier};`;
 }

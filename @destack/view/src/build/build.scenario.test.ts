@@ -317,10 +317,11 @@ test("generate a view's mount", async () => {
         ],
         [
             'import { BrowserEnvironment, serveDevice } from "@destack/view/device/browser";',
+            `import destackPackage from "#destack/package/${owner.id}";`,
             'import { note as module0 } from "/package/src/note.ts";',
             ``,
             `export function serve(scope, request, loading) {`,
-            `    serveDevice([module0], scope, request, ${JSON.stringify(owner)}, loading, BrowserEnvironment.system);`,
+            `    serveDevice([module0], scope, request, destackPackage, loading, BrowserEnvironment.system);`,
             `}`,
             ``,
         ],
