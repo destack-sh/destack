@@ -258,7 +258,7 @@ export const SettingValue = {
         }));
         const placing = { scopes: "every", where: { OR: named } } as const;
 
-        return new ObjectQuery(setting, placing, (options) => {
+        return new ObjectQuery(setting, placing, node.$connection, (options) => {
             // follow the settings' values, and the device's own
             const { scope, device } = at;
             const values = node.$collection(setting).findMany(placing).subscribe(options);
@@ -301,7 +301,7 @@ export const SettingValue = {
     ): ObjectQuery<SettingResolution<schema.Infer<Value>>> {
         const values = SettingValue.values(node, [declared.reference], at);
 
-        return new ObjectQuery(setting, values.options, (options) =>
+        return new ObjectQuery(setting, values.options, values.connection, (options) =>
             Subscription.presented(values.subscribe(options), ({ chain, values: placed, device }) =>
                 declared.resolve(selection, placed, chain, device),
             ),
