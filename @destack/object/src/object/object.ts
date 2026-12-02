@@ -2,7 +2,6 @@ import type { IconName } from "@destack/icon/name";
 import { argument, type Localization, type Message, t } from "@destack/locale";
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { Layout } from "../layout/layout.ts";
-import { ObjectDetail } from "../presentation/detail.ts";
 import { type ObjectGroup, ObjectView } from "../presentation/view.ts";
 import { AuditTarget } from "../audit/execution.ts";
 import { ObjectError, refuseInput } from "../error/error.ts";
@@ -288,6 +287,9 @@ const RECORD_TIMES: readonly ActionInput[] = [
 
 /** A JSON object, as validated call inputs read. */
 const JSON_OBJECT = schema.jsonObject();
+
+/** The most fields a card shows when its type names none. */
+const CARD_FIELDS = 3;
 
 /** The input field naming a change's request, which a mutation's identifier takes. */
 const REQUEST_FIELD = "requestId";
@@ -1490,10 +1492,40 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         };
     }
 
+    /** The fields a card shows beside the title: those declared, else the first shown ones. */
+    get card(): readonly string[] {
+        return this.presentation.card ?? this.shown.slice(0, CARD_FIELDS);
+    }
+
+    /** The fields the objects show beside their title, leaving out text, JSON and presentation. */
+    get shown(): readonly string[] {
+        // leave out the presentation's own fields
+        const { presentation } = this;
+        const presented = new Set(
+            [presentation.title, presentation.icon, presentation.color, presentation.cover].flatMap(
+                (piece) =>
+                    piece === undefined
+                        ? []
+                        : typeof piece === "string"
+                          ? [piece]
+                          : "field" in piece
+                            ? [piece.field]
+                            : [],
+            ),
+        );
+
+        return Object.entries(this.fields)
+            .filter(
+                ([name, field]) =>
+                    !presented.has(name) && field.type !== "text" && field.type !== "json",
+            )
+            .map(([name]) => name);
+    }
+
     /** The layouts a list of the objects offers, derived and declared. */
     get layouts(): readonly Layout[] {
         // derive from the fields the type shows, and add the declared views' layouts
-        const shown = new Set(ObjectDetail.shown(this));
+        const shown = new Set(this.shown);
 
         return Layout.list({
             fields: Object.fromEntries(

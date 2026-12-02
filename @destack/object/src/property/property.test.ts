@@ -9,7 +9,7 @@ import {
     defineObject,
     definePackage,
     field,
-    ObjectDetail,
+    ObjectValue,
     property,
     Property,
     shareable,
@@ -212,13 +212,16 @@ test("define, set and query properties", async () => {
         sorts: deal.sorts(fields).map((each) => each.name),
         groupings: deal.groupings(fields).map((each) => each.name),
     };
-    const shown = ObjectDetail.field(
-        deal,
-        rows.find((row) => row.title === "Globex") ?? {},
-        "properties.priority",
-        localization,
-        fields,
-    );
+    const shown = {
+        label: deal.field("properties.priority", fields)?.label,
+        value: ObjectValue.of(
+            deal,
+            "properties.priority",
+            globex.properties["priority"],
+            localization,
+            fields,
+        ),
+    };
 
     expect({
         acme: acme.properties,
@@ -276,7 +279,6 @@ test("define, set and query properties", async () => {
             groupings: ["properties.priority"],
         },
         shown: {
-            field: "properties.priority",
             label: "Priority",
             value: { kind: "choice", value: "high", title: "high" },
         },

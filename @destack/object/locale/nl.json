@@ -506,12 +506,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "begint met"
         },
-        "3iseoa0scosqq": {
-            "source": "Properties",
-            "context": "title",
-            "locations": ["src/presentation/detail.ts"],
-            "translation": "Eigenschappen"
-        },
         "3k3fernljvvzc": {
             "source": "Specify",
             "context": "action",
@@ -529,12 +523,6 @@
             "context": "action",
             "locations": ["src/link/link.ts"],
             "translation": "Koppeling verwijderen"
-        },
-        "3o0awp9mo5u23": {
-            "source": "Details",
-            "context": "title",
-            "locations": ["src/presentation/detail.ts"],
-            "translation": "Details"
         },
         "3o5srklfmx4am": {
             "source": [

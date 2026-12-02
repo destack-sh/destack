@@ -2,7 +2,6 @@ import {
     Casing,
     Choice,
     ObjectAppearance,
-    ObjectDetail,
     type ObjectType,
     ObjectValue,
     ObjectView,
@@ -263,7 +262,7 @@ export class Frame {
     static columns(type: ObjectType, layout: TableLayout): readonly string[] {
         // take the layout's columns as named, else the title, the key fields a card shows and the identifier
         const title = type.presentation.title;
-        const shown = ObjectDetail.keys(type);
+        const shown = type.card;
 
         return (
             layout.fields ??
@@ -377,7 +376,7 @@ export class Frame {
         const { terminal } = this;
         const title = type.presentation.title;
         const headed = terminal.isTerminal && title !== undefined && typeof row[title] === "string";
-        const shown = new Set(ObjectDetail.shown(type));
+        const shown = new Set(type.shown);
 
         // show a person the shown fields under the heading, and a program every column
         const fields = terminal.isTerminal
@@ -579,7 +578,7 @@ export class Frame {
         // write each row's label, key fields and identifier as cells
         const columns = [
             Frame.title(type),
-            ...ObjectDetail.keys(type).filter((field) => !exclude.includes(field)),
+            ...type.card.filter((field) => !exclude.includes(field)),
             "id",
         ];
         const cells = placed.map(({ row }) => this.cells(type, row, columns));
@@ -619,7 +618,7 @@ export class Frame {
     /** Draw a card: the object's title over its key fields, dim, each fitted to a width. */
     card(row: JsonObject, type: ObjectType, width: number, exclude: readonly string[]): string[] {
         // write the title, and the key fields with values beside the excluded ones as one dim line
-        const keys = ObjectDetail.keys(type).filter(
+        const keys = type.card.filter(
             (field) => !exclude.includes(field) && row[field] !== null && row[field] !== undefined,
         );
         const [label = Cell.plain(""), ...fields] = this.cells(type, row, [

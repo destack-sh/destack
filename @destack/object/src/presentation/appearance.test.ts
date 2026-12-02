@@ -5,7 +5,6 @@ import { now } from "@destack/db";
 import { defineObject, field } from "../index.ts";
 import { space } from "../test/space.ts";
 import { ObjectAppearance } from "./appearance.ts";
-import { ObjectDetail } from "./detail.ts";
 import { ObjectView } from "./view.ts";
 import { ObjectValue } from "./value.ts";
 
@@ -23,7 +22,7 @@ const project = defineObject({
     presentable: { icon: "folder", color: false },
 });
 
-/** Tasks in a project, with a state, a due time, a declared card and page, and a declared view. */
+/** Tasks in a project, with a state, a due time, a declared card, and a declared view. */
 const task = defineObject({
     name: "task",
     plural: "tasks",
@@ -39,7 +38,6 @@ const task = defineObject({
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
     presentable: {
         card: ["state", "dueAt"],
-        page: { sections: [{ title: t`Plan`, fields: ["state", "dueAt", "project"] }] },
         views: [
             {
                 name: "open",
@@ -104,64 +102,17 @@ test("offer declared views first", () => {
     });
 });
 
-test("read appearance and detail", () => {
-    const key = ObjectDetail.key(task, TASK, MOMENT, SOURCE, undefined);
-    const full = ObjectDetail.full(project, PROJECT, [project, task], MOMENT, SOURCE, undefined);
-
+test("read appearance and card", () => {
     expect({
         appearance: ObjectAppearance.of(task, TASK, MOMENT, SOURCE, undefined),
         projectAppearance: ObjectAppearance.of(project, PROJECT, MOMENT, SOURCE, undefined),
-        reference: key.reference,
-        key: key.sections.map((section) => section.fields.map((each) => [each.field, each.value])),
-        projectKey: ObjectDetail.key(
-            project,
-            PROJECT,
-            MOMENT,
-            SOURCE,
-            undefined,
-        ).sections[0]?.fields.map((each) => each.field),
-        sections: ObjectDetail.full(task, TASK, [project, task], MOMENT, SOURCE, undefined)
-            .sections,
-        related: full.related,
+        cards: [task.card, project.card],
+        shown: [task.shown, project.shown],
     }).toEqual({
         appearance: { title: "Write docs", icon: undefined, color: "cyan" },
         projectAppearance: { title: "Launch", icon: { icon: "folder" }, color: undefined },
-        reference: task.reference("space-1", "task-1"),
-        key: [
-            [
-                ["state", { kind: "choice", value: "started", title: "started" }],
-                ["dueAt", { kind: "time", value: 1000 }],
-            ],
-        ],
-        projectKey: ["lead"],
-        sections: [
-            {
-                title: "Plan",
-                fields: [
-                    {
-                        field: "state",
-                        value: { kind: "choice", value: "started", title: "started" },
-                    },
-                    { field: "dueAt", value: { kind: "time", value: 1000 } },
-                    {
-                        field: "project",
-                        value: { kind: "reference", value: "project-1", target: "project" },
-                    },
-                ],
-            },
-        ],
-        related: [
-            {
-                type: "task",
-                field: "project",
-                view: {
-                    name: "task-by-project",
-                    title: task.definition.title,
-                    where: { project: { id: "project-1" } },
-                    layout: { kind: "table" },
-                },
-            },
-        ],
+        cards: [["state", "dueAt"], ["lead"]],
+        shown: [["state", "project", "dueAt"], ["lead"]],
     });
 });
 

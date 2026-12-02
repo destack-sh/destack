@@ -19,7 +19,6 @@ const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOption
     "cover",
     "views",
     "card",
-    "page",
 ]);
 
 /** The fields an object is titled by when its type names none, the first one it has. */
@@ -77,16 +76,6 @@ export interface PresentableOptions {
     readonly views?: readonly (Omit<ObjectView, "where"> & { readonly where?: OpenCondition })[];
     /** The fields a card shows beside the chip. */
     readonly card?: readonly string[];
-    /** The page's sections and the related objects it lists. */
-    readonly page?: PresentationPage;
-}
-
-/** An object page's sections and the related objects it lists, as `type.field`. */
-export interface PresentationPage {
-    /** The titled sections of fields. */
-    readonly sections?: readonly { readonly title: Message; readonly fields: readonly string[] }[];
-    /** The referencing fields whose objects the page lists, as `type.field`. */
-    readonly related?: readonly string[];
 }
 
 /** The presentation an object type declares: every decoration at its default, or each piece set. */
@@ -147,24 +136,6 @@ const PresentationSchema = schema.object({
     views: schema.array(ObjectView).exactOptional(),
     /** The fields a card shows beside the chip. */
     card: schema.array(schema.string().min(1)).exactOptional(),
-    /** The page's sections and the related objects it lists. */
-    page: schema
-        .object({
-            /** The titled sections of fields. */
-            sections: schema
-                .array(
-                    schema.object({
-                        /** The section's title. */
-                        title: Message,
-                        /** Its fields. */
-                        fields: schema.array(schema.string().min(1)),
-                    }),
-                )
-                .exactOptional(),
-            /** The referencing fields whose objects the page lists, as `type.field`. */
-            related: schema.array(schema.string().min(1)).exactOptional(),
-        })
-        .exactOptional(),
 });
 /** The presentation of an object type. */
 export type Presentation = schema.Infer<typeof PresentationSchema>;
@@ -281,7 +252,6 @@ export const Presentable = {
                       ),
                   }),
             ...(options.card === undefined ? {} : { card: options.card }),
-            ...(options.page === undefined ? {} : { page: options.page }),
         });
     },
 
