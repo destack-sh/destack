@@ -69,27 +69,6 @@ export interface ObjectSource {
 
 /** The verbs of object sources. */
 export const ObjectSource = {
-    /** Build a source from live reads and calls, reading once by following live until ready. */
-    of(live: Pick<ObjectSource, "rows" | "results" | "call" | "ask">): ObjectSource {
-        return {
-            ...live,
-            find: (object, query) => Subscription.read(live.rows(object, query, {})),
-            get: async (object, query, references) => {
-                // answer from the replica when it has every object, else once the home answers
-                const rows = live.rows(object, query, {});
-                try {
-                    const known = await rows.read();
-                    const isKnown = known.length >= references.length;
-
-                    return isKnown ? known : (await rows.ready, await rows.read());
-                } finally {
-                    await rows.close();
-                }
-            },
-            measure: (object, query) => Subscription.read(live.results(object, query, {})),
-        };
-    },
-
     /** Refuse every method call, for a source that only reads, such as a server method's. */
     readOnly(where: string): Pick<ObjectSource, "call" | "ask"> {
         const refuse = (object: ObjectType, name: string): never => {
@@ -292,7 +271,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         );
     }
 
-    /** Get objects by identifier or key in one read, from a replica when it has them all. */
+    /** Get objects by identifier or key in one read. */
     getMany<
         const Computed extends Extras = {},
         const Options extends Pick<

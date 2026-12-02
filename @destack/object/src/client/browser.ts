@@ -7,7 +7,7 @@ import { RequestId, type Subject } from "@destack/sync";
 import { ObjectError } from "../error/index.ts";
 import type { MutationContext, Submission } from "./submission.ts";
 import type { SearchOptions, SearchResult } from "./search.ts";
-import { ObjectCollection, type ObjectClient, ObjectSource } from "./collection.ts";
+import { ObjectCollection, type ObjectClient, type ObjectSource } from "./collection.ts";
 import { ObjectNode } from "./node.ts";
 import type { Subscription } from "./query.ts";
 import { TextDocument } from "./text.ts";
@@ -80,11 +80,11 @@ export class ObjectReplicaHandle<
         this.$caller = options.caller;
         this.$objects = Object.values(options.objects);
         this.$environment = options.environment;
-        this.$source = ObjectSource.of({
+        this.$source = {
             ...remote.reads(options.scope),
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
-        });
+        };
         this.$undoStack = remote.undoStack(options.scope);
 
         // be ready once the device has the scope's access rows, refusing once the election fails

@@ -913,10 +913,10 @@ async function openParty() {
         environment,
     );
     onTestFinished(() => party.close());
-    const source = ObjectSource.of({
+    const source = {
         ...party.reads(spaceId),
         ...ObjectSource.readOnly("a party's query"),
-    });
+    };
     const query = ObjectCollection.each(source, objects, () => ({
         now: environment.clock.now(),
         timeZone: "UTC",

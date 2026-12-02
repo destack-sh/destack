@@ -20,10 +20,12 @@ import type { FindResult } from "../query/item.ts";
 import type { ObjectRemote, Push } from "./remote.ts";
 import { ApplyResult, ObjectQueryInput, PushResult } from "./replica.ts";
 
-/** The fields of a read a party follows at the serving node. */
+/** The fields of a read a party sends the serving node once. */
+const ONCE = { scope: schema.string(), query: ObjectQueryInput };
+
+/** The fields of a read a party follows at the serving node, for a time to live. */
 const READ = {
-    scope: schema.string(),
-    query: ObjectQueryInput,
+    ...ONCE,
     ttl: schema.union([schema.literal("forever"), Duration]).exactOptional(),
 };
 
@@ -85,6 +87,15 @@ const Send = schema.discriminatedUnion("verb", [
     // a node's reads and writes, answered by the serving node's client of the scope
     schema.object({ verb: schema.literal("rows"), ...READ }),
     schema.object({ verb: schema.literal("results"), ...READ }),
+    schema.object({ verb: schema.literal("find"), ...ONCE }),
+    schema.object({
+        verb: schema.literal("get"),
+        ...ONCE,
+        references: schema.array(
+            schema.object({ scope: schema.string().exactOptional(), id: schema.string() }),
+        ),
+    }),
+    schema.object({ verb: schema.literal("measure"), ...ONCE }),
     schema.object({
         verb: schema.literal("search"),
         scope: schema.string(),
@@ -175,6 +186,9 @@ const Frame = schema.discriminatedUnion("kind", [
 ]);
 /** A frame between a channel's parties and the node serving them. */
 type Frame = schema.Infer<typeof Frame>;
+
+/** A query's rows as a node sends them once, each a found object. */
+const FOUND = schema.array(schema.record(schema.string(), schema.unknown()));
 
 /** A followed query's change: its rows' keys in order, and the rows new or changed since. */
 const RowChange = schema.object({
@@ -420,11 +434,28 @@ export class ChannelRemote implements ObjectRemote {
         return this.#send({ verb: "call", scope, call });
     }
 
-    /** Follow queries of one scope at the node, which selects and nests their objects. */
-    reads(scope: string): Pick<ObjectSource, "rows" | "results"> {
+    /** Read queries of one scope once or live at the node, which selects and nests the objects. */
+    reads(scope: string): Omit<ObjectSource, "call" | "ask"> {
         const groups = schema.array(sync.AggregateGroup);
 
         return {
+            find: (object, query) =>
+                this.#found({ verb: "find", scope, query: ChannelRemote.#whole(object, query) }),
+            get: (object, query, references) =>
+                this.#found({
+                    verb: "get",
+                    scope,
+                    query: ChannelRemote.#whole(object, query),
+                    references: [...references],
+                }),
+            measure: async (object, query) =>
+                groups.parse(
+                    await this.#once({
+                        verb: "measure",
+                        scope,
+                        query: ChannelRemote.#whole(object, query),
+                    }),
+                ),
             rows: (object, query, options) => {
                 const send = ChannelRemote.#read("rows", scope, object, query, options);
 
@@ -435,6 +466,23 @@ export class ChannelRemote implements ObjectRemote {
                     groups.parse(value),
                 ),
         };
+    }
+
+    /** Read objects once at the node, each as the node selected and nested it. */
+    async #found(send: Send): Promise<readonly FindResult[]> {
+        const rows = FOUND.parse(await this.#once(send));
+
+        return rows.map((row) =>
+            mapValues<Readonly<Record<string, unknown>>, FindResult>(row, (field) => field),
+        );
+    }
+
+    /** Send a read once, taking the value the node sends before it ends. */
+    async #once(send: Send): Promise<unknown> {
+        const { promise, resolve } = Promise.withResolvers<unknown>();
+        await this.#send(send, { value: resolve });
+
+        return await promise;
     }
 
     /** Follow some rows once for every reader of the same send, closing them after the last. */
@@ -731,18 +779,24 @@ export class ChannelRemote implements ObjectRemote {
         query: Omit<ObjectQueryInput, "object" | "package">,
         options: SubscribeOptions,
     ): Send {
-        const whole = ObjectQueryInput.parse({
+        return {
+            verb,
+            scope,
+            query: ChannelRemote.#whole(object, query),
+            ...(options.ttl === undefined ? {} : { ttl: options.ttl }),
+        };
+    }
+
+    /** Write a query of an object type in its whole form. */
+    static #whole(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+    ): ObjectQueryInput {
+        return ObjectQueryInput.parse({
             object: object.name,
             package: object.package.id,
             ...query,
         });
-
-        return {
-            verb,
-            scope,
-            query: whole,
-            ...(options.ttl === undefined ? {} : { ttl: options.ttl }),
-        };
     }
 
     /** Follow a send at the node, keeping its latest value and waking each watch on a new one. */
@@ -982,6 +1036,20 @@ export class ChannelRemote implements ObjectRemote {
                         follows.delete(to);
                     }
                 });
+            }
+            // send a read's value once, then end
+            else if (send.verb === "find" || send.verb === "get" || send.verb === "measure") {
+                const node = await nodes(send.scope);
+                const { object: name, package: packageId, ...query } = send.query;
+                const object = ChannelRemote.#object(node, packageId, name);
+                const value =
+                    send.verb === "find"
+                        ? await node.$source.find(object, query)
+                        : send.verb === "get"
+                          ? await node.$source.get(object, query, send.references)
+                          : await node.$source.measure(object, query);
+                channel.notify({ kind: "value", to, id, value });
+                channel.notify({ kind: "answer", to, id, value: null });
             }
             // answer a write's prediction, then its home's answer
             else if (send.verb === "mutate") {

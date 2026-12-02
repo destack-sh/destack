@@ -61,6 +61,9 @@ import { BrowserSimulation } from "@destack/environment/browser/simulation";
 /** How long a commit may take to arrive at a replica: 5 s, far above the milliseconds it takes. */
 const REPLICA_MILLISECONDS = 5000;
 
+/** How far to move the clock past a store's wait for a replica: a minute, far above its 5 s. */
+const PAST_REPLICA_MILLISECONDS = 60_000;
+
 /** The person whose preferences live at their home. */
 const personId = schema.identifier("person").parse("person-01996ab0-0000-7000-8000-000000000031");
 
@@ -2338,3 +2341,34 @@ test("reject a step-up refusal once", async () => {
 function columns(rows: readonly Readonly<Record<string, unknown>>[], ...names: string[]) {
     return rows.map((row) => names.map((name) => row[name]));
 }
+
+test("read once from the replica, offline too", async () => {
+    const { connect, openDevice, simulation, clock } = await serveNotes();
+    const alice = connect(users.alice);
+    await alice.notebook.create({ spaceId, name: "Travel" });
+    const device = await openDevice(users.alice, []);
+    device.online();
+    const { $database: database } = device.client;
+    const names = async () => (await device.client.notebook.findMany()).map(({ name }) => name);
+
+    // follow a read's query at its first read, then answer it again without a commit
+    expect(await names()).toEqual(["Travel"]);
+    const followed = await database.log.position();
+    expect(await names()).toEqual(["Travel"]);
+    expect(await database.log.position()).toEqual(followed);
+
+    // answer a held query offline, and get an object predicted offline by its identifier
+    await device.offline();
+    expect(await names()).toEqual(["Travel"]);
+    const { id } = await device.client.notebook.create({ spaceId, name: "Work" }).predicted;
+    expect((await device.client.notebook.get({ id })).name).toBe("Work");
+
+    // refuse a query the replica lacks once its wait passes
+    const missing = refusal(device.client.note.findMany());
+    await simulation.jump(clock.now() + PAST_REPLICA_MILLISECONDS);
+    expect(await missing).toEqual([
+        "SERVICE_UNAVAILABLE",
+        "REPLICA_UNAVAILABLE",
+        `replica of '${spaceId}' is unavailable: still syncing`,
+    ]);
+});

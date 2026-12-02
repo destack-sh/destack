@@ -83,7 +83,7 @@ import type { MemberItem, UnionEntry, UnionOptions } from "../client/union.ts";
 import type { MutationContext, Writer } from "../client/submission.ts";
 import type { SearchOptions, SearchResult } from "../client/search.ts";
 import { Submission } from "../client/submission.ts";
-import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
+import { type ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
 
 /** The hexadecimal digest digits identifying a query: 64 bits, safe among a client's queries. */
 const QUERY_NAME_LENGTH = 16;
@@ -155,17 +155,20 @@ class Replica<
     readonly #relations: RelationGraph;
     /** Read the moment views bind their times at: the client's clock in its zone. */
     readonly #moment = (): Moment => this.$context().moment;
-    /** Read live over the local replica and call the client's methods, for collections and tabs. */
-    readonly $source: ObjectSource = ObjectSource.of({
+    /** Read over the local replica and call the client's methods, for collections and tabs. */
+    readonly $source: ObjectSource = {
         rows: (object, query, options) => {
             const live = this.#live(object, query, options);
 
             return ObjectQuery.nest(live, live.query, query);
         },
         results: (object, query, options) => this.#measured(object, query, options),
+        find: (object, query) => this.#find(object, query),
+        get: (object, query, references) => this.#get(object, query, references),
+        measure: (object, query) => this.#measure(object, query),
         call: (object, name, input) => this.$call(object, name, input),
         ask: (object, name, input) => this.$ask(object, name, input),
-    });
+    };
     /** The presentation of read rows' texts, each row and list presented once. */
     readonly #presenter: TextPresenter;
     /** The scope whose objects the client replicates. */
@@ -965,20 +968,7 @@ class Replica<
         return {
             query: compiled,
             ready: followed.ready,
-            read: async () => {
-                // read the items from the replica, recording how long the read took
-                const started = this.$environment.telemetry.monotonic.now();
-                const items = this.#presenter.present(
-                    await this.#items(await named, compiled),
-                    compiled,
-                    this.$objects,
-                );
-                const seconds =
-                    (this.$environment.telemetry.monotonic.now() - started) / MILLISECONDS;
-                this.#reads.record(seconds);
-
-                return items;
-            },
+            read: async () => await this.#present(await named, compiled),
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) => this.#watch(named, compiled, stop),
@@ -1014,19 +1004,10 @@ class Replica<
         const followed = this.#followed(object, query, options);
         const { compiled, named } = followed;
         this.#traceReady(object, followed.ready);
-        const isDurable = object.storage === "durable";
 
         return {
             ready: followed.ready,
-            read: async () =>
-                object.storage === "local"
-                    ? await this.#results(await named, compiled)
-                    : this.#pickReplica(object.storage).results(
-                          this.$database,
-                          await named,
-                          compiled,
-                          isDurable ? this.$prediction : undefined,
-                      ),
+            read: async () => await this.#groups(object, await named, compiled),
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) => this.#watchResults(named, compiled, stop),
@@ -1042,19 +1023,8 @@ class Replica<
         query: Omit<ObjectQueryInput, "object" | "package">,
         options: SubscribeOptions,
     ): QueryFollow {
-        // split the query by storage
-        if (!this.$objects.some((type) => type.same(object))) {
-            throw new TypeError(`object '${object.name}' unknown to the client`);
-        }
-        const split = this.#split(object, query);
-        const whole = ObjectQueryInput.parse({
-            object: object.name,
-            package: object.package.id,
-            ...query,
-        });
-        const compiled = this.#compile(whole);
-
         // follow the storage query and its lookups
+        const { split, compiled } = this.#prepare(object, query);
         const closed = new AbortController();
         const subscribed = this.#subscribe(
             split,
@@ -1087,6 +1057,140 @@ class Replica<
                 }
             },
         };
+    }
+
+    /** Find a query's items once, following the query for a while unless the replica holds it. */
+    async #find(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+    ): Promise<readonly FindResult[]> {
+        const { name, compiled } = await this.#acquire(object, query);
+        const items = await this.#present(name, compiled);
+
+        return items.map((item) => ObjectQuery.select(item, query, compiled));
+    }
+
+    /** Get objects by reference from the replica when it has them all, else find them. */
+    async #get(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+        references: readonly { readonly scope?: string; readonly id: string }[],
+    ): Promise<readonly FindResult[]> {
+        // read the addressed objects the replica has, without following them
+        const { split, compiled } = this.#prepare(object, query);
+        const name = await Replica.#queryName(split.query, this.$environment.crypto);
+        const items = await this.#present(name, compiled);
+
+        // answer once every reference is here, else wait for the home
+        if (items.length === references.length) {
+            return items.map((item) => ObjectQuery.select(item, query, compiled));
+        }
+
+        return await this.#find(object, query);
+    }
+
+    /** Measure an aggregate query's groups once, following it for a while unless held. */
+    async #measure(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+    ): Promise<readonly sync.AggregateGroup[]> {
+        const { name, compiled } = await this.#acquire(object, query);
+
+        return await this.#groups(object, name, compiled);
+    }
+
+    /** Follow a query and its lookups for a while, once the replica has them, to read it once. */
+    async #acquire(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+    ): Promise<{ readonly name: string; readonly compiled: sync.Query }> {
+        // hold the storage query and its lookups, with the caller's access for objects it follows
+        const { split, compiled } = this.#prepare(object, query);
+        const accessed = object.storage === "local" ? true : this.#access();
+        const held = Promise.all([this.#hold(split), accessed]);
+        const [name] = await Promise.race([held, this.#refusal.failed]);
+
+        return { name, compiled };
+    }
+
+    /** Hold a storage query and the rows its lookups key for a query's time to live. */
+    async #hold(split: StorageQuery): Promise<string> {
+        // take a local query's digest, or follow a followed one until the replica has it
+        const shape = { scope: this.#readScope(split.object), queries: [split.query] };
+        const name = this.#isFollowed(split.object)
+            ? await this.$store.acquire(shape, QUERY_TTL).then(() => Shape.named(split.query))
+            : await Replica.#queryName(split.query, this.$environment.crypto);
+        if (split.lookups.length === 0) {
+            return name;
+        }
+
+        // hold the rows each lookup keys among the query's rows
+        const rows = await this.#items(name, this.#compile(split.query));
+        const keyed = split.lookups.map((lookup) => ({
+            lookup,
+            keys: Replica.#keysOf(rows, lookup),
+        }));
+        await Promise.all(
+            keyed
+                .filter(({ keys }) => keys.length > 0)
+                .map(({ lookup, keys }) => this.#hold(Replica.#keyedTarget(lookup, keys))),
+        );
+
+        return name;
+    }
+
+    /** Split a query of a known type by storage, and compile it whole. */
+    #prepare(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+    ): { readonly split: StorageQuery; readonly compiled: sync.Query } {
+        // refuse a type the client lacks
+        if (!this.$objects.some((type) => type.same(object))) {
+            throw new TypeError(`object '${object.name}' unknown to the client`);
+        }
+
+        // split it by storage, and compile it whole
+        const split = this.#split(object, query);
+        const whole = ObjectQueryInput.parse({
+            object: object.name,
+            package: object.package.id,
+            ...query,
+        });
+
+        return { split, compiled: this.#compile(whole) };
+    }
+
+    /** Read a query's items from the replica, presented, recording how long the read took. */
+    async #present(name: string, query: sync.Query): Promise<readonly Item[]> {
+        // time the read
+        const started = this.$environment.telemetry.monotonic.now();
+        const items = this.#presenter.present(await this.#items(name, query), query, this.$objects);
+        const seconds = (this.$environment.telemetry.monotonic.now() - started) / MILLISECONDS;
+        this.#reads.record(seconds);
+
+        return items;
+    }
+
+    /** Read an aggregate query's groups: local ones here, others through their replica. */
+    async #groups(
+        object: ObjectType,
+        name: string,
+        query: sync.Query,
+    ): Promise<readonly sync.AggregateGroup[]> {
+        // read local groups here
+        if (object.storage === "local") {
+            return await this.#results(name, query);
+        }
+
+        // read other groups through their replica, durable ones predicted
+        const isDurable = object.storage === "durable";
+
+        return await this.#pickReplica(object.storage).results(
+            this.$database,
+            name,
+            query,
+            isDurable ? this.$prediction : undefined,
+        );
     }
 
     /** Search the objects of some types live, the best and newest first, all for an empty text. */
