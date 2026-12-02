@@ -1314,6 +1314,7 @@ export class InstallationOriginServer {
                     await reader.digest(),
                     { builds: prefix, modules: `${base}${OriginPath.module}/` },
                     async (build) => (await this.#reader(build)).manifest,
+                    async (build) => build,
                     this.#space.machine.environment.crypto,
                 ),
         );
