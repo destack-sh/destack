@@ -1,6 +1,7 @@
 import type { Environment, OperatingSystem } from "@destack/environment";
 import { principal, StepUp, type TableMapping } from "@destack/access";
 import { assignment, placement, Platform } from "@destack/account/object";
+import { SPACE_NAME_LENGTH } from "@destack/account/address";
 import type { Session, UserIdentity } from "@destack/account/client";
 import {
     defineMount,
@@ -396,7 +397,7 @@ export class ComputerServer {
                 },
                 provision: {
                     prepare: (context) => this.#provision(context),
-                    handle: (context) => context.update({ space: context.prepared }),
+                    handle: async (context) => context.target,
                 },
                 revoke: {
                     prepare: async (context) => {
@@ -454,33 +455,58 @@ export class ComputerServer {
         });
     }
 
-    /** Create the computer's own space on it as the person, keeping one it has. */
-    async #provision(context: MethodContextOf<typeof computer, "provision", unknown>) {
-        // keep the space the computer has
+    /** Create the computer's own local and sandbox spaces as the person, keeping those it has. */
+    async #provision(
+        context: MethodContextOf<typeof computer, "provision", unknown>,
+    ): Promise<{ readonly local: Identifier<"space">; readonly sandbox: Identifier<"space"> }> {
+        // refuse an unenrolled machine, and wait until the machine serves to place spaces on it
         const { target, input } = context;
-        if (target.space !== null) {
-            return target.space;
-        }
-
-        // refuse an unenrolled machine, and wait until the machine serves to place a space on it
         const { enrollment } = target;
         if (enrollment?.status !== "enrolled") {
-            throw MachineError.unenrolled("provisioning its space");
+            throw MachineError.unenrolled("provisioning its spaces");
         }
         await this.machine.health.waitUp(context.environment.clock.timeout(SERVE_MILLISECONDS));
 
-        // create it in the machine's account, named as the machine
-        const session = await this.session(input.login);
-        const machine = await session
-            .accounts()
-            .machine.get({ scope: enrollment.accountId, id: this.machine.id });
-        const created = await session.accounts().space.create({
-            accountId: enrollment.accountId,
-            name: machine.name,
-            machine: this.machine.id,
-        });
+        // read the machine as its account records it
+        const accounts = (await this.session(input.login)).accounts();
+        const scope = enrollment.accountId;
+        const machine = await accounts.machine.get({ scope, id: this.machine.id });
 
-        return created.id;
+        // take each of its spaces, creating a missing one on it in its account, named after it
+        const own = async (row: { readonly id: string } | null, suffix: string) => {
+            if (row !== null) {
+                return schema.identifier("space").parse(row.id);
+            }
+            const name = ComputerServer.#spaceName(machine.name, suffix);
+            const created = await accounts.space.create({
+                accountId: scope,
+                name,
+                machine: this.machine.id,
+            });
+
+            return created.id;
+        };
+        const local = await own(machine.local, "local");
+        const sandbox = await own(machine.sandbox, "sandbox");
+
+        // record the ones it lacked as its own
+        if (machine.local === null || machine.sandbox === null) {
+            await accounts.machine.provision({
+                accountId: scope,
+                id: this.machine.id,
+                local: principal.space.reference(Scope.universe.id, local),
+                sandbox: principal.space.reference(Scope.universe.id, sandbox),
+            });
+        }
+
+        return { local, sandbox };
+    }
+
+    /** Name a machine's own space: its name cut to fit, then the suffix. */
+    static #spaceName(machine: string, suffix: string): string {
+        const kept = machine.slice(0, SPACE_NAME_LENGTH - suffix.length - 1).replace(/-+$/u, "");
+
+        return `${kept}-${suffix}`;
     }
 
     /** Make a computer's name into a machine name of 63 characters at most. */

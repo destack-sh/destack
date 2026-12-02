@@ -299,7 +299,6 @@ test("record each start", async () => {
             startedAt,
             tunnel: "none",
             enrollment: null,
-            space: null,
             labels: {},
             createdBy: Subject.object(writer),
             updatedBy: Subject.object(writer),
