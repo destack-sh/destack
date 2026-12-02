@@ -13,36 +13,54 @@ export const listBoxMoveAndChoose = defineScenario({
     from: listBoxNotebook,
     parameters: {},
     when: [
-        { focus: { role: "option", name: "Work" }, then: [
+        {
+            focus: { role: "option", name: "Work" },
+            then: [
                 { focused: {}, is: "Work" },
                 { name: { role: "option", selected: true }, is: "Work" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "Recipes" },
                 { name: { role: "option", selected: true }, is: "Work" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "Recipes" },
                 { name: { role: "option", selected: true }, is: "Work" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: " ", then: [
+            ],
+        },
+        {
+            press: " ",
+            then: [
                 { focused: {}, is: "Recipes" },
                 { name: { role: "option", selected: true }, is: "Recipes" },
                 { text: { role: "status" }, is: "recipes" },
-            ] },
-        { press: "Home", then: [
+            ],
+        },
+        {
+            press: "Home",
+            then: [
                 { focused: {}, is: "Trips" },
                 { name: { role: "option", selected: true }, is: "Recipes" },
                 { text: { role: "status" }, is: "recipes" },
-            ] },
-        { press: "r", then: [
+            ],
+        },
+        {
+            press: "r",
+            then: [
                 { focused: {}, is: "Recipes" },
                 { name: { role: "option", selected: true }, is: "Recipes" },
                 { text: { role: "status" }, is: "recipes" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -55,25 +73,40 @@ export const listBoxMoveThroughGrid = defineScenario({
     from: listBoxLabelGrid,
     parameters: {},
     when: [
-        { focus: { role: "option", name: "Urgent" }, then: [
+        {
+            focus: { role: "option", name: "Urgent" },
+            then: [
                 { focused: {}, is: "Urgent" },
                 { name: { role: "option", selected: true }, is: "Urgent" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Later" },
                 { name: { role: "option", selected: true }, is: "Later" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "Done" },
                 { name: { role: "option", selected: true }, is: "Done" },
-            ] },
-        { press: "End", then: [
+            ],
+        },
+        {
+            press: "End",
+            then: [
                 { focused: {}, is: "Someday" },
                 { name: { role: "option", selected: true }, is: "Someday" },
-            ] },
-        { press: "Control+Home", then: [
+            ],
+        },
+        {
+            press: "Control+Home",
+            then: [
                 { focused: {}, is: "Urgent" },
                 { name: { role: "option", selected: true }, is: "Urgent" },
-            ] },
+            ],
+        },
     ],
 });

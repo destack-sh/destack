@@ -71,9 +71,13 @@ export const loadMoreNotes = defineScenario({
             </div>
         );
     },
-    when: [{ set: {
-        scrollOffset: 1,
-    } }],
+    when: [
+        {
+            set: {
+                scrollOffset: 1,
+            },
+        },
+    ],
 });
 
 /** A list of notes while its next page loads. */
@@ -101,7 +105,11 @@ export const loadMoreNotesLoading = defineScenario({
             </LoadMore>
         </div>
     ),
-    when: [{ set: {
-        isLoading: true,
-    } }],
+    when: [
+        {
+            set: {
+                isLoading: true,
+            },
+        },
+    ],
 });

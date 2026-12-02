@@ -23,18 +23,22 @@ export const perlinNoisePixelWater = defineScenario({
     name: "pixelWater",
     description: t`Perlin noise in the pixel water look.`,
     render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        scale: 1 / 0.2,
-        speed: 0.4,
-        frame: 0,
-        colorBack: "#2d69d4",
-        colorFront: "#d1eefc",
-        proportion: 0.42,
-        softness: 0,
-        octaveCount: 2,
-        persistence: 0.55,
-        lacunarity: 1.8,
-    } }],
+    when: [
+        {
+            set: {
+                scale: 1 / 0.2,
+                speed: 0.4,
+                frame: 0,
+                colorBack: "#2d69d4",
+                colorFront: "#d1eefc",
+                proportion: 0.42,
+                softness: 0,
+                octaveCount: 2,
+                persistence: 0.55,
+                lacunarity: 1.8,
+            },
+        },
+    ],
 });
 
 /** The perlin noise in the moss look. */
@@ -43,18 +47,22 @@ export const perlinNoiseMoss = defineScenario({
     name: "moss",
     description: t`Perlin noise in the moss look.`,
     render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        scale: 1 / 0.15,
-        speed: 0.02,
-        frame: 0,
-        colorBack: "#05ff4a",
-        colorFront: "#262626",
-        proportion: 0.65,
-        softness: 0.35,
-        octaveCount: 6,
-        persistence: 1,
-        lacunarity: 2.55,
-    } }],
+    when: [
+        {
+            set: {
+                scale: 1 / 0.15,
+                speed: 0.02,
+                frame: 0,
+                colorBack: "#05ff4a",
+                colorFront: "#262626",
+                proportion: 0.65,
+                softness: 0.35,
+                octaveCount: 6,
+                persistence: 1,
+                lacunarity: 2.55,
+            },
+        },
+    ],
 });
 
 /** The perlin noise in the worms look. */
@@ -63,16 +71,20 @@ export const perlinNoiseWorms = defineScenario({
     name: "worms",
     description: t`Perlin noise in the worms look.`,
     render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        scale: 0.9,
-        speed: 0,
-        frame: 0,
-        colorBack: "#ffffff00",
-        colorFront: "#595959",
-        proportion: 0.5,
-        softness: 0,
-        octaveCount: 1,
-        persistence: 1,
-        lacunarity: 1.5,
-    } }],
+    when: [
+        {
+            set: {
+                scale: 0.9,
+                speed: 0,
+                frame: 0,
+                colorBack: "#ffffff00",
+                colorFront: "#595959",
+                proportion: 0.5,
+                softness: 0,
+                octaveCount: 1,
+                persistence: 1,
+                lacunarity: 1.5,
+            },
+        },
+    ],
 });

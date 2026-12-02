@@ -193,9 +193,13 @@ export const composerDisabled = defineScenario({
             </Composer>
         </Stack>
     ),
-    when: [{ set: {
-        disabled: true,
-    } }],
+    when: [
+        {
+            set: {
+                disabled: true,
+            },
+        },
+    ],
 });
 
 /** A question for an assistant in its frame. */
@@ -234,9 +238,13 @@ export const composerAddonFiles = defineScenario({
             </ComposerFrame>
         </Composer>
     ),
-    when: [{ set: {
-        align: "inline-start",
-    } }],
+    when: [
+        {
+            set: {
+                align: "inline-start",
+            },
+        },
+    ],
 });
 
 /** A message to a team, whose @ finds people and pages to mention. */

@@ -68,9 +68,13 @@ export const coverWelcome = defineScenario({
             </div>
         </Cover>
     ),
-    when: [{ set: {
-            minHeight: "32rem",
-        } }],
+    when: [
+        {
+            set: {
+                minHeight: "32rem",
+            },
+        },
+    ],
 });
 
 /** A page that was not found, with the way back home. */
@@ -102,9 +106,13 @@ export const coverNotFound = defineScenario({
             </CoverCenter>
         </Cover>
     ),
-    when: [{ set: {
-            minHeight: "28rem",
-        } }],
+    when: [
+        {
+            set: {
+                minHeight: "28rem",
+            },
+        },
+    ],
 });
 
 /** A page the person may not open, with a way to sign in as someone else. */
@@ -136,9 +144,13 @@ export const coverForbidden = defineScenario({
             </CoverCenter>
         </Cover>
     ),
-    when: [{ set: {
-            minHeight: "28rem",
-        } }],
+    when: [
+        {
+            set: {
+                minHeight: "28rem",
+            },
+        },
+    ],
 });
 
 /** A page that failed, with its code and request id to report and a way to try again. */
@@ -183,9 +195,13 @@ export const coverError = defineScenario({
             </CoverCenter>
         </Cover>
     ),
-    when: [{ set: {
-            minHeight: "32rem",
-        } }],
+    when: [
+        {
+            set: {
+                minHeight: "32rem",
+            },
+        },
+    ],
 });
 
 /** A page that cannot load while the device is offline, retrying once it reconnects. */
@@ -217,7 +233,11 @@ export const coverOffline = defineScenario({
             </CoverCenter>
         </Cover>
     ),
-    when: [{ set: {
-            minHeight: "28rem",
-        } }],
+    when: [
+        {
+            set: {
+                minHeight: "28rem",
+            },
+        },
+    ],
 });

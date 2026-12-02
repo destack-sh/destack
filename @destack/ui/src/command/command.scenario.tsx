@@ -18,30 +18,48 @@ export const commandMoveHighlightWithArrowKeys = defineScenario({
     from: commandNoteCommands,
     parameters: {},
     when: [
-        { focus: { role: "combobox" }, then: [
+        {
+            focus: { role: "combobox" },
+            then: [
                 { name: { role: "option", selected: true }, is: "New note" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { name: { role: "option", selected: true }, is: "Delete note" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { name: { role: "option", selected: true }, is: "Appearance" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { name: { role: "option", selected: true }, is: "Appearance" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowUp", then: [
+            ],
+        },
+        {
+            press: "ArrowUp",
+            then: [
                 { name: { role: "option", selected: true }, is: "Delete note" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "Enter", then: [
+            ],
+        },
+        {
+            press: "Enter",
+            then: [
                 { name: { role: "option", selected: true }, is: "Delete note" },
                 { text: { role: "status" }, is: "Delete note" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -54,14 +72,21 @@ export const commandFollowControlledHighlight = defineScenario({
     from: commandControlledHighlight,
     parameters: {},
     when: [
-        { press: "ArrowUp", target: { role: "combobox" }, then: [
+        {
+            press: "ArrowUp",
+            target: { role: "combobox" },
+            then: [
                 { name: { role: "option", selected: true }, is: "Appearance" },
                 { text: { role: "status" }, is: "New note" },
-            ] },
-        { set: { value: "New note" }, then: [
+            ],
+        },
+        {
+            set: { value: "New note" },
+            then: [
                 { name: { role: "option", selected: true }, is: "New note" },
                 { text: { role: "status" }, is: "New note" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -74,15 +99,12 @@ export const commandJumpToEnds = defineScenario({
     from: commandNoteCommands,
     parameters: {},
     when: [
-        { focus: { role: "combobox" }, then: [
-                { name: { role: "option", selected: true }, is: "New note" },
-            ] },
-        { press: "End", then: [
-                { name: { role: "option", selected: true }, is: "Appearance" },
-            ] },
-        { press: "Home", then: [
-                { name: { role: "option", selected: true }, is: "New note" },
-            ] },
+        {
+            focus: { role: "combobox" },
+            then: [{ name: { role: "option", selected: true }, is: "New note" }],
+        },
+        { press: "End", then: [{ name: { role: "option", selected: true }, is: "Appearance" }] },
+        { press: "Home", then: [{ name: { role: "option", selected: true }, is: "New note" }] },
     ],
 });
 
@@ -99,20 +121,29 @@ export const commandOpenAndLeavePage = defineScenario({
     parameters: {},
     when: [
         { focus: { role: "combobox" }, then: [{ count: pageChip, is: 0 }] },
-        { press: "Enter", then: [
+        {
+            press: "Enter",
+            then: [
                 { count: pageChip, is: 1 },
                 { visible: { role: "option", name: "Ada Lovelace" }, is: true },
-            ] },
-        { press: "Backspace", then: [
+            ],
+        },
+        {
+            press: "Backspace",
+            then: [
                 { count: pageChip, is: 0 },
                 { visible: { role: "option", name: "Ada Lovelace" }, is: false },
-            ] },
+            ],
+        },
         { press: "Enter" },
         { press: "ArrowDown" },
-        { press: "Enter", then: [
+        {
+            press: "Enter",
+            then: [
                 { count: pageChip, is: 0 },
                 { visible: { text: "Assigned to Jonas Weber" }, is: true },
-            ] },
+            ],
+        },
     ],
 });
 

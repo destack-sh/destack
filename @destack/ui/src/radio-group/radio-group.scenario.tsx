@@ -13,21 +13,33 @@ export const radioGroupCheckWithArrowKeys = defineScenario({
     from: radioGroupListDensity,
     parameters: {},
     when: [
-        { focus: { role: "radio", name: "Regular" }, then: [
+        {
+            focus: { role: "radio", name: "Regular" },
+            then: [
                 { focused: {}, is: "Regular" },
                 { name: { role: "radio", checked: true }, is: "Regular" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "Compact" },
                 { name: { role: "radio", checked: true }, is: "Compact" },
-            ] },
-        { press: "ArrowUp", then: [
+            ],
+        },
+        {
+            press: "ArrowUp",
+            then: [
                 { focused: {}, is: "Regular" },
                 { name: { role: "radio", checked: true }, is: "Regular" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Compact" },
                 { name: { role: "radio", checked: true }, is: "Compact" },
-            ] },
+            ],
+        },
     ],
 });

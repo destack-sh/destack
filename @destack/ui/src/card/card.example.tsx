@@ -155,7 +155,11 @@ export const cardUsageFigures = defineScenario({
             </Card>
         </div>
     ),
-    when: [{ set: {
-        size: "sm",
-    } }],
+    when: [
+        {
+            set: {
+                size: "sm",
+            },
+        },
+    ],
 });

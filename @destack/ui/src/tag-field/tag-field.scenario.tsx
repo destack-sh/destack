@@ -21,14 +21,20 @@ export const tagFieldType = defineScenario({
     when: [
         { click: input },
         { fill: input, value: "food" },
-        { press: "Enter", then: [
+        {
+            press: "Enter",
+            then: [
                 { texts: tags, is: ["travel", "lisbon", "spring", "food"] },
                 { value: input, is: "" },
-            ] },
+            ],
+        },
         { press: "Backspace" },
-        { press: "Backspace", then: [
+        {
+            press: "Backspace",
+            then: [
                 { texts: tags, is: ["travel", "lisbon", "spring"] },
                 { text: { role: "status" }, is: "Removed ⁨food⁩" },
-            ] },
+            ],
+        },
     ],
 });

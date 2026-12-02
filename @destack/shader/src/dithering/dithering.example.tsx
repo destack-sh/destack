@@ -23,16 +23,20 @@ export const ditheringSineWave = defineScenario({
     name: "sineWave",
     description: t`Dithering in the sine wave look.`,
     render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        speed: 1,
-        frame: 0,
-        colorBack: "#730d54",
-        colorFront: "#00becc",
-        shape: "wave",
-        type: "4x4",
-        size: 11,
-        scale: 1.2,
-    } }],
+    when: [
+        {
+            set: {
+                speed: 1,
+                frame: 0,
+                colorBack: "#730d54",
+                colorFront: "#00becc",
+                shape: "wave",
+                type: "4x4",
+                size: 11,
+                scale: 1.2,
+            },
+        },
+    ],
 });
 
 /** The dithering in the bugs look. */
@@ -41,15 +45,19 @@ export const ditheringBugs = defineScenario({
     name: "bugs",
     description: t`Dithering in the bugs look.`,
     render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        speed: 1,
-        frame: 0,
-        colorBack: "#000000",
-        colorFront: "#008000",
-        shape: "dots",
-        type: "random",
-        size: 9,
-    } }],
+    when: [
+        {
+            set: {
+                speed: 1,
+                frame: 0,
+                colorBack: "#000000",
+                colorFront: "#008000",
+                shape: "dots",
+                type: "random",
+                size: 9,
+            },
+        },
+    ],
 });
 
 /** The dithering in the ripple look. */
@@ -58,16 +66,20 @@ export const ditheringRipple = defineScenario({
     name: "ripple",
     description: t`Dithering in the ripple look.`,
     render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        fit: "contain",
-        speed: 1,
-        frame: 0,
-        colorBack: "#603520",
-        colorFront: "#c67953",
-        shape: "ripple",
-        type: "2x2",
-        size: 3,
-    } }],
+    when: [
+        {
+            set: {
+                fit: "contain",
+                speed: 1,
+                frame: 0,
+                colorBack: "#603520",
+                colorFront: "#c67953",
+                shape: "ripple",
+                type: "2x2",
+                size: 3,
+            },
+        },
+    ],
 });
 
 /** The dithering in the swirl look. */
@@ -76,16 +88,20 @@ export const ditheringSwirl = defineScenario({
     name: "swirl",
     description: t`Dithering in the swirl look.`,
     render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        fit: "contain",
-        speed: 1,
-        frame: 0,
-        colorBack: "#00000000",
-        colorFront: "#47a8e1",
-        shape: "swirl",
-        type: "8x8",
-        size: 2,
-    } }],
+    when: [
+        {
+            set: {
+                fit: "contain",
+                speed: 1,
+                frame: 0,
+                colorBack: "#00000000",
+                colorFront: "#47a8e1",
+                shape: "swirl",
+                type: "8x8",
+                size: 2,
+            },
+        },
+    ],
 });
 
 /** The dithering in the warp look. */
@@ -94,14 +110,18 @@ export const ditheringWarp = defineScenario({
     name: "warp",
     description: t`Dithering in the warp look.`,
     render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        fit: "contain",
-        speed: 1,
-        frame: 0,
-        colorBack: "#301c2a",
-        colorFront: "#56ae6c",
-        shape: "warp",
-        type: "4x4",
-        size: 2.5,
-    } }],
+    when: [
+        {
+            set: {
+                fit: "contain",
+                speed: 1,
+                frame: 0,
+                colorBack: "#301c2a",
+                colorFront: "#56ae6c",
+                shape: "warp",
+                type: "4x4",
+                size: 2.5,
+            },
+        },
+    ],
 });

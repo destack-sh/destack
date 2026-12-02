@@ -129,6 +129,14 @@ test("render every example to strings", async () => {
 });
 
 /** Report whether an export is an example, which renders an element. */
-function isExample(value: unknown): value is Scenario<unknown, unknown, unknown, unknown, JSX.Element> {
-    return typeof value === "object" && value !== null && "kind" in value && value.kind === "scenario" && "render" in value;
+function isExample(
+    value: unknown,
+): value is Scenario<unknown, unknown, unknown, unknown, JSX.Element> {
+    return (
+        typeof value === "object" &&
+        value !== null &&
+        "kind" in value &&
+        value.kind === "scenario" &&
+        "render" in value
+    );
 }

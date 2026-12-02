@@ -22,9 +22,13 @@ export const separatorFooterLinks = defineScenario({
             <a href="/terms">Terms</a>
         </nav>
     ),
-    when: [{ set: {
-        orientation: "vertical",
-    } }],
+    when: [
+        {
+            set: {
+                orientation: "vertical",
+            },
+        },
+    ],
 });
 
 /** Two sections of a settings page that a horizontal line divides. */
@@ -39,7 +43,11 @@ export const separatorSections = defineScenario({
             <p>Notifications</p>
         </Stack>
     ),
-    when: [{ set: {
-        orientation: "horizontal",
-    } }],
+    when: [
+        {
+            set: {
+                orientation: "horizontal",
+            },
+        },
+    ],
 });

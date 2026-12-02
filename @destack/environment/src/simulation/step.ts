@@ -81,10 +81,13 @@ export const SimulationStep = Object.assign(step, {
 export type SimulationStep = schema.Infer<typeof step>;
 
 /** The interaction of simulations: their own steps, observing nothing of their own. */
-export const simulationInteraction: Interaction<SimulationStep, never, Record<never, never>> =
-    Object.freeze({
-        name: "simulation",
-        step: SimulationStep,
-        observation: schema.never(),
-        globals: schema.object({}),
-    });
+export const simulationInteraction: Interaction<
+    SimulationStep,
+    never,
+    Record<never, never>
+> = Object.freeze({
+    name: "simulation",
+    step: SimulationStep,
+    observation: schema.never(),
+    globals: schema.object({}),
+});

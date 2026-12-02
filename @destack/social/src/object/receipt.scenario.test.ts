@@ -22,15 +22,9 @@ test("mark receipts and favourites", async () => {
     // let the owner and the viewer each mark one receipt and one favourite on the draft
     const pointed = { ...TestSocial.host(article, draft.id).parent, scope: scope.spaceId };
     const mark = (actor: Actor) =>
-        fixture.call(
-            actor,
-            receipt.call("create", { ...scope, object: pointed }),
-        );
+        fixture.call(actor, receipt.call("create", { ...scope, object: pointed }));
     const star = (actor: Actor) =>
-        fixture.call(
-            actor,
-            favourite.call("create", { ...scope, object: pointed }),
-        );
+        fixture.call(actor, favourite.call("create", { ...scope, object: pointed }));
     await mark("alice");
     await star("alice");
     const theirs = await mark("bob");

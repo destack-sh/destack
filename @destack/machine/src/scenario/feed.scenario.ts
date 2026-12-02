@@ -14,54 +14,91 @@ const JOINED = [
 ] as const;
 
 /** Create a team. */
-const CREATE_TEAM = { call: "team.create", as: "owner", input: { name: "Platform" }, bind: "team", times: 1, then: [
+const CREATE_TEAM = {
+    call: "team.create",
+    as: "owner",
+    input: { name: "Platform" },
+    bind: "team",
+    times: 1,
+    then: [
         {
             spans: { name: "destack.replica.apply", host: "member*.device*" },
             atMost: "{members * devices}",
         },
         { count: "team", on: "member0.device0", is: 0 },
-    ] } as const;
+    ],
+} as const;
 
 /** Grant every member the team. */
-const GRANT_TEAM = { call: "team.grant",
-        as: "owner",
-        input: { id: "$team", relation: "member", subject: "@member{n}" },
-        bind: "grants", times: "{members}", then: [{ spans: { name: "destack.replica.apply", host: "member*.device*" }, atMost: 19 }] } as const;
+const GRANT_TEAM = {
+    call: "team.grant",
+    as: "owner",
+    input: { id: "$team", relation: "member", subject: "@member{n}" },
+    bind: "grants",
+    times: "{members}",
+    then: [{ spans: { name: "destack.replica.apply", host: "member*.device*" }, atMost: 19 }],
+} as const;
 
 /** Create the team's issues. */
-const CREATE_ISSUES = { call: "issue.create",
-        as: "member0",
-        input: { parent: { id: "$team" }, title: "Issue {n}" },
-        bind: "issue", times: "{writes}", then: [
+const CREATE_ISSUES = {
+    call: "issue.create",
+    as: "member0",
+    input: { parent: { id: "$team" }, title: "Issue {n}" },
+    bind: "issue",
+    times: "{writes}",
+    then: [
         {
             spans: { name: "destack.replica.apply", host: "member*.device*" },
             atMost: "{members * devices}",
         },
-    ] } as const;
+    ],
+} as const;
 
 /** Comment on the last issue. */
-const CREATE_COMMENTS = { call: "comment.create",
-        as: "member1",
-        input: { parent: { id: "$issue" }, text: "Comment {n}" }, times: "{writes}", then: [
+const CREATE_COMMENTS = {
+    call: "comment.create",
+    as: "member1",
+    input: { parent: { id: "$issue" }, text: "Comment {n}" },
+    times: "{writes}",
+    then: [
         {
             spans: { name: "destack.replica.apply", host: "member*.device*" },
             atMost: "{members * devices}",
         },
-    ] } as const;
+    ],
+} as const;
 
 /** Mark each issue done. */
-const UPDATE_ISSUES = { call: "issue.update", as: "member0", input: { id: "$issue.{n}", state: "done" }, times: "{writes}", then: [
+const UPDATE_ISSUES = {
+    call: "issue.update",
+    as: "member0",
+    input: { id: "$issue.{n}", state: "done" },
+    times: "{writes}",
+    then: [
         {
             spans: { name: "destack.replica.apply", host: "member*.device*" },
             atMost: "{members * devices}",
         },
-    ] } as const;
+    ],
+} as const;
 
 /** List the issues. */
-const LIST_ISSUES = { call: "issue.list", as: "member1", input: {}, times: "{writes}", then: [{ spans: { name: "destack.replica.apply", host: "member*.device*" }, count: 0 }] } as const;
+const LIST_ISSUES = {
+    call: "issue.list",
+    as: "member1",
+    input: {},
+    times: "{writes}",
+    then: [{ spans: { name: "destack.replica.apply", host: "member*.device*" }, count: 0 }],
+} as const;
 
 /** Revoke the first member's grant. */
-const REVOKE_TEAM = { call: "team.revoke", as: "owner", input: { id: "$team", relationshipId: "$grants.0" }, times: 1, then: [{ spans: { name: "destack.replica.apply", host: "member*.device*" }, atMost: 19 }] } as const;
+const REVOKE_TEAM = {
+    call: "team.revoke",
+    as: "owner",
+    input: { id: "$team", relationshipId: "$grants.0" },
+    times: 1,
+    then: [{ spans: { name: "destack.replica.apply", host: "member*.device*" }, atMost: 19 }],
+} as const;
 
 /** Create a team while the members' devices follow. */
 export const createTeam = defineScenario({
@@ -69,7 +106,7 @@ export const createTeam = defineScenario({
     interaction: machineInteraction,
     name: "createTeam",
     description: t`Create a team while the members' devices follow.`,
-    
+
     parameters: PARAMETERS,
     when: [...JOINED, { operation: "team.create", ...CREATE_TEAM }],
 });
@@ -80,7 +117,7 @@ export const grantTeam = defineScenario({
     interaction: machineInteraction,
     name: "grantTeam",
     description: t`Grant every member a team.`,
-    
+
     parameters: PARAMETERS,
     when: [...JOINED, CREATE_TEAM, { operation: "team.grant", ...GRANT_TEAM }],
 });
@@ -91,7 +128,7 @@ export const createIssue = defineScenario({
     interaction: machineInteraction,
     name: "createIssue",
     description: t`Create a shared team's issues.`,
-    
+
     parameters: PARAMETERS,
     when: [...JOINED, CREATE_TEAM, GRANT_TEAM, { operation: "issue.create", ...CREATE_ISSUES }],
 });
@@ -102,7 +139,7 @@ export const createComment = defineScenario({
     interaction: machineInteraction,
     name: "createComment",
     description: t`Comment on a shared team's issue.`,
-    
+
     parameters: PARAMETERS,
     when: [
         ...JOINED,
@@ -119,7 +156,7 @@ export const updateIssue = defineScenario({
     interaction: machineInteraction,
     name: "updateIssue",
     description: t`Mark a shared team's issues done.`,
-    
+
     parameters: PARAMETERS,
     when: [
         ...JOINED,
@@ -136,7 +173,7 @@ export const listIssues = defineScenario({
     interaction: machineInteraction,
     name: "listIssues",
     description: t`List a shared team's issues.`,
-    
+
     parameters: PARAMETERS,
     when: [
         ...JOINED,
@@ -153,7 +190,7 @@ export const revokeTeam = defineScenario({
     interaction: machineInteraction,
     name: "revokeTeam",
     description: t`Revoke a member's grant of a team.`,
-    
+
     parameters: PARAMETERS,
     when: [
         ...JOINED,
@@ -179,24 +216,32 @@ export const sendMessageBurst = defineScenario({
     interaction: machineInteraction,
     name: "sendMessageBurst",
     description: t`Send bursts of ten messages a second in a channel.`,
-    
+
     parameters: { members: 2, devices: 2, burst: 10, bursts: 3 },
     when: [
         ...JOINED,
         { call: "channel.create", as: "owner", input: { name: "general" }, bind: "channel" },
-        { call: "channel.grant",
-                as: "owner",
-                input: { id: "$channel", relation: "member", subject: "@member{n}" }, times: "{members}" },
-        { call: "message.create",
-                as: "member1",
-                input: { parent: { id: "$channel" }, text: "Message {n}" },
-                repeat: "{burst}",
-                rate: "{burst}", operation: "message.burst", times: "{bursts}", then: [
+        {
+            call: "channel.grant",
+            as: "owner",
+            input: { id: "$channel", relation: "member", subject: "@member{n}" },
+            times: "{members}",
+        },
+        {
+            call: "message.create",
+            as: "member1",
+            input: { parent: { id: "$channel" }, text: "Message {n}" },
+            repeat: "{burst}",
+            rate: "{burst}",
+            operation: "message.burst",
+            times: "{bursts}",
+            then: [
                 {
                     spans: { name: "destack.replica.apply", host: "member*.device*" },
                     atMost: "{burst * members * devices}",
                 },
-            ] },
+            ],
+        },
     ],
     then: [
         { count: "message", is: "{burst * bursts}" },
@@ -210,21 +255,32 @@ export const typePage = defineScenario({
     interaction: machineInteraction,
     name: "typePage",
     description: t`Type into one page with two members at once.`,
-    
+
     parameters: { members: 2, devices: 2, typists: 2, keys: 10 },
     when: [
         ...JOINED,
         { call: "workspace.create", as: "owner", input: { name: "Docs" }, bind: "workspace" },
-        { call: "workspace.grant",
-                as: "owner",
-                input: { id: "$workspace", relation: "member", subject: "@member{n}" }, times: "{members}" },
+        {
+            call: "workspace.grant",
+            as: "owner",
+            input: { id: "$workspace", relation: "member", subject: "@member{n}" },
+            times: "{members}",
+        },
         {
             call: "page.create",
             as: "owner",
             input: { parent: { id: "$workspace" }, title: "Meeting notes" },
             bind: "page",
         },
-        { type: "page", on: "$page", field: "body", text: "a", members: "{typists}", operation: "page.type", times: "{keys}" },
+        {
+            type: "page",
+            on: "$page",
+            field: "body",
+            text: "a",
+            members: "{typists}",
+            operation: "page.type",
+            times: "{keys}",
+        },
     ],
     then: [
         { count: "page", is: 1 },
@@ -239,14 +295,26 @@ const SHAPE_PARAMETERS = { members: 2, devices: 2, moves: 60, drags: 3 };
 const SHAPE_SHARED = [
     ...JOINED,
     { call: "file.create", as: "owner", input: { name: "Design" }, bind: "file" },
-    { call: "file.grant",
-            as: "owner",
-            input: { id: "$file", relation: "member", subject: "@member{n}" }, times: "{members}" },
+    {
+        call: "file.grant",
+        as: "owner",
+        input: { id: "$file", relation: "member", subject: "@member{n}" },
+        times: "{members}",
+    },
     { call: "shape.create", as: "owner", input: { parent: { id: "$file" } }, bind: "shape" },
 ] as const;
 
 /** Drag the shape for a second at 60 moves. */
-const DRAG_SHAPE = { broadcast: "shape", as: "member0", on: "$shape", event: { x: "{n}", y: "{n}" }, repeat: "{moves}", rate: "{moves}", times: "{drags}", then: [{ spans: { name: "destack.replica.apply", host: "member*.device*" }, count: 0 }] } as const;
+const DRAG_SHAPE = {
+    broadcast: "shape",
+    as: "member0",
+    on: "$shape",
+    event: { x: "{n}", y: "{n}" },
+    repeat: "{moves}",
+    rate: "{moves}",
+    times: "{drags}",
+    then: [{ spans: { name: "destack.replica.apply", host: "member*.device*" }, count: 0 }],
+} as const;
 
 /** The shape's end checks. */
 const SHAPE_CHECKS = [
@@ -260,7 +328,7 @@ export const dragShape = defineScenario({
     interaction: machineInteraction,
     name: "dragShape",
     description: t`Drag a shape for a second at 60 Hz.`,
-    
+
     parameters: SHAPE_PARAMETERS,
     when: [...SHAPE_SHARED, { operation: "shape.drag", ...DRAG_SHAPE }],
     then: SHAPE_CHECKS,
@@ -272,19 +340,24 @@ export const dropShape = defineScenario({
     interaction: machineInteraction,
     name: "dropShape",
     description: t`Drop a dragged shape.`,
-    
+
     parameters: SHAPE_PARAMETERS,
     when: [
         ...SHAPE_SHARED,
         DRAG_SHAPE,
-        { call: "shape.update",
-                as: "member0",
-                input: { id: "$shape", x: "{n}", y: "{n}" }, operation: "shape.drop", times: "{drags}", then: [
+        {
+            call: "shape.update",
+            as: "member0",
+            input: { id: "$shape", x: "{n}", y: "{n}" },
+            operation: "shape.drop",
+            times: "{drags}",
+            then: [
                 {
                     spans: { name: "destack.replica.apply", host: "member*.device*" },
                     atMost: "{members * devices}",
                 },
-            ] },
+            ],
+        },
     ],
     then: SHAPE_CHECKS,
 });

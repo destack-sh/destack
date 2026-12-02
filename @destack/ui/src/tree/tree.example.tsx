@@ -63,8 +63,12 @@ export const treeLisbonSelected = defineScenario({
             <TreeItem value="recipes" label="Recipes" />
         </Tree>
     ),
-    when: [{ set: {
-        "aria-label": "Notebooks",
-        defaultValue: "lisbon",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Notebooks",
+                defaultValue: "lisbon",
+            },
+        },
+    ],
 });

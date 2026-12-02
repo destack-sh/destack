@@ -186,8 +186,12 @@ export const messageToolbarActions = defineScenario({
             </MessageContent>
         </Message>
     ),
-    when: [{ set: {
-        autohide: "never",
-        "aria-label": "Actions",
-    } }],
+    when: [
+        {
+            set: {
+                autohide: "never",
+                "aria-label": "Actions",
+            },
+        },
+    ],
 });

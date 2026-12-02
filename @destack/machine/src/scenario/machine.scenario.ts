@@ -9,16 +9,19 @@ export const resume = defineScenario({
     interaction: machineInteraction,
     name: "resume",
     description: t`Wake a home holding a team's issues after a night.`,
-    
+
     parameters: { members: 3, issues: 50, night: 28_800_000 },
     when: [
         { publish: "apps" },
         { install: "apps" },
         { join: { members: "{members}", devices: 1 } },
         { call: "team.create", as: "owner", input: { name: "Platform" }, bind: "team" },
-        { call: "team.grant",
-                as: "owner",
-                input: { id: "$team", relation: "member", subject: "@member{n}" }, times: "{members}" },
+        {
+            call: "team.grant",
+            as: "owner",
+            input: { id: "$team", relation: "member", subject: "@member{n}" },
+            times: "{members}",
+        },
         {
             call: "issue.create",
             as: "member0",
@@ -36,14 +39,19 @@ export const restart = defineScenario({
     interaction: machineInteraction,
     name: "restart",
     description: t`Restart a home computer followed by three computers.`,
-    
+
     parameters: { restarts: 2 },
     when: [
         { open: "laptop" },
         { open: "desktop" },
         { open: "tablet" },
-        { restart: {}, operation: "machine.restart", times: "{restarts}", then: [
+        {
+            restart: {},
+            operation: "machine.restart",
+            times: "{restarts}",
+            then: [
                 { spans: { name: "destack.space.start", host: "home" }, count: "{restarts * 3}" },
-            ] },
+            ],
+        },
     ],
 });

@@ -6,7 +6,7 @@ import { Tabs, TabsClose, TabsIndicator, TabsItem, TabsList, TabsTrigger } from 
 import { type TabsControl, useTabs } from "./index.ts";
 
 test("show only the selected panel", () => {
-    const frame = render(tabsTriggerDisabled).container.querySelector("[data-slot=example]");
+    const frame = render(tabsTriggerDisabled).container.querySelector("[data-slot=scenario]");
     expect(frame === null ? "" : markup(frame)).toBe(
         '<div data-slot="tabs" data-orientation="horizontal">' +
             '<div data-slot="tabs-list" role="tablist" data-variant="default" data-orientation="horizontal" aria-orientation="horizontal" aria-label="Note"><div role="presentation">' +

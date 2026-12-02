@@ -97,7 +97,10 @@ test("change every property", () => {
 });
 
 /** Render an example with some properties, reading its markup and classes, popovers included. */
-function drawn(example: Scenario<unknown, unknown, unknown, unknown, JSX.Element>, properties: Record<string, unknown>): string {
+function drawn(
+    example: Scenario<unknown, unknown, unknown, unknown, JSX.Element>,
+    properties: Record<string, unknown>,
+): string {
     // render the example, then read the whole document, where popovers and dialogs portal to
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a component takes its declared properties, some of them not JSON
     const given = properties as JsonObject;

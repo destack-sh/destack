@@ -13,13 +13,19 @@ export const popoverRefocusTriggerOnClose = defineScenario({
     from: popoverRenameModal,
     parameters: {},
     when: [
-        { focus: { role: "textbox", name: "Title" }, then: [
+        {
+            focus: { role: "textbox", name: "Title" },
+            then: [
                 { focused: {}, is: "Title" },
                 { state: "expanded", of: { role: "button", name: "Rename" }, is: true },
-            ] },
-        { click: { role: "button", name: "Save" }, then: [
+            ],
+        },
+        {
+            click: { role: "button", name: "Save" },
+            then: [
                 { focused: {}, is: "Rename" },
                 { state: "expanded", of: { role: "button", name: "Rename" }, is: false },
-            ] },
+            ],
+        },
     ],
 });

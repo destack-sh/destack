@@ -13,7 +13,10 @@ export const accordionMoveBetweenTriggers = defineScenario({
     from: accordionItemDefault,
     parameters: {},
     when: [
-        { focus: { css: "details:first-child > [data-slot=accordion-trigger]" }, then: [{ focused: {}, is: "Who can see my notes?" }] },
+        {
+            focus: { css: "details:first-child > [data-slot=accordion-trigger]" },
+            then: [{ focused: {}, is: "Who can see my notes?" }],
+        },
         { press: "ArrowDown", then: [{ focused: {}, is: "Can I work offline?" }] },
         { press: "End", then: [{ focused: {}, is: "Can I work offline?" }] },
         { press: "Home", then: [{ focused: {}, is: "Who can see my notes?" }] },

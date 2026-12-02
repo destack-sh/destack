@@ -31,7 +31,9 @@ export function Popover() {
 
 /** Render a resizable group, which reads its panels and handles. */
 export function Resizable() {
-    return resizablePanelGroupNotebookSplit.render?.(Scenario.properties(resizablePanelGroupNotebookSplit));
+    return resizablePanelGroupNotebookSplit.render?.(
+        Scenario.properties(resizablePanelGroupNotebookSplit),
+    );
 }
 
 /** Render a range slider, which reads its thumbs. */

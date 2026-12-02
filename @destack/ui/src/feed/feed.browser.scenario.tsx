@@ -16,28 +16,35 @@ export const feedReadConversation = defineScenario({
     from: feedConversation,
     parameters: {},
     when: [
-        { wait: 50, then: [
-                { visible: { role: "article", name: "Message 1029" }, is: true },
-            ] },
+        { wait: 50, then: [{ visible: { role: "article", name: "Message 1029" }, is: true }] },
         { pointerMove: feed },
-        { wheel: { deltaY: -3000 }, then: [
+        {
+            wheel: { deltaY: -3000 },
+            then: [
                 { visible: { role: "article", name: "Message 1000" }, is: true },
                 { attribute: "aria-busy", of: feed, is: "true" },
-            ] },
-        { wait: 700, then: [
+            ],
+        },
+        {
+            wait: 700,
+            then: [
                 { attribute: "aria-busy", of: feed, is: "false" },
                 { visible: { role: "article", name: "Message 1000" }, is: true },
                 { count: { role: "article", name: "Message 999" }, is: 1 },
-            ] },
-        { click: { role: "button", name: "Send a message" }, then: [
-                { visible: { role: "article", name: "Message 1000" }, is: true },
-            ] },
+            ],
+        },
+        {
+            click: { role: "button", name: "Send a message" },
+            then: [{ visible: { role: "article", name: "Message 1000" }, is: true }],
+        },
         { pointerMove: feed },
-        { wheel: { deltaY: 9000 }, then: [
-                { visible: { role: "article", name: "Message 1030" }, is: true },
-            ] },
-        { click: { role: "button", name: "Send a message" }, then: [
-                { visible: { role: "article", name: "Message 1031" }, is: true },
-            ] },
+        {
+            wheel: { deltaY: 9000 },
+            then: [{ visible: { role: "article", name: "Message 1030" }, is: true }],
+        },
+        {
+            click: { role: "button", name: "Send a message" },
+            then: [{ visible: { role: "article", name: "Message 1031" }, is: true }],
+        },
     ],
 });

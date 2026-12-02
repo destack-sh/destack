@@ -17,9 +17,12 @@ export const dialogOpenAndEscape = defineScenario({
     parameters: {},
     when: [
         { click: { role: "button", name: "Rename" }, then: [{ visible: dialog, is: true }] },
-        { press: "Escape", then: [
+        {
+            press: "Escape",
+            then: [
                 { visible: dialog, is: false },
                 { focused: {}, is: "Rename" },
-            ] },
+            ],
+        },
     ],
 });

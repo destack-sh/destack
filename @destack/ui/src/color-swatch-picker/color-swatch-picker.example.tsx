@@ -8,10 +8,14 @@ export const colorSwatchPickerProjectColor = defineScenario({
     name: "projectColor",
     description: t`A project's color chosen from every swatch, cyan checked.`,
     render: (properties) => <ColorSwatchPicker {...properties} />,
-    when: [{ set: {
-        defaultValue: "cyan",
-        "aria-label": "Project color",
-    } }],
+    when: [
+        {
+            set: {
+                defaultValue: "cyan",
+                "aria-label": "Project color",
+            },
+        },
+    ],
 });
 
 /** A label's color chosen from three swatches the caller lays out. */
@@ -26,11 +30,15 @@ export const colorSwatchPickerLabelColor = defineScenario({
             <ColorSwatchPickerItem value="purple" />
         </ColorSwatchPicker>
     ),
-    when: [{ set: {
-        name: "color",
-        defaultValue: "purple",
-        "aria-label": "Label color",
-    } }],
+    when: [
+        {
+            set: {
+                name: "color",
+                defaultValue: "purple",
+                "aria-label": "Label color",
+            },
+        },
+    ],
 });
 
 /** A project's color before one is chosen. */
@@ -39,9 +47,13 @@ export const colorSwatchPickerProjectColorUnset = defineScenario({
     name: "projectColorUnset",
     description: t`A project's color before one is chosen.`,
     render: (properties) => <ColorSwatchPicker {...properties} />,
-    when: [{ set: {
-        "aria-label": "Project color",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Project color",
+            },
+        },
+    ],
 });
 
 /** A label's colors, orange set on its own. */

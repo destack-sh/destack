@@ -20,7 +20,11 @@ export const toasterSwipeAway = defineScenario({
         { click: { role: "button", name: "Archive" }, then: [{ count: toast, is: 1 }] },
         { pointerMove: toast, position: { x: 40, y: 20 } },
         { pointerDown: {} },
-        { pointerMove: toast, position: { x: 240, y: 20 }, then: [{ attribute: "data-swiping", of: toast, is: "" }] },
+        {
+            pointerMove: toast,
+            position: { x: 240, y: 20 },
+            then: [{ attribute: "data-swiping", of: toast, is: "" }],
+        },
         { pointerUp: {}, then: [{ count: toast, is: 0 }] },
     ],
 });
@@ -34,14 +38,23 @@ export const toasterUndoInDialog = defineScenario({
     from: toasterInDialog,
     parameters: {},
     when: [
-        { click: { role: "button", name: "Members" }, then: [{ count: { css: "[data-slot=member]" }, is: 3 }] },
-        { click: { css: "[data-slot=member]:first-child button" }, then: [
+        {
+            click: { role: "button", name: "Members" },
+            then: [{ count: { css: "[data-slot=member]" }, is: 3 }],
+        },
+        {
+            click: { css: "[data-slot=member]:first-child button" },
+            then: [
                 { count: { css: "[data-slot=member]" }, is: 2 },
                 { count: toast, is: 1 },
-            ] },
-        { click: { role: "button", name: "Undo" }, then: [
+            ],
+        },
+        {
+            click: { role: "button", name: "Undo" },
+            then: [
                 { count: { css: "[data-slot=member]" }, is: 3 },
                 { visible: { role: "dialog", name: "Members" }, is: true },
-            ] },
+            ],
+        },
     ],
 });

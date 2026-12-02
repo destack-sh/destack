@@ -13,18 +13,29 @@ export const comboboxTypeAndChooseOption = defineScenario({
     from: comboboxMoveNote,
     parameters: {},
     when: [
-        { fill: { role: "combobox", name: "Notebook" }, value: "wo", then: [
+        {
+            fill: { role: "combobox", name: "Notebook" },
+            value: "wo",
+            then: [
                 { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: true },
-                { attribute: "data-popover-open", of: { css: "[role=listbox]" }, is: "combobox-input" },
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[role=listbox]" },
+                    is: "combobox-input",
+                },
                 { texts: { role: "option", selected: true }, is: ["Work"] },
                 { value: { role: "combobox", name: "Notebook" }, is: "wo" },
-            ] },
-        { press: "Enter", then: [
+            ],
+        },
+        {
+            press: "Enter",
+            then: [
                 { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: false },
                 { attribute: "data-popover-open", of: { css: "[role=listbox]" }, is: null },
                 { texts: { role: "option", selected: true }, is: [] },
                 { value: { role: "combobox", name: "Notebook" }, is: "Work" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -37,26 +48,42 @@ export const comboboxCloseAndClearOnEscape = defineScenario({
     from: comboboxMoveNote,
     parameters: {},
     when: [
-        { fill: { role: "combobox", name: "Notebook" }, value: "tr", then: [
+        {
+            fill: { role: "combobox", name: "Notebook" },
+            value: "tr",
+            then: [
                 { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: true },
                 { value: { role: "combobox", name: "Notebook" }, is: "tr" },
-            ] },
-        { press: "Escape", then: [
+            ],
+        },
+        {
+            press: "Escape",
+            then: [
                 { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: false },
                 { value: { role: "combobox", name: "Notebook" }, is: "tr" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: true },
                 { value: { role: "combobox", name: "Notebook" }, is: "tr" },
-            ] },
-        { press: "Escape", then: [
+            ],
+        },
+        {
+            press: "Escape",
+            then: [
                 { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: false },
                 { value: { role: "combobox", name: "Notebook" }, is: "tr" },
-            ] },
-        { press: "Escape", then: [
+            ],
+        },
+        {
+            press: "Escape",
+            then: [
                 { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: false },
                 { value: { role: "combobox", name: "Notebook" }, is: "" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -69,18 +96,28 @@ export const comboboxChooseSeveralAndDropLast = defineScenario({
     from: comboboxTagNote,
     parameters: {},
     when: [
-        { fill: { role: "combobox", name: "Tags" }, value: "fo", then: [
+        {
+            fill: { role: "combobox", name: "Tags" },
+            value: "fo",
+            then: [
                 { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel"] },
                 { state: "expanded", of: { role: "combobox", name: "Tags" }, is: true },
-            ] },
-        { press: "Enter", then: [
+            ],
+        },
+        {
+            press: "Enter",
+            then: [
                 { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel", "food"] },
                 { state: "expanded", of: { role: "combobox", name: "Tags" }, is: true },
-            ] },
-        { press: "Backspace", then: [
+            ],
+        },
+        {
+            press: "Backspace",
+            then: [
                 { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel"] },
                 { state: "expanded", of: { role: "combobox", name: "Tags" }, is: true },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -93,13 +130,20 @@ export const comboboxCreateFromText = defineScenario({
     from: comboboxTagNote,
     parameters: {},
     when: [
-        { fill: { role: "combobox", name: "Tags" }, value: "summer", then: [
+        {
+            fill: { role: "combobox", name: "Tags" },
+            value: "summer",
+            then: [
                 { texts: { role: "option" }, is: ['Create "\u2068summer\u2069"'] },
                 { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel"] },
-            ] },
-        { press: "Enter", then: [
+            ],
+        },
+        {
+            press: "Enter",
+            then: [
                 { texts: { role: "option" }, is: ["travel", "food", "family"] },
                 { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel", "summer"] },
-            ] },
+            ],
+        },
     ],
 });

@@ -394,9 +394,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // resolve the input, then start each call on time without waiting for the one before
         const { type: object, method } = CallStep.target(step.call);
         const call = await this.#calling(object, method, step.as);
-        const input = CallStep.input(step.input, this.#bound, (person) =>
-            this.#principal(person),
-        );
+        const input = CallStep.input(step.input, this.#bound, (person) => this.#principal(person));
         const calls: Promise<unknown>[] = [];
         for (let index = 0; index < (step.repeat ?? 1); index += 1) {
             if (index > 0 && step.rate !== undefined) {
@@ -457,11 +455,12 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     }
 
     /** Send unstored events on an object from a member's device until its holders have them. */
-    async #broadcast(
-        step: Extract<MachineAction, { readonly broadcast: string }>,
-    ): Promise<void> {
+    async #broadcast(step: Extract<MachineAction, { readonly broadcast: string }>): Promise<void> {
         // listen on every device holding the object before the first event
-        const { type } = present(this.#objects.get(step.broadcast), `an object type ${step.broadcast}`);
+        const { type } = present(
+            this.#objects.get(step.broadcast),
+            `an object type ${step.broadcast}`,
+        );
         const id = this.#resolve(step.on);
         const deadline = this.clock.timeout(VISIBLE_MILLISECONDS);
         const received = (await this.#holders(type, id)).map(async ({ client }) => {

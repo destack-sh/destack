@@ -23,8 +23,6 @@ export const dataTableFilterAndRename = defineScenario({
         { click: { text: "Record the demo" } },
         { press: "Enter", then: [{ focused: {}, is: "Title" }] },
         { fill: { role: "textbox", name: "Title" }, value: "Record the launch demo" },
-        { press: "Enter", then: [
-                { visible: { text: "Record the launch demo" }, is: true },
-            ] },
+        { press: "Enter", then: [{ visible: { text: "Record the launch demo" }, is: true }] },
     ],
 });

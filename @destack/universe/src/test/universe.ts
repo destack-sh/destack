@@ -37,13 +37,13 @@ import {
     Region,
 } from "@destack/account/object";
 import { AccessContext, Caller, principal } from "@destack/access";
-import { CallKey, ObjectType } from "@destack/object";
+import { CallKey } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { Identifier, present, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import type { UniverseDefinition } from "../universe/definition.ts";
 import { BuildLayer } from "@destack/package/manifest";
-import { Universe, type UniverseOptions, UNIVERSE_PACKAGES } from "../universe/universe.ts";
+import { Universe, type UniverseOptions } from "../universe/universe.ts";
 import { TestMachine } from "./machine.ts";
 
 /** The package declaring the features a test grants, by resource too. */
@@ -198,11 +198,6 @@ export class TestUniverse implements AsyncDisposable {
     readonly #people: Map<string, TestPerson>;
     /** The operator's joining of the platform organization, once started. */
     #joining: Promise<void> | undefined;
-    /** The object types the universe serves by name, each with its package. */
-    readonly #types: ReadonlyMap<
-        string,
-        { readonly type: ObjectType; readonly handle: (typeof UNIVERSE_PACKAGES)[number] }
-    >;
 
     /** The machine in front of the origin, as the platform's machine stands in production. */
     readonly #front: UniverseFront;
@@ -236,13 +231,6 @@ export class TestUniverse implements AsyncDisposable {
             (request) => simulation.network.of(CLIENT_NODE).fetch(request),
             environment,
             new Bookmark(),
-        );
-        this.#types = new Map(
-            UNIVERSE_PACKAGES.flatMap((handle) =>
-                Object.values(handle.objects)
-                    .filter((declared) => declared instanceof ObjectType)
-                    .map((type) => [type.name, { type, handle }] as const),
-            ),
         );
 
         // restore the people the world signed in, and the authenticators they enrolled

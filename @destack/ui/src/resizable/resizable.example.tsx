@@ -51,9 +51,13 @@ export const resizablePanelGroupNotebookSplit = defineScenario({
             </ResizablePanel>
         </ResizablePanelGroup>
     ),
-    when: [{ set: {
-        direction: "horizontal",
-    } }],
+    when: [
+        {
+            set: {
+                direction: "horizontal",
+            },
+        },
+    ],
 });
 
 /** A notebook list collapsed beside the open note, its split saved for the next visit. */
@@ -75,10 +79,14 @@ export const resizablePanelGroupNotebookCollapsed = defineScenario({
             </ResizablePanel>
         </ResizablePanelGroup>
     ),
-    when: [{ set: {
-        direction: "horizontal",
-        autoSaveId: "notebook-split",
-    } }],
+    when: [
+        {
+            set: {
+                direction: "horizontal",
+                autoSaveId: "notebook-split",
+            },
+        },
+    ],
 });
 
 /** An inbox beside the open message in an 800px split, its list between 240 and 480 pixels. */
@@ -100,9 +108,13 @@ export const resizablePanelGroupInboxSplit = defineScenario({
             </ResizablePanel>
         </ResizablePanelGroup>
     ),
-    when: [{ set: {
-        direction: "horizontal",
-    } }],
+    when: [
+        {
+            set: {
+                direction: "horizontal",
+            },
+        },
+    ],
 });
 
 /** A notebook list beside the open note, the divider between them set on its own. */

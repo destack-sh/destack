@@ -14,6 +14,9 @@ export const datePickerFocusDayOnOpen = defineScenario({
     globals: { locale: "en-US" },
     parameters: {},
     when: [
-        { click: { role: "button", name: "Pick a date" }, then: [{ focused: {}, is: "Monday, October 12, 2026" }] },
+        {
+            click: { role: "button", name: "Pick a date" },
+            then: [{ focused: {}, is: "Monday, October 12, 2026" }],
+        },
     ],
 });

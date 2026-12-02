@@ -26,9 +26,13 @@ export const toasterDefault = defineScenario({
             <Archive />
         </Toaster>
     ),
-    when: [{ set: {
-        position: "bottom-right",
-    } }],
+    when: [
+        {
+            set: {
+                position: "bottom-right",
+            },
+        },
+    ],
 });
 
 /** Buttons that save, fail and warn, a toast of each kind. */

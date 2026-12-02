@@ -13,7 +13,10 @@ export const tooltipShowOnFocus = defineScenario({
     from: tooltipArchiveButton,
     parameters: {},
     when: [
-        { focus: { role: "button", name: "Archive" }, then: [{ visible: { role: "tooltip" }, is: true }] },
+        {
+            focus: { role: "button", name: "Archive" },
+            then: [{ visible: { role: "tooltip" }, is: true }],
+        },
         { press: "Escape", then: [{ visible: { role: "tooltip" }, is: false }] },
     ],
 });

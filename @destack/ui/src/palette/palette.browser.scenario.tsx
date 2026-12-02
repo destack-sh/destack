@@ -29,21 +29,32 @@ export const commandPaletteNavigate = defineScenario({
     when: [
         { click: { role: "button", name: "Open palette" }, then: [{ visible: dialog, is: true }] },
         { fill: search, value: "assign", then: [{ count: chips, is: 0 }] },
-        { press: "Tab", target: search, then: [
+        {
+            press: "Tab",
+            target: search,
+            then: [
                 { count: chips, is: 1 },
                 { visible: { role: "option", name: "Ada Lovelace" }, is: true },
-            ] },
+            ],
+        },
         { press: "Backspace", target: search, then: [{ count: chips, is: 0 }] },
         { fill: search, value: "record" },
         { press: "ControlOrMeta+k", target: search, then: [{ count: panel, is: 1 }] },
-        { press: "Escape", then: [
+        {
+            press: "Escape",
+            then: [
                 { count: panel, is: 0 },
                 { visible: dialog, is: true },
-            ] },
-        { press: "Enter", target: search, then: [
+            ],
+        },
+        {
+            press: "Enter",
+            target: search,
+            then: [
                 { visible: dialog, is: false },
                 { visible: { text: "Opened Record the demo" }, is: true },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -58,9 +69,13 @@ export const commandPaletteRunSecondAction = defineScenario({
     when: [
         { click: { role: "button", name: "Open palette" } },
         { fill: search, value: "record" },
-        { press: "ControlOrMeta+Enter", target: search, then: [
+        {
+            press: "ControlOrMeta+Enter",
+            target: search,
+            then: [
                 { visible: dialog, is: false },
                 { visible: { text: "Copied LAU-14" }, is: true },
-            ] },
+            ],
+        },
     ],
 });

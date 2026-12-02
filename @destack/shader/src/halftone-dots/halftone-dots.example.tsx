@@ -27,23 +27,27 @@ export const halftoneDotsLedScreen = defineScenario({
     render: (properties) => (
         <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
-    when: [{ set: {
-        fit: "cover",
-        speed: 0,
-        frame: 0,
-        colorBack: "#000000",
-        colorFront: "#29ff7b",
-        size: 0.5,
-        radius: 1.5,
-        contrast: 0.3,
-        originalColors: false,
-        inverted: false,
-        grainMixer: 0,
-        grainOverlay: 0,
-        grainSize: 0.5,
-        grid: "square",
-        type: "soft",
-    } }],
+    when: [
+        {
+            set: {
+                fit: "cover",
+                speed: 0,
+                frame: 0,
+                colorBack: "#000000",
+                colorFront: "#29ff7b",
+                size: 0.5,
+                radius: 1.5,
+                contrast: 0.3,
+                originalColors: false,
+                inverted: false,
+                grainMixer: 0,
+                grainOverlay: 0,
+                grainSize: 0.5,
+                grid: "square",
+                type: "soft",
+            },
+        },
+    ],
 });
 
 /** The halftone dots in the mosaic look. */
@@ -54,23 +58,27 @@ export const halftoneDotsMosaic = defineScenario({
     render: (properties) => (
         <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
-    when: [{ set: {
-        fit: "cover",
-        speed: 0,
-        frame: 0,
-        colorBack: "#000000",
-        colorFront: "#b2aeae",
-        size: 0.6,
-        radius: 2,
-        contrast: 0.01,
-        originalColors: true,
-        inverted: false,
-        grainMixer: 0,
-        grainOverlay: 0,
-        grainSize: 0.5,
-        grid: "hex",
-        type: "classic",
-    } }],
+    when: [
+        {
+            set: {
+                fit: "cover",
+                speed: 0,
+                frame: 0,
+                colorBack: "#000000",
+                colorFront: "#b2aeae",
+                size: 0.6,
+                radius: 2,
+                contrast: 0.01,
+                originalColors: true,
+                inverted: false,
+                grainMixer: 0,
+                grainOverlay: 0,
+                grainSize: 0.5,
+                grid: "hex",
+                type: "classic",
+            },
+        },
+    ],
 });
 
 /** The halftone dots in the round and square look. */
@@ -81,21 +89,25 @@ export const halftoneDotsRoundAndSquare = defineScenario({
     render: (properties) => (
         <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
-    when: [{ set: {
-        fit: "cover",
-        speed: 0,
-        frame: 0,
-        colorBack: "#141414",
-        colorFront: "#ff8000",
-        size: 0.8,
-        radius: 1,
-        contrast: 1,
-        originalColors: false,
-        inverted: true,
-        grainMixer: 0.05,
-        grainOverlay: 0.3,
-        grainSize: 0.5,
-        grid: "square",
-        type: "holes",
-    } }],
+    when: [
+        {
+            set: {
+                fit: "cover",
+                speed: 0,
+                frame: 0,
+                colorBack: "#141414",
+                colorFront: "#ff8000",
+                size: 0.8,
+                radius: 1,
+                contrast: 1,
+                originalColors: false,
+                inverted: true,
+                grainMixer: 0.05,
+                grainOverlay: 0.3,
+                grainSize: 0.5,
+                grid: "square",
+                type: "holes",
+            },
+        },
+    ],
 });

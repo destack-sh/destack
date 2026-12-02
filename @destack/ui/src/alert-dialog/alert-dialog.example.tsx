@@ -79,7 +79,11 @@ export const alertDialogDeleteNotebookOpen = defineScenario({
             </AlertDialogContent>
         </AlertDialog>
     ),
-    when: [{ set: {
-        defaultOpen: true,
-    } }],
+    when: [
+        {
+            set: {
+                defaultOpen: true,
+            },
+        },
+    ],
 });

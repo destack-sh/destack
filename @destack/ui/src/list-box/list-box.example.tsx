@@ -107,9 +107,13 @@ export const listBoxEmpty = defineScenario({
             <ListBoxEmpty>No notebooks</ListBoxEmpty>
         </ListBox>
     ),
-    when: [{ set: {
-        "aria-label": "Notebook",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Notebook",
+            },
+        },
+    ],
 });
 
 /** A note's notebooks, the archived one set on its own. */

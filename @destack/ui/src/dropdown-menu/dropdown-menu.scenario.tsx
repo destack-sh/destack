@@ -13,51 +13,114 @@ export const dropdownMenuMoveThroughItems = defineScenario({
     from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
-        { click: { role: "button", name: "Note" }, then: [
+        {
+            click: { role: "button", name: "Note" },
+            then: [
                 { focused: {}, is: "Rename" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
-            ] },
-        { press: "ArrowDown", then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "Move to" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
-            ] },
-        { press: "ArrowDown", then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "Delete" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
-            ] },
-        { press: "ArrowDown", then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "Rename" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
-            ] },
-        { press: "ArrowUp", then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
+            ],
+        },
+        {
+            press: "ArrowUp",
+            then: [
                 { focused: {}, is: "Delete" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
-            ] },
-        { press: "End", then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
+            ],
+        },
+        {
+            press: "End",
+            then: [
                 { focused: {}, is: "Delete" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
-            ] },
-        { press: "Home", then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
+            ],
+        },
+        {
+            press: "Home",
+            then: [
                 { focused: {}, is: "Rename" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
-            ] },
-        { press: "d", then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
+            ],
+        },
+        {
+            press: "d",
+            then: [
                 { focused: {}, is: "Delete" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
-            ] },
-        { press: "m", then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
+            ],
+        },
+        {
+            press: "m",
+            then: [
                 { focused: {}, is: "Move to" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
-            ] },
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
+            ],
+        },
     ],
 });
 
@@ -70,21 +133,42 @@ export const dropdownMenuCloseOnEscape = defineScenario({
     from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
-        { focus: { role: "button", name: "Note" }, then: [
+        {
+            focus: { role: "button", name: "Note" },
+            then: [
                 { focused: {}, is: "Note" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: false },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: null },
-            ] },
-        { press: "ArrowUp", then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: null,
+                },
+            ],
+        },
+        {
+            press: "ArrowUp",
+            then: [
                 { focused: {}, is: "Delete" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
-            ] },
-        { press: "Escape", then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
+            ],
+        },
+        {
+            press: "Escape",
+            then: [
                 { focused: {}, is: "Note" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: false },
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: null },
-            ] },
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: null,
+                },
+            ],
+        },
     ],
 });
 
@@ -97,16 +181,22 @@ export const dropdownMenuChooseWithEnter = defineScenario({
     from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
-        { click: { role: "button", name: "Note" }, then: [
+        {
+            click: { role: "button", name: "Note" },
+            then: [
                 { focused: {}, is: "Rename" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "Enter", then: [
+            ],
+        },
+        {
+            press: "Enter",
+            then: [
                 { focused: {}, is: "Note" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: false },
                 { text: { role: "status" }, is: "rename" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -119,36 +209,78 @@ export const dropdownMenuEnterAndLeaveSubmenu = defineScenario({
     from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
-        { click: { role: "button", name: "Note" }, then: [
+        {
+            click: { role: "button", name: "Note" },
+            then: [
                 { focused: {}, is: "Rename" },
-                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: false },
+                {
+                    state: "expanded",
+                    of: { css: "[data-slot=dropdown-menu-sub-trigger]" },
+                    is: false,
+                },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "Move to" },
-                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: false },
+                {
+                    state: "expanded",
+                    of: { css: "[data-slot=dropdown-menu-sub-trigger]" },
+                    is: false,
+                },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Trips" },
-                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: true },
+                {
+                    state: "expanded",
+                    of: { css: "[data-slot=dropdown-menu-sub-trigger]" },
+                    is: true,
+                },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowLeft", then: [
+            ],
+        },
+        {
+            press: "ArrowLeft",
+            then: [
                 { focused: {}, is: "Move to" },
-                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: false },
+                {
+                    state: "expanded",
+                    of: { css: "[data-slot=dropdown-menu-sub-trigger]" },
+                    is: false,
+                },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Trips" },
-                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: true },
+                {
+                    state: "expanded",
+                    of: { css: "[data-slot=dropdown-menu-sub-trigger]" },
+                    is: true,
+                },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: " ", then: [
+            ],
+        },
+        {
+            press: " ",
+            then: [
                 { focused: {}, is: "Note" },
-                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: false },
+                {
+                    state: "expanded",
+                    of: { css: "[data-slot=dropdown-menu-sub-trigger]" },
+                    is: false,
+                },
                 { text: { role: "status" }, is: "trips" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -180,7 +312,11 @@ export const dropdownMenuOpenByOwner = defineScenario({
     parameters: {},
     when: [{ set: { open: true } }],
     then: [
-        { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+        {
+            attribute: "data-popover-open",
+            of: { css: "[data-slot=dropdown-menu-content]" },
+            is: "dropdown-menu-trigger",
+        },
         { focused: {}, is: "Rename" },
     ],
 });
@@ -194,20 +330,41 @@ export const dropdownMenuStayOpenUntilOwnerCloses = defineScenario({
     from: dropdownMenuControlled,
     parameters: {},
     when: [
-        { set: { open: true }, then: [
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+        {
+            set: { open: true },
+            then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
                 { text: { role: "status", name: "Requested" }, is: "" },
                 { focused: {}, is: "Rename" },
-            ] },
-        { press: "Escape", then: [
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+            ],
+        },
+        {
+            press: "Escape",
+            then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: "dropdown-menu-trigger",
+                },
                 { text: { role: "status", name: "Requested" }, is: "false" },
                 { focused: {}, is: "Rename" },
-            ] },
-        { set: { open: false }, then: [
-                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: null },
+            ],
+        },
+        {
+            set: { open: false },
+            then: [
+                {
+                    attribute: "data-popover-open",
+                    of: { css: "[data-slot=dropdown-menu-content]" },
+                    is: null,
+                },
                 { text: { role: "status", name: "Requested" }, is: "false" },
                 { focused: {}, is: "Note" },
-            ] },
+            ],
+        },
     ],
 });

@@ -13,17 +13,31 @@ export const otpFieldFillSlots = defineScenario({
     from: otpFieldSignInCode,
     parameters: {},
     when: [
-        { focus: { label: "Sign-in code" }, then: [
+        {
+            focus: { label: "Sign-in code" },
+            then: [
                 { texts: { css: "[data-slot=otp-field-slot]" }, is: ["", "", "", "", "", ""] },
                 { texts: { role: "status" }, is: [] },
-            ] },
-        { fill: { label: "Sign-in code" }, value: "12", then: [
+            ],
+        },
+        {
+            fill: { label: "Sign-in code" },
+            value: "12",
+            then: [
                 { texts: { css: "[data-slot=otp-field-slot]" }, is: ["1", "2", "", "", "", ""] },
                 { texts: { role: "status" }, is: [] },
-            ] },
-        { fill: { label: "Sign-in code" }, value: "123456", then: [
-                { texts: { css: "[data-slot=otp-field-slot]" }, is: ["1", "2", "3", "4", "5", "6"] },
+            ],
+        },
+        {
+            fill: { label: "Sign-in code" },
+            value: "123456",
+            then: [
+                {
+                    texts: { css: "[data-slot=otp-field-slot]" },
+                    is: ["1", "2", "3", "4", "5", "6"],
+                },
                 { texts: { role: "status" }, is: ["Checking 123456"] },
-            ] },
+            ],
+        },
     ],
 });

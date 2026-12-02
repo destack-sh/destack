@@ -202,7 +202,9 @@ function elementOf(rendered: unknown): JSX.Element {
 
 /** List the calls bringing a view scenario's spaces to its state: its start's and a point's. */
 function callsOf(scenario: Scenario): CallStep[] {
-    const own = Scenario.isPoint(scenario) ? scenario.when.map((entry) => Operation.step(entry)) : [];
+    const own = Scenario.isPoint(scenario)
+        ? scenario.when.map((entry) => Operation.step(entry))
+        : [];
 
     return [...Scenario.start(scenario), ...own].flatMap((step) => {
         const call = CallStep.safeParse(step);

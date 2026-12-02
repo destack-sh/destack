@@ -22,9 +22,13 @@ export const emojiPickerReaction = defineScenario({
             <EmojiPickerContent />
         </EmojiPicker>
     ),
-    when: [{ set: {
-        columns: 9,
-    } }],
+    when: [
+        {
+            set: {
+                columns: 9,
+            },
+        },
+    ],
 });
 
 /** A compact picker whose footer shows the active emoji beside a button cycling the skin tone. */
@@ -41,9 +45,13 @@ export const emojiPickerCompact = defineScenario({
             </EmojiPickerFooter>
         </EmojiPicker>
     ),
-    when: [{ set: {
-        columns: 7,
-    } }],
+    when: [
+        {
+            set: {
+                columns: 7,
+            },
+        },
+    ],
 });
 
 /** A picker composed of its search, content and footer, reporting the emoji it picks. */

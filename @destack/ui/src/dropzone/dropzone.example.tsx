@@ -96,9 +96,13 @@ export const dropzoneMessage = defineScenario({
             </Dropzone>
         );
     },
-    when: [{ set: {
-        variant: "plain",
-    } }],
+    when: [
+        {
+            set: {
+                variant: "plain",
+            },
+        },
+    ],
 });
 
 /** A ticket in one row, which takes a PDF or a picture. */
@@ -115,9 +119,13 @@ export const dropzoneTicket = defineScenario({
             onFiles={() => {}}
         />
     ),
-    when: [{ set: {
-        size: "sm",
-    } }],
+    when: [
+        {
+            set: {
+                size: "sm",
+            },
+        },
+    ],
 });
 
 /** Files of any kind, and a zone that takes none now. */
@@ -233,7 +241,11 @@ export const dropzonePage = defineScenario({
             </Dropzone>
         );
     },
-    when: [{ set: {
-        variant: "plain",
-    } }],
+    when: [
+        {
+            set: {
+                variant: "plain",
+            },
+        },
+    ],
 });

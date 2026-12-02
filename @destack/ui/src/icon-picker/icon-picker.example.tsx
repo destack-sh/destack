@@ -19,9 +19,13 @@ export const iconPickerProjectIcon = defineScenario({
             <IconPickerFooter />
         </IconPicker>
     ),
-    when: [{ set: {
-        columns: 9,
-    } }],
+    when: [
+        {
+            set: {
+                columns: 9,
+            },
+        },
+    ],
 });
 
 /** A picker whose search finds no icon, showing its note. */

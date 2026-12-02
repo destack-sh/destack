@@ -22,8 +22,12 @@ export const gridListDragBetweenSections = defineScenario({
         { pointerMove: { text: "A Pattern Language" } },
         { pointerDown: {} },
         { pointerMove: { text: "Done" }, then: [{ visible: preview, is: true }] },
-        { pointerUp: {}, then: [
-                { texts: rows, is: [
+        {
+            pointerUp: {},
+            then: [
+                {
+                    texts: rows,
+                    is: [
                         "Read next",
                         "The Soul of a New Machine",
                         "Reading",
@@ -32,8 +36,10 @@ export const gridListDragBetweenSections = defineScenario({
                         "Done",
                         "A Pattern Language",
                         "Thinking Forth",
-                    ] },
+                    ],
+                },
                 { count: preview, is: 0 },
-            ] },
+            ],
+        },
     ],
 });

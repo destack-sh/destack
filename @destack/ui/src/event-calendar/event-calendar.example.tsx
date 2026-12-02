@@ -172,9 +172,13 @@ export const eventCalendarLaunch = defineScenario({
     description: t`A team's launch week in a month, week, day and agenda view, events moved and created.`,
     layout: "padded",
     render: (properties) => <LaunchCalendar {...properties} view="week" />,
-    when: [{ set: {
-        dayMaxEvents: 3,
-    } }],
+    when: [
+        {
+            set: {
+                dayMaxEvents: 3,
+            },
+        },
+    ],
 });
 
 /** A team's launch month, each day with its events. */
@@ -184,9 +188,13 @@ export const eventCalendarLaunchMonth = defineScenario({
     description: t`A team's launch month, each day with its events.`,
     layout: "padded",
     render: (properties) => <LaunchCalendar {...properties} view="month" />,
-    when: [{ set: {
-        dayMaxEvents: 3,
-    } }],
+    when: [
+        {
+            set: {
+                dayMaxEvents: 3,
+            },
+        },
+    ],
 });
 
 /** The open slots a booking page offers in a work week, shaded behind the meetings. */
@@ -224,9 +232,13 @@ export const eventCalendarWorkWeek = defineScenario({
             </EventCalendarBody>
         </EventCalendar>
     ),
-    when: [{ set: {
-        weekends: false,
-    } }],
+    when: [
+        {
+            set: {
+                weekends: false,
+            },
+        },
+    ],
 });
 
 /** The layout of the team's calendar: a sidebar beside the views. */

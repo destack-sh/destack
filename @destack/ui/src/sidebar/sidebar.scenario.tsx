@@ -13,11 +13,25 @@ export const sidebarToggleWithShortcut = defineScenario({
     from: sidebarNotebooks,
     parameters: {},
     when: [
-        { press: "Control+b", then: [
-                { state: "expanded", of: { role: "button", name: "Toggle sidebar", nth: 1 }, is: false },
-            ] },
-        { press: "Control+b", then: [
-                { state: "expanded", of: { role: "button", name: "Toggle sidebar", nth: 1 }, is: true },
-            ] },
+        {
+            press: "Control+b",
+            then: [
+                {
+                    state: "expanded",
+                    of: { role: "button", name: "Toggle sidebar", nth: 1 },
+                    is: false,
+                },
+            ],
+        },
+        {
+            press: "Control+b",
+            then: [
+                {
+                    state: "expanded",
+                    of: { role: "button", name: "Toggle sidebar", nth: 1 },
+                    is: true,
+                },
+            ],
+        },
     ],
 });

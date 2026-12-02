@@ -122,7 +122,7 @@ export async function thumbsUp(
 
 ### Mark read and star
 
-Each reader has one receipt and one favourite per host, private to them.
+Each reader has one receipt and one favourite per object, private to them.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -136,9 +136,8 @@ export async function readAndStar(
     spaceId: Identifier<"space">,
     article: ObjectReference,
 ) {
-    const parent = { packageId: article.packageId, type: article.type, id: article.id };
-    await client.receipt.create({ spaceId, parent });
-    await client.favourite.create({ spaceId, parent });
+    await client.receipt.create({ spaceId, object: article });
+    await client.favourite.create({ spaceId, object: article });
 }
 ```
 

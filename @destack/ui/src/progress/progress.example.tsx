@@ -14,11 +14,15 @@ export const progressUpload = defineScenario({
     name: "upload",
     description: t`An upload two thirds of the way through.`,
     render: (properties) => <Progress {...properties} />,
-    when: [{ set: {
-        value: 66,
-        max: 100,
-        "aria-label": "Upload",
-    } }],
+    when: [
+        {
+            set: {
+                value: 66,
+                max: 100,
+                "aria-label": "Upload",
+            },
+        },
+    ],
 });
 
 /** A sync of unknown length, its indicator sweeping across the bar. */
@@ -33,9 +37,13 @@ export const progressSync = defineScenario({
             </ProgressTrack>
         </Progress>
     ),
-    when: [{ set: {
-        "aria-label": "Sync",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Sync",
+            },
+        },
+    ],
 });
 
 /** An upload that finished. */
@@ -44,11 +52,15 @@ export const progressUploadComplete = defineScenario({
     name: "uploadComplete",
     description: t`An upload that finished.`,
     render: (properties) => <Progress {...properties} />,
-    when: [{ set: {
-        value: 100,
-        max: 100,
-        "aria-label": "Upload",
-    } }],
+    when: [
+        {
+            set: {
+                value: 100,
+                max: 100,
+                "aria-label": "Upload",
+            },
+        },
+    ],
 });
 
 /** An import counted in rows, with its label and its value above the bar. */

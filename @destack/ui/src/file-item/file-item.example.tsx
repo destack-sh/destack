@@ -162,9 +162,13 @@ export const fileItemGroupCards = defineScenario({
             </>
         );
     },
-    when: [{ set: {
-        layout: "card",
-    } }],
+    when: [
+        {
+            set: {
+                layout: "card",
+            },
+        },
+    ],
 });
 
 /** A trip's recordings of other parts: a drawn wave, who sent it and when. */

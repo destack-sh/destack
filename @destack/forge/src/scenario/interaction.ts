@@ -36,7 +36,11 @@ export const ForgeObservation = schema.object({
 export type ForgeObservation = schema.Infer<typeof ForgeObservation>;
 
 /** The interaction of forge worlds, which the forge's driver plays. */
-export const forgeInteraction = defineInteraction<ForgeStep, ForgeObservation, Record<never, never>>({
+export const forgeInteraction = defineInteraction<
+    ForgeStep,
+    ForgeObservation,
+    Record<never, never>
+>({
     name: "forge",
     step: ForgeStep,
     observation: ForgeObservation,

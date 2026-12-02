@@ -33,10 +33,14 @@ export const selectDefault = defineScenario({
             </SelectContent>
         </Select>
     ),
-    when: [{ set: {
-        name: "sort",
-        "aria-label": "Sort by",
-    } }],
+    when: [
+        {
+            set: {
+                name: "sort",
+                "aria-label": "Sort by",
+            },
+        },
+    ],
 });
 
 /** The sort order of a note list before one is chosen. */
@@ -55,11 +59,15 @@ export const selectEmpty = defineScenario({
             </SelectContent>
         </Select>
     ),
-    when: [{ set: {
-        name: "sort",
-        "aria-label": "Sort by",
-        placeholder: "Sort by…",
-    } }],
+    when: [
+        {
+            set: {
+                name: "sort",
+                "aria-label": "Sort by",
+                placeholder: "Sort by…",
+            },
+        },
+    ],
 });
 
 /** The tags of a note, several chosen at once. */
@@ -98,10 +106,14 @@ export const selectInvalid = defineScenario({
             </SelectContent>
         </Select>
     ),
-    when: [{ set: {
-        name: "sort",
-        "aria-label": "Sort by",
-        placeholder: "Sort by…",
-        "aria-invalid": "true",
-    } }],
+    when: [
+        {
+            set: {
+                name: "sort",
+                "aria-label": "Sort by",
+                placeholder: "Sort by…",
+                "aria-invalid": "true",
+            },
+        },
+    ],
 });

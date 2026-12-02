@@ -22,17 +22,11 @@ export const sidebarResizeWithRail = defineScenario({
         { pointerMove: rail, position: { x: 8, y: 200 } },
         { pointerDown: {} },
         { pointerMove: rail, position: { x: 108, y: 200 } },
-        { pointerUp: {}, then: [
-                { attribute: "data-open", of: sidebar, is: "" },
-            ] },
+        { pointerUp: {}, then: [{ attribute: "data-open", of: sidebar, is: "" }] },
         { pointerMove: rail, position: { x: 8, y: 200 } },
         { pointerDown: {} },
         { pointerMove: rail, position: { x: -400, y: 200 } },
-        { pointerUp: {}, then: [
-                { attribute: "data-closed", of: sidebar, is: "" },
-            ] },
-        { click: rail, then: [
-                { attribute: "data-open", of: sidebar, is: "" },
-            ] },
+        { pointerUp: {}, then: [{ attribute: "data-closed", of: sidebar, is: "" }] },
+        { click: rail, then: [{ attribute: "data-open", of: sidebar, is: "" }] },
     ],
 });

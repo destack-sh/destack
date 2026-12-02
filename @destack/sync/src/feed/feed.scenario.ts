@@ -9,16 +9,28 @@ export const snapshotThousandsOfRows = defineScenario({
     interaction: feedInteraction,
     name: "snapshotThousandsOfRows",
     description: t`Snapshot thousands of rows of every query set into memory, and into a replica database.`,
-    
+
     parameters: { rows: 4000 },
     when: [
         { seed: "{rows}" },
-        { snapshot: "snapshot", operation: "feed.snapshot", times: 1, warmup: 1, then: [
+        {
+            snapshot: "snapshot",
+            operation: "feed.snapshot",
+            times: 1,
+            warmup: 1,
+            then: [
                 { metric: { name: "db.client.operation.duration", host: "database" }, atMost: 9 },
-            ] },
-        { replicate: "snapshot", operation: "replica.snapshot", times: 1, warmup: 1, then: [
+            ],
+        },
+        {
+            replicate: "snapshot",
+            operation: "replica.snapshot",
+            times: 1,
+            warmup: 1,
+            then: [
                 { metric: { name: "db.client.operation.duration", host: "database" }, atMost: 56 },
-            ] },
+            ],
+        },
     ],
     then: [{ count: "snapshot", is: 3798 }],
 });
@@ -29,17 +41,23 @@ export const writeToHundredSubscribers = defineScenario({
     interaction: feedInteraction,
     name: "writeToHundredSubscribers",
     description: t`Write rows a hundred followers of one audience follow, each until all have it.`,
-    
+
     parameters: { rows: 500, followers: 100, warmup: 20, writes: 40 },
     when: [
         { seed: "{rows}" },
         { follow: "filters-windows", followers: "{followers}" },
-        { write: {}, operation: "row.write", times: "{writes}", warmup: "{warmup}", then: [
+        {
+            write: {},
+            operation: "row.write",
+            times: "{writes}",
+            warmup: "{warmup}",
+            then: [
                 {
                     metric: { name: "db.client.operation.duration", host: "database" },
                     atMost: 6.25,
                 },
-            ] },
+            ],
+        },
     ],
     then: [{ count: "stale", is: 0 }],
 });
@@ -50,14 +68,20 @@ export const writeToThousandRowSubscribers = defineScenario({
     interaction: feedInteraction,
     name: "rankForThousandSubscribers",
     description: t`Rank one task anew while a thousand direct subscribers follow it.`,
-    
+
     parameters: { rows: 200, subscribers: 1000, warmup: 20, writes: 40 },
     when: [
         { seed: "{rows}" },
         { subscribe: "filters-windows", subscribers: "{subscribers}" },
-        { rank: "s1", operation: "task.rank", times: "{writes}", warmup: "{warmup}", then: [
+        {
+            rank: "s1",
+            operation: "task.rank",
+            times: "{writes}",
+            warmup: "{warmup}",
+            then: [
                 { metric: { name: "db.client.operation.duration", host: "database" }, atMost: 5.1 },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -67,17 +91,23 @@ export const writeAcrossDistinctAccess = defineScenario({
     interaction: feedInteraction,
     name: "writeAcrossDistinctAccess",
     description: t`Write rows three hundred followers of fifty distinct audiences follow.`,
-    
+
     parameters: { rows: 500, followers: 300, audiences: 50, warmup: 20, writes: 40 },
     when: [
         { seed: "{rows}" },
         { follow: "filters-windows", followers: "{followers}", audiences: "{audiences}" },
-        { write: {}, operation: "row.write", times: "{writes}", warmup: "{warmup}", then: [
+        {
+            write: {},
+            operation: "row.write",
+            times: "{writes}",
+            warmup: "{warmup}",
+            then: [
                 {
                     metric: { name: "db.client.operation.duration", host: "database" },
                     atMost: 6.25,
                 },
-            ] },
+            ],
+        },
     ],
     then: [{ count: "stale", is: 0 }],
 });
@@ -88,14 +118,20 @@ export const flipRowsThroughLookup = defineScenario({
     interaction: feedInteraction,
     name: "flipRowsThroughLookup",
     description: t`Rename a project back and forth, flipping its fifteen hundred tasks in and out of a lookup.`,
-    
+
     parameters: { tasks: 1500, warmup: 20, flips: 6 },
     when: [
         { file: "{tasks}", project: "p0" },
         { follow: "lookups", followers: 1 },
-        { rename: "p0", operation: "project.rename", times: "{flips}", warmup: "{warmup}", then: [
+        {
+            rename: "p0",
+            operation: "project.rename",
+            times: "{flips}",
+            warmup: "{warmup}",
+            then: [
                 { metric: { name: "db.client.operation.duration", host: "database" }, atMost: 6.5 },
-            ] },
+            ],
+        },
     ],
     then: [{ count: "stale", is: 0 }],
 });
@@ -106,17 +142,23 @@ export const followEveryQuerySet = defineScenario({
     interaction: feedInteraction,
     name: "followEveryQuerySet",
     description: t`Write rows one follower of every query set follows over three thousand rows.`,
-    
+
     parameters: { rows: 3000, warmup: 20, writes: 48 },
     when: [
         { seed: "{rows}" },
         { follow: "everything", followers: 1 },
-        { write: {}, operation: "row.write", times: "{writes}", warmup: "{warmup}", then: [
+        {
+            write: {},
+            operation: "row.write",
+            times: "{writes}",
+            warmup: "{warmup}",
+            then: [
                 {
                     metric: { name: "db.client.operation.duration", host: "database" },
                     atMost: 8.55,
                 },
-            ] },
+            ],
+        },
     ],
     then: [{ count: "stale", is: 0 }],
 });
@@ -127,14 +169,20 @@ export const reorderTasksByRollup = defineScenario({
     interaction: feedInteraction,
     name: "reorderTasksByRollup",
     description: t`Comment on tasks a window of the ten most commented among ten thousand follows.`,
-    
+
     parameters: { tasks: 10_000, warmup: 20, comments: 60, among: 40 },
     when: [
         { file: "{tasks}" },
         { follow: "discussed", followers: 1 },
-        { comment: { among: "{among}" }, operation: "comment.create", times: "{comments}", warmup: "{warmup}", then: [
+        {
+            comment: { among: "{among}" },
+            operation: "comment.create",
+            times: "{comments}",
+            warmup: "{warmup}",
+            then: [
                 { metric: { name: "db.client.operation.duration", host: "database" }, atMost: 6 },
-            ] },
+            ],
+        },
     ],
     then: [{ count: "followed", is: 10 }],
 });

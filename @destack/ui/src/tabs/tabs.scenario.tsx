@@ -13,30 +13,48 @@ export const tabsSelectWithArrowKeys = defineScenario({
     from: tabsTriggerDisabled,
     parameters: {},
     when: [
-        { focus: { role: "tab", name: "Edit" }, then: [
+        {
+            focus: { role: "tab", name: "Edit" },
+            then: [
                 { focused: {}, is: "Edit" },
                 { name: { role: "tab", selected: true }, is: "Edit" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Preview" },
                 { name: { role: "tab", selected: true }, is: "Preview" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Edit" },
                 { name: { role: "tab", selected: true }, is: "Edit" },
-            ] },
-        { press: "ArrowLeft", then: [
+            ],
+        },
+        {
+            press: "ArrowLeft",
+            then: [
                 { focused: {}, is: "Preview" },
                 { name: { role: "tab", selected: true }, is: "Preview" },
-            ] },
-        { press: "End", then: [
+            ],
+        },
+        {
+            press: "End",
+            then: [
                 { focused: {}, is: "Preview" },
                 { name: { role: "tab", selected: true }, is: "Preview" },
-            ] },
-        { press: "Home", then: [
+            ],
+        },
+        {
+            press: "Home",
+            then: [
                 { focused: {}, is: "Edit" },
                 { name: { role: "tab", selected: true }, is: "Edit" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -49,20 +67,29 @@ export const tabsMoveWithoutSelecting = defineScenario({
     from: tabsManual,
     parameters: {},
     when: [
-        { focus: { role: "tab", name: "Edit" }, then: [
+        {
+            focus: { role: "tab", name: "Edit" },
+            then: [
                 { focused: {}, is: "Edit" },
                 { name: { role: "tab", selected: true }, is: "Edit" },
                 { text: { role: "tabpanel" }, is: "Editor" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Preview" },
                 { name: { role: "tab", selected: true }, is: "Edit" },
                 { text: { role: "tabpanel" }, is: "Editor" },
-            ] },
-        { click: { role: "tab", name: "Preview" }, then: [
+            ],
+        },
+        {
+            click: { role: "tab", name: "Preview" },
+            then: [
                 { focused: {}, is: "Preview" },
                 { name: { role: "tab", selected: true }, is: "Preview" },
                 { text: { role: "tabpanel" }, is: "Rendered" },
-            ] },
+            ],
+        },
     ],
 });

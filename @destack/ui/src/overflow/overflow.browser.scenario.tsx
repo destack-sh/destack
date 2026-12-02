@@ -16,21 +16,33 @@ export const overflowChooseHidden = defineScenario({
     from: overflowNarrow,
     parameters: {},
     when: [
-        { focus: { role: "tab", name: "Overview" }, then: [
+        {
+            focus: { role: "tab", name: "Overview" },
+            then: [
                 { visible: { role: "tab", name: "Roadmap" }, is: true },
                 { visible: more, is: true },
                 { count: { css: "[role=tab]:not([hidden])" }, is: 3 },
-            ] },
-        { click: more, then: [
-                { texts: { css: "[role=menuitem]" }, is: ["Releases", "Members", "Billing", "Settings"] },
-            ] },
+            ],
+        },
+        {
+            click: more,
+            then: [
+                {
+                    texts: { css: "[role=menuitem]" },
+                    is: ["Releases", "Members", "Billing", "Settings"],
+                },
+            ],
+        },
         { click: { role: "menuitem", name: "Billing" } },
-        { wait: 200, then: [
+        {
+            wait: 200,
+            then: [
                 { focused: {}, is: "Billing" },
                 { name: { role: "tab", selected: true }, is: "Billing" },
                 { text: { role: "tabpanel" }, is: "Billing" },
                 { visible: { role: "tab", name: "Billing" }, is: true },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -43,9 +55,12 @@ export const overflowShowAll = defineScenario({
     from: overflowTabs,
     parameters: {},
     when: [
-        { focus: { role: "tab", name: "Overview" }, then: [
+        {
+            focus: { role: "tab", name: "Overview" },
+            then: [
                 { count: { css: "[role=tab]:not([hidden])" }, is: 7 },
                 { visible: more, is: false },
-            ] },
+            ],
+        },
     ],
 });

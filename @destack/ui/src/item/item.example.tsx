@@ -82,9 +82,13 @@ export const itemRecentNotesOutlined = defineScenario({
             </div>
         </ItemGroup>
     ),
-    when: [{ set: {
-        variant: "outline",
-    } }],
+    when: [
+        {
+            set: {
+                variant: "outline",
+            },
+        },
+    ],
 });
 
 /** A note's row, its picture framed on its own. */

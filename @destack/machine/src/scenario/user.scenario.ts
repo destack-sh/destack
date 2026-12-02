@@ -9,7 +9,7 @@ export const join = defineScenario({
     interaction: machineInteraction,
     name: "join",
     description: t`Join a member on their first device.`,
-    
+
     parameters: {},
     when: [
         { publish: "apps" },
@@ -24,9 +24,7 @@ export const signIn = defineScenario({
     interaction: machineInteraction,
     name: "signIn",
     description: t`Sign the owner in three times.`,
-    
+
     parameters: { signIns: 3 },
-    when: [
-        { signIn: "owner@example.test", operation: "user.signIn", times: "{signIns}" },
-    ],
+    when: [{ signIn: "owner@example.test", operation: "user.signIn", times: "{signIns}" }],
 });

@@ -53,14 +53,18 @@ export const paintPickerImage = defineScenario({
     name: "image",
     description: t`A page's paper, an image tiled from the top.`,
     render: (properties) => <PaintPicker {...properties} />,
-    when: [{ set: {
-        defaultValue: {
-            kind: "image",
-            source: "https://images.example.com/paper.png",
-            fit: "tile",
-            position: { x: 0.5, y: 0 },
+    when: [
+        {
+            set: {
+                defaultValue: {
+                    kind: "image",
+                    source: "https://images.example.com/paper.png",
+                    fit: "tile",
+                    position: { x: 0.5, y: 0 },
+                },
+            },
         },
-    } }],
+    ],
 });
 
 /** A sunset sky's stops on their own. */

@@ -34,7 +34,9 @@ export type FixtureWorldDatabases = Readonly<Record<string, FixtureWorldDatabase
 /** The open databases of a fixture world, by its name for each. */
 export type FixtureWorldStorage<Databases extends FixtureWorldDatabases> = {
     readonly [Name in keyof Databases]: TestDatabase<
-        Databases[Name] extends declaration.Database<infer Models extends Readonly<Record<string, Model>>>
+        Databases[Name] extends declaration.Database<
+            infer Models extends Readonly<Record<string, Model>>
+        >
             ? Models
             : Readonly<Record<string, Model>>
     >;
@@ -74,7 +76,10 @@ export interface FixtureWorld<Value extends JsonValue, Databases extends Fixture
 }
 
 /** A copy of a fixture world: its world restored, its databases copied, and its value. */
-export interface FixtureWorldCopy<Value extends JsonValue, Databases extends FixtureWorldDatabases> {
+export interface FixtureWorldCopy<
+    Value extends JsonValue,
+    Databases extends FixtureWorldDatabases,
+> {
     /** The world, restored at the build's end. */
     readonly simulation: Simulation;
     /** The world's databases, by name. */

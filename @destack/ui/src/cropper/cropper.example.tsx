@@ -130,9 +130,13 @@ export const cropperSelectionProfile = defineScenario({
             </CropperViewport>
         </Cropper>
     ),
-    when: [{ set: {
-        cropShape: "circle",
-    } }],
+    when: [
+        {
+            set: {
+                cropShape: "circle",
+            },
+        },
+    ],
 });
 
 /** A photo's thirds over its frame, to line up a horizon. */
@@ -151,7 +155,11 @@ export const cropperGridThirds = defineScenario({
             </CropperViewport>
         </Cropper>
     ),
-    when: [{ set: {
-        keepShown: true,
-    } }],
+    when: [
+        {
+            set: {
+                keepShown: true,
+            },
+        },
+    ],
 });

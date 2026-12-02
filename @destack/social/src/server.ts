@@ -189,7 +189,12 @@ export default implementPackage(socialPackage, {
 /** Select the caller's own mark on an object. */
 function owned(context: MethodContext, object: ObjectReference) {
     return {
-        object: { packageId: object.packageId, type: object.type, scope: object.scope, id: object.id },
+        object: {
+            packageId: object.packageId,
+            type: object.type,
+            scope: object.scope,
+            id: object.id,
+        },
         owner: { id: context.caller.subject.id },
     };
 }

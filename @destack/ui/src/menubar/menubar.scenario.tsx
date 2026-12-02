@@ -13,29 +13,47 @@ export const menubarMoveAcrossMenus = defineScenario({
     from: menubarEditorMenus,
     parameters: {},
     when: [
-        { focus: { role: "menuitem", name: "File" }, then: [
+        {
+            focus: { role: "menuitem", name: "File" },
+            then: [
                 { focused: {}, is: "File" },
                 { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "File" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Edit" },
                 { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "Edit" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "File" },
                 { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "File" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "New note" },
                 { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "File" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Undo" },
                 { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "Edit" },
-            ] },
-        { press: "Escape", then: [
+            ],
+        },
+        {
+            press: "Escape",
+            then: [
                 { focused: {}, is: "Edit" },
                 { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "Edit" },
-            ] },
+            ],
+        },
     ],
 });

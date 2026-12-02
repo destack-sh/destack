@@ -9,11 +9,9 @@ export const enroll = defineScenario({
     interaction: machineInteraction,
     name: "enroll",
     description: t`Enroll a computer in the owner's account.`,
-    
+
     parameters: {},
-    when: [
-        { open: "laptop", operation: "computer.enroll", times: 1 },
-    ],
+    when: [{ open: "laptop", operation: "computer.enroll", times: 1 }],
 });
 
 /** Idle a settled home followed by three computers. */
@@ -22,14 +20,19 @@ export const idle = defineScenario({
     interaction: machineInteraction,
     name: "idle",
     description: t`Idle a settled home followed by three computers.`,
-    
+
     parameters: { minute: 60_000 },
     when: [
         { open: "laptop" },
         { open: "desktop" },
         { open: "tablet" },
         { wait: "{minute}" },
-        { wait: "{minute}", operation: "machine.idle", times: 3, then: [{ spans: { host: "home" }, count: 0 }] },
+        {
+            wait: "{minute}",
+            operation: "machine.idle",
+            times: 3,
+            then: [{ spans: { host: "home" }, count: 0 }],
+        },
     ],
 });
 
@@ -39,7 +42,7 @@ export const wake = defineScenario({
     interaction: machineInteraction,
     name: "wake",
     description: t`Wake an idle home after half an hour.`,
-    
+
     parameters: { minute: 60_000, halfHour: 1_800_000 },
     when: [
         { open: "laptop" },

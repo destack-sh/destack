@@ -23,18 +23,22 @@ export const voronoiCells = defineScenario({
     name: "cells",
     description: t`Voronoi in the cells look.`,
     render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        scale: 0.5,
-        speed: 0.5,
-        frame: 0,
-        colors: ["#ffffff"],
-        stepsPerColor: 1,
-        colorGlow: "#ffffff",
-        colorGap: "#000000",
-        distortion: 0.5,
-        gap: 0.03,
-        glow: 0.8,
-    } }],
+    when: [
+        {
+            set: {
+                scale: 0.5,
+                speed: 0.5,
+                frame: 0,
+                colors: ["#ffffff"],
+                stepsPerColor: 1,
+                colorGlow: "#ffffff",
+                colorGap: "#000000",
+                distortion: 0.5,
+                gap: 0.03,
+                glow: 0.8,
+            },
+        },
+    ],
 });
 
 /** The voronoi in the bubbles look. */
@@ -43,18 +47,22 @@ export const voronoiBubbles = defineScenario({
     name: "bubbles",
     description: t`Voronoi in the bubbles look.`,
     render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        scale: 0.75,
-        speed: 0.5,
-        frame: 0,
-        colors: ["#83c9fb"],
-        stepsPerColor: 1,
-        colorGlow: "#ffffff",
-        colorGap: "#ffffff",
-        distortion: 0.4,
-        gap: 0,
-        glow: 1,
-    } }],
+    when: [
+        {
+            set: {
+                scale: 0.75,
+                speed: 0.5,
+                frame: 0,
+                colors: ["#83c9fb"],
+                stepsPerColor: 1,
+                colorGlow: "#ffffff",
+                colorGap: "#ffffff",
+                distortion: 0.4,
+                gap: 0,
+                glow: 1,
+            },
+        },
+    ],
 });
 
 /** The voronoi in the lights look. */
@@ -63,16 +71,20 @@ export const voronoiLights = defineScenario({
     name: "lights",
     description: t`Voronoi in the lights look.`,
     render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        scale: 3.3,
-        speed: 0.5,
-        frame: 0,
-        colors: ["#fffffffc", "#bbff00", "#00ffff"],
-        colorGlow: "#ff00d0",
-        colorGap: "#ff00d0",
-        stepsPerColor: 2,
-        distortion: 0.38,
-        gap: 0.0,
-        glow: 1.0,
-    } }],
+    when: [
+        {
+            set: {
+                scale: 3.3,
+                speed: 0.5,
+                frame: 0,
+                colors: ["#fffffffc", "#bbff00", "#00ffff"],
+                colorGlow: "#ff00d0",
+                colorGap: "#ff00d0",
+                stepsPerColor: 2,
+                distortion: 0.38,
+                gap: 0.0,
+                glow: 1.0,
+            },
+        },
+    ],
 });

@@ -13,33 +13,54 @@ export const toggleGroupMoveWithArrowKeys = defineScenario({
     from: toggleGroupUnaligned,
     parameters: {},
     when: [
-        { focus: { role: "radio", name: "Left" }, then: [
+        {
+            focus: { role: "radio", name: "Left" },
+            then: [
                 { focused: {}, is: "Left" },
                 { name: { css: "[tabindex='0']" }, is: "Left" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Center" },
                 { name: { css: "[tabindex='0']" }, is: "Center" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Justify" },
                 { name: { css: "[tabindex='0']" }, is: "Justify" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Left" },
                 { name: { css: "[tabindex='0']" }, is: "Left" },
-            ] },
-        { press: "ArrowLeft", then: [
+            ],
+        },
+        {
+            press: "ArrowLeft",
+            then: [
                 { focused: {}, is: "Justify" },
                 { name: { css: "[tabindex='0']" }, is: "Justify" },
-            ] },
-        { press: "End", then: [
+            ],
+        },
+        {
+            press: "End",
+            then: [
                 { focused: {}, is: "Justify" },
                 { name: { css: "[tabindex='0']" }, is: "Justify" },
-            ] },
-        { press: "Home", then: [
+            ],
+        },
+        {
+            press: "Home",
+            then: [
                 { focused: {}, is: "Left" },
                 { name: { css: "[tabindex='0']" }, is: "Left" },
-            ] },
+            ],
+        },
     ],
 });

@@ -13,58 +13,97 @@ export const treeMoveThroughItems = defineScenario({
     from: treeWorkExpanded,
     parameters: {},
     when: [
-        { focus: { role: "treeitem", name: "Trips" }, then: [
+        {
+            focus: { role: "treeitem", name: "Trips" },
+            then: [
                 { focused: {}, is: "Trips" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "Work" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "Plans" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
-            ] },
-        { press: "ArrowUp", then: [
+            ],
+        },
+        {
+            press: "ArrowUp",
+            then: [
                 { focused: {}, is: "Work" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
-            ] },
-        { press: "ArrowUp", then: [
+            ],
+        },
+        {
+            press: "ArrowUp",
+            then: [
                 { focused: {}, is: "Trips" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Trips" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: true },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Lisbon" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: true },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "Porto" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: true },
-            ] },
-        { press: "ArrowLeft", then: [
+            ],
+        },
+        {
+            press: "ArrowLeft",
+            then: [
                 { focused: {}, is: "Trips" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: true },
-            ] },
-        { press: "ArrowLeft", then: [
+            ],
+        },
+        {
+            press: "ArrowLeft",
+            then: [
                 { focused: {}, is: "Trips" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
-            ] },
-        { press: "End", then: [
+            ],
+        },
+        {
+            press: "End",
+            then: [
                 { focused: {}, is: "Recipes" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
-            ] },
-        { press: "Home", then: [
+            ],
+        },
+        {
+            press: "Home",
+            then: [
                 { focused: {}, is: "Trips" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
-            ] },
-        { press: "r", then: [
+            ],
+        },
+        {
+            press: "r",
+            then: [
                 { focused: {}, is: "Recipes" },
                 { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -77,14 +116,21 @@ export const treeSelectWithEnterAndClick = defineScenario({
     from: treeWorkExpanded,
     parameters: {},
     when: [
-        { press: "Enter", target: { role: "treeitem", name: "Recipes" }, then: [
+        {
+            press: "Enter",
+            target: { role: "treeitem", name: "Recipes" },
+            then: [
                 { texts: { role: "treeitem", selected: true }, is: ["Recipes"] },
                 { text: { role: "status" }, is: "recipes" },
-            ] },
-        { click: { role: "treeitem", name: "Plans" }, then: [
+            ],
+        },
+        {
+            click: { role: "treeitem", name: "Plans" },
+            then: [
                 { texts: { role: "treeitem", selected: true }, is: ["Plans"] },
                 { text: { role: "status" }, is: "plans" },
-            ] },
+            ],
+        },
     ],
 });
 

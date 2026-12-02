@@ -9,11 +9,9 @@ export const publish = defineScenario({
     interaction: machineInteraction,
     name: "publish",
     description: t`Publish an app's release.`,
-    
+
     parameters: {},
-    when: [
-        { publish: "apps", operation: "release.publish", times: 1 },
-    ],
+    when: [{ publish: "apps", operation: "release.publish", times: 1 }],
 });
 
 /** Install a published app in the owner's home. */
@@ -22,12 +20,9 @@ export const create = defineScenario({
     interaction: machineInteraction,
     name: "create",
     description: t`Install a published app in the owner's home.`,
-    
+
     parameters: {},
-    when: [
-        { publish: "apps" },
-        { install: "apps", operation: "app.install", times: 1 },
-    ],
+    when: [{ publish: "apps" }, { install: "apps", operation: "app.install", times: 1 }],
     then: [{ count: "team", is: 0 }],
 });
 
@@ -37,11 +32,9 @@ export const launch = defineScenario({
     interaction: machineInteraction,
     name: "launch",
     description: t`Launch the start page from the browser.`,
-    
+
     parameters: { launches: 3 },
-    when: [
-        { launch: "home", view: "start", operation: "app.launch", times: "{launches}" },
-    ],
+    when: [{ launch: "home", view: "start", operation: "app.launch", times: "{launches}" }],
 });
 
 /** Update an installed app to its next release. */
@@ -50,7 +43,7 @@ export const update = defineScenario({
     interaction: machineInteraction,
     name: "update",
     description: t`Update an installed app to its next release.`,
-    
+
     parameters: {},
     when: [
         { publish: "apps" },

@@ -88,9 +88,13 @@ export const sidebarNotebooks = defineScenario({
             </SidebarInset>
         </SidebarProvider>
     ),
-    when: [{ set: {
-        collapsible: "icon",
-    } }],
+    when: [
+        {
+            set: {
+                collapsible: "icon",
+            },
+        },
+    ],
 });
 
 /** An app's sidebar of notebooks collapsed to its icons beside its main content. */
@@ -132,9 +136,13 @@ export const sidebarNotebooksCollapsed = defineScenario({
             </SidebarInset>
         </SidebarProvider>
     ),
-    when: [{ set: {
-        collapsible: "icon",
-    } }],
+    when: [
+        {
+            set: {
+                collapsible: "icon",
+            },
+        },
+    ],
 });
 
 /** A sidebar's notebook entry, set on its own. */

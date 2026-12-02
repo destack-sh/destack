@@ -8,12 +8,16 @@ export const inputDefault = defineScenario({
     name: "default",
     description: t`A search box that names itself for assistive technology.`,
     render: (properties) => <Input {...properties} />,
-    when: [{ set: {
-        type: "search",
-        name: "query",
-        placeholder: "Search notes",
-        "aria-label": "Search notes",
-    } }],
+    when: [
+        {
+            set: {
+                type: "search",
+                name: "query",
+                placeholder: "Search notes",
+                "aria-label": "Search notes",
+            },
+        },
+    ],
 });
 
 /** The search box marked invalid. */
@@ -22,11 +26,15 @@ export const inputInvalid = defineScenario({
     name: "invalid",
     description: t`The search box marked invalid.`,
     render: (properties) => <Input {...properties} />,
-    when: [{ set: {
-        type: "search",
-        name: "query",
-        placeholder: "Search notes",
-        "aria-label": "Search notes",
-        "aria-invalid": "true",
-    } }],
+    when: [
+        {
+            set: {
+                type: "search",
+                name: "query",
+                placeholder: "Search notes",
+                "aria-label": "Search notes",
+                "aria-invalid": "true",
+            },
+        },
+    ],
 });

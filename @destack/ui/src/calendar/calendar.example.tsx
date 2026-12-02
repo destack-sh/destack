@@ -32,10 +32,14 @@ export const calendarTripDays = defineScenario({
             />
         );
     },
-    when: [{ set: {
-        numberOfMonths: 1,
-        showWeekNumber: false,
-    } }],
+    when: [
+        {
+            set: {
+                numberOfMonths: 1,
+                showWeekNumber: false,
+            },
+        },
+    ],
 });
 
 /** A calendar at the end of October with the thirtieth selected and the fourth as today. */
