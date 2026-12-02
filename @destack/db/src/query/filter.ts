@@ -33,6 +33,8 @@ export interface FilterOptions {
     readonly convert?: (path: readonly string[], literal: Comparable) => Comparable;
     /** Whether a dotted name walks relations, by default, or is one field like an attribute. */
     readonly isRelational?: boolean;
+    /** The fields a dotted name reads one key of, as AIP-160 reads a map, such as JSON columns. */
+    readonly maps?: ReadonlySet<string>;
 }
 
 /** Filters in AIP-160's filter language with SQL's precedence, read into conditions. */
@@ -149,11 +151,13 @@ class FilterReader {
         if (field?.kind !== "word" || KEYWORDS.has(field.text) || field.text.startsWith("@")) {
             throw this.#refuse("expected a field", field?.start ?? this.#filter.length);
         }
-        const path = this.#options.isRelational === false ? [field.text] : field.text.split(".");
-        const [name] = path;
+        const path = this.#path(field.text);
+        const isRelational = this.#options.isRelational !== false;
+        const segments = isRelational ? field.text.split(".") : path;
+        const [name] = segments;
         if (
             name === undefined ||
-            path.some((segment) => segment === "") ||
+            segments.some((segment) => segment === "") ||
             (this.#options.fields !== undefined && !this.#options.fields.has(name))
         ) {
             throw this.#refuse(`unknown field ${field.text}`, field.start);
@@ -172,6 +176,18 @@ class FilterReader {
         }
 
         return nest(path, compare(comparator.text, value));
+    }
+
+    /** Split a field's name into the relations it walks, keeping a map's key with the map. */
+    #path(name: string): readonly string[] {
+        // keep a name whole without relations, or as a map and its key
+        const path = name.split(".");
+        const [head] = path;
+        const isWhole =
+            this.#options.isRelational === false ||
+            (head !== undefined && path.length === 2 && this.#options.maps?.has(head) === true);
+
+        return isWhole ? [name] : path;
     }
 
     /** Read a restriction's value: quoted text, a named value, null, boolean, number or word. */

@@ -149,7 +149,7 @@ onPostgresql(
                     detail: "create table",
                     phase: "tables",
                     statements: [
-                        `CREATE TABLE "${qualified}" (\n    "id" text COLLATE "C" NOT NULL,\n    "title" text COLLATE "C",\n    CONSTRAINT "${qualified}_id_pk" PRIMARY KEY ("id")\n)`,
+                        `CREATE TABLE "${qualified}" (\n    "id" text NOT NULL,\n    "title" text,\n    CONSTRAINT "${qualified}_id_pk" PRIMARY KEY ("id")\n)`,
                     ],
                 },
             ],

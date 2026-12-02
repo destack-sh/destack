@@ -70,12 +70,8 @@ export function alterColumn(
     // convert the values to another type
     if (from.type !== to.type) {
         statements.push(
-            `ALTER TABLE ${target} ALTER COLUMN ${column} TYPE ${typed(to)} USING ${column}::${to.type}`,
+            `ALTER TABLE ${target} ALTER COLUMN ${column} TYPE ${to.type} USING ${column}::${to.type}`,
         );
-    }
-    // compare the values under another collation
-    else if (from.collation !== to.collation) {
-        statements.push(`ALTER TABLE ${target} ALTER COLUMN ${column} TYPE ${typed(to)}`);
     }
 
     // alter the nullability and default
@@ -184,7 +180,7 @@ export function rebuildTables(rebuilds: readonly TableRebuild[]): string[] {
 /** Write one column's definition. */
 function columnDefinition(column: ColumnDescription, dialect: Dialect): string {
     // write the type, default and nullability
-    const terms = [quote(column.name), typed(column)];
+    const terms = [quote(column.name), column.type];
     if (column.generated !== undefined) {
         terms.push(
             `GENERATED ALWAYS AS (${column.generated.expression}) ${storage(column, dialect)}`,
@@ -197,13 +193,6 @@ function columnDefinition(column: ColumnDescription, dialect: Dialect): string {
     }
 
     return terms.join(" ");
-}
-
-/** Write a column's type with its collation. */
-function typed(column: ColumnDescription): string {
-    return column.collation === undefined
-        ? column.type
-        : `${column.type} COLLATE ${quote(column.collation)}`;
 }
 
 /** Write a generated column's storage. */

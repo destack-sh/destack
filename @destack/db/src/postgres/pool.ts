@@ -3,7 +3,7 @@ import type { Environment, Scheduler } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 import postgres from "postgres";
-import { DatabaseError } from "../error/error.ts";
+import { DatabaseError, errorCode } from "../error/error.ts";
 
 /** The connections of one pool: five, within the six a Worker opens per Hyperdrive. */
 const POOL_CONNECTIONS = 5;
@@ -13,6 +13,12 @@ const RESERVE_WAIT_MILLISECONDS = 30_000;
 
 /** The search path of every connection: none, so a statement naming no schema fails. */
 const NO_SCHEMA = '""';
+
+/** The collation of every database Destack stores in: C, comparing text by its UTF-8 bytes. */
+const COLLATION = "C";
+
+/** The SQLSTATE of creating a database that exists. */
+const DUPLICATE_DATABASE = "42P04";
 
 /** The PostgreSQL type identifiers of json and jsonb. */
 const JSON_TYPES = [114, 3802] as const;
@@ -45,6 +51,8 @@ export class PostgresPool {
     readonly #pending;
     /** The waits for a connection that ran out. */
     readonly #timeouts;
+    /** The check that the pool's database compares text by byte, run once. */
+    #locale: Promise<void> | undefined;
 
     /** Open a pool of a server, passing JSON as text and reporting the server's warnings. */
     constructor(
@@ -161,6 +169,53 @@ export class PostgresPool {
         } finally {
             this.release(sql);
         }
+    }
+
+    /** Create a database on the pool's server unless it exists, collating text by byte. */
+    async create(
+        name: string,
+        environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
+    ): Promise<void> {
+        await this.run(environment, async (sql) => {
+            // create it from the pristine template in the byte collation, another creator winning alike
+            try {
+                await sql.unsafe(
+                    `CREATE DATABASE "${name}" TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER libc LOCALE '${COLLATION}'`,
+                );
+            } catch (error) {
+                if (errorCode(error) !== DUPLICATE_DATABASE) {
+                    throw error;
+                }
+            }
+        });
+    }
+
+    /** Drop a database of the pool's server with its connections, unless it is gone. */
+    async drop(
+        name: string,
+        environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
+    ): Promise<void> {
+        await this.run(environment, async (sql) => {
+            await sql.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+        });
+    }
+
+    /** Require the pool's database to collate text by byte, as SQLite and memory do, once. */
+    requireLocale(environment: Pick<DatabaseEnvironment, "clock" | "scheduler">): Promise<void> {
+        this.#locale ??= this.run(environment, async (sql) => {
+            // read the database's collation provider and collation
+            const [found] = await sql<{ readonly provider: string; readonly collation: string }[]>`
+                SELECT datlocprovider AS provider, coalesce(datlocale, datcollate) AS collation
+                FROM pg_database WHERE datname = current_database()`;
+            if (found?.provider !== "c" || found.collation !== COLLATION) {
+                throw DatabaseError.of(
+                    "DATABASE_BROKEN",
+                    `database '${this.#pool}' is broken: collates text by '${found?.collation ?? "unknown"}', not by byte as '${COLLATION}'`,
+                );
+            }
+        });
+
+        return this.#locale;
     }
 
     /** Call back whenever the listening connection closes, until stopped. */

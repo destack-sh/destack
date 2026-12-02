@@ -1,10 +1,8 @@
 import postgres from "postgres";
-import { expect, onTestFinished, testOn } from "@destack/test";
+import { expect, onTestFinished, refusal, testOn } from "@destack/test";
 import { present, schema, Uuid } from "@destack/schema";
 import { Commit, typedChannel } from "../channel/channel.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
-import { applyPlan } from "../migration/apply.ts";
-import { DATABASE_MANAGER, declareState } from "../migration/state.ts";
 import { asc, eq, sql, type SQL } from "../sql/index.ts";
 import { integer, text } from "../table/column.ts";
 import { defineTable, TABLE } from "../table/table.ts";
@@ -77,7 +75,7 @@ onPostgresql(
     },
 );
 
-/** The test database whose default collation is ICU's English order, where `_` < `a` < `B`. */
+/** The test database collating text by ICU's English order, where `_` < `a` < `B`. */
 const ICU_DATABASE = "destack_test_icu";
 
 /** The keys of the listed files in byte order: capital, underscore, small, accented letter. */
@@ -100,98 +98,53 @@ const QueryPlan = schema.object({
     "QUERY PLAN": schema.array(schema.object({ Plan: schema.json() })),
 });
 
-onPostgresql(
-    "list text keys in byte order through their index once migrated to byte collation, in a database collating by ICU",
-    async () => {
-        // run in a world of its own
-        const world = testSimulation().environment("test");
+onPostgresql("list text keys in byte order through their index", async () => {
+    // file the keys in reverse
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([entry], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.insert(entry).values(KEYS.toReversed().map((key) => ({ key, size: 1 })));
 
-        // create the ICU database once across concurrent runs
-        const address = TestDatabase.address();
-        const server = postgres(address, {
-            max: 1,
-            onnotice: reportNotices(world.telemetry),
-        });
-        onTestFinished(() => server.end());
-        const [existing] = await server`SELECT 1 FROM pg_database WHERE datname = ${ICU_DATABASE}`;
-        if (existing === undefined) {
-            await server
-                .unsafe(
-                    `CREATE DATABASE ${ICU_DATABASE} TEMPLATE template0 LOCALE_PROVIDER icu ICU_LOCALE 'en-US' LOCALE 'C'`,
-                )
-                .catch((error: unknown) => {
-                    if (!(error instanceof postgres.PostgresError && error.code === "42P04")) {
-                        throw error;
-                    }
-                });
-        }
+    // list the first three by key, and explain the same listing
+    const table = entry[TABLE].sqlName;
+    const listing = sql`SELECT key, size FROM ${sql.relation(table)} ORDER BY key LIMIT 3`;
+    const listed = await database.select().from(entry).orderBy(asc(entry.key)).limit(3);
 
-        // connect to a separate schema in the ICU database
-        const icu = new URL(address);
-        icu.pathname = `/${ICU_DATABASE}`;
-        const administration = postgres(icu.href, {
-            max: 1,
-            onnotice: reportNotices(world.telemetry),
-        });
-        const name = `test_${Uuid.v4(world.random).replaceAll("-", "")}`;
-        await administration.unsafe(`CREATE SCHEMA "${name}"`);
-        const database = await connectPostgres(icu.href, [entry], {
-            environment: world,
-            schema: name,
-        });
-        onTestFinished(async () => {
-            await database.close();
-            await administration.unsafe(`DROP SCHEMA "${name}" CASCADE`);
-            await administration.end();
+    // read them in byte order straight from the index
+    expect({
+        keys: listed.map((row) => row.key),
+        plan: await explain(database, listing),
+    }).toEqual({ keys: ["B", "_", "a"], plan: ["Limit", "Index Scan"] });
+});
+
+onPostgresql("refuse a database collating text by locale", async () => {
+    // create the ICU database once across concurrent runs
+    const world = testSimulation().environment("test");
+    const address = TestDatabase.address();
+    const server = postgres(address, { max: 1, onnotice: reportNotices(world.telemetry) });
+    onTestFinished(() => server.end());
+    await server
+        .unsafe(
+            `CREATE DATABASE ${ICU_DATABASE} TEMPLATE template0 LOCALE_PROVIDER icu ICU_LOCALE 'en-US' LOCALE 'C'`,
+        )
+        .catch((error: unknown) => {
+            if (!(error instanceof postgres.PostgresError && error.code === "42P04")) {
+                throw error;
+            }
         });
 
-        // create the table under the database's collation as declared before byte collation
-        const declared = declareState([entry], "postgresql");
-        const earlier = declared.map((state) => ({
-            ...state,
-            table: {
-                ...state.table,
-                columns: state.table.columns.map(({ collation: _collation, ...column }) => column),
-            },
-        }));
-        await applyPlan(
-            database,
-            await database.plan({ declared: earlier }, DATABASE_MANAGER),
-            DATABASE_MANAGER,
-        );
-        await database.insert(entry).values(KEYS.toReversed().map((key) => ({ key, size: 1 })));
-        const table = entry[TABLE].sqlName;
-        const listing = sql`SELECT key, size FROM ${sql.relation(table)} ORDER BY key COLLATE "C" LIMIT 3`;
-        const list = async () =>
-            (await database.select().from(entry).orderBy(asc(entry.key)).limit(3)).map(
-                (row) => row.key,
-            );
-        const before = { keys: await list(), plan: await explain(database, listing) };
-
-        // collate the key by byte in one safe step
-        const plan = await database.plan({ declared }, DATABASE_MANAGER);
-        expect(
-            plan.steps.map((step) => [step.risk, step.action, step.target, step.statements]),
-        ).toEqual([
-            [
-                "safe",
-                "update",
-                `table/${table}/column/key`,
-                [`ALTER TABLE "${table}" ALTER COLUMN "key" TYPE text COLLATE "C"`],
-            ],
-        ]);
-        await applyPlan(database, plan, DATABASE_MANAGER);
-
-        // sort beside the index before the migration and read the index in byte order after it
-        expect({
-            before,
-            after: { keys: await list(), plan: await explain(database, listing) },
-        }).toEqual({
-            before: { keys: ["_", "a", "b"], plan: ["Limit", "Sort", "Seq Scan"] },
-            after: { keys: ["B", "_", "a"], plan: ["Limit", "Index Scan"] },
-        });
-    },
-);
+    // refuse connecting to it
+    const icu = new URL(address);
+    icu.pathname = `/${ICU_DATABASE}`;
+    expect(
+        await refusal(connectPostgres(icu.href, [entry], { environment: world, schema: "public" })),
+    ).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "DATABASE_BROKEN",
+        `database '${icu.host}/${ICU_DATABASE}' is broken: collates text by 'en-US', not by byte as 'C'`,
+    ]);
+});
 
 onPostgresql(
     "announce a schema's commits on its channel alone, never to a database of another schema",

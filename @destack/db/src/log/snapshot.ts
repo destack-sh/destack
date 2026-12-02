@@ -4,6 +4,7 @@ import { PreparedQuery } from "../query/prepared.ts";
 import { Projection } from "../query/selection.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { Condition, type OpenCondition, Scalar } from "../query/condition.ts";
+import { JsonKey } from "../query/json.ts";
 import { Predicate, type Match } from "../query/predicate.ts";
 import { Key } from "../query/key.ts";
 import { Change } from "./change.ts";
@@ -699,7 +700,11 @@ export class Snapshot {
     }
 
     /** Prepare a read of the table's logged columns, beside the head at a position. */
-    #prepare(table: Table, where: SQL, slots: readonly (Column | undefined)[]): PreparedQuery {
+    #prepare(
+        table: Table,
+        where: SQL,
+        slots: readonly (Column | JsonKey | undefined)[],
+    ): PreparedQuery {
         // select the logged columns, beside the head at a position, rendered once
         const fields = this.#fields(table, { extras: {} });
         const query = this.database.select(fields).from(table).where(where);
@@ -881,7 +886,7 @@ async function decides(
 ): Promise<boolean> {
     // decide only by the fields
     const binding = {
-        field: (name: string) => row[name],
+        field: (name: string) => JsonKey.read(row, name),
         placeholder: Predicate.unbound,
         exists: () => undefined,
         search: (search: Search) => table[TABLE].requireFullText().matches(row, search),

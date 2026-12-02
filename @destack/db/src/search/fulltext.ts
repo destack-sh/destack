@@ -6,7 +6,7 @@ import type { TableState } from "../migration/state.ts";
 import { LOG, LOG_TRANSACTION } from "../log/schema.ts";
 import { dialectSQL, inline, sql, type SQL, type SQLWrapper } from "../sql/index.ts";
 import { boundedName, relation } from "../table/namespace.ts";
-import { present, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { TABLE, type Table } from "../table/table.ts";
 import type { Row } from "../table/row.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -52,6 +52,9 @@ const FILL_BATCH = 1000;
 /** A searched column's logged value: text, or nothing. */
 const SearchedValue = schema.string().nullable();
 
+/** The JSON path to an object's string values, which a searched JSON column contributes. */
+const JSON_STRINGS = '$.* ? (@.type() == "string")';
+
 /** A row's logged image: its values by SQL column name. */
 const LoggedRow = schema.jsonObject();
 
@@ -65,20 +68,41 @@ export const Term = schema.object({
 /** A word an index has. */
 export type Term = schema.Infer<typeof Term>;
 
-/** A table's full-text search: its searched text columns and the index of their words. */
+/** A table's full-text search: its searched text and JSON columns and the index of their words. */
 export class FullTextIndex {
-    /** The searched text properties, in index order. */
+    /** The searched properties, in index order. */
     readonly properties: readonly string[];
     /** The SQL names of the searched columns, in index order. */
     readonly columns: readonly string[];
     /** The SQL name of the table that stores the index, an alias's source. */
     readonly table: string;
+    /** The SQL names of the searched JSON columns, whose objects' string values it reads. */
+    readonly json: ReadonlySet<string>;
 
-    /** Search some text columns of a table. */
-    constructor(properties: readonly string[], columns: readonly string[], table: string) {
+    /** Search some text and JSON columns of a table. */
+    constructor(
+        properties: readonly string[],
+        columns: readonly string[],
+        table: string,
+        json: ReadonlySet<string>,
+    ) {
+        // keep the searched columns, naming the JSON ones apart
         this.properties = properties;
         this.columns = columns;
         this.table = table;
+        this.json = json;
+    }
+
+    /** List the JSON columns among a table's searched ones. */
+    static jsonOf(state: TableState): ReadonlySet<string> {
+        // read each searched column of kind JSON
+        return new Set(
+            state.table.columns.flatMap((column) =>
+                column.kind === "json" && state.fullText?.includes(column.name) === true
+                    ? [column.name]
+                    : [],
+            ),
+        );
     }
 
     /** Name a table's full-text index: an FTS5 table in SQLite, a GIN index in PostgreSQL. */
@@ -100,8 +124,11 @@ export class FullTextIndex {
 
         // index the PostgreSQL document of the columns
         if (dialect === "postgresql") {
-            const identifiers = columns.map((column) => sql.identifier(column));
-            const document = inline(postgresDocument(identifiers), dialect);
+            const json = FullTextIndex.jsonOf(state);
+            const texts = columns.map((column) =>
+                postgresText(sql.identifier(column), json.has(column)),
+            );
+            const document = inline(postgresDocument(texts), dialect);
 
             return [`CREATE INDEX ${index} ON ${table} USING gin ((${document}))`];
         }
@@ -133,6 +160,7 @@ export class FullTextIndex {
                 session,
                 state.table.name,
                 columns,
+                FullTextIndex.jsonOf(state),
                 rows.map((row) => [String(row["key"]), row]),
                 undefined,
             );
@@ -158,10 +186,11 @@ export class FullTextIndex {
     /** Report whether a row's searched text contains each word of a search as a word's prefix. */
     matches(row: Row, search: Search): boolean {
         return search.isIn(
-            this.properties.flatMap((property) => {
-                const value = row[property];
+            this.properties.flatMap((property, position) => {
+                const column = present(this.columns[position], `the column of '${property}'`);
+                const text = searchedText(row[property], this.json.has(column));
 
-                return typeof value === "string" ? [value] : [];
+                return text === null ? [] : [text];
             }),
         );
     }
@@ -169,9 +198,10 @@ export class FullTextIndex {
     /** Write a search of the table's rows over bound columns, each word a word's prefix. */
     match(search: Search, columns: readonly SQLWrapper[], key: readonly SQLWrapper[]): SQL {
         const index = sql.relation(FullTextIndex.index(this.table));
+        const texts = columns.map((column, position) => this.#text(column, position));
 
         return dialectSQL({
-            postgresql: sql`${postgresDocument(columns)} @@ ${sql.param(tsqueryOf(search))}::tsquery`,
+            postgresql: sql`${postgresDocument(texts)} @@ ${sql.param(tsqueryOf(search))}::tsquery`,
             sqlite: isFound(key, index, startsOf(search)),
         });
     }
@@ -181,7 +211,9 @@ export class FullTextIndex {
         // list them from SQLite's index, and from the documents of PostgreSQL's
         const [first = ""] = word;
         const next = String.fromCodePoint((first.codePointAt(0) ?? 0) + 1);
-        const documents = postgresDocument(this.columns.map((column) => sql.identifier(column)));
+        const documents = postgresDocument(
+            this.columns.map((column, position) => this.#text(sql.identifier(column), position)),
+        );
         const listed = dialectSQL({
             sqlite: sql`SELECT term, doc AS "rows" FROM ${sql.relation(FullTextIndex.termTable(this.table))}
                 WHERE term >= ${sql.param(first)} AND term < ${sql.param(next)}`,
@@ -202,12 +234,17 @@ export class FullTextIndex {
         // test each column as every engine can
         const index = sql.relation(FullTextIndex.index(this.table));
         const tests = scored.map(({ property }, position) => {
-            // refuse a column the index leaves out
+            // refuse a column the index leaves out, and a JSON one, which matches unscored
             const indexed = this.properties.indexOf(property);
             if (indexed === -1) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
                     `relevance is invalid: missing full-text index`,
+                );
+            } else if (this.json.has(present(this.columns[indexed], property))) {
+                throw DatabaseError.of(
+                    "QUERY_INVALID",
+                    `relevance is invalid: scores text, not JSON column '${property}'`,
                 );
             }
 
@@ -308,7 +345,14 @@ export class FullTextIndex {
         const kept = [...rows]
             .filter(([, change]) => change.operation !== "delete")
             .map(([key, change]) => [key, LoggedRow.parse(JSON.parse(change.row))] as const);
-        await insertTokens(session, this.table, columns, kept, namespace);
+        await insertTokens(session, this.table, columns, this.json, kept, namespace);
+    }
+
+    /** Read a searched column as PostgreSQL text, a JSON column by its string values. */
+    #text(column: SQLWrapper, position: number): SQLWrapper {
+        const name = present(this.columns[position], `the searched column at ${String(position)}`);
+
+        return postgresText(column, this.json.has(name));
     }
 }
 
@@ -477,6 +521,7 @@ async function insertTokens(
     session: Session,
     table: string,
     columns: readonly string[],
+    json: ReadonlySet<string>,
     rows: readonly (readonly [key: string, row: Readonly<Record<string, unknown>>])[],
     namespace: string | undefined,
 ): Promise<void> {
@@ -491,7 +536,7 @@ async function insertTokens(
             key,
             rowToken(key),
             ...columns.map((column) => {
-                const text = SearchedValue.parse(row[column]);
+                const text = searchedText(row[column], json.has(column));
 
                 return text === null ? null : written(text).join(" ");
             }),
@@ -501,6 +546,31 @@ async function insertTokens(
             batch.flat(),
         );
     }
+}
+
+/** Read a searched value's text, a JSON object's by its string values, none for null. */
+function searchedText(value: unknown, isJson: boolean): string | null {
+    // read a text column's value as it is
+    if (!isJson) {
+        return SearchedValue.parse(value);
+    }
+
+    // read a JSON column's object, stored as text or decoded, by its string values
+    const decoded: unknown = typeof value === "string" ? JSON.parse(value) : value;
+    const parsed = schema.json().parse(decoded);
+    if (!JsonValue.isObject(parsed)) {
+        return null;
+    }
+    const strings = Object.values(parsed).filter((each) => typeof each === "string");
+
+    return strings.length === 0 ? null : strings.join(" ");
+}
+
+/** Read a PostgreSQL column as searched text, a JSON object's by its string values. */
+function postgresText(column: SQLWrapper, isJson: boolean): SQLWrapper {
+    return isJson
+        ? sql`(jsonb_path_query_array(${column}, ${sql.raw(literal(JSON_STRINGS))}))::text`
+        : column;
 }
 
 /** Write the PostgreSQL document of some columns: their tokens as lexemes, unparsed. */

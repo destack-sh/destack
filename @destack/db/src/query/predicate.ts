@@ -13,6 +13,7 @@ import { Column } from "../table/column.ts";
 import type { Row } from "../table/row.ts";
 import { TABLE, type Table } from "../table/table.ts";
 import { Order } from "./order.ts";
+import { JsonKey } from "./json.ts";
 import type { Namespace } from "./namespace.ts";
 import { DatabaseError } from "../error/error.ts";
 import type { Comparable, Condition, FieldReference, Operator, Scalar } from "./condition.ts";
@@ -266,7 +267,7 @@ function requireComparable(
         if (visited.kind === "compare" && isReference(visited.value)) {
             requireSameOrdering(table, visited.name, visited.value.field);
         } else if (isCompared && !Object.hasOwn(namespace.extras, visited.name)) {
-            Order.column(table, visited.name);
+            Order.expression(table, visited.name);
         } else if (
             visited.kind === "like" ||
             visited.kind === "characters" ||
@@ -325,7 +326,7 @@ function bind(
         field: (name) =>
             Object.hasOwn(namespace.extras, name)
                 ? Order.expression(table, name, namespace)
-                : columnOf(table, name),
+                : (JsonKey.of(table, name) ?? columnOf(table, name)),
         placeholder: (name) => {
             // require a bound value
             return placeholders[name] ?? unbound(name);
@@ -373,10 +374,10 @@ function render(predicate: Predicate, binding: Binding<SQLWrapper>): SQL {
         case "missing":
             return sql`(${binding.field(predicate.name)} IS NULL)`;
         case "like":
-            return renderLike(predicate, binding.field(predicate.name));
+            return renderLike(predicate, renderText(binding.field(predicate.name)));
         case "characters": {
             // match text with no character outside the set
-            const field = binding.field(predicate.name);
+            const field = renderText(binding.field(predicate.name));
 
             return dialectSQL({
                 postgresql: sql`(${field} !~ ${`[^${predicate.set}]`})`,
@@ -385,7 +386,7 @@ function render(predicate: Predicate, binding: Binding<SQLWrapper>): SQL {
         }
         case "length": {
             // compare the field's length in characters
-            const field = binding.field(predicate.name);
+            const field = renderText(binding.field(predicate.name));
             const length = sql`length(${field})`;
 
             return render(predicate.predicate, {
@@ -583,15 +584,27 @@ function renderValue(
         return binding.field(value.field);
     }
 
-    // stand a slot in for a literal, else bind a literal or a placeholder's value
+    // stand a slot in for a literal, read as a key's value compares
     if (binding.slot !== undefined && !(value instanceof Placeholder)) {
-        return binding.slot(field, value);
-    }
-    const scalar = value instanceof Placeholder ? binding.placeholder(value.placeholder) : value;
+        const slot = binding.slot(field, value);
 
-    return Column.is(field) && scalar !== null && !Column.isPlain(field)
-        ? sql`${new Parameter(field.definition.fromJson(scalar), field)}`
-        : sql`${scalar}`;
+        return field instanceof JsonKey ? field.operand(slot) : slot;
+    }
+
+    // bind a literal or a placeholder's value as its field compares
+    const scalar = value instanceof Placeholder ? binding.placeholder(value.placeholder) : value;
+    if (field instanceof JsonKey && scalar !== null) {
+        return field.bind(scalar);
+    } else if (Column.is(field) && scalar !== null && !Column.isPlain(field)) {
+        return sql`${new Parameter(field.definition.fromJson(scalar), field)}`;
+    } else {
+        return sql`${scalar}`;
+    }
+}
+
+/** Render a field as text, as patterns and lengths match it: a key's value as its text. */
+function renderText(field: SQLWrapper): SQLWrapper {
+    return field instanceof JsonKey ? field.text() : field;
 }
 
 /** Compile a predicate, decoding values as the table's columns store them, or as scalars. */
@@ -818,7 +831,7 @@ function unbound(name: string): never {
 function matches(match: Match, row: Row): boolean {
     return (
         match({
-            field: (name) => row[name],
+            field: (name) => JsonKey.read(row, name),
             placeholder: unbound,
             exists: () => undefined,
             search: () => undefined,

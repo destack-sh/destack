@@ -12,6 +12,7 @@ import {
     type Match,
     ModelQueryBuilder,
     Namespace,
+    JsonKey,
     Predicate,
     type Relation,
     Scalar,
@@ -839,7 +840,7 @@ export class ControlLoop {
 
         return (
             match({
-                field: (name) => row[name],
+                field: (name) => JsonKey.read(row, name),
                 placeholder: (name) => placeholders[name] ?? Predicate.unbound(name),
                 exists: () => undefined,
                 search: () => undefined,
@@ -1341,7 +1342,7 @@ export class ControlLoop {
     static #isMatch(match: Match, row: Row): boolean {
         return (
             match({
-                field: (name) => row[name],
+                field: (name) => JsonKey.read(row, name),
                 placeholder: (name) => Predicate.unbound(name),
                 exists: () => undefined,
                 search: () => undefined,

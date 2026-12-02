@@ -3,6 +3,7 @@ import type { JsonOf } from "../table/column.ts";
 import { DatabaseError } from "../error/error.ts";
 import { Search } from "../search/search.ts";
 import { Predicate } from "./predicate.ts";
+import { JsonKey, type JsonKeyOf } from "./json.ts";
 import { Namespace } from "./namespace.ts";
 import { Placeholder, type SQL } from "../sql/index.ts";
 import { type Moment, Now } from "./now.ts";
@@ -138,6 +139,8 @@ type KnownCondition<Row, Related, Composite extends PropertyKey = never> = {
         | CompositeCondition<NonNullable<Row[Name]>>
         | (Name extends keyof Related ? true | Related[Name] : never);
 } & { readonly [Name in Exclude<keyof Related, Composite>]?: true | Related[Name] } & {
+    readonly [Name in JsonKeyOf<Row, Composite>]: Comparable | Placeholder | FieldCondition;
+} & {
     /** Require the row's searched text to contain each word, as a word's prefix. */
     readonly SEARCH?: string;
     /** Require every condition. */
@@ -375,8 +378,8 @@ function resolveEntry(name: string, entry: OpenEntry, fields: ReadonlySet<string
 
         return { kind: "search", search: Search.parse(entry) };
     }
-    // compare a field
-    else if (fields.has(name)) {
+    // compare a field, or a key of a JSON column
+    else if (fields.has(name) || JsonKey.split(name) !== undefined) {
         return resolveField(name, entry);
     }
     // follow a relation

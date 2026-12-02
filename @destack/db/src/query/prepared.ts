@@ -13,6 +13,7 @@ import {
 } from "../sql/index.ts";
 import { Column, type ColumnValue, type DriverValue } from "../table/column.ts";
 import { TABLE, type Table } from "../table/table.ts";
+import { JsonKey } from "./json.ts";
 import { Predicate } from "./predicate.ts";
 import type { Comparable } from "./condition.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -37,13 +38,13 @@ export class PreparedQuery {
     /** The selection decoding the query's rows. */
     readonly projection: Projection;
     /** The column encoding each slot's literal, absent for a literal bound as it is. */
-    readonly slots: readonly (Column | undefined)[];
+    readonly slots: readonly (Column | JsonKey | undefined)[];
 
     /** Hold a prepared query. */
     constructor(
         template: StatementTemplate,
         projection: Projection,
-        slots: readonly (Column | undefined)[],
+        slots: readonly (Column | JsonKey | undefined)[],
     ) {
         this.template = template;
         this.projection = projection;
@@ -54,7 +55,7 @@ export class PreparedQuery {
     static of(
         query: SQLWrapper,
         fields: Selection,
-        slots: readonly (Column | undefined)[],
+        slots: readonly (Column | JsonKey | undefined)[],
         database: DatabaseConnection,
     ): PreparedQuery {
         return new PreparedQuery(
@@ -83,12 +84,17 @@ export class PreparedQuery {
     ): DriverStatement {
         const values: Record<string, DriverValue> = {};
         for (const [index, column] of this.slots.entries()) {
+            // encode a key's literal as its dialect compares it, else through its column
             const literal = literals[index];
-            const parameter =
-                column === undefined
-                    ? new Parameter(literal)
-                    : new Parameter(column.definition.fromJson(literal), column);
-            values[`s${String(index)}`] = parameter.encode(dialect, cipher);
+            if (column instanceof JsonKey) {
+                values[`s${String(index)}`] = JsonKey.encode(literal, dialect);
+            } else {
+                const parameter =
+                    column === undefined
+                        ? new Parameter(literal)
+                        : new Parameter(column.definition.fromJson(literal), column);
+                values[`s${String(index)}`] = parameter.encode(dialect, cipher);
+            }
         }
 
         return fill(this.template, values);
@@ -102,10 +108,10 @@ export class PreparedQuery {
     ): DriverStatement {
         const values: Record<string, DriverValue> = {};
         for (const [index, column] of this.slots.entries()) {
-            values[`s${String(index)}`] = new Parameter(written[index], column).encode(
-                dialect,
-                cipher,
-            );
+            values[`s${String(index)}`] =
+                column instanceof JsonKey
+                    ? JsonKey.encode(written[index], dialect)
+                    : new Parameter(written[index], column).encode(dialect, cipher);
         }
 
         return fill(this.template, values);
@@ -158,14 +164,14 @@ export class PreparedQueryCache {
         table: Table,
         predicate: Predicate,
         shape: string,
-        prepare: (where: SQL, slots: readonly (Column | undefined)[]) => PreparedQuery,
+        prepare: (where: SQL, slots: readonly (Column | JsonKey | undefined)[]) => PreparedQuery,
     ): { readonly prepared: PreparedQuery; readonly literals: readonly Comparable[] } {
         // key the shape, collecting its compared literals in render order
         const literals: Comparable[] = [];
         const keyed = `${shape} where ${Predicate.key(predicate, literals)}`;
         const prepared = this.take(table, keyed, () => {
             // stand a placeholder in for each literal, noting the column encoding it
-            const slots: (Column | undefined)[] = [];
+            const slots: (Column | JsonKey | undefined)[] = [];
             const slot = (field: SQLWrapper, literal: Comparable) => {
                 // refuse a literal the key walk collected at another position
                 const index = slots.length;
@@ -176,8 +182,10 @@ export class PreparedQueryCache {
                     );
                 }
 
-                // note the column encoding it
-                slots.push(Column.is(field) && !Column.isPlain(field) ? field : undefined);
+                // note the key or column encoding it
+                const isEncoded =
+                    field instanceof JsonKey || (Column.is(field) && !Column.isPlain(field));
+                slots.push(isEncoded ? field : undefined);
 
                 return sql.placeholder(`s${String(index)}`);
             };

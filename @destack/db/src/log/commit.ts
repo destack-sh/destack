@@ -11,11 +11,13 @@ import { Failure } from "@destack/error";
 import { type Comparable, Condition, Scalar } from "../query/condition.ts";
 import { Key } from "../query/key.ts";
 import { Namespace } from "../query/namespace.ts";
+import type { JsonKey } from "../query/json.ts";
 import { Predicate } from "../query/predicate.ts";
 import { Order } from "../query/order.ts";
 import type { QueryOptions } from "../query/option.ts";
 import {
-    type TableCondition,
+    type CompositeName,
+    type RecordImage,
     TABLE,
     type Select,
     type SelectRecord,
@@ -758,7 +760,7 @@ export class Transaction {
     #prepare(
         table: Table,
         where: SQL,
-        slots: readonly (Column | undefined)[],
+        slots: readonly (Column | JsonKey | undefined)[],
         order: Order | undefined,
         limit: number | undefined,
     ): PreparedQuery {
@@ -853,9 +855,13 @@ export class Transaction {
     /** Count the rows meeting a condition with the transaction's writes. */
     async count<Definition extends Table>(
         table: Definition,
-        where: TableCondition<Definition> = {},
+        where?: QueryOptions<NoInfer<RecordImage<Definition>>, CompositeName<Definition>>["where"],
     ): Promise<number> {
-        return (await this.view().read(table).findMany({ where })).length;
+        const found = await this.view()
+            .read(table)
+            .findMany(where === undefined ? {} : { where });
+
+        return found.length;
     }
 
     /** Write records as their rows, refusing all of them when one duplicates a unique key. */

@@ -1,5 +1,16 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import { asc, Condition, defineTable, eq, Expression, Order, sql, TABLE, text } from "../index.ts";
+import {
+    asc,
+    Condition,
+    defineTable,
+    eq,
+    Expression,
+    json,
+    Order,
+    sql,
+    TABLE,
+    text,
+} from "../index.ts";
 import { declareState } from "../migration/state.ts";
 import { changedTables, planTables } from "../migration/plan.ts";
 import { TestDatabase } from "../test/database.ts";
@@ -37,6 +48,28 @@ const note = defineTable(
         body: text("body"),
     },
     { log: {}, fullText: ["title", "body"] },
+);
+
+/** Deals whose title and the string values of their properties are searched. */
+const deal = defineTable(
+    "deal",
+    {
+        /** The deal. */
+        id: text("id").primaryKey(),
+        /** The scope. */
+        scope: text("scope").notNull(),
+        /** The title. */
+        title: text("title").notNull(),
+        /** The values of the deal's properties, by key. */
+        properties: json(
+            "properties",
+            schema.record(
+                schema.string(),
+                schema.union([schema.string(), schema.number(), schema.boolean()]),
+            ),
+        ).notNull(),
+    },
+    { log: {}, fullText: ["title", "properties"] },
 );
 
 /** The searches each test runs, alike in SQL and memory. */
@@ -272,6 +305,68 @@ test("score every script alike", async () => {
     }
 
     expect(differences).toEqual([]);
+});
+
+test("search the string values of a JSON column", async () => {
+    // store deals, then change one's values
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([deal], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    await storage.database.transaction((transaction) =>
+        transaction
+            .insert(deal)
+            .values([
+                {
+                    id: "a",
+                    scope: "s",
+                    title: "Renewal",
+                    properties: { customer: "Acme", seats: 3 },
+                },
+                {
+                    id: "b",
+                    scope: "s",
+                    title: "Expansion",
+                    properties: { customer: "Globex", renewal: true },
+                },
+            ])
+            .execute(),
+    );
+    await storage.database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(deal)
+                .set({ properties: { customer: "Initech", seats: 3 } })
+                .where(eq(deal.id, "a")),
+    );
+
+    // find string values by prefix in SQL and memory, never keys, numbers or booleans
+    const rows = await storage.database.select().from(deal).orderBy(asc(deal.id));
+    const found = async (search: string) => {
+        const selected = await storage.database
+            .select({ id: deal.id })
+            .from(deal)
+            .where(Condition.render({ SEARCH: search }, deal))
+            .orderBy(asc(deal.id));
+        const matched = rows.filter((row) =>
+            deal[TABLE].requireFullText().matches(row, Search.parse(search)),
+        );
+
+        return [selected.map((row) => row.id), matched.map((row) => row.id)];
+    };
+    const searches = ["init", "acme", "glob", "customer", "3", "true", "renewal"];
+    expect(
+        Object.fromEntries(
+            await Promise.all(searches.map(async (each) => [each, await found(each)])),
+        ),
+    ).toEqual({
+        init: [["a"], ["a"]],
+        acme: [[], []],
+        glob: [["b"], ["b"]],
+        customer: [[], []],
+        "3": [[], []],
+        true: [[], []],
+        renewal: [["a"], ["a"]],
+    });
 });
 
 test("look up by key", async () => {

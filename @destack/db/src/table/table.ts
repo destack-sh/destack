@@ -226,6 +226,7 @@ export class Table<
                               ),
                               state.fullText,
                               description.name,
+                              FullTextIndex.jsonOf(state),
                           ),
             },
         );
@@ -1530,7 +1531,7 @@ function encodeRow(
     return encoded;
 }
 
-/** Read a table's full-text index, refusing non-text columns and an unlogged table. */
+/** Read a table's full-text index over text and JSON columns, refusing an unlogged table. */
 function fullTextOf(
     name: string,
     sqlName: string,
@@ -1543,17 +1544,27 @@ function fullTextOf(
         throw new TypeError(`table '${name}' searches text, so its changes must be logged`);
     }
 
-    // require text columns
-    const untexted = search.find((property) => columns[property]?.definition.kind !== "text");
+    // require text or JSON columns
+    const kinds: ReadonlySet<string | undefined> = new Set(["text", "json"]);
+    const untexted = search.find((property) => !kinds.has(columns[property]?.definition.kind));
     if (untexted !== undefined) {
-        throw new TypeError(`table '${name}' searches '${untexted}', which is not text`);
+        throw new TypeError(
+            `table '${name}' searches '${untexted}', which is neither text nor JSON`,
+        );
     }
+
+    // read a JSON column's string values
+    const searched = search.map((property) => present(columns[property], property));
+    const objects = searched.flatMap((column) =>
+        column.definition.kind === "json" ? [column.definition.name] : [],
+    );
 
     return search.length === 0
         ? undefined
         : new FullTextIndex(
               search,
-              search.map((property) => present(columns[property], property).definition.name),
+              searched.map((column) => column.definition.name),
               sqlName,
+              new Set(objects),
           );
 }

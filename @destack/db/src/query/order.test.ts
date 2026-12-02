@@ -1,8 +1,8 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import type { JsonValue } from "@destack/schema";
+import { type JsonValue, schema } from "@destack/schema";
 import { TestDatabase } from "../test/database.ts";
 import { defineTable, Table } from "../table/table.ts";
-import { boolean, integer, text } from "../table/column.ts";
+import { boolean, integer, json, text } from "../table/column.ts";
 import { Order, type OrderKey } from "./order.ts";
 import { testSimulation } from "@destack/test/world";
 
@@ -21,6 +21,8 @@ const sample = defineTable("order_sample", {
     isOpen: boolean("is_open"),
     /** An instant. */
     dueAt: integer("due_at"),
+    /** The same kinds of values under keys of one JSON object, a key missing for a null. */
+    extra: json("extra", schema.record(schema.string(), schema.json())).notNull(),
 });
 
 /** The values of each column. */
@@ -30,6 +32,9 @@ const VALUES: Readonly<Record<string, readonly JsonValue[]>> = {
     isOpen: [true, false, null],
     dueAt: [0, 1790244000123, null],
 };
+
+/** The fields orders sort by: the columns, and the same values under keys of the JSON column. */
+const FIELDS = [...Object.keys(VALUES), ...Object.keys(VALUES).map((name) => `extra.${name}`)];
 
 /** Draw a seeded pseudo-random number. */
 function random(seed: { value: number }): number {
@@ -46,6 +51,16 @@ function pick<Value>(values: readonly Value[], seed: { value: number }): Value {
     }
 
     return picked;
+}
+
+/** Draw a JSON object of present values by key. */
+function extraOf(seed: { value: number }): Record<string, JsonValue> {
+    const entries = Object.entries(VALUES).map(([name, values]): [string, JsonValue] => [
+        name,
+        pick(values, seed),
+    ]);
+
+    return Object.fromEntries(entries.filter(([, value]) => value !== null));
 }
 
 test("sort and page alike", async () => {
@@ -69,6 +84,7 @@ test("sort and page alike", async () => {
                 ...Object.entries(VALUES).map(
                     ([name, values]) => [name, pick(values, seed)] as const,
                 ),
+                ["extra", extraOf(seed)],
             ]),
         ),
     );
@@ -78,7 +94,7 @@ test("sort and page alike", async () => {
     // sort by random keys and page after a random row
     for (let index = 0; index < ORDERS; index += 1) {
         const keys: OrderKey[] = Array.from({ length: 1 + Math.floor(random(seed) * 3) }, () => ({
-            column: pick(Object.keys(VALUES), seed),
+            column: pick(FIELDS, seed),
             direction: pick(["asc", "desc"] as const, seed),
         }));
         const order = Order.complete(keys, sample);

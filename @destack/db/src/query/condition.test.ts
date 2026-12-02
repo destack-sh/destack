@@ -2,7 +2,8 @@ import { asc, Placeholder, sql } from "../sql/index.ts";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { TestDatabase } from "../test/database.ts";
 import { defineTable, Table } from "../table/table.ts";
-import { bigint, boolean, integer, real, text } from "../table/column.ts";
+import { bigint, boolean, integer, json, real, text } from "../table/column.ts";
+import { type JsonValue, schema } from "@destack/schema";
 import { Condition, type Comparable, type Scalar } from "./condition.ts";
 import { Predicate } from "./predicate.ts";
 import { Namespace } from "./namespace.ts";
@@ -31,6 +32,8 @@ const sample = defineTable("condition_sample", {
     views: bigint("views"),
     /** An instant. */
     editedAt: integer("edited_at"),
+    /** Values of the other columns under keys of one object, a key missing for a null. */
+    extra: json("extra", schema.record(schema.string(), schema.json())),
 });
 
 /** The literal values of each column. */
@@ -42,6 +45,9 @@ const VALUES: Readonly<Record<string, readonly Scalar[]>> = {
     views: ["-9007199254740993", "0", "9007199254740993", null],
     editedAt: [0, 1790244000123, 1790244000124, null],
 };
+
+/** The columns whose values the JSON column also holds by key: all but the exact integers. */
+const KEYED = ["name", "count", "ratio", "isOpen", "editedAt"];
 
 /** Draw a seeded pseudo-random number. */
 function random(seed: { value: number }): number {
@@ -89,10 +95,27 @@ const NUMBERS = ["count", "ratio", "editedAt"] as const;
 /** The pattern operators drawn against names. */
 const PATTERN_OPERATORS = ["like", "ilike", "notLike", "notIlike"] as const;
 
+/** Draw a JSON object of present values by key. */
+function extraOf(seed: { value: number }): Record<string, JsonValue> {
+    const entries = KEYED.map((name): [string, JsonValue] => [
+        name,
+        pick(VALUES[name] ?? [], seed),
+    ]);
+
+    return Object.fromEntries(entries.filter(([, value]) => value !== null));
+}
+
+/** Name a column, or at random the JSON column's key holding the same kind of value. */
+function fieldOf(column: string, seed: { value: number }): string {
+    return KEYED.includes(column) && random(seed) < 0.5 ? `extra.${column}` : column;
+}
+
 /** Build a random nested condition. */
 function draw(seed: { value: number }, depth: number): Condition {
     // pick a field and its values, and a leaf at the bottom
-    const [name, listed] = pick(Object.entries(VALUES), seed);
+    const [column, listed] = pick(Object.entries(VALUES), seed);
+    const name = fieldOf(column, seed);
+    const named = fieldOf("name", seed);
     const values = listed.filter((value): value is Comparable => value !== null);
     const choice = Math.floor(random(seed) * (depth === 0 ? 10 : 15));
 
@@ -118,7 +141,7 @@ function draw(seed: { value: number }, depth: number): Condition {
     }
     // match a pattern
     else if (choice === 5) {
-        return { name: { [pick(PATTERN_OPERATORS, seed)]: pick(PATTERNS, seed) } };
+        return { [named]: { [pick(PATTERN_OPERATORS, seed)]: pick(PATTERNS, seed) } };
     }
     // compare with another field
     else if (choice === 6) {
@@ -130,15 +153,15 @@ function draw(seed: { value: number }, depth: number): Condition {
     else if (choice === 7) {
         const operator = pick(["eq", "gt", "lte"] as const, seed);
 
-        return { name: { length: { [operator]: Math.floor(random(seed) * 3) } } };
+        return { [named]: { length: { [operator]: Math.floor(random(seed) * 3) } } };
     }
     // match a start or an end
     else if (choice === 8) {
-        return { name: { [pick(["startsWith", "endsWith"] as const, seed)]: pick(ENDS, seed) } };
+        return { [named]: { [pick(["startsWith", "endsWith"] as const, seed)]: pick(ENDS, seed) } };
     }
     // match a character set
     else if (choice === 9) {
-        return { name: { characters: pick(CHARACTER_SETS, seed) } };
+        return { [named]: { characters: pick(CHARACTER_SETS, seed) } };
     }
     // combine operators on one field
     else if (choice === 10) {
@@ -176,11 +199,12 @@ test("decide random conditions alike", async () => {
     const rows = Array.from({ length: 60 }, (_, id) =>
         Table.decode(
             sample,
-            Object.fromEntries([
+            Object.fromEntries<JsonValue>([
                 ["id", id],
                 ...Object.entries(VALUES).map(
                     ([name, values]) => [name, pick(values, seed)] as const,
                 ),
+                ["extra", extraOf(seed)],
             ]),
         ),
     );

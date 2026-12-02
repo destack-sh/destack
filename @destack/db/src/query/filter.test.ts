@@ -70,11 +70,16 @@ test("escape and convert literals", () => {
 });
 
 test("nest dotted names", () => {
-    // walk the relation, or read the dotted key whole
+    // walk the relation, read the dotted key whole, or read a map's key
     expect([
         Filter.parse("project.status = open"),
         Filter.parse("session.status = crashed", { isRelational: false }),
-    ]).toEqual([{ project: { status: "open" } }, { "session.status": "crashed" }]);
+        Filter.parse("properties.priority = high", { maps: new Set(["properties"]) }),
+    ]).toEqual([
+        { project: { status: "open" } },
+        { "session.status": "crashed" },
+        { "properties.priority": "high" },
+    ]);
 });
 
 test("decide filters like SQL", () => {

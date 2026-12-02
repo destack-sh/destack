@@ -1,10 +1,11 @@
-import { combine, dialectSQL, sql, type SQL, type SQLWrapper } from "../sql/index.ts";
+import { combine, sql, type SQL, type SQLWrapper } from "../sql/index.ts";
 import { present, schema } from "@destack/schema";
-import { Column, type ColumnKind } from "../table/column.ts";
+import { Column, type ColumnKind, type ColumnValue } from "../table/column.ts";
 import type { Row } from "../table/row.ts";
 import { TABLE, type Table } from "../table/table.ts";
 import { Key } from "./key.ts";
 import { Expression } from "../expression/expression.ts";
+import { JsonKey, type JsonKeyOf } from "./json.ts";
 import type { Namespace } from "./namespace.ts";
 import { DatabaseError } from "../error/error.ts";
 
@@ -28,7 +29,9 @@ export type Direction = schema.Infer<typeof Direction>;
 /** How rows sort: each field's direction, in priority order. */
 export type OrderBy<Read = Row> = string extends keyof Read
     ? { readonly [Field in string]?: Direction }
-    : { readonly [Name in keyof Read]?: Direction };
+    : { readonly [Name in keyof Read]?: Direction } & {
+          readonly [Name in JsonKeyOf<Read>]: Direction;
+      };
 
 /** How rows sort, as callers write it. */
 export const OrderBy = {
@@ -68,11 +71,9 @@ export const Order = {
             );
         }
 
-        // require orderable columns or computed values
+        // require orderable columns, keys of JSON columns or computed values
         for (const key of order) {
-            if (!Object.hasOwn(namespace.extras, key.column)) {
-                Order.column(table, key.column);
-            }
+            Order.expression(table, key.column, namespace);
         }
     },
 
@@ -140,7 +141,10 @@ export const Order = {
     /** Compare two rows by an order. */
     rows(order: Order, left: Row, right: Row): number {
         for (const key of order) {
-            const compared = Order.missingFirst(left[key.column], right[key.column]);
+            const compared = Order.missingFirst(
+                JsonKey.read(left, key.column),
+                JsonKey.read(right, key.column),
+            );
             if (compared !== 0) {
                 return key.direction === "asc" ? compared : -compared;
             }
@@ -247,60 +251,54 @@ export const Order = {
         return leftPoint < rightPoint ? -1 : 1;
     },
 
-    /** Render a column or computed value to sort by, text by byte. */
+    /** Render a computed value, a key of a JSON column or a column to sort by. */
     expression(table: Table, name: string, namespace: Namespace = { extras: {} }): SQLWrapper {
-        // render a column collated by its declaration
         const expression = namespace.extras[name];
-        if (expression === undefined) {
-            return Order.column(table, name);
+
+        return expression === undefined
+            ? (JsonKey.of(table, name) ?? Order.column(table, name))
+            : Expression.render(expression, table, namespace);
+    },
+
+    /** Bind a row's value to compare with a field's, as its column or key reads it. */
+    bind(field: SQLWrapper, value: ColumnValue): SQLWrapper {
+        // bind a key's value as JSON, a column's by its encoding, and a computed one as it is
+        if (field instanceof JsonKey) {
+            return field.bind(value);
+        } else if (Column.is(field)) {
+            return sql.param(value, field);
+        } else {
+            return sql`${value}`;
         }
-
-        // render a computed value with text collated by byte
-        const rendered = Expression.render(expression, table, namespace);
-
-        return Expression.kind(expression, table, namespace) === "text"
-            ? dialectSQL({ sqlite: sql`${rendered}`, postgresql: sql`${rendered} COLLATE "C"` })
-            : rendered;
     },
 };
 
 /** Match rows equal to a row's value of one key. */
 function equal(table: Table, key: OrderKey, row: Row, namespace: Namespace): SQL {
-    // match a missing value, a computed one as it is, or a column value bound by its column
-    const value = row[key.column];
-    if (Object.hasOwn(namespace.extras, key.column)) {
-        const expression = Order.expression(table, key.column, namespace);
-
-        return value === null || value === undefined
-            ? sql`${expression} IS NULL`
-            : sql`${expression} = ${value}`;
-    }
-    const column = Order.column(table, key.column);
+    // match a missing value, or a present one bound as the field reads it
+    const field = Order.expression(table, key.column, namespace);
+    const value = JsonKey.read(row, key.column);
 
     return value === null || value === undefined
-        ? sql`${column} IS NULL`
-        : sql`${column} = ${sql.param(value, column)}`;
+        ? sql`${field} IS NULL`
+        : sql`${field} = ${Order.bind(field, value)}`;
 }
 
 /** Match rows after a row's value of one key. */
 function follow(table: Table, key: OrderKey, row: Row, namespace: Namespace): SQL {
     // follow a missing value by every present one when ascending
-    const computed = namespace.extras[key.column];
-    const column = computed === undefined ? Order.column(table, key.column) : undefined;
-    const expression =
-        computed === undefined ? column : Expression.render(computed, table, namespace);
-    const sorted = Order.expression(table, key.column, namespace);
-    const value = row[key.column];
+    const field = Order.expression(table, key.column, namespace);
+    const value = JsonKey.read(row, key.column);
     if (value === null || value === undefined) {
-        return key.direction === "asc" ? sql`${expression} IS NOT NULL` : sql`false`;
+        return key.direction === "asc" ? sql`${field} IS NOT NULL` : sql`false`;
     }
 
     // follow a present value by greater ones, or smaller and missing ones when descending
-    const bound = column === undefined ? sql`${value}` : sql.param(value, column);
+    const bound = Order.bind(field, value);
 
     return key.direction === "asc"
-        ? sql`${sorted} > ${bound}`
-        : sql`(${sorted} < ${bound} OR ${expression} IS NULL)`;
+        ? sql`${field} > ${bound}`
+        : sql`(${field} < ${bound} OR ${field} IS NULL)`;
 }
 
 /** Compare two numbers or exact integers by value. */

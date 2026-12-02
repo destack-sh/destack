@@ -9,6 +9,7 @@ export {
 } from "./condition.ts";
 export * from "./predicate.ts";
 export * from "./order.ts";
+export * from "./json.ts";
 export * from "./namespace.ts";
 export * from "./statement.ts";
 export * from "./key.ts";

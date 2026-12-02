@@ -86,9 +86,10 @@ export class TestDatabase<
         variables: Readonly<Record<string, string>> = {},
     ): (project: TestProject) => Promise<() => Promise<void>> {
         return async (project) => {
-            // drop the schemas of ended runs against PostgreSQL, keyed apart per server
+            // create the test database, then drop the schemas of ended runs, keyed apart per server
             const isPostgres = TestDatabase.target(project) === "postgresql";
             if (isPostgres) {
+                await TestDatabase.provision();
                 await TestDatabase.prune();
                 await TestDatabase.close();
             }
@@ -136,6 +137,22 @@ export class TestDatabase<
         }
 
         return address;
+    }
+
+    /** Create the test database unless it exists, through its server's maintenance database. */
+    static async provision(): Promise<void> {
+        // name the test database, and reach its server through the maintenance database
+        const address = new URL(TestDatabase.address());
+        const name = address.pathname.slice(1);
+        address.pathname = "/postgres";
+
+        // create it in the byte locale
+        const maintenance = new postgresql.PostgresPool(address.href, HOST, { connections: 1 });
+        try {
+            await maintenance.create(name, HOST);
+        } finally {
+            await maintenance.end();
+        }
     }
 
     /** Select a database's statements in its world's telemetry, by its unique namespace. */

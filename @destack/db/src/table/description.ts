@@ -18,8 +18,6 @@ export const ColumnDescription = schema.object({
     value: schema.jsonObject(),
     /** The dialect-specific SQL type. */
     type: schema.string(),
-    /** The collation text compares by, absent for the dialect's byte order. */
-    collation: schema.string().exactOptional(),
     /** Whether the declaration allows NULL. */
     nullable: schema.boolean(),
     /** The SQL default expression. */
@@ -112,9 +110,6 @@ export const TableDescription = schema.object({
 /** A table's columns, constraints and indexes. */
 export type TableDescription = schema.Infer<typeof TableDescription>;
 
-/** The PostgreSQL collation comparing text by its UTF-8 bytes, as SQLite's default does. */
-const BYTE_COLLATION = "C";
-
 /** A primary key or unique constraint over some columns. */
 interface KeyConstraint {
     /** The constraint category. */
@@ -193,9 +188,6 @@ export function describeColumn(
         kind: definition.kind,
         value: JsonValue.object(toJsonSchema(definition.json)),
         type: definition.types[dialect],
-        ...(dialect === "postgresql" && definition.types.postgresql === "text"
-            ? { collation: BYTE_COLLATION }
-            : {}),
         nullable: definition.nullable,
         ...(definition.default === undefined
             ? {}
