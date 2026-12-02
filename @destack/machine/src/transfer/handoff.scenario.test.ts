@@ -10,8 +10,7 @@ import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import * as object from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
-import { TestBuildStore } from "@destack/build/test";
-import { fixtureBuild, ids, TestSpace } from "../test/index.ts";
+import { fixtureBuild, ids, imageOf, TestSpace } from "../test/index.ts";
 
 test("serve referenced blobs only", async () => {
     // enroll the target as a machine of the space's account and let the owner move the space there
@@ -101,14 +100,12 @@ test("serve referenced blobs only", async () => {
 
 test("list stored blobs", async () => {
     // ship notes' release in the machine's layer
-    const host = testHost();
-    const directory = await host.files.makeTemporaryDirectory("destack-layer-");
-    const build = await fixtureBuild(ids.package, "2026.9.0", host.crypto);
-    const bundled = await TestBuildStore.layer([build], directory, host);
-    const image = present(bundled.images[0], "the bundled image");
+    const { crypto } = testHost();
+    const build = await fixtureBuild(ids.package, "2026.9.0", crypto);
+    const image = await imageOf(build, crypto);
 
-    // move the space with a snapshot row referencing the bundled image
-    const fixture = await TestSpace.open({ layer: bundled.layer });
+    // move the space with a snapshot row referencing the shipped image
+    const fixture = await TestSpace.open({ builtins: [build] });
     const now = fixture.machine.clock.now();
     const target = await fixture.universe.enroll(fixture.owner, ids.account, "http://target.test/");
     await fixture.serve();
