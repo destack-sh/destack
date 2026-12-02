@@ -62,6 +62,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
         image.root,
         { builds: base, modules: `${OriginPath.module}/` },
         (build) => store.get(build),
+        async (build) => build,
         host.crypto,
     );
     const example = present(
