@@ -43,6 +43,7 @@ export const TestPlan = {
             { name, scope },
             { ...subscribed, parameters: { queries: schema.json().parse(queries) } },
             "caller",
+            "pull",
         );
         await database.transaction(async (transaction) => {
             await transaction
