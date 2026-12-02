@@ -7,7 +7,7 @@ import {
     replica,
     replicaPosition,
 } from "@destack/sync";
-import { ALL_ROWS, NO_ROWS, type Affected, type Audience, Watch } from "@destack/sync/dataflow";
+import { type Audience, Watch } from "@destack/sync/dataflow";
 import {
     AccessContext,
     type Permission,
@@ -22,7 +22,7 @@ import { journal } from "../stack/db.ts";
 import {
     DatabaseError,
     sql,
-    type Condition,
+    Condition,
     type Row,
     type SQL,
     TABLE,
@@ -41,9 +41,9 @@ const PARENT_COLUMNS = ["parentPackageId", "parentType", "parentId"] as const;
 
 /** What a guard conceals from a reader: whole rows from a replica, guarded fields from a call. */
 type Concealment = "rows" | "fields";
-
+/** A follower of a scope's stream: the rows and fields its access gives it. */
 /** The audience access decides: a reader's rows of a scope's objects. */
-export class AccessAudience implements Audience {
+export class Follower implements Audience {
     /** The store serving the objects. */
     readonly #store: ObjectStore;
     /** The scope the stream follows. */
@@ -52,7 +52,7 @@ export class AccessAudience implements Audience {
     readonly #caller: AccessContext;
     /** The types whose personal values the stream showed, journaled once each. */
     readonly #revealed = new Set<ObjectType>();
-    /** Authorize the subscriber again, as it resolves access once access changes. */
+    /** Authorize the follower again, as it resolves access once access changes. */
     readonly #reauthorize: () => Promise<Authorization>;
     /** The object types the store knows, by table. */
     readonly #objects: ObjectTypeIndex;
@@ -66,7 +66,7 @@ export class AccessAudience implements Audience {
     readonly #storage: ObjectStorage;
     /** The durable log position access was decided at, for ephemeral and external objects. */
     #decided: LogPosition | undefined;
-    /** Whether the subscriber has every row by containing the scope, deciding guarded fields. */
+    /** Whether the follower has every row by containing the scope, deciding guarded fields. */
     readonly #isContained: boolean;
     /** What the guard conceals from the reader: whole rows, or guarded fields. */
     readonly #concealment: Concealment;
@@ -119,7 +119,7 @@ export class AccessAudience implements Audience {
             readonly within?: readonly ObjectReference[];
             readonly via?: readonly string[];
         } = {},
-    ): Promise<AccessAudience> {
+    ): Promise<Follower> {
         // decide ephemeral and external objects at the durable position
         const storage = options.storage ?? "durable";
         const isContained = options.isContained ?? false;
@@ -127,9 +127,7 @@ export class AccessAudience implements Audience {
 
         // read the scopes a follower replicates chains via
         const via =
-            options.via === undefined
-                ? []
-                : await AccessAudience.#relays(store, options.via, reader);
+            options.via === undefined ? [] : await Follower.#relays(store, options.via, reader);
 
         // authorize the reader now as a principal, a contained caller or a remote caller this store serves
         const reauthorize = async () => {
@@ -149,7 +147,7 @@ export class AccessAudience implements Audience {
             return authorization;
         };
 
-        return new AccessAudience(
+        return new Follower(
             store,
             scope,
             reader,
@@ -169,11 +167,11 @@ export class AccessAudience implements Audience {
         scope: string,
         authorization: Authorization,
         storage: ObjectStorage,
-    ): Promise<AccessAudience> {
+    ): Promise<Follower> {
         // decide ephemeral and external objects at the durable position
         const decided = storage === "durable" ? undefined : await store.database.log.position();
 
-        return new AccessAudience(
+        return new Follower(
             store,
             scope,
             authorization.context(),
@@ -394,85 +392,179 @@ export class AccessAudience implements Audience {
         await this.#authorize();
     }
 
-    /** Read the rows beyond the changed row whose visibility a change may change. */
-    async affects(change: Change): Promise<Affected> {
+    /** Report whether a change alters the follower's own decisions, deciding every row again. */
+    async redecides(change: Change): Promise<boolean> {
         // require the follower to replicate its via scopes again after a change their decisions read
-        const via = this.#via.filter((relay) => Watch.matches(relay.watches, change));
-        if (via.length > 0 && !Watch.matches(this.#deciding(), change)) {
+        if (this.#isRelayed(change)) {
+            const via = this.#via.filter((relay) => Watch.matches(relay.watches, change));
             await Promise.all(via.map((relay) => relay.require()));
 
-            return NO_ROWS;
+            return false;
         }
 
-        // leave roles the caller has no binding of, and another identity's relationship to its row
-        if (
-            ((change.table === accessRole || change.table === accessRolePermission) &&
-                !this.#hasRole(change)) ||
-            (change.table === accessRelationship && !this.#isConcerned(change))
-        ) {
-            return NO_ROWS;
+        // keep the decisions on a change that leaves the follower's access alone
+        if (!this.#isConcerned(change)) {
+            return false;
         }
-
-        // affect every row of another storage on an access change, as it decides as of one position
-        if (this.#storage !== "durable" && decisionTables.includes(change.table)) {
-            return ALL_ROWS;
+        // redecide on an access change of another storage, as it decides as of one position
+        else if (this.#storage !== "durable") {
+            return decisionTables.includes(change.table);
         }
-        // affect a relationship's object and what reads through it
+        // redecide on a subject set's relationship or one of an unserved type
         else if (change.table === accessRelationship) {
-            return await this.#relatedRows(change);
+            return this.#related(change) === undefined;
         }
-        // affect every row on another access change: roles, grants and scopes
-        else if (decisionTables.includes(change.table)) {
-            return ALL_ROWS;
+        // redecide on a role or grant change, leaving scope changes to their rows
+        else {
+            return decisionTables.includes(change.table) && change.table !== Scope.table;
+        }
+    }
+
+    /** Find the other rows whose visibility a change may alter, read at some positions. */
+    async rows(
+        change: Change,
+    ): Promise<
+        ((positions: readonly LogPosition[]) => Promise<ReadonlyMap<Table, Condition>>) | undefined
+    > {
+        // reach none on a change the follower's access ignores, or of another storage, which redecides
+        const related = change.table === accessRelationship ? this.#related(change) : undefined;
+        if (this.#isRelayed(change) || !this.#isConcerned(change) || this.#storage !== "durable") {
+            return undefined;
+        }
+        // reach a relationship's objects, what reads through them, and a scope object's rows
+        else if (change.table === accessRelationship) {
+            return related === undefined ? undefined : this.#reach(related.objects, related.scopes);
+        }
+        // reach a changed scope's object, what reads through it and the rows within it
+        else if (change.table === Scope.table) {
+            const rows = [Change.before(change), Change.after(change)].filter(
+                (row) => row !== null,
+            );
+            const scopes = rows.map((row) => Follower.#identifier(row, "scope"));
+
+            // take the scope's object where its type maps here, leaving out the universe's
+            const objects = rows.flatMap((row) => {
+                const type = { packageId: row["packageId"], type: row["type"] };
+                const mapping = this.#store.authorizer.schema.mapping(
+                    ObjectTypeReference.parse(type),
+                );
+
+                return mapping === undefined
+                    ? []
+                    : [{ table: mapping.table, id: Follower.#identifier(row, "scope") }];
+            });
+
+            return this.#reach(objects, scopes);
         }
 
-        // affect a row moved under another parent and what reads through it
+        // reach a row moved under another parent and what reads through it
         const object = this.#objects.get(change.table);
         const moved = Change.after(change);
         const isMoved =
-            this.#storage === "durable" &&
             object?.parent !== undefined &&
             change.operation === "update" &&
             PARENT_COLUMNS.some((column) => change.before[column] !== change.after[column]);
 
         return isMoved && moved !== null
-            ? {
-                  kind: "rows",
-                  read: (positions) =>
-                      this.#throughRows(positions, [
-                          {
-                              table: change.table,
-                              id: AccessAudience.#identifier(moved, "id"),
-                          },
-                      ]),
-              }
-            : NO_ROWS;
+            ? this.#reach([{ table: change.table, id: Follower.#identifier(moved, "id") }], [])
+            : undefined;
     }
 
-    /** Read the rows a relationship decides: its object's and what reads through it. */
-    async #relatedRows(change: Change): Promise<Affected> {
-        // affect every row for a subject set's or a scope's relationship
+    /** Report whether a change only decides the follower's via scopes, which replicate it again. */
+    #isRelayed(change: Change): boolean {
+        const isVia = this.#via.some((relay) => Watch.matches(relay.watches, change));
+
+        return isVia && !Watch.matches(this.#deciding(), change);
+    }
+
+    /** Report whether a change may alter the follower's access, unlike another identity's role. */
+    #isConcerned(change: Change): boolean {
+        const isRole = change.table === accessRole || change.table === accessRolePermission;
+        if (isRole) {
+            return this.#hasRole(change);
+        } else if (change.table === accessRelationship) {
+            return this.#isRelated(change);
+        } else {
+            return true;
+        }
+    }
+
+    /** List a relationship's objects and scope objects, none for a subject set or unserved type. */
+    #related(change: Change):
+        | {
+              readonly objects: readonly { readonly table: Table; readonly id: string }[];
+              readonly scopes: readonly string[];
+          }
+        | undefined {
+        // collect each image's object
         const objects: { readonly table: Table; readonly id: string }[] = [];
+        const scopes: string[] = [];
         for (const row of [Change.before(change), Change.after(change)]) {
             if (row === null) {
                 continue;
             }
+
+            // leave a subject set's relationship and one of a type not served here
             const type = { packageId: row["objectPackageId"], type: row["objectType"] };
             const mapping = this.#store.authorizer.schema.mapping(ObjectTypeReference.parse(type));
-            if (
-                row["subjectRelation"] !== null ||
-                mapping === undefined ||
-                mapping.policy.definition.scope === true
-            ) {
-                return ALL_ROWS;
+            if (row["subjectRelation"] !== null || mapping === undefined) {
+                return undefined;
             }
-            objects.push({
-                table: mapping.table,
-                id: AccessAudience.#identifier(row, "objectId"),
-            });
+
+            // take the object, and a scope object's id
+            const id = Follower.#identifier(row, "objectId");
+            objects.push({ table: mapping.table, id });
+            if (mapping.policy.definition.scope === true) {
+                scopes.push(id);
+            }
         }
 
-        return { kind: "rows", read: (positions) => this.#throughRows(positions, objects) };
+        return { objects, scopes };
+    }
+
+    /** Read some objects' rows, what reads through them, and the rows within some scopes. */
+    #reach(
+        objects: readonly { readonly table: Table; readonly id: string }[],
+        scopes: readonly string[],
+    ): (positions: readonly LogPosition[]) => Promise<ReadonlyMap<Table, Condition>> {
+        return async (positions) =>
+            Condition.union([
+                await this.#throughRows(positions, objects),
+                await this.#scopedRows(positions, scopes),
+            ]);
+    }
+
+    /** Read the rows within some scopes and the scopes below them, at some positions. */
+    async #scopedRows(
+        positions: readonly LogPosition[],
+        scopes: readonly string[],
+    ): Promise<Map<Table, Condition>> {
+        // walk the scopes below them by parent until none is new
+        const found = new Set(scopes);
+        const snapshots = positions.map((position) => this.#store.database.log.at(position));
+        let frontier = [...found];
+        while (frontier.length > 0) {
+            const tuples = frontier.map((scope) => [scope]);
+            const read = await Promise.all(
+                snapshots.map((snapshot) => snapshot.select(Scope.table, ["parent"], tuples)),
+            );
+            frontier = [
+                ...new Set(read.flat().map((row) => Follower.#identifier(row, "scope"))),
+            ].filter((scope) => !found.has(scope));
+            for (const scope of frontier) {
+                found.add(scope);
+            }
+        }
+
+        // take every durable row in those scopes
+        return found.size === 0
+            ? new Map()
+            : new Map(
+                  this.#store.durable.map((object) => [
+                      object.table,
+                      { scope: { in: [...found] } },
+                  ]),
+              );
     }
 
     /** Read some objects' rows and every row reading its access through them, at some positions. */
@@ -512,7 +604,7 @@ export class AccessAudience implements Audience {
                     snapshots.map((snapshot) => snapshot.select(table, [column], tuples)),
                 );
                 for (const row of read.flat()) {
-                    const id = AccessAudience.#identifier(row, "id");
+                    const id = Follower.#identifier(row, "id");
                     if (found.get(table)?.has(id) !== true) {
                         found.set(table, (found.get(table) ?? new Set()).add(id));
                         next.push(id);
@@ -546,7 +638,7 @@ export class AccessAudience implements Audience {
     }
 
     /** Decide whether a relationship change may change the caller's access. */
-    #isConcerned(change: Change): boolean {
+    #isRelated(change: Change): boolean {
         return [Change.before(change), Change.after(change)].some((row) => {
             // read the subject of each image
             if (row === null) {
@@ -665,7 +757,7 @@ export class AccessAudience implements Audience {
         return { object, listing, required };
     }
 
-    /** Share one grant reader among the scope's subscribers at a position. */
+    /** Share one grant reader among the scope's followers at a position. */
     #reader(position: LogPosition) {
         return this.#store.reader(this.#authorization.access, this.#decided ?? position);
     }

@@ -44,7 +44,7 @@ import { FOLLOW, ObjectType, REPLICATE, type ObjectStorage } from "../object/obj
 import { ExternalStorage } from "./external.ts";
 import { Authorization } from "./authorization.ts";
 import { EphemeralStorage } from "./ephemeral.ts";
-import { AccessAudience } from "./audience.ts";
+import { Follower } from "./follower.ts";
 import { ObjectStore } from "./store.ts";
 
 import type {} from "@destack/package/import-meta";
@@ -665,7 +665,7 @@ export class ObjectSource {
         const { scope, after, previous } = subscription;
         const reader = this.#reader(follower, scope);
         const { generation } = this.store.database.state.commits;
-        const audience = await AccessAudience.of(this.store, scope, reader);
+        const audience = await Follower.of(this.store, scope, reader);
         const isHome = await this.store.authorizer.chain.isHome(
             this.store.database.snapshot(),
             scope,
@@ -826,7 +826,7 @@ export class ObjectSource {
         followed: {
             readonly subscription: sync.Subscription;
             readonly caller: Subject | undefined;
-            readonly audience: AccessAudience;
+            readonly audience: Follower;
             readonly generation: number;
             readonly compile: (parameters: JsonObject) => Record<string, sync.Query>;
             /** Follow a reshaped stream's queries at their homes, absent at their home. */
@@ -1098,7 +1098,7 @@ export class ObjectSource {
         context: RequestContext,
         storage: ObjectStorage,
         follow: (
-            audience: AccessAudience,
+            audience: Follower,
             signal: AbortSignal,
             isResumed: boolean,
         ) => AsyncGenerator<sync.Page>,
@@ -1110,14 +1110,9 @@ export class ObjectSource {
             const revised = new AbortController();
             const signal = AbortSignal.any([context.request.signal, revised.signal]);
             const since = (await this.store.database.log.position()).sequence;
-            const audience = await AccessAudience.of(
-                this.store,
-                scope,
-                this.#reader(follower, scope),
-                {
-                    storage,
-                },
-            );
+            const audience = await Follower.of(this.store, scope, this.#reader(follower, scope), {
+                storage,
+            });
             const watching = this.#watchAccess(audience, since, revised, signal);
 
             // resume only under the access that decided the replica's rows, marking the first page with it
@@ -1144,7 +1139,7 @@ export class ObjectSource {
 
     /** Abort a follower's stream at the first access change deciding its audience's rows. */
     async #watchAccess(
-        audience: AccessAudience,
+        audience: Follower,
         since: number,
         revised: AbortController,
         signal: AbortSignal,
@@ -1158,10 +1153,14 @@ export class ObjectSource {
                 signal,
             );
             for await (const page of pages) {
-                const affected = await Promise.all(
-                    page.changes.map((change) => audience.affects(change)),
+                const isRevised = await Promise.all(
+                    page.changes.map(
+                        async (change) =>
+                            (await audience.redecides(change)) ||
+                            (await audience.rows(change)) !== undefined,
+                    ),
                 );
-                if (affected.some((rows) => rows.kind !== "none")) {
+                if (isRevised.some(Boolean)) {
                     revised.abort();
                     break;
                 }
@@ -1778,7 +1777,7 @@ export class ObjectSource {
 
         // decide a principal's chain by containment in the universe as a principal inside its parent's chain
         if ("subject" in follower && isContained) {
-            return AccessAudience.of(
+            return Follower.of(
                 this.store,
                 Scope.universe.id,
                 AccessContext.of(Caller.of(follower.subject), this.store.clock.now()),
@@ -1794,7 +1793,7 @@ export class ObjectSource {
             const { parent } = follower;
             const within = parent === undefined ? [] : await this.#within(parent);
 
-            return AccessAudience.of(
+            return Follower.of(
                 this.store,
                 request.scope,
                 AccessContext.of(Caller.of(follower.subject), this.store.clock.now()),
@@ -1803,7 +1802,7 @@ export class ObjectSource {
         }
         // decide a caller's chain by containment, with its fields from the scope it acts in
         else if (isContained) {
-            return AccessAudience.of(
+            return Follower.of(
                 this.store,
                 request.target,
                 follower.context.access(request.target),
@@ -1824,7 +1823,7 @@ export class ObjectSource {
             );
             const scope = replicated.every(Boolean) ? request.target : request.scope;
 
-            return AccessAudience.of(this.store, scope, follower.context.access(scope));
+            return Follower.of(this.store, scope, follower.context.access(scope));
         }
     }
 
@@ -1857,7 +1856,7 @@ export class ObjectSource {
     async *#interleave(
         pages: AsyncGenerator<sync.Page>,
         events: ScopeEvents,
-        audience: Pick<AccessAudience, "authorization">,
+        audience: Pick<Follower, "authorization">,
         signal: AbortSignal,
     ): AsyncGenerator<sync.Page> {
         // decide each object's events once per access the audience has

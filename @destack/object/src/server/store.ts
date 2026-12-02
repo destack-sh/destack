@@ -1,4 +1,4 @@
-import { AccessAudience } from "./audience.ts";
+import { Follower } from "./follower.ts";
 import { FormerKey } from "../object/former.ts";
 import type { Health } from "./health.ts";
 import { Casing } from "../object/name.ts";
@@ -3098,10 +3098,10 @@ export class ObjectStore {
         scope: string,
         reader: AccessContext | Authorization,
         storage: ObjectStorage = "durable",
-    ): Promise<AccessAudience> {
+    ): Promise<Follower> {
         return reader instanceof Authorization
-            ? await AccessAudience.bound(this, scope, reader, storage)
-            : await AccessAudience.of(this, scope, reader, { storage });
+            ? await Follower.bound(this, scope, reader, storage)
+            : await Follower.of(this, scope, reader, { storage });
     }
 
     /** Resolve a caller's access in a scope at the store's time, inside its principal's scopes. */

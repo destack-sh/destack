@@ -22,12 +22,12 @@ import {
     permission,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { eq, Table, asc, defineDatabase } from "@destack/db";
+import { eq, type Change, Table, TABLE, asc, defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { schema, type Identifier, Uuid, type UuidEnvironment } from "@destack/schema";
+import { schema, nth, type Identifier, Uuid, type UuidEnvironment } from "@destack/schema";
 import { type Page, Scope, type Subject, ReplicaSet } from "@destack/sync";
 import { defineObject, field, tablesOf, nested, propagated, call, relationship } from "../index.ts";
-import { AccessAudience } from "./audience.ts";
+import { Follower } from "./follower.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import type { Environment } from "@destack/environment";
@@ -177,7 +177,7 @@ test("redecide on access changes", async () => {
         events: await testEvents(database, world),
         origin: { package: notebook.package },
     });
-    const audience = await AccessAudience.of(
+    const audience = await Follower.of(
         store,
         spaceId,
         AccessContext.of(Caller.of(ada), world.clock.now()),
@@ -187,7 +187,7 @@ test("redecide on access changes", async () => {
         await write();
         const { changes } = await database.log.read({ tables, after: sequence });
 
-        return Promise.all(changes.map(async (change) => (await audience.affects(change)).kind));
+        return Promise.all(changes.map(async (change) => await outcome(audience, change)));
     };
 
     // decide again once her role grants reading
@@ -265,12 +265,20 @@ test("redecide on access changes", async () => {
     );
     expect(joined).toEqual(["all"]);
 
-    // decide again once the space is suspended
-    const suspended = await decided(
-        () => new TestAccess(database, world).suspendReplica(spaceId, 2),
-        [Scope.table],
-    );
-    expect(suspended).toEqual(["all"]);
+    // decide again the space's own row and the rows within it once the space is suspended
+    const { sequence } = await database.log.position();
+    await new TestAccess(database, world).suspendReplica(spaceId, 2);
+    const position = await database.log.position();
+    const { changes } = await database.log.read({ tables: [Scope.table], after: sequence });
+    const suspended = await audience.rows(nth(changes, 0));
+    const conditions =
+        suspended === undefined ? new Map<Table, unknown>() : await suspended([position]);
+    const within = { scope: { in: [spaceId] } };
+    expect([...conditions].map(([table, where]) => [table[TABLE].sqlName, where])).toEqual([
+        ["destack__object__space", { OR: [{ id: { in: [spaceId] } }, within] }],
+        ["destack__object__notebook", { OR: [within] }],
+        ["destack__object__note", { OR: [within] }],
+    ]);
 });
 
 /** Shelves of a space, read by their viewers. */
@@ -358,7 +366,7 @@ test("redecide on followed relationships", async () => {
         events: await testEvents(database, world),
         origin: { package: album.package },
     });
-    const audience = await AccessAudience.of(
+    const audience = await Follower.of(
         store,
         spaceId,
         AccessContext.of(Caller.of(ada), world.clock.now()),
@@ -389,7 +397,7 @@ test("redecide on followed relationships", async () => {
             after: sequence,
         });
 
-        return Promise.all(changes.map(async (change) => (await audience.affects(change)).kind));
+        return Promise.all(changes.map(async (change) => await outcome(audience, change)));
     };
 
     // decide the album's rows again once it goes on the shelf, and leave bob's ownership alone
@@ -477,8 +485,8 @@ test("drop expired shares live", async () => {
         origin: { package: notebook.package },
     });
     const [following, identical] = await Promise.all([
-        AccessAudience.of(store, spaceId, AccessContext.of(Caller.of(ada), world.clock.now())),
-        AccessAudience.of(store, spaceId, AccessContext.of(Caller.of(ada), world.clock.now())),
+        Follower.of(store, spaceId, AccessContext.of(Caller.of(ada), world.clock.now())),
+        Follower.of(store, spaceId, AccessContext.of(Caller.of(ada), world.clock.now())),
     ]);
     const subscription = new AbortController();
     onTestFinished(() => subscription.abort());
@@ -628,7 +636,7 @@ test("propagate account keys", async () => {
         events: await testEvents(database, world),
         origin: { package: key.package },
     });
-    const audience = await AccessAudience.of(
+    const audience = await Follower.of(
         store,
         roomId,
         AccessContext.of(Caller.of(ada), world.clock.now()),
@@ -1345,4 +1353,16 @@ function personId(index: number): Identifier<"person"> {
 /** Build the identifier of a person's profile. */
 function profileId(id: string): Identifier<"profile"> {
     return schema.identifier("profile").parse(id.replace("person", "profile"));
+}
+
+/** Name what a change does to a follower's rows: all redecided, some reached, or none. */
+async function outcome(follower: Follower, change: Change): Promise<"all" | "rows" | "none"> {
+    // redecide every row, else reach some rows, else none
+    if (await follower.redecides(change)) {
+        return "all";
+    } else if ((await follower.rows(change)) !== undefined) {
+        return "rows";
+    } else {
+        return "none";
+    }
 }
