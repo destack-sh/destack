@@ -16,7 +16,7 @@ import { account, Account, claim, listing, Region } from "@destack/account/objec
 import { Entitlement } from "@destack/finance/object";
 import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
-import { packageObject } from "@destack/registry/object";
+import { Release, packageObject } from "@destack/registry/object";
 import { RegistryError } from "@destack/registry/error";
 import { RemoteBuildStore } from "@destack/build/store";
 import type { BuildLayer, BuildReader } from "@destack/package/manifest";
@@ -241,11 +241,7 @@ export class Universe implements AsyncDisposable {
                     fetch,
                     options.environment,
                 );
-                const found = await registry.release.resolve({
-                    spaceId: home,
-                    parentId: packageId,
-                    release: named,
-                });
+                const found = await Release.find(registry, home, packageId, named);
                 const mount = await directory.package(home, registryPackage.id, clock.now());
                 const builds = `${mount}${registryPackage.mounts.builds.path}`;
 
