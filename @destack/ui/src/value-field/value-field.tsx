@@ -550,12 +550,15 @@ function TimeInput(properties: ValueInputProperties): JSX.Element {
 
 /** Render the input of a choice, as a list. */
 function ChoiceInput(properties: ValueInputProperties): JSX.Element {
-    // write each choice by its value, from the caller's list or else the type's
+    // write each choice by its value, from the caller's list or else the type's active ones and the one held at first
     const locale = useLocale();
+    const held = untrack(() => properties.value);
     const choices = (): readonly Choice[] =>
         properties.choices ??
         (properties.type.kind === "choice"
-            ? properties.type.choices.map((each) => Choice.of(each, locale))
+            ? properties.type.choices
+                  .filter((each) => Choice.isOffered(each, held))
+                  .map((each) => Choice.of(each, locale))
             : []);
     const choose = (key: string | undefined): JsonValue | undefined =>
         choices().find((choice) => keyOf(choice.value) === key)?.value;
