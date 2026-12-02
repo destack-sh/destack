@@ -4,9 +4,9 @@ Declare object types with access, methods and sync, and call them from anywhere.
 
 ## Overview
 
-`@destack/object` is similar to Convex's model with access and standard methods: object types, traits, methods, and typed clients that sync.
+`@destack/object` generalises a Convex + oRPC style model with access and standard methods: object types, traits, methods, and typed clients that sync automatically (and with predictions).
 
-Packages declare object types:
+Packages declare their object types with `defineObject`:
 
 - `defineObject`: an object type with fields, access, traits and methods.
 - `field`: a field's type and modifiers, such as `field.string().optional()`.
@@ -18,7 +18,7 @@ Packages declare object types:
 - `Place`: what a part of a page gives to actions, such as its selected objects.
 - `definePackage`: a package's object types, actions, views, mounts and resources.
 
-Servers implement them:
+Servers implement them package's objects:
 
 - `implementPackage`: a package's implementation.
 - `MethodContext`: one call: its input, target and caller, and its writes.
@@ -211,27 +211,43 @@ Several files are several objects, such as ones attached to a message, each with
 
 A trait adds fields, methods and rules to a type, each declared with its options.
 
-| Trait         | What it does                                              | Options                                              | Example                                                     |
-| ------------- | --------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------- |
-| `shareable`   | shares objects through relationships and invitations      | `{ by }` or `{ isPublic }`, and `read`               | `shareable({})`                                             |
-| `nested`      | nests objects under a parent, or in a tree of their type  | `{ in, add, delete, optional, once, move }`          | `nested({ in: notebook, delete: "cascade", add: "write" })` |
-| `searchable`  | finds objects by text, and indexes filter and sort fields | `{ text, filter, sort }`, each a list of fields      | `searchable({ text: ["title"], sort: ["title"] })`          |
-| `orderable`   | orders objects among their siblings, and moves them       | none, or `{ within, move }`                          | `orderable({ within: "state", move: "write" })`             |
-| `presentable` | shows objects with an icon, a cover, a color and views    | none, or `{ title, subtitle, icon, color, cover }`   | `presentable({ subtitle: "summary" })`                      |
-| `numbered`    | numbers objects, each number issued once by the store     | none, or `{ within, start, at, identifier, prefix }` | `numbered({ within: "team", identifier: "live" })`          |
-| `recoverable` | deletes objects to a restorable trash                     | `{ within, by, purge, retain }`                      | `recoverable({ within: { days: 30 }, by: "delete" })`       |
-| `archivable`  | archives objects out of lists, read-only until unarchived | `{ by }`                                             | `archivable({ by: "manage" })`                              |
-| `expiring`    | removes objects once a rule's window passes               | a list of `{ after, from }` rules                    | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`     |
-| `tracked`     | records objects' history in activities                    | `{ activity, by, session }`                          | `tracked({ activity, by: "update" })`                       |
-| `controlled`  | reconciles records with a controller                      | none, or `{ approval: true }`                        | `controlled()`                                              |
-| `bindable`    | lets installations and machines bind to objects           | `{ by }`                                             | `bindable({ by: "manage" })`                                |
-| `suspendable` | lets scope objects be suspended                           | `{ by }`                                             | `suspendable({ by: "update" })`                             |
-| `fencing`     | fences a scope while it moves between machines            | `{ by }`                                             | `fencing({ by: "cancel" })`                                 |
-| `provisioned` | provisions objects as a kind's resources                  | `{ kind }`                                           | `provisioned({ kind: ConnectionKind })`                     |
-| `propagated`  | replicates objects into the scopes inside theirs          | `{ where }`                                          | `propagated({})`                                            |
-| `published`   | publishes chosen fields to a scope up the chain           | `{ to, where, fields }`                              | `published({ to: "universe", fields: ["title"] })`          |
-| `audited`     | records reads in the audit, beside writes                 | `{ reads }`                                          | `audited({ reads: true })`                                  |
-| `declarable`  | lets stacks declare the objects                           | the fields a stack declares                          | `declarable(["release"])`                                   |
+| Trait          | What it does                                              | Options                                              | Example                                                     |
+| -------------- | --------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------- |
+| `shareable`    | shares objects through relationships and invitations      | `{ by }` or `{ isPublic }`, and `read`               | `shareable({})`                                             |
+| `nested`       | nests objects under a parent, or in a tree of their type  | `{ in, add, delete, optional, once, move }`          | `nested({ in: notebook, delete: "cascade", add: "write" })` |
+| `searchable`   | finds objects by text, and indexes filter and sort fields | `{ text, filter, sort }`, each a list of fields      | `searchable({ text: ["title"], sort: ["title"] })`          |
+| `orderable`    | orders objects among their siblings, and moves them       | none, or `{ within, move }`                          | `orderable({ within: "state", move: "write" })`             |
+| `presentable`  | shows objects with an icon, a cover, a color and views    | none, or `{ title, subtitle, icon, color, cover }`   | `presentable({ subtitle: "summary" })`                      |
+| `numbered`     | numbers objects, each number issued once by the store     | none, or `{ within, start, at, identifier, prefix }` | `numbered({ within: "team", identifier: "live" })`          |
+| `recoverable`  | deletes objects to a restorable trash                     | `{ within, by, purge, retain }`                      | `recoverable({ within: { days: 30 }, by: "delete" })`       |
+| `archivable`   | archives objects out of lists, read-only until unarchived | `{ by }`                                             | `archivable({ by: "manage" })`                              |
+| `expiring`     | removes objects once a rule's window passes               | a list of `{ after, from }` rules                    | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`     |
+| `tracked`      | records objects' history in activities                    | `{ activity, by, session }`                          | `tracked({ activity, by: "update" })`                       |
+| `controlled`   | reconciles records with a controller                      | none, or `{ approval: true }`                        | `controlled()`                                              |
+| `bindable`     | lets installations and machines bind to objects           | `{ by }`                                             | `bindable({ by: "manage" })`                                |
+| `suspendable`  | lets scope objects be suspended                           | `{ by }`                                             | `suspendable({ by: "update" })`                             |
+| `fencing`      | fences a scope while it moves between machines            | `{ by }`                                             | `fencing({ by: "cancel" })`                                 |
+| `provisioned`  | provisions objects as a kind's resources                  | `{ kind }`                                           | `provisioned({ kind: ConnectionKind })`                     |
+| `propagated`   | replicates objects into the scopes inside theirs          | `{ where }`                                          | `propagated({})`                                            |
+| `published`    | publishes chosen fields to a scope up the chain           | `{ to, where, fields }`                              | `published({ to: "universe", fields: ["title"] })`          |
+| `audited`      | records reads in the audit, beside writes                 | `{ reads }`                                          | `audited({ reads: true })`                                  |
+| `declarable`   | lets stacks declare the objects                           | the fields a stack declares                          | `declarable(["release"])`                                   |
+| `customizable` | lets people add their own fields to the type in a space   | none                                                 | `customizable()`                                            |
+
+### Properties
+
+`customizable()` lets objects add their own fields to a type in their space, and queries read them basically just like fields.
+
+```ts
+await client.property.create({
+    scope,
+    of: deal.typeReference,
+    key: "renews",
+    name: "Renews",
+    field: [{ builder: "date", arguments: [] }],
+});
+await client.deal.findMany({ scope, where: { "properties.renews": { lt: "2027-01-01" } } });
+```
 
 ### Composition
 
@@ -928,8 +944,7 @@ export const setStatus = defineAction({
 
 ### Follow a query and write offline
 
-An `DeviceReplica` replicates a scope into a local database.
-Its queries follow the replica, and its writes show at once and settle later.
+A `DeviceReplica` replicates a scope into a local database, following some replica.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
@@ -964,8 +979,9 @@ export async function starAndUndo(
         }
     })();
 
-    // star a note, shown at once, then undo it
+    // star a note, shown at once and waiting until its home answers, then undo it
     await client.note.update({ id, starred: true }).predicted;
+    console.log(client.$connection.value, client.$waiting.value);
     await client.$undoStack.undo();
 }
 ```
