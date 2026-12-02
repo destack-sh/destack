@@ -26,7 +26,7 @@ import { copyRequest } from "./request.ts";
 import type { SimulatedClock } from "../clock/simulated.ts";
 import type { Scheduler } from "../scheduler/scheduler.ts";
 import type { SimulationEvent } from "../simulation/simulation.ts";
-import { WebSocketClosure, MemoryWebSocket } from "./websocket.ts";
+import { WebSocketClosure, MemoryWebSocket, WebSocketUpgrade } from "./websocket.ts";
 
 /** The scheme of a WebSocket over a Unix socket: `ws+unix://<path>:<route>`. */
 const UNIX_WEBSOCKET = "ws+unix:";
@@ -215,11 +215,13 @@ class SimulatedListener<Attachment> implements Listener {
             return { kind: "response", response: new Response(null, { status: UPGRADE_REQUIRED }) };
         }
 
-        // accept the socket with its attachment and subprotocol
+        // accept the socket with its attachment and the subprotocol it names, else the first offered, as Bun does
+        const [offered = ""] = WebSocketUpgrade.of(request)?.protocols ?? [];
+
         return {
             kind: "socket",
             end: this.#end(answer.attachment, this.#options.websocket),
-            protocol: answer.headers?.["sec-websocket-protocol"] ?? "",
+            protocol: answer.headers?.["sec-websocket-protocol"] ?? offered,
         };
     }
 
