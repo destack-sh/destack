@@ -1274,6 +1274,16 @@ export class Computer implements AsyncDisposable {
 
     /** Route a request the relay forwards through this machine's tunnel. */
     async relay(request: Request): Promise<Response> {
+        // refuse as unavailable while the machine enrolls, as the relay already routes to it
+        if (!(await this.machine.isEnrolled())) {
+            const unavailable = MachineError.of(
+                "MACHINE_UNAVAILABLE",
+                "machine is unavailable: it is enrolling",
+            );
+
+            return refusal(unavailable, this.machine.environment.telemetry);
+        }
+
         // serve a name the relay routes here, else the machine's peers at its origin or its name
         const url = new URL(request.url);
         const { domains } = await this.machine.universe();
