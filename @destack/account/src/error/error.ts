@@ -105,6 +105,7 @@ export const AccountError = defineErrorFamily({
         HOSTNAMES_BLOCKED: {},
         OPERATION_BLOCKED: {},
         ORIGIN_BLOCKED: {},
+        SPACE_MOVE_BLOCKED: {},
 
         // exhausted
         CUSTOM_DOMAIN_EXHAUSTED: {},
