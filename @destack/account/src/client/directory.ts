@@ -28,7 +28,6 @@ import { Endpoint, endpoint } from "../object/endpoint.ts";
 import { machine } from "../object/machine.ts";
 import { claim } from "../object/claim.ts";
 import { key } from "../object/key.ts";
-import { listing } from "../object/listing.ts";
 import { region } from "../object/region.ts";
 import { placement, type PlacementEndpoint } from "../object/placement.ts";
 import { SpaceAddress, type SpaceOrigin } from "../address/address.ts";
@@ -54,7 +53,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
     }
 
     /** The object types the directory replicates. */
-    static readonly objects = [region, placement, claim, machine, key, endpoint, listing];
+    static readonly objects = [region, placement, claim, machine, key, endpoint];
 
     /** The directory's rows at the universe. */
     static shape(): Shape {
@@ -64,7 +63,6 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                 region.query({ scopes: "every" }),
                 placement.query({ scopes: "every" }),
                 claim.query({ scopes: "every" }),
-                listing.query({ scopes: "every" }),
                 machine.query({ scopes: "every" }),
                 // replicate the keys of machines alone, leaving out people's clients
                 key.query({
@@ -281,9 +279,11 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                 const objects = await connect(await located());
                 await objects.request(subscription);
             },
-            // push, call and send where the space is placed now, as their signer
+            // push, apply, call and send where the space is placed now, as their signer
             push: async (home, push, signal) =>
                 (await connect(await located())).push(home, push, signal),
+            apply: async (subscription, pages, signer) =>
+                (await connect(await located())).apply(subscription, pages, signer),
             call: async (at, call, signer) =>
                 (await connect(await located())).call(at, call, signer),
             broadcast: async (at, object, event, signer) =>

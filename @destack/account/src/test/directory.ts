@@ -19,7 +19,6 @@ import { region } from "../object/region.ts";
 import { organization } from "../object/organization.ts";
 import { space } from "../object/space.ts";
 import { claim } from "../object/claim.ts";
-import { listing } from "../object/listing.ts";
 import { machine } from "../object/machine.ts";
 import { implementPlacement } from "../server/placement.ts";
 import { implementSpace } from "../server/space.ts";
@@ -57,7 +56,7 @@ export const TestDirectory = {
             origin: { package: PackageVersion.of(accountPackage) },
         });
 
-        return { claim, listing, home: RemoteStore.served(store, owner) };
+        return { claim, home: RemoteStore.served(store, owner) };
     },
 
     /** Run the placement calls a machine sends the account package over the universe's database. */

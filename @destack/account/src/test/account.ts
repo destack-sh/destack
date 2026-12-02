@@ -17,7 +17,6 @@ import {
     MemoryKeychain,
 } from "@destack/identity";
 import { claim } from "../object/claim.ts";
-import { listing } from "../object/listing.ts";
 import { placement } from "../object/placement.ts";
 import objectPackage from "@destack/object/package";
 import objectServer, { ObjectStore } from "@destack/object/server";
@@ -1127,7 +1126,7 @@ export class TestAccount implements AsyncDisposable {
             partitions: [Scope.universe.id],
             policies: options.policies ?? [],
             database,
-            directory: { claim, listing },
+            directory: { claim },
             environment,
             callKey: testCallKey,
             events,
