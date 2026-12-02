@@ -2143,6 +2143,7 @@ test("end silent streams", async () => {
     const beat = Promise.withResolvers<void>();
     const controller = new AbortController();
     let streams = 0;
+    const reasons: string[] = [];
     const following = notes.follow(
         local,
         async function* (_from, signal) {
@@ -2153,6 +2154,7 @@ test("end silent streams", async () => {
                 yield page(5);
             }
             await waitAborted(signal);
+            reasons.push(signal.reason instanceof Error ? signal.reason.message : "none");
         },
         controller.signal,
         { synced: () => {}, lag: 30_000 },
@@ -2182,7 +2184,8 @@ test("end silent streams", async () => {
             record.attributes["destack.replica.name"],
             record.attributes["destack.replica.received"],
         ]);
-    expect({ live, beaten, silent, kept, streams, stopped: isLive(), warned }).toEqual({
+    // end the silent stream with its reason, and the last with the follow's own abort
+    expect({ live, beaten, silent, kept, streams, stopped: isLive(), warned, reasons }).toEqual({
         live: true,
         beaten: true,
         silent: false,
@@ -2190,6 +2193,7 @@ test("end silent streams", async () => {
         streams: 2,
         stopped: false,
         warned: [["destack.replica.silent", "notes", true]],
+        reasons: ["the stream sent no page for two lags", "The operation was aborted."],
     });
 });
 
