@@ -75,6 +75,8 @@ import { ResourceError, UnreachablePlan } from "@destack/resource/error";
 import type { Runtime } from "../runtime/runtime.ts";
 import type { Binder } from "../resource/binding.ts";
 import { Approval } from "./approval.ts";
+import { planWait } from "./wait.ts";
+import type { PlanWait } from "@destack/object/server";
 import { BOOTSTRAP_PACKAGES } from "@destack/stack/declare";
 import { InstallationAccess } from "./access.ts";
 
@@ -456,9 +458,12 @@ export class ApplicationInstallation {
         return revision;
     }
 
-    /** Declare the revision's requirements with the live deployments' requirements. */
-    async #redeclare(call: MethodContext, revision: InstallationRevision): Promise<void> {
-        await this.#options.binder.declare(
+    /** Declare the revision's and live deployments' requirements, answering a deferred wait. */
+    async #redeclare(
+        call: MethodContext,
+        revision: InstallationRevision,
+    ): Promise<PlanWait | undefined> {
+        return await this.#options.binder.declare(
             call,
             this.#target,
             {
@@ -739,6 +744,21 @@ export class ApplicationInstallation {
                     Ready: Installation.waiting("WaitingForResources", message),
                 },
                 fields: InstallationWait.of(installation, { scope: target.scope }),
+            });
+
+            return;
+        }
+
+        // declare its own records again, as their parents may be provisioned since its revision, and wait for a deferred one
+        const deferred = await this.#span("declare", () => this.#redeclare(call, revision));
+        if (deferred !== undefined) {
+            const message = `waiting for a ${deferred.object.name} its declarations need`;
+            await call.observe(installation, target, {
+                conditions: {
+                    Bound: Installation.waiting("WaitingForResources", message),
+                    Ready: Installation.waiting("WaitingForResources", message),
+                },
+                fields: planWait(deferred, this.#options),
             });
 
             return;
