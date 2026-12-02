@@ -77,6 +77,7 @@ export const ObjectError = defineErrorFamily({
         PARENT_TYPE_INVALID: {},
         PART_INVALID: {},
         PERMISSION_INVALID: {},
+        PUBLICATION_INVALID: {},
         QUORUM_INVALID: {},
         READABLE_INVALID: {},
         READ_INVALID: {},
@@ -142,7 +143,9 @@ export const ObjectError = defineErrorFamily({
         LOOKUP_DENIED: {},
         MACHINE_PROCEDURE_DENIED: {},
         PERMISSION_DENIED: { data: Denial },
+        PUBLISHER_OUTSIDE_SCOPE_DENIED: {},
         REVEAL_DENIED: {},
+        ROW_OUTSIDE_SCOPE_DENIED: {},
         STORE_ONLY_DENIED: {},
         TABLE_DENIED: {},
 

@@ -18,7 +18,7 @@ import type { ObjectSource } from "../client/collection.ts";
 import { ObjectType } from "../object/object.ts";
 import type { FindResult } from "../query/item.ts";
 import type { ObjectRemote, Push } from "./remote.ts";
-import { ObjectQueryInput, PushResult } from "./replica.ts";
+import { ApplyResult, ObjectQueryInput, PushResult } from "./replica.ts";
 
 /** The fields of a read a party follows at the serving node. */
 const READ = {
@@ -68,6 +68,11 @@ const Send = schema.discriminatedUnion("verb", [
         writerId: schema.string().exactOptional(),
         chain: schema.array(schema.string()),
         origin: schema.string().exactOptional(),
+    }),
+    schema.object({
+        verb: schema.literal("apply"),
+        subscription: sync.Subscription,
+        pages: schema.array(sync.Page),
     }),
     schema.object({ verb: schema.literal("call"), scope: schema.string(), call: sync.Call }),
     schema.object({
@@ -380,6 +385,16 @@ export class ChannelRemote implements ObjectRemote {
     /** Record a subscription's moved parameters at the node streaming it. */
     async request(subscription: sync.Subscription): Promise<void> {
         await this.#send({ verb: "request", subscription });
+    }
+
+    /** Apply pages at their target's home through the node, as the node's principal. */
+    async apply(
+        subscription: sync.Subscription,
+        pages: readonly sync.Page[],
+    ): Promise<ApplyResult> {
+        const answer = await this.#send({ verb: "apply", subscription, pages: [...pages] });
+
+        return ApplyResult.parse(answer);
     }
 
     /** Push one home's mutations through the node, which forwards them to their home. */
@@ -1348,7 +1363,7 @@ export class ChannelRemote implements ObjectRemote {
 
     /** Run a verb other than a stream with the node's remote as the principal. */
     static async #run(
-        send: Extract<Send, { readonly verb: "request" | "push" | "call" | "broadcast" }>,
+        send: Extract<Send, { readonly verb: "request" | "push" | "apply" | "call" | "broadcast" }>,
         remote: ObjectRemote,
         signer: Subject,
     ): Promise<JsonValue> {
@@ -1365,6 +1380,12 @@ export class ChannelRemote implements ObjectRemote {
             return schema
                 .json()
                 .parse(await remote.push(home, { ...push, signer: Caller.of(signer) }));
+        }
+        // apply pages at their target as the principal
+        else if (send.verb === "apply") {
+            return schema
+                .json()
+                .parse(await remote.apply(send.subscription, send.pages, Caller.of(signer)));
         }
         // answer a reading call as the principal
         else if (send.verb === "call") {

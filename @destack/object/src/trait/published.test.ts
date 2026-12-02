@@ -1,0 +1,371 @@
+import {
+    TestObjectStore,
+    testSimulation,
+    settleControl,
+    testEvents,
+    serversOf,
+} from "../test/index.ts";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { testCallKey } from "@destack/object/test";
+import { TestDatabase } from "@destack/db/test";
+import { Caller, principal, relation } from "@destack/access";
+import { defineDatabase, eq, TABLE } from "@destack/db";
+import type { Environment } from "@destack/environment";
+import { present, schema } from "@destack/schema";
+import { type Call, type Page, Scope, RequestId, type Subscription } from "@destack/sync";
+import { defineObject, field, published, Published, QUERIES_PUBLICATION } from "../index.ts";
+import type { ObjectStore } from "../server/index.ts";
+import { openSpace, space, spacePrincipal } from "../test/space.ts";
+import { userContext, users } from "../../tests/fixture/user.ts";
+import { tablesOf } from "../stack/db.ts";
+import objectPackage from "../package.ts";
+import { argument, plural, t } from "@destack/locale";
+
+/** The space the notes live in. */
+const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000002");
+
+/** Another space, outside the notes' chain. */
+const otherSpaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000003");
+
+/** Notes their space publishes to the universe while shared, with their title alone. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            title: field.string(),
+            body: field.string(),
+            visibility: field.enum(["shared", "private"] as const),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [published({ to: "universe", where: { visibility: "shared" }, fields: ["title"] })],
+    },
+    (method) => ({
+        create: method.create("write", { fields: ["title", "body", "visibility"] }),
+        update: method.update("write", { fields: ["title", "visibility"] }),
+        delete: method.delete("write"),
+    }),
+);
+
+/** Drafts the universe does not follow. */
+const draft = defineObject({
+    name: "draft",
+    plural: "drafts",
+    title: t`${plural(argument("count"), { one: "Draft", other: "Drafts" })}`,
+    scope: space,
+    fields: { title: field.string() },
+    access: {
+        permissions: { read: relation("owner") },
+        relations: { owner: { subjects: [principal.user] } },
+    },
+});
+
+/** Excerpts their space publishes to the universe with the note they quote. */
+const excerpt = defineObject(
+    {
+        name: "excerpt",
+        plural: "excerpts",
+        title: t`${plural(argument("count"), { one: "Excerpt", other: "Excerpts" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            title: field.string(),
+            note: field.reference(note),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [published({ to: "universe", fields: ["title", "note"] })],
+    },
+    (method) => ({ create: method.create("write", { fields: ["title", "note"] }) }),
+);
+
+test("publish matching objects up with their published fields", async () => {
+    // publish a shared note and keep a private one
+    const { world, owner, universe } = await openPublishing();
+    const notes = noteClient(world, owner);
+    const shared = await notes.create("Plan", "shared");
+    await notes.create("Diary", "private");
+    const read = async () => {
+        await settleControl(owner);
+
+        return universe.database
+            .select({
+                title: note.table.title,
+                body: note.table.body,
+                visibility: note.table.visibility,
+            })
+            .from(note.table);
+    };
+    const shown = await read();
+
+    // rename it, then make it private
+    await notes.update(shared, { title: "Plans" });
+    const renamed = await read();
+    await notes.update(shared, { visibility: "private" });
+    const withdrawn = await read();
+
+    // expect the shared note's title alone, renamed, then gone once private
+    expect({ shown, renamed, withdrawn }).toEqual({
+        shown: [{ title: "Plan", body: null, visibility: null }],
+        renamed: [{ title: "Plans", body: null, visibility: null }],
+        withdrawn: [],
+    });
+});
+
+test("withdraw a deleted object", async () => {
+    // publish a shared note, then delete it
+    const { world, owner, universe } = await openPublishing();
+    const notes = noteClient(world, owner);
+    const shared = await notes.create("Plan", "shared");
+    const ids = async () => {
+        await settleControl(owner);
+        const rows = await universe.database.select({ id: note.table.id }).from(note.table);
+
+        return rows.map((row) => row.id);
+    };
+    const shown = await ids();
+    await notes.delete(shared);
+
+    // expect it at the universe, then gone, as the space has no other note
+    expect({ shown, deleted: await ids() }).toEqual({ shown: [shared], deleted: [] });
+});
+
+test("refuse an object referencing one the target lacks", async () => {
+    // quote a private note, which the universe lacks, then share it
+    const { world, owner } = await openPublishing();
+    const notes = noteClient(world, owner);
+    const quoted = await notes.create("Plan", "private");
+    const context = userContext(users.frank, spaceId, { environment: world });
+    await owner.mutate(context.access(), {
+        id: RequestId.create(world),
+        calls: [
+            excerpt.call("create", {
+                spaceId,
+                title: "Intro",
+                note: { scope: spaceId, id: quoted },
+            }),
+        ],
+    });
+    const lacking = await refusal(Published.push(owner, excerpt, spaceId));
+    await notes.update(quoted, { visibility: "shared" });
+    await Published.push(owner, note, spaceId);
+
+    // expect the excerpt refused, then published once its note is
+    expect({ lacking, held: await refusal(Published.push(owner, excerpt, spaceId)) }).toEqual({
+        lacking: ["NOT_FOUND", "REFERENCE_NOT_FOUND", `note '${quoted}' not found`],
+        held: "done",
+    });
+});
+
+test("refuse pages outside the published chain", async () => {
+    // apply pages directly at the universe, as the space unless another signs
+    const { owner, universe } = await openPublishing();
+    const subscription: Subscription = {
+        name: "note.publish",
+        publication: QUERIES_PUBLICATION,
+        scope: spaceId,
+        target: Scope.universe.id,
+        parameters: { queries: { note: { object: "note", package: note.package.id } } },
+        revision: await owner.database.log.position(),
+    };
+    const apply = (changed: Partial<Subscription>, signer = spacePrincipal(spaceId)) =>
+        universe.remote.apply({ ...subscription, ...changed }, [], Caller.of(signer));
+
+    // expect the position-less replica, then each refusal
+    expect({
+        position: await apply({}),
+        outside: await refusal(apply({ target: otherSpaceId })),
+        sender: await refusal(apply({}, spacePrincipal(otherSpaceId))),
+        publication: await refusal(apply({ publication: "access" })),
+        unfollowed: await refusal(
+            apply({
+                parameters: { queries: { draft: { object: "draft", package: draft.package.id } } },
+            }),
+        ),
+    }).toEqual({
+        position: {},
+        outside: [
+            "BAD_REQUEST",
+            "SCOPE_OUTSIDE_CHAIN_INVALID",
+            `scope '${otherSpaceId}' is invalid: outside the scope chain of '${spaceId}'`,
+        ],
+        sender: [
+            "FORBIDDEN",
+            "PUBLISHER_OUTSIDE_SCOPE_DENIED",
+            `publisher '${otherSpaceId}' is forbidden: a scope outside the chain of '${spaceId}' below 'universe' cannot publish its rows`,
+        ],
+        publication: [
+            "BAD_REQUEST",
+            "PUBLICATION_INVALID",
+            "publication 'access' is invalid: only queries publish",
+        ],
+        unfollowed: ["NOT_FOUND", "OBJECT_NOT_FOUND", "object 'draft' not found"],
+    });
+});
+
+test("refuse rows outside the publishing scope", async () => {
+    // read the page publishing a shared note, as the space sends it
+    const { world, owner, universe } = await openPublishing();
+    const notes = noteClient(world, owner);
+    const shared = await notes.create("Plan", "shared");
+    await settleControl(owner);
+    const subscription: Subscription = {
+        name: "note.publish",
+        publication: QUERIES_PUBLICATION,
+        scope: spaceId,
+        target: Scope.universe.id,
+        parameters: {
+            queries: {
+                note: { object: "note", package: note.package.id, where: { visibility: "shared" } },
+            },
+        },
+        revision: await owner.database.log.position(),
+    };
+    const reading = new AbortController();
+    const follower = { subject: owner.principal };
+    let page: Page | undefined;
+    for await (const each of owner.source.replicate(
+        subscription,
+        undefined,
+        follower,
+        reading.signal,
+    )) {
+        page = each;
+        break;
+    }
+    const sent = present(page, "the published page");
+    const apply = (changes: Page["changes"]) =>
+        refusal(
+            universe.remote.apply(
+                subscription,
+                [{ ...sent, changes }],
+                Caller.of(spacePrincipal(spaceId)),
+            ),
+        );
+    const [change] = sent.changes;
+    const written = present(change, "the published note");
+
+    // send it into another scope, into another table, then over a note stored in another scope
+    const elsewhere = await apply([{ ...written, row: { ...written.row, scope: otherSpaceId } }]);
+    const table = await apply([{ ...written, table: draft.table[TABLE].sqlName }]);
+    await universe.database.transaction((transaction) =>
+        transaction.log.asReplica(() =>
+            transaction
+                .update(note.table)
+                .set({ scope: otherSpaceId })
+                .where(eq(note.table.id, schema.identifier("note").parse(shared)))
+                .execute(),
+        ),
+    );
+    const stored = await apply([written]);
+
+    // expect each refused
+    expect({ elsewhere, table, stored }).toEqual({
+        elsewhere: [
+            "FORBIDDEN",
+            "ROW_OUTSIDE_SCOPE_DENIED",
+            `note '${shared}' is forbidden: scope '${spaceId}' cannot write it`,
+        ],
+        table: [
+            "FORBIDDEN",
+            "TABLE_DENIED",
+            `table '${draft.table[TABLE].sqlName}' is forbidden: a publisher cannot write it`,
+        ],
+        stored: [
+            "FORBIDDEN",
+            "ROW_OUTSIDE_SCOPE_DENIED",
+            `note '${shared}' is forbidden: scope '${spaceId}' cannot write it`,
+        ],
+    });
+});
+
+/** Create, update and delete the space's notes as frank, answering their identifiers. */
+function noteClient(world: Environment, owner: ObjectStore) {
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const mutate = async (call: Call) => {
+        const [written] = await owner.mutate(context.access(), {
+            id: RequestId.create(world),
+            calls: [call],
+        });
+
+        return written;
+    };
+
+    return {
+        create: async (title: string, visibility: "shared" | "private") => {
+            const created = await mutate(
+                note.call("create", { spaceId, title, body: "secret", visibility }),
+            );
+
+            return schema.looseObject({ id: schema.string() }).parse(created).id;
+        },
+        update: (id: string, changed: { title?: string; visibility?: "shared" | "private" }) =>
+            mutate(note.call("update", { ...note.target({ scope: spaceId, id }), ...changed })),
+        delete: (id: string) => mutate(note.call("delete", note.target({ scope: spaceId, id }))),
+    };
+}
+
+/** Open the space storing the notes and the universe following them, the space publishing to it. */
+async function openPublishing(): Promise<{
+    readonly world: Environment;
+    readonly owner: ObjectStore;
+    readonly universe: ObjectStore;
+}> {
+    // store the notes in the space, and follow them at the universe
+    const world = testSimulation().environment("test");
+    const owned = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { note, draft, excerpt }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    const followed = await TestDatabase.create(
+        defineDatabase({
+            name: "universe",
+            ...tablesOf({ packages: [objectPackage], follows: [note, excerpt], tables: [] }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(async () => {
+        await Promise.all([owned.close(), followed.close()]);
+    });
+    await openSpace(owned.database, world, spaceId);
+    await openSpace(followed.database, world, spaceId);
+
+    // serve the universe, then the space publishing to it
+    const universe = TestObjectStore.of({
+        chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
+        environment: world,
+        principal: Scope.universe,
+        partitions: [Scope.universe.id],
+        servers: serversOf([space], { follows: [note, excerpt] }),
+        database: followed.database,
+        callKey: testCallKey,
+        events: await testEvents(followed.database, world),
+        origin: { package: space.package },
+    });
+    const owner = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([note, draft, excerpt]),
+        remote: universe.remote,
+        database: owned.database,
+        callKey: testCallKey,
+        events: await testEvents(owned.database, world),
+        origin: { package: note.package },
+    });
+
+    return { world, owner, universe };
+}

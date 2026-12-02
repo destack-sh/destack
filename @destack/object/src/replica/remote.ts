@@ -11,7 +11,7 @@ import {
 import type { ObjectType } from "../object/object.ts";
 import { Failure } from "@destack/error";
 import { waitAborted } from "@destack/environment";
-import type { PushResult } from "./replica.ts";
+import type { ApplyResult, PushResult } from "./replica.ts";
 
 /** The results of a mutation's calls, in call order. */
 const CALL_RESULTS = schema.array(schema.json());
@@ -37,6 +37,12 @@ export interface Push {
 export interface ObjectRemote extends sync.Publisher {
     /** Push one home's mutations, answering their outcomes and watermark. */
     readonly push: (home: string, push: Push, signal?: AbortSignal) => Promise<PushResult>;
+    /** Apply pages to a replica at its target's home, as a signing principal or the caller. */
+    readonly apply: (
+        subscription: sync.Subscription,
+        pages: readonly sync.Page[],
+        signer?: Signer,
+    ) => Promise<ApplyResult>;
     /** Answer a reading call in the scope it reads, as a signing principal or the caller. */
     readonly call: (scope: string, call: sync.Call, signer?: Signer) => Promise<JsonValue>;
     /** Send an unstored event to an object's readers, as a signing principal or the caller. */
@@ -63,6 +69,7 @@ export const ObjectRemote = {
             stream: () => ({ [Symbol.asyncIterator]: () => ({ next: refuse }) }),
             request: refuse,
             push: refuse,
+            apply: refuse,
             call: refuse,
             broadcast: refuse,
         };
@@ -83,6 +90,7 @@ export const ObjectRemote = {
             }),
             request: never,
             push: never,
+            apply: never,
             call: never,
             broadcast: never,
         };

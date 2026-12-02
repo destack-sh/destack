@@ -1450,6 +1450,16 @@ export class ObjectSource {
         return { scopes: [...(await replica.chain(database))] };
     }
 
+    /** Stream the store's own pages after a position as its principal, recording no request. */
+    async *pages(
+        subscription: sync.Subscription,
+        after: LogPosition | undefined,
+        signal: AbortSignal,
+    ): AsyncGenerator<sync.Page> {
+        const follower = { subject: this.store.principal };
+        yield* this.#replicate(subscription, after, follower, signal, { requested: undefined });
+    }
+
     /** Stream a replica's pages to a database below in this process. */
     async *replicate(
         request: sync.Subscription,

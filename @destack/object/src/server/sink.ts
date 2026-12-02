@@ -606,6 +606,7 @@ export class ObjectSink {
                         return current.subscription;
                     },
                     audience,
+                    direction: "pull",
                     synced,
                     lag: this.store.authorizer.schema.lag,
                     received: (page) => this.store.receive(page),

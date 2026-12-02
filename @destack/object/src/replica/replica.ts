@@ -249,6 +249,14 @@ export const PushResult = schema.object({
 /** The outcomes of a push and the watermark with their changes. */
 export type PushResult = schema.Infer<typeof PushResult>;
 
+/** The position a target's replica reached once it applied pushed pages. */
+export const ApplyResult = schema.object({
+    /** The position the replica reflects, absent before its first page. */
+    position: LogPosition.exactOptional(),
+});
+/** The position a target's replica reached once it applied pushed pages. */
+export type ApplyResult = schema.Infer<typeof ApplyResult>;
+
 /** The procedures a client replica or a database replicating the served one uses. */
 export const storeProcedures = {
     push: Procedure.of({
@@ -325,6 +333,21 @@ export const storeProcedures = {
     })
         .input(Subscription)
         .output(eventIterator(Page)),
+    apply: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "identity",
+        permission: "rows",
+        audit: false,
+    })
+        .input(
+            schema.object({
+                /** The subscription the pages answer, whose target receives them. */
+                subscription: Subscription,
+                /** The pages after the replica's position, none to read the position alone. */
+                pages: schema.array(Page),
+            }),
+        )
+        .output(ApplyResult),
     request: Procedure.of({
         package: DEFINING_PACKAGE,
         authentication: "public",

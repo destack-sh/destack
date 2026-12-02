@@ -80,6 +80,7 @@ export function holdRemote(
 
             return remote.push(home, push, signal);
         },
+        apply: (subscription, pages, signer) => remote.apply(subscription, pages, signer),
         call: (scope, call, signer) => remote.call(scope, call, signer),
         broadcast: (scope, object, event, signer) => remote.broadcast(scope, object, event, signer),
     };

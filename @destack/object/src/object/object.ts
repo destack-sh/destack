@@ -135,7 +135,7 @@ import {
     type RecoverableMethodMap,
 } from "../trait/recoverable.ts";
 import { expiring, type ExpiryRule } from "../trait/expiring.ts";
-import { listed, type ListedDefinition } from "../trait/listed.ts";
+import { published, type PublishedDefinition } from "../trait/published.ts";
 import {
     type RoleFieldsOf,
     type RolePermission,
@@ -552,8 +552,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly archivable?: TraitPermission<Permissions>;
     /** The rules after which their store removes the objects. */
     readonly expiring?: readonly ExpiryRule[];
-    /** The fields of the objects their home lists in the universe's directory while public. */
-    readonly listed?: ListedDefinition;
+    /** Where their home publishes the objects up their chain, and the fields the target reads. */
+    readonly published?: PublishedDefinition;
     /** The column callers and sources also address the objects by, unique within a scope. */
     readonly key?: string | ObjectKeyDefinition;
     /** The objects the scopes inside each object's scope replicate, matching any condition. */
@@ -4188,7 +4188,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             recoverable,
             archivable,
             expiring,
-            listed,
+            published,
             controlled,
             shareable,
             suspendable,

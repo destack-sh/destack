@@ -24,12 +24,13 @@ export const TestRemote = {
     /** Stream a publisher's pages, and take the given writes. */
     of(
         publisher: Publisher,
-        writes: Partial<Pick<ObjectRemote, "push" | "call" | "broadcast">> = {},
+        writes: Partial<Pick<ObjectRemote, "push" | "apply" | "call" | "broadcast">> = {},
     ): ObjectRemote {
         return {
             stream: (subscription, signal) => publisher.stream(subscription, signal),
             request: (subscription) => publisher.request(subscription),
             push: writes.push ?? TestRemote.refused("pushes"),
+            apply: writes.apply ?? TestRemote.refused("pages"),
             call: writes.call ?? TestRemote.refused("calls"),
             broadcast: writes.broadcast ?? TestRemote.refused("events"),
         };

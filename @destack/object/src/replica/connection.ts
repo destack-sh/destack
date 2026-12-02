@@ -39,6 +39,7 @@ import { ObjectRemote, type Push, type Signer } from "./remote.ts";
 import {
     type ObjectQueryInput,
     type PushResult,
+    type ApplyResult,
     storeProcedures,
     type StoreProcedures,
 } from "./replica.ts";
@@ -247,6 +248,26 @@ export class ObjectConnection implements ObjectRemote {
     /** Record a subscription's moved parameters at the store streaming it. */
     async request(subscription: sync.Subscription): Promise<void> {
         await this.#call((store) => store.request({ subscription }));
+    }
+
+    /** Apply pages to a replica at its target's home, as a signing principal or the caller. */
+    async apply(
+        subscription: sync.Subscription,
+        pages: readonly sync.Page[],
+        signer?: Signer,
+    ): Promise<ApplyResult> {
+        // apply through the signer's connection
+        if (signer !== undefined) {
+            return this.#signed(signer).apply(subscription, pages);
+        }
+
+        // apply at the store serving the target, else at the target's home
+        const input = { subscription, pages: [...pages] };
+        if (subscription.target === this.scope || this.#options.homes === undefined) {
+            return this.#call((store) => store.apply(input));
+        }
+
+        return this.home(subscription.target).store.apply(input);
     }
 
     /** Push one home's mutations, reading the replica's watermark after a home commits. */

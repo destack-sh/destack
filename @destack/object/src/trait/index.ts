@@ -15,7 +15,7 @@ export {
 export { tracked, Tracked, type TrackedDefinition } from "./tracked.ts";
 export { nested, ParentInput } from "./nested.ts";
 export { expiring, Expiring, type ExpiryRule } from "./expiring.ts";
-export { listed, Listed, type ListedDefinition } from "./listed.ts";
+export { published, Published, type PublishedDefinition } from "./published.ts";
 export {
     presentable,
     Presentable,

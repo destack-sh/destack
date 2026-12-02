@@ -231,6 +231,7 @@ A trait adds fields, methods and rules to a type, each declared with its options
 | `fencing`     | fences a scope while it moves between machines            | `{ by }`                                             | `fencing({ by: "cancel" })`                                 |
 | `provisioned` | provisions objects as a kind's resources                  | `{ kind }`                                           | `provisioned({ kind: ConnectionKind })`                     |
 | `propagated`  | replicates objects into the scopes inside theirs          | `{ where }`                                          | `propagated({})`                                            |
+| `published`   | publishes chosen fields to a scope up the chain           | `{ to, where, fields }`                              | `published({ to: "universe", fields: ["title"] })`          |
 | `audited`     | records reads in the audit, beside writes                 | `{ reads }`                                          | `audited({ reads: true })`                                  |
 | `declarable`  | lets stacks declare the objects                           | the fields a stack declares                          | `declarable(["release"])`                                   |
 

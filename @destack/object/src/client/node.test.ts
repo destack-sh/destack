@@ -2111,6 +2111,7 @@ test("back off after dropped connections", async () => {
 
             return await alice.push(home, push, signal);
         },
+        apply: (subscription, pages, signer) => alice.apply(subscription, pages, signer),
         call: (scope, call, signer) => alice.call(scope, call, signer),
         broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
     };
@@ -2181,6 +2182,7 @@ test("reject a step-up refusal once", async () => {
 
             return await alice.push(home, push, signal);
         },
+        apply: (subscription, pages, signer) => alice.apply(subscription, pages, signer),
         call: (scope, call, signer) => alice.call(scope, call, signer),
         broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
     };

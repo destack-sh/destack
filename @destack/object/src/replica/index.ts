@@ -7,6 +7,7 @@ export {
     ObjectQueryInput,
     storeProcedures,
     PushResult,
+    ApplyResult,
     PackageImplementationDescription,
     ObjectTypeEntry,
     type StoreProcedures,

@@ -1749,6 +1749,7 @@ test("skip via for subject rows", async () => {
                         subject: alice,
                     },
                     "caller",
+                    "pull",
                 ),
             ),
     );
@@ -2347,6 +2348,7 @@ test("replicate an account brought earlier", async () => {
                 revision: FOLLOWER_REVISION,
             },
             audience: replicating.source.queriesPublication.audience,
+            direction: "pull",
             synced: () => {},
         },
     );

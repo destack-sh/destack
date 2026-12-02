@@ -530,6 +530,7 @@ test("follow mentions as replicas", async () => {
                     parameters: {},
                 },
                 "caller",
+                "pull",
             ),
         );
         await replicating.insert(replicaKey).values(

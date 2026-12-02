@@ -105,6 +105,7 @@ import {
     WriterId,
     storeProcedures,
     type PushResult,
+    type ApplyResult,
     type StoreProcedures,
     type AskedKind,
     type PackageImplementationDescription,
@@ -126,7 +127,7 @@ import { CHUNKS } from "../text/table.ts";
 import { Authorization } from "./authorization.ts";
 import { Reservation } from "../claim/reservation.ts";
 import type { UniverseDirectory } from "./directory.ts";
-import { Listed } from "../trait/listed.ts";
+import { Published } from "../trait/published.ts";
 import { EphemeralStorage } from "./ephemeral.ts";
 import { ExternalStorage } from "./external.ts";
 import { ObjectSource } from "./source.ts";
@@ -1203,6 +1204,8 @@ export class ObjectStore {
                     traced(["stream"], async () => this.source.publish(subscription, signal)),
                 ),
             request: (subscription) => traced(["request"], () => this.source.request(subscription)),
+            apply: (subscription, pages, signer) =>
+                traced(["apply"], () => this.#applyAs(subscription, pages, callerOf(signer))),
             push: (home, push) =>
                 traced(["push"], () =>
                     this.#pushAs(home, push.mutations, callerOf(push.signer), {
@@ -1778,6 +1781,13 @@ export class ObjectStore {
             }),
             stream: store.stream.handler(({ input, context }) =>
                 this.source.relayed(input, context),
+            ),
+            apply: store.apply.handler(async ({ input, context }) =>
+                this.#applyAs(
+                    input.subscription,
+                    input.pages,
+                    context.access(input.subscription.scope),
+                ),
             ),
             request: store.request.handler(async ({ input, context }) => {
                 // record the caller's request of its own stream
@@ -2568,6 +2578,62 @@ export class ObjectStore {
         return expanded;
     }
 
+    /** Apply a scope's published pages to a target this store serves, answering its position. */
+    async #applyAs(
+        subscription: sync.Subscription,
+        pages: readonly sync.Page[],
+        caller: AccessContext,
+    ): Promise<ApplyResult> {
+        // refuse a publication other than queries
+        if (subscription.publication !== QUERIES_PUBLICATION) {
+            throw ObjectError.of(
+                "PUBLICATION_INVALID",
+                `publication '${subscription.publication}' is invalid: only queries publish`,
+            );
+        }
+
+        // refuse a target this store does not serve, or one outside the published scope's chain
+        const { scope, target } = subscription;
+        const chain = await Scope.chain(this.database.snapshot(), scope);
+        const reached =
+            target === Scope.universe.id
+                ? chain.length
+                : chain.findIndex((link) => link.object.id === target);
+        if (!this.isOwn(target) || reached === -1) {
+            throw ObjectError.of(
+                "SCOPE_OUTSIDE_CHAIN_INVALID",
+                `scope '${target}' is invalid: outside the scope chain of '${scope}'`,
+            );
+        }
+
+        // refuse a publisher other than a scope of the chain below the target
+        const below = chain.slice(0, reached);
+        if (!below.some((link) => link.object.id === caller.subject.id)) {
+            throw ObjectError.of(
+                "PUBLISHER_OUTSIDE_SCOPE_DENIED",
+                `publisher '${caller.subject.id}' is forbidden: a scope outside the chain of '${scope}' below '${target}' cannot publish its rows`,
+            );
+        }
+
+        // refuse rows outside the scope, or referencing objects absent here
+        await Published.verify(
+            scope,
+            pages,
+            [...this.objects, ...this.#catalog.follows],
+            this.database.snapshot(),
+        );
+
+        // apply the pages, and answer the position reached
+        const replica = this.source.buildReplica(subscription);
+        const { audience } = this.source.publication(subscription);
+        const pushed = { subscription, audience, direction: "push" } as const;
+        await replica.register(this.database, pushed);
+        await Array.fromAsync(replica.apply(this.database, pages, pushed));
+        const { after } = await replica.resume(this.database, subscription);
+
+        return after === undefined ? {} : { position: after };
+    }
+
     /** Run a client's pushed mutations in order as its caller, returning the scope's watermark. */
     async #pushAs(
         scope: string,
@@ -2861,16 +2927,12 @@ export class ObjectStore {
             ...served.flatMap((entry) => entry.package.tables),
         ];
         const expiring = [...new Set(tables)].filter((table) => table[TABLE].expiry !== undefined);
-        const listed =
-            this.directory?.listing === undefined
-                ? []
-                : this.objects.filter((object) => Listed.is(object));
         const store: ControllerSet = {
             controllers: [
                 ...this.#storeControllers(),
                 ...expiring.map((table) => ControlLoop.expiry(table, this.database)),
             ],
-            projections: listed.map((object) => Listed.projection(this, object)),
+            projections: [],
             cursors: [],
             activation: synced,
         };
@@ -3023,10 +3085,14 @@ export class ObjectStore {
               };
     }
 
-    /** List the controllers of the types a filter selects by their package's id. */
+    /** List the jobs of the types a filter selects by their package's id. */
     #objectControl(isSelected: (packageId: PackageId) => boolean): ControllerSet {
+        // select the types, and the served ones that publish
         const selected = [...this.objects, ...this.#catalog.provisioned].filter((object) =>
             isSelected(object.package.id),
+        );
+        const published = this.objects.filter(
+            (object) => isSelected(object.package.id) && Published.is(object),
         );
 
         // work the controllers with a condition by their rows, the ones without by key
@@ -3041,9 +3107,14 @@ export class ObjectStore {
             controllers: declared.flatMap(({ object, controller }) =>
                 "when" in controller ? [ObjectController.control(this, object, controller)] : [],
             ),
-            projections: declared.flatMap(({ object, controller }) =>
-                "when" in controller ? [] : [ObjectController.project(this, object, controller)],
-            ),
+            projections: [
+                ...declared.flatMap(({ object, controller }) =>
+                    "when" in controller
+                        ? []
+                        : [ObjectController.project(this, object, controller)],
+                ),
+                ...published.map((object) => Published.projection(this, object)),
+            ],
             cursors: selected.flatMap((object) => object.cursors.map((cursor) => cursor(this))),
         };
     }
