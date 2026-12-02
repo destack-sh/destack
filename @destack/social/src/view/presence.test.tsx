@@ -1,7 +1,7 @@
 import { principal } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
-import { type ObjectRemote, type Push } from "@destack/object/client";
+import { Observable, type ObjectRemote, type Push } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Digest, type JsonObject } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
@@ -44,6 +44,7 @@ function recording(calls: [string, JsonObject][]): ObjectRemote {
     let sequence = 0;
 
     return {
+        connection: new Observable("online"),
         stream: (_subscription, signal) => ({
             [Symbol.asyncIterator]: () => ({
                 next: async () => {
