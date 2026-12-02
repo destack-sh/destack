@@ -21,7 +21,6 @@ import {
     type Accessor,
     createContext,
     createControllableSignal,
-    createEffect,
     createSignal,
     createUniqueId,
     handleOnPage,
@@ -321,12 +320,16 @@ export class SidebarControl {
     readonly #setMobile: (isMobile: boolean) => void;
     /** The page's environment, whose display the sidebar follows. */
     readonly #environment: Environment<"display">;
-    /** The width the viewer dragged the sidebar to in pixels, the theme's while never dragged. */
+    /** The sidebar's width in pixels: the drag's, else the given one, else none for the theme's. */
     readonly width: Accessor<number | undefined>;
     /** Whether the sidebar follows a drag of its rail, its width transition off meanwhile. */
     readonly isResizing: Accessor<boolean>;
-    /** Replace the dragged width. */
-    readonly #setWidth: Setter<number | undefined>;
+    /** Replace the width a drag ends at, which the owner keeps while it gives one. */
+    readonly #setGiven: (pixels: number | undefined) => void;
+    /** The width of the drag in progress. */
+    readonly #dragged: Accessor<number | undefined>;
+    /** Replace the width of the drag in progress. */
+    readonly #setDragged: Setter<number | undefined>;
     /** Whether the keyboard toggled it last, which no motion follows. */
     readonly isInstant: Accessor<boolean>;
     /** Set whether the keyboard did. */
@@ -344,7 +347,13 @@ export class SidebarControl {
         });
         const [isMobileOpen, setMobileOpen] = createSignal(false);
         const [isMobile, setMobile] = createSignal(false);
-        const [sidebarWidth, setWidth] = createSignal<number | undefined>(undefined, {
+        const [given, setGiven] = createControllableSignal<number | undefined>({
+            isControlled: () => properties.width !== undefined,
+            value: () =>
+                properties.width === undefined ? undefined : this.#clamp(properties.width),
+            defaultValue: undefined,
+        });
+        const [dragged, setDragged] = createSignal<number | undefined>(undefined, {
             ownedWrite: true,
         });
         const [isResizing, setResizing] = createSignal(false, { ownedWrite: true });
@@ -363,9 +372,11 @@ export class SidebarControl {
         this.#setMobileOpen = setMobileOpen;
         this.#setMobile = setMobile;
         this.#environment = useEnvironment();
-        this.width = sidebarWidth;
+        this.width = () => (isResizing() ? dragged() : given());
         this.isResizing = isResizing;
-        this.#setWidth = setWidth;
+        this.#setGiven = setGiven;
+        this.#dragged = dragged;
+        this.#setDragged = setDragged;
         this.#setResizing = setResizing;
     }
 
@@ -404,22 +415,23 @@ export class SidebarControl {
             if (!this.isOpen()) {
                 this.setOpen(true);
             }
-            this.#setWidth(this.#clamp(pixels));
+            this.#setDragged(this.#clamp(pixels));
         }
     }
 
-    /** Take a given width within the sidebar's limits, none for the theme's. */
-    take(pixels: number | undefined): void {
-        this.#setWidth(pixels === undefined ? undefined : this.#clamp(pixels));
-    }
-
-    /** Start or end following a drag, telling the commit handler the width it ends at. */
+    /** Start or end following a drag, keeping the width it ends at and telling the owner. */
     setResizing(isResizing: boolean): void {
-        this.#setResizing(isResizing);
-        const dragged = this.width();
-        if (!isResizing && dragged !== undefined) {
+        // start the drag from the width shown
+        const dragged = this.#dragged();
+        if (isResizing) {
+            this.#setDragged(this.width());
+        }
+        // keep the width it ended at, and tell the owner
+        else if (dragged !== undefined) {
+            this.#setGiven(dragged);
             this.#properties.onWidthCommit?.(dragged);
         }
+        this.#setResizing(isResizing);
     }
 
     /** Keep a width within the sidebar's limits. */
@@ -616,11 +628,7 @@ export function SidebarProvider(properties: SidebarProviderProperties): JSX.Elem
         "scroll",
     );
 
-    // take the given width, follow the viewport's width once mounted, and the person's keys
-    createEffect(
-        () => properties.width,
-        (pixels) => control.take(pixels),
-    );
+    // follow the viewport's width once mounted, and the person's keys
     onSettled(() => control.follow());
     handleOnPage(toggleSidebar, { run: () => control.toggle(true) });
 
