@@ -1,4 +1,4 @@
-import { CallSite, RequestBody } from "@destack/object";
+import { BATCH_LIMIT, CallSite, RequestBody } from "@destack/object";
 import { AccessContext } from "@destack/access";
 import type { ObjectStore, RequestContext } from "@destack/object/server";
 import { RequestId } from "@destack/sync";
@@ -93,7 +93,7 @@ export class OtlpIntake {
             items.push(resource.items(visitor === undefined ? { issues } : { issues, visitor }));
         }
 
-        // append the exceptions and the records in one mutation as the forwarder
+        // append the exceptions and the records in one mutation as the forwarder, a call per batch
         const appended = [
             [log, items.flatMap((each) => each.log)],
             [span, items.flatMap((each) => each.span)],
@@ -102,16 +102,21 @@ export class OtlpIntake {
             [action, items.flatMap((each) => each.action)],
             [session, items.flatMap((each) => each.session)],
         ] as const;
-        const { exceptions } = grouped;
-        const records = appended
-            .filter(([, events]) => events.length > 0)
-            .map(([type, events]) => type.call("append", { ...type.in(scope), items: events }));
-        const calls = [
-            ...(exceptions.length === 0
-                ? []
-                : [exception.call("append", { ...exception.in(scope), items: [...exceptions] })]),
-            ...records,
-        ];
+        const exceptions = starts(grouped.exceptions.length).map((start) =>
+            exception.call("append", {
+                ...exception.in(scope),
+                items: grouped.exceptions.slice(start, start + BATCH_LIMIT),
+            }),
+        );
+        const records = appended.flatMap(([type, events]) =>
+            starts(events.length).map((start) =>
+                type.call("append", {
+                    ...type.in(scope),
+                    items: events.slice(start, start + BATCH_LIMIT),
+                }),
+            ),
+        );
+        const calls = [...exceptions, ...records];
         if (calls.length > 0) {
             await this.#store.mutate(
                 caller,
@@ -260,4 +265,12 @@ export class OtlpIntake {
 
         return [...collapsed.values()];
     }
+}
+
+/** List where each batch of items one append takes starts. */
+function starts(count: number): number[] {
+    return Array.from(
+        { length: Math.ceil(count / BATCH_LIMIT) },
+        (_, index) => index * BATCH_LIMIT,
+    );
 }

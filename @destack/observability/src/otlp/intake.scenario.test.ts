@@ -1,3 +1,4 @@
+import { BATCH_LIMIT } from "@destack/object";
 import { Digest, present, schema } from "@destack/schema";
 import type { EventFilter } from "@destack/event";
 import stackPackage from "@destack/stack/package";
@@ -120,6 +121,25 @@ test("store forwarded exports", async () => {
             [405, "POST", ""],
             [415, null, ""],
         ],
+    });
+});
+
+test("store exports past one append", async () => {
+    await using fixture = await TestObservability.open();
+    const now = fixture.clock.now();
+
+    // forward one record more than an append takes, as a machine's metrics export can
+    const records = Array.from({ length: BATCH_LIMIT + 1 }, (_, index) => ({
+        time: now + index,
+        name: "note.saved",
+    }));
+    const forwarded = await fixture.post("logs", fixture.emitter.logs(records));
+    const { events } = await fixture.space.store();
+    const kept = await Array.fromAsync(events.export(log.eventKind(), { scopes: [ids.space] }));
+
+    expect({ forwarded, kept: kept.length }).toEqual({
+        forwarded: 200,
+        kept: BATCH_LIMIT + 1,
     });
 });
 
