@@ -6,7 +6,6 @@ import {
     type Scalar,
     Expression,
     type RelationReader,
-    DatabaseError,
     JsonKey,
     TABLE,
 } from "@destack/db";
@@ -112,48 +111,9 @@ export class Filter {
 
     /** Read a prepared row's lookups and rollups. */
     related(row: Row, run: Run): RelationReader {
-        const node = this.node;
-
-        return {
-            lookup: (via, column) => {
-                // read the related row's column as the minimum over its one related row
-                const relation = node.relation(via, {});
-                const measured = this.#arrangement.measured(
-                    relation,
-                    relation.partitionValue(row),
-                    run,
-                );
-
-                return relation.fromJson(column, measured[Node.measureName("min", column)] ?? null);
-            },
-            rollup: (measure, via, column, where) => {
-                // read the relation's measures of the row
-                const relation = node.relation(via, where);
-                const measured = this.#arrangement.measured(
-                    relation,
-                    relation.partitionValue(row),
-                    run,
-                );
-
-                // count the related rows as zero without a group
-                if (measure === "count") {
-                    return measured["count"] ?? 0;
-                }
-
-                // read another measure of a column
-                if (column === undefined) {
-                    throw DatabaseError.of(
-                        "QUERY_INVALID",
-                        `rollup '${measure}' over '${via}' is invalid: missing column`,
-                    );
-                }
-
-                // read an average as the number it is, another measure as the column's value
-                const value = measured[Node.measureName(measure, column)] ?? null;
-
-                return measure === "avg" ? value : relation.fromJson(column, value);
-            },
-        };
+        return this.node.reader((relation) =>
+            this.#arrangement.measured(relation, relation.partitionValue(row), run),
+        );
     }
 
     /** Take a row as having its computed values. */

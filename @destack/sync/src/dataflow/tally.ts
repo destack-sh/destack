@@ -215,6 +215,16 @@ export class Tally implements Result {
         return new Tally(node, group, { sequence, rows: 0, sums: {}, extremes: {}, counts });
     }
 
+    /** Tally some rows of one group at once, as reads without a log measure them. */
+    static of(node: Node, rows: readonly Row[]): Tally {
+        const tally = Tally.empty(node, {}, 0);
+        for (const row of rows) {
+            tally.count(row, 1);
+        }
+
+        return tally;
+    }
+
     /** The distinct values the tally counts across its extreme measures. */
     get counted(): number {
         let counted = 0;

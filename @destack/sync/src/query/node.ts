@@ -23,6 +23,7 @@ import {
     JsonKey,
     Relations,
     describeLog,
+    type RelationReader,
 } from "@destack/db";
 import type { Aggregate, Measure } from "./aggregate.ts";
 import type { QuerySelection, Query } from "./query.ts";
@@ -556,6 +557,41 @@ export class Node {
         this.#found.set(via, byCondition.set(where, found));
 
         return found;
+    }
+
+    /** Read a row's lookups and rollups from the measures of its relations' rows. */
+    reader(measured: (relation: Node) => Readonly<Record<string, Scalar>>): RelationReader {
+        return {
+            lookup: (via, column) => {
+                // read the related row's column as the minimum over its one related row
+                const relation = this.relation(via, {});
+
+                return relation.fromJson(
+                    column,
+                    measured(relation)[Node.measureName("min", column)] ?? null,
+                );
+            },
+            rollup: (measure, via, column, where) => {
+                // count the related rows as zero without a group
+                const relation = this.relation(via, where);
+                if (measure === "count") {
+                    return measured(relation)["count"] ?? 0;
+                }
+
+                // read another measure of a column
+                if (column === undefined) {
+                    throw DatabaseError.of(
+                        "QUERY_INVALID",
+                        `rollup '${measure}' over '${via}' is invalid: missing column`,
+                    );
+                }
+
+                // read an average as the number it is, another measure as the column's value
+                const value = measured(relation)[Node.measureName(measure, column)] ?? null;
+
+                return measure === "avg" ? value : relation.fromJson(column, value);
+            },
+        };
     }
 
     /** Whether computed values read related rows. */
