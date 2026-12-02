@@ -13,6 +13,8 @@ import { gitStorage } from "@destack/stack/object";
 import { testHost } from "@destack/test/host";
 import vaultPackage from "@destack/vault/package";
 import vaultServer from "@destack/vault/server";
+import socialPackage from "@destack/social/package";
+import socialServer from "@destack/social/server";
 import { install } from "@destack/stack/declare";
 import { TestPackage } from "./package.ts";
 
@@ -43,8 +45,17 @@ export const FORGE: TestPackage = {
     providers: [],
 };
 
+/** Comments, reviews and stars as the machine ships them, which a home's people write. */
+export const SOCIAL: TestPackage = {
+    handle: socialPackage,
+    build: await testBuild(socialPackage, testHost().crypto),
+    server: socialServer,
+    connectors: [],
+    providers: [],
+};
+
 /** The packages whose types a home's forge stack declares. */
-export const FORGE_HOME_TYPES = [vaultPackage, forgePackage, gitStorage] as const;
+export const FORGE_HOME_TYPES = [vaultPackage, forgePackage, socialPackage, gitStorage] as const;
 
 /** A home's forge stack: the forge with its vault and Git storage. */
 export const FORGE_HOME_STACK = {
@@ -57,6 +68,7 @@ export const FORGE_HOME_STACK = {
             { repositories: "repositories", credentials: "credentials" },
             { isolation: "host", name: FORGE_INSTALLATION },
         ),
+        social: install(socialPackage, {}, { isolation: "host", name: "social" }),
     },
 };
 
@@ -65,7 +77,7 @@ const FORGE_FOLLOWS: readonly ObjectType[] = [connection, integration, claim, sp
 
 /** The options of a world whose platform home serves the vault, the connections and the forge. */
 export const FORGE_HOME_OPTIONS = {
-    ...TestPackage.options([VAULT, CONNECTION, FORGE]),
+    ...TestPackage.options([VAULT, CONNECTION, FORGE, SOCIAL]),
     tables: gitStorage.tables,
     // replicate the connections the forge follows as its installation, beside its names and callers
     follows: FORGE_FOLLOWS,

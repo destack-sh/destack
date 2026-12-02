@@ -271,6 +271,7 @@ test("follow home installations", async () => {
     expect((await installed.read()).map((row) => row.name)).toEqual([
         "board",
         "forge",
+        "social",
         "stack",
         "vault",
     ]);

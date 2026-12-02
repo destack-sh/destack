@@ -1494,6 +1494,16 @@ export class TestSpace implements AsyncDisposable, TestScope {
         });
     }
 
+    /** Call a package of the region's forge home as its owner. */
+    async homeClient<Handle extends Package>(
+        handle: Handle,
+    ): Promise<ObjectClient<ObjectsOf<Handle>>> {
+        const home = await this.#openedHome();
+        const fetch = TestSpace.#fetchAs(home, handle.id);
+
+        return home.machine.directory.client(handle, home.id, fetch, home.machine.environment);
+    }
+
     /** Report whether the region's forge stores an object below the fixtures' handle. */
     async isPushed(digest: Digest): Promise<boolean> {
         // ask the uploads below the account's handle
@@ -1705,11 +1715,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
     }
 
     /** Send requests to the region's forge as the fixtures' owner, with a token each. */
-    static #fetchAs(home: TestSpace): Fetch {
+    static #fetchAs(home: TestSpace, packageId: PackageId = registryPackage.id): Fetch {
         return async (request) => {
-            // exchange the fixtures' owner's token for the home, and send it as the bearer
+            // exchange the fixtures' owner's token for the home's package, and send it as the bearer
             const owner = home.universe.person(OWNER_EMAIL);
-            const { accessToken } = await owner.exchange(registryPackage.id, {
+            const { accessToken } = await owner.exchange(packageId, {
                 partition: home.id,
             });
             const headers = new Headers(request.headers);
