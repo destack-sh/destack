@@ -1,3 +1,4 @@
+import { PageUndo } from "./undo.ts";
 import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { type Accessor, createSignal, onCleanup, type Setter, useContext } from "solid-js";
@@ -19,9 +20,9 @@ import {
     selected,
     type ValuesOf,
 } from "@destack/object";
-import type { ObjectNode } from "@destack/object/client";
+import { type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError } from "@destack/error";
-import { type JsonObject, JsonValue, mapValues, schema } from "@destack/schema";
+import { type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
 import type { Moment } from "@destack/db";
 import { ActionRegistryContext } from "./context.ts";
 import { isModifier, type ShortcutBinding, ShortcutSequence } from "./sequence.ts";
@@ -144,7 +145,7 @@ export interface ActionSubject {
 /** What a page calls methods with: its clients, and the space it is in. */
 export interface ActionHost {
     /** The clients of the scopes the page opens, by scope. */
-    readonly clients: ReadonlyMap<string, ObjectNode>;
+    readonly clients: ReadonlyMap<string, ObjectReplica>;
     /** The space the page is in. */
     readonly scope: string;
 }
@@ -189,6 +190,8 @@ export class ActionRegistry {
     readonly #offered = new Map<string, Action>();
     /** What the page calls methods with, absent on a page without clients. */
     #host: ActionHost | undefined;
+    /** The undo across the attached clients' scopes, none before they attach or on a server. */
+    #undo: PageUndo | undefined;
     /** Where the person last was, null for the page itself. */
     readonly #last: Accessor<Element | null>;
     /** Replace where the person last was. */
@@ -210,9 +213,9 @@ export class ActionRegistry {
     /** Replace the count of changes. */
     readonly #setRevision: Setter<number>;
     /** The clients of the scopes the page opens, which searches follow. */
-    readonly #clients: Accessor<readonly ObjectNode[]>;
+    readonly #clients: Accessor<readonly ObjectReplica[]>;
     /** Replace the clients. */
-    readonly #setClients: Setter<readonly ObjectNode[]>;
+    readonly #setClients: Setter<readonly ObjectReplica[]>;
 
     /** Create a page's registry without handlers, the person's keys over the view's. */
     constructor(options: ActionRegistryOptions = {}) {
@@ -224,7 +227,7 @@ export class ActionRegistry {
         this.#setRevision = setRevision;
 
         // follow the clients apart from the handlers, which change far more
-        const [clients, setClients] = createSignal<readonly ObjectNode[]>([], {
+        const [clients, setClients] = createSignal<readonly ObjectReplica[]>([], {
             ownedWrite: true,
         });
         this.#clients = clients;
@@ -273,21 +276,21 @@ export class ActionRegistry {
         };
     }
 
-    /** Report whether an action runs now: an enabled handler of it applies to the focus. */
-    has(reference: DeclarationReference, focus: Element | null): boolean {
-        // take a handled action, else one that calls a method
-        const key = DeclarationReference.key(reference);
+    /** Report whether an action runs: handled at the focus, else calling a type the page opens. */
+    has(action: Action, focus: Element | null): boolean {
+        // take a handled action, else one calling a method on a type a scope of the page opens
+        const key = DeclarationReference.key(action.reference);
         const handled = this.#actions.get(key);
-        const offered = this.#offered.get(key);
+        const places = this.places(focus);
         this.#revision();
 
         return (
             (handled !== undefined &&
                 this.#chosen(key, focus) !== undefined &&
-                isGiven(handled, this.places(focus))) ||
-            (offered?.call !== undefined &&
-                this.#client(offered.call) !== undefined &&
-                isGiven(offered, this.places(focus)))
+                isGiven(handled, places)) ||
+            (action.call !== undefined &&
+                this.#client(action.call) !== undefined &&
+                isGiven(action, places))
         );
     }
 
@@ -365,6 +368,7 @@ export class ActionRegistry {
             // read each scope's referenced rows at once on its client, the page's clients sharing one moment
             const references = selected(type).read(places);
             const known: JsonObject[] = [];
+            const held: { readonly client: ObjectReplica; readonly id: string }[] = [];
             let moment: Moment | undefined;
             for (const scope of new Set(references.map((each) => each.scope))) {
                 const client = this.#host?.clients.get(scope);
@@ -372,14 +376,17 @@ export class ActionRegistry {
                     const inScope = references.filter((each) => each.scope === scope);
                     const rows = await client.$collection(type).getMany(inScope);
                     known.push(...rows.map((row) => JsonValue.object(row)));
+                    held.push(...inScope.map(({ id }) => ({ client, id })));
                     moment ??= client.$context().moment;
                 }
             }
 
-            // list the actions the rows allow
+            // list the actions the rows allow and the caller may run on every one of them
             if (moment !== undefined && known.length > 0) {
                 listed.add(type);
-                lists.push(...type.actions(known, running, moment));
+                const actions = type.actions(known, running, moment);
+                const allowed = await permitted(type, actions, held);
+                lists.push(...actions.filter((action) => allowed(action)));
             }
         }
 
@@ -523,21 +530,32 @@ export class ActionRegistry {
         return this.#chosen(key, element)?.handler.chosen?.(input.name, element);
     }
 
-    /** Follow the rows an action runs on, telling the values of an input all of them have. */
-    follow(
-        action: Action,
-        input: ActionInput,
-        element: Element | null,
-        tell: (values: readonly JsonValue[]) => void,
-    ): () => void {
-        // read the targets of a call
+    /** List the objects an action runs on at an element, following the places that give them. */
+    targets(action: Action, element: Element | null): ObjectReference[] {
+        // read the call's target from the places around the element
         const { call } = action;
-        const given = this.#resolve(action, element, {}).values[call?.target ?? ""];
+        if (call?.target === undefined) {
+            return [];
+        }
+        const given = this.#resolve(action, element, {}).values[call.target];
         const targets = schema
             .array(ObjectReference)
             .safeParse(Array.isArray(given) ? given : [given]).data;
+
+        return targets ?? [];
+    }
+
+    /** Follow the rows of an action's targets, telling the values all of them have. */
+    follow(
+        action: Action,
+        input: ActionInput,
+        targets: readonly ObjectReference[],
+        tell: (values: readonly JsonValue[]) => void,
+    ): () => void {
+        // follow nothing without a call or targets
+        const { call } = action;
         const closing = new AbortController();
-        if (call === undefined || targets === undefined) {
+        if (call === undefined || targets.length === 0) {
             return () => closing.abort();
         }
 
@@ -548,10 +566,11 @@ export class ActionRegistry {
             // follow the rows until the caller stops
             const client = this.#host?.clients.get(scope);
             const where = { id: { in: references.map(({ id }) => id) } };
-            const live = client?.$collection(call.object).findMany({ where }).subscribe();
-            if (live === undefined) {
+            if (client === undefined) {
                 return;
             }
+            const followed = client.$collection(call.object).findMany({ where }).subscribe();
+            const live = Subscription.counted(followed, client.$environment.scheduler);
             try {
                 for await (const rows of live.watch(closing.signal)) {
                     const values = rows.map((row) => call.chosen(input, JsonValue.object(row)));
@@ -617,7 +636,7 @@ export class ActionRegistry {
         const last = this.#last();
         const place = last?.isConnected === true ? last : null;
 
-        return this.has(action.reference, element) ? element : place;
+        return this.has(action, element) ? element : place;
     }
 
     /** Offer an action calling a method wherever it applies, until it stops. */
@@ -639,11 +658,19 @@ export class ActionRegistry {
         this.#changed();
         if (!isServer) {
             this.#setClients([...host.clients.values()]);
+            this.#undo = new PageUndo(
+                [...host.clients.values()].map((client) => client.$undoStack),
+            );
         }
     }
 
+    /** Read the undo across the attached clients' scopes, refusing it before they attach. */
+    undo(): PageUndo {
+        return present(this.#undo, "the page's undo before its clients attach");
+    }
+
     /** List the clients of the scopes the page opens. */
-    clients(): readonly ObjectNode[] {
+    clients(): readonly ObjectReplica[] {
         return this.#clients();
     }
 
@@ -901,6 +928,9 @@ export class ActionRegistry {
         }
         const resolved = this.#resolve(action, element, { ...own, ...answers });
 
+        // mark the run, so undo assigns its changes and focuses where it ran
+        this.#undo?.act({ action, place: element });
+
         // call its method in the space of each target, or hand the handler what its inputs take
         if (call !== undefined && client !== undefined && handler === undefined) {
             return this.#perform(action, call, client, resolved);
@@ -948,7 +978,7 @@ export class ActionRegistry {
     async #perform(
         action: Action,
         call: ActionCall,
-        client: ObjectNode,
+        client: ObjectReplica,
         resolved: ActionResolution,
     ): Promise<readonly unknown[]> {
         // call a method on a scope at once
@@ -982,7 +1012,7 @@ export class ActionRegistry {
     /** Perform a call, answering its prediction, and tell the person once it is refused. */
     #predicted(
         action: Action,
-        client: ObjectNode,
+        client: ObjectReplica,
         resolved: ActionResolution,
     ): Promise<readonly unknown[]> {
         // tell of a refusal after the prediction, whose own failure the caller takes
@@ -1016,13 +1046,13 @@ export class ActionRegistry {
     }
 
     /** Find the client with the type an action calls: the page's space's, else another's. */
-    #client(call: ActionCall): ObjectNode | undefined {
+    #client(call: ActionCall): ObjectReplica | undefined {
         return this.#clientOf(call.object, this.#host?.scope);
     }
 
     /** Find the client with a type, or any: a scope's, else the page's space's, else another's. */
-    #clientOf(type: ObjectType | undefined, scope: string | undefined): ObjectNode | undefined {
-        const { clients = new Map<string, ObjectNode>(), scope: own } = this.#host ?? {};
+    #clientOf(type: ObjectType | undefined, scope: string | undefined): ObjectReplica | undefined {
+        const { clients = new Map<string, ObjectReplica>(), scope: own } = this.#host ?? {};
         const ordered = [clients.get(scope ?? ""), clients.get(own ?? ""), ...clients.values()];
 
         return ordered.find(
@@ -1188,4 +1218,34 @@ export function handleAsking(ask: ActionAsk): void {
 /** Tell the person where actions fail, through a part of the page while it is mounted. */
 export function handleFailing(fail: ActionFail): void {
     onCleanup(useContext(ActionRegistryContext).fails(fail));
+}
+
+/** Decide which actions the caller may run on all of some objects, one check per permission. */
+async function permitted(
+    type: ObjectType,
+    actions: readonly Action[],
+    held: readonly { readonly client: ObjectReplica; readonly id: string }[],
+): Promise<(action: Action) => boolean> {
+    // name the permission each action on the objects needs
+    const permissionOf = (action: Action) =>
+        action.call?.object === type && action.call.target !== undefined
+            ? type.method(action.call.method).permission
+            : undefined;
+    const permissions = new Set(actions.flatMap((action) => permissionOf(action) ?? []));
+
+    // check each permission on every object, as their home decides, over the local access rows
+    const decided = await Promise.all(
+        [...permissions].map(async (permission) => {
+            const checks = held.map(({ client, id }) => client.$check(type, id, permission));
+
+            return [permission, (await Promise.all(checks)).every(Boolean)] as const;
+        }),
+    );
+    const decisions = new Map(decided);
+
+    return (action) => {
+        const permission = permissionOf(action);
+
+        return permission === undefined || decisions.get(permission) === true;
+    };
 }

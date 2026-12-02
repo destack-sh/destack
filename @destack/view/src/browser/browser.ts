@@ -1,4 +1,4 @@
-import { Action, type ObjectType, Place } from "@destack/object";
+import { Place } from "@destack/object";
 import { createSignal } from "solid-js";
 import { hydrate } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
@@ -8,11 +8,11 @@ import "../styles/styles.ts";
 import { Catalog, Locale, type LocaleTag, Localization, SOURCE_LOCALE } from "@destack/locale";
 import { type JsonObject, present, schema, Version } from "@destack/schema";
 import { OriginPath, PackageId } from "@destack/package";
-import { ObjectReplicaHandle, DeviceElection } from "@destack/object/client/browser";
+import { ChannelReplica, DeviceElection } from "@destack/object/client/browser";
 import { BrowserClient } from "@destack/account/browser";
-import { ObjectTypeReference, type Subject } from "@destack/sync";
+import type { Subject } from "@destack/sync";
 import { principal } from "@destack/access";
-import { type Endpoint, ObjectConnection, type ObjectNode } from "@destack/object/client";
+import { type Endpoint, ObjectConnection, type ObjectReplica } from "@destack/object/client";
 import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
@@ -23,11 +23,9 @@ import {
     ScopePath,
     ViewContext,
 } from "../declare/context.ts";
-import type { ActionDeclaration } from "../palette/keybinding.ts";
-import { PageUndo } from "../page/undo.ts";
 import { account, space, user } from "@destack/account/object";
 import { setting, SettingValue } from "@destack/setting/object";
-import { Theme, type ThemeDescription } from "@destack/theme";
+import { Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
 import { Presentation, type Page, PRESENTED_SETTINGS } from "./presentation.ts";
 import type { View } from "../declare/view.ts";
@@ -37,7 +35,7 @@ import { appendFaces } from "../document/font.tsx";
 import { destackFonts } from "../document/typeface.ts";
 import { recordVisits } from "./visit.ts";
 import { DeviceRequest, DeviceRole } from "./request.ts";
-import { mountPackages } from "../page/view.ts";
+import { mountPackages, type PageDeclarations } from "../page/view.ts";
 import { PageAuthorization } from "./authorization.ts";
 import { PaletteOverlay } from "../palette/overlay.ts";
 import { ActionRegistry, palette, redo, undo } from "../page/action.ts";
@@ -46,10 +44,7 @@ import { ViewError } from "../error/error.ts";
 /** Mount a view with its package's theme and actions once its scopes' objects are open. */
 export async function mount(
     view: View,
-    declared: {
-        readonly actions: readonly ActionDeclaration[];
-        readonly theme?: ThemeDescription;
-    },
+    declared: PageDeclarations,
     environment: Environment<"workers" | BrowserCapability>,
     deviceWorker: URL,
 ): Promise<() => Promise<void>> {
@@ -71,7 +66,7 @@ export async function mount(
     const requested = Promise.withResolvers<JsonObject>();
     const election = DeviceElection.start(
         deviceName,
-        ObjectReplicaHandle.worker(deviceWorker, deviceName, requested.promise, environment),
+        ChannelReplica.worker(deviceWorker, deviceName, requested.promise, environment),
         environment,
     );
 
@@ -173,9 +168,12 @@ export async function mount(
 
             // hydrate the server's page in the language it rendered, its scopes empty until the device's tabs open
             const page = await opening;
-            const [clients, setClients] = createSignal<ReadonlyMap<string, ObjectNode>>(new Map(), {
-                ownedWrite: true,
-            });
+            const [clients, setClients] = createSignal<ReadonlyMap<string, ObjectReplica>>(
+                new Map(),
+                {
+                    ownedWrite: true,
+                },
+            );
             const [localization, setLocalization] = createSignal(page.root(rendered).localization, {
                 ownedWrite: true,
             });
@@ -214,20 +212,10 @@ export async function mount(
             if (target !== undefined) {
                 actions.provide(() => Place.current(target));
             }
-            for (const { name, description } of declared.actions) {
-                const types = [
-                    description.call,
-                    ...(description.call?.inputs.flatMap(({ types: each = [] }) =>
-                        each === "any" ? [] : each,
-                    ) ?? []),
-                ];
-                const isOpened = types.every(
-                    (type) => type === undefined || typeOf(view, type) !== undefined,
-                );
-                if (isOpened) {
-                    const read = (type: ObjectTypeReference) =>
-                        present(typeOf(view, type), `the type ${type.type}`);
-                    actions.offer(Action.of(name, description, read));
+            for (const declaration of declared.actions) {
+                const action = view.action(declaration);
+                if (action !== undefined) {
+                    actions.offer(action);
                 }
             }
 
@@ -278,7 +266,7 @@ export async function mount(
             const { tabs, ready } = await tabbing;
             setClients(tabs);
             actions.attach({ clients: tabs, scope: context.space });
-            const pageUndo = new PageUndo([...tabs.values()].map((client) => client.$undoStack));
+            const pageUndo = actions.undo();
             pageUndo.listen(stopping.signal);
             actions.handle(undo, {
                 run: async () => {
@@ -455,7 +443,7 @@ class PageLocalization {
 
 /** Follow the person's own scope at the device, presenting the page again after each change. */
 async function* follow(
-    tab: ObjectReplicaHandle,
+    tab: ChannelReplica,
     page: Page,
     device: Subject,
     signal: AbortSignal,
@@ -612,7 +600,7 @@ async function openTabs(
     },
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<{
-    readonly tabs: Map<string, ObjectReplicaHandle>;
+    readonly tabs: Map<string, ChannelReplica>;
     readonly open: ViewMount["open"];
     readonly ready: Promise<void>;
     readonly close: () => Promise<void>;
@@ -647,7 +635,7 @@ async function openTabs(
 
     // open a scope's tab over the device, usable at once as its sends wait for the device, ready once its access replica holds the scope's chain
     const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-    const traced = (tab: ObjectReplicaHandle) => {
+    const traced = (tab: ChannelReplica) => {
         const ready = instruments.span(
             "destack.tab.ready",
             { "destack.scope.id": tab.$scope },
@@ -659,7 +647,7 @@ async function openTabs(
 
     // join the device's channel once, through the first context scope's tab or the space's, and open each other scope over it
     const [[first, played] = [context.space, []], ...rest] = [...roles];
-    const base = ObjectReplicaHandle.open({
+    const base = ChannelReplica.open({
         name,
         election,
         objects: DeviceRole.objects(view.objects, played),
@@ -699,7 +687,7 @@ async function openTabs(
 }
 
 /** Follow the person's settings and profile in their tab, settling once their first rows arrive. */
-async function syncOwn(tab: ObjectReplicaHandle, scope: string): Promise<void> {
+async function syncOwn(tab: ChannelReplica, scope: string): Promise<void> {
     // follow the profile and settings of the person's own scope
     const profile = tab.$collection(user);
     const settings = tab.$collection(setting);
@@ -742,12 +730,4 @@ async function firstPresentation(
 /** Call a path below the page's origin and base, which its session cookie authenticates. */
 function pageOrigin(root: string, authorization: PageAuthorization): (path: string) => Endpoint {
     return (path) => ({ url: `${root}${path}`, fetch: (request) => authorization.fetch(request) });
-}
-
-/** Find a type a view opens, absent for another. */
-function typeOf(
-    view: View,
-    { packageId, type }: Pick<ObjectTypeReference, "packageId" | "type">,
-): ObjectType | undefined {
-    return view.objects.find((each) => each.package.id === packageId && each.name === type);
 }

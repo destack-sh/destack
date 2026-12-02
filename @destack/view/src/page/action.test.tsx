@@ -23,7 +23,7 @@ import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import type { Environment } from "@destack/environment";
 import { ObjectRemote } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
 import { render } from "../test/index.ts";
@@ -92,7 +92,7 @@ test("list runnable actions", async () => {
 
     expect({
         listed,
-        has: actions.has(bold.reference, null),
+        has: actions.has(bold, null),
         after: actions.actions(null),
         refused,
     }).toEqual({
@@ -132,7 +132,7 @@ test("follow handlers as they change", async () => {
         during,
         after: listed(),
         ran,
-        handled: actions.has(bold.reference, editor),
+        handled: actions.has(bold, editor),
     }).toEqual({
         before: [],
         during: ["bold"],
@@ -550,8 +550,8 @@ const BOARDS = [
 /** Open a board's cards offline, as a page keeps them, predicting every change locally. */
 async function openBoard(environment: Environment, scope: string) {
     // keep the cards in a local database whose server never answers
-    const storage = await TestDatabase.create(ObjectReplica.tables({ card }), { environment });
-    const client = await ObjectReplica.open({
+    const storage = await TestDatabase.create(DeviceReplica.tables({ card }), { environment });
+    const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { card },
@@ -664,6 +664,62 @@ test("call across spaces", async () => {
     });
 });
 
+test("offer the actions the caller may run", async () => {
+    // keep a memo its writer may read and delete, yet nobody may edit
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                title: field.string(schema.string()).labeled(t`Title`),
+            },
+            access: { permissions: { read: relation("owner"), edit: none() } },
+        },
+        (method) => ({
+            list: method.list("read"),
+            create: method.create("read"),
+            update: method.update("edit"),
+            delete: method.delete("read"),
+        }),
+    );
+    const environment = testWorld().simulation.environment("view");
+    const storage = await TestDatabase.create(DeviceReplica.tables({ memo }), { environment });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { memo },
+        scope: BOARDS[0],
+        caller: principal.user.reference(
+            Scope.universe.id,
+            "user-01996ab0-0000-7000-8000-000000000003",
+        ),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+    const { id } = await client.memo.create({ title: "Plan" }).predicted;
+
+    // select it in a part of the page, and list what it offers
+    const actions = new ActionRegistry();
+    actions.attach({ clients: new Map([[BOARDS[0], client]]), scope: BOARDS[0] });
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    actions.provide(
+        () => new Place().with(selected(memo), [memo.policy.reference(BOARDS[0], id)]),
+        part,
+    );
+    const listed = (await actions.at(part)).map(({ name }) => name);
+
+    // offer the delete alone: editing needs a permission the caller lacks
+    expect(listed).toEqual(["memo.delete"]);
+});
+
 test("ask for missing values", async () => {
     // answer each question in turn, cancelling the first
     const { actions, cards, state } = await openPage();
@@ -743,11 +799,11 @@ test("follow shared target values", async () => {
     };
     await settle(["open"]);
 
-    // finish one, then both
-    actions.provide(() => Place.selected(several.slice(0, 1)));
+    // finish one through a narrower place, then both
+    const narrow = actions.provide(() => Place.selected(several.slice(0, 1)));
     await actions.run(finish, null);
+    narrow();
     await settle([]);
-    actions.provide(() => Place.selected(several));
     await actions.run(markCard, null, { state: "done" });
     await settle(["done"]);
 

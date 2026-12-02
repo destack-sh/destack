@@ -1,4 +1,3 @@
-import { isServer } from "@solidjs/web";
 import { GrantDeclaration } from "@destack/access";
 import { user } from "@destack/account/object";
 import { setting } from "@destack/setting/object";
@@ -11,20 +10,22 @@ import {
     type ViewPresentationPriority,
 } from "@destack/package/manifest";
 import {
+    Action,
     ActionKeybinding,
     type ActionKeybindingDefinition,
     type ObjectType,
 } from "@destack/object";
-import type { Package } from "@destack/object";
+import { draft, type Package } from "@destack/object";
+import type { ObjectTypeReference } from "@destack/sync";
+import type { ActionDeclaration } from "../palette/keybinding.ts";
 import type { Component } from "solid-js";
+import type { JSX } from "../solid/component.ts";
 import { Failure } from "@destack/error";
 import { createComponent } from "../solid/component.ts";
-import { Errored, Loading } from "../solid/flow.ts";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
-import { ViewState } from "./state.ts";
 import { Message } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 
 /** The name of the workload a build derives to render its package's views as their visitors. */
 export const VIEW_WORKLOAD = "view";
@@ -35,8 +36,13 @@ export const VIEW_EXPORT = `./workload/${VIEW_WORKLOAD}`;
 /** What every page's runtime reads as its person, granted to each package with views. */
 const PAGE_PERMISSIONS: GrantDeclaration = {
     user: {
-        // read the person's own settings, which every page presents itself in
-        home: [setting.permission("read")],
+        // read and write the person's settings and drafts, which every page keeps
+        home: [
+            setting.permission("read"),
+            setting.permission("write"),
+            draft.permission("read"),
+            draft.permission("write"),
+        ],
         // read the person's profile, whose language every page presents in
         universe: [user.permission("read")],
     },
@@ -135,8 +141,14 @@ export interface ErrorFallbackProperties {
     readonly retry: () => void;
 }
 
-/** The runtime's parts a view draws where it declares none of its own. */
+/** The runtime's parts a view draws where it declares none of its own, and the region around it. */
 export interface ViewFallbacks {
+    /** The part that draws the view's wait and failure in its place. */
+    readonly region: Component<{
+        readonly loading: JSX.Element;
+        readonly error: Component<ErrorFallbackProperties>;
+        readonly children: JSX.Element;
+    }>;
     /** The part drawn while the view's code or data is pending. */
     readonly loading: Component;
     /** The part drawn when the view fails. */
@@ -215,27 +227,15 @@ export class View {
             this.error?.() ?? { default: fallbacks.error },
         ]);
 
-        // draw the failure of anything inside, else the pending part, else the component
+        // draw the component in the runtime's region, with the view's own parts where it has them
         return () =>
-            createComponent(Errored, {
-                fallback: (error: () => unknown, reset: () => void) => {
-                    // report an unexpected failure in a browser, as a server's stream reports its own
-                    const failure = Failure.of(error());
-                    if (!isServer && ViewState.of(failure) === "failed") {
-                        globalThis.reportError(error());
-                    }
-
-                    return createComponent(failing.default, { failure, retry: reset });
+            createComponent(fallbacks.region, {
+                get loading() {
+                    return createComponent(waiting.default, {});
                 },
+                error: failing.default,
                 get children() {
-                    return createComponent(Loading, {
-                        get fallback() {
-                            return createComponent(waiting.default, {});
-                        },
-                        get children() {
-                            return createComponent(shown.default, {});
-                        },
-                    });
+                    return createComponent(shown.default, {});
                 },
             });
     }
@@ -248,6 +248,31 @@ export class View {
     /** List the object types the view opens in scopes of a type, with those living anywhere. */
     opens(lives: ObjectType): readonly ObjectType[] {
         return this.objects.filter((object) => object.livesInType(lives));
+    }
+
+    /** Find an object type the view opens, absent for one it does not. */
+    object({ packageId, type }: ObjectTypeReference): ObjectType | undefined {
+        return this.objects.find((each) => each.package.id === packageId && each.name === type);
+    }
+
+    /** Bind a declared action to the types the view opens, absent where it calls others. */
+    action({ name, description }: ActionDeclaration): Action | undefined {
+        // require the type it calls and every type its inputs take
+        const types = [
+            description.call,
+            ...(description.call?.inputs.flatMap(({ types: each = [] }) =>
+                each === "any" ? [] : each,
+            ) ?? []),
+        ];
+        const isOpened = types.every(
+            (type) => type === undefined || this.object(type) !== undefined,
+        );
+
+        return isOpened
+            ? Action.of(name, description, (type) =>
+                  present(this.object(type), `the type ${type.type}`),
+              )
+            : undefined;
     }
 }
 

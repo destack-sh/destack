@@ -2,13 +2,14 @@ import { testWorld } from "../test/browser.ts";
 import { argument, plural, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
-import { defineObject, field } from "@destack/object";
+import { defineAction, defineObject, field } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
-import { ObjectReplica } from "@destack/object/device";
+import { DeviceReplica } from "@destack/object/device";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import type { Environment } from "@destack/environment";
+import { ActionRegistry } from "./action.ts";
 import { PageUndo } from "./undo.ts";
 
 /** A board with cards. */
@@ -54,8 +55,8 @@ const USER = principal.user.reference(
 /** Open a board's cards offline, predicting every change locally. */
 async function openClient(environment: Environment) {
     // keep the cards in a local database whose server never answers
-    const storage = await TestDatabase.create(ObjectReplica.tables({ card }), { environment });
-    const client = await ObjectReplica.open({
+    const storage = await TestDatabase.create(DeviceReplica.tables({ card }), { environment });
+    const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { card },
@@ -114,6 +115,48 @@ test("undo and redo across stacks", async () => {
         done.push(await step());
         done.push(await titles());
     }
-    expect(done).toEqual(steps.flatMap(({ titles: expected }) => [true, expected]));
+    // toggle each group, none started by an action
+    expect(done).toEqual(steps.flatMap(({ titles: expected }) => [null, expected]));
     await expect.poll(can).toEqual({ undo: true, redo: true });
+});
+
+/** Rename a card, as a person does from a button. */
+const rename = defineAction({ name: "rename", title: t`Rename` });
+
+test("undo an action where it ran", async () => {
+    // rename a card from a button, as an action the page notes on the change's group
+    const { tab } = testWorld();
+    const client = await openClient(tab);
+    const { id } = await client.card.create({ title: "Apples" }).predicted;
+    const actions = new ActionRegistry();
+    actions.attach({ clients: new Map([[BOARD_ID, client]]), scope: BOARD_ID });
+    const undo = actions.undo();
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    undo.listen(stopping.signal);
+    actions.handle(rename, {
+        run: () => void client.card.update({ id, title: "Pears" }),
+    });
+    const button = document.createElement("button");
+    const elsewhere = document.createElement("input");
+    document.body.append(button, elsewhere);
+    onTestFinished(() => {
+        button.remove();
+        elsewhere.remove();
+    });
+    button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await actions.run(rename, button);
+    await expect.poll(() => undo.canUndo()).toBe(true);
+
+    // move on, then undo: back to the old title, named by the action, focused where it ran
+    elsewhere.focus();
+    const run = await undo.undo();
+    const [row] = await client.$database.select({ title: card.table.title }).from(card.table);
+
+    expect([
+        run?.action.name,
+        run?.place === button,
+        document.activeElement === button,
+        row?.title,
+    ]).toEqual(["rename", true, true, "Apples"]);
 });

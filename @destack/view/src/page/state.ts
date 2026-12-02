@@ -1,5 +1,6 @@
 import type { Action, ActionInput, ActionInputs, Choice, ValuesOf } from "@destack/object";
 import { type JsonValue, mapValues } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import { type Accessor, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { useActions } from "./action.ts";
 import { useLocale } from "./locale.ts";
@@ -22,8 +23,10 @@ export interface ActionState {
     readonly isEnabled: Accessor<boolean>;
     /** Report whether what it turns on is on, undefined for nothing. */
     readonly isOn: Accessor<boolean | undefined>;
-    /** Read the one input left that a person picks from a list, undefined for another. */
+    /** Read the one input left, undefined for none or several. */
     readonly input: Accessor<ActionInput | undefined>;
+    /** Report whether a person picks the input from a list. */
+    readonly isListed: Accessor<boolean>;
     /** List what a person picks the input from. */
     readonly choices: Accessor<readonly Choice[]>;
     /** List the values the input has: its handler's, else those its rows share. */
@@ -45,7 +48,7 @@ export function useAction<Inputs extends ActionInputs>(
         // run nothing without a place
         const own = place();
 
-        return own !== undefined && actions.has(own.action.reference, own.element);
+        return own !== undefined && actions.has(own.action, own.element);
     });
     const isOn = createMemo(() => {
         // tell nothing of one that does not run
@@ -56,23 +59,28 @@ export function useAction<Inputs extends ActionInputs>(
 
     // read the one input left
     const input = createMemo<ActionInput | undefined>(() => {
-        // take the first asked for, where it is alone and has a list
+        // take the first asked for, where it is alone
         const own = place();
         const asked =
             own !== undefined && isEnabled()
                 ? actions.asked(own.action, own.element, own.given)
                 : [];
         const [first, ...others] = asked;
-        const isListed =
-            own !== undefined &&
-            first !== undefined &&
-            others.length === 0 &&
-            actions.isListed(own.action, first, own.element);
 
-        return isListed ? first : undefined;
+        return others.length === 0 ? first : undefined;
+    });
+    const isListed = createMemo(() => {
+        const own = place();
+        const asked = input();
+
+        return (
+            own !== undefined &&
+            asked !== undefined &&
+            actions.isListed(own.action, asked, own.element)
+        );
     });
 
-    // list its choices each time they are followed
+    // follow the input's values, and list its choices where it has a list
     const followed = createMemo(() => {
         // follow none without an input
         const own = place();
@@ -83,14 +91,17 @@ export function useAction<Inputs extends ActionInputs>(
             : { ...own, input: asked };
     });
     const [choices, setChoices] = createSignal<readonly Choice[]>([], { ownedWrite: true });
-    createEffect(followed, (own) => {
-        if (own !== undefined) {
-            const listed = untrack(() =>
-                actions.choices(own.action, own.input, own.element, locale),
-            );
-            void listed.then(setChoices, reportError);
-        }
-    });
+    createEffect(
+        () => (isListed() ? followed() : undefined),
+        (own) => {
+            if (own !== undefined) {
+                const listed = untrack(() =>
+                    actions.choices(own.action, own.input, own.element, locale),
+                );
+                void listed.then(setChoices, reportError);
+            }
+        },
+    );
 
     // follow what the handler tells, else the rows
     const handled = createMemo(() => {
@@ -99,15 +110,27 @@ export function useAction<Inputs extends ActionInputs>(
         return own === undefined ? [] : actions.chosen(own.action, own.input, own.element);
     });
     const [stored, setStored] = createSignal<readonly JsonValue[]>([], { ownedWrite: true });
+
+    // follow the rows of the targets, again once the places around give others
+    const subject = createMemo(
+        () => {
+            const own = followed();
+
+            return own === undefined
+                ? undefined
+                : { ...own, targets: actions.targets(own.action, own.element) };
+        },
+        { equals: (before, after) => isSameSubject(before, after) },
+    );
     createEffect(
-        () => (handled() === undefined ? followed() : undefined),
+        () => (handled() === undefined ? subject() : undefined),
         (own) => {
             // forget those of another place
             setStored([]);
 
             return own === undefined
                 ? undefined
-                : untrack(() => actions.follow(own.action, own.input, own.element, setStored));
+                : untrack(() => actions.follow(own.action, own.input, own.targets, setStored));
         },
     );
     const chosen = () => handled() ?? stored();
@@ -117,6 +140,7 @@ export function useAction<Inputs extends ActionInputs>(
         isEnabled,
         isOn,
         input,
+        isListed,
         choices,
         chosen,
         isChosen: (choice) => keys().has(JSON.stringify(choice.value)),
@@ -137,4 +161,24 @@ export function useAction<Inputs extends ActionInputs>(
             }
         },
     };
+}
+
+/** An input of an action and the objects the action runs on. */
+interface ActionTargets {
+    /** The input. */
+    readonly input: ActionInput;
+    /** The objects the action runs on. */
+    readonly targets: readonly ObjectReference[];
+}
+
+/** Report whether two followed inputs read the same input of the same targets. */
+function isSameSubject(
+    before: ActionTargets | undefined,
+    after: ActionTargets | undefined,
+): boolean {
+    // compare the targets by their keys
+    const keysOf = (subject: ActionTargets | undefined) =>
+        subject?.targets.map((target) => ObjectReference.key(target)).join(" ");
+
+    return before?.input === after?.input && keysOf(before) === keysOf(after);
 }

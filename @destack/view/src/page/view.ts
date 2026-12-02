@@ -7,9 +7,19 @@ import {
     type ObjectConnection,
     ObjectCollection,
 } from "@destack/object/client";
+import type { ThemeDescription } from "@destack/theme";
 import { ScopePath } from "../declare/context.ts";
+import type { ActionDeclaration } from "../palette/keybinding.ts";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount } from "./context.ts";
+
+/** The declarations of a view's package that its pages run with. */
+export interface PageDeclarations {
+    /** The actions calling methods, with their key combinations. */
+    readonly actions: readonly ActionDeclaration[];
+    /** The theme, Destack's own when absent. */
+    readonly theme?: ThemeDescription;
+}
 
 /** Read how the mounted view calls a path below its page's origin with the page's credential. */
 export function useOrigin(): (path: string) => Endpoint {

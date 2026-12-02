@@ -89,7 +89,7 @@ export class PaletteOverlay {
                 .map(({ key, action }) => ({ key, target: action }));
             this.#actions.type(event, bindings, { isCommand }, (reference) => {
                 const bound = this.#actions.find(reference);
-                if (bound !== undefined && this.#actions.has(reference, focus)) {
+                if (bound !== undefined && this.#actions.has(bound, focus)) {
                     this.#actions.start(bound, focus);
                 } else {
                     this.open(focus, reference);
@@ -113,7 +113,7 @@ export class PaletteOverlay {
                 PaletteOverlay.#edit(action.name);
             }
             // run the page's, leaving a disabled one to nothing as a greyed menu item does
-            else if (this.#actions.has(action.reference, focus)) {
+            else if (this.#actions.has(action, focus)) {
                 void this.#actions
                     .run(action, focus)
                     .catch((error: unknown) => globalThis.reportError(error));
