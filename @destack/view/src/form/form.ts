@@ -2,14 +2,8 @@ import { type Localization, t } from "@destack/locale";
 import { ObjectError } from "@destack/object";
 import type { Submission } from "@destack/object/client";
 import { schema } from "@destack/schema";
-import { TelemetryScope } from "@destack/telemetry";
-import { useEnvironment } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
-import { StoredItem } from "../primitives/storage.ts";
 import { type Accessor, createSignal, onSettled, type Setter } from "../solid/reactive.ts";
-
-/** What starts the keys of the drafts a browser keeps. */
-const DRAFT_KEY = "destack-form:";
 
 /** The message of a problem whose schema has no words of its own for it. */
 const UNWORDED = "";
@@ -37,12 +31,16 @@ export interface FormOptions<Values extends object> {
     readonly draft?: FormDraft<Values> | undefined;
 }
 
-/** The edits of a form a browser keeps. */
+/** The edits of a form its owner keeps, such as in a synced draft. */
 export interface FormDraft<Values extends object> {
-    /** What tells them from those of other forms, such as the object they are of. */
-    readonly name: string;
-    /** What reads them back, dropping those of another shape. */
+    /** What reads kept edits back, dropping those of another shape. */
     readonly schema: schema.Schema<Partial<Values>>;
+    /** Read the kept edits and the values they started from, none without any. */
+    readonly kept: () => unknown;
+    /** Keep the edits and the values they started from, none once there are none. */
+    readonly keep: (
+        kept: { readonly edits: Partial<Values>; readonly base: Partial<Values> } | undefined,
+    ) => void;
 }
 
 /** A value someone else set while a person edits it. */
@@ -240,15 +238,11 @@ export class FormControl<Values extends object> {
     /** Set the shown refusals. */
     readonly #setProblems: (problems: ReadonlyMap<string, string>) => void;
 
-    /** Where the browser keeps the edits, absent for nowhere. */
-    readonly #stored: StoredItem | undefined;
-
     /** Edit some values. */
-    constructor(options: FormOptions<Values>, locale: Localization, stored?: StoredItem) {
+    constructor(options: FormOptions<Values>, locale: Localization) {
         // start without edits, refusals and submissions
         this.#options = options;
         this.#locale = locale;
-        this.#stored = stored;
         const [revision, setRevision] = createSignal(0);
         this.#revision = revision;
         this.#setRevision = setRevision;
@@ -335,16 +329,16 @@ export class FormControl<Values extends object> {
         this.#setStatus("idle");
     }
 
-    /** Take the edits a browser kept, leaving those of another shape. */
+    /** Take the edits the draft kept, leaving those of another shape. */
     restore(): void {
         // read them as their schema does
-        const text = this.#stored?.read();
-        const kept = text === undefined ? undefined : readJson(text);
-        const shape = this.#options.draft?.schema;
+        const draft = this.#options.draft;
         const parsed =
-            shape === undefined
+            draft === undefined
                 ? undefined
-                : schema.object({ edits: shape, base: shape }).safeParse(kept);
+                : schema
+                      .object({ edits: draft.schema, base: draft.schema })
+                      .safeParse(draft.kept());
         if (parsed?.success === true) {
             this.#edits = parsed.data.edits;
             this.#base = parsed.data.base;
@@ -352,13 +346,10 @@ export class FormControl<Values extends object> {
         }
     }
 
-    /** Keep the edits in the browser, or nothing without any. */
+    /** Keep the edits in the draft, or none without any. */
     #store(): void {
-        if (Object.keys(this.#edits).length === 0) {
-            this.#stored?.write("");
-        } else {
-            this.#stored?.write(JSON.stringify({ edits: this.#edits, base: this.#base }));
-        }
+        const isEdited = Object.keys(this.#edits).length > 0;
+        this.#options.draft?.keep(isEdited ? { edits: this.#edits, base: this.#base } : undefined);
     }
 
     /** Edit a field's value, and submit it in change mode. */
@@ -527,30 +518,12 @@ export class FormControl<Values extends object> {
 
 /** Edit some values, as a form does. */
 export function useForm<Values extends object>(options: FormOptions<Values>): FormControl<Values> {
-    // keep the edits where the form has a draft
+    // take the kept edits once the page is the browser's
     const locale = useLocale();
-    const { draft } = options;
-    const environment = useEnvironment();
-    const telemetry = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-    const stored =
-        draft === undefined
-            ? undefined
-            : new StoredItem(`${DRAFT_KEY}${draft.name}`, environment, telemetry);
-
-    // take the edits once the page is the browser's
-    const form = new FormControl(options, locale, stored);
+    const form = new FormControl(options, locale);
     onSettled(() => form.restore());
 
     return form;
-}
-
-/** Read text as JSON, undefined for text that is none. */
-function readJson(text: string): unknown {
-    try {
-        return JSON.parse(text);
-    } catch {
-        return undefined;
-    }
 }
 
 /** Leave some of an object's entries out. */

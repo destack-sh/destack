@@ -1,13 +1,8 @@
 import { Locale, Localization } from "@destack/locale";
 import { ObjectError } from "@destack/object";
 import { schema } from "@destack/schema";
-import { SimulatedTelemetry } from "@destack/environment/simulation";
-import { PackageId } from "@destack/package";
-import { TelemetryScope } from "@destack/telemetry";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "../solid/reactive.ts";
-import { StoredItem } from "../primitives/storage.ts";
-import { testWorld } from "../test/browser.ts";
 import { wait } from "../test/index.ts";
 import { FormControl, type FormOptions } from "./form.ts";
 
@@ -16,13 +11,6 @@ const OPEN = String.fromCodePoint(0x2068);
 
 /** The pop directional isolate closing a placeholder's value. */
 const CLOSE = String.fromCodePoint(0x2069);
-
-/** The package keeping drafts. */
-const NOTES = {
-    id: PackageId.parse("package-01996ab0-0000-7000-8000-000000000001"),
-    name: "@example/notes",
-    version: "2026.9.0",
-};
 
 /** The language problems are written in. */
 const ENGLISH = Localization.of(Locale.parse("en"), []);
@@ -38,7 +26,7 @@ const Shopping = schema.object({
 type Shopping = schema.Infer<typeof Shopping>;
 
 /** Edit a shopping list, settling each submission as the test says. */
-function open(options: Partial<FormOptions<Shopping>> = {}, stored?: StoredItem) {
+function open(options: Partial<FormOptions<Shopping>> = {}) {
     const [start, setStart] = createSignal<Shopping>({
         title: "Groceries",
         count: 2,
@@ -60,7 +48,6 @@ function open(options: Partial<FormOptions<Shopping>> = {}, stored?: StoredItem)
             ...options,
         },
         ENGLISH,
-        stored,
     );
     const change = (values: Partial<Shopping>) => {
         setStart((current) => ({ ...current, ...values }));
@@ -302,31 +289,31 @@ test("refuse unions by closest member", () => {
 });
 
 test("keep drafts across pages", async () => {
-    const { tab } = testWorld();
-    const telemetry = TelemetryScope.of(NOTES, new SimulatedTelemetry(tab));
-    const stored = new StoredItem("draft", tab, telemetry);
+    // keep the edits as a draft's owner does
+    let kept: unknown;
     const draft = {
-        name: "shopping",
         schema: schema.object({ title: schema.string().exactOptional() }),
+        kept: () => kept,
+        keep: (next: unknown) => void (kept = next),
     };
-    const first = open({ draft }, stored);
+    const first = open({ draft });
     first.title.set("Market");
-    const kept = stored.read();
-    const second = open({ draft }, stored);
+    const edited = kept;
+    const second = open({ draft });
     second.form.restore();
     flush();
     const restored = [second.title.value(), second.form.isEdited()];
     second.form.submit();
     await second.settle((answer) => answer.resolve());
-    const saved = stored.read();
-    stored.write('{"edits":{"title":4},"base":{}}');
-    const third = open({ draft }, stored);
+    const saved = kept;
+    kept = { edits: { title: 4 }, base: {} };
+    const third = open({ draft });
     third.form.restore();
 
-    expect([kept, restored, saved, third.title.value()]).toEqual([
-        '{"edits":{"title":"Market"},"base":{"title":"Groceries"}}',
+    expect([edited, restored, saved, third.title.value()]).toEqual([
+        { edits: { title: "Market" }, base: { title: "Groceries" } },
         ["Market", true],
-        "",
+        undefined,
         "Groceries",
     ]);
 });
@@ -364,15 +351,14 @@ test("skip earlier submissions in conflicts", () => {
 });
 
 test("show changes under a draft", () => {
-    const { tab } = testWorld();
-    const telemetry = TelemetryScope.of(NOTES, new SimulatedTelemetry(tab));
-    const stored = new StoredItem("draft", tab, telemetry);
+    let kept: unknown;
     const draft = {
-        name: "shopping",
         schema: schema.object({ title: schema.string().exactOptional() }),
+        kept: () => kept,
+        keep: (next: unknown) => void (kept = next),
     };
-    open({ draft }, stored).title.set("Market");
-    const { form, title, change } = open({ draft }, stored);
+    open({ draft }).title.set("Market");
+    const { form, title, change } = open({ draft });
     change({ title: "Fair" });
     form.restore();
     flush();
