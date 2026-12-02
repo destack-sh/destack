@@ -1,4 +1,5 @@
 import { ProcessError } from "./error.ts";
+import { DarwinMemory } from "./darwin.ts";
 import { closeSync, openSync, writeSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import type { BunPlugin, FileSink } from "bun";
@@ -30,12 +31,6 @@ const PRIVATE_FILE_MODE = 0o600;
 /** The microseconds of a second, the unit `process.cpuUsage` reports in. */
 const MICROSECONDS_PER_SECOND = 1_000_000;
 
-/** The memory of this machine when Bun runs on macOS, whose FFI Node cannot load, else absent. */
-const DARWIN =
-    process.platform === "darwin" && process.versions.bun !== undefined
-        ? new (await import("./darwin.ts")).DarwinMemory()
-        : undefined;
-
 /** The process events reporting a failure nothing caught. */
 type FailureEvent = "uncaughtException" | "unhandledRejection";
 
@@ -55,6 +50,8 @@ export class BunProcess implements Process {
     #parent: ProcessChannel | undefined;
     /** The runtime, read on first use. */
     #runtime: (Runtime & { readonly plugin: (plugin: BunPlugin) => Promise<void> }) | undefined;
+    /** The machine's memory on macOS, where Bun counts free pages alone, read on first use. */
+    #memory: DarwinMemory | undefined;
 
     /** The standard input, read from its first access on. */
     get stdin(): Input {
@@ -252,7 +249,15 @@ export class BunProcess implements Process {
     /** Read the memory the machine has for more work, in bytes, within its container's limit. */
     availableMemory(): number {
         // count macOS's reclaimable pages, which Bun's free pages leave out
-        return DARWIN?.available() ?? process.availableMemory();
+        if (process.platform === "darwin") {
+            this.#memory ??= new DarwinMemory();
+
+            return this.#memory.available();
+        }
+        // read the free memory elsewhere
+        else {
+            return process.availableMemory();
+        }
     }
 
     /** Read how many threads the process may run at once, within its CPU affinity. */

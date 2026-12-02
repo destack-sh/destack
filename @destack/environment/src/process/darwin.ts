@@ -1,4 +1,5 @@
-import { dlopen, ptr } from "bun:ffi";
+import type * as ffi from "bun:ffi";
+import { createRequire } from "node:module";
 import { nth } from "@destack/schema";
 import { ProcessError } from "./error.ts";
 
@@ -19,10 +20,15 @@ const WIDE_BYTES = 8;
 /** The mask of a 32-bit sysctl value's bytes, read from the low half on a little-endian host. */
 const NARROW_MASK = 0xffff_ffffn;
 
+/** Load Bun's FFI synchronously when constructed, so Node loads this module without it. */
+const load: (specifier: "bun:ffi") => typeof ffi = createRequire(import.meta.url);
+
 /** The memory of a macOS machine, read through `sysctlbyname`. */
 export class DarwinMemory {
+    /** Bun's FFI. */
+    readonly #ffi = load("bun:ffi");
     /** The bound libSystem call. */
-    readonly #system = dlopen("/usr/lib/libSystem.B.dylib", {
+    readonly #system = this.#ffi.dlopen("/usr/lib/libSystem.B.dylib", {
         sysctlbyname: { args: ["ptr", "ptr", "ptr", "ptr", "u64"], returns: "i32" },
     });
 
@@ -39,7 +45,13 @@ export class DarwinMemory {
         const key = Buffer.from(`${name}\0`);
         const value = new BigUint64Array(1);
         const size = new BigUint64Array([BigInt(WIDE_BYTES)]);
-        const status = this.#system.symbols.sysctlbyname(ptr(key), ptr(value), ptr(size), null, 0);
+        const status = this.#system.symbols.sysctlbyname(
+            this.#ffi.ptr(key),
+            this.#ffi.ptr(value),
+            this.#ffi.ptr(size),
+            null,
+            0,
+        );
         if (status !== 0) {
             throw ProcessError.of(
                 "PROCESS_BROKEN",
