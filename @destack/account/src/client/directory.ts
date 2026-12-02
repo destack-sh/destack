@@ -17,8 +17,9 @@ import {
     type ObjectsOf,
     ObjectConnection,
     ObjectCollection,
+    Observable,
 } from "@destack/object/client";
-import { type ObjectRemote, type Shape } from "@destack/object";
+import { type ObjectConnectionState, type ObjectRemote, type Shape } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import objectPackage from "@destack/object/package";
 import { type ObjectReference, Scope } from "@destack/sync";
@@ -253,13 +254,18 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         // connect to the space's object package where the directory places it, closing the connection to where it was
         const spaceId = schema.identifier("space").parse(scope);
         let current: ObjectConnection | undefined;
+        let following = new AbortController();
+        const connection = new Observable<ObjectConnectionState>("connecting");
         const connect = async (located: PlacementEndpoint) => {
-            // reuse the connection to where the space is, else open one
+            // reuse the connection to where the space is, else open one and follow its state
             const mounted = `${SpaceMount.url(located.url, spaceId)}${PackageMount.path(packageId)}`;
             const url = ObjectConnection.url(mounted);
             if (current?.url !== url) {
                 current?.close();
+                following.abort();
+                following = new AbortController();
                 current = ObjectConnection.open({ scope, url, authorize, environment });
+                void connection.follow(current.connection, following.signal);
             }
 
             return current;
@@ -269,6 +275,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         const located = () => this.locate(spaceId, environment.clock.now());
 
         return {
+            connection,
             stream: async function* (followed, signal) {
                 // wait until the replicated directory places the space at a machine that answers
                 const objects = await connect(await whenPlaced(signal));
@@ -289,7 +296,10 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             broadcast: async (at, object, event, signer) =>
                 (await connect(await located())).broadcast(at, object, event, signer),
             // close the connection to where the space is
-            [Symbol.dispose]: () => current?.close(),
+            [Symbol.dispose]: () => {
+                following.abort();
+                current?.close();
+            },
         };
     }
 
