@@ -101,6 +101,7 @@ Every rule is an error, beside Oxlint's own rules.
 | `no-overload-cast`        | an implementation returning what its overloads return                           |
 | `no-partial-assertions`   | tests asserting complete values                                                 |
 | `no-test-timeout`         | tests taking timeouts from their tier alone                                     |
+| `no-universe-publish`     | publishing to the universe from builtin packages only                           |
 | `no-unused-translations`  | no translation of a message the package no longer has                           |
 | `no-system-environment`   | system effects only in entrypoints and the environment package                  |
 | `padding-before-return`   | a blank line before a final return                                              |

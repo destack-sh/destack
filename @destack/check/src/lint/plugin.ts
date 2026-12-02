@@ -19,6 +19,7 @@ import { noOverloadCast } from "./no-overload-cast.ts";
 import { noPartialAssertions } from "./no-partial-assertions.ts";
 import { noSystemEnvironment } from "./no-system-environment.ts";
 import { noTestTimeout } from "./no-test-timeout.ts";
+import { noUniversePublish } from "./no-universe-publish.ts";
 import { paddingBeforeReturn } from "./padding-before-return.ts";
 import { preventAbbreviations } from "./prevent-abbreviations.ts";
 import { requireBlockComment } from "./require-block-comment.ts";
@@ -66,6 +67,7 @@ export const rules = {
     "no-partial-assertions": noPartialAssertions,
     "no-system-environment": noSystemEnvironment,
     "no-test-timeout": noTestTimeout,
+    "no-universe-publish": noUniversePublish,
     "padding-before-return": paddingBeforeReturn,
     "package-layout": packageLayout,
     "prevent-abbreviations": preventAbbreviations,

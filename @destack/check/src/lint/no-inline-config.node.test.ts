@@ -1108,6 +1108,35 @@ tester.run("no-manifest-import", rules["no-manifest-import"], {
     ],
 });
 
+tester.run("no-universe-publish", rules["no-universe-publish"], {
+    valid: [
+        {
+            code: 'published({ to: "universe" });',
+            filename: SOURCE,
+            settings: {
+                destack: {
+                    ...SETTINGS.destack,
+                    roles: { ...SETTINGS.destack.roles, "@destack/check": "builtin" },
+                },
+            },
+        },
+        { code: "published({ to: space });", filename: SOURCE, settings: SETTINGS },
+    ],
+    invalid: [
+        {
+            code: 'published({ to: "universe", where: { visibility: "public" } });',
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [
+                {
+                    message:
+                        "'@destack/check' is invalid: only builtin packages publish to the universe",
+                },
+            ],
+        },
+    ],
+});
+
 tester.run("package-layout", rules["package-layout"], {
     valid: [
         {
