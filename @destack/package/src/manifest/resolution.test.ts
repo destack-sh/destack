@@ -89,6 +89,7 @@ function resolve(dependency: Digest): Promise<ModuleResolution> {
         ROOT,
         PREFIXES,
         async (build) => manifestOf(build, imported.get(build) ?? []),
+        async (build) => build,
         testHost().crypto,
     );
 }

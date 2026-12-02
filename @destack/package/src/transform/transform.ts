@@ -13,9 +13,6 @@ import { type ModulePackage, PackageLocator, type StampedFunction } from "../loc
 /** The module-local binding with injected metadata. */
 const BINDING = "__destackModule";
 
-/** The module-local binding of the module's package, which its release provides. */
-const PACKAGE_BINDING = "__destackPackage";
-
 /** The module recording declarations: a pass-through, except where a build evaluates them. */
 export const DECLARED_MODULE = "virtual:destack-declared";
 
@@ -336,7 +333,7 @@ export async function transformModule(
     const start = code.startsWith("#!") ? code.indexOf("\n") + 1 : 0;
     source.prependLeft(
         start,
-        `import ${PACKAGE_BINDING} from ${JSON.stringify(PackageModule.specifier(owner.metadata.package.id))}; const ${BINDING} = Object.freeze({ package: ${PACKAGE_BINDING} }); `,
+        `${PackageModule.import(owner.metadata.package.id)} const ${BINDING} = Object.freeze({ package: ${PackageModule.binding} }); `,
     );
     if (isDeclaring) {
         source.prependLeft(

@@ -44,6 +44,25 @@ export const PackageModule = {
         return `${PACKAGE_SPECIFIER}${id}`;
     },
 
+    /** The binding a generated module imports its package under. */
+    binding: "__destackPackage",
+
+    /** Write the import a generated module takes its package by, as each release answers it. */
+    import(id: string): string {
+        return `import ${PackageModule.binding} from ${JSON.stringify(PackageModule.specifier(id))};`;
+    },
+
+    /** Write a value as module code, each copy of a package as the binding its import gives. */
+    write(value: unknown, release: PackageVersion): string {
+        // mark each copy of the package, then put the binding in place of each mark
+        const mark = `\0${PackageModule.binding}`;
+        const marked = JSON.stringify(value, (_key, each: unknown) =>
+            PackageVersion.safeParse(each).data?.id === release.id ? mark : each,
+        );
+
+        return marked.replaceAll(JSON.stringify(mark), PackageModule.binding);
+    },
+
     /** Report whether a specifier names a package's module. */
     isSpecifier(specifier: string): boolean {
         return specifier.startsWith(PACKAGE_SPECIFIER);

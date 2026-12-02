@@ -40,7 +40,7 @@ interface ResolvedBuild {
  *
  * Each module's imports are rewritten to those URLs, which browsers load without an import map.
  * A page and its workers share each URL and its cache.
- * A module's URL changes once its build or the builds its imports resolve to change.
+ * A module's URL changes once the id of its build, or of a build its imports resolve to, changes.
  */
 export class ModuleResolution {
     /** The prefixes of the builds and their modules. */
@@ -76,6 +76,7 @@ export class ModuleResolution {
         root: Digest,
         prefixes: ModulePrefixes,
         read: (build: Digest) => Promise<BuildManifest>,
+        id: (build: Digest) => Promise<string>,
         crypto: DigestCrypto,
     ): Promise<ModuleResolution> {
         // read each build's scope and hoisted imports
@@ -93,13 +94,31 @@ export class ModuleResolution {
             });
         }
 
-        // place each build below its digest and its imports' digest
+        // take each build's id, and each build URL by its build's id
+        const ids = new Map(
+            await Promise.all(
+                [...scopes.keys()].map(async (digest) => [digest, await id(digest)] as const),
+            ),
+        );
+        const renamed = (target: string) => {
+            const [digest = "", ...path] = target.slice(prefixes.builds.length).split("/");
+            const identified = present(ids.get(Digest.parse(digest)), `the build of '${target}'`);
+
+            return [identified, ...path].join("/");
+        };
+
+        // place each build below its id and its imports' ids
         const placed = new Map<Digest, string>();
         for (const [digest, scope] of scopes) {
-            const resolution = await Digest.json(scope, crypto);
+            const targets = Object.entries(scope).map(([specifier, target]) => [
+                specifier,
+                renamed(target),
+            ]);
+            const resolution = await Digest.json(Object.fromEntries(targets), crypto);
+            const identified = present(ids.get(digest), "the build's id");
             placed.set(
                 digest,
-                `${prefixes.modules}${digest}.${resolution.slice(0, RESOLUTION_LENGTH)}/`,
+                `${prefixes.modules}${identified}.${resolution.slice(0, RESOLUTION_LENGTH)}/`,
             );
         }
 
