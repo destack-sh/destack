@@ -2150,8 +2150,12 @@ interface LookupSubscription {
 
 /** Score a type's rows by the text columns a search reads, nothing without any. */
 function relevanceOf(type: ObjectType, search: Search): Expression {
+    // score text columns, leaving JSON values such as properties to match unscored
     const searched = type.table[TABLE].fullText?.properties ?? [];
-    const columns = type.search?.text.filter((name) => searched.includes(name)) ?? [];
+    const columns =
+        type.search?.text.filter(
+            (name) => searched.includes(name) && type.fields[name]?.type !== "json",
+        ) ?? [];
 
     return columns.length === 0 || search.isEmpty
         ? Expression.literal(0)

@@ -9,7 +9,7 @@ import {
     type TableCondition,
 } from "@destack/db";
 import { ObjectReference, Scope, RequestId } from "@destack/sync";
-import { type Identifier, mapValues, schema } from "@destack/schema";
+import { type Identifier, type JsonValue, mapValues, schema } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { FractionalIndex } from "../field/fractional-index.ts";
 import { Procedure } from "../procedure/index.ts";
@@ -680,28 +680,44 @@ const ObjectProcedure = {
 
         return (names, isPartial) =>
             Object.fromEntries(
-                (names ?? (isPartial ? object.updated : object.created)).map((name) => {
-                    // take a text field's spans, which its chunks store
-                    const field = object.fields[name];
-                    if (field?.type === "text") {
-                        const spans = schema.array(TextSpan).max(TEXT_SPANS);
+                (names ?? (isPartial ? object.updated : object.created)).map(
+                    (name): [string, schema.Schema<JsonValue>] => {
+                        // take a text field's spans, which its chunks store
+                        const field = object.fields[name];
+                        if (field?.type === "text") {
+                            const spans = schema.array(TextSpan).max(TEXT_SPANS);
 
-                        return [name, spans.exactOptional()];
-                    }
+                            return [name, spans.exactOptional()];
+                        }
 
-                    // take each written column's schema
-                    const value = object.table[TABLE].columns[name]?.definition.json;
-                    const isRequired = field?.required === true && field.access?.read !== undefined;
+                        // take an update's merge patch of a JSON object, null clearing an optional one
+                        const patch = isPartial ? field?.patch : undefined;
+                        if (patch !== undefined) {
+                            return [
+                                name,
+                                (field?.required === true
+                                    ? patch
+                                    : patch.nullable()
+                                ).exactOptional(),
+                            ];
+                        }
 
-                    // require a guarded field its nullable column would leave optional
-                    const required = field?.initial === undefined ? value : value?.exactOptional();
-                    const declared = isRequired ? required : inserted[name];
-                    if (declared === undefined) {
-                        throw new TypeError(`${object.name} has no writable column '${name}'`);
-                    }
+                        // take each written column's schema
+                        const value = object.table[TABLE].columns[name]?.definition.json;
+                        const isRequired =
+                            field?.required === true && field.access?.read !== undefined;
 
-                    return [name, isPartial ? declared.exactOptional() : declared];
-                }),
+                        // require a guarded field its nullable column would leave optional
+                        const required =
+                            field?.initial === undefined ? value : value?.exactOptional();
+                        const declared = isRequired ? required : inserted[name];
+                        if (declared === undefined) {
+                            throw new TypeError(`${object.name} has no writable column '${name}'`);
+                        }
+
+                        return [name, isPartial ? declared.exactOptional() : declared];
+                    },
+                ),
             );
     },
 

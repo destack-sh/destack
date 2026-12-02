@@ -48,6 +48,7 @@ import {
     type RecordImage,
     type SelectRecord,
     type TableCondition,
+    JsonKey,
 } from "@destack/db";
 import type { Cursor, Snapshot } from "@destack/db/database";
 import {
@@ -191,6 +192,12 @@ import {
     type SearchableDefinition,
 } from "../trait/searchable.ts";
 import { textChunkTable, textNodeTable } from "../text/table.ts";
+import {
+    customizable,
+    Customizable,
+    type CustomizableDefinition,
+    type CustomizedFieldsOf,
+} from "../trait/customizable.ts";
 import type {
     TraitPermissionOf,
     TraitPermission,
@@ -574,6 +581,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly orderable?: OrderableDefinition;
     /** How the store numbers the objects: across the scope, or within one column's value. */
     readonly numbered?: NumberedDefinition;
+    /** Whether the objects hold the properties people define for the type in their space. */
+    readonly customizable?: CustomizableDefinition;
     /** The fields full-text search ranks, lists filter and lists order the objects by. */
     readonly searchable?: SearchableDefinition;
 }
@@ -1531,7 +1540,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const where = conditions.length <= 1 ? conditions[0] : { AND: conditions };
 
         // order by its group, then its own order
-        const grouped = view.groupBy === undefined ? {} : { [this.grouping(view).name]: "asc" };
+        const grouped = view.groupBy === undefined ? {} : { [view.groupBy]: "asc" };
         const orderBy = { ...grouped, ...view.orderBy, ...query.orderBy };
         const ordered = {
             ...query,
@@ -1543,8 +1552,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** List the values a view groups by in order, none for a reference or a subject field. */
-    groupValues(view: ObjectView): readonly (string | number)[] | undefined {
-        return this.grouping(view).field.choices?.map((choice) => choice.value);
+    groupValues(
+        view: ObjectView,
+        properties: Readonly<Record<string, Field>> = {},
+    ): readonly (string | number)[] | undefined {
+        return this.grouping(view, properties).field.choices?.map((choice) => choice.value);
     }
 
     /** Group rows by a view's field in its values' order, else in the rows' order. */
@@ -1552,13 +1564,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         view: ObjectView,
         rows: readonly Item[],
         values: readonly (string | number)[] | undefined,
+        properties: Readonly<Record<string, Field>> = {},
     ): ObjectGroup<Item>[] {
         // bucket the rows by their value in one pass, a reference's by its identifier
-        const { field, name } = this.grouping(view);
+        const { field, name } = this.grouping(view, properties);
         const valueOf = (row: Item) => {
-            const value = row[name];
+            const value = JsonKey.read(row, name);
 
-            return field.reference === "none" || value === null || value === undefined
+            return !field.isObjectReference || value === null || value === undefined
                 ? value
                 : ObjectReference.parse(value).id;
         };
@@ -1566,10 +1579,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const found = [...bucketed.keys()].filter((value) => typeof value === "string");
         const ordered = values ?? found;
 
-        // group in that order, leaving out the empty groups the view hides
+        // group in that order, leaving out the empty groups the view hides and empty archived ones
         const groups = ordered.map((value) => ({ value, rows: bucketed.get(value) ?? [] }));
-        const shown =
-            view.hasEmptyGroups === true ? groups : groups.filter((each) => each.rows.length > 0);
+        const shown = groups.filter(
+            (each) =>
+                each.rows.length > 0 ||
+                (view.hasEmptyGroups === true && !field.isArchived(each.value)),
+        );
 
         // put the rows without a listed value first
         const ordering = new Set<unknown>(ordered);
@@ -1579,7 +1595,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Read the values an object takes to show in a view's group: its filter's and the group's. */
-    defaults(view: ObjectView, group: ObjectGroup, moment: Moment): JsonObject {
+    defaults(
+        view: ObjectView,
+        group: ObjectGroup,
+        moment: Moment,
+        properties: Readonly<Record<string, Field>> = {},
+    ): JsonObject {
         // take each field the view's filter sets to one value, at the moment
         const { fields = {} } = this.declared.source;
         const bound = view.where === undefined ? undefined : Condition.at(view.where, moment);
@@ -1592,18 +1613,29 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
 
         // then the value of the group's field, as an object of the group holds it
-        const grouped = view.groupBy === undefined ? [] : [this.#groupValue(view, group)];
+        const grouped =
+            view.groupBy === undefined ? [] : [this.#groupValue(view, group, properties)];
 
         return Object.fromEntries([...fixed, ...grouped]);
     }
 
     /** Read the value of a group's field as an object of the group holds it. */
-    #groupValue(view: ObjectView, group: ObjectGroup): [string, JsonValue] {
-        const { field, name } = this.grouping(view);
+    #groupValue(
+        view: ObjectView,
+        group: ObjectGroup,
+        properties: Readonly<Record<string, Field>>,
+    ): [string, JsonValue] {
+        // read the grouping field, an object of the group, and the key a property path names
+        const { field, name } = this.grouping(view, properties);
         const [member] = group.rows;
+        const key = JsonKey.split(name);
 
+        // a key of a JSON field, as its merge patch writes it
+        if (key !== undefined) {
+            return [key.column, { [key.key]: group.value }];
+        }
         // no value
-        if (group.value === null) {
+        else if (group.value === null) {
             return [name, null];
         }
         // a person, whole, as an object of the group holds them
@@ -1611,7 +1643,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return [name, present(member, "an object of the group")[name] ?? null];
         }
         // a reference, by the identifier the group has
-        else if (field.reference !== "none") {
+        else if (field.isObjectReference) {
             return [name, { id: String(group.value) }];
         }
         // any other field
@@ -1620,10 +1652,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
     }
 
+    /** Find a field by name: a declared one, else a property's, as `properties.priority`. */
+    field(name: string, properties: Readonly<Record<string, Field>> = {}): Field | undefined {
+        return this.fields[name] ?? properties[name];
+    }
+
     /** List the fields people filter the objects by, named by the columns conditions compare. */
-    filters(this: ObjectType): ObjectFilter[] {
-        // take each labeled field, leaving text in chunks to search
-        const fields = Object.entries(this.fields).flatMap(([name, field]) =>
+    filters(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): ObjectFilter[] {
+        // take each labeled field and property, leaving text in chunks to search
+        const fields = Object.entries({ ...this.fields, ...properties }).flatMap(([name, field]) =>
             field.label === undefined || field.type === "text"
                 ? []
                 : [new ObjectFilter(field.actionInput(name, "optional"))],
@@ -1657,32 +1694,34 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** List the fields people sort the objects by, named by the columns orders take. */
-    sorts(this: ObjectType): ActionInput[] {
-        const fields = Object.entries(this.fields).flatMap(([name, field]) => {
-            // order by stored values people read in that order: a status of strings does not
-            if (field.label === undefined || field.type === "text") {
-                return [];
-            }
-            const input = field.actionInput(name, "optional");
-            const { value } = input;
-            const isOrdered =
-                value.kind === "text" ||
-                value.kind === "number" ||
-                value.kind === "time" ||
-                (value.kind === "choice" &&
-                    value.choices.every((choice) => typeof choice.value === "number"));
+    sorts(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): ActionInput[] {
+        const fields = Object.entries({ ...this.fields, ...properties }).flatMap(
+            ([name, field]) => {
+                // order by stored values people read in that order: a status of strings does not
+                if (field.label === undefined || field.type === "text") {
+                    return [];
+                }
+                const input = field.actionInput(name, "optional");
+                const { value } = input;
+                const isOrdered =
+                    value.kind === "text" ||
+                    value.kind === "number" ||
+                    value.kind === "time" ||
+                    (value.kind === "choice" &&
+                        value.choices.every((choice) => typeof choice.value === "number"));
 
-            return isOrdered ? [input] : [];
-        });
+                return isOrdered ? [input] : [];
+            },
+        );
 
         return this.storage === "events" ? fields : [...fields, ...RECORD_TIMES];
     }
 
     /** List the fields people group the objects by, named as views group by them. */
-    groupings(this: ObjectType): ActionInput[] {
+    groupings(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): ActionInput[] {
         const { fields = {} } = this.declared.source;
 
-        return Object.entries(fields).flatMap(([name, field]) =>
+        return Object.entries({ ...fields, ...properties }).flatMap(([name, field]) =>
             field.label === undefined || !field.isGrouping
                 ? []
                 : [field.actionInput(name, "optional")],
@@ -1699,11 +1738,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Read the field a view groups by and its name, refusing one that groups nothing. */
-    grouping(view: ObjectView): { readonly field: Field; readonly name: string } {
-        // require a declared field that groups objects
+    grouping(
+        view: ObjectView,
+        properties: Readonly<Record<string, Field>> = {},
+    ): { readonly field: Field; readonly name: string } {
+        // require a declared field or a property that groups objects
         const by = present(view.groupBy, `the field view '${view.name}' groups by`);
         const { fields = {} } = this.declared.source;
-        const field = fields[by];
+        const field = fields[by] ?? properties[by];
         if (field === undefined || !field.isGrouping) {
             throw ObjectError.of(
                 "DECLARATION_BROKEN",
@@ -3149,6 +3191,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.traits.some((applied) => applied.trait === controlled);
     }
 
+    /** Whether the objects hold the properties people define for the type in their space. */
+    get isCustomizable(): boolean {
+        return this.traits.some((applied) => applied.trait === customizable);
+    }
+
     /** Whether the scope objects can be suspended. */
     get isSuspendable(): boolean {
         return this.traits.some((applied) => applied.trait === suspendable);
@@ -4008,14 +4055,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 `method '${taken}' of object '${written.name}' is invalid: reserved for collection reads`,
             );
         }
-        const expanded = Numbered.expand(
-            Orderable.expand(
-                Presentable.expand(
-                    Roles.expand(
-                        Provisioned.expand({
-                            ...written,
-                            ...(built === undefined ? {} : { methods: built }),
-                        }),
+        const expanded = Customizable.expand(
+            Numbered.expand(
+                Orderable.expand(
+                    Presentable.expand(
+                        Roles.expand(
+                            Provisioned.expand({
+                                ...written,
+                                ...(built === undefined ? {} : { methods: built }),
+                            }),
+                        ),
                     ),
                 ),
             ),
@@ -4151,6 +4200,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             movable,
             numbered,
             series,
+            customizable,
         ];
     }
 
@@ -4466,7 +4516,8 @@ type DefinedFields<Definition extends ObjectDefinition> = NonNullable<Definition
     ProvisionedFieldsOf<Option<Definition, "provisioned">> &
     PresentationFieldsOf<Option<Definition, "presentable">> &
     OrderedFieldsOf<Option<Definition, "orderable">> &
-    NumberedFieldsOf<Option<Definition, "numbered">>;
+    NumberedFieldsOf<Option<Definition, "numbered">> &
+    CustomizedFieldsOf<Option<Definition, "customizable">>;
 
 /** The permissions a definition's objects have. */
 type DefinedPermissions<Definition> =

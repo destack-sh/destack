@@ -84,7 +84,7 @@ export interface PresentableOptions {
 /** An object page's sections and the related objects it lists, as `type.field`. */
 export interface PresentationPage {
     /** The titled sections of fields. */
-    readonly sections?: readonly { readonly title: string; readonly fields: readonly string[] }[];
+    readonly sections?: readonly { readonly title: Message; readonly fields: readonly string[] }[];
     /** The referencing fields whose objects the page lists, as `type.field`. */
     readonly related?: readonly string[];
 }
@@ -155,7 +155,7 @@ const PresentationSchema = schema.object({
                 .array(
                     schema.object({
                         /** The section's title. */
-                        title: schema.string().min(1),
+                        title: Message,
                         /** Its fields. */
                         fields: schema.array(schema.string().min(1)),
                     }),

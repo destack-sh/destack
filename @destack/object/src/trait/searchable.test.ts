@@ -1,6 +1,6 @@
 import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
 import { principal, relation } from "@destack/access";
-import { defineDatabase } from "@destack/db";
+import { defineDatabase, type JsonCondition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
@@ -92,7 +92,7 @@ test("search searchable fields", async () => {
     });
 
     // list only by a search, beside a condition, and by a search matching nothing
-    const titles = async (where: object) =>
+    const titles = async (where: JsonCondition) =>
         (
             await store.query(
                 context.access(),

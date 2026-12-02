@@ -6,13 +6,15 @@ import { schema } from "@destack/schema";
 /** How a value of a field looks wherever it shows. */
 export const ChoiceDefinition = schema.object({
     /** The value as people read it. */
-    title: Message,
+    title: Message.or(schema.string().min(1)),
     /** The icon, by its name in the icon set. */
     icon: IconName.exactOptional(),
     /** One sentence on when to choose it. */
-    description: Message.exactOptional(),
+    description: Message.or(schema.string().min(1)).exactOptional(),
     /** The color. */
     color: Hue.exactOptional(),
+    /** When people stopped choosing it, in UTC epoch milliseconds; values holding it stay. */
+    archivedAt: schema.int().exactOptional(),
 });
 /** How a value of a field looks wherever it shows. */
 export type ChoiceDefinition = schema.Infer<typeof ChoiceDefinition>;
@@ -22,16 +24,20 @@ export const FieldChoice = schema.object({
     /** The value: an enum's or a state's name, or an integer's number. */
     value: schema.union([schema.string(), schema.number().int()]),
     /** The value as people read it, absent to read it as stored. */
-    title: Message.exactOptional(),
+    title: Message.or(schema.string().min(1)).exactOptional(),
     /** The icon, by its name in the icon set. */
     icon: IconName.exactOptional(),
     /** One sentence on when to choose it. */
-    description: Message.exactOptional(),
+    description: Message.or(schema.string().min(1)).exactOptional(),
     /** The color. */
     color: Hue.exactOptional(),
+    /** When people stopped choosing it, in UTC epoch milliseconds; values holding it stay. */
+    archivedAt: schema.int().exactOptional(),
 });
 /** A value a field stores one of, with how it looks where its declaration says. */
 export type FieldChoice = schema.Infer<typeof FieldChoice>;
 
-/** How each value of a field looks, by value. */
-export type ChoiceDefinitions = Readonly<Record<string, ChoiceDefinition>>;
+/** How each value of a field looks, by value, as code declares it in translated messages. */
+export type ChoiceDefinitions = Readonly<
+    Record<string, ChoiceDefinition & { readonly title: Message; readonly description?: Message }>
+>;

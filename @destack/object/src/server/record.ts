@@ -15,7 +15,7 @@ import {
 import {
     canonicalize,
     type JsonObject,
-    type JsonValue,
+    JsonValue,
     nth,
     present,
     schema,
@@ -33,6 +33,7 @@ import { Step } from "../method/step.ts";
 import { EventLog } from "../query/event.ts";
 import { Numbered } from "../trait/numbered.ts";
 import { Orderable } from "../trait/orderable.ts";
+import { Property } from "../property/property.ts";
 import { list } from "../query/list.ts";
 import { ObjectRecord, BatchItem, MATCH, UPDATED_ITEM } from "../method/record.ts";
 
@@ -320,6 +321,7 @@ export const RecordExecution = {
         const values = ObjectRecord.writtenValues(table, context.input, written);
         const rows = await RecordExecution.matchingRows(context, execution);
         const changes = rows.map((row) => {
+            // refuse a managed object
             const each = context.at(row);
             RecordExecution.requireUnmanagedFields(each, execution, written);
 
@@ -622,8 +624,14 @@ export const RecordExecution = {
                       execution,
                   );
 
+        // give a customizable object the defaults of the properties covering it
+        const properties = object.isCustomizable
+            ? await Property.created(object, decoded, context, execution)
+            : {};
+
         return {
             ...decoded,
+            ...properties,
             ...(position === undefined ? {} : { position }),
             ...(context.id === undefined ? {} : { id: context.id }),
             scope: context.scope,
@@ -639,6 +647,11 @@ export const RecordExecution = {
                 : {}),
             ...managed,
         };
+    },
+
+    /** Require the property values an update patches to fit their properties. */
+    async requireProperties(context: MethodContext): Promise<void> {
+        await Property.updated(context.object, context.input["properties"], context);
     },
 
     /** Read the object that already exists under a creation's unique key, as written. */

@@ -26,6 +26,11 @@ export interface Choice {
 
 /** One of the values a person picks, groups or filters by, with how it looks. */
 export const Choice = {
+    /** Report whether a person may pick a choice: an active one, or an archived one held. */
+    isOffered({ value, archivedAt }: FieldChoice, held?: JsonValue): boolean {
+        return archivedAt === undefined || value === held;
+    },
+
     /** Read a field's value as a choice in a locale, titled as stored without a title. */
     of(
         { value, title, icon, color, description }: FieldChoice,

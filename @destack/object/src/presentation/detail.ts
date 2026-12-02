@@ -1,14 +1,18 @@
-import type { Moment } from "@destack/db";
-import type { Localization, Message } from "@destack/locale";
+import { JsonKey, type Moment } from "@destack/db";
+import { type Localization, type Message, t } from "@destack/locale";
 import { type JsonObject, schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
+import type { Field } from "../field/field.ts";
 import type { ObjectType } from "../object/object.ts";
 import { ObjectAppearance } from "./appearance.ts";
 import { ObjectValue } from "./value.ts";
 import { ObjectView } from "./view.ts";
 
 /** The title of a detail's one section when its type declares none. */
-const DEFAULT_SECTION = "Details";
+const DEFAULT_SECTION = t.context("title")`Details`;
+
+/** The title of a detail's section of the space's properties. */
+const PROPERTIES_SECTION = t.context("title")`Properties`;
 
 /** The most fields a detail's key section shows when its type names none. */
 const KEY_FIELDS = 3;
@@ -17,15 +21,15 @@ const KEY_FIELDS = 3;
 export interface ObjectField {
     /** The field's name. */
     readonly field: string;
-    /** The field's label as declared, absent to show its name. */
-    readonly label: Message | undefined;
+    /** The field's label as declared or as a person named a property, absent to show its name. */
+    readonly label: Message | string | undefined;
     /** The field's value, by what it means. */
     readonly value: ObjectValue;
 }
 
 /** One titled group of an object's fields. */
 export interface ObjectSection {
-    /** The section's title. */
+    /** The section's title, in the detail's locale. */
     readonly title: string;
     /** Its fields. */
     readonly fields: readonly ObjectField[];
@@ -62,6 +66,7 @@ export const ObjectDetail = {
         moment: Moment,
         localization: Localization,
         key: string | undefined,
+        properties: Readonly<Record<string, Field>> = {},
     ): ObjectDetail {
         const names = ObjectDetail.keys(type);
 
@@ -69,15 +74,17 @@ export const ObjectDetail = {
             ...identify(type, row, moment, localization, key),
             sections: [
                 {
-                    title: DEFAULT_SECTION,
-                    fields: names.map((name) => ObjectDetail.field(type, row, name, localization)),
+                    title: localization.render(DEFAULT_SECTION),
+                    fields: names.map((name) =>
+                        ObjectDetail.field(type, row, name, localization, properties),
+                    ),
                 },
             ],
             related: [],
         };
     },
 
-    /** Read an object's fields in its type's sections, and its referrers among some types. */
+    /** Read an object's fields and properties in sections, and its referrers among some types. */
     full(
         type: ObjectType,
         row: JsonObject,
@@ -85,11 +92,17 @@ export const ObjectDetail = {
         moment: Moment,
         localization: Localization,
         key: string | undefined,
+        properties: Readonly<Record<string, Field>> = {},
     ): ObjectDetail {
-        // take the declared sections, else one with every shown field
+        // take the declared sections, else one with every shown field, then the active properties
         const declared = type.presentation.page;
-        const sections = declared?.sections ?? [
-            { title: DEFAULT_SECTION, fields: ObjectDetail.shown(type) },
+        const sections = [
+            ...(declared?.sections ?? [
+                { title: DEFAULT_SECTION, fields: ObjectDetail.shown(type) },
+            ]),
+            ...(Object.keys(properties).length === 0
+                ? []
+                : [{ title: PROPERTIES_SECTION, fields: Object.keys(properties) }]),
         ];
 
         // list each reference field of the given types that points to this type, or those declared
@@ -118,9 +131,9 @@ export const ObjectDetail = {
         return {
             ...identify(type, row, moment, localization, key),
             sections: sections.map((section) => ({
-                title: section.title,
+                title: localization.render(section.title),
                 fields: section.fields.map((name) =>
-                    ObjectDetail.field(type, row, name, localization),
+                    ObjectDetail.field(type, row, name, localization, properties),
                 ),
             })),
             related,
@@ -157,17 +170,18 @@ export const ObjectDetail = {
             .map(([name]) => name);
     },
 
-    /** Read one field of an object. */
+    /** Read one field or property of an object. */
     field(
         type: ObjectType,
         row: JsonObject,
         name: string,
         localization: Localization,
+        properties: Readonly<Record<string, Field>> = {},
     ): ObjectField {
         return {
             field: name,
-            label: type.fields[name]?.label,
-            value: ObjectValue.of(type, name, row[name], localization),
+            label: type.field(name, properties)?.label,
+            value: ObjectValue.of(type, name, JsonKey.read(row, name), localization, properties),
         };
     },
 };

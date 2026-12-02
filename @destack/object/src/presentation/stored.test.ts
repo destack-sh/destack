@@ -26,8 +26,7 @@ test("save and read a view", async () => {
 
     // save a board of tasks by status, then a board grouping nothing
     const board = {
-        packageId: viewsPackage.id,
-        type: "task",
+        of: { packageId: viewsPackage.id, type: "task" },
         name: "by-status",
         view: { title: t`By status`, layout: { kind: "board" as const }, groupBy: "status" },
     };

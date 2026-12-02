@@ -23,11 +23,25 @@ export type SearchFields = schema.Infer<typeof SearchSchema>;
 
 /** The search of objects: resolving a definition's roles, expanding searches, indexing fields. */
 export const Searchable = {
-    /** Resolve a definition's search roles, absent without any. */
-    of(definition: Pick<ObjectDefinition, "searchable">): SearchFields | undefined {
-        return definition.searchable === undefined
-            ? undefined
-            : SearchSchema.parse({ text: [], filter: [], sort: [], ...definition.searchable });
+    /** Resolve a definition's search roles, searching property values too, absent without any. */
+    of(
+        definition: Pick<ObjectDefinition, "searchable" | "customizable">,
+    ): SearchFields | undefined {
+        // leave a definition searching nothing
+        if (definition.searchable === undefined) {
+            return undefined;
+        }
+
+        // search a customizable object's property values after its declared text
+        const declared = SearchSchema.parse({
+            text: [],
+            filter: [],
+            sort: [],
+            ...definition.searchable,
+        });
+        const properties = definition.customizable === undefined ? [] : ["properties"];
+
+        return { ...declared, text: [...declared.text, ...properties] };
     },
 
     /** Expand a condition's searches: each word in a searched column or a searched text's chunk. */
@@ -152,8 +166,8 @@ export const Searchable = {
 /** How a definition declares its query roles, a role left out pointing at no field. */
 export type SearchableDefinition = Partial<SearchFields>;
 
-/** The field types full-text search reads. */
-const SEARCHED_TYPES: ReadonlySet<string> = new Set(["string", "text", "enum"]);
+/** The field types full-text search reads, a JSON object by its string values. */
+const SEARCHED_TYPES: ReadonlySet<string> = new Set(["string", "text", "enum", "json"]);
 
 /** The field types an index orders and filters by. */
 const INDEXED_TYPES: ReadonlySet<string> = new Set([

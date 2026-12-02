@@ -18,8 +18,9 @@ const MAX_NAME_LENGTH = 255;
 /** The longest media type, as RFC 6838 limits its two names. */
 const MAX_TYPE_LENGTH = 255;
 
-/** A name that is no path, without control characters and lone surrogates. */
-const NAME = /^(?!\.{1,2}$)[^/\\\p{Cc}\p{Cs}]+$/u;
+/** A name other than . and .., without slashes, control characters and lone surrogates, in RE2. */
+const NAME =
+    /^(?:[^/\\\p{Cc}\p{Cs}.][^/\\\p{Cc}\p{Cs}]*|\.[^/\\\p{Cc}\p{Cs}.][^/\\\p{Cc}\p{Cs}]*|\.\.[^/\\\p{Cc}\p{Cs}]+)$/u;
 
 /** A media type with its parameters, in printable characters (RFC 9110 8.3.1). */
 const MEDIA_TYPE = /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+(?:\s*;[\x20-\x7e]*)?$/u;

@@ -190,6 +190,16 @@ export const ObjectRecord = {
         }
     },
 
+    /** Refuse patching JSON objects many at once, as each object merges its own. */
+    requireUnpatched(object: ObjectType, written: readonly string[]): void {
+        const patched = written.find((name) => object.fields[name]?.patch !== undefined);
+        if (patched !== undefined) {
+            throw new TypeError(
+                `object ${object.name} merges patches of '${patched}', so it cannot apply many updates to it at once`,
+            );
+        }
+    },
+
     /** Decode the written fields an input gives values. */
     writtenValues(table: Table, input: JsonObject, written: readonly string[]): Row {
         return Table.parse(

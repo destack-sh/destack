@@ -1,4 +1,4 @@
-import { present, type JsonObject, schema } from "@destack/schema";
+import { present, type JsonObject, JsonValue, MergePatch, schema } from "@destack/schema";
 import type { PolicyDescription } from "@destack/access";
 import { type Expression, type InsertRecord, type JsonCondition, Table, TABLE } from "@destack/db";
 
@@ -237,6 +237,7 @@ function bulkUpdate<
             ObjectRecord.requireUnguarded(object, options.fields);
             ObjectRecord.requireUnnumbered(object, options.fields);
             ObjectRecord.requireUnmoved(object, options.fields);
+            ObjectRecord.requireUnpatched(object, options.fields);
         },
         handler: (context, execution) =>
             match === undefined
@@ -670,9 +671,26 @@ export class MethodBuilder<
                 output: schemas.row,
             }),
             handler: (context) => {
+                // apply each JSON object's merge patch to its stored value
+                const { fields } = context.object;
+                const input: JsonObject = context.input;
+                const target: Readonly<Record<string, unknown>> = context.target;
+                const patched = JsonValue.entries(input).map(
+                    ([name, value]): [string, JsonValue] =>
+                        fields[name]?.patch === undefined || value === null
+                            ? [name, value]
+                            : [
+                                  name,
+                                  MergePatch.apply(
+                                      schema.json().parse(target[name] ?? null),
+                                      value,
+                                  ),
+                              ],
+                );
+
                 // read the written fields from JSON, each reference as one value
                 const table: Table = context.object.table;
-                const decoded = Table.parse(table, context.input);
+                const decoded = Table.parse(table, Object.fromEntries(patched));
                 const recorded: MethodContext<{ readonly table: Table }, unknown> = context;
 
                 return recorded.update(table[TABLE].record(decoded));
@@ -688,6 +706,13 @@ export class MethodBuilder<
                 execution.store.record.requireUnmanagedFields(context, execution, changed);
                 if (!execution.isPredicted) {
                     await execution.authorization.requireWritable(context, context.id, execution);
+                }
+
+                // require the property values the call changes to fit their properties
+                const isCustomized =
+                    context.object.isCustomizable && input["properties"] !== undefined;
+                if (isCustomized && !execution.isPredicted) {
+                    await execution.store.record.requireProperties(context);
                 }
 
                 // move each state the call changes only as a transition between the two states does

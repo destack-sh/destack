@@ -13,6 +13,7 @@ import { objectView } from "./presentation/stored.ts";
 import { textChunk, textNode } from "./text/object.ts";
 import { link } from "./link/link.ts";
 import { tag, tagging } from "./tag/tag.ts";
+import { property } from "./property/property.ts";
 
 /** The handle a space and a machine serve their call log and access objects through. */
 export default definePackage({
@@ -36,6 +37,7 @@ export default definePackage({
         objectView,
         tag,
         tagging,
+        property,
         link,
         textChunk,
         textNode,

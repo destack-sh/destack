@@ -73,7 +73,7 @@ export const Orderable = {
             const within =
                 typeof orderable.within === "string" ? [orderable.within] : orderable.within;
 
-            return { within: within.map((each) => Orderable.column(definition, each)) };
+            return { within: within.flatMap((each) => Orderable.columns(definition, each)) };
         } else if (definition.nested === undefined) {
             return { within: [] };
         } else if (definition.nested.in === "any") {
@@ -83,8 +83,11 @@ export const Orderable = {
         }
     },
 
-    /** Read the column a field orders within, a reference's its object's identifier. */
-    column(definition: Pick<ObjectDefinition, "name" | "fields">, within: string): string {
+    /** Read the columns a field orders within: an identifier, or a type's package and name. */
+    columns(
+        definition: Pick<ObjectDefinition, "name" | "fields">,
+        within: string,
+    ): readonly string[] {
         // take the declared field's column
         const declared = definition.fields?.[within];
         if (declared === undefined) {
@@ -93,7 +96,7 @@ export const Orderable = {
             );
         }
 
-        return declared.key(within);
+        return declared.keys(within);
     },
 
     /** Place an object with some values among its siblings there. */

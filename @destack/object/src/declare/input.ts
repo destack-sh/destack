@@ -88,8 +88,8 @@ export type ActionValue =
 export class ActionInput {
     /** The input's name. */
     readonly name: string;
-    /** The input's name as people read it, absent to read it from its name. */
-    readonly label: Message | undefined;
+    /** The input's name as people read it, translated or in a person's words, else its name. */
+    readonly label: Message | string | undefined;
     /** Whether the person must give it, may, or leaves it to its default. */
     readonly presence: InputPresence;
     /** What it takes. */
@@ -370,7 +370,7 @@ export const ActionInputDescription = schema.object({
     /** The input's name. */
     name: schema.string().min(1),
     /** The input's name as people read it, absent to read it from its name. */
-    label: Message.exactOptional(),
+    label: Message.or(schema.string().min(1)).exactOptional(),
     /** Whether the person must give it, may, or leaves it to its default. */
     presence: schema.enum(["required", "optional", "default"]),
     /** What it takes. */

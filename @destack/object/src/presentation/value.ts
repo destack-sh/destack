@@ -41,6 +41,7 @@ const KINDS: Readonly<Record<FieldType, Exclude<ObjectValue["kind"], "absent">>>
     message: "text",
     subject: "subject",
     object: "json",
+    type: "json",
     file: "json",
     blob: "json",
     blobs: "json",
@@ -49,15 +50,16 @@ const KINDS: Readonly<Record<FieldType, Exclude<ObjectValue["kind"], "absent">>>
 
 /** A field's value with what it means for drawing it. */
 export const ObjectValue = {
-    /** Read a field's stored value in a locale, refusing a value its type cannot store. */
+    /** Read a field's or a property's stored value in a locale, refusing what it cannot store. */
     of(
         type: ObjectType,
         name: string,
         value: JsonValue | undefined,
         localization: Localization,
+        properties: Readonly<Record<string, Field>> = {},
     ): ObjectValue {
         // read absence, then a column outside the fields, such as the identifier or the revision, by its JSON type
-        const field = type.fields[name];
+        const field = type.field(name, properties);
         if (value === undefined || value === null) {
             return { kind: "absent" };
         }

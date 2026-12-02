@@ -1,6 +1,5 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { ObjectTypeReference } from "@destack/sync";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { orderable, recoverable } from "../trait/index.ts";
@@ -14,17 +13,15 @@ export const objectView = defineObject(
         title: t`${plural(argument("count"), { one: "View", other: "Views" })}`,
         scope: [principal.space],
         fields: {
-            /** The package declaring the type whose objects the view shows. */
-            packageId: field.string(ObjectTypeReference.shape.packageId).immutable(),
             /** The type whose objects the view shows. */
-            type: field.string(ObjectTypeReference.shape.type).immutable(),
+            of: field.type().immutable(),
             /** The view's name, which a declared view of the same name yields to. */
             name: field.string(ViewName).immutable(),
             /** What the view shows and how, as a declared view of the same name writes it. */
             view: field.json(ObjectView.stored),
         },
         constraints: {
-            name: { kind: "index", on: ["scope", "packageId", "type", "name"], unique: true },
+            name: { kind: "index", on: ["scope", "of", "name"], unique: true },
         },
         access: {
             // let the space's readers read its views, and its writers save them
@@ -36,7 +33,7 @@ export const objectView = defineObject(
             },
         },
         traits: [
-            orderable({ within: ["packageId", "type"], move: "update" }),
+            orderable({ within: "of", move: "update" }),
             recoverable({ within: { days: 30 }, by: "delete" }),
         ],
     },

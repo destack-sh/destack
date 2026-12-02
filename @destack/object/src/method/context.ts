@@ -438,6 +438,16 @@ export class MethodContext<
         return this.#location.kind === "store" && this.#location.isPredicted;
     }
 
+    /** Find a type the call's store serves, replicates or follows, refusing a sandbox's call. */
+    type(reference: ObjectTypeReference): ObjectType | undefined {
+        const location = this.#location;
+        if (location.kind === "sandbox") {
+            throw new TypeError(`${this.object.name} finds types only in its store, not in a hook`);
+        }
+
+        return location.store.typeOf({ type: reference });
+    }
+
     /** The object types served together. */
     get objects(): readonly ObjectType[] {
         return this.relations.objects;

@@ -1,5 +1,6 @@
-import { ObjectReference, Subject } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import type { IconName } from "@destack/icon";
+import type { SchemaIssue } from "@orpc/contract";
 import {
     ActionInput,
     type InputPresence,
@@ -34,7 +35,14 @@ import {
     textEnum,
 } from "@destack/db";
 import { Message, NumberFormat } from "@destack/locale";
-import { canonicalize, schema, toJsonSchema, type Identifier, JsonValue } from "@destack/schema";
+import {
+    canonicalize,
+    schema,
+    toJsonSchema,
+    type Identifier,
+    JsonValue,
+    MergePatch,
+} from "@destack/schema";
 import type { BuilderCall } from "../object/description.ts";
 import type { ObjectConstraint } from "../object/constraint.ts";
 import type { IdentityOf, ObjectStorage, ObjectType } from "../object/object.ts";
@@ -74,6 +82,7 @@ export const FIELD_TYPES = [
     "reference",
     "subject",
     "object",
+    "type",
     "fractionalIndex",
     "file",
     "blob",
@@ -110,6 +119,7 @@ const BUILDER_TYPES: Readonly<Record<FieldSource["builder"], FieldType>> = {
     blobMap: "blobMap",
     subject: "subject",
     object: "object",
+    type: "type",
     state: "state",
     reference: "reference",
 };
@@ -217,6 +227,7 @@ export type FieldSource =
               | "time"
               | "fractionalIndex"
               | "message"
+              | "type"
               | "count"
               | "sum"
               | "min"
@@ -227,7 +238,7 @@ export type FieldSource =
           readonly builder: "enum";
           readonly arguments: readonly [
               values: readonly [string, ...string[]],
-              choices?: ChoiceDefinitions,
+              choices?: ChoiceMap,
           ];
       }
     | {
@@ -271,8 +282,10 @@ export const FIELD_MODIFIERS = [
     "relate",
 ] as const;
 
-/** How each value of an enum looks, by value. */
+/** How each value of an enum looks, by value, in a person's own words or translated messages. */
 const ChoiceMap = schema.record(schema.string(), ChoiceDefinition);
+/** How each value of an enum looks, by value, in a person's own words or translated messages. */
+export type ChoiceMap = schema.Infer<typeof ChoiceMap>;
 
 /** The values an enum field stores: a list's, or a map's keys. */
 type EnumValueOf<Values> = Values extends readonly string[]
@@ -418,8 +431,8 @@ export interface JsonOptions {
     readonly limits: ObjectFileLimits;
 }
 
-/** How a field refers to another object: not, by identifier, or by object reference. */
-export type ReferenceKind = "none" | "identifier" | "object";
+/** How a field refers to something: not, to an object by identifier or reference, or to a type. */
+export type ReferenceKind = "none" | "identifier" | "object" | "type";
 
 /** The fields keyed by column, each reference expanded into its columns. */
 export type FieldsByColumn<Fields> = {
@@ -427,12 +440,16 @@ export type FieldsByColumn<Fields> = {
         Key in keyof Fields & string as Fields[Key] extends Field<infer Configuration>
             ? Configuration["reference"] extends "identifier" | "object"
                 ? `${Key}Id`
-                : Key
+                : Configuration["reference"] extends "type"
+                  ? `${Key}Type`
+                  : Key
             : Key
     ]: Fields[Key] extends Field<infer Configuration>
         ? Configuration["reference"] extends "identifier" | "object"
             ? Field<Override<Configuration, { readonly relation: Key }>>
-            : Fields[Key]
+            : Configuration["reference"] extends "type"
+              ? Field<Override<Configuration, { readonly reference: "none" }>>
+              : Fields[Key]
         : Fields[Key];
 } & {
     readonly [Entry in ReferenceColumnOf<Fields> as `${Entry["key"]}${Entry["suffix"]}`]: Field<
@@ -460,55 +477,70 @@ export type FieldsByColumn<Fields> = {
 /** The name of each reference field. */
 type ReferenceName<Fields> = {
     [Key in keyof Fields & string]: Fields[Key] extends Field<infer Configuration>
-        ? Configuration["reference"] extends "identifier" | "object"
-            ? Key
-            : never
+        ? Configuration["reference"] extends "none"
+            ? never
+            : Key
         : never;
 }[keyof Fields & string];
 
-/** Each reference field's identifier column, its field's name as the value. */
-type ReferenceIdColumn<Fields> = { readonly [Key in ReferenceName<Fields> as `${Key}Id`]: Key };
+/** The part of a reference absent when its value is: an object's identifier, or a type. */
+type ReferenceKey<Reference> =
+    Reference extends Field<infer Configuration>
+        ? Configuration["reference"] extends "type"
+            ? "type"
+            : "id"
+        : never;
+
+/** Each reference field's key column, its field's name as the value. */
+type ReferenceKeyColumn<Fields> = {
+    readonly [
+        Key in ReferenceName<Fields> as `${Key}${Capitalize<ReferenceKey<Fields[Key]>>}`
+    ]: Key;
+};
 
 /** The columns a reference field stores beside its identifier. */
 type ReferencePartColumn<Fields> =
     | `${ReferenceColumnOf<Fields>["key"]}${ReferenceColumnOf<Fields>["suffix"]}`
     | `${OpenFieldOf<Fields>}Relation`;
 
-/** The parts of a reference's value beside its identifier, as reads give and writes take them. */
+/** The parts of a reference's value beside its key, as reads give and writes take them. */
 type ReferenceParts<Reference, Mode extends "select" | "insert"> =
     Reference extends Field<infer Configuration>
-        ? Configuration["open"] extends true
-            ? Omit<Subject, "id">
-            : Mode extends "select"
-              ? Omit<ObjectReference, "id">
-              : (Configuration["reference"] extends "object"
-                    ? Pick<ObjectReference, "packageId" | "type">
-                    : Partial<Pick<ObjectReference, "packageId" | "type">>) &
-                    (Configuration["local"] extends true
-                        ? Partial<Pick<ObjectReference, "scope">>
-                        : Pick<ObjectReference, "scope">)
+        ? Configuration["reference"] extends "type"
+            ? Pick<ObjectTypeReference, "packageId">
+            : Configuration["open"] extends true
+              ? Omit<Subject, "id">
+              : Mode extends "select"
+                ? Omit<ObjectReference, "id">
+                : (Configuration["reference"] extends "object"
+                      ? Pick<ObjectReference, "packageId" | "type">
+                      : Partial<Pick<ObjectReference, "packageId" | "type">>) &
+                      (Configuration["local"] extends true
+                          ? Partial<Pick<ObjectReference, "scope">>
+                          : Pick<ObjectReference, "scope">)
         : never;
 
 /** A table's row as records read or write it: each reference field as one value under its name. */
 export type RecordOf<Fields, Columns, Mode extends "select" | "insert" = "select"> = {
     [
-        Name in keyof Columns as Name extends keyof ReferenceIdColumn<Fields>
-            ? ReferenceIdColumn<Fields>[Name]
+        Name in keyof Columns as Name extends keyof ReferenceKeyColumn<Fields>
+            ? ReferenceKeyColumn<Fields>[Name] & string
             : Name extends ReferencePartColumn<Fields>
               ? never
               : Name
-    ]: Name extends keyof ReferenceIdColumn<Fields>
+    ]: Name extends keyof ReferenceKeyColumn<Fields>
         ? ReferenceRecord<
               Columns[Name],
-              ReferenceParts<Fields[ReferenceIdColumn<Fields>[Name] & keyof Fields], Mode>
+              ReferenceParts<Fields[ReferenceKeyColumn<Fields>[Name] & keyof Fields], Mode>,
+              ReferenceKey<Fields[ReferenceKeyColumn<Fields>[Name] & keyof Fields]>
           >
         : Columns[Name];
 };
 
-/** A reference's value under its identifier column's type: null where the column is null. */
-type ReferenceRecord<Id, Parts> =
-    | (Parts & { readonly id: NonNullable<Id> })
-    | Extract<Id, null | undefined>;
+/** A reference's value under its key column's type: null where the column is null. */
+type ReferenceRecord<Value, Parts, Key extends string> =
+    | (Parts & { readonly [Part in Key]: NonNullable<Value> })
+    | Extract<Value, null | undefined>;
 
 /** The subject fields open to contributed subject sets, by key. */
 type OpenFieldOf<Fields> = {
@@ -533,6 +565,7 @@ type ReferenceColumnOf<Fields> = {
 /** The columns a reference stores beside its identifier: none for a local scope or a fixed type. */
 type ReferenceSuffix<Configuration extends FieldConfiguration> =
     | (Configuration["reference"] extends "object" ? "PackageId" | "Type" : never)
+    | (Configuration["reference"] extends "type" ? "PackageId" : never)
     | (Configuration["reference"] extends "identifier" | "object"
           ? Configuration["local"] extends true
               ? never
@@ -560,8 +593,8 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly initial?: { readonly value: Configuration["value"] };
     /** Whether the value is personal data. */
     readonly isPersonal?: boolean;
-    /** The field's name as people read it. */
-    readonly label?: Message;
+    /** The field's name as people read it, translated or in a person's own words. */
+    readonly label?: Message | string;
     /** The icon beside the field's name. */
     readonly icon?: IconName;
     /** One sentence on what the field stores and when to change it. */
@@ -569,7 +602,7 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     /** How people read a number field's values. */
     readonly format?: NumberFormat;
     /** The values an integer field takes, with how each looks. */
-    readonly choices?: ChoiceDefinitions;
+    readonly choices?: ChoiceMap;
     /** Whether a subject field accepts the subjects and sets other types contribute. */
     readonly isOpen?: boolean;
     /** Whether a reference points into its object's own scope, storing no scope of its own. */
@@ -606,8 +639,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly initial: { readonly value: Configuration["value"] } | undefined;
     /** Whether the value is personal data, exported and erased with its subject. */
     readonly isPersonal: boolean;
-    /** The field's name as people read it, absent to read it from its property. */
-    readonly label: Message | undefined;
+    /** The field's name as people read it, translated or in a person's own words, else absent. */
+    readonly label: Message | string | undefined;
     /** The icon beside the field's name, absent for none. */
     readonly icon: IconName | undefined;
     /** One sentence on what the field stores and when to change it, absent for none. */
@@ -615,7 +648,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** How people read a number field's values, absent for plain numbers and other fields. */
     readonly format: NumberFormat | undefined;
     /** The values an integer field takes, with how each looks, absent for any whole number. */
-    readonly #choices: ChoiceDefinitions | undefined;
+    readonly #choices: ChoiceMap | undefined;
+    /** The schema of the field's merge patches once built, null for a field of no JSON object. */
+    #patch: schema.Schema<JsonValue> | null | undefined;
+    /** The schema of the field's values in JSON once built. */
+    #json: schema.Schema | undefined;
     /** Whether a subject field accepts contributed subjects and sets. */
     readonly isOpen: boolean;
     /** Whether a reference points into its object's own scope, storing no scope of its own. */
@@ -760,6 +797,41 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         }
 
         return undefined;
+    }
+
+    /** The schema of a merge patch of the field's value, absent for a field of no JSON object. */
+    get patch(): schema.Schema<JsonValue> | undefined {
+        // build it once, as fields never change
+        if (this.#patch === undefined) {
+            const built =
+                this.source.builder === "json"
+                    ? MergePatch.schema(this.source.arguments[0])
+                    : undefined;
+            this.#patch = built ?? null;
+        }
+
+        return this.#patch ?? undefined;
+    }
+
+    /** List the issues of a JSON value the field does not take, at a path. */
+    issues(value: unknown, path: readonly string[]): SchemaIssue[] {
+        // validate it as the field's column reads JSON, building that schema once
+        this.#json ??= this.column("value", "value", "durable").definition.json;
+        const parsed = this.#json.safeParse(value);
+
+        return parsed.success
+            ? []
+            : parsed.error.issues.map((issue) => ({
+                  path: [...path, ...issue.path.map(String)],
+                  message: issue.message,
+              }));
+    }
+
+    /** Report whether a value is one of the field's choices that people no longer choose. */
+    isArchived(value: unknown): boolean {
+        return (this.choices ?? []).some(
+            (choice) => choice.archivedAt !== undefined && choice.value === value,
+        );
     }
 
     /** Whether the field groups objects: by its choices, its ordered references, or by subject. */
@@ -1039,6 +1111,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return [this.source, ...modifiers, ...guarded, ...related];
     }
 
+    /** Whether the field refers to an object, by identifier or by reference. */
+    get isObjectReference(): boolean {
+        return this.reference === "identifier" || this.reference === "object";
+    }
+
     /** Read the relation under a property: a reference's declared one, else the property. */
     relationAt(property: string): string {
         return this.relation ?? property;
@@ -1072,9 +1149,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         if (this.reference === "identifier") {
             return `${property}Id`;
         }
-        // key an object reference by its object's identifier column
+        // key an object reference by its object's identifier column, a type reference by its type
         else if (this.reference === "object") {
             return Field.columnsOf(property).id;
+        } else if (this.reference === "type") {
+            return Field.columnsOf(property).type;
         }
         // key a plain value by the property
         else {
@@ -1082,10 +1161,32 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         }
     }
 
+    /** List the columns identifying the field's value under a property: a type's two, else one. */
+    keys(property: string): readonly string[] {
+        // identify a type by its package and name
+        if (this.reference === "type") {
+            const { packageId, type } = Field.columnsOf(property);
+
+            return [packageId, type];
+        }
+
+        return [this.key(property)];
+    }
+
     /** Describe how a reference is one value over its columns, none for other fields. */
     composite(property: string): Composite | undefined {
+        // store a type as its package and name
+        if (this.reference === "type") {
+            const { packageId, type } = Field.columnsOf(property);
+
+            return new Composite({
+                schema: ObjectTypeReference,
+                parts: { packageId, type },
+                key: "type",
+            });
+        }
         // store a subject with its relation, and a reference to several types with its package and type
-        if (this.reference === "object" && this.isOpen) {
+        else if (this.reference === "object" && this.isOpen) {
             return Subject.composite(property);
         } else if (this.reference === "object") {
             const { packages, types } = this.#referred();
@@ -1153,6 +1254,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 [`${property}Id`]: this.relate(property),
             };
         }
+        // store a type reference as its package and type
+        else if (this.reference === "type") {
+            const { packageId, type } = Field.columnsOf(property);
+
+            return {
+                [packageId]: this.#column(ObjectTypeReference.shape.packageId),
+                [type]: this.#column(ObjectTypeReference.shape.type),
+            };
+        }
         // store an object reference as its package, type, scope and identifier
         else if (this.reference === "object") {
             const { packages, types } = this.#referred();
@@ -1213,10 +1323,16 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         };
     }
 
-    /** List the constraints of an object reference under a property: its index and its pairs. */
+    /** List a reference's constraints under a property: its index, and an object's pairs. */
     constraints(property: string): Readonly<Record<string, ObjectConstraint>> {
-        // constrain only object references
-        if (this.reference !== "object") {
+        // index a type reference's columns
+        if (this.reference === "type") {
+            const { packageId, type } = Field.columnsOf(property);
+
+            return { [property]: { kind: "index", on: [packageId, type] } };
+        }
+        // constrain only object references beyond that
+        else if (this.reference !== "object") {
             return {};
         }
 
@@ -1776,7 +1892,8 @@ export const field = {
             throw new TypeError("an enum field needs a value");
         }
         const names: [string, ...string[]] = [first, ...rest];
-        const looks = isList ? choices : ChoiceMap.parse(values);
+        const given = isList ? choices : values;
+        const looks = given === undefined ? undefined : ChoiceMap.parse(given);
 
         return new Field<FieldConfigurationOf<{ value: EnumValueOf<Values> }>>({
             source: { builder: "enum", arguments: looks === undefined ? [names] : [names, looks] },
@@ -1839,6 +1956,16 @@ export const field = {
             build: (name) => text(name).validate(schema.string().min(1)),
             ...WRITTEN,
             reference: "object",
+        });
+    },
+
+    /** An object type, stored as its package and name. */
+    type(): FieldOf<{ value: string; reference: "type" }> {
+        return new Field<FieldConfigurationOf<{ value: string; reference: "type" }>>({
+            source: { builder: "type", arguments: [] },
+            build: (name) => text(name).validate(schema.string().min(1)),
+            ...WRITTEN,
+            reference: "type",
         });
     },
 

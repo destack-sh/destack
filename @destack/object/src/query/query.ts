@@ -87,7 +87,7 @@ export class RelationGraph {
             for (const [property, field] of Object.entries(referrer.fields)) {
                 // take a reference with an inverse, and its targets
                 const name = field.inverseRelation;
-                if (name === undefined || field.reference === "none") {
+                if (name === undefined || !field.isObjectReference) {
                     continue;
                 }
                 const on = { kind: "key", column: field.key(property), parent: "id" } as const;
@@ -257,7 +257,7 @@ export class RelationGraph {
             const relation = field.relationAt(property);
             const on = { kind: "key", column: "id", parent: field.key(property) } as const;
             // relate the one type a reference refers to
-            if (field.reference !== "none" && served !== undefined) {
+            if (field.isObjectReference && served !== undefined) {
                 relate(relation, QueryDerivation.one(served, on));
             }
             // relate each type a reference to several types refers to, by its own key

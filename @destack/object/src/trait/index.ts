@@ -33,5 +33,12 @@ export {
 export { orderable, Orderable, type OrderableDefinition, type Ordering } from "./orderable.ts";
 export { shareable, Shareable } from "./shareable.ts";
 export { numbered, Numbered, type NumberedDefinition } from "./numbered.ts";
+export {
+    customizable,
+    Customizable,
+    type CustomizableDefinition,
+    PropertyKey,
+    PropertyValues,
+} from "./customizable.ts";
 export { audited, propagated, type Trait } from "./trait.ts";
 export { declarable, Declarable } from "./declarable.ts";

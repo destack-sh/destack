@@ -8,6 +8,7 @@ import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import { COLLECTION_READS, type CollectionRead, Method } from "../method/method.ts";
 import type { CallInput, MethodOutput, MutationName, QueryName } from "../method/procedure.ts";
+import type { Field } from "../field/field.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { ObjectGroup, ObjectView } from "../presentation/view.ts";
 import type { AggregateOptions, FindInput, FindOptions, FindResult } from "../query/item.ts";
@@ -325,15 +326,14 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         );
     }
 
-    /** Group the objects a view shows by its field, every value's group, empty ones too. */
+    /** Group the objects a view shows by its field or a property, empty groups too. */
     groups<
         const Computed extends Extras = {},
-        const Options extends FindOptions<Object, Objects, "many", Computed> = {},
+        const Options extends FindOptions<Object, Objects, "many", Computed> & ReadOptions = {},
     >(
-        options: FindInput<Object, Objects, Options, Computed> & {
-            readonly view: ObjectView;
-            readonly window?: TimeScale;
-        },
+        options: FindInput<Object, Objects, Options, Computed> &
+            ReadOptions & { readonly view: ObjectView },
+        properties: Readonly<Record<string, Field>> = {},
     ): ObjectQuery<readonly ObjectGroup<FindResult<Object, Objects, Options>>[]> {
         // read the view's rows, all in one group for a view grouping none
         const { view } = options;
@@ -347,9 +347,9 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             );
         }
 
-        // read the values the view's field lists, else its referenced type
-        const listed = object.groupValues(view);
-        const target = object.grouping(view).field.target?.();
+        // read the values the view's field or property lists, else its referenced type
+        const listed = object.groupValues(view, properties);
+        const target = object.grouping(view, properties).field.target?.();
 
         // group by a reference in its objects' order, read live beside the rows
         if (listed === undefined && target !== undefined) {
@@ -372,7 +372,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // else group by the field's choices, or by the subjects in the order the rows give them
         return new ObjectQuery(this.object, rows.options, (subscribed) =>
             Subscription.presented(rows.subscribe(subscribed), (items) =>
-                object.groups(view, items, listed),
+                object.groups(view, items, listed, properties),
             ),
         );
     }

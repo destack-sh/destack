@@ -40,6 +40,7 @@ import * as sequenceExports from "../sequence/index.ts";
 import * as textExports from "../text/index.ts";
 import * as linkExports from "../link/index.ts";
 import * as tagExports from "../tag/index.ts";
+import * as propertyExports from "../property/index.ts";
 import * as stackExports from "../stack/index.ts";
 import * as installationExports from "../installation/index.ts";
 import * as branchExports from "../branch/index.ts";
@@ -136,6 +137,7 @@ export class ExportIndex {
                 ...sequenceExports,
                 ...textExports,
                 ...tagExports,
+                ...propertyExports,
                 ...linkExports,
                 ...stackExports,
                 ...branchExports,

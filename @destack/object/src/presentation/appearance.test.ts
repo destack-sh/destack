@@ -39,7 +39,7 @@ const task = defineObject({
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
     presentable: {
         card: ["state", "dueAt"],
-        page: { sections: [{ title: "Plan", fields: ["state", "dueAt", "project"] }] },
+        page: { sections: [{ title: t`Plan`, fields: ["state", "dueAt", "project"] }] },
         views: [
             {
                 name: "open",

@@ -365,6 +365,21 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "hat eins von"
         },
+        "2qpsg2qwqdwfj": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Property}}",
+                "* {{Properties}}"
+            ],
+            "locations": ["src/property/property.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Eigenschaft}}",
+                "* {{Eigenschaften}}"
+            ]
+        },
         "2raw447u08nlr": {
             "source": "Type a word inside each page's earlier sentence, each edit within its statements.",
             "locations": ["src/text/text.scenario.ts"],
@@ -491,6 +506,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "beginnt mit"
         },
+        "3iseoa0scosqq": {
+            "source": "Properties",
+            "context": "title",
+            "locations": ["src/presentation/detail.ts"],
+            "translation": "Eigenschaften"
+        },
         "3k3fernljvvzc": {
             "source": "Specify",
             "context": "action",
@@ -508,6 +529,12 @@
             "context": "action",
             "locations": ["src/link/link.ts"],
             "translation": "Verknüpfung entfernen"
+        },
+        "3o0awp9mo5u23": {
+            "source": "Details",
+            "context": "title",
+            "locations": ["src/presentation/detail.ts"],
+            "translation": "Details"
         },
         "3o5srklfmx4am": {
             "source": [
@@ -713,7 +740,7 @@
         "plqdzfocykzo": {
             "source": "Name",
             "context": "label",
-            "locations": ["src/tag/tag.ts"],
+            "locations": ["src/property/property.ts", "src/tag/tag.ts"],
             "translation": "Name"
         },
         "q65xff9wv06a": {
