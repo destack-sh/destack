@@ -127,8 +127,7 @@ export function install<
 
     // run the named version, else the distribution's for a host installation, else the stack's image's build
     const version =
-        options.version ??
-        (options.isolation === "host" ? { kind: "release", version: "distribution" } : undefined);
+        options.version ?? (options.isolation === "host" ? { kind: "distribution" } : undefined);
 
     return InstallationDefinition.parse({
         packageId: handle.id,

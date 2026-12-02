@@ -105,10 +105,7 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
                     }
                     // follow the distribution where its build is the distribution's
                     else if (isDistribution || placed.distribution.has(installed.packageId)) {
-                        return [
-                            key,
-                            { ...installed, version: { kind: "release", version: "distribution" } },
-                        ];
+                        return [key, { ...installed, version: { kind: "distribution" } }];
                     }
                     // pin its release in the stack's image
                     else {

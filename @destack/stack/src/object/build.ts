@@ -1,4 +1,11 @@
-import { PackageDirectory, defineObject, field, type ResultsOf } from "@destack/object";
+import {
+    ChannelName,
+    PackageDirectory,
+    defineObject,
+    field,
+    LATEST_CHANNEL,
+    type ResultsOf,
+} from "@destack/object";
 import { and, desc, eq, isNull, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { none, principal, through } from "@destack/access";
@@ -224,6 +231,8 @@ export const build = defineObject(
             input: schema.object({
                 /** The account publishing the build's package. */
                 account: AccountReference,
+                /** The channel each release moves, latest unless named. */
+                channel: ChannelName.default(LATEST_CHANNEL),
             }),
             output: schema.object({ releases: schema.array(PackageRelease) }),
             prepared: schema.object({ releases: schema.array(PackageRelease) }),

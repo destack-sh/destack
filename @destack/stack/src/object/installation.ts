@@ -110,7 +110,7 @@ export const installation = defineObject(
         fields: {
             /** The installed package. */
             packageId: field.string(PackageId),
-            /** The version it selects: a release, its package's latest, the host's or a build. */
+            /** The version it selects: a release, a channel's, the host's, a build or checkout. */
             selection: field.json(InstallationVersion),
             /** The row its selection resolves to, which its controller observes. */
             version: field.object().optional(),
@@ -118,8 +118,6 @@ export const installation = defineObject(
             machine: field.reference(principal.machine).optional(),
             /** The digest of the declarations its checkout serves, which its machine observes. */
             declarations: field.string(Digest).optional(),
-            /** When it last checked its package's latest release, absent unless it follows it. */
-            checkedAt: field.time().optional(),
             /** The targets it selects for its package's declarations. */
             bindings: field.json(InstallationBindings).default({}).guard({ read: "update" }),
             /** The stack its package exports for its space, absent for an application. */
@@ -457,7 +455,7 @@ export const WaitingReason = schema.enum([
     "WaitingForStack",
     "WaitingForMachine",
     "WaitingForBuild",
-    "WaitingForLatest",
+    "WaitingForChannel",
     "WaitingForRelease",
 ]);
 /** Why an installation is not ready yet. */
@@ -510,9 +508,12 @@ export const Installation = {
         return Installation.waiting("WaitingForBuild", message);
     },
 
-    /** Describe an installation's condition waiting for its package's first release. */
-    waitingForLatest(): Decision {
-        return Installation.waiting("WaitingForLatest", "waiting for its package's first release");
+    /** Describe an installation's condition waiting for its channel's first release. */
+    waitingForChannel(name: string): Decision {
+        return Installation.waiting(
+            "WaitingForChannel",
+            `waiting for a release on channel ${name}`,
+        );
     },
 
     /** Describe an installation's condition waiting for its selected release to be published. */
@@ -940,7 +941,7 @@ export const Installation = {
         const ready = row?.conditions["Ready"];
         const isAwaiting =
             ready?.status === "false" &&
-            (ready.reason === "WaitingForLatest" || ready.reason === "WaitingForRelease");
+            (ready.reason === "WaitingForChannel" || ready.reason === "WaitingForRelease");
 
         // answer a moving space's installation with where it moves
         const moved =
@@ -968,8 +969,8 @@ export const Installation = {
         else if (isAwaiting) {
             const { installation: name } = installed;
             const message =
-                ready.reason === "WaitingForLatest"
-                    ? `installation '${name}' is unavailable: its package has no release yet`
+                ready.reason === "WaitingForChannel"
+                    ? `installation '${name}' is unavailable: its channel has no release yet`
                     : `installation '${name}' is unavailable: its release is not published yet`;
             throw StackError.of("RELEASE_UNAVAILABLE", message);
         }
