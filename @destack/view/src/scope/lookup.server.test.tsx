@@ -84,9 +84,9 @@ test("show a mention in a server render", async () => {
     // render a view showing the card by its reference
     const Mention = () => {
         const found = useObject(() => ({ ...card.typeReference, scope: caller.id, id }));
-        const state = found();
+        const object = found();
 
-        return state.status === "found" ? schema.string().parse(state.row["title"]) : state.status;
+        return object === undefined ? "missing" : schema.string().parse(object.row["title"]);
     };
     const view = defineView(
         {

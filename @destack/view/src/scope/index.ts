@@ -1,4 +1,5 @@
 export * from "./catalog.ts";
+export * from "./sync.ts";
 export * from "./draft.ts";
 export * from "./file.ts";
 export * from "./lookup.ts";

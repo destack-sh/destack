@@ -1,6 +1,7 @@
 export {
     action,
     affects,
+    createDeferred,
     createEffect,
     createMemo,
     createOptimistic,

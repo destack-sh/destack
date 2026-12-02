@@ -19,9 +19,10 @@ import { draft, type Package } from "@destack/object";
 import type { ObjectTypeReference } from "@destack/sync";
 import type { ActionDeclaration } from "../palette/keybinding.ts";
 import type { Component } from "solid-js";
-import type { JSX } from "../solid/component.ts";
 import { Failure } from "@destack/error";
-import { createComponent } from "../solid/component.ts";
+import { createComponent, isServer } from "../solid/component.ts";
+import { Errored, Loading } from "../solid/flow.ts";
+import { ViewState } from "./state.ts";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
 import { Message } from "@destack/locale";
@@ -141,14 +142,8 @@ export interface ErrorFallbackProperties {
     readonly retry: () => void;
 }
 
-/** The runtime's parts a view draws where it declares none of its own, and the region around it. */
+/** The runtime's parts a view draws where it declares none of its own. */
 export interface ViewFallbacks {
-    /** The part that draws the view's wait and failure in its place. */
-    readonly region: Component<{
-        readonly loading: JSX.Element;
-        readonly error: Component<ErrorFallbackProperties>;
-        readonly children: JSX.Element;
-    }>;
     /** The part drawn while the view's code or data is pending. */
     readonly loading: Component;
     /** The part drawn when the view fails. */
@@ -227,15 +222,20 @@ export class View {
             this.error?.() ?? { default: fallbacks.error },
         ]);
 
-        // draw the component in the runtime's region, with the view's own parts where it has them
+        // draw the component inside its failure and wait parts, the view's own where it has them
         return () =>
-            createComponent(fallbacks.region, {
-                get loading() {
-                    return createComponent(waiting.default, {});
-                },
-                error: failing.default,
+            createComponent(Errored, {
+                fallback: (error: () => unknown, reset: () => void) =>
+                    createComponent(failing.default, { failure: fail(error()), retry: reset }),
                 get children() {
-                    return createComponent(shown.default, {});
+                    return createComponent(Loading, {
+                        get fallback() {
+                            return createComponent(waiting.default, {});
+                        },
+                        get children() {
+                            return createComponent(shown.default, {});
+                        },
+                    });
                 },
             });
     }
@@ -307,3 +307,14 @@ export const ViewEntry = {
         return `${ViewEntry.prefix}${name}`;
     },
 };
+
+/** Read a view's failure, reporting an unexpected one in a browser. */
+function fail(error: unknown): Failure {
+    // report an unexpected failure in a browser, as a server's stream reports its own
+    const failure = Failure.of(error);
+    if (!isServer && ViewState.of(failure) === "failed") {
+        globalThis.reportError(error);
+    }
+
+    return failure;
+}

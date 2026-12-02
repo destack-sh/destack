@@ -9,7 +9,9 @@ import { createComponent } from "solid-js";
 import { renderToString } from "@solidjs/web";
 import { Loading } from "../solid/flow.ts";
 import { useClient, useQuery } from "../scope/query.ts";
-import { EnvironmentContext, useView } from "./context.ts";
+import { ActionRegistry } from "./action.ts";
+import { useView } from "./context.ts";
+import { PageRoot } from "./root.ts";
 
 /** A note a view lists. */
 const note = defineObject({
@@ -24,8 +26,9 @@ const note = defineObject({
 test("prerender loading fallbacks", () => {
     // render a list of notes and the page's space before a mount, each under its own loading boundary
     const html = renderToString(() =>
-        createComponent(EnvironmentContext, {
-            value: BrowserEnvironment.server(testHost(), "https://example.test/"),
+        createComponent(PageRoot, {
+            environment: BrowserEnvironment.server(testHost(), "https://example.test/"),
+            actions: new ActionRegistry(),
             get children() {
                 const objects = useClient({ note });
                 const notes = useQuery(() => objects.note.findMany());
@@ -52,6 +55,6 @@ test("prerender loading fallbacks", () => {
 
     // expect both fallbacks rendered and marked as fallbacks for the browser's hydration, as a host mounts the view only there
     expect(html.replace(/<!--[^>]*-->/gu, "")).toEqual(
-        'loading notesloading space<script>(self.$R=self.$R||{})[""]=[];_$HY.r["02"]="$$f";_$HY.r["03"]="$$f";</script>',
+        'loading notesloading space<script>(self.$R=self.$R||{})[""]=[];_$HY.r["002"]="$$f";_$HY.r["003"]="$$f";</script>',
     );
 });

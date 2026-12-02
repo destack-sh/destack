@@ -5,17 +5,17 @@ import { TestDatabase } from "@destack/db/test";
 import { defineObject, field } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { Digest, schema } from "@destack/schema";
+import { Digest, present, schema } from "@destack/schema";
 import { type ObjectReference, Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { renderView } from "../page/mount.ts";
 import { Errored, For, Loading } from "../solid/flow.ts";
-import { createSignal } from "../solid/reactive.ts";
-import { useClient, useObject, useQuery, useSetting } from "./index.ts";
+import { createSignal, onSettled } from "../solid/reactive.ts";
+import { useClient, useObject, useQuery, useSetting, useSync } from "./index.ts";
 import { defineSetting } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { changed, frame } from "../test/dom.ts";
-import type { Environment } from "@destack/environment";
+import { type Environment, waitAborted } from "@destack/environment";
 import { ActionRegistry } from "../page/action.ts";
 
 /** A page origin that calls nothing, as a test page has none. */
@@ -87,6 +87,7 @@ const CONTEXT = {
 /** Open a board's cards offline, as a view's page keeps them, predicting every change locally. */
 async function openClient(
     environment: Environment,
+    remote: ObjectRemote = ObjectRemote.unanswered(),
 ): Promise<DeviceReplica<{ readonly card: typeof card }>> {
     // keep the cards in a local database whose server never answers
     const storage = await TestDatabase.create(DeviceReplica.tables({ card }), {
@@ -98,7 +99,7 @@ async function openClient(
         objects: { card },
         scope: BOARD_ID,
         caller: CONTEXT.user,
-        remote: ObjectRemote.unanswered(),
+        remote,
     });
     onTestFinished(async () => {
         await client.$close();
@@ -115,7 +116,7 @@ function Cards() {
     const update = objects.card.update;
 
     return (
-        <ul data-complete={String(cards.isComplete())} data-state={cards.state()}>
+        <ul data-complete={String(cards.isComplete())}>
             <For each={cards()}>
                 {(entry) => (
                     <li onClick={() => void update({ id: entry.id, title: `${entry.title}!` })}>
@@ -124,6 +125,17 @@ function Cards() {
                 )}
             </For>
         </ul>
+    );
+}
+
+/** Show the view's sync: its connection and how many changes wait. */
+function Status() {
+    const sync = useSync();
+
+    return (
+        <p>
+            {sync.connection()} {sync.waiting()}
+        </p>
     );
 }
 
@@ -174,9 +186,8 @@ test("show and rerender rows", async () => {
     await changed(element, () => element.textContent === "ApplesBread", RENDER_MILLISECONDS);
     const [apples, bread] = element.querySelectorAll("li");
 
-    // show the local rows at once, partial while the server never answers
-    const list = element.querySelector("ul");
-    expect([list?.dataset["complete"], list?.dataset["state"]]).toEqual(["false", "partial"]);
+    // show the local rows at once, incomplete while the server never answers
+    expect(element.querySelector("ul")?.dataset["complete"]).toBe("false");
 
     // rename the first card and keep the second card's element
     if (apples === undefined) {
@@ -191,6 +202,106 @@ test("show and rerender rows", async () => {
         .filter((span) => span.name === "destack.view.render")
         .map((span) => span.attributes["destack.view.items"]);
     expect([element.querySelectorAll("li")[1], rendered.at(-1)]).toEqual([bread, 2]);
+});
+
+test("tell of a refused change", async () => {
+    // render a view that renames a card nobody has, telling the person of failures
+    const { simulation, tab } = testWorld();
+    const client = await openClient(simulation.environment("view"));
+    const actions = new ActionRegistry();
+    const told: [string, string | undefined][] = [];
+    actions.report(({ key, reason }) => void told.push([key, reason]));
+    const reported: unknown[] = [];
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
+        reported.push(error);
+    });
+    onTestFinished(() => report.mockRestore());
+    const missing = "card-01996ab0-0000-7000-8000-000000000009";
+    const Rename = () => {
+        const objects = useClient({ card });
+        onSettled(() => {
+            void objects.card
+                .update({ id: missing, title: "Gone" })
+                .predicted.catch(() => undefined);
+        });
+
+        return <p>Renamed</p>;
+    };
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(() => <Rename />, element, {
+            package: import.meta.destack.package,
+            actions,
+            mount: {
+                context: CONTEXT,
+                signal: new AbortController().signal,
+                clients: () => new Map([[BOARD_ID, client]]),
+                packages: new Map(),
+                open: noSpace,
+                origin: noOrigin,
+                connect: noConnect,
+            },
+            localization: Localization.of(SOURCE_LOCALE, []),
+            environment: tab,
+        }),
+    );
+    await expect.poll(() => told.length).toBe(1);
+
+    // tell of the update by its method, reporting its failure as no declared error explains it
+    expect([told, reported.map(failureMessage)]).toEqual([
+        [[`call-${card.package.id}/card.update`, undefined]],
+        [`card '${missing}' not found`],
+    ]);
+});
+
+test("show the connection and waiting changes", async () => {
+    // push a board's changes toward a home that never answers them
+    const { simulation, tab } = testWorld();
+    const unanswered = ObjectRemote.unanswered();
+    const client = await openClient(simulation.environment("view"), {
+        ...unanswered,
+        push: async (_home, _push, signal) => {
+            const aborted = present(signal, "the push's signal");
+            await waitAborted(aborted);
+            throw aborted.reason;
+        },
+    });
+    const pushing = new AbortController();
+    const pushed = client.$push(pushing.signal);
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(
+            () => (
+                <Loading fallback="Loading">
+                    <Status />
+                </Loading>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                mount: {
+                    context: CONTEXT,
+                    signal: new AbortController().signal,
+                    clients: () => new Map([[BOARD_ID, client]]),
+                    packages: new Map(),
+                    open: noSpace,
+                    origin: noOrigin,
+                    connect: noConnect,
+                },
+                localization: Localization.of(SOURCE_LOCALE, []),
+                environment: tab,
+            },
+        ),
+    );
+    await expect.poll(() => element.textContent).toBe("offline 0");
+
+    // count a change made offline as waiting
+    await client.card.create({ title: "Apples" }).predicted;
+    await expect.poll(() => element.textContent).toBe("offline 1");
+    pushing.abort();
+    await pushed;
+    expect(element.textContent).toBe("offline 1");
 });
 
 test("follow a changing filter", async () => {
@@ -304,13 +415,13 @@ test("follow objects by reference", async () => {
     );
 });
 
-/** Show a referenced card's title, else its state. */
+/** Show a referenced card's title, else that it is missing. */
 function Referenced(properties: { readonly reference: ObjectReference }) {
     const found = useObject(() => properties.reference);
     const shown = () => {
-        const state = found();
+        const object = found();
 
-        return state.status === "found" ? schema.string().parse(state.row["title"]) : state.status;
+        return object === undefined ? "missing" : schema.string().parse(object.row["title"]);
     };
 
     return <span>{shown()};</span>;

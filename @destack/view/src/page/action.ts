@@ -3,7 +3,7 @@ import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { type Accessor, createSignal, onCleanup, type Setter, useContext } from "solid-js";
 import { ObjectReference } from "@destack/sync";
-import { type Localization, Shortcut, t } from "@destack/locale";
+import { type Localization, type Message, Shortcut, t } from "@destack/locale";
 import {
     type Action,
     type ActionCall,
@@ -165,8 +165,18 @@ export interface ActionQuestion {
 /** Ask a person before an action runs, answering what they give, absent once they cancel. */
 export type ActionPrompt = (question: ActionQuestion) => Promise<ActionValues | undefined>;
 
-/** Tell a person an action failed, with the reason its error declares, absent for none. */
-export type ActionReport = (action: Action, reason: string | undefined) => void;
+/** A change that did not work, as the person who made it reads it. */
+export interface ActionFailure {
+    /** The key a later failure of the same change replaces this one by. */
+    readonly key: string;
+    /** What the person did, such as an action's title. */
+    readonly title: Message;
+    /** The reason the change's error declares, absent for none. */
+    readonly reason: string | undefined;
+}
+
+/** Tell a person a change they made did not work. */
+export type ActionReport = (failure: ActionFailure) => void;
 
 /** The keys a page's registry binds, beside the actions' own. */
 export interface ActionRegistryOptions {
@@ -1018,12 +1028,7 @@ export class ActionRegistry {
         // tell of a refusal after the prediction, whose own failure the caller takes
         const submission = client.$perform(action, resolved);
         const { predicted } = submission;
-        const refuse = (error: unknown): void => {
-            // leave a mutation a closing client still queues
-            if (!(error instanceof DOMException && error.name === "AbortError")) {
-                this.#failed(action, error);
-            }
-        };
+        const refuse = (error: unknown): void => this.#failed(action, error);
         void predicted.then(
             () => Promise.resolve(submission).catch(refuse),
             () => undefined,
@@ -1032,12 +1037,23 @@ export class ActionRegistry {
         return predicted;
     }
 
-    /** Tell the person an action failed, and report a failure nothing declares. */
+    /** Tell the person an action failed. */
     #failed(action: Action, error: unknown): void {
+        const key = `action-${action.package.id}/${action.name}`;
+        this.fail({ key, title: action.title }, error);
+    }
+
+    /** Tell the person a change failed, and report a failure nothing declares. */
+    fail(change: Omit<ActionFailure, "reason">, error: unknown): void {
+        // leave a change a closing client still queues
+        if (error instanceof DOMException && error.name === "AbortError") {
+            return;
+        }
+
         // report it through the latest part
         const report = this.#reports.at(-1);
         const reason = error instanceof FamilyError ? error.message : undefined;
-        report?.(action, reason);
+        report?.({ ...change, reason });
 
         // report what no declared error explains, or nobody was told
         if (report === undefined || reason === undefined) {

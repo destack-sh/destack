@@ -1,6 +1,6 @@
 import { type Localization, t } from "@destack/locale";
 import { ObjectError } from "@destack/object";
-import type { Submission } from "@destack/object/client";
+import { Submission } from "@destack/object/client";
 import { schema } from "@destack/schema";
 import { useLocale } from "../page/locale.ts";
 import { type Accessor, createSignal, onSettled, type Setter } from "../solid/reactive.ts";
@@ -20,7 +20,7 @@ export interface FormOptions<Values extends object> {
     readonly values: () => Values;
     /** What checks the values, nothing by default. */
     readonly schema?: schema.Schema | undefined;
-    /** Take the values, with the edited ones alone: what settles, or nothing once it is done. */
+    /** Take the values and the edits: a change saves once predicted, a promise once settled. */
     readonly submit: (
         values: Values,
         edits: Partial<Values>,
@@ -465,10 +465,15 @@ export class FormControl<Values extends object> {
         this.#setError(undefined);
         this.#setStatus("pending");
 
-        // follow a submission, a promise, or nothing once it is done
+        // save a change once predicted, since its home's refusal is reported apart
         try {
             const answer = this.#options.submit(this.#compose(), sent);
-            const settled = answer === undefined ? undefined : Promise.resolve(answer);
+            const settled =
+                answer instanceof Submission
+                    ? answer.predicted
+                    : answer === undefined
+                      ? undefined
+                      : Promise.resolve(answer);
             if (settled === undefined) {
                 this.#save(sent);
             } else {

@@ -15,6 +15,7 @@ export { LocaleContext, useLocale } from "./locale.ts";
 export {
     type ActionPrompt,
     type ActionEvent,
+    type ActionFailure,
     type ActionReport,
     type ActionHandler,
     type ActionHost,

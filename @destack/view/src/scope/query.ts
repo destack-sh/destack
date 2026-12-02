@@ -1,6 +1,6 @@
 import { account, space, user } from "@destack/account/object";
 import { Moment } from "@destack/db";
-import type { ObjectType } from "@destack/object";
+import { ObjectConnectionSet, type ObjectConnectionState, type ObjectType } from "@destack/object";
 import { present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import {
@@ -12,17 +12,26 @@ import {
     Submission,
     Subscription,
 } from "@destack/object/client";
+import { t } from "@destack/locale";
 import { type ContextScope, ViewContext } from "../declare/context.ts";
 import { RENDER_DEADLINE } from "../declare/render.ts";
 import { abortable, type Scheduler } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
-import { useEnvironment, useMount } from "../page/context.ts";
+import {
+    ActionRegistryContext,
+    useEnvironment,
+    useMount,
+    ViewMountContext,
+} from "../page/context.ts";
+import { useContext } from "solid-js";
 import { useReplica } from "./replica.ts";
 import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
 import { isServer } from "../solid/component.ts";
 
 /** The span attribute with the items a query's value shows, one for a value of another shape. */
 const ITEMS_ATTRIBUTE = "destack.view.items";
+/** The mark a followed query takes once the replica has it whole or goes offline. */
+const ANSWERED: unique symbol = Symbol("answered");
 
 /** Where a hook reads and writes: a scope of the view's context, or a scope by its identifier. */
 export interface ScopeOptions {
@@ -32,15 +41,11 @@ export interface ScopeOptions {
 
 /** A followed query's local value, and whether the replica has the query whole. */
 export type QueryAccessor<Value> = Accessor<Value> & {
-    /** Whether the replica has the query from its server, so an empty value means none. */
+    /** Whether the replica has the query from its server, so more rows may still arrive. */
     readonly isComplete: Accessor<boolean>;
-    /** Whether a collection of the value has it all: partial until the replica has it whole. */
-    readonly state: Accessor<"partial" | "loaded">;
-    /** Throw a failed query's error to the nearest error boundary. */
-    readonly check: () => void;
 };
 
-/** Follow a collection's read live, anew whenever what it reads changes. */
+/** Follow a collection's read live, pending until it has rows or the replica has it whole. */
 export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<Value> {
     // measure each value the query shows until the frame that shows it
     const environment = useEnvironment();
@@ -76,10 +81,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         return follow(built, mount.context.view, signal, render, complete, environment.scheduler);
     });
 
-    // read the value as partial until the replica has it whole
-    const state = () => (isComplete() ? "loaded" : "partial");
-
-    return Object.assign(value, { isComplete, state, check: () => void value() });
+    return Object.assign(value, { isComplete });
 }
 
 /** Read and call some object types on the replicas of their scopes, opening any as needed. */
@@ -93,11 +95,25 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
     const replicas = new Map(
         Object.values(objects).map((object) => [object, useReplica(object, options)]),
     );
-    const opened = async (object: ObjectType): Promise<ObjectReplica> =>
-        await present(replicas.get(object), `the replica of ${object.name}`)().replica;
+
+    // follow the opened replicas' connections until the mount ends, and tell of refused calls
+    const actions = useContext(ActionRegistryContext);
+    const mount = useContext(ViewMountContext);
+    const connections = new ObjectConnectionSet();
+
+    // open each type's replica on first use
+    const opened = async (object: ObjectType): Promise<ObjectReplica> => {
+        // wait for the replica, then follow its connection
+        const { replica } = present(replicas.get(object), `the replica of ${object.name}`)();
+        const node = await replica;
+        connections.add(node.$connection, present(mount, "the mount of an opened replica").signal);
+
+        return node;
+    };
 
     // read and call on each type's node, following a query once its node opens
     const source: ObjectSource = {
+        connection: connections.connection,
         rows: (object, read, live) =>
             deferred(opened(object).then((node) => node.$source.rows(object, read, live))),
         results: (object, read, live) =>
@@ -113,10 +129,16 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
             const called = opened(object).then((node) => ({
                 submission: node.$call(object, name, input),
             }));
+            const answered = called.then(async ({ submission }) => await submission);
+
+            // tell the person of a change its home refused
+            const title = object.method(name).title ?? t.context("action")`Save`;
+            const key = `call-${object.package.id}/${object.name}.${name}`;
+            answered.catch((error: unknown) => actions.fail({ key, title }, error));
 
             return new Submission(
                 called.then(({ submission }) => submission.predicted),
-                called.then(async ({ submission }) => await submission),
+                answered,
             );
         },
         ask: async (object, name, input) => (await opened(object)).$ask(object, name, input),
@@ -183,15 +205,58 @@ async function* follow<Value>(
     else {
         const live = Subscription.counted(query.subscribe(), scheduler);
         complete(live.ready);
+
+        // hold an empty answer until the replica has the query whole or goes offline
+        const answered = Promise.race([live.ready, query.connection.until(isOffline, signal)]);
+        const answer: Promise<typeof ANSWERED> = answered.then(
+            () => ANSWERED,
+            () => ANSWERED,
+        );
+        const values = live.watch(signal);
+        let isAnswered = false;
+        let latest: { readonly value: Value } | undefined;
         try {
-            for await (const value of live.watch(signal)) {
-                render(value);
-                yield value;
+            // take each value, and the answer once it comes
+            let next = values.next();
+            for (;;) {
+                const step = await (isAnswered ? next : Promise.race([next, answer]));
+
+                // show the held value once answered
+                if (step === ANSWERED) {
+                    isAnswered = true;
+                    if (latest !== undefined) {
+                        render(latest.value);
+                        yield latest.value;
+                    }
+                }
+                // stop with the subscription
+                else if (step.done === true) {
+                    break;
+                }
+                // show rows as they arrive, and nothing only once it is known
+                else {
+                    next = values.next();
+                    latest = { value: step.value };
+                    if (isAnswered || !isNone(step.value)) {
+                        render(step.value);
+                        yield step.value;
+                    }
+                }
             }
         } finally {
             await live.close();
         }
     }
+}
+
+/** Report whether a connection is offline. */
+function isOffline(state: ObjectConnectionState): boolean {
+    return state === "offline";
+}
+
+/** Report whether a query's value holds nothing: no rows, or no object. */
+function isNone(value: unknown): boolean {
+    return Array.isArray(value) ? value.length === 0 : value === undefined || value === null;
 }
 
 /** Read a query once on the server, refusing it once the signal aborts before it is ready. */

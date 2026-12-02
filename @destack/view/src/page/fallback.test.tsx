@@ -7,7 +7,7 @@ import { createMemo } from "../solid/reactive.ts";
 import { changed, render } from "../test/dom.ts";
 import { testWorld } from "../test/browser.ts";
 import type { ErrorFallbackProperties } from "../declare/view.ts";
-import { FALLBACKS, Region } from "./region.tsx";
+import { FALLBACKS } from "./fallback.tsx";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
 const RENDER_MILLISECONDS = 2000;
@@ -115,25 +115,7 @@ test("hold the place while pending", async () => {
     expect([busy, container.textContent]).toEqual(["true", "Ready"]);
 });
 
-test("fail a region in place", () => {
-    // draw a missing part in a region beside a part that draws
-    const { container } = render(() => (
-        <>
-            <p>Beside</p>
-            <Region>
-                <Missing />
-            </Region>
-        </>
-    ));
-
-    // keep the part beside, and alert the region's state in its place
-    expect([...container.children].map((child) => [child.tagName, child.textContent])).toEqual([
-        ["P", "Beside"],
-        ["DIV", "Nothing hereThere is no page at this address, or it moved."],
-    ]);
-});
-
-test("retry a region once its failure asks", async () => {
+test("retry a view once its failure asks", async () => {
     // fail the first draw as an offline read asking to wait five seconds, then draw
     const { simulation, tab } = testWorld();
     let draws = 0;
@@ -146,11 +128,13 @@ test("retry a region once its failure asks", async () => {
 
         return <p>Ready</p>;
     };
-    const { container } = render(() => (
-        <Region>
-            <Offline />
-        </Region>
-    ));
+    const offline = defineView({
+        name: "offline",
+        title: t`Offline`,
+        component: async () => ({ default: Offline }),
+    });
+    const Root = await offline.load(FALLBACKS);
+    const { container } = render(() => <Root />);
     await changed(
         container,
         () => container.querySelector("[role=alert]") !== null,

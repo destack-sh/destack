@@ -12,7 +12,14 @@ import { useContext } from "solid-js";
 import { ActionRegistryContext, useEnvironment } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { debounce, leadingAndTrailing } from "../primitives/scheduled.ts";
-import { type Accessor, createEffect, createSignal } from "../solid/reactive.ts";
+import {
+    type Accessor,
+    createDeferred,
+    createEffect,
+    createSignal,
+    isPending,
+    onCleanup,
+} from "../solid/reactive.ts";
 
 /** How long typing pauses before a search follows it, in milliseconds: a fast typist's gap. */
 const PAUSE = 150;
@@ -23,9 +30,9 @@ export interface SearchState {
     readonly text: Accessor<string | undefined>;
     /** Whether that is another text than the one typed. */
     readonly isCorrected: Accessor<boolean>;
-    /** The objects found last, undefined before any and without a text. */
+    /** The objects found, pending until the first answer and undefined without a text. */
     readonly choices: Accessor<readonly Choice[] | undefined>;
-    /** Whether the store has yet to answer. */
+    /** Whether a newer text's answer is on its way, the last one shown meanwhile. */
     readonly isPending: Accessor<boolean>;
 }
 
@@ -42,8 +49,6 @@ export function useSearch(
     const locale = useLocale();
     const { clock } = useEnvironment();
     const [settled, setSettled] = createSignal<string | undefined>(undefined, { ownedWrite: true });
-    const [result, setResult] = createSignal<Listing | undefined>(undefined, { ownedWrite: true });
-    const [isPending, setPending] = createSignal(false, { ownedWrite: true });
 
     // settle the first text at once and the next once typing pauses, and clear it at once
     const settle = leadingAndTrailing(debounce, (typed: string) => setSettled(typed), PAUSE, clock);
@@ -69,12 +74,10 @@ export function useSearch(
 
         return typed === undefined ? undefined : { typed, replicas };
     };
-    createEffect(searched, (search) => {
+    const result = createDeferred(() => {
         // find nothing without a text
+        const search = searched();
         if (search === undefined) {
-            setResult(undefined);
-            setPending(false);
-
             return undefined;
         }
 
@@ -89,26 +92,20 @@ export function useSearch(
             };
         });
 
-        // follow them, pending until the store answered
-        setPending(true);
+        // follow them together until the text or the scopes change
         const stopping = new AbortController();
-        void Promise.all(searches.map(({ live }) => live.ready)).then(() => {
-            if (!stopping.signal.aborted) {
-                setPending(false);
-            }
-        }, reportError);
-        void follow(searches, stopping.signal, (results) => {
-            setResult(listing(typed, results, options.limit, locale));
-        }).catch(reportError);
+        onCleanup(() => stopping.abort());
 
-        return () => stopping.abort();
+        return follow(searches, stopping.signal, (results) =>
+            listing(typed, results, options.limit, locale),
+        );
     });
 
     return {
         text: () => result()?.text,
         isCorrected: () => result()?.isCorrected ?? false,
         choices: () => result()?.choices,
-        isPending,
+        isPending: () => isPending(() => result()),
     };
 }
 
@@ -130,12 +127,12 @@ interface Searched {
     readonly live: Subscription<SearchResult>;
 }
 
-/** Follow searches together until the signal aborts, then close them. */
-async function follow(
+/** Follow searches together until the signal aborts, listing each change, then close them. */
+async function* follow(
     searches: readonly Searched[],
     signal: AbortSignal,
-    found: (results: readonly (SearchResult & Searched)[]) => void,
-): Promise<void> {
+    list: (results: readonly (SearchResult & Searched)[]) => Listing,
+): AsyncGenerator<Listing> {
     try {
         // read every search's latest result at each change
         const watched = Observable.latest(
@@ -144,7 +141,7 @@ async function follow(
                 zip(results, searches).map(([result, search]) => ({ ...result, ...search })),
         );
         for await (const results of watched) {
-            found(results);
+            yield list(results);
         }
     } finally {
         await Promise.all(searches.map(({ live }) => live.close()));

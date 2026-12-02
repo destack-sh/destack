@@ -453,7 +453,7 @@ test("report failed actions", async () => {
             throw failures.shift() ?? broken;
         },
     });
-    const stop = actions.report((action, reason) => void told.push([action.name, reason]));
+    const stop = actions.report(({ key, reason }) => void told.push([key, reason]));
     actions.start(bold, null);
     actions.start(bold, null);
     await Promise.resolve();
@@ -466,8 +466,8 @@ test("report failed actions", async () => {
 
     expect({ told, reported }).toEqual({
         told: [
-            ["bold", "cannot bold: locked"],
-            ["bold", undefined],
+            [`action-${bold.package.id}/bold`, "cannot bold: locked"],
+            [`action-${bold.package.id}/bold`, undefined],
         ],
         reported: [broken, refused],
     });
@@ -901,7 +901,7 @@ test("search scopes live", async () => {
             })
             .toBe(expected);
     };
-    await settle("The order book pending");
+    await settle("The order book");
 
     // attach the second board, and add and rename cards that match
     actions.attach({
@@ -911,23 +911,23 @@ test("search scopes live", async () => {
         ]),
         scope: BOARDS[0],
     });
-    await settle("Order,The order book pending");
+    await settle("Order,The order book");
     const { id } = await first.card.create({ title: "Order form" }).predicted;
-    await settle("Order,Order form,The order book pending");
+    await settle("Order,Order form,The order book");
     await first.card.update({ id, title: "Margins" }).predicted;
-    await settle("Order,The order book pending");
+    await settle("Order,The order book");
 
     // type on once typing pauses, and clear the text
     setText("order b");
     await testWorld().simulation.sleep(200);
-    await settle("The order book pending");
+    await settle("The order book");
 
     // correct a typo, until a card has it
     setText("bokk");
     await testWorld().simulation.sleep(200);
-    await settle("The order book pendingbook");
+    await settle("The order bookbook");
     await first.card.create({ title: "Bokk choy" }).predicted;
-    await settle("Bokk choy pending");
+    await settle("Bokk choy");
     setText(undefined);
     await settle("");
 });

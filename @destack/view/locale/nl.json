@@ -71,6 +71,12 @@
             "locations": ["src/form/form.ts"],
             "translation": "Voer een e-mailadres in"
         },
+        "1nfsyia3oulrk": {
+            "source": "Save",
+            "context": "action",
+            "locations": ["src/scope/query.ts"],
+            "translation": "Opslaan"
+        },
         "1oilqzpyytrc": {
             "source": "Use the system motion preference, or show or remove transitions.",
             "locations": ["src/setting/display.ts"],
@@ -121,7 +127,7 @@
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",
-            "locations": ["src/page/region.tsx"],
+            "locations": ["src/page/fallback.tsx"],
             "translation": "Inloggen"
         },
         "281tq0zsf8l1z": {
@@ -239,7 +245,7 @@
         "3oy4kj0m95r5u": {
             "source": "Try again",
             "context": "action",
-            "locations": ["src/page/region.tsx"],
+            "locations": ["src/page/fallback.tsx"],
             "translation": "Opnieuw proberen"
         },
         "3pzp5i4dxmohz": {

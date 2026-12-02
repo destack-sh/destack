@@ -71,6 +71,12 @@
             "locations": ["src/form/form.ts"],
             "translation": "Inserisci un indirizzo e-mail"
         },
+        "1nfsyia3oulrk": {
+            "source": "Save",
+            "context": "action",
+            "locations": ["src/scope/query.ts"],
+            "translation": "Salva"
+        },
         "1oilqzpyytrc": {
             "source": "Use the system motion preference, or show or remove transitions.",
             "locations": ["src/setting/display.ts"],
@@ -121,7 +127,7 @@
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",
-            "locations": ["src/page/region.tsx"],
+            "locations": ["src/page/fallback.tsx"],
             "translation": "Accedi"
         },
         "281tq0zsf8l1z": {
@@ -239,7 +245,7 @@
         "3oy4kj0m95r5u": {
             "source": "Try again",
             "context": "action",
-            "locations": ["src/page/region.tsx"],
+            "locations": ["src/page/fallback.tsx"],
             "translation": "Riprova"
         },
         "3pzp5i4dxmohz": {
