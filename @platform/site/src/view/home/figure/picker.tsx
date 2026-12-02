@@ -2,6 +2,7 @@ import { color, font, motion, swatch } from "@destack/theme/tokens.stylex";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { Icon } from "@destack/ui/icon";
+import caretDown from "@destack/icon/phosphor/caret-down";
 import { Button } from "@destack/ui/button";
 import {
     DropdownMenu,
@@ -61,7 +62,7 @@ export function Picker(properties: {
                             )}
                         </For>
                     </span>
-                    <Icon name="caret-down" size={10} xstyle={styles.caret} />
+                    <Icon icon={caretDown} size={10} xstyle={styles.caret} />
                     <Hairline progress={properties.progress} />
                 </DropdownMenuTrigger>
                 <OptionMenu
@@ -119,7 +120,7 @@ export function PickerName(properties: { options: readonly Option[]; shown: stri
                     )}
                 </For>
             </span>
-            <Icon name="caret-down" size={10} xstyle={[styles.caret, styles.inlineCaret]} />
+            <Icon icon={caretDown} size={10} xstyle={[styles.caret, styles.inlineCaret]} />
         </span>
     );
 }
