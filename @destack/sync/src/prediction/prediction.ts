@@ -1,4 +1,5 @@
 import { ReplicaSet } from "../replica/set.ts";
+import { replicaPosition } from "../replica/table.ts";
 import {
     and,
     asc,
@@ -634,6 +635,27 @@ export class Prediction {
         }
 
         return counts;
+    }
+
+    /** Follow how many mutations are pending, recounting after commits that may change it. */
+    async *waiting(database: DatabaseConnection, signal: AbortSignal): AsyncGenerator<number> {
+        // recount after commits writing the mutations or the replicas' positions
+        const read = [mutation, replicaPosition].map((table) => table[TABLE].sqlName);
+        const isWritten = async (tables: ReadonlySet<string>) =>
+            read.some((table) => tables.has(table));
+
+        // count the pending mutations as a push reads them
+        while (!signal.aborted) {
+            const { generation } = database.state.commits;
+            const [counted] = await database
+                .select({ waiting: count() })
+                .from(mutation)
+                .where(Prediction.#pending());
+            yield present(counted, "a count's row").waiting;
+
+            // wait for the next such commit
+            await database.log.waitUntil(isWritten, signal, generation);
+        }
     }
 
     /** Wait until a committed mutation is pending, returning false once the signal aborts. */

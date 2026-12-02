@@ -427,6 +427,51 @@ test("read and count pending mutations", async () => {
     });
 });
 
+test("follow pending mutations", async () => {
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 1,
+        start: START,
+    });
+    // follow the count while three notes are predicted
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    const prediction = predicting([note]);
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+    const counts: number[] = [];
+    const stopping = new AbortController();
+    const following = (async () => {
+        for await (const waiting of prediction.waiting(client, stopping.signal)) {
+            counts.push(waiting);
+        }
+    })();
+    const settled = async (expected: number) => {
+        await expect.poll(() => counts.at(-1)).toBe(expected);
+    };
+    await settled(0);
+    for (const [id, created] of zip(IDS, NOTES)) {
+        await prediction.add(client, id, "tab-1", async (transaction) => {
+            const calls = [noteCall(created)];
+            await predict(transaction, { id, calls });
+
+            return { kind: "add", calls, result: undefined };
+        });
+        await settled(counts.length);
+    }
+
+    // acknowledge the first and reject the second, leaving the third
+    await pushed(client, prediction, 2);
+    await settled(1);
+    stopping.abort();
+    await following;
+
+    // count after each commit: three added, then the acknowledgement and the rejection one by one
+    expect(counts).toEqual([0, 1, 2, 3, 2, 1]);
+});
+
 test("predict branch edits", async () => {
     await using simulation = new Simulation({
         ...testSimulationOptions(),
