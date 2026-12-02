@@ -452,6 +452,8 @@ function answerOf(question: Question, text: string): Typed {
     const number = Number(text);
     if (question.value.kind === "number" || question.value.kind === "time") {
         return Number.isFinite(number) && question.takes(number) ? { value: number } : "invalid";
+    } else if (question.value.kind === "date") {
+        return question.takes(text) ? { value: text } : "invalid";
     } else if (question.value.kind === "boolean") {
         return text === "yes" ? { value: true } : text === "no" ? { value: false } : "invalid";
     } else if (question.value.kind === "choice") {

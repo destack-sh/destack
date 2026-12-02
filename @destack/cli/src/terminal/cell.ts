@@ -1,4 +1,5 @@
 import type { ObjectValue, StateStage } from "@destack/object";
+import { PlainDate, TimeZone } from "@destack/schema";
 import type { Terminal } from "./index.ts";
 
 /** The nearest a time lies to now and still reads relative, a week in milliseconds. */
@@ -73,6 +74,10 @@ export const Cell = {
         // write a time near now relative, any other as a date
         else if (value.kind === "time") {
             return Cell.plain(time(value.value, surface, now));
+        }
+        // write a date in the locale, with its year when it differs from now's
+        else if (value.kind === "date") {
+            return Cell.plain(day(value.value, surface, now));
         }
         // write a boolean as a check, false dim
         else if (value.kind === "boolean") {
@@ -191,6 +196,22 @@ function time(instant: number, surface: Surface, now: number): string {
     });
 
     return date.format(instant);
+}
+
+/** Write a calendar date in the locale, with its year when it differs from now's in the zone. */
+function day(date: PlainDate, surface: Surface, now: number): string {
+    // write the year only when it differs from now's in the zone
+    const year = PlainDate.year(TimeZone.date(surface.timeZone, now));
+    const isThisYear = PlainDate.year(date) === year;
+    const format = new Intl.DateTimeFormat(surface.locale, {
+        timeZone: "UTC",
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        ...(isThisYear ? {} : { year: "numeric" }),
+    });
+
+    return format.format(TimeZone.instant("UTC", date, "00:00"));
 }
 
 /** Write text on one line, its tabs and line breaks as spaces, so each row stays one record. */

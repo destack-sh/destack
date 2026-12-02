@@ -771,6 +771,8 @@ function jsonOf({ value }: ActionInput): JsonObject {
         };
     } else if (value.kind === "time") {
         return { type: "number" };
+    } else if (value.kind === "date") {
+        return { type: "string", format: "date" };
     } else if (value.kind === "boolean") {
         return { type: "boolean" };
     } else if (value.kind === "choice") {
