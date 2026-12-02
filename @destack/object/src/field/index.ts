@@ -5,7 +5,6 @@ export {
     FIELD_TYPES,
     type FieldSource,
     type TextField,
-    type AggregateFunction,
     type FieldType,
     type IdentifierOf,
     StateMachine,

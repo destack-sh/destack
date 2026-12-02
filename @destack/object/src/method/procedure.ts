@@ -22,6 +22,7 @@ import type {
     GuardedColumn,
     ObjectType,
     SensitiveField,
+    RollupValues,
     TextFieldName,
     UpdatedField,
     CreatedField,
@@ -46,8 +47,10 @@ const TEXT_SPANS = 2_000;
 
 /** The schemas an object's procedures compose. */
 export interface ObjectSchema {
-    /** The object as callers see it. */
+    /** The object as a write leaves it. */
     readonly row: schema.Object<Record<string, schema.Schema>>;
+    /** The object as reads see it: its row with its rollups. */
+    readonly read: schema.Object<Record<string, schema.Schema>>;
     /** The fields selecting the scope. */
     readonly scope: InputObject;
     /** The fields selecting one object. */
@@ -189,6 +192,7 @@ export function objectSchema(object: ObjectType): ObjectSchema {
 
     return {
         row: ObjectProcedure.rowSchema(object),
+        read: ObjectProcedure.readSchema(object),
         written,
         required: (names) => Object.fromEntries(names.map((name) => [name, field(name).json])),
         recorded: (names) =>
@@ -639,6 +643,15 @@ export type RowSchema<Object extends ObjectType> = schema.Object<
     > & { [Name in TextFieldName<Object["fields"]>]: schema.Schema<readonly TextSpan[]> }
 >;
 
+/** One object as reads see it, in its JSON form: its row with its rollups. */
+export type ReadSchema<Object extends ObjectType> = schema.Object<
+    RowSchema<Object>["shape"] & {
+        [Name in keyof RollupValues<Object["fields"]>]: schema.Schema<
+            RollupValues<Object["fields"]>[Name]
+        >;
+    }
+>;
+
 /** Fields, each in its JSON form. */
 type JsonFields<Row> = { [Name in keyof Row]: JsonOf<Row[Name]> };
 
@@ -671,6 +684,20 @@ const ObjectProcedure = {
             ),
             ...Object.fromEntries(object.text.map((name) => [name, schema.array(TextSpan)])),
         });
+    },
+
+    /** Build the schema of an object as reads see it: its row with each rollup's number. */
+    readSchema(object: ObjectType): ObjectSchema["read"] {
+        return ObjectProcedure.rowSchema(object).extend(
+            Object.fromEntries(
+                Object.keys(object.rollups).map((name) => [
+                    name,
+                    object.fields[name]?.required === true
+                        ? schema.number().int()
+                        : schema.number().nullable(),
+                ]),
+            ),
+        );
     },
 
     /** Build the reader of the written columns' schemas. */

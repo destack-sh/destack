@@ -1,4 +1,11 @@
-import { type Condition, FindOptions, type Relation, Relations, TABLE } from "@destack/db";
+import {
+    type Condition,
+    Expression,
+    FindOptions,
+    type Relation,
+    Relations,
+    TABLE,
+} from "@destack/db";
 import { ObjectError } from "../error/error.ts";
 import { Policy, type TableMapping } from "@destack/access";
 import { Scope, type Query } from "@destack/sync";
@@ -14,6 +21,9 @@ import { RelationName } from "./name.ts";
 import { Searchable } from "../trait/searchable.ts";
 
 import type {} from "@destack/package/import-meta";
+
+/** Whether a query computes its types' rollups: always, but for a method's recorded reads. */
+export type Rollups = "computed" | "omitted";
 
 /** The lifecycle states a root query selects: the trash and the archive. */
 const SELECTIONS = [
@@ -163,7 +173,7 @@ export class RelationGraph {
                 }
                 // read every scope's rows, each decided by its access
                 else if (scopes === "every") {
-                    return [name, { ...this.compile(object, options), scopes }];
+                    return [name, { ...this.compile(object, options, "computed"), scopes }];
                 }
                 // refuse a type of another scope level
                 else if ((object.scope === Scope.universe.id) !== isGlobal) {
@@ -175,7 +185,10 @@ export class RelationGraph {
 
                 return [
                     name,
-                    { ...this.compile(object, options), scopes: object.readScopes(chain) },
+                    {
+                        ...this.compile(object, options, "computed"),
+                        scopes: object.readScopes(chain),
+                    },
                 ];
             }),
         );
@@ -185,6 +198,7 @@ export class RelationGraph {
     compile(
         object: ObjectType,
         options: Omit<ObjectQueryInput, "object" | "package">,
+        rollups: Rollups,
     ): Omit<Query, "scopes"> {
         // refuse a permission the type does not declare
         const { permission, ...found } = options;
@@ -198,7 +212,7 @@ export class RelationGraph {
         return {
             table: object.table,
             relations: this.relations,
-            ...QueryDerivation.compileOptions(object, found, this, true),
+            ...QueryDerivation.compileOptions(object, found, this, true, rollups),
             ...(permission === undefined ? {} : { permission }),
         };
     }
@@ -423,6 +437,7 @@ const QueryDerivation = {
         options: Omit<ObjectQueryInput, "object" | "package">,
         graph: RelationGraph,
         isRoot: boolean,
+        rollups: Rollups,
     ): FindOptions {
         // require a listed object type, selecting its trash and archive at the root only
         if (object.listing === undefined) {
@@ -448,6 +463,7 @@ const QueryDerivation = {
                         selected,
                         graph,
                         false,
+                        rollups,
                     ),
                 ],
             ),
@@ -459,8 +475,23 @@ const QueryDerivation = {
             ...(isRoot ? QueryDerivation.selected(object, options) : []),
         ]);
 
+        // compute the requested values over the type's rollups, and the rollups for a read of objects
+        const computed =
+            options.extras === undefined
+                ? undefined
+                : Object.fromEntries(
+                      Object.entries(options.extras).map(([name, each]): [string, Expression] => [
+                          name,
+                          Expression.inline(each, object.rollups),
+                      ]),
+                  );
+        const extras =
+            rollups === "computed" && options.aggregate === undefined
+                ? { ...object.rollups, ...computed }
+                : computed;
+
         return {
-            ...(options.extras === undefined ? {} : { extras: options.extras }),
+            ...(extras === undefined || Object.keys(extras).length === 0 ? {} : { extras }),
             ...(where === undefined ? {} : { where }),
             ...(options.orderBy !== undefined
                 ? { orderBy: options.orderBy }

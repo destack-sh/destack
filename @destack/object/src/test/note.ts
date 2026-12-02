@@ -33,7 +33,7 @@ export const notebook = defineObject(
         scope: space,
         fields: {
             name: field.string(schema.string().min(1).max(200)),
-            noteCount: field.count(),
+            noteCount: field.rollup("count", "notes", { where: { deletedAt: { isNull: true } } }),
         },
         traits: [shareable({}), archivable({ by: "manage" })],
     },
@@ -57,7 +57,6 @@ export const note = defineObject(
             text: field.string(schema.string().max(100_000)).default(""),
             starred: field.boolean().default(false),
         },
-        aggregates: { noteCount: { function: "count", where: { deletedAt: null } } },
         traits: [
             nested({
                 in: notebook,

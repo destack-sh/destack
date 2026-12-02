@@ -28,6 +28,7 @@ export {
     type CallInput,
     type ObjectProcedures,
     type OmitEach,
+    type ReadSchema,
     type RowSchema,
 } from "./procedure.ts";
 export { ListPage } from "./page.ts";

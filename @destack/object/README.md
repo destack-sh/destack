@@ -96,7 +96,6 @@ export async function finishTask(client: ObjectClient<ObjectsOf<typeof tasks>>, 
 | `access`                  | permissions, relations and elevation, as in `@destack/access`  |
 | `traits`                  | the traits the type adopts                                     |
 | `constraints`, `indexes`  | checks, indexes, unique constraints and foreign keys           |
-| `aggregates`              | counts and sums kept on referenced objects                     |
 | `attachments`             | the types that attach to or extend its objects                 |
 | `storage`                 | where the objects live, such as the event log                  |
 | `convert`                 | how each edition converts stored rows, numbered from 2         |
@@ -116,7 +115,7 @@ export async function finishTask(client: ObjectClient<ObjectsOf<typeof tasks>>, 
 | `file`                                             | a file people send                              |
 | `binary`, `blob`, `blobs`, `blobMap`               | bytes, or content-addressed blobs               |
 | `subject`, `object`, `reference`                   | a principal, or another object, by reference    |
-| `count`, `sum`, `min`, `max`                       | an aggregate over objects belonging to this one |
+| `rollup`                                           | a count, sum, average or extreme of related objects, computed on each read |
 | `fractionalIndex`                                  | a position among siblings                       |
 
 | Modifier                                  | What it does                                             |
@@ -308,7 +307,7 @@ A title field is text, a choice or a message, and a message renders in the reade
 ### Conditions
 
 Conditions are `@destack/db`'s JSON conditions, with every comparison its `Condition` reference lists.
-A type takes them in `list` and `updateMany` filters, `check` constraints, partial indexes, aggregates and `propagated`.
+A type takes them in `list` and `updateMany` filters, `check` constraints, partial indexes, rollups and `propagated`.
 
 ### method
 
@@ -494,29 +493,31 @@ export async function shareWithBob(
 
 ### Nest notes with a count and a trash
 
-`nested` keeps notes inside a notebook, `aggregates` counts them on it, and `recoverable` keeps deleted notes for 30 days.
+`nested` keeps notes inside a notebook, `field.rollup` counts them on each read of it, and `recoverable` keeps deleted notes for 30 days.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, nested, recoverable } from "@destack/object";
 
-// declare notebooks with a count of their notes
+// declare notebooks with a count of their notes that are not deleted
 const notebook = defineObject({
     name: "notebook",
     plural: "notebooks",
     title: t`${plural(argument("count"), { one: "Notebook", other: "Notebooks" })}`,
     container: "scope",
-    fields: { name: field.string(), noteCount: field.count() },
+    fields: {
+        name: field.string(),
+        noteCount: field.rollup("count", "notes", { where: { deletedAt: { isNull: true } } }),
+    },
 });
 
-// declare notes in notebooks, counted while not deleted, and restorable for 30 days
+// declare notes in notebooks, restorable for 30 days
 export const note = defineObject({
     name: "note",
     plural: "notes",
     title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
     scope: notebook,
     fields: { title: field.string().default("") },
-    aggregates: { noteCount: { function: "count", where: { deletedAt: null } } },
     traits: [
         nested({ in: notebook, delete: "cascade", add: "write" }),
         recoverable({ within: { days: 30 }, by: "write" }),

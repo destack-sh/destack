@@ -187,8 +187,8 @@ const sample = defineObject(
             }),
             position: field.fractionalIndex(),
             body: field.text(),
-            total: field.count(),
-            largest: field.max(),
+            total: field.rollup("count", "notes"),
+            largest: field.rollup("max", "notes", { column: "rank", where: { starred: true } }),
             note: field.reference(note, { delete: "cascade" }).local().relate("note"),
             later: field.reference(() => note).relate("later"),
             link: field.object(),
@@ -282,7 +282,6 @@ const mark = defineObject(
             /** The mark's label. */
             label: field.string(),
         },
-        aggregates: { markCount: { function: "count" } },
         access: {
             permissions: { read: through("parent", "read") },
         },
@@ -299,7 +298,7 @@ const host = defineObject({
     scope: space,
     fields: {
         /** The number of marks. */
-        markCount: field.count(),
+        markCount: field.rollup("count", "marks"),
     },
     attachments: [mark.attach({ by: "mark" })],
     access: {

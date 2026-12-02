@@ -1,13 +1,19 @@
 import type * as db from "@destack/db";
 import type { CompositeName, RecordImage } from "@destack/db";
 import type { Field, IdentifierOf } from "../field/field.ts";
-import type { IdentityOf, InstanceOf, ObjectConfiguration, ObjectType } from "../object/object.ts";
+import type {
+    IdentityOf,
+    InstanceOf,
+    ObjectConfiguration,
+    ObjectType,
+    RollupValues,
+} from "../object/object.ts";
 
 /** What relational reads see of a served object type: its logged row, instance and relations. */
 export type ModelOf<Object extends ObjectType, Objects extends ObjectType> = {
-    /** The logged fields conditions and orders compare, each reference as one value. */
+    /** The logged fields and rollups conditions and orders compare, each reference as one value. */
     readonly row: Object extends ObjectType<infer Configuration>
-        ? RecordImage<Configuration["table"]>
+        ? RecordImage<Configuration["table"]> & RollupValues<Configuration["fields"]>
         : never;
     /** The references conditions compare as one value. */
     readonly composite: Object extends ObjectType<infer Configuration>

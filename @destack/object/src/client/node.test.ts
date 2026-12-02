@@ -1375,7 +1375,7 @@ test("count notes predictively", async () => {
         spaceId,
         name: "Travel",
     });
-    expect(travel.noteCount).toBe(0);
+    expect((await alice.notebook.get({ scope: spaceId, id: travel.id })).noteCount).toBe(0);
 
     // predict the count of a note created offline, before the server has it
     const device = await openDevice(users.alice);
@@ -1386,13 +1386,9 @@ test("count notes predictively", async () => {
     );
     const created = device.client.note.create({ parent: { id: travel.id }, title: "Packing" });
     const { id } = await created.predicted;
-    const count = async () => {
-        const [row] = await device.client.$database
-            .select({ count: notebook.table.noteCount })
-            .from(notebook.table);
-
-        return present(row, "the notebook's count").count;
-    };
+    const book = device.client.notebook.get({ id: travel.id }).subscribe();
+    await book.ready;
+    const count = async () => (await book.read()).noteCount;
     expect([
         await count(),
         (await alice.notebook.get({ scope: spaceId, id: travel.id })).noteCount,
@@ -1408,6 +1404,7 @@ test("count notes predictively", async () => {
     await alice.note.delete({ spaceId, id });
     expect((await alice.notebook.get({ scope: spaceId, id: travel.id })).noteCount).toBe(0);
     await device.waitFor(count, 0);
+    await book.close();
     expect(device.errors).toEqual([]);
 });
 

@@ -88,7 +88,6 @@ const remark = defineObject(
         title: t`${plural(argument("count"), { one: "Remark", other: "Remarks" })}`,
         scope: space,
         fields: { text: field.string(schema.string().min(1)) },
-        aggregates: { remarkCount: { function: "count" } },
         access: {
             permissions: { read: through("parent", "read"), write: through("parent", "remark") },
         },
@@ -131,7 +130,10 @@ const article = defineObject(
         plural: "articles",
         title: t`${plural(argument("count"), { one: "Article", other: "Articles" })}`,
         scope: space,
-        fields: { owner: field.reference(principal.user).caller(), remarkCount: field.count() },
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            remarkCount: field.rollup("count", "remarks"),
+        },
         attachments: [remark.attach({ by: "edit" })],
         access: {
             permissions: { read: relation("owner"), edit: relation("owner") },
@@ -150,7 +152,10 @@ const photo = defineObject(
         plural: "photos",
         title: t`${plural(argument("count"), { one: "Photo", other: "Photos" })}`,
         scope: space,
-        fields: { owner: field.reference(principal.user).caller(), remarkCount: field.count() },
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            remarkCount: field.rollup("count", "remarks"),
+        },
         attachments: [remark.attach({ by: "read" }), marker.attach({ by: "read" })],
         access: {
             permissions: { read: relation("owner") },
@@ -279,8 +284,8 @@ test("attach and count remarks", async () => {
     await call(remark, "create", { ...host(article, draft.id), text: "Cite the source" });
     const caption = await call(remark, "create", { ...host(photo, snapshot.id), text: "Crop" });
     const counts = async () => [
-        ...(await storage.database.select().from(article.table)).map((row) => row.remarkCount),
-        ...(await storage.database.select().from(photo.table)).map((row) => row.remarkCount),
+        (await call(article, "get", { id: draft.id })).remarkCount,
+        (await call(photo, "get", { id: snapshot.id })).remarkCount,
     ];
     expect(await counts()).toEqual([2, 1]);
 
@@ -343,7 +348,7 @@ test("attach and count remarks", async () => {
         .from(remark.table)
         .orderBy(asc(remark.table.id));
     expect(remaining.map((row) => row.id)).toEqual([caption.id]);
-    expect(await counts()).toEqual([1]);
+    expect((await call(photo, "get", { id: snapshot.id })).remarkCount).toBe(1);
 
     // delete the photo with its remark once unpinned
     await call(marker, "delete", { id: marked.id });

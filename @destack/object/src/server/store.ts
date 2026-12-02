@@ -153,6 +153,7 @@ import type { Execution, StoreExecution } from "../method/execution.ts";
 import type { Isolate } from "../hook/isolate.ts";
 import type { MountFetch, PackageImplementation } from "./implementation.ts";
 import { RecordExecution } from "./record.ts";
+import { ROLLUP_VALUE } from "../query/list.ts";
 import { FILE_PATH, ObjectFile } from "../file/file.ts";
 import { ObjectFileServer } from "../file/server.ts";
 import { HmacKey } from "../webhook/hmac.ts";
@@ -4430,7 +4431,7 @@ export class ObjectStore {
         );
     }
 
-    /** Redact and encode a call's result: its value, its object page, or its object with texts. */
+    /** Redact and encode a call's result: a value, an object page, or an object with its texts. */
     async #present(
         transaction: Transaction,
         authorization: Authorization,
@@ -4469,7 +4470,7 @@ export class ObjectStore {
                 ...(Object.keys(included.relations).length === 0 ? {} : { included }),
             };
         }
-        // answer one object with its texts
+        // answer one object with its texts, and a read's rollups
         else {
             const stored = table[TABLE].row(Row.parse(executed));
             const redacted = await authorization.redact(object, [stored]);
@@ -4490,7 +4491,22 @@ export class ObjectStore {
                     ? undefined
                     : await Chunk.texts(transaction, object, scope, [id]);
 
-            return { ...table[TABLE].record(table[TABLE].encode(row)), ...texts?.get(id) };
+            const read = Row.parse(executed);
+            const rolled =
+                method.kind === "get"
+                    ? Object.fromEntries(
+                          Object.keys(object.rollups).map((name) => [
+                              name,
+                              ROLLUP_VALUE.parse(read[name]),
+                          ]),
+                      )
+                    : {};
+
+            return {
+                ...table[TABLE].record(table[TABLE].encode(row)),
+                ...texts?.get(id),
+                ...rolled,
+            };
         }
     }
 
@@ -4508,13 +4524,18 @@ export class ObjectStore {
             ([name]) => !Object.hasOwn(table.columns, name),
         );
 
-        // read its texts, and each relation's identifiers, a reference to several types under the reference
+        // read its texts and rollups, and each relation's identifiers, a reference to several types under the reference
         const texts: Record<string, JsonValue> = {};
+        const rolled: Record<string, JsonValue> = {};
         const related: Record<string, null | string | readonly string[]> = {};
         for (const [name, value] of relations) {
             // read the texts its chunks hold
             if (name === CHUNKS) {
                 Object.assign(texts, Chunk.text(object, Chunk.included(value)));
+            }
+            // read a rollup the query computed
+            else if (Object.hasOwn(object.rollups, name)) {
+                rolled[name] = ROLLUP_VALUE.parse(value);
             }
             // gather each related record once, by its identifier
             else {
@@ -4538,7 +4559,7 @@ export class ObjectStore {
         const own = Object.fromEntries(
             Object.entries(row).filter(([name]) => Object.hasOwn(table.columns, name)),
         );
-        const record = { ...table.record(table.encode(own)), ...texts };
+        const record = { ...table.record(table.encode(own)), ...texts, ...rolled };
         if (role === "related") {
             included.records[id] = record;
         }

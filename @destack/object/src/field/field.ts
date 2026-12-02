@@ -28,6 +28,9 @@ import {
     type Condition,
     type ColumnValue,
     Composite,
+    Expression,
+    type JsonCondition,
+    type Rollup,
     type SQL,
     type Encryption,
     type Select,
@@ -62,6 +65,15 @@ import {
 /** The operators a reference's condition takes beside its parts, as `Composite.condition` does. */
 const REFERENCE_OPERATORS = ["in", "isNull", "isNotNull"] as const;
 
+/** Whether each rollup always has a value: a count is zero without related objects. */
+const ROLLUP_REQUIRED = {
+    count: true,
+    sum: false,
+    avg: false,
+    min: false,
+    max: false,
+} as const satisfies Readonly<Record<Rollup, boolean>>;
+
 /** The fields of a structured value. */
 const STRUCTURE = schema.looseObject({});
 
@@ -92,6 +104,7 @@ export const FIELD_TYPES = [
     "blobMap",
     "state",
     "text",
+    "rollup",
 ] as const;
 
 /** The meaning of a field beyond its stored value. */
@@ -109,10 +122,7 @@ const BUILDER_TYPES: Readonly<Record<FieldSource["builder"], FieldType>> = {
     date: "date",
     fractionalIndex: "fractionalIndex",
     text: "text",
-    count: "integer",
-    sum: "number",
-    min: "number",
-    max: "number",
+    rollup: "rollup",
     enum: "enum",
     json: "json",
     message: "message",
@@ -232,12 +242,14 @@ export type FieldSource =
               | "date"
               | "fractionalIndex"
               | "message"
-              | "type"
-              | "count"
-              | "sum"
-              | "min"
-              | "max";
+              | "type";
           readonly arguments: readonly [];
+      }
+    | {
+          readonly builder: "rollup";
+          readonly arguments:
+              | readonly [measure: Rollup, via: string]
+              | readonly [measure: Rollup, via: string, options: RollupOptions];
       }
     | {
           readonly builder: "enum";
@@ -302,9 +314,6 @@ export type StateOf<Machine extends StateMachine> =
     | Machine["initial"]
     | Machine["transitions"][keyof Machine["transitions"]]["from"][number]
     | Machine["transitions"][keyof Machine["transitions"]]["to"];
-
-/** The aggregate function maintaining a field. */
-export type AggregateFunction = "count" | "sum" | "min" | "max";
 
 /** A field's column: not null if required, with any default, sensitive if classified so. */
 export type FieldColumn<
@@ -767,15 +776,6 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             description: this.description,
             default: this.initial === undefined ? undefined : JsonValue.of(this.initial.value),
         });
-    }
-
-    /** The aggregate function maintaining the value. */
-    get aggregate(): AggregateFunction | undefined {
-        const { builder } = this.source;
-
-        return builder === "count" || builder === "sum" || builder === "min" || builder === "max"
-            ? builder
-            : undefined;
     }
 
     /** The values an enum, a state or an integer with choices takes, with how each looks. */
@@ -1507,36 +1507,6 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return NumberInput.of(validator ?? plain, format);
     }
 
-    /** Declare a field an aggregate maintains, starting at a value. */
-    static aggregated(
-        aggregate: "count" | "sum",
-        build: (name: string) => ColumnBuilder<ColumnDefinition<number>>,
-        initial: number,
-    ): FieldOf<{ value: number; default: true; written: false }> {
-        return new Field<FieldConfigurationOf<{ value: number; default: true; written: false }>>({
-            source: { builder: aggregate, arguments: [] },
-            build,
-            initial: { value: initial },
-            ...WRITTEN,
-            isDefault: true,
-            written: false,
-        });
-    }
-
-    /** Declare a field an extreme maintains, absent until a belonging object has a value. */
-    static extreme(
-        aggregate: "min" | "max",
-        build: (name: string) => ColumnBuilder<ColumnDefinition<number>>,
-    ): FieldOf<{ value: number; required: false; written: false }> {
-        return new Field<FieldConfigurationOf<{ value: number; required: false; written: false }>>({
-            source: { builder: aggregate, arguments: [] },
-            build,
-            ...WRITTEN,
-            required: false,
-            written: false,
-        });
-    }
-
     /** Key an identifier column to its type's table, unkeyed in memory and in the event log. */
     static keyed<Definition extends ColumnDefinition>(
         column: ColumnBuilder<Definition>,
@@ -1793,6 +1763,65 @@ export class TextField extends Field<
     }
 }
 
+/** A field computed on each read from related objects, stored nowhere. */
+export class RollupField<Required extends boolean = boolean> extends Field<
+    FieldConfigurationOf<{ value: number; required: Required; default: true; written: false }>
+> {
+    /** The expression computing the value. */
+    readonly expression: Expression;
+
+    /** Declare a rollup of a relation's objects, required when it always has a value. */
+    constructor(source: Extract<FieldSource, { readonly builder: "rollup" }>, required: Required) {
+        super({
+            source,
+            build: () => {
+                throw new TypeError("a rollup field is computed on each read and has no column");
+            },
+            ...WRITTEN,
+            required,
+            isDefault: true,
+            written: false,
+        });
+
+        // compute the measure of the relation's objects
+        const [measure, via, options] = source.arguments;
+        this.expression = Expression.rollup(measure, via, options?.column, options?.where);
+    }
+
+    /** The field's meaning: a measure of related objects. */
+    override get type(): "rollup" {
+        return "rollup";
+    }
+}
+
+/** What a rollup measures of its related objects: a field, and which objects. */
+export type RollupOptions = {
+    /** The measured field, absent for a count. */
+    readonly column?: string;
+    /** The values the measured objects' fields have. */
+    readonly where?: JsonCondition;
+};
+
+/** The options of a measure: a count reads no field, the other measures read one. */
+type RollupOptionsOf<Measure extends Rollup> = Measure extends "count"
+    ? [options?: { readonly where?: JsonCondition }]
+    : [options: RollupOptions & { readonly column: string }];
+
+/** Declare a rollup field: a count is a number, another measure absent without related objects. */
+function rollup<const Measure extends Rollup>(
+    measure: Measure,
+    via: string,
+    ...[options]: RollupOptionsOf<Measure>
+): RollupField<(typeof ROLLUP_REQUIRED)[Measure]> {
+    return new RollupField(
+        {
+            builder: "rollup",
+            arguments: options === undefined ? [measure, via] : [measure, via, options],
+        },
+        ROLLUP_REQUIRED[measure],
+    );
+}
+
 /** Declare the fields of objects. */
 export const field = {
     /** Text a string schema validates. */
@@ -1829,25 +1858,8 @@ export const field = {
         );
     },
 
-    /** The count of objects belonging to each object. */
-    count(): FieldOf<{ value: number; default: true; written: false }> {
-        return Field.aggregated("count", integer, 0);
-    },
-
-    /** The sum of a field over each object's belonging objects. */
-    sum(): FieldOf<{ value: number; default: true; written: false }> {
-        return Field.aggregated("sum", real, 0);
-    },
-
-    /** The smallest value of a field over each object's belonging objects. */
-    min(): FieldOf<{ value: number; required: false; written: false }> {
-        return Field.extreme("min", real);
-    },
-
-    /** The largest value of a field over each object's belonging objects. */
-    max(): FieldOf<{ value: number; required: false; written: false }> {
-        return Field.extreme("max", real);
-    },
+    /** A measure of related objects: their count, or a sum, average, least or greatest value. */
+    rollup,
 
     /** Bytes. */
     binary() {

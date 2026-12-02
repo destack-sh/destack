@@ -39,7 +39,7 @@ export interface TraitObject {
 }
 
 /** The table options a trait adds. */
-export type TraitTable = Pick<TableOptions<never>, "dependents" | "aggregates" | "tree"> & {
+export type TraitTable = Pick<TableOptions<never>, "dependents" | "tree"> & {
     /** The text properties the table's full-text index has. */
     readonly fullText?: readonly string[];
 };
@@ -99,7 +99,7 @@ export interface TraitBehavior<Options> {
         table: string,
         columns: Readonly<Record<string, Column>>,
     ): TableConstraint[];
-    /** Add the dependents, aggregates and tree the object's table has. */
+    /** Add the dependents and tree the object's table has. */
     table?(options: Options, object: TraitObject): TraitTable;
     /** Add relations, permissions and contributions to the object's policy. */
     policy?(options: Options, object: TraitObject, permissions: readonly string[]): TraitPolicy;

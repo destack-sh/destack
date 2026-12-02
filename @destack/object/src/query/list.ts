@@ -3,7 +3,7 @@ import { Caller } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
 import { TABLE, Table } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { nth, canonicalize, schema, type JsonObject } from "@destack/schema";
+import { nth, canonicalize, present, schema, type JsonObject } from "@destack/schema";
 import { Dataflow, EVERYONE, View } from "@destack/sync/dataflow";
 import type * as sync from "@destack/sync";
 import type * as syncDataflow from "@destack/sync/dataflow";
@@ -13,8 +13,12 @@ import { QueryFields, ViewFields } from "../replica/replica.ts";
 import { EventLog } from "./event.ts";
 import { nestItem } from "./item.ts";
 import type { MethodContext } from "../method/context.ts";
+import type { ObjectType } from "../object/object.ts";
 import { Execution } from "../method/execution.ts";
 import type {} from "@destack/package/import-meta";
+
+/** A rollup's value: a measure of related objects, absent without any. */
+export const ROLLUP_VALUE = schema.number().nullable();
 
 /** The query, page and view of a list's input, beside its scope fields. */
 const LIST_INPUT = schema.looseObject({ ...QueryFields, ...PageFields, ...ViewFields });
@@ -40,19 +44,12 @@ export async function list(call: MethodContext, execution: Execution) {
         schema.jsonObject(),
     );
 
-    // compile the query with one extra row over the scopes the caller sees
-    const replicated = await new ReplicaSet(Execution.snapshot(execution).database).scopes(
-        call.object.table,
-        call.scope,
-        Caller.principal(call.caller),
+    // compile the query with one extra row
+    const compiled = await compile(
+        call,
+        execution,
+        options.aggregate === undefined ? { ...options, limit: listing.limit + 1 } : options,
     );
-    const compiled = {
-        ...call.relations.compile(
-            call.object,
-            options.aggregate === undefined ? { ...options, limit: listing.limit + 1 } : options,
-        ),
-        scopes: [...new Set([...call.object.readScopes(call.chain), ...replicated])],
-    };
     const requested = execution.view;
     const position = requested?.position;
     const read = await readList(
@@ -88,7 +85,51 @@ export async function list(call: MethodContext, execution: Execution) {
         node.table[TABLE].encode(node.position(item.row)),
     );
 
-    return { ...listed, ...split(listed.items, node, compiled) };
+    return { ...listed, ...split(listed.items, node, compiled, call.object) };
+}
+
+/** Read a get call's object with the rollups its type computes, as its caller sees them. */
+export async function get(
+    call: MethodContext,
+    execution: Execution,
+): Promise<Readonly<Record<string, unknown>>> {
+    // answer a type without rollups with its object as stored
+    const target: Readonly<Record<string, unknown>> = present(call.target, "a get call's object");
+    if (Object.keys(call.object.rollups).length === 0) {
+        return target;
+    }
+
+    // read the object's row through a query of it alone, which computes its rollups
+    const id = schema.string().parse(target["id"]);
+    const compiled = await compile(call, execution, { where: { id }, limit: 1 });
+    const items = await readList(call, execution, compiled, undefined, execution.view, (dataflow) =>
+        dataflow.read("list"),
+    );
+    const { row } = present(items[0], `the rollups of ${call.object.name} '${id}'`);
+    const rolled = Object.keys(call.object.rollups).map((name): [string, number | null] => [
+        name,
+        ROLLUP_VALUE.parse(row[name]),
+    ]);
+
+    return { ...target, ...Object.fromEntries(rolled) };
+}
+
+/** Compile a call's query over the scopes the caller sees. */
+async function compile(
+    call: MethodContext,
+    execution: Execution,
+    options: Parameters<MethodContext["relations"]["compile"]>[1],
+): Promise<sync.Query> {
+    const replicated = await new ReplicaSet(Execution.snapshot(execution).database).scopes(
+        call.object.table,
+        call.scope,
+        Caller.principal(call.caller),
+    );
+
+    return {
+        ...call.relations.compile(call.object, options, "computed"),
+        scopes: [...new Set([...call.object.readScopes(call.chain), ...replicated])],
+    };
 }
 
 /** Read a call's query through the feed at the committed head, else over its own view. */
@@ -174,10 +215,15 @@ async function readableAt(
     return read.filter((item) => permitted.has(item.row));
 }
 
-/** Split listed items into their rows, their includes nested, and their computed values. */
-function split(listed: readonly sync.Item[], node: sync.Node, compiled: sync.Query) {
-    // list the computed values
-    const extras = Object.keys(node.extras);
+/** Split listed items into their rows with rollups, their includes nested, and requested values. */
+function split(
+    listed: readonly sync.Item[],
+    node: sync.Node,
+    compiled: sync.Query,
+    object: ObjectType,
+) {
+    // list the requested computed values, leaving the type's rollups in each item
+    const extras = Object.keys(node.extras).filter((name) => !Object.hasOwn(object.rollups, name));
     const values = Object.fromEntries(
         listed.map(({ row }) => [
             schema.string().parse(row["id"]),
@@ -185,7 +231,7 @@ function split(listed: readonly sync.Item[], node: sync.Node, compiled: sync.Que
         ]),
     );
 
-    // nest each item's included relations in it, leaving its computed values out
+    // nest each item's included relations in it, leaving the requested values out
     const items = listed.map((item) =>
         Object.fromEntries(
             Object.entries(nestItem(item, compiled)).filter(([name]) => !extras.includes(name)),

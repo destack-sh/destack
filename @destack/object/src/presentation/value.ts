@@ -32,6 +32,7 @@ const KINDS: Readonly<Record<FieldType, Exclude<ObjectValue["kind"], "absent">>>
     fractionalIndex: "text",
     integer: "number",
     number: "number",
+    rollup: "number",
     boolean: "boolean",
     time: "time",
     date: "date",

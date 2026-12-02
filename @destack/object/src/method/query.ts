@@ -64,7 +64,10 @@ export class ViewSource implements ObjectSource {
         query: Omit<ObjectQueryInput, "object" | "package">,
     ): Subscription<readonly FindResult[]> {
         // read the compiled query's items, selected and nested as the query asks
-        const compiled: Query = { ...this.#relations.compile(object, query), scopes: "every" };
+        const compiled: Query = {
+            ...this.#relations.compile(object, query, "omitted"),
+            scopes: "every",
+        };
         const read = () => this.#items(compiled, undefined);
         const items: Subscription<readonly Item[]> = {
             ready: Promise.resolve(),

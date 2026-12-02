@@ -34,13 +34,13 @@ import { EventLog } from "../query/event.ts";
 import { Numbered } from "../trait/numbered.ts";
 import { Orderable } from "../trait/orderable.ts";
 import { Property } from "../property/property.ts";
-import { list } from "../query/list.ts";
+import { get, list } from "../query/list.ts";
 import { ObjectRecord, BatchItem, MATCH, UPDATED_ITEM } from "../method/record.ts";
 
 /** The spans a creation gives a text field, none for an empty text. */
 const STARTING_SPANS = schema.array(TextSpan);
 
-/** The record verbs a store runs for the built-in method kinds: create, update, delete and list. */
+/** The record verbs a store runs for the built-in kinds: create, update, delete, get and list. */
 export const RecordExecution = {
     /** Require the receiving parent and the create permission, over grants read once. */
     async authorizeCreate(
@@ -1069,6 +1069,9 @@ export const RecordExecution = {
             (hasOwnerRelation ? ObjectRecord.relateCreator("owner") : undefined)
         );
     },
+
+    /** Read one object with its rollups. */
+    get,
 
     /** List a page of a scope's objects or aggregate groups. */
     list,

@@ -15,7 +15,14 @@ import {
     Expression,
 } from "@destack/db";
 import type { ModuleMetadata, PackageId } from "@destack/package";
-import type { Field, FieldColumn, FieldsByColumn, RecordOf, TextField } from "../field/field.ts";
+import type {
+    Field,
+    FieldColumn,
+    FieldsByColumn,
+    RecordOf,
+    RollupField,
+    TextField,
+} from "../field/field.ts";
 import type { RecordBuilderMap, RecordFieldMap, WriterBuilderMap } from "../trait/record.ts";
 import type { ManagerColumns } from "../trait/record.ts";
 import type {
@@ -36,7 +43,6 @@ import {
     ObjectScope,
     ObjectType,
     type TraitInstance,
-    type ObjectAggregate,
     type ObjectDefinition,
     type ObjectIndex,
     type ObjectStorage,
@@ -45,7 +51,9 @@ import {
 /** The column builders fields create, by property name. */
 type FieldBuilderMap<Fields extends Readonly<Record<string, Field>>> = {
     [
-        Property in keyof Fields as Fields[Property] extends TextField ? never : Property
+        Property in keyof Fields as Fields[Property] extends TextField | RollupField
+            ? never
+            : Property
     ]: Fields[Property] extends Field<infer Configuration>
         ? ColumnBuilder<
               FieldColumn<
@@ -99,9 +107,11 @@ export type StoredColumn<Fields extends Readonly<Record<string, Field>>, Storage
     | "scope"
     | keyof TraitBuilderMap
     | {
-          [
-              Property in keyof FieldsByColumn<Fields>
-          ]: FieldsByColumn<Fields>[Property] extends TextField ? never : Property;
+          [Property in keyof FieldsByColumn<Fields>]: FieldsByColumn<Fields>[Property] extends
+              | TextField
+              | RollupField
+              ? never
+              : Property;
       }[keyof FieldsByColumn<Fields>]
 ) &
     string;
@@ -276,7 +286,7 @@ export const ObjectTable = {
             isUniverseOnly: ObjectType.isUniverseOnly(definition),
         };
 
-        // build the columns and gather the dependents, aggregates and tree the traits add
+        // build the columns and gather the dependents and tree the traits add
         const builders = ObjectTable.columns(definition, applied, object);
         const added = applied.map(({ trait, options }) => trait.table?.(options, object) ?? {});
         const tree = added.find((traitTable) => traitTable.tree !== undefined)?.tree;
@@ -314,11 +324,6 @@ export const ObjectTable = {
                                   table(),
                               ),
                           ]),
-                ],
-                // maintain the aggregates of these objects and of their attachments
-                aggregates: [
-                    ...ObjectTable.declaredAggregates(definition, table),
-                    ...added.flatMap((traitTable) => traitTable.aggregates ?? []),
                 ],
                 // add the traits' dependents
                 dependents: added.flatMap((traitTable) => traitTable.dependents ?? []),
@@ -403,7 +408,7 @@ export const ObjectTable = {
         const fields = Object.fromEntries(
             Object.entries(ObjectTable.fields(definition, applied, object))
                 .flatMap(([name, field]) => Object.entries(field.expand(name)))
-                .filter(([, field]) => field.type !== "text")
+                .filter(([, field]) => field.type !== "text" && field.type !== "rollup")
                 .map(([property, field]) => [
                     property,
                     field.column(Casing.snake(property), object.identity, object.storage),
@@ -420,23 +425,6 @@ export const ObjectTable = {
             ),
             ...fields,
         };
-    },
-
-    /** List the aggregates a definition declares, skipping an attachment's parent aggregates. */
-    declaredAggregates(definition: ObjectDefinition, table: () => Table) {
-        const isAttachment = definition.nested?.in === "any";
-
-        return Object.entries(definition.aggregates ?? {})
-            .filter(([, aggregate]) => !(aggregate.via === undefined && isAttachment))
-            .map(([column, aggregate]) => ({
-                into: () => ObjectTable.findHolder(definition, aggregate, table()),
-                column,
-                key: aggregate.via ?? "parentId",
-                ...(aggregate.function === "count"
-                    ? { function: aggregate.function }
-                    : { function: aggregate.function, value: aggregate.value }),
-                ...(aggregate.where === undefined ? {} : { where: aggregate.where }),
-            }));
     },
 
     /** Read a definition's row conversions apart from renames, a removed field by its column. */
@@ -477,24 +465,6 @@ export const ObjectTable = {
         );
 
         return Object.fromEntries(renames);
-    },
-
-    /** Find the table with an aggregate. */
-    findHolder(definition: ObjectDefinition, aggregate: ObjectAggregate, fallback: Table): Table {
-        // follow the reference field or the parent
-        const field = aggregate.via === undefined ? undefined : definition.fields?.[aggregate.via];
-        const parent = definition.nested?.in;
-        const holder = field?.target?.() ?? (typeof parent === "string" ? undefined : parent);
-        if (aggregate.via !== undefined && field?.target === undefined) {
-            throw new TypeError(
-                `aggregate of '${definition.name}' has no reference '${aggregate.via}'`,
-            );
-        }
-        if (aggregate.via === undefined && definition.nested === undefined) {
-            throw new TypeError(`aggregate of '${definition.name}' needs a parent or a reference`);
-        }
-
-        return holder?.table ?? fallback;
     },
 
     /** Declare the objects' scope column: any scope, the universe, or one scope type's ids. */

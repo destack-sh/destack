@@ -21,7 +21,6 @@ export {
     SCOPE_READ,
     type Attachment,
     type InstanceOf,
-    type ObjectAggregate,
     type ObjectDefinition,
     type MethodsOf,
     MethodDescription,

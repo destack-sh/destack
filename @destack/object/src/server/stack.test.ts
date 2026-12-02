@@ -644,43 +644,6 @@ test("place uncollected collections", async () => {
     ]);
 });
 
-test("refuse unlistable aggregates", () => {
-    // maintain a count of books on shelves everyone related reads
-    const shelf = defineObject({
-        name: "shelf",
-        plural: "shelves",
-        title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
-        scope: space,
-        fields: { bookCount: field.count() },
-        access: {
-            relations: { reader: { subjects: [principal.user] } },
-            permissions: { read: relation("reader") },
-        },
-    });
-    const book = (read: ReturnType<typeof union>) =>
-        defineObject({
-            name: "book",
-            plural: "books",
-            title: t`${plural(argument("count"), { one: "Book", other: "Books" })}`,
-            scope: space,
-            fields: { title: field.string().default("") },
-            aggregates: { bookCount: { function: "count" } },
-            access: {
-                relations: { owner: { subjects: [principal.user] } },
-                permissions: { read },
-            },
-            traits: [nested({ in: shelf, add: "read" })],
-        });
-
-    // count books every shelf reader lists, and refuse books only their owners list
-    expect(book(union(relation("owner"), through("parent", "read"))).name).toBe("book");
-    expect(() => ObjectDescription.of(book(union(relation("owner"))))).toThrow(
-        new TypeError(
-            "aggregate 'bookCount' of 'book' counts rows that readers of 'shelf' may not list: list them through parent 'read'",
-        ),
-    );
-});
-
 test("complete reference scopes", async () => {
     // keep a ticket's place, moved by a method taking a place's name under the same name
     const world = testSimulation().environment("test");

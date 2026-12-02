@@ -28,6 +28,7 @@ import {
     type RowParentFields,
     type Procedure,
     type ReplayFields,
+    type ReadSchema,
     type RowSchema,
     type ScopeFields,
     type TargetFields,
@@ -292,13 +293,13 @@ export interface CustomDefinition<
 
 /** The procedure each record method derives. */
 export type RecordProcedures<Object extends ObjectType, Declaration extends Method> = {
-    get: Procedure<schema.Object<TargetFields<Object> & typeof ViewFields>, RowSchema<Object>>;
+    get: Procedure<schema.Object<TargetFields<Object> & typeof ViewFields>, ReadSchema<Object>>;
     list: Procedure<
         schema.Object<
             ScopeFields<Object> & typeof QueryFields & typeof PageFields & typeof ViewFields
         >,
         schema.Object<
-            ReturnType<typeof ListPage.schema<RowSchema<Object>>>["shape"] & typeof ListFields
+            ReturnType<typeof ListPage.schema<ReadSchema<Object>>>["shape"] & typeof ListFields
         >
     >;
     create: Procedure<
@@ -457,9 +458,9 @@ export class MethodBuilder<
             procedure: (_name, schemas) => ({
                 route: { method: "GET", path: "/{id}" },
                 input: schemas.target.extend(ViewFields),
-                output: schemas.row,
+                output: schemas.read,
             }),
-            handler: async (context) => context.target,
+            handler: (context, execution) => execution.store.record.get(context, execution),
         });
     }
 
@@ -481,7 +482,7 @@ export class MethodBuilder<
             procedure: (_name, schemas) => ({
                 route: { method: "POST", path: "/query" },
                 input: schemas.scope.extend({ ...QueryFields, ...PageFields, ...ViewFields }),
-                output: ListPage.schema(schemas.row).extend(ListFields),
+                output: ListPage.schema(schemas.read).extend(ListFields),
             }),
             handler: (context, execution) => execution.store.record.list(context, execution),
         });

@@ -84,7 +84,13 @@ import {
 } from "../declare/variable.ts";
 import { ModuleMetadata, type PackageVersion } from "@destack/package";
 import { type Delivery, EventKind, type EventRetention, EventTable } from "@destack/event";
-import { Field, type FieldType, type ReferenceOf, type TextField } from "../field/field.ts";
+import {
+    Field,
+    type FieldType,
+    type ReferenceOf,
+    RollupField,
+    type TextField,
+} from "../field/field.ts";
 import type { Handler, TypesOf } from "../method/context.ts";
 import { CallSite } from "../method/site.ts";
 import {
@@ -392,7 +398,6 @@ const FOREIGN_REFUSED = [
     "fencing",
     "tracked",
     "attachments",
-    "aggregates",
     "constraints",
     "predefined",
 ] as const;
@@ -643,8 +648,6 @@ export interface ObjectDefinition<
     readonly methods?: Methods;
     /** The fields each object has, for objects declared by fields. */
     readonly fields?: Readonly<Record<string, Field>>;
-    /** The aggregates of these objects their holder maintains, by field name. */
-    readonly aggregates?: Readonly<Record<string, ObjectAggregate>>;
     /** The attachments the objects take. */
     readonly attachments?: readonly Attachment[];
     /** Whether each object joins two other types, which relate to each other through these. */
@@ -734,6 +737,7 @@ type ObjectTypeDefinition<Configuration extends ObjectConfiguration> = ObjectDef
     readonly states: readonly string[];
     readonly sensitive: readonly string[];
     readonly text: readonly string[];
+    readonly rollups: Readonly<Record<string, Expression>>;
     readonly source: ObjectDefinition;
     readonly events: Configuration["events"];
 };
@@ -803,7 +807,6 @@ type ObjectDeclared<Configuration extends ObjectConfiguration = ObjectConfigurat
         readonly source: ObjectDefinition;
         readonly scope: ObjectScope | readonly ObjectScope[];
         readonly fields: Configuration["fields"];
-        readonly aggregates: Readonly<Record<string, ObjectAggregate>>;
         readonly attachments: readonly Attachment[];
         readonly indexes: Readonly<Record<string, ObjectIndex>>;
     };
@@ -813,7 +816,6 @@ export type ObjectAssembly<Configuration extends ObjectConfiguration = ObjectCon
     ObjectTypeDefinition<Configuration> & {
         readonly scope: ObjectScope | readonly ObjectScope[];
         readonly fields: Configuration["fields"];
-        readonly aggregates: Readonly<Record<string, ObjectAggregate>>;
         readonly attachments: readonly Attachment[];
         readonly indexes: Readonly<Record<string, ObjectIndex>>;
     };
@@ -909,7 +911,7 @@ export type InstanceOf<Type extends ObjectType> =
                   >
               > & {
                   readonly [Name in TextFieldName<Configuration["fields"]>]: readonly TextSpan[];
-              }
+              } & RollupValues<Configuration["fields"]>
         : never;
 
 /** An object type's signature: table, fields, methods, permissions, scope, parent, storage. */
@@ -1237,9 +1239,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.definition.text;
     }
 
-    /** The aggregates of these objects their holder maintains, by field name. */
-    get aggregates(): Readonly<Record<string, ObjectAggregate>> {
-        return this.declared.aggregates;
+    /** The expressions of the rollup fields, which every read computes, by field name. */
+    get rollups(): Readonly<Record<string, Expression>> {
+        return this.definition.rollups;
     }
 
     /** The attachments the objects take. */
@@ -2541,36 +2543,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.policy.is(subject);
     }
 
-    /** Require a matching aggregate field with readers that may list every measured row. */
-    requireAggregate(measured: ObjectType, name: string, aggregate: ObjectAggregate): void {
-        // require this type's field
-        if (this.fields[name]?.aggregate !== aggregate.function) {
-            throw new TypeError(
-                `aggregate '${name}' of '${measured.name}' needs a '${aggregate.function}' field on '${this.name}'`,
-            );
-        }
-
-        // require its readers to list every measured row: the field's guard, or the read methods' permissions
-        const guard = this.fields[name].access?.read;
-        const reads = Object.values(ObjectType.#methodsOf(this))
-            .filter((declared) => declared.kind === "get" || declared.kind === "list")
-            .map((declared) => declared.permission);
-        const readers = new Set(guard === undefined ? reads : [guard]);
-        const listing = measured.listing?.name;
-        const link = aggregate.via ?? "parent";
-        const permissions = measured.policy.definition.permissions;
-        const uncovered = [...readers].filter(
-            (reader) =>
-                listing === undefined ||
-                !ObjectType.#covers(permissions, listing, link, reader, new Set()),
-        );
-        if (uncovered.length > 0) {
-            throw new TypeError(
-                `aggregate '${name}' of '${measured.name}' counts rows that readers of '${this.name}' may not list: list them through ${link} '${uncovered.join(", ")}'`,
-            );
-        }
-    }
-
     /** Match the objects living in one scope, as SQL. */
     inScope(scope: string): SQL {
         return eq(this.table[TABLE].column("scope"), scope);
@@ -3420,6 +3392,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const texts = fields
             .filter(([, declared]) => declared.type === "text")
             .map(([name]) => name);
+        const rollups = Object.fromEntries(
+            fields.flatMap(([name, declared]) =>
+                declared instanceof RollupField ? [[name, declared.expression]] : [],
+            ),
+        );
 
         // list the sensitive columns
         const sensitive = Object.entries(definition.table[TABLE].columns)
@@ -3436,6 +3413,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             guards,
             sensitive,
             text: texts,
+            rollups,
             events: ObjectType.#eventKind(owner, definition),
         };
     }
@@ -3459,7 +3437,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             identity: definition.identity ?? definition.name,
             scope: definition.scope ?? [],
             fields: definition.fields ?? {},
-            aggregates: definition.aggregates ?? {},
             attachments: [
                 ...(definition.attachments ?? []),
                 ...(definition.tracked === undefined
@@ -3569,7 +3546,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         };
     }
 
-    /** Require valid methods, fields, aggregates, scopes, indexes and traits. */
+    /** Require valid methods, fields, scopes, indexes and traits. */
     static #validate(
         type: ObjectType,
         definition: ObjectTypeDefinition<ObjectConfiguration>,
@@ -3580,7 +3557,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
         type.policy.requireValid();
         ObjectType.#requireMethods(type);
-        ObjectType.#requireAggregates(type);
+        ObjectType.#requireRollups(type);
         ObjectType.#requireScopes(type);
         ObjectType.#requireIndexes(type);
         ObjectType.#requireOwner(type);
@@ -3696,34 +3673,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
     }
 
-    /** Require each aggregate's holder field, and method inputs without aggregate fields. */
-    static #requireAggregates(type: ObjectType): void {
-        // require each aggregate's holder field
-        for (const [name, aggregate] of Object.entries(type.aggregates)) {
-            const holder =
-                aggregate.via === undefined
-                    ? type.parent?.object
-                    : type.fields[aggregate.via]?.target?.();
-            if (holder === undefined) {
-                throw new TypeError(
-                    `aggregate '${name}' of '${type.name}' needs a '${aggregate.function}' field on its holder`,
-                );
-            } else if (holder !== "any") {
-                holder.requireAggregate(type, name, aggregate);
-            }
-        }
-
-        // refuse aggregate fields in method inputs
+    /** Require method inputs without rollup fields, which reads compute. */
+    static #requireRollups(type: ObjectType): void {
+        // refuse rollup fields in method inputs
         for (const [name, declared] of Object.entries(ObjectType.#methodsOf(type))) {
             const { input } = declared;
             const variants = input instanceof schema.DiscriminatedUnion ? input.options : [input];
             const written = variants.flatMap((variant) =>
                 variant instanceof schema.Object ? Object.keys(variant.shape) : [],
             );
-            const aggregated = written.find((field) => type.fields[field]?.aggregate !== undefined);
-            if (aggregated !== undefined) {
+            const rolled = written.find((field) => type.fields[field]?.type === "rollup");
+            if (rolled !== undefined) {
                 throw new TypeError(
-                    `method '${name}' of '${type.name}' cannot write aggregate field '${aggregated}'`,
+                    `method '${name}' of '${type.name}' cannot write rollup field '${rolled}'`,
                 );
             }
         }
@@ -4217,57 +4179,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             : [{ trait: readable, options: {} }];
     }
 
-    /** Decide whether a permission allows the holders of a related object's permission. */
-    static #covers(
-        permissions: Readonly<Record<string, AccessExpression>>,
-        name: string,
-        relation: string,
-        permission: string,
-        seen: Set<string>,
-    ): boolean {
-        // follow each permission once
-        if (seen.has(name)) {
-            return false;
-        }
-        seen.add(name);
-
-        // search the permission's expression
-        const expression = permissions[name];
-
-        return (
-            expression !== undefined &&
-            ObjectType.#includes(permissions, expression, relation, permission, seen)
-        );
-    }
-
-    /** Decide whether an expression allows a related permission's holders, via unions and names. */
-    static #includes(
-        permissions: Readonly<Record<string, AccessExpression>>,
-        expression: AccessExpression,
-        relation: string,
-        permission: string,
-        seen: Set<string>,
-    ): boolean {
-        // search each branch of a union
-        if (expression.kind === "union") {
-            return expression.expressions.some((branch) =>
-                ObjectType.#includes(permissions, branch, relation, permission, seen),
-            );
-        }
-        // follow a named permission
-        else if (expression.kind === "permission") {
-            return ObjectType.#covers(permissions, expression.name, relation, permission, seen);
-        }
-        // match the related permission itself
-        else {
-            return (
-                expression.kind === "through" &&
-                expression.relation === relation &&
-                expression.permission === permission
-            );
-        }
-    }
-
     /** Read an object type's methods by name, as code reading them by a runtime name sees them. */
     static #methodsOf(object: ObjectType): Readonly<Record<string, Method>> {
         return object.methods;
@@ -4306,14 +4217,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         traits: readonly TraitInstance[],
         storage: ObjectStorage,
     ): string[] {
-        const keys = [
-            "audited",
-            "propagated",
-            "isScope",
-            "partition",
-            "aggregates",
-            "indexes",
-        ] as const;
+        const keys = ["audited", "propagated", "isScope", "partition", "indexes"] as const;
 
         return [
             ...traits
@@ -4327,7 +4231,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 : keys.filter((key) => {
                       // count a declared key, a defaulted map only with entries
                       const declared = definition[key];
-                      const isDefaulted = key === "aggregates" || key === "indexes";
+                      const isDefaulted = key === "indexes";
 
                       return isDefaulted
                           ? Object.keys(declared ?? {}).length > 0
@@ -4359,25 +4263,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return standard === undefined ? undefined : object.permission(standard.permission);
     }
 }
-
-/** An aggregate of objects their holder maintains in one field. */
-export type ObjectAggregate = {
-    /** The values of the aggregated objects' fields. */
-    readonly where?: Readonly<Record<string, string | number | boolean | null>>;
-    /** The reference field pointing at the holder object, the parent when absent. */
-    readonly via?: string;
-} & (
-    | {
-          /** Count the objects. */
-          readonly function: "count";
-      }
-    | {
-          /** Sum a field, or take its least or greatest. */
-          readonly function: "sum" | "min" | "max";
-          /** The aggregated field. */
-          readonly value: string;
-      }
-);
 
 /** A type of attachments a host takes. */
 export interface Attachment<Object extends ObjectType = ObjectType> {
@@ -4758,7 +4643,6 @@ type ObjectOptionKeys =
     | "scope"
     | "owner"
     | "fields"
-    | "aggregates"
     | "attachments"
     | "constraints"
     | "indexes"
@@ -4903,6 +4787,13 @@ export interface ObjectGuard<Granted extends string = string> {
 export type TextFieldName<Fields extends Readonly<Record<string, Field>>> = {
     [Name in keyof Fields & string]: Fields[Name] extends TextField ? Name : never;
 }[keyof Fields & string];
+
+/** The values of the rollup fields: a count always, another measure absent without objects. */
+export type RollupValues<Fields extends Readonly<Record<string, Field>>> = {
+    readonly [
+        Name in keyof Fields & string as Fields[Name] extends RollupField ? Name : never
+    ]: Fields[Name] extends RollupField<true> ? number : number | null;
+};
 
 /** The name of a field with sensitive values. */
 export type SensitiveField<Fields extends Readonly<Record<string, Field>>> = {

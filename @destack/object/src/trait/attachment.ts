@@ -20,21 +20,8 @@ export const attachments: TraitBehavior<readonly Attachment[]> = {
         const hosted = { parentPackageId: object.packageId, parentType: object.name };
         const durable = options.filter((attachment) => attachment.object.storage === "durable");
 
-        // add attachment aggregates and dependents
+        // delete attachments with their host
         return {
-            aggregates: durable.flatMap((attachment) =>
-                Object.entries(attachment.object.aggregates)
-                    .filter(([, aggregate]) => aggregate.via === undefined)
-                    .map(([name, aggregate]) => ({
-                        from: () => attachment.object.table,
-                        column: name,
-                        key: "parentId",
-                        ...(aggregate.function === "count"
-                            ? { function: aggregate.function }
-                            : { function: aggregate.function, value: aggregate.value }),
-                        where: { ...aggregate.where, ...hosted },
-                    })),
-            ),
             dependents: durable.map((attachment) => {
                 // delete or restrict attachments with their host, which has no trash for them
                 const deletion = present(
@@ -103,14 +90,4 @@ export const attachments: TraitBehavior<readonly Attachment[]> = {
         };
     },
     methods: () => ({}),
-    validate: (options, object) => {
-        // require the attachments' parent aggregates
-        for (const attachment of options) {
-            for (const [name, aggregate] of Object.entries(attachment.object.aggregates)) {
-                if (aggregate.via === undefined) {
-                    object.requireAggregate(attachment.object, name, aggregate);
-                }
-            }
-        }
-    },
 };
