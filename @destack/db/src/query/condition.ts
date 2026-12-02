@@ -207,6 +207,7 @@ export const Condition = {
     at,
     json,
     matches,
+    union,
 };
 
 /** Decide a condition on a table row in memory, its times bound to a moment, absence as null. */
@@ -296,6 +297,17 @@ function equal(values: Readonly<Record<string, Scalar>>): OpenCondition {
             value === null ? { isNull: true } : value,
         ]),
     );
+}
+
+/** Match the rows any of several sets matches, table by table. */
+function union(sets: readonly ReadonlyMap<Table, Condition>[]): Map<Table, Condition> {
+    // collect each table's conditions, then match any of them
+    const conditions = new Map<Table, Condition[]>();
+    for (const [table, where] of sets.flatMap((set) => [...set])) {
+        conditions.set(table, [...(conditions.get(table) ?? []), where]);
+    }
+
+    return new Map([...conditions].map(([table, each]) => [table, { OR: each }]));
 }
 
 /** Resolve conditions the engine builds, such as reads of many keys, unbounded, matching any. */
