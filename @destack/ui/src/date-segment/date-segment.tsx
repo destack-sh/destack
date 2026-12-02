@@ -21,21 +21,11 @@ import { type FieldControl, useFieldControl, useFieldValue } from "../field/cont
 import { ListState } from "../focus/index.ts";
 import { mergeProperties } from "../part/index.ts";
 import { FormInput, type FormInputProperties, isFormControl } from "../form-input/index.ts";
-import { HOUR_CYCLES } from "./format.ts";
+import { HOUR_CYCLES, isDateSegment } from "./format.ts";
 import { field } from "@destack/object";
 
 /** The text an empty hour, minute or day period shows. */
 const PLACEHOLDER_TIME = "––";
-
-/** The kinds of the parts `formatToParts` lists that a segment edits. */
-const KINDS: ReadonlySet<string> = new Set<DateSegmentKind>([
-    "year",
-    "month",
-    "day",
-    "hour",
-    "minute",
-    "dayPeriod",
-]);
 
 /** How far the page keys step each segment, as React Aria's. */
 const PAGES: Readonly<Record<DateSegmentKind, number>> = {
@@ -246,13 +236,6 @@ export interface DateSegmentGroupProperties extends Omit<
     readonly input?: JSX.Element;
     /** The StyleX styles applied after the group's styles. */
     readonly xstyle?: style.Styles;
-}
-
-/** Report whether a part of a formatted date or time is a segment to edit. */
-export function isDateSegment(
-    part: Intl.DateTimeFormatPart,
-): part is Intl.DateTimeFormatPart & { readonly type: DateSegmentKind } {
-    return KINDS.has(part.type);
 }
 
 /** The digits typed into a segmented field's focused segment. */

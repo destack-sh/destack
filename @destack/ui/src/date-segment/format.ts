@@ -1,12 +1,17 @@
 import type { Environment } from "@destack/environment";
 import { type Localization, t } from "@destack/locale";
 import { PlainDate, PlainTime, TimeZone } from "@destack/schema";
-import {
-    type DateSegmentFormat,
-    type DateSegmentKind,
-    type DateSegmentValues,
-    isDateSegment,
-} from "./date-segment.tsx";
+import type { DateSegmentFormat, DateSegmentKind, DateSegmentValues } from "./date-segment.tsx";
+
+/** The kinds of the parts `formatToParts` lists that a segment edits. */
+const KINDS: ReadonlySet<string> = new Set<DateSegmentKind>([
+    "year",
+    "month",
+    "day",
+    "hour",
+    "minute",
+    "dayPeriod",
+]);
 
 /** The earliest and latest year a date field takes, as four digits write them. */
 const YEARS = [1, 9999] as const;
@@ -459,4 +464,11 @@ function daysIn(year: number | undefined, month: number | undefined): number {
 /** Write a part of a time in two digits. */
 function pad(part: number): string {
     return String(part).padStart(2, "0");
+}
+
+/** Report whether a part of a formatted date or time is a segment to edit. */
+export function isDateSegment(
+    part: Intl.DateTimeFormatPart,
+): part is Intl.DateTimeFormatPart & { readonly type: DateSegmentKind } {
+    return KINDS.has(part.type);
 }
