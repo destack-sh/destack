@@ -97,6 +97,16 @@ Overrides narrow a value to part of the setting's scope.
 | `"space"`  | `"installation"`                                     |
 | `"device"` | none, as each device stores its own value            |
 
+### Undo
+
+Placing a value stays out of undo, since a setting is a preference, not an edit to a document.
+
+| Method               | In undo |
+| -------------------- | ------- |
+| `setting.set`        | never   |
+| `setting.create`     | never   |
+| `deviceSetting.set`  | never   |
+
 ### SettingResolution
 
 A resolution ranks the default and every applying value, lowest precedence first.

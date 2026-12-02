@@ -8,7 +8,7 @@ import { Setting, SettingMetadata, SettingScope } from "../setting/setting.ts";
 import { SettingSelection } from "../setting/placement.ts";
 import { DeviceValue, SettingResolution } from "../setting/resolution.ts";
 import { defineObject, field, declarable, propagated } from "@destack/object";
-import { Subscription, Observable, type ObjectNode, ObjectQuery } from "@destack/object/client";
+import { Subscription, Observable, type ObjectReplica, ObjectQuery } from "@destack/object/client";
 import { canonicalize, Duration, type Identifier, schema, Version } from "@destack/schema";
 import { DeclarationName, type PackageVersion, PackageId } from "@destack/package";
 import { SETTING_MODES } from "../setting/mode.ts";
@@ -78,10 +78,11 @@ export const setting = defineObject(
     },
     (method) => ({
         /** Place a setting's first value at its place, as a stack declares one. */
-        create: method.create("write"),
+        create: method.create("write", { isUndoable: false }),
         /** Set a setting's value at its place, replacing the value placed there before. */
         set: method.create("write", {
             onConflict: { key: "placement", update: ["mode", "value", "release", "edition"] },
+            isUndoable: false,
         }),
         /** Resolve a setting's value for a selection with its sources, as git config shows them. */
         resolve: method.query({
@@ -241,7 +242,7 @@ export const SettingValue = {
 
     /** Read settings' values along a scope's chain and on a device, once or live. */
     values(
-        node: ObjectNode,
+        node: ObjectReplica,
         settings: readonly DeclarationReference[],
         at: {
             /** The scope whose chain places values. */
@@ -293,7 +294,7 @@ export const SettingValue = {
 
     /** Read a setting's value for a selection, the device's value first, once or live. */
     query<Value extends schema.Schema>(
-        node: ObjectNode,
+        node: ObjectReplica,
         declared: Setting<Value>,
         selection: SettingSelection,
         at: { readonly scope: string; readonly device?: Identifier<"device"> },
