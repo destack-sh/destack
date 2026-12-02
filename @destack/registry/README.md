@@ -9,21 +9,22 @@ Publish and resolve packages and releases, and push builds and Git, through the 
 The registry protocol has object types:
 
 - `repository`: an account's Git repository.
-- `package`: a globally named package an account publishes, with its `latest` release: its highest one not yanked.
+- `package`: a globally named package an account publishes.
 - `release`: one published version of a package, by its image.
+- `channel`: a named line of a package's releases that installations follow, such as `latest` or `next`.
 
 Callers call the registry's objects with its object client, in the home of the account that claims the package or repository:
 
 ```ts
 import type { Directory } from "@destack/account/client";
 import type { Environment } from "@destack/environment";
-import type { Fetch } from "@destack/object";
+import { type Fetch, ReleaseSelection } from "@destack/object";
 import type { PackageId } from "@destack/package";
-import { packageObject } from "@destack/registry/object";
+import { packageObject, Release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import type { Identifier } from "@destack/schema";
 
-/** Resolve the image of a package's release, by its version or latest. */
+/** Find the image of a package's release, by its version or channel. */
 export async function resolveImage(
     directory: Directory,
     home: (account: Identifier<"account">) => Promise<Identifier<"space">>,
@@ -40,7 +41,7 @@ export async function resolveImage(
     const spaceId = await home(account);
     const registry = directory.client(registryPackage, spaceId, fetch, environment);
 
-    return (await registry.release.resolve({ spaceId, parentId: packageId, release })).image;
+    return (await Release.find(registry, spaceId, packageId, ReleaseSelection.of(release))).image;
 }
 ```
 
@@ -51,15 +52,15 @@ export async function resolveImage(
 | Procedure                | What it does                                                            |
 | ------------------------ | ----------------------------------------------------------------------- |
 | `package.publish`        | publishes the account's packages in a pushed image, required ones first |
-| `package.resolve`        | finds the package of a global name, `@<handle>/<name>`                  |
 | `package.next`           | reads the version the next release of a package name takes              |
-| `release.resolve`        | finds a package's release by its version, or its latest                 |
 | `release.deprecate`      | deprecates a release, which still resolves with its message             |
+| `channel.create`         | points a channel at a release, moving it once it exists                 |
+| `channel.delete`         | removes a channel, refusing `latest` while any release is left          |
 | `reference.list`, `.get` | read a repository's branches and tags                                   |
 | `repository.open`        | leases access to a repository's Git                                     |
 
 `package.publish` takes `visibility` when given, else the `publishConfig.access` of the image's `package.json`, as npm reads it.
-A package's `latest` moves to each newer release, and back past a yanked one; npm clients read it as the `latest` dist-tag.
+Each channel is a dist-tag: npm clients read `latest` and the others by name, and no channel points at a yanked release.
 
 A release's version is a calendar version; the forge refuses publishing `dev`.
 
@@ -134,7 +135,7 @@ Packages, versions and dist-tags follow the npm registry.
 | --------------------- | ---------------------- | ------------------------------------------------------------ |
 | a tarball per version | a release by its image | Builds and images are pushed as an OCI client pushes images. |
 | one registry          | each publisher's       | Any package can implement it, in the publisher's home.       |
-| dist-tags             | `tag`                  | The same.                                                    |
+| dist-tags             | `channel`              | The same, as objects installations follow.                   |
 | `npm deprecate`       | `release.deprecate`    | Deprecated releases still resolve, with a message.           |
 | `npm install`         | the `npm` mount        | Read-only: a listing and each release's source tarball.      |
 | `pnpm -r publish`     | `package.publish`      | One publish releases an image's packages, required first.    |
