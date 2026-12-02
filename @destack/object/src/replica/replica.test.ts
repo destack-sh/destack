@@ -531,6 +531,47 @@ test("reread only touched keys", async () => {
     });
 });
 
+test("watch the tables row shapes read", async () => {
+    // follow another space's annotations for each document, reading annotations to decide
+    const world = testSimulation().environment("test");
+    const machine = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { document, annotation }, tables: [] }],
+            follows: [],
+            tables: [lease],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => machine.close());
+    const store = await TestObjectStore.receive(
+        accountSpace.reference(Scope.universe.id, spaceId),
+        {
+            chain: async () => undefined,
+            environment: world,
+            principal: spacePrincipal(spaceId),
+            servers: serversOf([document], {
+                follows: [annotation],
+                shapes: [
+                    Shape.per(document, {
+                        reads: [annotation.table],
+                        shape: async () => ({ scope: otherSpaceId, queries: [annotation.query()] }),
+                    }),
+                ],
+            }),
+            database: machine.database,
+            remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
+            callKey: testCallKey,
+            events: await testEvents(machine.database, world),
+            origin: { package: document.package },
+        },
+    );
+
+    // relist on the documents' changes and on the annotations' the shape reads
+    expect(
+        [document.table, annotation.table].map((table) => store.watched.includes(table)),
+    ).toEqual([true, true]);
+});
+
 test("serve before follows are listed", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");

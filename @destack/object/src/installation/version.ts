@@ -14,19 +14,52 @@ export const PackageDirectory = Object.assign(schema.union([schema.literal("."),
 /** A package directory within a repository or checkout, or its root. */
 export type PackageDirectory = schema.Infer<typeof PackageDirectory>;
 
-/** A release a package runs: a version, its latest, or its machine's distribution's. */
-export const ReleaseSelection = schema.object({
-    /** Run a registry release of the package. */
-    kind: schema.literal("release"),
-    /** The version, `latest` to move with publishes, or `distribution` to move with Destack. */
-    version: schema.union([Version, schema.literal("latest"), schema.literal("distribution")]),
+/** The channel every package's publishes move by default, and the npm dist-tag naming it. */
+export const LATEST_CHANNEL = "latest";
+
+/** The longest channel name, ample for dist-tags such as latest, next or canary-2026.12. */
+const CHANNEL_NAME_LENGTH = 64;
+
+/** A channel's name: lowercase words starting with a letter, so it never reads as a version. */
+export const ChannelName = schema
+    .string()
+    .max(CHANNEL_NAME_LENGTH)
+    .regex(/^[a-z][a-z0-9._-]*$/u);
+
+/** The schema of a release a package runs. */
+const releaseSelections = schema.discriminatedUnion("kind", [
+    schema.object({
+        /** Run one release of the package. */
+        kind: schema.literal("release"),
+        /** The release's version. */
+        version: Version,
+    }),
+    schema.object({
+        /** Run the release a channel of the package points at, moving with it. */
+        kind: schema.literal("channel"),
+        /** The channel's name, such as latest. */
+        channel: ChannelName,
+    }),
+    schema.object({
+        /** Run the release the machine's distribution ships, moving with Destack. */
+        kind: schema.literal("distribution"),
+    }),
+]);
+/** A release a package runs: a version, a channel's, or its machine's distribution's. */
+export const ReleaseSelection = Object.assign(releaseSelections, {
+    /** Read the release a specifier such as next or 2026.10.1 selects: a channel's or a version. */
+    of(specifier: string): Exclude<ReleaseSelection, { readonly kind: "distribution" }> {
+        return ChannelName.safeParse(specifier).success
+            ? { kind: "channel", channel: specifier }
+            : { kind: "release", version: Version.parse(specifier) };
+    },
 });
 /** A selection of a release of the package. */
-export type ReleaseSelection = schema.Infer<typeof ReleaseSelection>;
+export type ReleaseSelection = schema.Infer<typeof releaseSelections>;
 
 /** The schema of the version an installation runs. */
 const versions = schema.discriminatedUnion("kind", [
-    ReleaseSelection,
+    ...ReleaseSelection.options,
     schema.object({
         /** Run a build of the installation's space. */
         kind: schema.literal("build"),
@@ -42,20 +75,16 @@ const versions = schema.discriminatedUnion("kind", [
         checkout: schema.identifier("checkout"),
     }),
 ]);
-/** The version an installation runs: a release of its package, a build, or a checkout. */
+/** The version an installation runs: a release, a channel's, the host's, a build or a checkout. */
 export const InstallationVersion = Object.assign(versions, {
-    /** Report whether a version follows its package's latest release. */
-    isLatest(version: InstallationVersion): boolean {
-        return version.kind === "release" && version.version === "latest";
+    /** Read the channel a version follows, none for another. */
+    channel(version: InstallationVersion): string | undefined {
+        return version.kind === "channel" ? version.channel : undefined;
     },
 
-    /** Read the version a release pins, none for a moving release, a build or a checkout. */
+    /** Read the version a release pins, none for any other selection. */
     pinned(version: InstallationVersion): string | undefined {
-        return version.kind === "release" &&
-            version.version !== "latest" &&
-            version.version !== "distribution"
-            ? version.version
-            : undefined;
+        return version.kind === "release" ? version.version : undefined;
     },
 
     /** Read the build a version names, none for a release or a checkout. */
@@ -70,7 +99,7 @@ export const InstallationVersion = Object.assign(versions, {
 
     /** Report whether a version follows the release its machine's distribution ships. */
     isDistribution(version: InstallationVersion): boolean {
-        return version.kind === "release" && version.version === "distribution";
+        return version.kind === "distribution";
     },
 });
 /** The version an installation runs. */

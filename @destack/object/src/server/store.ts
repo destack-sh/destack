@@ -765,7 +765,7 @@ export class ObjectStore {
 
     /** The tables whose changes relist the replicas: the chains', shapes' and followers'. */
     get watched(): readonly Table[] {
-        // relist when chained rows or fixed shapes' rows change, which a host's chain may read, and when a follower changes
+        // relist when chained rows, fixed shapes' rows or rows a row shape reads change, and when a follower changes
         const { shapes, chained } = this.#catalog;
         const queries = shapes.flatMap((shape) => ("queries" in shape ? shape.queries : []));
 
@@ -774,7 +774,9 @@ export class ObjectStore {
             : [
                   ...chained,
                   ...queries.map((query) => Shape.typeOf(query, this.#types).table),
-                  ...shapes.flatMap((shape) => ("from" in shape ? [shape.from.table] : [])),
+                  ...shapes.flatMap((shape) =>
+                      "from" in shape ? [shape.from.table, ...(shape.reads ?? [])] : [],
+                  ),
                   ...(this.#isFollowed ? [shapeFollower] : []),
               ];
     }

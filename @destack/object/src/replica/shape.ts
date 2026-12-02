@@ -1,5 +1,5 @@
 import { ReplicaSet, Subject, type SubscriptionRecord } from "@destack/sync";
-import type { RecordImage, TableCondition } from "@destack/db";
+import type { RecordImage, Table, TableCondition } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { canonicalize, present, schema } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
@@ -40,6 +40,8 @@ export interface RowShape<From extends ObjectType = ObjectType> {
     readonly from: From;
     /** The condition on its rows, every row when absent. */
     readonly where?: TableCondition<From["table"]>;
+    /** The other tables its shape reads, whose changes read the shapes again. */
+    readonly reads?: readonly Table[];
     /** Read the shape a row follows, absent for a row following none. */
     readonly shape: (
         row: RecordImage<From["table"]>,
@@ -53,7 +55,7 @@ export const Shape = {
     /** Follow one shape per row of the store's own type, none for some rows. */
     per<From extends ObjectType>(
         from: From,
-        options: Pick<RowShape<From>, "where" | "shape">,
+        options: Pick<RowShape<From>, "where" | "reads" | "shape">,
     ): RowShape {
         return { ...options, from };
     },
