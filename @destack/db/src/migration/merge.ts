@@ -26,7 +26,10 @@ export function mergeStates(declarations: readonly (readonly TableState[])[]): M
         // take the declarations of the table's owner over those replicating it
         const owned = stated.filter((state) => state.isReplicated !== true);
         const states = owned.length > 0 ? owned : stated;
-        const distinct = [...new Map(states.map((state) => [canonicalize(state), state])).values()];
+        const distinct =
+            states.length === 1
+                ? states
+                : [...new Map(states.map((state) => [canonicalize(state), state])).values()];
         const [only] = distinct;
         const merged =
             distinct.length === 1 && only !== undefined ? { state: only } : mergeTable(distinct);
