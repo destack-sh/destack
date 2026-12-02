@@ -94,12 +94,13 @@ A static view has an `origin`, `pages` with its paths, an optional `document`, a
 ### Live data
 
 `useClient` and `useQuery` read and write the objects of the view's scopes, and `useObject` follows one object by its reference in any scope.
+Reads wait in the nearest `Loading` and fail into the nearest `Errored`, and `useSync` tells whether changes reach their homes.
 
 ```tsx
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, shareable } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import { useClient, useObject, useQuery } from "@destack/view";
+import { Loading, useClient, useObject, useQuery, useSync } from "@destack/view";
 
 /** A note. */
 const note = defineObject({
@@ -120,19 +121,18 @@ export function Notes(properties: { readonly mention: ObjectReference }) {
 
     // follow the mentioned note, read in one query with the view's other mentions
     const mentioned = useObject(() => properties.mention);
-    const title = () => {
-        const state = mentioned();
-
-        return state.status === "found" ? String(state.row["title"]) : "…";
-    };
+    const title = () => String(mentioned()?.row["title"] ?? "a missing note");
+    const sync = useSync();
 
     return (
-        <section data-state={notes.state()}>
-            <p>{notes().length} notes, mentioning {title()}</p>
+        <Loading fallback={<p>Loading notes</p>}>
+            <p>
+                {notes().length} notes, mentioning {title()}, {sync.waiting()} waiting
+            </p>
             <button type="button" onClick={add}>
                 Add
             </button>
-        </section>
+        </Loading>
     );
 }
 ```
