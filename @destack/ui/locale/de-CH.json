@@ -89,6 +89,11 @@
             "locations": ["src/emoji-picker/emoji-picker.example.tsx"],
             "translation": "Eine Auswahl aus Suche, Inhalt und Fusszeile, die das gewählte Emoji meldet."
         },
+        "1sxkwblzb7fmh": {
+            "source": "Show the next issue a person picks in the same panel.",
+            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "translation": "Das nächste Ticket, das eine Person wählt, im selben Bereich zeigen."
+        },
         "1t0jrs66wytol": {
             "source": "Ten thousand readings drawn as dots on a canvas, as large datasets draw.",
             "locations": ["src/chart/chart.example.tsx"],
@@ -108,6 +113,11 @@
             "source": "Whether the hours count to 12 beside a day period or to 23, the language's by default.",
             "locations": ["src/date-segment/date-segment.tsx"],
             "translation": "Ob die Stunden bis 12 neben einer Tageszeit oder bis 23 zählen, standardmässig wie die Sprache."
+        },
+        "22kq1xr80ngsg": {
+            "source": "A tracker's issues, the one a person picks shown beside them.",
+            "locations": ["src/peek/peek.example.tsx"],
+            "translation": "Die Tickets eines Trackers, das gewählte daneben gezeigt."
         },
         "26cp87up1qsnf": {
             "source": "Open a hover card once the pointer rests on its link past the delay, and close it after.",
@@ -148,7 +158,9 @@
             "source": "Close",
             "context": "action",
             "locations": [
+                "src/action/action.ts",
                 "src/dialog/dialog.tsx",
+                "src/peek/peek.tsx",
                 "src/popover/popover.tsx",
                 "src/tabs/actions.ts",
                 "src/tabs/tabs.tsx",
@@ -171,6 +183,12 @@
             "source": "Larger than {$p0}",
             "locations": ["src/file-item/limits.ts"],
             "translation": "Grösser als {$p0}"
+        },
+        "2uysc3c9qtgjf": {
+            "source": "Resize the peek",
+            "context": "label",
+            "locations": ["src/peek/peek.tsx"],
+            "translation": "Vorschau in der Grösse ändern"
         },
         "2vip52dpu8w0n": {
             "source": "Not last",
@@ -219,6 +237,11 @@
             "locations": ["src/sort/sort.browser.scenario.tsx"],
             "translation": "Ein Feld umkehren und dann jedes entfernen, was den Bereich schliesst."
         },
+        "3bnkm3rhi5uxy": {
+            "source": "Widen the panel to its limit with Home on its splitter.",
+            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "translation": "Den Bereich mit Pos1 auf seinem Trenner bis zur Grenze verbreitern."
+        },
         "3cb5e8jmbsmnh": {
             "source": "Choose an item with Enter, running its action and closing the menu.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
@@ -233,6 +256,16 @@
             "source": "How large the glyph draws.",
             "locations": ["src/glyph/glyph.tsx"],
             "translation": "Wie gross das Glyph gezeichnet wird."
+        },
+        "3llqod6yogya8": {
+            "source": "Close the panel with its button, the list filling the frame again.",
+            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "translation": "Den Bereich mit seiner Schaltfläche schliessen, die Liste füllt den Rahmen wieder."
+        },
+        "3m1vtaokfs5v6": {
+            "source": "Close the panel with Escape from inside it.",
+            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "translation": "Den Bereich mit Escape von innen schliessen."
         },
         "3ogpzometj3r7": {
             "source": "A chat's size, or smaller for a comment.",

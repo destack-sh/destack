@@ -288,11 +288,6 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Clima"
         },
-        "14adnp35jko7m": {
-            "source": "A notebook list collapsed beside the open note, its split saved for the next visit.",
-            "locations": ["src/resizable/resizable.example.tsx"],
-            "translation": "Uma lista de cadernos recolhida junto à nota aberta, com a divisão guardada para a próxima visita."
-        },
         "14ayx280ia6xe": {
             "source": "Speed",
             "context": "label",
@@ -1996,6 +1991,11 @@
             "locations": ["src/cropper/cropper.example.tsx"],
             "translation": "Uma parte de uma foto, com os lados movidos por pegas."
         },
+        "1sxkwblzb7fmh": {
+            "source": "Show the next issue a person picks in the same panel.",
+            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "translation": "Mostrar no mesmo painel a próxima tarefa que uma pessoa escolhe."
+        },
         "1sxojnumjno87": {
             "source": "Length",
             "context": "label",
@@ -2694,6 +2694,11 @@
             "source": "{$p0} is smaller than {$p1}",
             "locations": ["src/file-item/limits.ts"],
             "translation": "{$p0} é menor que {$p1}"
+        },
+        "22kq1xr80ngsg": {
+            "source": "A tracker's issues, the one a person picks shown beside them.",
+            "locations": ["src/peek/peek.example.tsx"],
+            "translation": "As tarefas de um gestor, com a escolhida mostrada ao lado."
         },
         "22m7p5prv49zf": {
             "source": "Channels a person is told by, with a box for them all and one that stays.",
@@ -4200,7 +4205,9 @@
             "source": "Close",
             "context": "action",
             "locations": [
+                "src/action/action.ts",
                 "src/dialog/dialog.tsx",
+                "src/peek/peek.tsx",
                 "src/popover/popover.tsx",
                 "src/tabs/actions.ts",
                 "src/tabs/tabs.tsx",
@@ -4669,6 +4676,12 @@
             "source": "How wide the dialog grows.",
             "locations": ["src/command/command.tsx"],
             "translation": "A largura que o diálogo atinge."
+        },
+        "2uysc3c9qtgjf": {
+            "source": "Resize the peek",
+            "context": "label",
+            "locations": ["src/peek/peek.tsx"],
+            "translation": "Redimensionar a pré-visualização"
         },
         "2uzod3xsrrtq7": {
             "source": "A note's link with the button that copies it, alone and in its field.",
@@ -5175,6 +5188,12 @@
             "context": "title",
             "locations": ["src/data-table/actions.ts"],
             "translation": "Tabela"
+        },
+        "33nnf67k14f0z": {
+            "source": "Unavailable",
+            "context": "label",
+            "locations": ["src/rich-text/rich-text.tsx"],
+            "translation": "Indisponível"
         },
         "33sv2csjta1zl": {
             "source": "The six-digit sign-in code marked invalid.",
@@ -5749,6 +5768,11 @@
             "context": "option",
             "locations": ["src/diff/diff.tsx"],
             "translation": "No fim"
+        },
+        "3bnkm3rhi5uxy": {
+            "source": "Widen the panel to its limit with Home on its splitter.",
+            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "translation": "Alargar o painel até ao limite com Home no seu divisor."
         },
         "3bry4x69ubd8w": {
             "source": "Inner shadow",
@@ -6394,6 +6418,11 @@
             "locations": ["src/value-field/box.tsx", "src/value-field/position.tsx"],
             "translation": "Direita"
         },
+        "3llqod6yogya8": {
+            "source": "Close the panel with its button, the list filling the frame again.",
+            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "translation": "Fechar o painel com o seu botão, e a lista volta a preencher o quadro."
+        },
         "3lmwjv83fq1uw": {
             "source": "Dark skin tone",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
@@ -6430,6 +6459,11 @@
             "source": "Due {$p0}",
             "locations": ["src/timeline/bar.tsx"],
             "translation": "Prazo: {$p0}"
+        },
+        "3m1vtaokfs5v6": {
+            "source": "Close the panel with Escape from inside it.",
+            "locations": ["src/peek/peek.browser.scenario.tsx"],
+            "translation": "Fechar o painel com Escape a partir de dentro."
         },
         "3m45jvb8oppen": {
             "source": "Mention",
@@ -7898,6 +7932,11 @@
             "source": "Ada's initials with a mark on their corner, as for someone online.",
             "locations": ["src/avatar/avatar.example.tsx"],
             "translation": "As iniciais de Ada com uma marca no canto, como para alguém online."
+        },
+        "fbiihl4cy6sp": {
+            "source": "A notebook list collapsed beside the open note.",
+            "locations": ["src/resizable/resizable.example.tsx"],
+            "translation": "Uma lista de cadernos recolhida junto à nota aberta."
         },
         "fcebj0eop819": {
             "source": "Pan left",
