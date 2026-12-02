@@ -501,7 +501,7 @@ function referenced(
         const key = field.key(name);
         const id = row[key];
         const target = field.target?.();
-        if (field.reference === "none" || target === undefined || id === undefined) {
+        if (!field.isObjectReference || target === undefined || id === undefined) {
             return [];
         }
 
