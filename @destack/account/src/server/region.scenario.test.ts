@@ -33,20 +33,22 @@ test("claim a home name", async () => {
     });
 });
 
-test("read each account's relay", async () => {
-    // store an eu and a us account
+test("read each machine's tunnel", async () => {
+    // store an eu and a us account, each with a machine
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
     const { id: european } = await fixture.createAccount(owner);
     const { id: american } = await fixture.createAccount(owner, "us");
+    const tunnel = async (accountId: Identifier<"account">, region: string) => {
+        const declared = await fixture.declareManagedMachine(accountId, region);
+        const client = fixture.as(declared).client(accountPackage);
 
-    // read both as the owner
-    const regions = owner.client(accountPackage).region;
-    expect([
-        await regions.relay({ account: european }),
-        await regions.relay({ account: american }),
-    ]).toEqual([
-        { url: "https://relay-eu.machine.test" },
-        { url: "https://relay-us.machine.test" },
+        return (await client.machine.tunnel({ accountId, id: declared.machineId })).url;
+    };
+
+    // read each machine's tunnel at its account region's relay
+    expect([await tunnel(european, "eu"), await tunnel(american, "us")]).toEqual([
+        "https://relay-eu.machine.test",
+        "https://relay-us.machine.test",
     ]);
 });

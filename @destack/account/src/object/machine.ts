@@ -285,6 +285,15 @@ export const machine = defineObject(
                 rates: schema.record(schema.string(), schema.string()),
             }),
         }),
+        /** Read the relay the machine opens its tunnel at: its account region's. */
+        tunnel: method.query({
+            title: t.context("action")`Tunnel`,
+            permission: "relay",
+            output: schema.object({
+                /** The relay's origin. */
+                url: schema.url(),
+            }),
+        }),
         /** Record a self-hosted machine's tunnel at its derived name. */
         relay: method.mutation({
             title: t.context("action")`Relay`,

@@ -69,21 +69,6 @@ export const region = defineObject(
             fields: ["name", "relay", "countries"],
             visibility: "package",
         }),
-
-        /** Read the relay of an account's region. */
-        relay: method.query({
-            title: t.context("action")`Relay`,
-            permission: "read",
-            target: "scope",
-            input: schema.object({
-                /** The account. */
-                account: schema.identifier("account"),
-            }),
-            output: schema.object({
-                /** The origin its accounts' machines open their tunnels at. */
-                url: schema.url(),
-            }),
-        }),
     }),
 );
 /** A jurisdiction Destack stores data in. */

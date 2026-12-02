@@ -6,7 +6,8 @@ import { Endpoint, endpoint } from "../object/endpoint.ts";
 import type { UniverseOrigin } from "../address/address.ts";
 import { key, Key } from "../object/key.ts";
 import { machine, Machine } from "../object/machine.ts";
-import { region } from "../object/region.ts";
+import { Region, region } from "../object/region.ts";
+import { Account } from "../object/account.ts";
 import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
@@ -24,6 +25,7 @@ export function implementMachine(universe: UniverseOrigin): typeof machine {
             declare: { handle: declare, relate: () => PEERS },
             delete: remove,
             relay: (call) => relay(call, universe),
+            tunnel,
             enable: (call) => transition(call, "enabled"),
             drain: (call) => transition(call, "draining"),
             disable: (call) => transition(call, "disabled"),
@@ -79,6 +81,16 @@ async function declare(
     });
 
     return row;
+}
+
+/** Read the relay of the machine's account region, where it opens its tunnel. */
+async function tunnel(
+    context: MethodContextOf<typeof machine, "tunnel">,
+): Promise<ResultOf<typeof machine, "tunnel">> {
+    const owned = await Account.of(context, context.scope);
+    const found = await Region.require(context, owned.region.id);
+
+    return { url: found.relay };
 }
 
 /** Record a self-hosted machine's tunnel at its origin. */
