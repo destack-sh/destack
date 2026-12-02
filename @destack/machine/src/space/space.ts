@@ -857,8 +857,11 @@ export class Space {
         else if (linked !== undefined) {
             return this.root(packageId, linked.image);
         }
-        // resolve a planned installation's release, none while it is unpublished
-        else if (target !== undefined && target.row.selection.kind === "release") {
+        // resolve a planned installation's release or channel, none while it is unpublished
+        else if (
+            target !== undefined &&
+            (target.row.selection.kind === "release" || target.row.selection.kind === "channel")
+        ) {
             const selected = await (await target.resolve(snapshot))?.release(snapshot);
 
             return selected === undefined ? undefined : this.root(packageId, selected.image);

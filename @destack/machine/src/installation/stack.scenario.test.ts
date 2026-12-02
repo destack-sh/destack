@@ -1749,6 +1749,64 @@ test("follow packages' latest releases", async () => {
     });
 });
 
+test("wait for a declared package's first release", async () => {
+    // declare notes of a package nobody published yet, following its latest release
+    const fixture = await TestSpace.open();
+    const { database } = fixture;
+    const store = await serve(fixture);
+    const later = PackageId.parse(Identifier.create("package", fixture.machine.environment));
+    await submit(fixture, store, await readStack(database), {
+        version: FIXTURE_BRANCH,
+        directory: ".",
+        stack: {
+            export: "personal",
+            parameters: {},
+            definition: {
+                ...evaluatePersonal(),
+                installations: {
+                    notes: {
+                        ...labeledNotes({}),
+                        packageId: later,
+                        version: { kind: "channel", channel: "latest" },
+                    },
+                },
+            },
+        },
+    });
+    await fixture.simulation.idle();
+
+    // read the build the space serves, and the stack's and the installation's readiness
+    const read = async () => {
+        const running = await fixture.space;
+        const reader = await running.reader(database.snapshot(), ids.space, later, undefined);
+        const [notes] = await database
+            .select()
+            .from(installation.table)
+            .where(eq(installation.table.name, "notes"));
+        const ready = present(notes, "the notes installation").conditions["Ready"];
+
+        return {
+            running: reader?.manifest.package.version,
+            stack: (await readStack(database)).conditions["Ready"]?.reason,
+            notes: [ready?.status, ready?.reason],
+        };
+    };
+    const waiting = await read();
+
+    // publish its first release and make it public, which the installation follows on its own
+    await fixture.publish(
+        await fixtureBuild(later, "2027.1.0", fixture.environment.crypto, "@example/later"),
+    );
+    await fixture.visibility(later, "public");
+    await fixture.simulation.idle();
+
+    // expect the stack applied while the installation waits, then the release served once published
+    expect({ waiting, published: await read() }).toEqual({
+        waiting: { running: undefined, stack: "Applied", notes: ["false", "WaitingForChannel"] },
+        published: { running: "2027.1.0", stack: "Applied", notes: ["true", "Deployed"] },
+    });
+});
+
 test("publish reviews and stars of public packages", async () => {
     // review and star the fixtures' package from its account's home while it is unlisted
     const fixture = await TestSpace.open();
