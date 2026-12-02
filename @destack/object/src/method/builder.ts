@@ -1027,9 +1027,7 @@ function requireScoped(object: ObjectType, permission: string, reads: "scope" | 
             case "exclusion":
                 return unscoped(expression.include) ?? unscoped(expression.exclude);
             case "through":
-                return isField(expression.relation)
-                    ? undefined
-                    : `through ${expression.relation}`;
+                return isField(expression.relation) ? undefined : `through ${expression.relation}`;
             case "relation":
                 return isField(expression.name) ? undefined : `relation ${expression.name}`;
             case "resource":
