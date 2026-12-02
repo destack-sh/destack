@@ -399,9 +399,10 @@ export class LocalUniverse {
         );
         await using build = await PlatformBuild.build(CHECKOUT, environment, {
             version,
+            latest: PlatformBuild.latest(session, deployment.universe.origin, environment),
         });
 
-        // publish them at the checkout's commit, unless their content is released already
+        // publish the changed ones at the checkout's commit
         return await build.publish(session, deployment.universe.origin, {
             commit: await readCommit(CHECKOUT, environment),
         });
