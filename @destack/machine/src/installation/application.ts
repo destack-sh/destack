@@ -9,7 +9,6 @@ import {
     type RevisionDescription,
     instance,
     Installation,
-    type BuildSource,
     type ResourceRequirement,
     type StackEvaluation,
     type DeploymentRuntime,
@@ -75,6 +74,8 @@ import { ResourceError, UnreachablePlan } from "@destack/resource/error";
 import type { Runtime } from "../runtime/runtime.ts";
 import type { Binder } from "../resource/binding.ts";
 import { Approval } from "./approval.ts";
+import { planWait } from "./wait.ts";
+import type { PlanWait } from "@destack/object/server";
 import { BOOTSTRAP_PACKAGES } from "@destack/stack/declare";
 import { InstallationAccess } from "./access.ts";
 
@@ -172,10 +173,13 @@ export class ApplicationInstallation {
     }
 
     /** Target the build the installation runs, establish its types and deploy its revision. */
-    async reconcile(call: MethodContextOf<typeof installation, "reconcile">): Promise<void> {
+    async reconcile(
+        call: MethodContextOf<typeof installation, "reconcile">,
+        requested: Identifier<"build"> | undefined,
+    ): Promise<void> {
         // target the revision of the requested build, else of its version
         const target = this.#target;
-        const isMoved = await this.#span("target", () => this.target(call, call.input.build));
+        const isMoved = await this.#span("target", () => this.target(call, requested));
 
         // establish the types its revision declares, before a server of the space serves them
         await this.#span("establish", () =>
@@ -309,7 +313,7 @@ export class ApplicationInstallation {
         // record a chosen release as the space's build, revise the installation at it and target the revision
         let isRetargeted = target.deletedAt !== null;
         if (chosen !== undefined && !isCurrent) {
-            const built = chosen.build ?? (await this.record(call, chosen.source)).id;
+            const built = chosen.build ?? (await this.record(call, chosen.image)).id;
             const revision = await this.#span("revise", () =>
                 this.revise(call, {
                     build: built,
@@ -377,22 +381,24 @@ export class ApplicationInstallation {
         }
     }
 
-    /** Record a chosen release as the space's build. */
+    /** Record a release of its package on the machine as the space's build, by its image. */
     async record(
         call: MethodContextOf<typeof installation, "reconcile">,
-        source: BuildSource,
+        image: Digest,
     ): Promise<{ readonly id: Identifier<"build"> }> {
-        // refuse a source the space builds itself, which a chosen build always names
-        if (source.kind !== "release") {
-            throw new TypeError(`a ${source.kind} source has a build of the space`);
-        }
+        // read the version the image's root package records
+        const { builds } = this.#options.space;
+        const { version } = (await builds.get((await builds.image(image)).root)).package;
+        const release = { package: this.#target.packageId, version, image };
+
+        // create its build, else take its live one
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
 
         return Build.release(
             reader,
             (calls) => call.mutate(call.self, calls),
             Installation.space(this.#target),
-            source,
+            release,
         );
     }
 
@@ -453,9 +459,12 @@ export class ApplicationInstallation {
         return revision;
     }
 
-    /** Declare the revision's requirements with the live deployments' requirements. */
-    async #redeclare(call: MethodContext, revision: InstallationRevision): Promise<void> {
-        await this.#options.binder.declare(
+    /** Declare the revision's and live deployments' requirements, answering a deferred wait. */
+    async #redeclare(
+        call: MethodContext,
+        revision: InstallationRevision,
+    ): Promise<PlanWait | undefined> {
+        return await this.#options.binder.declare(
             call,
             this.#target,
             {
@@ -741,18 +750,23 @@ export class ApplicationInstallation {
             return;
         }
 
-        // wait for the resources its revision binds
-        const unready = await this.#span("ready", () =>
-            this.#options.binder.ready(call, target, revision, requirements),
-        );
+        // declare its own records again, as their parents may be provisioned since its revision
+        const deferred = await this.#span("declare", () => this.#redeclare(call, revision));
+
+        // wait for a deferred declaration, else for the resources its revision binds
+        const unready =
+            deferred ??
+            (await this.#span("ready", () =>
+                this.#options.binder.ready(call, target, revision, requirements),
+            ));
         if (unready !== undefined) {
-            const message = `waiting for ${unready.object.name} ${unready.id} to be ready`;
+            const message = `waiting for a ${unready.object.name} to be ready`;
             await call.observe(installation, target, {
                 conditions: {
                     Bound: Installation.waiting("WaitingForResources", message),
                     Ready: Installation.waiting("WaitingForResources", message),
                 },
-                fields: InstallationWait.of(unready.object, { id: unready.id }),
+                fields: planWait(unready, this.#options),
             });
 
             return;

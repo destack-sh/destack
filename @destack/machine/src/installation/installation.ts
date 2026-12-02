@@ -22,6 +22,7 @@ import {
     principal,
 } from "@destack/access";
 import { Now, type Relation, TABLE } from "@destack/db";
+import type { Snapshot } from "@destack/db/database";
 import {
     type MethodContext,
     type MethodContextOf,
@@ -30,7 +31,6 @@ import {
     type ObjectReport,
     type ObjectType,
     type ObjectWatch,
-    Observation,
     PackageDescription,
     type ResourceType,
     type ResultOf,
@@ -93,21 +93,18 @@ export function implementInstallations(options: InstallationOptions) {
         },
         methods: {
             create: async (call, next) => {
-                // identify it by its scope and name, as readers derive it, then roll it out as its installer
+                // identify it by its scope and name, as readers derive it
                 const id = await InstallationId.of(
                     { id: call.scope },
                     call.input.name,
                     call.environment.crypto,
                 );
                 const machine = machineOf(call.input.selection);
-                const created = await next(
-                    call.identify(id).with({ input: { ...call.input, machine } }),
-                );
 
-                return await deployed(call, created);
+                return await next(call.identify(id).with({ input: { ...call.input, machine } }));
             },
             update: async (call, next) => {
-                // apply its version now, with the machine of a checkout it selects
+                // record its spec, with the machine of a checkout it selects
                 const { selection } = call.input;
                 const updated = await next(
                     selection === undefined
@@ -115,27 +112,28 @@ export function implementInstallations(options: InstallationOptions) {
                         : call.with({ input: { ...call.input, machine: machineOf(selection) } }),
                 );
 
-                // deploy a changed selection unresolved, which its reconcile resolves again
+                // record a person updating it as the submitter, who consents to what the revision requests
+                const { subject } = call.caller;
+                const submitted = principal.user.is(subject)
+                    ? { submittedBy: Subject.object(subject) }
+                    : {};
+
+                // leave a changed selection unresolved, which its reconcile resolves again
                 const isMoved =
                     selection !== undefined &&
                     canonicalize(selection) !== canonicalize(call.target.selection);
-                if (isMoved) {
-                    const unresolved = { version: null, declarations: null };
-                    await call.observe(installation, updated, {
-                        conditions: {},
-                        fields: unresolved,
-                    });
-
-                    return await deployed(call, { ...updated, ...unresolved });
+                const unresolved = isMoved ? { version: null, declarations: null } : {};
+                const fields = { ...submitted, ...unresolved };
+                if (Object.keys(fields).length > 0) {
+                    await call.observe(installation, updated, { conditions: {}, fields });
                 }
 
-                return await deployed(call, updated);
+                return { ...updated, ...fields };
             },
             delete: async (call, next) => {
-                // refuse uninstalling one another installation requires, then drain it and what only it required
+                // refuse uninstalling one another installation requires, then remove it and what only it required
                 await refuseDependents(call, call.target, options);
                 const deleted = await next(call);
-                await applyDirect(call, call.target);
                 await removeUnrequired(call, call.target.scope, options);
 
                 return deleted;
@@ -158,44 +156,94 @@ export function implementInstallations(options: InstallationOptions) {
 
                 return { plan, digest, approval: await Approval.asked(call, call.target, digest) };
             },
-            reconcile: async (call) => {
-                // record a check of the latest once its interval passed, cleared once it selects no latest
-                const checked = call.target.checkedAt;
-                const isDue = checked === null || call.now - checked >= CHECK_INTERVAL_MILLISECONDS;
-                const isLatest = InstallationVersion.isLatest(call.target.selection);
-                const checkedAt = isLatest ? (isDue ? call.now : checked) : null;
-                if (checkedAt !== checked) {
-                    await call.observe(installation, call.target, {
-                        conditions: {},
-                        fields: { checkedAt },
-                    });
-                }
+            reconcile: {
+                prepare: async (call) => {
+                    // resolve the row its selection names and pull a release it follows onto the machine
+                    const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
+                    const selected = new InstallationTarget(call.target, options.space);
+                    const resolved = await selected.resolve(reader);
+                    const pulled = await options.space.machine.scope.span(
+                        "destack.installation.pull",
+                        selected.attributes,
+                        async () => await resolved?.pull(reader),
+                    );
 
-                // run the row its selection names, leaving one waiting while it is unpublished
-                const target = await new InstallationTarget(call.target, options.space).select(
-                    call,
-                );
-                if (target === undefined) {
+                    // evaluate a stack's export at the build it runs: the requested one, else the pulled release
+                    const evaluation =
+                        resolved === undefined || resolved.row.export === null
+                            ? undefined
+                            : await new StackInstallation(resolved.row, options).evaluate(
+                                  reader,
+                                  call.input.build ?? pulled,
+                              );
+
+                    return {
+                        resolved: resolved === undefined ? null : { version: resolved.row.version },
+                        pulled: pulled?.image ?? null,
+                        evaluation: evaluation ?? null,
+                    };
+                },
+                handle: async (call) => {
+                    // record a check of the latest once its interval passed, cleared once it selects no latest
+                    const checked = call.target.checkedAt;
+                    const isDue =
+                        checked === null || call.now - checked >= CHECK_INTERVAL_MILLISECONDS;
+                    const isLatest = InstallationVersion.isLatest(call.target.selection);
+                    const checkedAt = isLatest ? (isDue ? call.now : checked) : null;
+                    if (checkedAt !== checked) {
+                        await call.observe(installation, call.target, {
+                            conditions: {},
+                            fields: { checkedAt },
+                        });
+                    }
+
+                    // present one nothing has applied yet as its pulled release's package does
+                    const { prepared } = call;
+                    const { pulled } = prepared;
+                    if (pulled !== null && call.target.appliedRevision === null) {
+                        const root = await options.space.root(call.target.packageId, pulled);
+                        const presentation = await InstallationPresentation.of(root);
+                        await call.observe(installation, call.target, {
+                            conditions: {},
+                            fields: { ...presentation },
+                        });
+                    }
+
+                    // run the row its selection resolved to, leaving one waiting while it is unpublished
+                    const resolved =
+                        prepared.resolved === null
+                            ? undefined
+                            : new InstallationTarget(
+                                  { ...call.target, version: prepared.resolved.version },
+                                  options.space,
+                              );
+                    const target = await new InstallationTarget(call.target, options.space).select(
+                        call,
+                        resolved,
+                    );
+                    if (target === undefined) {
+                        return stored(call);
+                    }
+
+                    // record a pulled release as the space's build, which it runs unless the call requests another
+                    const application = new ApplicationInstallation(target, options);
+                    const built =
+                        pulled === null ? undefined : await application.record(call, pulled);
+                    const runs = call.input.build ?? built?.id;
+
+                    // reconcile a stack with what its document declares, or an application
+                    if (target.export !== null) {
+                        await new StackInstallation(target, options).reconcile(
+                            call,
+                            runs,
+                            prepared.evaluation,
+                        );
+                    } else {
+                        await application.reconcile(call, runs);
+                    }
+
                     return stored(call);
-                }
-
-                // reconcile a stack with what its document declares, or an application
-                if (target.export !== null) {
-                    await new StackInstallation(target, options).reconcile(call, call.input.build);
-                } else {
-                    await new ApplicationInstallation(target, options).reconcile(call);
-                }
-
-                // record a person deploying as the submitter, who consents to what the revision requests
-                const { subject } = call.caller;
-                const isSubmitted =
-                    principal.user.is(subject) &&
-                    Subject.key(subject) !==
-                        (target.submittedBy === null ? undefined : Subject.key(target.submittedBy));
-
-                return isSubmitted
-                    ? call.updateStatus({ submittedBy: Subject.object(subject) })
-                    : stored(call);
+                },
             },
             follow: {
                 handle: (context) => {
@@ -214,17 +262,10 @@ export function implementInstallations(options: InstallationOptions) {
                 },
             },
             approve: async (call) => {
-                // accept each plan waiting as the approver reviewed them, then apply
-                const target = call.target;
+                // accept each plan waiting as the approver reviewed them
                 await (
-                    await Approval.of(call, options.resources, target)
+                    await Approval.of(call, options.resources, call.target)
                 ).approve(call.input.plan, call);
-                await call.mutate(call.self, [
-                    installation.call(
-                        "reconcile",
-                        installation.target({ scope: target.scope, id: target.id }),
-                    ),
-                ]);
 
                 return stored(call);
             },
@@ -243,33 +284,6 @@ function checkController(): ObjectController<typeof installation> {
         by: ["id"],
         call: "reconcile",
     };
-}
-
-/** Reconcile an installation written directly, leaving a declared one to its stack. */
-async function applyDirect(
-    call: MethodContext,
-    installed: Pick<Installation, "id" | "scope" | "managerInstallationId">,
-): Promise<void> {
-    if (installed.managerInstallationId === null) {
-        await call.mutate(call.self, [
-            installation.call(
-                "reconcile",
-                installation.target({ scope: installed.scope, id: installed.id }),
-            ),
-        ]);
-    }
-}
-
-/** Reconcile a written installation directly, answering it as the reconcile left it. */
-async function deployed<Written extends Installation>(
-    call: MethodContext,
-    written: Written,
-): Promise<Written> {
-    // deploy it, then read it again, as the deploy observes its status
-    await applyDirect(call, written);
-    const read = await call.read(installation).findFirst({ where: { id: written.id } });
-
-    return { ...written, ...present(read, `the deployed installation ${written.id}`) };
 }
 
 /** Read a call's installation after its writes, as loaded once the call removed it. */
@@ -295,7 +309,7 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
         // key by identifier, as a name addresses an installation only within its space
         by: ["id"],
         reads: [
-            // the installation once its spec changes, unless the call changing it reconciled it
+            // the installation once its spec changes
             {
                 table: installation.table,
                 where: { generation: { gt: { field: "syncedGeneration" } } },
@@ -324,13 +338,13 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
                 isObserving: true,
                 on: { id: "id" },
             },
-            // a stack once a record it manages detaches or attaches, which it applies again
-            {
-                table: installation.table,
-                fields: ["detachedAt", "detachedFields"],
+            // an installation once a record it manages arrives, detaches or attaches, which it binds or applies again
+            ...managedTypes(options).map((object): ObjectWatch => ({
+                table: object.table,
+                fields: ["managerInstallationId", "detachedAt", "detachedFields"],
                 isObserving: true,
                 on: { id: "managerInstallationId" },
-            },
+            })),
             // an installation following the host once the host's image of its package changes
             {
                 table: installation.table,
@@ -366,66 +380,24 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
     };
 }
 
-/** Pull what an installation follows, reconcile it, then relate it, build and ask approval. */
+/** Reconcile an installation in one call, then record how it left it and ask approval. */
 async function resume(
     target: Installation,
     reconciliation: ObjectReconciliation<typeof installation>,
     options: InstallationOptions,
 ): Promise<void> {
     // span each step by its space and installation
-    const snapshot = reconciliation.database.snapshot();
     const { scope: telemetry } = options.space.machine;
-    const selected = new InstallationTarget(target, options.space);
-    const { attributes } = selected;
+    const { attributes } = new InstallationTarget(target, options.space);
 
-    // pull the release its selection resolves to onto the machine
-    const pulled = await telemetry.span("destack.installation.pull", attributes, async () => {
-        const resolved = await selected.resolve(snapshot);
-
-        return await resolved?.pull(snapshot);
-    });
-
-    // present one nothing has applied yet as the pulled release's package does, none for a build declaring no package
-    const presentation =
-        pulled === undefined || target.appliedRevision !== null
-            ? null
-            : await InstallationPresentation.of(
-                  await options.space.root(target.packageId, pulled.image),
-              );
-    if (presentation !== null) {
-        await reconciliation.mutate([
-            Observation.call(installation, target, { conditions: {}, fields: { ...presentation } }),
-        ]);
-    }
-
-    // record a pulled release as the space's build
-    const released =
-        pulled !== undefined && pulled.source.kind === "release" ? pulled.source : undefined;
-    const built =
-        released === undefined
-            ? undefined
-            : await telemetry.span("destack.installation.record", attributes, () =>
-                  Build.release(
-                      snapshot,
-                      (calls) => reconciliation.mutate(calls),
-                      Installation.space(target),
-                      released,
-                  ),
-              );
-
-    // reconcile it in one call, at the pulled build when one was pulled, recording how it left it
+    // reconcile it in one call, recording how it left it
     const reconciled = installation.target({ scope: target.scope, id: target.id });
     const current = await telemetry.span(
         "destack.installation.reconcile",
         attributes,
         async (span) => {
             // reconcile it
-            await reconciliation.mutate([
-                installation.call("reconcile", {
-                    ...reconciled,
-                    ...(built === undefined ? {} : { build: built.id }),
-                }),
-            ]);
+            await reconciliation.mutate([installation.call("reconcile", reconciled)]);
 
             // record its readiness and what it waits for
             const left = await reconciliation.database
@@ -528,6 +500,15 @@ const UNAPPLIED: Relation = {
         ],
     },
 };
+
+/** The types whose records installations manage: installations and the types they bind. */
+function managedTypes(options: InstallationOptions): ObjectType[] {
+    const managed = [installation, ...options.binder.targets()];
+
+    return managed.filter(
+        (object, index) => managed.findIndex((each) => each.same(object)) === index,
+    );
+}
 
 /** Wake an installation once something outside it that it waits on arrives. */
 function resumeWatches(waited: readonly ObjectType[]): ObjectWatch[] {

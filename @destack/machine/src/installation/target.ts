@@ -178,12 +178,12 @@ export class InstallationTarget {
         return await Build.latest(reader, space.identifier(this.row.scope), keyed);
     }
 
-    /** Record the row its selection resolves to, reporting it waiting while unpublished. */
+    /** Record the row its selection resolved to, reporting it waiting while unpublished. */
     async select(
         call: MethodContextOf<typeof installation, "reconcile">,
+        resolved: InstallationTarget | undefined,
     ): Promise<Installation | undefined> {
         // wait while the selection names nothing yet
-        const resolved = await this.resolve(call);
         if (resolved === undefined) {
             const { selection } = this.row;
             const pinned = InstallationVersion.pinned(selection);
@@ -266,7 +266,7 @@ export class InstallationTarget {
     /** Choose the build it runs and describe its revision, none while none is here. */
     async choose(
         reader: Pick<Snapshot, "read">,
-        requested: Identifier<"build"> | undefined,
+        requested: Identifier<"build"> | SelectedBuild | undefined,
         describing: Pick<RevisionOptions, "blobs" | "known">,
     ): Promise<ChosenBuild | undefined> {
         // read the build its targeted revision evaluates
@@ -282,7 +282,7 @@ export class InstallationTarget {
                 : await reader.read(build.table).findFirst({ where: { id: revision.build.id } });
         const current = built === undefined ? undefined : Build.of(built);
 
-        // take the requested build, else its version's build, else its targeted one
+        // take the requested build or pulled release, else its version's build, else its targeted one
         const { scope } = this.space.machine;
         const attributes = this.attributes;
         const selected =
@@ -296,13 +296,15 @@ export class InstallationTarget {
 
                       return found;
                   })
-                : await Build.require(reader, Installation.space(this.row), requested).then(
-                      (found) => ({
-                          build: found.id,
-                          image: found.image,
-                          source: found.source,
-                      }),
-                  );
+                : typeof requested === "string"
+                  ? await Build.require(reader, Installation.space(this.row), requested).then(
+                        (found) => ({
+                            build: found.id,
+                            image: found.image,
+                            source: found.source,
+                        }),
+                    )
+                  : requested;
         const targeted =
             current === undefined
                 ? undefined

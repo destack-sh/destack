@@ -5,7 +5,7 @@ import {
     installationRevision,
 } from "@destack/stack/object";
 import { Plan } from "@destack/resource";
-import { Scope, type Subject } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
@@ -184,6 +184,43 @@ test("install as the owner", async () => {
             await refusal(create(principal.user.reference(Scope.universe.id, "stranger"), name)),
         ).toEqual(["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${ids.space}' not found`]);
     }
+});
+
+test("record a person's update as its submitter", async () => {
+    // publish two releases of notes
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    for (const version of ["2026.9.0", "2026.9.1"]) {
+        await fixture.publish(await fixtureBuild(ids.package, version, fixture.environment.crypto));
+        await fixture.releaseRow(ids.package, version);
+    }
+
+    // install the first as the owner
+    const owner = fixture.as(fixture.owner.subject).client(stackPackage);
+    const created = await owner.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        selection: { kind: "release", version: "2026.9.0" },
+    });
+    await fixture.simulation.idle();
+    const installed = await owner.installation.get({ scope: ids.space, id: created.id });
+
+    // update it to the second as the owner
+    await owner.installation.update({
+        scope: ids.space,
+        id: created.id,
+        revision: installed.revision,
+        selection: { kind: "release", version: "2026.9.1" },
+    });
+    await fixture.simulation.idle();
+    const updated = await owner.installation.get({ scope: ids.space, id: created.id });
+
+    // record no submitter at its creation, and the owner once the owner updates it
+    expect([installed.submittedBy, updated.submittedBy]).toEqual([
+        null,
+        Subject.object(fixture.owner.subject),
+    ]);
 });
 
 test("list enabled installations", async () => {

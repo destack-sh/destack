@@ -365,15 +365,8 @@ test("apply a stack's notes installation", async () => {
     };
     const before = (await read()).revision;
 
-    // apply the same definition again, as after a restart that lost the applied revision
-    await database.transaction(
-        async (transaction) =>
-            await transaction
-                .update(installation.table)
-                .set({ appliedRevisionId: null })
-                .where(eq(installation.table.id, stack.id)),
-    );
-    await fixture.simulation.idle();
+    // apply the same definition again
+    await apply({ tier: "web", owner: "team" });
     const reapplied = [
         (await readStack(database)).conditions["Ready"]?.reason,
         (await read()).revision,
@@ -740,8 +733,8 @@ test("bind across spaces by name", async () => {
     expect({
         bound,
         rows,
-        pinned: await TestSpace.refusals(
-            applied({ type: "installation", name: board, spaceId: example }, 2),
+        pinned: await applied({ type: "installation", name: board, spaceId: example }, 2).then(() =>
+            fixture.takeRefusals(),
         ),
         database: BindingTarget.safeParse({
             type: "database",
@@ -796,21 +789,22 @@ test("block cross-space identifiers", async () => {
     const store = await serve(fixture);
 
     // submit a stack binding the foreign role and one relating a foreign installation
-    const blocked = (grant: JsonValue) =>
-        TestSpace.refusals(
-            submit(fixture, store, stack, {
-                version: FIXTURE_BRANCH,
-                directory: ".",
-                stack: {
-                    export: "personal",
-                    parameters: {},
-                    definition: {
-                        roles: { reader: { description: "Read", permissions: [] } },
-                        relationships: { grant },
-                    },
+    const blocked = async (grant: JsonValue) => {
+        await submit(fixture, store, stack, {
+            version: FIXTURE_BRANCH,
+            directory: ".",
+            stack: {
+                export: "personal",
+                parameters: {},
+                definition: {
+                    roles: { reader: { description: "Read", permissions: [] } },
+                    relationships: { grant },
                 },
-            }),
-        );
+            },
+        });
+
+        return fixture.takeRefusals();
+    };
     const installationId = "installation-01996ab0-0000-7000-8000-00000000000c";
     const user = "user-01996ab0-0000-7000-8000-00000000000d";
     expect([
