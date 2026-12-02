@@ -96,6 +96,7 @@ test("follow sign-in and sign-out", async () => {
         tray: [
             { action: "tray.set", tooltip: "Destack: ⁨Serving 0 spaces⁩" },
             { action: "tray.set", tooltip: "Destack: ⁨Serving 1 space⁩" },
+            { action: "tray.set", tooltip: "Destack: ⁨Serving 2 spaces⁩" },
             { action: "tray.set", tooltip: "Destack" },
         ],
         actions: [
@@ -109,6 +110,8 @@ test("follow sign-in and sign-out", async () => {
             "menu.set",
             "menu.set",
             "menu.set",
+            "menu.set",
+            "tray.set",
             "menu.set",
             "tray.set",
             "menu.set",
