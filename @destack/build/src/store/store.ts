@@ -312,6 +312,8 @@ export class BuildStore<
     readonly #located = new Map<Digest, BuildStore>();
     /** The images read so far, by digest, as images never change. */
     readonly #images = new Map<Digest, Promise<BuildImage>>();
+    /** The content of each build digested so far, by digest, as builds never change. */
+    readonly #contents = new Map<Digest, Promise<Digest>>();
     /** What the builds of the images read so far require, by image, as images never change. */
     readonly #requirements = new Map<Digest, Promise<readonly BuildRequirements[]>>();
     /** The builds in flight to the store, by manifest digest, each stored once. */
@@ -490,7 +492,7 @@ export class BuildStore<
         return undefined;
     }
 
-    /** Report whether a root is pulled here: whole, or each build's outputs for some runtimes. */
+    /** Report whether a root is pulled here: whole, or the outputs its runtimes load. */
     async isPulled(
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
@@ -503,24 +505,38 @@ export class BuildStore<
             return false;
         }
 
-        // require each build it runs past what the host provides, with its manifest and its outputs for the runtimes
-        const builds =
-            root.kind === "image"
-                ? BuildImage.runs(await this.image(root.digest), host)
-                : [root.digest];
-        const held = await Promise.all(
-            builds.map(async (build) => {
-                // read the build's outputs for the runtimes, and whether each is stored
-                const manifest = await this.find(build);
-                const outputs = Object.entries(manifest?.outputs ?? {}).filter(([, output]) =>
-                    runtimes.includes(output.runtime),
-                );
-                const stored = await Promise.all(
-                    outputs.map(([name]) => this.containsOutput(build, name)),
-                );
+        // require the manifest of each build it runs past what the host provides
+        const image = root.kind === "image" ? await this.image(root.digest) : undefined;
+        const builds = image === undefined ? [root.digest] : BuildImage.runs(image, host);
+        const manifests = await Promise.all(builds.map((build) => this.find(build)));
+        if (manifests.some((manifest) => manifest === undefined)) {
+            return false;
+        }
 
-                return manifest !== undefined && stored.every(Boolean);
-            }),
+        // require each runtime's outputs of the builds it loads, as a pull writes them
+        const loaded = new Map(
+            await Promise.all(
+                runtimes.map(async (runtime) => {
+                    const reached =
+                        image === undefined
+                            ? new Set([root.digest])
+                            : await BuildImage.loads(
+                                  image,
+                                  runtime,
+                                  (build) => this.find(build),
+                                  "export",
+                              );
+
+                    return [runtime, reached] as const;
+                }),
+            ),
+        );
+        const held = await Promise.all(
+            builds.flatMap((build, index) =>
+                Object.entries(manifests[index]?.outputs ?? {})
+                    .filter(([, output]) => loaded.get(output.runtime)?.has(build) === true)
+                    .map(([name]) => this.containsOutput(build, name)),
+            ),
         );
 
         return held.every(Boolean);
@@ -1050,6 +1066,49 @@ export class BuildStore<
         );
     }
 
+    /** Digest an image's content: its builds' content and links, the same across releases. */
+    async identify(digest: Digest): Promise<Digest> {
+        // map each build and each of its links to its content
+        const image = await this.image(digest);
+        const builds = await Promise.all(
+            Object.entries(image.builds).map(async ([build, links]) => {
+                const linked = await Promise.all(
+                    Object.entries(links).map(
+                        async ([name, target]) => [name, await this.content(target)] as const,
+                    ),
+                );
+
+                return [
+                    await this.content(Digest.parse(build)),
+                    Object.fromEntries(linked),
+                ] as const;
+            }),
+        );
+
+        // digest the image over them
+        const root = await this.content(image.root);
+
+        return await Digest.json(
+            { root, builds: Object.fromEntries(builds) },
+            this.environment.crypto,
+        );
+    }
+
+    /** Digest a build's content once, its manifest without a release's versions. */
+    content(build: Digest): Promise<Digest> {
+        // digest the build's manifest, forgetting a failed read
+        const known = this.#contents.get(build);
+        if (known !== undefined) {
+            return known;
+        }
+        const reading = (async () =>
+            await BuildManifest.content(await this.get(build), this.environment.crypto))();
+        this.#contents.set(build, reading);
+        reading.catch(() => this.#contents.delete(build));
+
+        return reading;
+    }
+
     /** Read a stored image's blob once, as images never change, recorded or not. */
     image(digest: Digest): Promise<BuildImage> {
         // read the image's bytes, forgetting a failed read
@@ -1140,17 +1199,47 @@ export class BuildStore<
 
     /** Store a build's graph: each module's file, all attached together at its module's path. */
     async attachGraph(subject: Digest, modules: readonly graph.Module[]): Promise<void> {
-        // encode and store each module's file
+        // encode each module's file, storing them in one put
         const { crypto } = this.environment;
-        const files: PackageFile[] = [];
-        for (const module of modules) {
-            const { digest, bytes } = await graph.Module.file(module, crypto);
-            await this.#write(digest, bytes);
-            const path = `${GRAPH_PREFIX}${module.path}`;
-            files.push({ path, digest, size: bytes.byteLength, mediaType: "application/json" });
-        }
+        const encoded = await Promise.all(
+            modules.map(async (module) => ({
+                path: `${GRAPH_PREFIX}${module.path}`,
+                ...(await graph.Module.file(module, crypto)),
+            })),
+        );
+        await this.blobs.put(
+            encoded.map(({ digest, bytes }) => ({
+                digest,
+                size: bytes.byteLength,
+                open: async () => BuildStore.#chunks(bytes),
+            })),
+            this.#leasedUntil,
+        );
 
         // attach the files at once, so a build carries its whole graph or none
+        const files = encoded.map(({ path, digest, bytes }) => ({
+            path,
+            digest,
+            size: bytes.byteLength,
+            mediaType: "application/json",
+        }));
+        await this.attach(subject, files);
+    }
+
+    /** Attach a source build's graph files to a build as they are, a graph naming no versions. */
+    async copyGraph(source: Digest, subject: Digest): Promise<void> {
+        // store the files in one put, copying those only the source's store holds
+        const files = await this.#graphFiles(source);
+        await this.blobs.put(
+            files.map((file) => ({
+                digest: file.digest,
+                size: file.size,
+                open: async () => BuildStore.#chunks(await this.file(file)),
+            })),
+            this.#leasedUntil,
+        );
+
+        // attach them at once
         await this.attach(subject, files);
     }
 
@@ -1308,9 +1397,9 @@ export class BuildStore<
         );
         const stored = await this.put(released);
 
-        // give it the source's graph, which names packages without versions, unless it has one
+        // give it the source's graph, unless it has one
         if (!(await this.isIndexed(stored)) && (await this.isIndexed(digest))) {
-            await this.attachGraph(stored, await this.graph(digest));
+            await this.copyGraph(digest, stored);
         }
 
         return stored;
