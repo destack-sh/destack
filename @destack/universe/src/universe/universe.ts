@@ -17,6 +17,7 @@ import { Entitlement } from "@destack/finance/object";
 import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
 import { Release, packageObject } from "@destack/registry/object";
+import { favourite, review } from "@destack/social/object";
 import { RegistryError } from "@destack/registry/error";
 import { RemoteBuildStore } from "@destack/build/store";
 import type { BuildLayer, BuildReader } from "@destack/package/manifest";
@@ -117,8 +118,8 @@ export interface ReleaseRegistry {
 /** The packages of the universe itself, which its store serves acting as the universe. */
 export const UNIVERSE_PACKAGES = [objectPackage, accountPackage, settingPackage, universePackage];
 
-/** The objects the universe follows from the scopes below it: entitlements, and public packages. */
-const UNIVERSE_FOLLOWS = [...Entitlement.objects, packageObject];
+/** The objects the universe follows: entitlements, public packages, reviews and stars. */
+const UNIVERSE_FOLLOWS = [...Entitlement.objects, packageObject, review, favourite];
 
 /** A running universe: its packages over one store, each below its mount. */
 export class Universe implements AsyncDisposable {
