@@ -1396,16 +1396,23 @@ export class ObjectStore {
             ...(subject === undefined ? {} : { subject }),
         };
         const timeout = this.clock.timeout(ACQUIRE_MILLISECONDS);
-        try {
-            await this.database.log.waitUntil(
+        const isSynced = await this.database.log
+            .waitUntil(
                 () => Shape.isSynced(this.database, read, this.#types),
                 signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
-            );
-        } catch (error) {
-            if (!timeout.aborted) {
-                throw error;
-            }
+            )
+            .catch((error: unknown) => {
+                // rethrow a failure, and take a passed wait as not synced
+                if (!timeout.aborted) {
+                    throw error;
+                }
 
+                return false;
+            });
+
+        // refuse a replica still syncing once the wait passes, unless the caller abandoned it
+        if (!isSynced) {
+            signal?.throwIfAborted();
             throw ObjectError.of(
                 "REPLICA_UNAVAILABLE",
                 `replica of '${shape.scope}' is unavailable: still syncing`,
