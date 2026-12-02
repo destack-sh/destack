@@ -10,7 +10,7 @@ import { TestBuildStore } from "@destack/build/test";
 import { MemoryBuild } from "@destack/package/test";
 import { RemoteBuildStore } from "@destack/build/store";
 import registryPackage from "@destack/registry/package";
-import { LATEST_TAG, packageObject } from "@destack/registry/object";
+import { LATEST_TAG, packageObject, Release } from "@destack/registry/object";
 import { UNRELEASED_VERSION } from "../../tests/fixture/package.ts";
 import { Claim } from "@destack/object";
 import { Account, account } from "@destack/account/object";
@@ -20,8 +20,8 @@ test("read the next version", async () => {
     const forge = await TestForge.open();
     const published = await forge.publish((await fixtureBuild("answer")).reader);
     const client = forge.client(forge.owner);
-    const next = async (name = "@example/answer") =>
-        (await client.package.next({ spaceId: forge.space, name })).version;
+    const next = async () =>
+        (await client.package.next({ spaceId: forge.space, id: published.packageId })).version;
     const month = new Date(forge.environment.clock.now()).toISOString().slice(0, 7);
 
     // start the clock's month at its first release
@@ -29,13 +29,12 @@ test("read the next version", async () => {
 
     // follow a release of the clock's month
     await forge.publish((await fixtureBuild("answer", first)).reader);
-    expect([
-        month,
-        published.release.version,
-        first,
-        await next(),
-        await next("@example/unpublished"),
-    ]).toEqual(["2026-10", "2026.9.0", "2026.10.0", "2026.10.1", "2026.10.0"]);
+    expect([month, published.release.version, first, await next()]).toEqual([
+        "2026-10",
+        "2026.9.0",
+        "2026.10.0",
+        "2026.10.1",
+    ]);
 });
 
 /** Read the code a refused call fails with, or accepted. */
@@ -113,7 +112,7 @@ test("find a release", async () => {
     const { packageId } = answer;
     const spaceId = forge.space;
     const resolve = async (release: string) =>
-        (await owner.release.resolve({ spaceId, parentId: packageId, release })).image;
+        (await Release.find(owner, spaceId, packageId, release)).image;
     const { url, fetch } = forge.registry();
     const builds = `${url}${registryPackage.mounts.builds.path}`;
     const reader = await RemoteBuildStore.open(
@@ -126,7 +125,7 @@ test("find a release", async () => {
         await resolve("2026.9.0"),
         await resolve(LATEST_TAG),
         await reader.references(),
-        await refusal(owner.release.resolve({ spaceId, parentId: packageId, release: "next" })),
+        await refusal(Release.find(owner, spaceId, packageId, "next")),
     ]).toEqual([
         answer.image,
         answer.image,
@@ -189,7 +188,7 @@ test("release a version once", async () => {
     await forge.publishImage(store, released, { commit: TEST_COMMIT });
     const refused = await refusal(forge.publishImage(store, other, { commit: TEST_COMMIT }));
     const resolve = async (release: string) =>
-        (await owner.release.resolve({ spaceId: forge.space, parentId: id, release })).image;
+        (await Release.find(owner, forge.space, id, release)).image;
 
     // keep one release of the released image, which is latest
     expect([
@@ -272,13 +271,7 @@ test("retain a version's first release", async () => {
         (await owner.release.findMany({ scope: forge.space, where: { parent: { id } } })).map(
             (entry) => [entry.parent.id, entry.version, entry.image],
         ),
-        (
-            await owner.release.resolve({
-                spaceId: forge.space,
-                parentId: id,
-                release: UNRELEASED_VERSION,
-            })
-        ).image,
+        (await Release.find(owner, forge.space, id, UNRELEASED_VERSION)).image,
     ]).toEqual([[[id, UNRELEASED_VERSION, first]], first]);
 });
 
@@ -309,11 +302,7 @@ test("publish an image with its requirement", async () => {
     const latest = await Promise.all(
         [answer, greeting].map(async (reader) => {
             const { id } = BuildManifest.package(reader.manifest);
-            const resolved = await owner.release.resolve({
-                spaceId: forge.space,
-                parentId: id,
-                release: LATEST_TAG,
-            });
+            const resolved = await Release.find(owner, forge.space, id, LATEST_TAG);
 
             return resolved.version;
         }),
@@ -479,11 +468,7 @@ test("deprecate and yank releases", async () => {
 
     // deprecate the first version and withdraw the deprecation of the second
     const resolve = (selected: string) =>
-        owner.release.resolve({
-            spaceId: forge.space,
-            parentId: answer.packageId,
-            release: selected,
-        });
+        Release.find(owner, forge.space, answer.packageId, selected);
     const deprecated = await deprecate("answer@2026.9.0", "use 2026.9.1");
     await deprecate("answer@2026.9.1", "broken");
     await deprecate("answer@2026.9.1", null);
@@ -608,36 +593,29 @@ test("show packages by visibility", async () => {
         ],
     ]);
 
-    // resolve names and releases as the stranger, hiding the private package
-    const spaceId = forge.space;
-    const resolve = (user: TestPerson, name: string) =>
-        forge.client(user).package.resolve({ spaceId, name });
+    // read packages and releases as the stranger, hiding the private package
+    const scope = forge.space;
+    const read = (user: TestPerson, id: PackageId) => forge.client(user).package.get({ scope, id });
     const stranger = forge.stranger();
-    const resolveRelease = (named: string) =>
-        forge.client(stranger).release.resolve({
-            spaceId,
-            parentId: answer.packageId,
-            release: named,
-        });
+    const find = (named: string) =>
+        Release.find(forge.client(stranger), scope, answer.packageId, named);
 
-    // resolve the name, the release by tag and by version, and refuse missing names and releases
-    const resolved = await resolve(stranger, "@example/answer");
+    // read the package, its release by tag and by version, and refuse missing releases and hidden packages
+    const answered = await read(stranger, answer.packageId);
     expect([
-        [resolved.id, resolved.name],
-        (await resolveRelease(LATEST_TAG)).version,
-        (await resolveRelease("2026.9.0")).image,
-        await refusal(resolveRelease("next")),
-        await refusal(resolve(stranger, "@other/answer")),
-        (await resolve(forge.owner, "@example/greeting")).name,
-        await refusal(resolve(stranger, "@example/greeting")),
+        [answered.id, answered.name],
+        (await find(LATEST_TAG)).version,
+        (await find("2026.9.0")).image,
+        await refusal(find("next")),
+        (await read(forge.owner, greeting.packageId)).name,
+        await refusal(read(stranger, greeting.packageId)),
     ]).toEqual([
         [answer.packageId, "answer"],
         "2026.9.0",
         answer.image,
         ["NOT_FOUND", "RELEASE_NOT_FOUND", `release 'next' of '${answer.packageId}' not found`],
-        ["NOT_FOUND", "PACKAGE_NOT_FOUND", "package '@other/answer' not found"],
         "greeting",
-        ["NOT_FOUND", "PACKAGE_NOT_FOUND", "package '@example/greeting' not found"],
+        ["NOT_FOUND", "NOT_FOUND", `package '${greeting.packageId}' not found`],
     ]);
 });
 

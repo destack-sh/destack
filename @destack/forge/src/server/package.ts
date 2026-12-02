@@ -8,7 +8,7 @@ import {
 } from "@destack/package";
 import { type MethodContextOf, PackageDescription, type ResultOf } from "@destack/object";
 import { type Digest, present, schema, Version } from "@destack/schema";
-import { type ObjectReference, RequestId } from "@destack/sync";
+import { RequestId } from "@destack/sync";
 import { NpmTarball } from "@destack/registry/npm";
 import { packageObject, type Visibility, release, type Candidate } from "@destack/registry/object";
 import { ForgeError } from "../error/index.ts";
@@ -39,10 +39,6 @@ export function implementPackageObject(store: BuildStore): typeof packageObject 
             publish: {
                 prepare: (context) => prepare(context, store),
                 handle: publish,
-            },
-            resolve: {
-                prepare: find,
-                handle: resolve,
             },
             next,
         },
@@ -289,38 +285,12 @@ async function publish(
         })),
     };
 }
-/** Find the package of a global name through the claims the forge follows on demand. */
-function find(
-    context: MethodContextOf<typeof packageObject, "resolve", ObjectReference | undefined>,
-): Promise<ObjectReference> {
-    return Forge.package(
-        context.input.name,
-        context,
-        schema.identifier("space").parse(context.scope),
-    );
-}
-/** Read the found package as the caller, hiding one the caller may not read. */
-async function resolve(
-    context: MethodContextOf<typeof packageObject, "resolve">,
-): Promise<ResultOf<typeof packageObject, "resolve">> {
-    return Forge.conceal("PACKAGE_NOT_FOUND", `package '${context.input.name}' not found`, () =>
-        context.query(
-            context.caller,
-            packageObject.call("get", packageObject.target(context.prepared)),
-        ),
-    );
-}
-/** Read the version the next release of a package name takes, published yet or not. */
+/** Read the version the package's next release takes. */
 async function next(
     context: MethodContextOf<typeof packageObject, "next">,
 ): Promise<ResultOf<typeof packageObject, "next">> {
-    // find the name's package, none before its first release, and its newest release the caller reads
-    const home = schema.identifier("space").parse(context.scope);
-    const found = (await Forge.find(context.input.name, context, home)).package;
-    const newest =
-        found === undefined
-            ? undefined
-            : await Forge.newest(schema.identifier("package").parse(found.id), context);
+    // read the package's newest release, yanked or not
+    const newest = await Forge.newest(context.target.id, context);
 
     // start this month at its first release, and follow a release of this month or a later one
     const first = Version.first(context.now);

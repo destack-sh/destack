@@ -26,7 +26,7 @@ import { FORGE_HOME_OPTIONS, OWNER_EMAIL, TestSpace, ids } from "@destack/machin
 import { type Subject, Scope } from "@destack/sync";
 import { LocalGitStorage } from "@destack/git/local";
 import { TEST_COMMIT } from "./release.ts";
-import { LATEST_TAG, packageObject, type Release } from "@destack/registry/object";
+import { LATEST_TAG, packageObject, Release } from "@destack/registry/object";
 import forgePackage from "../package.ts";
 import { repositoryStorage } from "../stack/index.ts";
 
@@ -297,11 +297,7 @@ export class TestForge {
             image,
             commit: TEST_COMMIT,
         });
-        const release = await client.release.resolve({
-            spaceId: this.space,
-            parentId: packageId,
-            release: version,
-        });
+        const release = await Release.find(client, this.space, packageId, version);
         const manifest = await BuildStore.digest(reader.manifest, this.environment.crypto);
 
         return { reader, packageId, manifest, image, release };
@@ -330,11 +326,7 @@ export class TestForge {
             commit: input.commit,
         });
 
-        return await client.release.resolve({
-            spaceId: this.space,
-            parentId: input.parentId,
-            release: LATEST_TAG,
-        });
+        return await Release.find(client, this.space, input.parentId, LATEST_TAG);
     }
 
     /** Push a stored image as the owner, then publish the account's packages in it. */
@@ -547,11 +539,7 @@ export class TestForge {
 
     /** Read the build of a package's release, by version or tag, as an anonymous reader. */
     async read(packageId: PackageId, release: string): Promise<BuildReader> {
-        const resolved = await this.client().release.resolve({
-            spaceId: this.space,
-            parentId: packageId,
-            release,
-        });
+        const resolved = await Release.find(this.client(), this.space, packageId, release);
 
         const store = await this.store();
 

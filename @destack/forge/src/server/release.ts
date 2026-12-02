@@ -3,12 +3,12 @@ import { Vocabulary } from "@destack/resource";
 import { Version } from "@destack/schema";
 import { ForgeError } from "../error/index.ts";
 import { Forge } from "./forge.ts";
-import { LATEST_TAG, type Candidate, packageObject, release } from "@destack/registry/object";
+import { type Candidate, packageObject, release } from "@destack/registry/object";
 
 /** Implement releases. */
 export function implementRelease(): typeof release {
     return release.implement({
-        methods: { create, resolve, deprecate, yank },
+        methods: { create, deprecate, yank },
     });
 }
 
@@ -61,30 +61,6 @@ async function existing(
     }
 
     return taken;
-}
-/** Find a package's published release of a version, or its latest. */
-async function resolve(
-    context: MethodContextOf<typeof release, "resolve">,
-): Promise<ResultOf<typeof release, "resolve">> {
-    // take the package's latest version for latest, else the version given
-    const { parentId, release: named } = context.input;
-    const version =
-        named === LATEST_TAG
-            ? (await context.read(packageObject).findFirst({ where: { id: parentId } }))?.latest
-            : named;
-
-    // find the published release of the version, none before the package's first
-    const [published] =
-        version === undefined || version === null
-            ? []
-            : await context.read(release).findMany({
-                  where: { parent: { id: parentId }, version, yankedAt: { isNull: true } },
-              });
-    if (published === undefined) {
-        throw ForgeError.of("RELEASE_NOT_FOUND", `release '${named}' of '${parentId}' not found`);
-    }
-
-    return published;
 }
 /** Deprecate a release with the warning installers show, or withdraw its deprecation. */
 async function deprecate(
