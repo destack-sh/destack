@@ -444,7 +444,7 @@
                 {
                     "directory": "@destack/social",
                     "name": "@destack/social",
-                    "description": "Attach comments, reactions, receipts, favourites and presence to any object, notifying mentioned and participating principals."
+                    "description": "Attach comments, reactions, receipts, favourites, reviews and presence to any object, notifying mentioned and participating principals."
                 },
                 {
                     "directory": "@destack/stack",
@@ -686,7 +686,7 @@
                 "@destack/schema": "builtin",
                 "@destack/setting": "builtin",
                 "@destack/shader": "library",
-                "@destack/social": "app",
+                "@destack/social": "builtin",
                 "@destack/stack": "builtin",
                 "@destack/style": "library",
                 "@destack/sync": "builtin",
