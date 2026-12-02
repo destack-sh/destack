@@ -390,15 +390,17 @@ export class LocalBuildStore
         );
     }
 
-    /** Link a path to a target, replacing a link to another, such as an older format's pool. */
-    async #link(target: string, path: string): Promise<void> {
-        // leave a link to the target, and replace any other
+    /** Link a path to a target, replacing another link or a directory written there. */
+    async link(target: string, path: string): Promise<void> {
+        // leave a link to the target, and replace a link to another, even a dangling one, or a written directory
         const { files } = this.environment;
-        if (await files.exists(path)) {
-            if ((await files.readLink(path)) === target) {
+        const status = await files.lstat(path).catch(FileSystemError.absent);
+        if (status !== undefined) {
+            const isLinked = status.kind === "symlink" && (await files.readLink(path)) === target;
+            if (isLinked) {
                 return;
             }
-            await files.remove(path);
+            await files.remove(path, { recursive: true });
         }
         await files.symlink(target, path);
     }
@@ -437,7 +439,7 @@ export class LocalBuildStore
             const reader = await this.contents(digest);
             readers.set(digest, reader);
             await this.#writePooled(reader, join(pool, digest));
-            await this.#link(join(pool, digest), join(directory, digest));
+            await this.link(join(pool, digest), join(directory, digest));
         }
 
         // remove the builds left out
@@ -456,7 +458,7 @@ export class LocalBuildStore
         const isHosting = runtimes.includes(HOST_RUNTIME);
         const trees = this.trees;
         await files.mkdir(trees, { recursive: true });
-        await this.#link(trees, join(directory, LAYER_TREES));
+        await this.link(trees, join(directory, LAYER_TREES));
         for (const image of isHosting ? shipped.values() : []) {
             const releases = await BuildImage.releases(image, (digest) => this.get(digest));
             const resolve = (build: Digest, name: string) => BuildImage.resolve(image, build, name);
