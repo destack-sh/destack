@@ -73,16 +73,35 @@ export function abortable<Value>(
 
 /** Let the event loop run its waiting tasks before going on, like the web's `scheduler.yield`. */
 export function yieldToEventLoop(): Promise<void> {
-    return new Promise((resolve) => {
-        // run after the waiting I/O callbacks on a server runtime
-        if (SET_IMMEDIATE !== undefined) {
+    // run after the waiting I/O callbacks on a server runtime
+    if (SET_IMMEDIATE !== undefined) {
+        return new Promise((resolve) => {
             SET_IMMEDIATE(resolve);
-        }
-        // run after the queued tasks in a browser
-        else {
+        });
+    }
+
+    // run after the queued tasks in a browser, with the web's own yield that a faked clock leaves running
+    return (
+        webYield() ??
+        new Promise((resolve) => {
             setTimeout(resolve, 0);
-        }
-    });
+        })
+    );
+}
+
+/** Yield with the web's `scheduler.yield`, absent where the runtime has none. */
+function webYield(): Promise<void> | undefined {
+    const scope: object = globalThis;
+    const web: unknown = "scheduler" in scope ? scope.scheduler : undefined;
+
+    return typeof web === "object" && web !== null && "yield" in web && isYield(web.yield)
+        ? web.yield()
+        : undefined;
+}
+
+/** Report whether a value yields to the event loop. */
+function isYield(value: unknown): value is () => Promise<void> {
+    return typeof value === "function";
 }
 
 /** Read the runtime's `setImmediate`, absent in browsers. */
