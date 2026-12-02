@@ -13,7 +13,11 @@ export const contextMenuOpenAtPointer = defineScenario({
     from: contextMenuNoteCardActions,
     parameters: {},
     when: [
-        { click: { text: "Groceries: milk, bread, apples" }, button: "secondary", position: { x: 40, y: 120 } },
+        {
+            click: { text: "Groceries: milk, bread, apples" },
+            button: "secondary",
+            position: { x: 40, y: 120 },
+        },
     ],
     then: [
         { attribute: "data-popover-open", of: { role: "menu" }, is: "undefined" },

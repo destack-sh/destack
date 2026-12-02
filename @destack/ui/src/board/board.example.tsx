@@ -235,9 +235,13 @@ export const boardLaunch = defineScenario({
     name: "launch",
     description: t`A launch plan in three columns, cards and columns moving by pointer, touch and keys.`,
     render: (properties) => <LaunchBoard {...properties} isFixed={false} />,
-    when: [{ set: {
-        label: "Launch",
-    } }],
+    when: [
+        {
+            set: {
+                label: "Launch",
+            },
+        },
+    ],
 });
 
 /** A launch plan whose cards stay where they are. */

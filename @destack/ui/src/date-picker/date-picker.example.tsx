@@ -25,10 +25,14 @@ export const datePickerDueDay = defineScenario({
             />
         );
     },
-    when: [{ set: {
-        placeholder: "Pick a date",
-        "aria-label": "Due date",
-    } }],
+    when: [
+        {
+            set: {
+                placeholder: "Pick a date",
+                "aria-label": "Due date",
+            },
+        },
+    ],
 });
 
 /** A date picker that filters notes by a span. */

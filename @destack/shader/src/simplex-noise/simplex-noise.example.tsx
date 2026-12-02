@@ -23,14 +23,18 @@ export const simplexNoiseBubblegum = defineScenario({
     name: "bubblegum",
     description: t`Simplex noise in the bubblegum look.`,
     render: (properties) => <SimplexNoise {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        speed: 2,
-        frame: 0,
-        colors: ["#ffffff", "#ff9e9e", "#5f57ff", "#00f7ff"],
-        stepsPerColor: 1,
-        softness: 1.0,
-        scale: 1.6,
-    } }],
+    when: [
+        {
+            set: {
+                speed: 2,
+                frame: 0,
+                colors: ["#ffffff", "#ff9e9e", "#5f57ff", "#00f7ff"],
+                stepsPerColor: 1,
+                softness: 1.0,
+                scale: 1.6,
+            },
+        },
+    ],
 });
 
 /** The simplex noise in the spots look. */
@@ -39,14 +43,18 @@ export const simplexNoiseSpots = defineScenario({
     name: "spots",
     description: t`Simplex noise in the spots look.`,
     render: (properties) => <SimplexNoise {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        speed: 0.6,
-        frame: 0,
-        colors: ["#ff7b00", "#f9ffeb", "#320d82"],
-        stepsPerColor: 1,
-        softness: 0.0,
-        scale: 1.0,
-    } }],
+    when: [
+        {
+            set: {
+                speed: 0.6,
+                frame: 0,
+                colors: ["#ff7b00", "#f9ffeb", "#320d82"],
+                stepsPerColor: 1,
+                softness: 0.0,
+                scale: 1.0,
+            },
+        },
+    ],
 });
 
 /** The simplex noise in the first contact look. */
@@ -55,12 +63,16 @@ export const simplexNoiseFirstContact = defineScenario({
     name: "firstContact",
     description: t`Simplex noise in the first contact look.`,
     render: (properties) => <SimplexNoise {...properties} xstyle={styles.canvas} />,
-    when: [{ set: {
-        speed: 2,
-        frame: 0,
-        colors: ["#e8cce6", "#120d22", "#442c44", "#e6baba", "#fff5f5"],
-        stepsPerColor: 2,
-        softness: 0.0,
-        scale: 0.2,
-    } }],
+    when: [
+        {
+            set: {
+                speed: 2,
+                frame: 0,
+                colors: ["#e8cce6", "#120d22", "#442c44", "#e6baba", "#fff5f5"],
+                stepsPerColor: 2,
+                softness: 0.0,
+                scale: 0.2,
+            },
+        },
+    ],
 });

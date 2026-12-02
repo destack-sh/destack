@@ -14,11 +14,15 @@ export const toggleGroupParagraphAlignment = defineScenario({
             <ToggleGroupItem value="right">Right</ToggleGroupItem>
         </ToggleGroup>
     ),
-    when: [{ set: {
-        defaultValue: "left",
-        variant: "outline",
-        "aria-label": "Alignment",
-    } }],
+    when: [
+        {
+            set: {
+                defaultValue: "left",
+                variant: "outline",
+                "aria-label": "Alignment",
+            },
+        },
+    ],
 });
 
 /** The alignment of a paragraph with none chosen yet and right alignment unavailable. */
@@ -36,9 +40,13 @@ export const toggleGroupUnaligned = defineScenario({
             <ToggleGroupItem value="justify">Justify</ToggleGroupItem>
         </ToggleGroup>
     ),
-    when: [{ set: {
-        "aria-label": "Alignment",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Alignment",
+            },
+        },
+    ],
 });
 
 /** A size picker as a segmented track, its chosen segment raised. */
@@ -53,9 +61,13 @@ export const toggleGroupSegmented = defineScenario({
             <ToggleGroupItem value="lg">Large</ToggleGroupItem>
         </ToggleGroup>
     ),
-    when: [{ set: {
-        defaultValue: "default",
-        variant: "segmented",
-        "aria-label": "Size",
-    } }],
+    when: [
+        {
+            set: {
+                defaultValue: "default",
+                variant: "segmented",
+                "aria-label": "Size",
+            },
+        },
+    ],
 });

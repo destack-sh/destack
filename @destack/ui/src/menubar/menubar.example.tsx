@@ -42,9 +42,13 @@ export const menubarEditorMenus = defineScenario({
             </MenubarMenu>
         </Menubar>
     ),
-    when: [{ set: {
-        "aria-label": "Editor",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Editor",
+            },
+        },
+    ],
 });
 
 /** The editor's File menu open below its trigger. */
@@ -74,9 +78,13 @@ export const menubarEditorMenusOpen = defineScenario({
             </MenubarMenu>
         </Menubar>
     ),
-    when: [{ set: {
-        "aria-label": "Editor",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Editor",
+            },
+        },
+    ],
 });
 
 /** The editor's File menu open, laid out by its side and alignment. */

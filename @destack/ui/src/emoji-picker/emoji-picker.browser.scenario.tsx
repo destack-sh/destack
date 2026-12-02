@@ -16,10 +16,18 @@ export const emojiPickerSearch = defineScenario({
     from: emojiPickerReaction,
     parameters: {},
     when: [
-        { fill: { label: "Search emoji" }, value: "rocket", then: [{ texts: emoji, is: ["🧑‍🚀", "👨‍🚀", "👩‍🚀", "🚀"] }] },
-        { fill: { label: "Search emoji" }, value: "zzzz", then: [
+        {
+            fill: { label: "Search emoji" },
+            value: "rocket",
+            then: [{ texts: emoji, is: ["🧑‍🚀", "👨‍🚀", "👩‍🚀", "🚀"] }],
+        },
+        {
+            fill: { label: "Search emoji" },
+            value: "zzzz",
+            then: [
                 { count: emoji, is: 0 },
                 { visible: { css: "[data-slot=emoji-picker-empty]" }, is: true },
-            ] },
+            ],
+        },
     ],
 });

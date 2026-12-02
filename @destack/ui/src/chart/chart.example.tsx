@@ -165,9 +165,13 @@ export const chartBar = defineScenario({
             })}
         />
     ),
-    when: [{ set: {
-        height: 240,
-    } }],
+    when: [
+        {
+            set: {
+                height: 240,
+            },
+        },
+    ],
 });
 
 /** A dot per note of its length against its edits. */

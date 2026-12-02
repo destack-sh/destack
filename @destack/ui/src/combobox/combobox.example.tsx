@@ -45,9 +45,13 @@ export const comboboxMoveNoteOpen = defineScenario({
             </ComboboxContent>
         </Combobox>
     ),
-    when: [{ set: {
-        defaultOpen: true,
-    } }],
+    when: [
+        {
+            set: {
+                defaultOpen: true,
+            },
+        },
+    ],
 });
 
 /** A combobox that tags a note, several tags at once and new ones from the typed text. */
@@ -82,10 +86,14 @@ export const comboboxFindPersonLoading = defineScenario({
             </ComboboxContent>
         </Combobox>
     ),
-    when: [{ set: {
-        filter: null,
-        defaultOpen: true,
-    } }],
+    when: [
+        {
+            set: {
+                filter: null,
+                defaultOpen: true,
+            },
+        },
+    ],
 });
 
 /** The notebook combobox marked invalid. */

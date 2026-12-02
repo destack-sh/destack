@@ -136,7 +136,9 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
         else if ("snapshot" in step || "replicate" in step) {
             const queries = "snapshot" in step ? step.snapshot : step.replicate;
             const database =
-                "replicate" in step ? await openReplica({ simulation: this.#simulation }) : undefined;
+                "replicate" in step
+                    ? await openReplica({ simulation: this.#simulation })
+                    : undefined;
             const replica = new Replica({
                 name: "replica",
                 scope: "inbox",

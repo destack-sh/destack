@@ -16,7 +16,11 @@ export const stackNote = defineScenario({
             <Button variant="outline">Open note</Button>
         </Stack>
     ),
-    when: [{ set: {
-        space: "3",
-    } }],
+    when: [
+        {
+            set: {
+                space: "3",
+            },
+        },
+    ],
 });

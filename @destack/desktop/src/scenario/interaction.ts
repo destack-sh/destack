@@ -24,7 +24,11 @@ export const DesktopObservation = schema.object({
 export type DesktopObservation = schema.Infer<typeof DesktopObservation>;
 
 /** The interaction of desktop worlds, which the desktop's driver plays. */
-export const desktopInteraction = defineInteraction<DesktopStep, DesktopObservation, Record<never, never>>({
+export const desktopInteraction = defineInteraction<
+    DesktopStep,
+    DesktopObservation,
+    Record<never, never>
+>({
     name: "desktop",
     step: DesktopStep,
     observation: DesktopObservation,

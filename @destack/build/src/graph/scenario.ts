@@ -42,10 +42,18 @@ export class ScenarioGraph {
     readonly #modules = new Map<string, Registration[]>();
 
     /** Describe each scenario at its constant, linking the scenario it continues. */
-    constructor(source: PackageVersion, kinds: PackageVersion, scenarios: readonly ScenarioDeclaration[]) {
+    constructor(
+        source: PackageVersion,
+        kinds: PackageVersion,
+        scenarios: readonly ScenarioDeclaration[],
+    ) {
         // declare each scenario at its constant, with the interaction it declares itself
         const constantOf = (scenario: ScenarioDeclaration) =>
-            graph.Moniker.of({ packageId: source.id, module: scenario.source.file, name: scenario.symbol });
+            graph.Moniker.of({
+                packageId: source.id,
+                module: scenario.source.file,
+                name: scenario.symbol,
+            });
         const declarations = new Map(
             scenarios.map((scenario) => [
                 constantOf(scenario),
@@ -55,7 +63,9 @@ export class ScenarioGraph {
                     name: scenario.name,
                     description: {
                         ...scenario.description,
-                        ...(scenario.interaction === undefined ? {} : { interaction: scenario.interaction }),
+                        ...(scenario.interaction === undefined
+                            ? {}
+                            : { interaction: scenario.interaction }),
                     },
                 }),
             ]),
@@ -64,7 +74,8 @@ export class ScenarioGraph {
         for (const scenario of scenarios) {
             // require the scenario it continues to be one of the package's
             const location = `${scenario.source.file}#${scenario.symbol}`;
-            const started = scenario.from === undefined ? undefined : declarations.get(scenario.from);
+            const started =
+                scenario.from === undefined ? undefined : declarations.get(scenario.from);
             if (scenario.from !== undefined && started === undefined) {
                 throw BuildError.of(
                     "INSPECTION_INVALID",
@@ -73,7 +84,10 @@ export class ScenarioGraph {
             }
 
             // describe it, continuing its start's declaration
-            const declared = present(declarations.get(constantOf(scenario)), `the declaration of '${location}'`);
+            const declared = present(
+                declarations.get(constantOf(scenario)),
+                `the declaration of '${location}'`,
+            );
             const declaration = {
                 ...declared,
                 description: ScenarioDescription.parse({

@@ -18,21 +18,27 @@ export const filterAddAndRemoveByKeyboard = defineScenario({
     when: [
         { press: "f", then: [{ focused: {}, is: "Filter by…" }] },
         { fill: { role: "combobox", name: "Filter by…" }, value: "grace" },
-        { press: "Enter", then: [
+        {
+            press: "Enter",
+            then: [
                 { focused: {}, is: "Grace" },
                 { count: values, is: 2 },
                 { visible: { text: "Book the train" }, is: false },
-            ] },
+            ],
+        },
         { press: "f" },
         { fill: { role: "combobox", name: "Filter by…" }, value: "title" },
         { press: "Enter", then: [{ focused: {}, is: "Title" }] },
         { fill: { role: "textbox", name: "Title" }, value: "pa" },
         { press: "Enter", then: [{ focused: {}, is: "pa" }] },
         { press: "Tab" },
-        { press: "Enter", then: [
+        {
+            press: "Enter",
+            then: [
                 { focused: {}, is: "Remove filter" },
                 { count: values, is: 2 },
-            ] },
+            ],
+        },
         { press: "Enter", then: [{ count: values, is: 1 }] },
     ],
 });

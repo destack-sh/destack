@@ -57,9 +57,13 @@ export const otpFieldSignInCodeInvalid = defineScenario({
             </OtpField>
         </Field>
     ),
-    when: [{ set: {
-        "aria-invalid": "true",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-invalid": "true",
+            },
+        },
+    ],
 });
 
 /** The six-digit sign-in code unavailable. */
@@ -85,7 +89,11 @@ export const otpFieldSignInCodeDisabled = defineScenario({
             </OtpField>
         </Field>
     ),
-    when: [{ set: {
-        disabled: true,
-    } }],
+    when: [
+        {
+            set: {
+                disabled: true,
+            },
+        },
+    ],
 });

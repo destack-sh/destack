@@ -21,7 +21,10 @@ export const cropperResize = defineScenario({
     when: [
         { focus: frame, then: [{ ...size, is: "⁨200⁩ by ⁨120⁩ pixels" }] },
         { press: "Alt+Shift+ArrowRight", then: [{ ...size, is: "⁨236⁩ by ⁨120⁩ pixels" }] },
-        { click: { role: "button", name: "Rotate right" }, then: [{ ...size, is: "⁨120⁩ by ⁨236⁩ pixels" }] },
+        {
+            click: { role: "button", name: "Rotate right" },
+            then: [{ ...size, is: "⁨120⁩ by ⁨236⁩ pixels" }],
+        },
     ],
 });
 

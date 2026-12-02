@@ -571,7 +571,10 @@ export const Scenario = {
 
     /** Read the properties a scenario's set steps leave its declaration with, its start's first. */
     properties<Of>(scenario: Scenario<Of>): PropertiesOf<Of> {
-        const steps = [...Scenario.start(scenario), ...scenario.when.map((entry) => Operation.step(entry))];
+        const steps = [
+            ...Scenario.start(scenario),
+            ...scenario.when.map((entry) => Operation.step(entry)),
+        ];
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- set steps give the declaration's properties as JSON, which defineScenario checked
         return propertiesOf(steps) as PropertiesOf<Of>;

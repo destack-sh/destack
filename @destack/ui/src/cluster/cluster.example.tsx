@@ -20,9 +20,13 @@ export const clusterTags = defineScenario({
             ))}
         </Cluster>
     ),
-    when: [{ set: {
-        space: "2",
-    } }],
+    when: [
+        {
+            set: {
+                space: "2",
+            },
+        },
+    ],
 });
 
 /** A toolbar with a title on one end and actions on the other. */
@@ -39,7 +43,11 @@ export const clusterToolbar = defineScenario({
             </Cluster>
         </Cluster>
     ),
-    when: [{ set: {
-        justify: "between",
-    } }],
+    when: [
+        {
+            set: {
+                justify: "between",
+            },
+        },
+    ],
 });

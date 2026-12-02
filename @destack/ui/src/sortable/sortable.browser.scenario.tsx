@@ -34,12 +34,14 @@ export const sortableStepPastWindow = defineScenario({
         { press: "ArrowDown" },
         { press: "ArrowDown" },
         { press: "ArrowDown" },
-        { wait: 50, then: [
-                { text: status, is: "⁨Task 1⁩ moved to position 17 of 1,000 in ⁨Tasks⁩." },
-            ] },
-        { press: " ", then: [
-                { text: status, is: "⁨Task 1⁩ dropped at position 17 of 1,000 in ⁨Tasks⁩." },
-            ] },
+        {
+            wait: 50,
+            then: [{ text: status, is: "⁨Task 1⁩ moved to position 17 of 1,000 in ⁨Tasks⁩." }],
+        },
+        {
+            press: " ",
+            then: [{ text: status, is: "⁨Task 1⁩ dropped at position 17 of 1,000 in ⁨Tasks⁩." }],
+        },
     ],
 });
 
@@ -71,11 +73,17 @@ export const sortableCancelPastWindow = defineScenario({
         { press: "ArrowDown" },
         { press: "ArrowDown" },
         { press: "Escape" },
-        { wait: 50, then: [
-                { text: status, is: "Moving ⁨Task 1⁩ was cancelled. It returned to position 1 of 1,000 in ⁨Tasks⁩." },
+        {
+            wait: 50,
+            then: [
+                {
+                    text: status,
+                    is: "Moving ⁨Task 1⁩ was cancelled. It returned to position 1 of 1,000 in ⁨Tasks⁩.",
+                },
                 { visible: { css: "[data-slot=sortable-item]", nth: 0 }, is: true },
                 { text: { css: "[data-slot=sortable-item]", nth: 0 }, is: "Task 1" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -92,12 +100,16 @@ export const sortableDragPastWindow = defineScenario({
         { pointerDown: {} },
         { pointerMove: { css: "[data-slot=sortable-item]", nth: 3 }, position: { x: 8, y: 27 } },
         { wheel: { deltaY: 3600 } },
-        { wait: 100, then: [
+        {
+            wait: 100,
+            then: [
                 { text: { css: "[data-slot=sortable-item]", nth: 0 }, is: "Task 1" },
                 { text: status, is: "⁨Task 1⁩ moved to position 104 of 1,000 in ⁨Tasks⁩." },
-            ] },
-        { pointerUp: {}, then: [
-                { text: status, is: "⁨Task 1⁩ dropped at position 104 of 1,000 in ⁨Tasks⁩." },
-            ] },
+            ],
+        },
+        {
+            pointerUp: {},
+            then: [{ text: status, is: "⁨Task 1⁩ dropped at position 104 of 1,000 in ⁨Tasks⁩." }],
+        },
     ],
 });

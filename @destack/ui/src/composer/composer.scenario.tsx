@@ -13,11 +13,13 @@ export const composerTakeBack = defineScenario({
     from: composerReply,
     parameters: {},
     when: [
-        { click: { role: "button", name: "Remove quote" }, then: [
-                { count: { css: "[data-slot=quote]" }, is: 0 },
-            ] },
-        { click: { css: "[data-slot=file-item-remove]" }, then: [
-                { count: { css: "[data-slot=file-item]" }, is: 0 },
-            ] },
+        {
+            click: { role: "button", name: "Remove quote" },
+            then: [{ count: { css: "[data-slot=quote]" }, is: 0 }],
+        },
+        {
+            click: { css: "[data-slot=file-item-remove]" },
+            then: [{ count: { css: "[data-slot=file-item]" }, is: 0 }],
+        },
     ],
 });

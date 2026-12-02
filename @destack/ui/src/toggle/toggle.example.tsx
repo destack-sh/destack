@@ -13,11 +13,15 @@ export const toggleBold = defineScenario({
             <Icon name="text-b" />
         </Toggle>
     ),
-    when: [{ set: {
-        variant: "outline",
-        isIconOnly: true,
-        "aria-label": "Bold",
-    } }],
+    when: [
+        {
+            set: {
+                variant: "outline",
+                isIconOnly: true,
+                "aria-label": "Bold",
+            },
+        },
+    ],
 });
 
 /** The bold toggle turned on. */
@@ -30,10 +34,14 @@ export const toggleBoldPressed = defineScenario({
             <Icon name="text-b" />
         </Toggle>
     ),
-    when: [{ set: {
-        variant: "outline",
-        isIconOnly: true,
-        "aria-label": "Bold",
-        defaultPressed: true,
-    } }],
+    when: [
+        {
+            set: {
+                variant: "outline",
+                isIconOnly: true,
+                "aria-label": "Bold",
+                defaultPressed: true,
+            },
+        },
+    ],
 });

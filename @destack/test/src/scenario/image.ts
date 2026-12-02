@@ -112,9 +112,15 @@ async function openImageStore(): Promise<SimulationImageStore> {
         return SimulationImage.store({ ...ImageRecord.parse(provided), files: testHost().files });
     }
     BunFileSystem.prune(PROCESS_IMAGES);
-    const directory = await testHost().files.makeTemporaryDirectory(BunFileSystem.owned(PROCESS_IMAGES));
+    const directory = await testHost().files.makeTemporaryDirectory(
+        BunFileSystem.owned(PROCESS_IMAGES),
+    );
 
-    return SimulationImage.store({ directory, files: testHost().files, openedAt: testHost().clock.now() });
+    return SimulationImage.store({
+        directory,
+        files: testHost().files,
+        openedAt: testHost().clock.now(),
+    });
 }
 
 /** Remove a package's entries of other keys that no run uses. */
@@ -123,7 +129,9 @@ async function clean(entries: string, key: string): Promise<void> {
         // lock each other entry exclusive now, else leave it to the runs using it
         const isOther = entry.kind === "directory" && entry.name !== key;
         const path = join(entries, entry.name);
-        const used = isOther ? await testHost().files.tryLock(`${path}.use`, "exclusive") : undefined;
+        const used = isOther
+            ? await testHost().files.tryLock(`${path}.use`, "exclusive")
+            : undefined;
 
         // remove it, leaving its lock file, which a waiting process may have open
         if (used !== undefined) {
@@ -231,10 +239,13 @@ async function digestsOf(
 ): Promise<(readonly [string, Digest | null])[]> {
     // list the tracked and untracked files git does not ignore
     const command = ["git", "-C", root, "ls-files", "-z", "--cached", "--others"];
-    const listing = testHost().process.spawn([...command, "--exclude-standard", "--", ...packages], {
-        stdout: "pipe",
-        stderr: "pipe",
-    });
+    const listing = testHost().process.spawn(
+        [...command, "--exclude-standard", "--", ...packages],
+        {
+            stdout: "pipe",
+            stderr: "pipe",
+        },
+    );
     const output = await listing.output();
     if (output.code !== 0) {
         const stderr = new TextDecoder().decode(output.stderr);

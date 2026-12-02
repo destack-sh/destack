@@ -13,21 +13,33 @@ export const colorSwatchPickerChooseWithArrowKeys = defineScenario({
     from: colorSwatchPickerLabelColor,
     parameters: {},
     when: [
-        { focus: { role: "option", name: "purple" }, then: [
+        {
+            focus: { role: "option", name: "purple" },
+            then: [
                 { focused: {}, is: "purple" },
                 { name: { role: "option", selected: true }, is: "purple" },
-            ] },
-        { press: "ArrowLeft", then: [
+            ],
+        },
+        {
+            press: "ArrowLeft",
+            then: [
                 { focused: {}, is: "orange" },
                 { name: { role: "option", selected: true }, is: "orange" },
-            ] },
-        { press: "Home", then: [
+            ],
+        },
+        {
+            press: "Home",
+            then: [
                 { focused: {}, is: "cyan" },
                 { name: { role: "option", selected: true }, is: "cyan" },
-            ] },
-        { press: "ArrowLeft", then: [
+            ],
+        },
+        {
+            press: "ArrowLeft",
+            then: [
                 { focused: {}, is: "cyan" },
                 { name: { role: "option", selected: true }, is: "cyan" },
-            ] },
+            ],
+        },
     ],
 });

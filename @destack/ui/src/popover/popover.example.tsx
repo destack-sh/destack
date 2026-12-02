@@ -93,10 +93,14 @@ export const popoverRenameModal = defineScenario({
             </PopoverContent>
         </Popover>
     ),
-    when: [{ set: {
-        modal: true,
-        defaultOpen: true,
-    } }],
+    when: [
+        {
+            set: {
+                modal: true,
+                defaultOpen: true,
+            },
+        },
+    ],
 });
 
 /** A popover titled and described for assistive technology, with a button that closes it. */
@@ -122,9 +126,13 @@ export const popoverLinkSharing = defineScenario({
             </PopoverContent>
         </Popover>
     ),
-    when: [{ set: {
-        defaultOpen: true,
-    } }],
+    when: [
+        {
+            set: {
+                defaultOpen: true,
+            },
+        },
+    ],
 });
 
 /** The people of a list, who share one popover that glides from one to the next. */

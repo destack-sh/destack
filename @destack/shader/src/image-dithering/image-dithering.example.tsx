@@ -27,19 +27,23 @@ export const imageDitheringRetro = defineScenario({
     render: (properties) => (
         <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
-    when: [{ set: {
-        fit: "cover",
-        speed: 0,
-        frame: 0,
-        colorFront: "#eeeeee",
-        colorBack: "#5452ff",
-        colorHighlight: "#eeeeee",
-        type: "2x2",
-        size: 3,
-        colorSteps: 1,
-        originalColors: true,
-        inverted: false,
-    } }],
+    when: [
+        {
+            set: {
+                fit: "cover",
+                speed: 0,
+                frame: 0,
+                colorFront: "#eeeeee",
+                colorBack: "#5452ff",
+                colorHighlight: "#eeeeee",
+                type: "2x2",
+                size: 3,
+                colorSteps: 1,
+                originalColors: true,
+                inverted: false,
+            },
+        },
+    ],
 });
 
 /** The image dithering in the noise look. */
@@ -50,19 +54,23 @@ export const imageDitheringNoise = defineScenario({
     render: (properties) => (
         <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
-    when: [{ set: {
-        fit: "cover",
-        speed: 0,
-        frame: 0,
-        colorFront: "#a2997c",
-        colorBack: "#000000",
-        colorHighlight: "#ededed",
-        type: "random",
-        size: 1,
-        colorSteps: 1,
-        originalColors: false,
-        inverted: false,
-    } }],
+    when: [
+        {
+            set: {
+                fit: "cover",
+                speed: 0,
+                frame: 0,
+                colorFront: "#a2997c",
+                colorBack: "#000000",
+                colorHighlight: "#ededed",
+                type: "random",
+                size: 1,
+                colorSteps: 1,
+                originalColors: false,
+                inverted: false,
+            },
+        },
+    ],
 });
 
 /** The image dithering in the natural look. */
@@ -73,17 +81,21 @@ export const imageDitheringNatural = defineScenario({
     render: (properties) => (
         <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
-    when: [{ set: {
-        fit: "cover",
-        speed: 0,
-        frame: 0,
-        colorFront: "#ffffff",
-        colorBack: "#000000",
-        colorHighlight: "#ffffff",
-        type: "8x8",
-        size: 2,
-        colorSteps: 5,
-        originalColors: true,
-        inverted: false,
-    } }],
+    when: [
+        {
+            set: {
+                fit: "cover",
+                speed: 0,
+                frame: 0,
+                colorFront: "#ffffff",
+                colorBack: "#000000",
+                colorHighlight: "#ffffff",
+                type: "8x8",
+                size: 2,
+                colorSteps: 5,
+                originalColors: true,
+                inverted: false,
+            },
+        },
+    ],
 });

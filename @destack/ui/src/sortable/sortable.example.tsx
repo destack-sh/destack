@@ -65,9 +65,13 @@ export const sortableChecklist = defineScenario({
             </Sortable>
         );
     },
-    when: [{ set: {
-        nesting: false,
-    } }],
+    when: [
+        {
+            set: {
+                nesting: false,
+            },
+        },
+    ],
 });
 
 /** A checklist whose steps stay in their order. */

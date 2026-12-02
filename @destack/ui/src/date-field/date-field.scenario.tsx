@@ -14,38 +14,62 @@ export const dateFieldTypeDigits = defineScenario({
     globals: { locale: "en-US" },
     parameters: {},
     when: [
-        { focus: { role: "spinbutton", name: "Month" }, then: [
+        {
+            focus: { role: "spinbutton", name: "Month" },
+            then: [
                 { focused: {}, is: "Month" },
                 { text: { role: "group", name: "Birthday" }, is: "mm/dd/yyyy" },
-            ] },
-        { press: "1", then: [
+            ],
+        },
+        {
+            press: "1",
+            then: [
                 { focused: {}, is: "Month" },
                 { text: { role: "group", name: "Birthday" }, is: "01/dd/yyyy" },
-            ] },
-        { press: "0", then: [
+            ],
+        },
+        {
+            press: "0",
+            then: [
                 { focused: {}, is: "Day" },
                 { text: { role: "group", name: "Birthday" }, is: "10/dd/yyyy" },
-            ] },
-        { press: "7", then: [
+            ],
+        },
+        {
+            press: "7",
+            then: [
                 { focused: {}, is: "Year" },
                 { text: { role: "group", name: "Birthday" }, is: "10/07/yyyy" },
-            ] },
-        { press: "1", then: [
+            ],
+        },
+        {
+            press: "1",
+            then: [
                 { focused: {}, is: "Year" },
                 { text: { role: "group", name: "Birthday" }, is: "10/07/1" },
-            ] },
-        { press: "9", then: [
+            ],
+        },
+        {
+            press: "9",
+            then: [
                 { focused: {}, is: "Year" },
                 { text: { role: "group", name: "Birthday" }, is: "10/07/19" },
-            ] },
-        { press: "9", then: [
+            ],
+        },
+        {
+            press: "9",
+            then: [
                 { focused: {}, is: "Year" },
                 { text: { role: "group", name: "Birthday" }, is: "10/07/199" },
-            ] },
-        { press: "0", then: [
+            ],
+        },
+        {
+            press: "0",
+            then: [
                 { focused: {}, is: "Year" },
                 { text: { role: "group", name: "Birthday" }, is: "10/07/1990" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -59,33 +83,54 @@ export const dateFieldStepSegments = defineScenario({
     globals: { locale: "en-US" },
     parameters: {},
     when: [
-        { focus: { role: "spinbutton", name: "Month" }, then: [
+        {
+            focus: { role: "spinbutton", name: "Month" },
+            then: [
                 { focused: {}, is: "Month" },
                 { text: { role: "group", name: "Archived" }, is: "10/07/2026" },
-            ] },
-        { press: "ArrowUp", then: [
+            ],
+        },
+        {
+            press: "ArrowUp",
+            then: [
                 { focused: {}, is: "Month" },
                 { text: { role: "group", name: "Archived" }, is: "11/07/2026" },
-            ] },
-        { press: "ArrowUp", then: [
+            ],
+        },
+        {
+            press: "ArrowUp",
+            then: [
                 { focused: {}, is: "Month" },
                 { text: { role: "group", name: "Archived" }, is: "12/07/2026" },
-            ] },
-        { press: "ArrowUp", then: [
+            ],
+        },
+        {
+            press: "ArrowUp",
+            then: [
                 { focused: {}, is: "Month" },
                 { text: { role: "group", name: "Archived" }, is: "01/07/2026" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Day" },
                 { text: { role: "group", name: "Archived" }, is: "01/07/2026" },
-            ] },
-        { press: "Backspace", then: [
+            ],
+        },
+        {
+            press: "Backspace",
+            then: [
                 { focused: {}, is: "Day" },
                 { text: { role: "group", name: "Archived" }, is: "01/dd/2026" },
-            ] },
-        { press: "ArrowLeft", then: [
+            ],
+        },
+        {
+            press: "ArrowLeft",
+            then: [
                 { focused: {}, is: "Month" },
                 { text: { role: "group", name: "Archived" }, is: "01/dd/2026" },
-            ] },
+            ],
+        },
     ],
 });

@@ -66,9 +66,13 @@ export const navigationMenuSiteNavigation = defineScenario({
             </NavigationMenuList>
         </NavigationMenu>
     ),
-    when: [{ set: {
-        "aria-label": "Main",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Main",
+            },
+        },
+    ],
 });
 
 /** A site's main navigation with a products panel and a company panel. */
@@ -95,9 +99,13 @@ export const navigationMenuTwoPanels = defineScenario({
             </NavigationMenuList>
         </NavigationMenu>
     ),
-    when: [{ set: {
-        "aria-label": "Main",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Main",
+            },
+        },
+    ],
 });
 
 /** The site's main navigation with its products panel open. */
@@ -124,10 +132,14 @@ export const navigationMenuProductsOpen = defineScenario({
             </NavigationMenuList>
         </NavigationMenu>
     ),
-    when: [{ set: {
-        "aria-label": "Main",
-        defaultValue: "products",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Main",
+                defaultValue: "products",
+            },
+        },
+    ],
 });
 
 /** A site's company link, set on its own. */

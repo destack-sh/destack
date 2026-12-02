@@ -15,9 +15,13 @@ export const spinnerSavingButton = defineScenario({
             Save
         </Button>
     ),
-    when: [{ set: {
-        "aria-label": "Saving",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Saving",
+            },
+        },
+    ],
 });
 
 /** A page that loads, with the spinner over a line saying what it waits for. */
@@ -31,7 +35,11 @@ export const spinnerLoadingPage = defineScenario({
             <p>Loading your notes</p>
         </Stack>
     ),
-    when: [{ set: {
-        "aria-label": "Loading notes",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Loading notes",
+            },
+        },
+    ],
 });

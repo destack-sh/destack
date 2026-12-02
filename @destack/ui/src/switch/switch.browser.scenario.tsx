@@ -16,14 +16,8 @@ export const switchToggleWithSpaceAndPress = defineScenario({
     from: switchNotifications,
     parameters: {},
     when: [
-        { focus: notifications, then: [
-                { state: "checked", of: notifications, is: true },
-            ] },
-        { press: " ", then: [
-                { state: "checked", of: notifications, is: false },
-            ] },
-        { click: notifications, then: [
-                { state: "checked", of: notifications, is: true },
-            ] },
+        { focus: notifications, then: [{ state: "checked", of: notifications, is: true }] },
+        { press: " ", then: [{ state: "checked", of: notifications, is: false }] },
+        { click: notifications, then: [{ state: "checked", of: notifications, is: true }] },
     ],
 });

@@ -37,14 +37,18 @@ export const sliderFontSize = defineScenario({
     name: "fontSize",
     description: t`A slider that sets the font size of a note.`,
     render: (properties) => <Slider {...properties} />,
-    when: [{ set: {
-        name: "size",
-        min: 12,
-        max: 24,
-        step: 1,
-        defaultValue: [16],
-        "aria-label": "Font size",
-    } }],
+    when: [
+        {
+            set: {
+                name: "size",
+                min: 12,
+                max: 24,
+                step: 1,
+                defaultValue: [16],
+                "aria-label": "Font size",
+            },
+        },
+    ],
 });
 
 /** A price range filter with marks at every hundred. */

@@ -380,7 +380,11 @@ export const messageScrollerButtonJump = defineScenario({
             </MessageScroller>
         </div>
     ),
-    when: [{ set: {
-        direction: "start",
-    } }],
+    when: [
+        {
+            set: {
+                direction: "start",
+            },
+        },
+    ],
 });

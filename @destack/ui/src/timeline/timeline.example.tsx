@@ -165,9 +165,13 @@ export const timelineTrace = defineScenario({
             </Timeline>
         );
     },
-    when: [{ set: {
-        axis: "offset",
-    } }],
+    when: [
+        {
+            set: {
+                axis: "offset",
+            },
+        },
+    ],
 });
 
 /** The start of the request, an instant in launch week. */
@@ -209,9 +213,13 @@ export const timelineRequest = defineScenario({
     description: t`A request's spans as the timeline draws them without children.`,
     layout: "padded",
     render: (properties) => <Timeline {...properties} items={SPANS} />,
-    when: [{ set: {
-        axis: "offset",
-    } }],
+    when: [
+        {
+            set: {
+                axis: "offset",
+            },
+        },
+    ],
 });
 
 /** Read the instant of a day's start in Vienna. */

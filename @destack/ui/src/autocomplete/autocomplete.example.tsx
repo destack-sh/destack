@@ -43,7 +43,11 @@ export const autocompleteNoFruit = defineScenario({
             </ListBox>
         </Autocomplete>
     ),
-    when: [{ set: {
-        defaultValue: "kiwi",
-    } }],
+    when: [
+        {
+            set: {
+                defaultValue: "kiwi",
+            },
+        },
+    ],
 });

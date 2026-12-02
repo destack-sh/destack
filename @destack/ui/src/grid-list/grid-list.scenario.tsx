@@ -13,29 +13,47 @@ export const gridListMoveAndPick = defineScenario({
     from: gridListSymbols,
     parameters: {},
     when: [
-        { focus: { role: "gridcell", name: "plus-minus" }, then: [
+        {
+            focus: { role: "gridcell", name: "plus-minus" },
+            then: [
                 { focused: {}, is: "plus-minus" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "multiplication" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "almost equal" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { focused: {}, is: "summation" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "End", then: [
+            ],
+        },
+        {
+            press: "End",
+            then: [
                 { focused: {}, is: "square root" },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "Enter", then: [
+            ],
+        },
+        {
+            press: "Enter",
+            then: [
                 { focused: {}, is: "square root" },
                 { text: { role: "status" }, is: "square root" },
-            ] },
+            ],
+        },
     ],
 });

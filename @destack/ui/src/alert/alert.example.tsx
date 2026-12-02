@@ -20,9 +20,13 @@ export const alertFailedSync = defineScenario({
             </AlertDescription>
         </Alert>
     ),
-    when: [{ set: {
-            variant: "destructive",
-        } }],
+    when: [
+        {
+            set: {
+                variant: "destructive",
+            },
+        },
+    ],
 });
 
 /** The same notice at its default look. */
@@ -39,9 +43,13 @@ export const alertSyncNotice = defineScenario({
             </AlertDescription>
         </Alert>
     ),
-    when: [{ set: {
-            variant: "default",
-        } }],
+    when: [
+        {
+            set: {
+                variant: "default",
+            },
+        },
+    ],
 });
 
 /** A failed call with a retry, which a person may dismiss. */
@@ -70,7 +78,11 @@ export const alertRetry = defineScenario({
             </Show>
         );
     },
-    when: [{ set: {
-            variant: "destructive",
-        } }],
+    when: [
+        {
+            set: {
+                variant: "destructive",
+            },
+        },
+    ],
 });

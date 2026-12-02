@@ -110,9 +110,13 @@ export const commandNoteCommands = defineScenario({
             </>
         );
     },
-    when: [{ set: {
-        "aria-label": "Commands",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Commands",
+            },
+        },
+    ],
 });
 
 /** A command list whose owner sets the highlight, reporting the option the arrow keys ask for. */
@@ -156,9 +160,13 @@ export const commandNoteCommandsNoResults = defineScenario({
             </CommandList>
         </Command>
     ),
-    when: [{ set: {
-        "aria-label": "Commands",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Commands",
+            },
+        },
+    ],
 });
 
 /** A command list whose owner loads the matching commands, showing their loading. */
@@ -174,10 +182,14 @@ export const commandPeopleLoading = defineScenario({
             </CommandList>
         </Command>
     ),
-    when: [{ set: {
-        "aria-label": "People",
-        shouldFilter: false,
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "People",
+                shouldFilter: false,
+            },
+        },
+    ],
 });
 
 /** The command palette open over the page, its first command highlighted. */
@@ -204,9 +216,13 @@ export const commandDialogNoteActionsOpen = defineScenario({
             </CommandList>
         </CommandDialog>
     ),
-    when: [{ set: {
-        defaultOpen: true,
-    } }],
+    when: [
+        {
+            set: {
+                defaultOpen: true,
+            },
+        },
+    ],
 });
 
 /** The actions on a task: assign it and move it from pages, or archive it by its key. */
@@ -285,9 +301,13 @@ export const commandTaskActions = defineScenario({
             </>
         );
     },
-    when: [{ set: {
-        "aria-label": "Task actions",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Task actions",
+            },
+        },
+    ],
 });
 
 /** An entry of the space's search: what it opens or runs, where it lives and what it says. */
@@ -467,9 +487,13 @@ export const commandSearchDetail = defineScenario({
             </Command>
         );
     },
-    when: [{ set: {
-        "aria-label": "Search",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Search",
+            },
+        },
+    ],
 });
 
 /** A note's commands, deleting it set on its own. */

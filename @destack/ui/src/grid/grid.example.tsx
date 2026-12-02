@@ -25,9 +25,13 @@ export const gridApps = defineScenario({
             ))}
         </Grid>
     ),
-    when: [{ set: {
-        min: "12rem",
-    } }],
+    when: [
+        {
+            set: {
+                min: "12rem",
+            },
+        },
+    ],
 });
 
 /** A space's apps in wider columns. */
@@ -52,7 +56,11 @@ export const gridAppsWide = defineScenario({
             ))}
         </Grid>
     ),
-    when: [{ set: {
-        min: "16rem",
-    } }],
+    when: [
+        {
+            set: {
+                min: "16rem",
+            },
+        },
+    ],
 });

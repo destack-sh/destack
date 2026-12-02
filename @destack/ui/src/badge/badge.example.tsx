@@ -15,10 +15,14 @@ export const badgeNoteState = defineScenario({
             <Badge>3 comments</Badge>
         </Cluster>
     ),
-    when: [{ set: {
-        variant: "soft",
-        color: "gray",
-    } }],
+    when: [
+        {
+            set: {
+                variant: "soft",
+                color: "gray",
+            },
+        },
+    ],
 });
 
 /** The tags of a task, each in its hue's tint. */
@@ -40,8 +44,12 @@ export const badgeTaskTags = defineScenario({
             </Badge>
         </Cluster>
     ),
-    when: [{ set: {
-        variant: "soft",
-        color: "green",
-    } }],
+    when: [
+        {
+            set: {
+                variant: "soft",
+                color: "green",
+            },
+        },
+    ],
 });

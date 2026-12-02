@@ -46,7 +46,12 @@ import {
     Scope,
 } from "@destack/sync";
 import { TestBearer, TestCaller, type TestSigner, type TestScope } from "@destack/object/test";
-import { FixtureWorld, type FixtureWorldCopy, type FixtureWorldStorage, TestDatabase } from "@destack/db/test";
+import {
+    FixtureWorld,
+    type FixtureWorldCopy,
+    type FixtureWorldStorage,
+    TestDatabase,
+} from "@destack/db/test";
 import { onTestFinished, single, expect } from "@destack/test";
 import { Failure } from "@destack/error";
 import { AccessContext, type Authentication, Caller, principal } from "@destack/access";

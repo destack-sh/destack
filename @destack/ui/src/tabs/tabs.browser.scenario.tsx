@@ -13,13 +13,19 @@ export const tabsPressDraggable = defineScenario({
     from: tabsFiles,
     parameters: {},
     when: [
-        { click: { role: "tab", name: "plan.md" }, then: [
+        {
+            click: { role: "tab", name: "plan.md" },
+            then: [
                 { name: { role: "tab", selected: true }, is: "plan.md" },
                 { text: { role: "tabpanel" }, is: "plan.md" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "timeline.tsx" },
                 { name: { role: "tab", selected: true }, is: "timeline.tsx" },
-            ] },
+            ],
+        },
     ],
 });

@@ -23,13 +23,17 @@ export const timelineZoomAndPan = defineScenario({
     parameters: {},
     when: [
         { focus: row, then: [{ texts: marks, is: FIT }] },
-        { press: "+", then: [
-                { texts: marks, is: ["5", "6", "7", "8", "9", "10", "11", "12", "13"] },
-            ] },
+        {
+            press: "+",
+            then: [{ texts: marks, is: ["5", "6", "7", "8", "9", "10", "11", "12", "13"] }],
+        },
         { pointerMove: { css: "[data-slot=timeline-body]" } },
-        { wheel: { deltaX: 300 }, then: [
+        {
+            wheel: { deltaX: 300 },
+            then: [
                 { texts: marks, is: ["8", "9", "10", "11", "12", "13", "14", "15", "16", "17"] },
-            ] },
+            ],
+        },
         { press: "0", target: row, then: [{ texts: marks, is: FIT }] },
     ],
 });

@@ -16,21 +16,33 @@ export const navigationMenuClosePanelOnEscape = defineScenario({
     from: navigationMenuSiteNavigation,
     parameters: {},
     when: [
-        { click: { role: "button", name: "Products" }, then: [
+        {
+            click: { role: "button", name: "Products" },
+            then: [
                 { state: "expanded", of: { role: "button", name: "Products" }, is: true },
                 { visible: { role: "link", name: "Tasks Plan the work with your team" }, is: true },
                 { focused: {}, is: "Products" },
-            ] },
-        { focus: { role: "link", name: "Tasks Plan the work with your team" }, then: [
+            ],
+        },
+        {
+            focus: { role: "link", name: "Tasks Plan the work with your team" },
+            then: [
                 { state: "expanded", of: { role: "button", name: "Products" }, is: true },
                 { visible: { role: "link", name: "Tasks Plan the work with your team" }, is: true },
                 { focused: {}, is: "Tasks Plan the work with your team" },
-            ] },
-        { press: "Escape", then: [
+            ],
+        },
+        {
+            press: "Escape",
+            then: [
                 { state: "expanded", of: { role: "button", name: "Products" }, is: false },
-                { visible: { role: "link", name: "Tasks Plan the work with your team" }, is: false },
+                {
+                    visible: { role: "link", name: "Tasks Plan the work with your team" },
+                    is: false,
+                },
                 { focused: {}, is: "Products" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -43,22 +55,34 @@ export const navigationMenuMoveBetweenEntries = defineScenario({
     from: navigationMenuSiteNavigation,
     parameters: {},
     when: [
-        { focus: { role: "button", name: "Products" }, then: [
+        {
+            focus: { role: "button", name: "Products" },
+            then: [
                 { focused: {}, is: "Products" },
                 { name: { css: "[aria-current=page]" }, is: "Pricing" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Pricing" },
                 { name: { css: "[aria-current=page]" }, is: "Pricing" },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { focused: {}, is: "Products" },
                 { name: { css: "[aria-current=page]" }, is: "Pricing" },
-            ] },
-        { press: "ArrowLeft", then: [
+            ],
+        },
+        {
+            press: "ArrowLeft",
+            then: [
                 { focused: {}, is: "Pricing" },
                 { name: { css: "[aria-current=page]" }, is: "Pricing" },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -72,10 +96,14 @@ export const navigationMenuTabThroughPanel = defineScenario({
     parameters: {},
     when: [
         { click: { role: "button", name: "Products" }, then: [{ focused: {}, is: "Products" }] },
-        { press: "Tab", then: [
-                { focused: {}, is: "Notes Write things down and find them again" },
-            ] },
-        { focus: { role: "link", name: "Tasks Plan the work with your team" }, then: [{ focused: {}, is: "Tasks Plan the work with your team" }] },
+        {
+            press: "Tab",
+            then: [{ focused: {}, is: "Notes Write things down and find them again" }],
+        },
+        {
+            focus: { role: "link", name: "Tasks Plan the work with your team" },
+            then: [{ focused: {}, is: "Tasks Plan the work with your team" }],
+        },
         { press: "Tab", then: [{ focused: {}, is: "Company" }] },
     ],
 });

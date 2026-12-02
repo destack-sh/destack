@@ -30,14 +30,20 @@ export const boardDragAcrossColumns = defineScenario({
     when: [
         { pointerMove: card },
         { pointerDown: {}, then: [{ count: preview, is: 0 }] },
-        { pointerMove: doing, then: [
+        {
+            pointerMove: doing,
+            then: [
                 { visible: preview, is: true },
                 { text: status, is: "⁨Write the launch post⁩ moved to position 2 of 2 in ⁨Doing⁩." },
-            ] },
-        { pointerUp: {}, then: [
+            ],
+        },
+        {
+            pointerUp: {},
+            then: [
                 { texts: doingCards, is: ["Price the plans", "Write the launch post"] },
                 { count: preview, is: 0 },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -53,14 +59,20 @@ export const boardDragAcrossColumnsByPen = defineScenario({
     when: [
         { pointerMove: card },
         { pointerDown: {}, then: [{ count: preview, is: 0 }] },
-        { pointerMove: doing, then: [
+        {
+            pointerMove: doing,
+            then: [
                 { visible: preview, is: true },
                 { text: status, is: "⁨Write the launch post⁩ moved to position 2 of 2 in ⁨Doing⁩." },
-            ] },
-        { pointerUp: {}, then: [
+            ],
+        },
+        {
+            pointerUp: {},
+            then: [
                 { texts: doingCards, is: ["Price the plans", "Write the launch post"] },
                 { count: preview, is: 0 },
-            ] },
+            ],
+        },
     ],
 });
 
@@ -78,9 +90,10 @@ export const boardLongPressAndDragAcrossColumns = defineScenario({
         { pointerDown: {}, then: [{ count: preview, is: 0 }] },
         { wait: 500, then: [{ visible: preview, is: true }] },
         { pointerMove: doing },
-        { pointerUp: {}, then: [
-                { texts: doingCards, is: ["Price the plans", "Write the launch post"] },
-            ] },
+        {
+            pointerUp: {},
+            then: [{ texts: doingCards, is: ["Price the plans", "Write the launch post"] }],
+        },
     ],
 });
 

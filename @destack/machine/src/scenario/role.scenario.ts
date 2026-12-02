@@ -9,20 +9,24 @@ export const create = defineScenario({
     interaction: machineInteraction,
     name: "create",
     description: t`Create roles in a settled home followed by three computers.`,
-    
+
     parameters: { roles: 3, settle: 60_000 },
     when: [
         { open: "laptop" },
         { open: "desktop" },
         { open: "tablet" },
         { wait: "{settle}" },
-        { call: "role.create",
-                as: "owner",
-                input: {
-                    name: "role-{n}",
-                    description: "A role the scenario creates",
-                    permissions: [],
-                }, operation: "role.create", times: "{roles}" },
+        {
+            call: "role.create",
+            as: "owner",
+            input: {
+                name: "role-{n}",
+                description: "A role the scenario creates",
+                permissions: [],
+            },
+            operation: "role.create",
+            times: "{roles}",
+        },
     ],
     // expect the home's six roles plus the created ones
     then: [{ count: "role", is: "{6 + roles}" }],

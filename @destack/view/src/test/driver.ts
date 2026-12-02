@@ -1,5 +1,9 @@
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
-import { type SimulatedTelemetry, type Simulation, SimulationStep } from "@destack/environment/simulation";
+import {
+    type SimulatedTelemetry,
+    type Simulation,
+    SimulationStep,
+} from "@destack/environment/simulation";
 import type { Driver } from "@destack/test";
 import type { Clock } from "@destack/environment";
 import { Scenario, type SetStep } from "@destack/package/declare";
@@ -87,7 +91,9 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
         if (SimulationStep.is(step) && !("wait" in step)) {
             await this.#simulation.take(step);
         } else {
-            await this.#stage.act(step, async (milliseconds) => this.#simulation.sleep(milliseconds));
+            await this.#stage.act(step, async (milliseconds) =>
+                this.#simulation.sleep(milliseconds),
+            );
         }
     }
 

@@ -13,21 +13,35 @@ export const carouselMoveWithArrowKeys = defineScenario({
     from: carouselTripPhotos,
     parameters: {},
     when: [
-        { press: "ArrowRight", target: { role: "button", name: "Next slide" }, then: [
+        {
+            press: "ArrowRight",
+            target: { role: "button", name: "Next slide" },
+            then: [
                 { state: "disabled", of: { role: "button", name: "Previous slide" }, is: false },
                 { state: "disabled", of: { role: "button", name: "Next slide" }, is: false },
-            ] },
-        { press: "ArrowRight", then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            then: [
                 { state: "disabled", of: { role: "button", name: "Previous slide" }, is: false },
                 { state: "disabled", of: { role: "button", name: "Next slide" }, is: true },
-            ] },
-        { press: "ArrowRight", target: { role: "button", name: "Previous slide" }, then: [
+            ],
+        },
+        {
+            press: "ArrowRight",
+            target: { role: "button", name: "Previous slide" },
+            then: [
                 { state: "disabled", of: { role: "button", name: "Previous slide" }, is: false },
                 { state: "disabled", of: { role: "button", name: "Next slide" }, is: true },
-            ] },
-        { press: "ArrowLeft", then: [
+            ],
+        },
+        {
+            press: "ArrowLeft",
+            then: [
                 { state: "disabled", of: { role: "button", name: "Previous slide" }, is: false },
                 { state: "disabled", of: { role: "button", name: "Next slide" }, is: false },
-            ] },
+            ],
+        },
     ],
 });

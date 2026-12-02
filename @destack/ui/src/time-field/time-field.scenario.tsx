@@ -14,25 +14,40 @@ export const timeFieldChooseDayPeriod = defineScenario({
     globals: { locale: "en-US" },
     parameters: {},
     when: [
-        { focus: { role: "spinbutton", name: "Hour" }, then: [
+        {
+            focus: { role: "spinbutton", name: "Hour" },
+            then: [
                 { focused: {}, is: "Hour" },
                 { text: { role: "group", name: "Reminder" }, is: "08:30 AM" },
-            ] },
-        { press: "9", then: [
+            ],
+        },
+        {
+            press: "9",
+            then: [
                 { focused: {}, is: "Minute" },
                 { text: { role: "group", name: "Reminder" }, is: "09:30 AM" },
-            ] },
-        { press: "4", then: [
+            ],
+        },
+        {
+            press: "4",
+            then: [
                 { focused: {}, is: "Minute" },
                 { text: { role: "group", name: "Reminder" }, is: "09:04 AM" },
-            ] },
-        { press: "5", then: [
+            ],
+        },
+        {
+            press: "5",
+            then: [
                 { focused: {}, is: "AM/PM" },
                 { text: { role: "group", name: "Reminder" }, is: "09:45 AM" },
-            ] },
-        { press: "p", then: [
+            ],
+        },
+        {
+            press: "p",
+            then: [
                 { focused: {}, is: "AM/PM" },
                 { text: { role: "group", name: "Reminder" }, is: "09:45 PM" },
-            ] },
+            ],
+        },
     ],
 });

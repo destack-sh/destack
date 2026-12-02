@@ -403,7 +403,6 @@ export class TestComputer implements AsyncDisposable {
         return { url: `${region.relay}${TUNNEL_PATH}`, computer: this };
     }
 
-
     /** Start a computer in a world, a new one by default, as its process composes it. */
     static async open(
         options: TestComputerOptions & { readonly world?: TestWorld } = {},

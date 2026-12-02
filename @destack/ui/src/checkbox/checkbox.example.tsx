@@ -14,10 +14,14 @@ export const checkboxDefault = defineScenario({
             <Checkbox {...properties} /> Accept the terms
         </Label>
     ),
-    when: [{ set: {
-        name: "terms",
-        required: true,
-    } }],
+    when: [
+        {
+            set: {
+                name: "terms",
+                required: true,
+            },
+        },
+    ],
 });
 
 /** The terms checkbox checked. */
@@ -30,11 +34,15 @@ export const checkboxChecked = defineScenario({
             <Checkbox {...properties} /> Accept the terms
         </Label>
     ),
-    when: [{ set: {
-        name: "terms",
-        required: true,
-        checked: true,
-    } }],
+    when: [
+        {
+            set: {
+                name: "terms",
+                required: true,
+                checked: true,
+            },
+        },
+    ],
 });
 
 /** The terms checkbox marked invalid, as a form shows it before the terms are accepted. */
@@ -47,11 +55,15 @@ export const checkboxInvalid = defineScenario({
             <Checkbox {...properties} /> Accept the terms
         </Label>
     ),
-    when: [{ set: {
-        name: "terms",
-        required: true,
-        "aria-invalid": "true",
-    } }],
+    when: [
+        {
+            set: {
+                name: "terms",
+                required: true,
+                "aria-invalid": "true",
+            },
+        },
+    ],
 });
 
 /** Channels a person is told by, with a box for them all and one that stays. */

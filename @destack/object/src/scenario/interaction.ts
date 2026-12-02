@@ -88,7 +88,11 @@ export const ObjectObservation = schema.union([
 export type ObjectObservation = schema.Infer<typeof ObjectObservation>;
 
 /** The interaction of object worlds: people calling the methods of the packages a store serves. */
-export const objectInteraction = defineInteraction<CallStep, ObjectObservation, Record<never, never>>({
+export const objectInteraction = defineInteraction<
+    CallStep,
+    ObjectObservation,
+    Record<never, never>
+>({
     name: "object",
     step: CallStep,
     observation: ObjectObservation,

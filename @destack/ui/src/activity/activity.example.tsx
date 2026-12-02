@@ -107,7 +107,11 @@ export const activityItemHandover = defineScenario({
             </Activity>
         );
     },
-    when: [{ set: {
-        condensed: true,
-    } }],
+    when: [
+        {
+            set: {
+                condensed: true,
+            },
+        },
+    ],
 });

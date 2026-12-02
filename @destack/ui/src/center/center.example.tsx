@@ -55,8 +55,12 @@ export const centerForm = defineScenario({
             </Stack>
         </Center>
     ),
-    when: [{ set: {
-        intrinsic: true,
-        max: "24rem",
-    } }],
+    when: [
+        {
+            set: {
+                intrinsic: true,
+                max: "24rem",
+            },
+        },
+    ],
 });

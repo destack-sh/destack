@@ -12,15 +12,27 @@ export const workOnRepository = defineScenario({
     interaction: forgeInteraction,
     name: "workOn",
     description: t`Create a platform repository, push to it, clone it and pull it.`,
-    
+
     parameters: PARAMETERS,
     when: [
         { create: {}, operation: "repository.create", times: "{runs}", warmup: "{warmup}" },
         // commit once per push, and once more for the clones to pull
         { commit: "{runs + warmup + 1}" },
         { push: {}, operation: "repository.push", times: "{runs}", warmup: "{warmup}" },
-        { clone: {}, operation: "repository.clone", times: "{runs}", warmup: "{warmup}", then: [{ read: "synced", is: true }] },
+        {
+            clone: {},
+            operation: "repository.clone",
+            times: "{runs}",
+            warmup: "{warmup}",
+            then: [{ read: "synced", is: true }],
+        },
         { push: {} },
-        { pull: {}, operation: "repository.pull", times: "{runs}", warmup: "{warmup}", then: [{ read: "synced", is: true }] },
+        {
+            pull: {},
+            operation: "repository.pull",
+            times: "{runs}",
+            warmup: "{warmup}",
+            then: [{ read: "synced", is: true }],
+        },
     ],
 });

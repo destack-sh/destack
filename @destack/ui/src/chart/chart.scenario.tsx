@@ -13,14 +13,17 @@ export const chartMoveBetweenPoints = defineScenario({
     from: chartBar,
     parameters: {},
     when: [
-        { focus: { role: "img", name: "Notes per notebook" }, then: [
-                { name: { role: "status" }, is: "Notebook: Work\nNotes: 93" },
-            ] },
-        { press: "ArrowRight", then: [
-                { name: { role: "status" }, is: "Notebook: Trips\nNotes: 36" },
-            ] },
-        { press: "ArrowLeft", then: [
-                { name: { role: "status" }, is: "Notebook: Work\nNotes: 93" },
-            ] },
+        {
+            focus: { role: "img", name: "Notes per notebook" },
+            then: [{ name: { role: "status" }, is: "Notebook: Work\nNotes: 93" }],
+        },
+        {
+            press: "ArrowRight",
+            then: [{ name: { role: "status" }, is: "Notebook: Trips\nNotes: 36" }],
+        },
+        {
+            press: "ArrowLeft",
+            then: [{ name: { role: "status" }, is: "Notebook: Work\nNotes: 93" }],
+        },
     ],
 });

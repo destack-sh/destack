@@ -19,9 +19,13 @@ export const accordionHelpQuestions = defineScenario({
             </AccordionItem>
         </Accordion>
     ),
-    when: [{ set: {
-        defaultValue: "sharing",
-    } }],
+    when: [
+        {
+            set: {
+                defaultValue: "sharing",
+            },
+        },
+    ],
 });
 
 /** A help page's questions with every answer open. */

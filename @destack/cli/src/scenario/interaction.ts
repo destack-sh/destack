@@ -22,7 +22,11 @@ export const TerminalObservation = schema.object({
 export type TerminalObservation = schema.Infer<typeof TerminalObservation>;
 
 /** The interaction of terminal worlds, which the command line's driver plays. */
-export const terminalInteraction = defineInteraction<TerminalStep, TerminalObservation, Record<never, never>>({
+export const terminalInteraction = defineInteraction<
+    TerminalStep,
+    TerminalObservation,
+    Record<never, never>
+>({
     name: "terminal",
     step: TerminalStep,
     observation: TerminalObservation,

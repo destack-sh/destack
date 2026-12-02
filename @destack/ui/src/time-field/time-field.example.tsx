@@ -41,8 +41,12 @@ export const timeFieldBesideDatePicker = defineScenario({
             <TimeField {...properties} />
         </div>
     ),
-    when: [{ set: {
-        "aria-label": "Remind at",
-        defaultValue: "09:00",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Remind at",
+                defaultValue: "09:00",
+            },
+        },
+    ],
 });

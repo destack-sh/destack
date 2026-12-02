@@ -93,9 +93,13 @@ export const feedActivity = defineScenario({
             </Feed>
         );
     },
-    when: [{ set: {
-        "aria-label": "Activity",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Activity",
+            },
+        },
+    ],
 });
 
 /** A conversation that starts at its newest message and loads older ones above. */

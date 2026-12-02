@@ -231,7 +231,9 @@ function treeRows(container: Element): (string | null)[][] {
 }
 
 test("group rows with totals", () => {
-    const { container } = render(() => dataTableGrouped.render?.(Scenario.properties(dataTableGrouped)));
+    const { container } = render(() =>
+        dataTableGrouped.render?.(Scenario.properties(dataTableGrouped)),
+    );
     const collapsed = treeRows(container);
     const role = container.querySelector("table")?.getAttribute("role");
     container.querySelector<HTMLElement>("[aria-label='Expand row']")?.click();
@@ -254,7 +256,9 @@ test("group rows with totals", () => {
 });
 
 test("expand sub rows", () => {
-    const { container } = render(() => dataTableNested.render?.(Scenario.properties(dataTableNested)));
+    const { container } = render(() =>
+        dataTableNested.render?.(Scenario.properties(dataTableNested)),
+    );
     const expanded = treeRows(container);
     container.querySelector<HTMLElement>("[aria-label='Collapse row']")?.click();
     flush();

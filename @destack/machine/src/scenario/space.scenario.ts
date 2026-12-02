@@ -9,10 +9,15 @@ export const create = defineScenario({
     interaction: machineInteraction,
     name: "create",
     description: t`Create a space until the home computer serves it.`,
-    
+
     parameters: {},
     when: [
-        { create: "team", operation: "space.create", times: 1, then: [{ spans: { name: "destack.space.start", host: "home" }, count: 1 }] },
+        {
+            create: "team",
+            operation: "space.create",
+            times: 1,
+            then: [{ spans: { name: "destack.space.start", host: "home" }, count: 1 }],
+        },
     ],
 });
 
@@ -22,11 +27,17 @@ export const move = defineScenario({
     interaction: machineInteraction,
     name: "move",
     description: t`Move a space to the owner's laptop until it serves it.`,
-    
+
     parameters: {},
     when: [
         { create: "team" },
         { open: "laptop" },
-        { move: "team", computer: "laptop", operation: "space.move", times: 1, then: [{ spans: { name: "destack.space.start", host: "laptop" }, count: 1 }] },
+        {
+            move: "team",
+            computer: "laptop",
+            operation: "space.move",
+            times: 1,
+            then: [{ spans: { name: "destack.space.start", host: "laptop" }, count: 1 }],
+        },
     ],
 });

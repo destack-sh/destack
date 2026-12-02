@@ -25,9 +25,13 @@ export const switcherPlans = defineScenario({
             ))}
         </Switcher>
     ),
-    when: [{ set: {
-        threshold: "40rem",
-    } }],
+    when: [
+        {
+            set: {
+                threshold: "40rem",
+            },
+        },
+    ],
 });
 
 /** The plans stacked below a wider threshold. */
@@ -51,7 +55,11 @@ export const switcherPlansStacked = defineScenario({
             ))}
         </Switcher>
     ),
-    when: [{ set: {
-        threshold: "60rem",
-    } }],
+    when: [
+        {
+            set: {
+                threshold: "60rem",
+            },
+        },
+    ],
 });

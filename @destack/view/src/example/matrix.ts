@@ -73,7 +73,9 @@ export class Matrix<Of = unknown> {
         this.#grid = undefined;
         this.#disposals = [];
         this.#layout =
-            frame.scenario.layout === "fullscreen" ? { kind: "frame", ...WINDOW } : { kind: "page" };
+            frame.scenario.layout === "fullscreen"
+                ? { kind: "frame", ...WINDOW }
+                : { kind: "page" };
         this.#draw();
     }
 

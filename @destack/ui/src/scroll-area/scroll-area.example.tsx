@@ -54,10 +54,14 @@ export const scrollAreaNotebookTags = defineScenario({
             <For each={TAGS}>{(tag) => <p {...style.attrs(text.sm, styles.tag)}>{tag}</p>}</For>
         </ScrollArea>
     ),
-    when: [{ set: {
-        orientation: "vertical",
-        "aria-label": "Tags",
-    } }],
+    when: [
+        {
+            set: {
+                orientation: "vertical",
+                "aria-label": "Tags",
+            },
+        },
+    ],
 });
 
 /** A row of labels wider than its region, scrolling sideways. */
@@ -78,10 +82,14 @@ export const scrollAreaLabelStrip = defineScenario({
             </div>
         </ScrollArea>
     ),
-    when: [{ set: {
-        orientation: "horizontal",
-        "aria-label": "Labels",
-    } }],
+    when: [
+        {
+            set: {
+                orientation: "horizontal",
+                "aria-label": "Labels",
+            },
+        },
+    ],
 });
 
 /** A long list of tags with its one bar set on its own. */

@@ -13,30 +13,47 @@ export const autocompleteFilterMoveAndChoose = defineScenario({
     from: autocompleteFruit,
     parameters: {},
     when: [
-        { fill: { role: "combobox", name: "Fruit" }, value: "an", then: [
+        {
+            fill: { role: "combobox", name: "Fruit" },
+            value: "an",
+            then: [
                 { texts: { role: "option" }, is: ["Banana", "Mango"] },
                 { texts: { role: "option", selected: true }, is: ["Banana"] },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { texts: { role: "option" }, is: ["Banana", "Mango"] },
                 { texts: { role: "option", selected: true }, is: ["Mango"] },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "ArrowDown", then: [
+            ],
+        },
+        {
+            press: "ArrowDown",
+            then: [
                 { texts: { role: "option" }, is: ["Banana", "Mango"] },
                 { texts: { role: "option", selected: true }, is: ["Mango"] },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { fill: { role: "combobox", name: "Fruit" }, value: "trop", then: [
+            ],
+        },
+        {
+            fill: { role: "combobox", name: "Fruit" },
+            value: "trop",
+            then: [
                 { texts: { role: "option" }, is: ["Mango"] },
                 { texts: { role: "option", selected: true }, is: ["Mango"] },
                 { text: { role: "status" }, is: "" },
-            ] },
-        { press: "Enter", then: [
+            ],
+        },
+        {
+            press: "Enter",
+            then: [
                 { texts: { role: "option" }, is: ["Mango"] },
                 { texts: { role: "option", selected: true }, is: ["Mango"] },
                 { text: { role: "status" }, is: "Mango" },
-            ] },
+            ],
+        },
     ],
 });

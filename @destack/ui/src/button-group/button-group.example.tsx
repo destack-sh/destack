@@ -18,9 +18,13 @@ export const buttonGroupSplitSave = defineScenario({
             </Button>
         </ButtonGroup>
     ),
-    when: [{ set: {
-        "aria-label": "Save",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Save",
+            },
+        },
+    ],
 });
 
 /** The split save button stacked. */
@@ -37,8 +41,12 @@ export const buttonGroupSplitSaveVertical = defineScenario({
             </Button>
         </ButtonGroup>
     ),
-    when: [{ set: {
-        orientation: "vertical",
-        "aria-label": "Save",
-    } }],
+    when: [
+        {
+            set: {
+                orientation: "vertical",
+                "aria-label": "Save",
+            },
+        },
+    ],
 });

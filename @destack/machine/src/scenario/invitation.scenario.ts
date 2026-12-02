@@ -9,7 +9,7 @@ export const create = defineScenario({
     interaction: machineInteraction,
     name: "create",
     description: t`Invite a person to own a new space.`,
-    
+
     parameters: {},
     when: [
         { create: "team" },
@@ -24,7 +24,7 @@ export const accept = defineScenario({
     interaction: machineInteraction,
     name: "accept",
     description: t`Accept an invitation to own a new space.`,
-    
+
     parameters: {},
     when: [
         { create: "team" },

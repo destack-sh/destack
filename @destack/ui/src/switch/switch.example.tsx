@@ -13,10 +13,14 @@ export const switchNotifications = defineScenario({
             <Switch {...properties} /> Notifications
         </Label>
     ),
-    when: [{ set: {
-        name: "notifications",
-        defaultChecked: true,
-    } }],
+    when: [
+        {
+            set: {
+                name: "notifications",
+                defaultChecked: true,
+            },
+        },
+    ],
 });
 
 /** A switch composed from its root and thumb parts. */
@@ -32,7 +36,11 @@ export const switchComposed = defineScenario({
             Airplane mode
         </Label>
     ),
-    when: [{ set: {
-        name: "airplane-mode",
-    } }],
+    when: [
+        {
+            set: {
+                name: "airplane-mode",
+            },
+        },
+    ],
 });

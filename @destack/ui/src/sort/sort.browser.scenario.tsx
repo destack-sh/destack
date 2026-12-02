@@ -17,11 +17,20 @@ export const sortReverseAndRemove = defineScenario({
     parameters: {},
     when: [
         { click: { role: "button", name: "2 sorts" }, then: [{ count: items, is: 2 }] },
-        { click: { role: "button", name: "Newest first" }, then: [{ focused: {}, is: "Oldest first" }] },
-        { click: { css: "[data-slot=sort-item][aria-label=Due] [data-slot=sort-remove]" }, then: [{ focused: {}, is: "Remove sort" }] },
-        { press: "Enter", then: [
+        {
+            click: { role: "button", name: "Newest first" },
+            then: [{ focused: {}, is: "Oldest first" }],
+        },
+        {
+            click: { css: "[data-slot=sort-item][aria-label=Due] [data-slot=sort-remove]" },
+            then: [{ focused: {}, is: "Remove sort" }],
+        },
+        {
+            press: "Enter",
+            then: [
                 { focused: {}, is: "Sort" },
                 { count: items, is: 0 },
-            ] },
+            ],
+        },
     ],
 });

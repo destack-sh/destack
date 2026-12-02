@@ -17,11 +17,17 @@ export const drawerSwipeClosed = defineScenario({
     globals: { pointer: "touch" },
     parameters: {},
     when: [
-        { pointerMove: content, position: { x: 200, y: 16 }, then: [{ visible: content, is: true }] },
+        {
+            pointerMove: content,
+            position: { x: 200, y: 16 },
+            then: [{ visible: content, is: true }],
+        },
         { pointerDown: {} },
-        { pointerMove: content, position: { x: 200, y: 140 }, then: [
-                { attribute: "data-swiping", of: content, is: "" },
-            ] },
+        {
+            pointerMove: content,
+            position: { x: 200, y: 140 },
+            then: [{ attribute: "data-swiping", of: content, is: "" }],
+        },
         { pointerUp: {}, then: [{ visible: content, is: false }] },
     ],
 });

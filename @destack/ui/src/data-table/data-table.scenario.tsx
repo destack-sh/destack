@@ -13,7 +13,10 @@ export const dataTableMoveBetweenCells = defineScenario({
     from: dataTableDefault,
     parameters: {},
     when: [
-        { focus: { css: "tbody tr:first-child td[data-column=title]" }, then: [{ focused: {}, is: "Groceries" }] },
+        {
+            focus: { css: "tbody tr:first-child td[data-column=title]" },
+            then: [{ focused: {}, is: "Groceries" }],
+        },
         { press: "ArrowDown", then: [{ focused: {}, is: "Trip to Lisbon" }] },
         { press: "ArrowRight", then: [{ focused: {}, is: "940" }] },
         { press: "Home", then: [{ focused: {}, is: "Select row" }] },
@@ -29,7 +32,10 @@ export const dataTableJumpToEnds = defineScenario({
     from: dataTableDefault,
     parameters: {},
     when: [
-        { focus: { css: "tbody tr:first-child td[data-column=title]" }, then: [{ focused: {}, is: "Groceries" }] },
+        {
+            focus: { css: "tbody tr:first-child td[data-column=title]" },
+            then: [{ focused: {}, is: "Groceries" }],
+        },
         { press: "End", then: [{ focused: {}, is: "18" }] },
         { press: "PageDown", then: [{ focused: {}, is: "455" }] },
         { press: "PageUp", then: [{ focused: {}, is: "Words" }] },

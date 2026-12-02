@@ -23,9 +23,13 @@ export const dataListErrorDetails = defineScenario({
             </DataListItem>
         </DataList>
     ),
-    when: [{ set: {
-        orientation: "horizontal",
-    } }],
+    when: [
+        {
+            set: {
+                orientation: "horizontal",
+            },
+        },
+    ],
 });
 
 /** A note's properties, each label above its value. */
@@ -45,9 +49,13 @@ export const dataListNoteProperties = defineScenario({
             </DataListItem>
         </DataList>
     ),
-    when: [{ set: {
-        orientation: "vertical",
-    } }],
+    when: [
+        {
+            set: {
+                orientation: "vertical",
+            },
+        },
+    ],
 });
 
 /** A note's properties, its tags lined up on their own. */

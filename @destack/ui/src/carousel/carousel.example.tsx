@@ -64,9 +64,13 @@ export const carouselTripPhotos = defineScenario({
             <CarouselNext />
         </Carousel>
     ),
-    when: [{ set: {
-        "aria-label": "Photos",
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Photos",
+            },
+        },
+    ],
 });
 
 /** Trip photos that rotate on their own, with a button that stops them and a dot per photo. */
@@ -95,9 +99,13 @@ export const carouselTripPhotosRotating = defineScenario({
             </Cluster>
         </Carousel>
     ),
-    when: [{ set: {
-        "aria-label": "Trip photos",
-        loop: true,
-        autoplay: 5000,
-    } }],
+    when: [
+        {
+            set: {
+                "aria-label": "Trip photos",
+                loop: true,
+                autoplay: 5000,
+            },
+        },
+    ],
 });

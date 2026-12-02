@@ -38,7 +38,11 @@ export const objectChipTaskPurple = defineScenario({
             until Friday.
         </p>
     ),
-    when: [{ set: {
-        color: "purple",
-    } }],
+    when: [
+        {
+            set: {
+                color: "purple",
+            },
+        },
+    ],
 });

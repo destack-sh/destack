@@ -8,11 +8,15 @@ export const textareaComment = defineScenario({
     name: "comment",
     description: t`A comment box that grows with what the person writes.`,
     render: (properties) => <Textarea {...properties} />,
-    when: [{ set: {
-        name: "comment",
-        placeholder: "Add a comment",
-        "aria-label": "Comment",
-    } }],
+    when: [
+        {
+            set: {
+                name: "comment",
+                placeholder: "Add a comment",
+                "aria-label": "Comment",
+            },
+        },
+    ],
 });
 
 /** The comment box marked invalid. */
@@ -21,10 +25,14 @@ export const textareaCommentInvalid = defineScenario({
     name: "commentInvalid",
     description: t`The comment box marked invalid.`,
     render: (properties) => <Textarea {...properties} />,
-    when: [{ set: {
-        name: "comment",
-        placeholder: "Add a comment",
-        "aria-label": "Comment",
-        "aria-invalid": "true",
-    } }],
+    when: [
+        {
+            set: {
+                name: "comment",
+                placeholder: "Add a comment",
+                "aria-label": "Comment",
+                "aria-invalid": "true",
+            },
+        },
+    ],
 });

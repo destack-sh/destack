@@ -107,10 +107,7 @@ export class CodeDriver implements Driver<CodeStep, CodeObservation> {
             const difference = Difference.of(this.#source, this.#changed(step.compare));
             this.#changes = difference.changes.length;
         } else {
-            const [ours, theirs] = [
-                this.#changed(step.merge),
-                this.#changed(step.merge),
-            ];
+            const [ours, theirs] = [this.#changed(step.merge), this.#changed(step.merge)];
             this.#changes = Merge.of(this.#source, ours, theirs).chunks.length;
         }
     }

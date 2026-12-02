@@ -35,10 +35,14 @@ export const bubbleConversation = defineScenario({
             </BubbleGroup>
         </Stack>
     ),
-    when: [{ set: {
-            variant: "soft",
-            color: "gray",
-        } }],
+    when: [
+        {
+            set: {
+                variant: "soft",
+                color: "gray",
+            },
+        },
+    ],
 });
 
 /** A booked ferry, confirmed in a soft bubble. */
@@ -54,9 +58,13 @@ export const bubbleBooking = defineScenario({
             </BubbleContent>
         </Bubble>
     ),
-    when: [{ set: {
-            variant: "soft",
-        } }],
+    when: [
+        {
+            set: {
+                variant: "soft",
+            },
+        },
+    ],
 });
 
 /** Two reactions over the edge of a bubble. */
@@ -78,8 +86,12 @@ export const bubbleOverlayReactions = defineScenario({
             </BubbleOverlay>
         </Bubble>
     ),
-    when: [{ set: {
-            role: "img",
-            "aria-label": "Reactions: heart, thumbs up",
-        } }],
+    when: [
+        {
+            set: {
+                role: "img",
+                "aria-label": "Reactions: heart, thumbs up",
+            },
+        },
+    ],
 });

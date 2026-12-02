@@ -97,7 +97,10 @@ export class Stage {
         const element = container.ownerDocument.createElement("div");
         container.append(element);
         const own = scenario.globals === undefined ? undefined : Globals.parse(scenario.globals);
-        const globals = page.globals === undefined && own === undefined ? undefined : { ...page.globals, ...own };
+        const globals =
+            page.globals === undefined && own === undefined
+                ? undefined
+                : { ...page.globals, ...own };
         mounted.defer(
             renderScenario(
                 element,
@@ -262,7 +265,9 @@ export class Stage {
         }
         // refuse a call, which a view makes when it opens, before its other steps
         else if ("call" in step) {
-            throw new TypeError(`a page makes '${step.call}' only as its view opens, before other steps`);
+            throw new TypeError(
+                `a page makes '${step.call}' only as its view opens, before other steps`,
+            );
         }
         // let time pass, refusing the simulation's faults, which a page has none of
         else if ("wait" in step) {
@@ -322,7 +327,9 @@ export class Stage {
         } else if ("name" in observation) {
             return computeAccessibleName(this.locate(observation.name));
         } else if ("names" in observation) {
-            return this.locateAll(observation.names).map((element) => computeAccessibleName(element));
+            return this.locateAll(observation.names).map((element) =>
+                computeAccessibleName(element),
+            );
         } else if ("text" in observation) {
             return readText(this.locate(observation.text));
         } else if ("texts" in observation) {
@@ -525,8 +532,12 @@ function isModal(dialog: Element): boolean {
 }
 
 /** Report whether a module's export is a scenario a page shows. */
-function isShowable(value: unknown): value is Scenario<unknown, unknown, unknown, unknown, JSX.Element> {
-    return typeof value === "object" && value !== null && "kind" in value && value.kind === "scenario";
+function isShowable(
+    value: unknown,
+): value is Scenario<unknown, unknown, unknown, unknown, JSX.Element> {
+    return (
+        typeof value === "object" && value !== null && "kind" in value && value.kind === "scenario"
+    );
 }
 
 /** A page's scenarios by name, each with how to load it. */

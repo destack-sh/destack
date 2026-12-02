@@ -80,10 +80,14 @@ export const virtualListLog = defineScenario({
             )}
         </VirtualList>
     ),
-    when: [{ set: {
-        gap: 0,
-        "aria-label": "Log",
-    } }],
+    when: [
+        {
+            set: {
+                gap: 0,
+                "aria-label": "Log",
+            },
+        },
+    ],
 });
 
 /** A thousand days side by side. */

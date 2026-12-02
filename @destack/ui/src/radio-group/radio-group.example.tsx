@@ -18,11 +18,15 @@ export const radioGroupListDensity = defineScenario({
             </Label>
         </RadioGroup>
     ),
-    when: [{ set: {
-        name: "density",
-        "aria-label": "Density",
-        defaultValue: "regular",
-    } }],
+    when: [
+        {
+            set: {
+                name: "density",
+                "aria-label": "Density",
+                defaultValue: "regular",
+            },
+        },
+    ],
 });
 
 /** The density choices of a list, the spacious radio set on its own. */
@@ -64,9 +68,13 @@ export const radioGroupListDensityComposed = defineScenario({
             </Label>
         </RadioGroup>
     ),
-    when: [{ set: {
-        name: "density",
-        "aria-label": "Density",
-        defaultValue: "regular",
-    } }],
+    when: [
+        {
+            set: {
+                name: "density",
+                "aria-label": "Density",
+                defaultValue: "regular",
+            },
+        },
+    ],
 });

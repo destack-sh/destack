@@ -19,15 +19,9 @@ export const resizablePanelGroupMoveToPixelLimits = defineScenario({
     from: resizablePanelGroupInboxSplit,
     parameters: {},
     when: [
-        { focus: splitter, then: [
-                { attribute: "aria-valuemin", of: splitter, is: "30" },
-            ] },
-        { press: "Home", then: [
-                { attribute: "aria-valuenow", of: splitter, is: "30" },
-            ] },
-        { press: "End", then: [
-                { attribute: "aria-valuenow", of: splitter, is: "60" },
-            ] },
+        { focus: splitter, then: [{ attribute: "aria-valuemin", of: splitter, is: "30" }] },
+        { press: "Home", then: [{ attribute: "aria-valuenow", of: splitter, is: "30" }] },
+        { press: "End", then: [{ attribute: "aria-valuenow", of: splitter, is: "60" }] },
     ],
 });
 
@@ -44,9 +38,7 @@ export const resizablePanelGroupDragBeside = defineScenario({
         { pointerMove: group, position: { x: 324, y: 100 } },
         { pointerDown: {} },
         { pointerMove: group, position: { x: 404, y: 100 } },
-        { pointerUp: {}, then: [
-                { attribute: "aria-valuenow", of: splitter, is: "50" },
-            ] },
+        { pointerUp: {}, then: [{ attribute: "aria-valuenow", of: splitter, is: "50" }] },
     ],
 });
 
@@ -63,8 +55,6 @@ export const resizablePanelGroupDragRightToLeft = defineScenario({
         { pointerMove: group, position: { x: 476, y: 100 } },
         { pointerDown: {} },
         { pointerMove: group, position: { x: 396, y: 100 } },
-        { pointerUp: {}, then: [
-                { attribute: "aria-valuenow", of: splitter, is: "50" },
-            ] },
+        { pointerUp: {}, then: [{ attribute: "aria-valuenow", of: splitter, is: "50" }] },
     ],
 });

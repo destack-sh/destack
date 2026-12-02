@@ -25,7 +25,9 @@ const record = schema.object({
 export const ObjectWorldRecord = Object.assign(record, {
     /** Read the record the world's image kept, an empty one in a fresh world. */
     read(simulation: Simulation): ObjectWorldRecord {
-        return record.parse(simulation.restored("object") ?? { scope: null, people: {}, bound: {} });
+        return record.parse(
+            simulation.restored("object") ?? { scope: null, people: {}, bound: {} },
+        );
     },
 
     /** Keep a driver's record in the world's images, as it reads at each image. */

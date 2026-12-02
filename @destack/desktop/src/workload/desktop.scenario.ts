@@ -9,7 +9,7 @@ export const startQuitAndRestart = defineScenario({
     interaction: desktopInteraction,
     name: "startQuitAndRestart",
     description: t`Start the desktop on a laptop until its first window opens, quit it, and start it again.`,
-    
+
     parameters: {},
     when: [
         { launch: {}, operation: "desktop.start" },

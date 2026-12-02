@@ -9,8 +9,7 @@ import { apply, Universe } from "./index.ts";
 import { BasicCredential } from "@destack/environment";
 import { PackageId } from "@destack/package";
 import registryPackage from "@destack/registry/package";
-import { Account, group, Placement } from "@destack/account/object";
-import accountPackage from "@destack/account/package";
+import { Account, Placement } from "@destack/account/object";
 import { TEST_UNIVERSE } from "../test/universe.ts";
 
 test("start a universe", async () => {
