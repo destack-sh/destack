@@ -4,7 +4,7 @@ import type {} from "@destack/package/import-meta";
 import {
     TABLE,
     DatabaseError,
-    type Condition,
+    Condition,
     Key,
     type Row,
     type Table,
@@ -19,7 +19,7 @@ import { Dataflow, type DataflowInspection } from "../dataflow/dataflow.ts";
 import { Run, type Walk } from "../dataflow/run.ts";
 import { type Decision, Patch, ViewRecord } from "../dataflow/sink.ts";
 import { View } from "../dataflow/view.ts";
-import { type Affected, ALL_ROWS, type Audience, NO_ROWS, Watch } from "./audience.ts";
+import { type Audience, Watch } from "./audience.ts";
 import type { Feed } from "./feed.ts";
 
 /** The recent advances an evaluation stores for the streams that share it. */
@@ -391,15 +391,16 @@ export class Evaluation {
             const position = { ...after, sequence: nth(changes, -1).sequence };
             await this.#feed.scheduler.yield();
 
-            // decide every row again when an access change affects them all
+            // decide every row again on a changed decision, or on reached rows unless rowwise
             const previous = { ...after, sequence: from };
-            const affected = await this.#affected(changes);
-            if (affected.kind === "all" || (affected.kind === "rows" && !this.isRowwise)) {
+            const isRedecided = await this.#redecides(changes);
+            const reads = isRedecided ? [] : await this.#rows(changes);
+            if (isRedecided || (reads.length > 0 && !this.isRowwise)) {
                 yield await this.redecide(previous, position, isComplete, changes);
             }
-            // decide the changed and affected rows by their images
+            // decide the changed rows and the rows their changes reach by their images
             else if (this.isRowwise) {
-                const patch = await this.#decideImages(previous, position, changes, affected);
+                const patch = await this.#decideImages(previous, position, changes, reads);
                 if (patch.size > 0) {
                     yield await patch.page(position, this.#audience, this.#feed, this.#record, {
                         reset: false,
@@ -566,7 +567,9 @@ export class Evaluation {
         previous: LogPosition,
         position: LogPosition,
         changes: readonly Change[],
-        affected: Affected,
+        reads: readonly ((
+            positions: readonly LogPosition[],
+        ) => Promise<ReadonlyMap<Table, Condition>>)[],
     ): Promise<Patch> {
         // take each changed row's first and last image
         const images = new Map<string, Image>();
@@ -580,24 +583,23 @@ export class Evaluation {
             });
         }
 
-        // add the rows an access change affects, as they stand before the changes and after them
+        // add the rows the changes reach, as they stand before the changes and after them
         const changed = new Set(images.keys());
-        if (affected.kind === "rows") {
-            for (const [table, where] of await affected.read([previous, position])) {
-                const [before, after] = await Promise.all([
-                    this.#view(previous).matching(table, where),
-                    this.#view(position).matching(table, where),
-                ]);
-                for (const [side, rows] of [
-                    ["before", before],
-                    ["after", after],
-                ] as const) {
-                    for (const row of rows) {
-                        const key = Key.name(table, row);
-                        if (!changed.has(key)) {
-                            const image = images.get(key) ?? { table, before: null, after: null };
-                            images.set(key, { ...image, [side]: row });
-                        }
+        const sets = await Promise.all(reads.map((read) => read([previous, position])));
+        for (const [table, where] of Condition.union(sets)) {
+            const [before, after] = await Promise.all([
+                this.#view(previous).matching(table, where),
+                this.#view(position).matching(table, where),
+            ]);
+            for (const [side, rows] of [
+                ["before", before],
+                ["after", after],
+            ] as const) {
+                for (const row of rows) {
+                    const key = Key.name(table, row);
+                    if (!changed.has(key)) {
+                        const image = images.get(key) ?? { table, before: null, after: null };
+                        images.set(key, { ...image, [side]: row });
                     }
                 }
             }
@@ -605,7 +607,7 @@ export class Evaluation {
 
         // decide the images before the changes, then refresh the access and decide them after
         const was = await this.#selected(previous, images, "before");
-        if (affected.kind === "rows") {
+        if (reads.length > 0) {
             await this.#audience.refresh();
         }
         const is = await this.#selected(position, images, "after");
@@ -768,38 +770,22 @@ export class Evaluation {
         };
     }
 
-    /** Join the rows some changes affect beyond themselves. */
-    async #affected(changes: readonly Change[]): Promise<Affected> {
-        // take the rows each change affects, every row once one affects all
-        const reads: ((
-            positions: readonly LogPosition[],
-        ) => Promise<ReadonlyMap<Table, Condition>>)[] = [];
-        for (const change of changes) {
-            const affected = await this.#audience.affects(change);
-            if (affected.kind === "all") {
-                return ALL_ROWS;
-            } else if (affected.kind === "rows") {
-                reads.push(affected.read);
-            }
-        }
+    /** Report whether some changes alter the audience's own decisions. */
+    async #redecides(changes: readonly Change[]): Promise<boolean> {
+        const redecided = await Promise.all(
+            changes.map((change) => this.#audience.redecides(change)),
+        );
 
-        return reads.length === 0
-            ? NO_ROWS
-            : {
-                  kind: "rows",
-                  read: async (positions) =>
-                      Evaluation.#joined(await Promise.all(reads.map((read) => read(positions)))),
-              };
+        return redecided.some(Boolean);
     }
 
-    /** Join the conditions of several affected row sets, table by table. */
-    static #joined(sets: readonly ReadonlyMap<Table, Condition>[]): Map<Table, Condition> {
-        const wheres = new Map<Table, Condition[]>();
-        for (const [table, where] of sets.flatMap((set) => [...set])) {
-            wheres.set(table, [...(wheres.get(table) ?? []), where]);
-        }
+    /** Find the reads of the rows some changes reach beyond themselves. */
+    async #rows(
+        changes: readonly Change[],
+    ): Promise<((positions: readonly LogPosition[]) => Promise<ReadonlyMap<Table, Condition>>)[]> {
+        const reads = await Promise.all(changes.map((change) => this.#audience.rows(change)));
 
-        return new Map([...wheres].map(([table, each]) => [table, { OR: each }]));
+        return reads.filter((read) => read !== undefined);
     }
 
     /** Show the feed's database as of a position. */

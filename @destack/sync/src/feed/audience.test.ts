@@ -3,7 +3,7 @@ import { expect, refusal, test } from "@destack/test";
 import { nth, schema } from "@destack/schema";
 import { eq, sql, type Table, Expression, type Row, type Change } from "@destack/db";
 import { Feed } from "./feed.ts";
-import { EVERYONE, type Audience, ALL_ROWS, NO_ROWS } from "./audience.ts";
+import { EVERYONE, type Audience } from "./audience.ts";
 import type { Page } from "../query/page.ts";
 import type { Query } from "../query/query.ts";
 import {
@@ -167,7 +167,8 @@ test("follow visibility changes", async () => {
         readable: async (table) =>
             table === task ? sql`${task.id} IN (SELECT ${note.id} FROM ${note})` : sql`true`,
         key: "granted",
-        affects: async (change: Change) => (change.table === note ? ALL_ROWS : NO_ROWS),
+        redecides: async (change: Change) => change.table === note,
+        rows: async () => undefined,
     };
     const grant = {
         title: "grant",

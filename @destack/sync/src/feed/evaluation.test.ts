@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { eq, type Row, type Table, type Change } from "@destack/db";
 import { View } from "../dataflow/view.ts";
 import { first, note, open, project, START } from "../test/fixture.ts";
-import { type Affected, ALL_ROWS, type Audience, NO_ROWS, Watch } from "./audience.ts";
+import { type Audience, Watch } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
 import { Feed } from "./feed.ts";
 import type { Page, RowChange } from "../query/page.ts";
@@ -67,9 +67,14 @@ class SwitchingAudience implements Audience {
         this.#current = this.#next;
     }
 
-    /** Decide nothing beyond rows themselves. */
-    async affects(_change: Change): Promise<Affected> {
-        return NO_ROWS;
+    /** Keep the decisions on every change. */
+    async redecides(_change: Change): Promise<boolean> {
+        return false;
+    }
+
+    /** Reach no rows beyond the changed ones. */
+    async rows(_change: Change): Promise<undefined> {
+        return undefined;
     }
 }
 
@@ -132,9 +137,14 @@ class TimedAudience implements Audience {
         this.#current = this.#decided();
     }
 
-    /** Decide nothing beyond rows themselves. */
-    async affects(_change: Change): Promise<Affected> {
-        return NO_ROWS;
+    /** Keep the decisions on every change. */
+    async redecides(_change: Change): Promise<boolean> {
+        return false;
+    }
+
+    /** Reach no rows beyond the changed ones. */
+    async rows(_change: Change): Promise<undefined> {
+        return undefined;
     }
 
     /** Read the conditions deciding as of now. */
@@ -149,8 +159,8 @@ class ProjectAudience extends ConditionAudience {
     override readonly watches = [Watch.of(project, ["inbox"])];
 
     /** Decide again on a project change. */
-    override async affects(change: Change): Promise<Affected> {
-        return change.table === project ? ALL_ROWS : NO_ROWS;
+    override async redecides(change: Change): Promise<boolean> {
+        return change.table === project;
     }
 }
 
