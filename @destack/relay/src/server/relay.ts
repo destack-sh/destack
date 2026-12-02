@@ -232,7 +232,7 @@ export class Relay {
             name: "tunnel",
             key: "parentId",
             result: "process",
-            all: { table: endpoint.table, column: "parentId", where: here },
+            all: [{ table: endpoint.table, column: "parentId", where: here }],
             reads: [
                 // take a machine whose endpoint came here or left
                 { table: endpoint.table, fields: ["relay"], where: here },
