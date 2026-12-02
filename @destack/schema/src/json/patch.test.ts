@@ -1,0 +1,54 @@
+import { expect, test } from "@destack/test";
+import { z } from "zod";
+import type { JsonValue } from "./json.ts";
+import { MergePatch } from "./patch.ts";
+
+/** RFC 7396's Appendix A examples, keys written out: the original, the patch and the result. */
+const EXAMPLES: readonly (readonly [JsonValue, JsonValue, JsonValue])[] = [
+    [{ alpha: "b" }, { alpha: "c" }, { alpha: "c" }],
+    [{ alpha: "b" }, { beta: "c" }, { alpha: "b", beta: "c" }],
+    [{ alpha: "b" }, { alpha: null }, {}],
+    [{ alpha: "b", beta: "c" }, { alpha: null }, { beta: "c" }],
+    [{ alpha: ["b"] }, { alpha: "c" }, { alpha: "c" }],
+    [{ alpha: "c" }, { alpha: ["b"] }, { alpha: ["b"] }],
+    [{ alpha: { beta: "c" } }, { alpha: { beta: "d", gamma: null } }, { alpha: { beta: "d" } }],
+    [{ alpha: [{ beta: "c" }] }, { alpha: [1] }, { alpha: [1] }],
+    [
+        ["a", "b"],
+        ["c", "d"],
+        ["c", "d"],
+    ],
+    [{ alpha: "b" }, ["c"], ["c"]],
+    [{ alpha: "foo" }, null, null],
+    [{ alpha: "foo" }, "bar", "bar"],
+    [{ epsilon: null }, { alpha: 1 }, { epsilon: null, alpha: 1 }],
+    [[1, 2], { alpha: "b", gamma: null }, { alpha: "b" }],
+    [{}, { alpha: { bravo: { charlie: null } } }, { alpha: { bravo: {} } }],
+];
+
+test("apply the RFC's merge patches", () => {
+    expect(EXAMPLES.map(([target, patch]) => MergePatch.apply(target, patch))).toEqual(
+        EXAMPLES.map(([, , result]) => result),
+    );
+});
+
+test("take patches of an object schema, null removing a member", () => {
+    // patch a record of numbers and an object with a required member
+    const record = MergePatch.schema(z.record(z.string(), z.number()));
+    const object = MergePatch.schema(z.strictObject({ title: z.string(), size: z.number() }));
+
+    // take partial patches and removals, refuse wrong values, and patch no scalar schema
+    expect({
+        record: [{ alpha: 1, beta: null }, { alpha: "x" }].map(
+            (patch) => record?.safeParse(patch).success,
+        ),
+        object: [{ size: 2 }, { title: null }, { other: 1 }, { size: "x" }].map(
+            (patch) => object?.safeParse(patch).success,
+        ),
+        scalar: MergePatch.schema(z.string()),
+    }).toEqual({
+        record: [true, false],
+        object: [true, true, false, false],
+        scalar: undefined,
+    });
+});

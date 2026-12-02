@@ -8,8 +8,13 @@ export class Pattern extends RegExp {
     /** Compile a pattern for RE2, refusing the lookarounds and backreferences RE2 lacks. */
     constructor(pattern: string) {
         super(pattern, "u");
+        this.#linear = Pattern.compile(pattern);
+    }
+
+    /** Compile a pattern for RE2's linear-time matching, refusing what RE2 lacks. */
+    static compile(pattern: string): RE2JS {
         try {
-            this.#linear = RE2JS.compile(pattern);
+            return RE2JS.compile(pattern);
         } catch (error) {
             throw new TypeError(`json schema pattern '${pattern}' is not declarable`, {
                 cause: error,

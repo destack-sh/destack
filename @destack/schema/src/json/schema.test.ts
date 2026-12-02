@@ -269,10 +269,10 @@ test("refuse lookaround patterns", () => {
         built.safeParse(`${"a".repeat(40)}b`).success,
     ]).toEqual([true, false]);
 
-    // refuse a lookaround, which no linear engine matches
-    expect(() => fromJsonSchema({ type: "string", pattern: "^(?!xn$)" })).toThrow(
-        new TypeError("json schema pattern '^(?!xn$)' is not declarable"),
-    );
+    // refuse a lookaround, which no linear engine matches, when reading and when describing it
+    const refusal = new TypeError("json schema pattern '^(?!xn$)' is not declarable");
+    expect(() => fromJsonSchema({ type: "string", pattern: "^(?!xn$)" })).toThrow(refusal);
+    expect(() => toJsonSchema(schema.string().regex(/^(?!xn$)/u))).toThrow(refusal);
 });
 
 /** Draw numbers in [0, 1) from a seed, as a 32-bit linear congruential generator does. */
