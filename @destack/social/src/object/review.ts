@@ -33,7 +33,7 @@ export const review = defineObject(
                 own: relation("owner"),
             },
         },
-        traits: [published({ to: "universe", fields: ["owner", "object", "rating", "text"] })],
+        traits: [published({ to: "universe" })],
     },
     (method) => ({
         /** Review an object, once per principal. */

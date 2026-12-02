@@ -22,10 +22,7 @@ export const favourite = defineObject(
         access: {
             permissions: { own: relation("owner") },
         },
-        traits: [
-            orderable({ within: "owner", move: "own" }),
-            published({ to: "universe", fields: ["owner", "object"] }),
-        ],
+        traits: [orderable({ within: "owner", move: "own" }), published({ to: "universe" })],
     },
     (method) => ({
         /** Star an object, once per principal. */
