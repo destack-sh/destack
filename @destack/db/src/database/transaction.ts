@@ -20,8 +20,8 @@ export class TransactionState {
     readonly identity: TransactionIdentity;
     /** The telemetry context the transaction runs in, which its statements measure in. */
     readonly context: Context;
-    /** Mark the writes a replica's before each that derives rows, absent for the home's. */
-    replicaMark: (() => Promise<unknown>) | undefined = undefined;
+    /** The marking of the writes as a replica's, shared with savepoints, absent for the home's. */
+    replicaMark: ReplicaMark | undefined = undefined;
 
     /** Create the state, recording its writes and identity as the outermost transaction's. */
     constructor(
@@ -146,4 +146,32 @@ export interface TransactionOptions {
     readonly isReadOnly?: boolean;
     /** Check foreign keys per statement or at commit. */
     readonly constraints?: "immediate" | "deferred";
+}
+
+/** The marking of a transaction's writes as a replica's, which its savepoints share. */
+export class ReplicaMark {
+    /** Whether the transaction holds the marker row. */
+    isMarked = false;
+    /** Write the marker row. */
+    readonly #write: () => Promise<unknown>;
+
+    /** Create the marking, writing the marker row with a function. */
+    constructor(write: () => Promise<unknown>) {
+        this.#write = write;
+    }
+
+    /** Write the marker row once, before the first write that derives rows. */
+    async mark(): Promise<void> {
+        // write it once
+        if (this.isMarked) {
+            return;
+        }
+        this.isMarked = true;
+        await this.#write();
+    }
+
+    /** Forget the marker row a rolled back savepoint undid. */
+    unmark(): void {
+        this.isMarked = false;
+    }
 }

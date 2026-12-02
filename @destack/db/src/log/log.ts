@@ -2,6 +2,7 @@ import { sql, type SQL } from "../sql/index.ts";
 import { listed, Statement, textElements } from "../query/statement.ts";
 import { dialectSQL } from "../sql/sql.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
+import { ReplicaMark } from "../database/transaction.ts";
 import { TABLE, type RowImage, Table } from "../table/table.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { assertNever, DatabaseError } from "../error/error.ts";
@@ -355,18 +356,14 @@ export class Log {
 
         // mark the transaction as a replica's at its first write that derives rows
         const marker = sql.relation(LOG_REPLICA);
-        let isMarked = false;
-        transaction.replicaMark = async () => {
-            if (isMarked) {
-                return;
-            }
-            isMarked = true;
-            await this.database.run(sql`INSERT INTO ${marker} (slot) VALUES (1)`);
-        };
+        const mark = new ReplicaMark(() =>
+            this.database.run(sql`INSERT INTO ${marker} (slot) VALUES (1)`),
+        );
+        transaction.replicaMark = mark;
         try {
             // run the writes, then unmark a marked transaction
             const result = await run();
-            if (isMarked) {
+            if (mark.isMarked) {
                 await this.database.run(sql`DELETE FROM ${marker} WHERE slot = 1`);
             }
 

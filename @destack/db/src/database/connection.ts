@@ -46,7 +46,7 @@ import { applyPlan } from "../migration/apply.ts";
 import { changedTables, planTables, type TablePlan } from "../migration/plan.ts";
 import { mergeStates, type Merge } from "../migration/merge.ts";
 import type { Selection } from "../query/selection.ts";
-import { type TransactionOptions, TransactionState } from "./transaction.ts";
+import { type ReplicaMark, type TransactionOptions, TransactionState } from "./transaction.ts";
 import { TransactionIdentity } from "../log/transaction.ts";
 import { Log } from "../log/log.ts";
 import { Transaction } from "../log/commit.ts";
@@ -659,19 +659,26 @@ export class DatabaseConnection<
                         new TransactionIdentity(session, this.state);
                     attempt = isNested ? undefined : identity;
                     const isStamped = identity.isStamped;
+                    const mark = this.driver.transaction?.replicaMark;
+                    const isMarked = mark?.isMarked ?? false;
 
-                    // run the work, forgetting a stamp its rolled back savepoint undid
+                    // run the work
                     const result = await this.#transact(
                         session,
                         operation,
                         written,
                         scripted,
                         identity,
+                        mark,
                         signal,
                     ).catch(async (error: unknown) => {
+                        // forget the stamp and mark a rolled back savepoint undid
                         await deferring;
                         if (isNested && !isStamped) {
                             identity.unstamp();
+                        }
+                        if (isNested && !isMarked) {
+                            mark?.unmark();
                         }
                         throw error;
                     });
@@ -736,12 +743,14 @@ export class DatabaseConnection<
         written: Set<string>,
         scripted: Set<string>,
         identity: TransactionIdentity,
+        mark: ReplicaMark | undefined,
         signal?: AbortSignal,
     ): Promise<Value> {
-        // run it in the context it opened in, as its outer transaction's for a nested one
+        // run it in the context and replica mark it opened in, its outer transaction's for a nested one
         const { telemetry } = this.state.environment;
         const context = this.driver.transaction?.context ?? telemetry.context.active();
         const state = new TransactionState(written, scripted, identity, context, signal);
+        state.replicaMark = mark;
         const transaction = new DatabaseConnection(
             new DatabaseDriver(session, this.state, state, this.driver.reads),
             this.tables,

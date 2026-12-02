@@ -204,7 +204,7 @@ export class DatabaseDriver {
         if (transaction !== undefined) {
             const mark = transaction.replicaMark;
             if (mark !== undefined && this.#isDerived([...tables, ...scripted], statement)) {
-                await mark();
+                await mark.mark();
             }
             const result = await this.run(operation, statement);
             for (const table of changed(result) > 0 ? tables : []) {

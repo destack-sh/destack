@@ -9,6 +9,7 @@ import {
     uniqueIndex,
     asc,
     check,
+    DatabaseError,
     defineDatabase,
     eq,
     TABLE,
@@ -2284,6 +2285,40 @@ test("constrain home rows only", async () => {
         stored: [{ id: "u1" }, { id: "u3" }],
         pins: [{ id: "p1" }, { id: "u2" }],
         installs: [{ id: "i2" }],
+    });
+});
+
+test("write replica rows in savepoints", async () => {
+    // replicate installs, whose home rows of a stack need its arguments
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({ name: "main", tables: [], replicated: [install] }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+
+    // copy an install with masked arguments in a rolled back savepoint, then another in a kept one
+    const copy = (transaction: DatabaseConnection, id: string) =>
+        transaction.upsert(install, [{ id, scope: "other", export: "./stack" }]);
+    let undone: unknown;
+    await database.transaction((transaction) =>
+        transaction.log.asReplica(async () => {
+            undone = await refusal(() =>
+                transaction.transaction(async (savepoint) => {
+                    await copy(savepoint, "u1");
+                    throw DatabaseError.of("RECORD_INVALID", "copy is invalid: undone");
+                }),
+            );
+            await transaction.transaction((savepoint) => copy(savepoint, "u2"));
+        }),
+    );
+
+    // expect the kept savepoint's install, written as a replica's with its arguments masked
+    const stored = await database.select({ id: install.id }).from(install);
+    expect({ undone, stored }).toEqual({
+        undone: ["BAD_REQUEST", "RECORD_INVALID", "copy is invalid: undone"],
+        stored: [{ id: "u2" }],
     });
 });
 
