@@ -37,7 +37,7 @@ import {
     databaseProvider,
     DatabaseHandle,
 } from "@destack/db/database";
-import { type BuildReader, BuildImage, BuildLayer, BuildManifest } from "@destack/package/manifest";
+import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import {
     ObjectTypeReference,
     RequestId,
@@ -166,7 +166,6 @@ const WORLD_OPTIONS = [
     "name",
     "stack",
     "releases",
-    "layer",
 ] as const satisfies readonly (keyof TestSpaceOptions)[];
 
 /** Describe a space world's state outside its databases: keys, files, stack and its own world. */
@@ -1141,7 +1140,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // ship the system releases and the servers' builtin builds in the machine's layer, as a deploy does
         const stack = await TestSpace.releases(environment.crypto);
         const shipping = [stack.platform, stack.stack, stack.object, ...(withForge.builtins ?? [])];
-        const layer = options.layer ?? (await TestSpace.#distribution(shipping, environment)).layer;
+        const { layer } = await TestSpace.#distribution(shipping, environment);
         const builds = await TestBuildStore.open(join(directory, "builds"), environment, layer);
         defer(async () => {
             await buckets[Symbol.asyncDispose]();
@@ -2551,8 +2550,6 @@ export interface TestSpaceOptions {
     readonly servers?: readonly PackageImplementation[];
     /** The builds the machine links of its servers' packages, fixed before the space serves. */
     readonly builtins?: readonly BuildReader[];
-    /** The builds the machine ships, read in place, its system and builtin releases by default. */
-    readonly layer?: BuildLayer;
     /** The providers the machine's volumes offer beside its database host. */
     readonly providers?: readonly (SpaceProvider | StoreProvider)[];
     /** The moment a fixture world starts at, which a restoring simulation's clock reads. */
