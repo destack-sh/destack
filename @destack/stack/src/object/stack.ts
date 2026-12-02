@@ -1,7 +1,7 @@
 import { schema } from "@destack/schema";
 import { AWAITING_APPROVAL, PackageDirectory } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
-import { StackDefinition } from "../declare/index.ts";
+import { StackDefinition } from "../declare/definition.ts";
 
 /** A stack's evaluation: its export, arguments, placed settings and routes, and its definition. */
 export const StackEvaluation = schema.object({

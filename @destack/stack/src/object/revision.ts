@@ -1,5 +1,5 @@
 import { Installation, installation } from "./installation.ts";
-import { StackDefinition } from "../declare/index.ts";
+import { StackDefinition } from "../declare/definition.ts";
 import { type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { defineObject, field, type ObjectOf } from "@destack/object";
@@ -49,7 +49,7 @@ export const installationRevision = defineObject(
             /** The evaluated stack definition, for stacks. */
             definition: field.json(StackDefinition).optional(),
             /** The targets its package's declarations run with, by package and declaration name. */
-            bindings: field.json(schema.array(Binding)),
+            bindings: field.json(schema.array(schema.lazy(() => Binding))),
             /** The resources its build declares, which a later revision keeps while it runs. */
             requirements: field.json(schema.array(ResourceRequirement)),
             /** The installation's generation the revision was made at. */
