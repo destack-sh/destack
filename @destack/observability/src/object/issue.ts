@@ -220,7 +220,7 @@ export const issue = defineObject(
             /** The person or team working on it, as Sentry's assignee. */
             assignee: field.subject().optional(),
             /** The comments on the issue. */
-            commentCount: field.count(),
+            commentCount: field.rollup("count", "comments"),
         },
         attachments: [
             comment.attach({ by: "read" }),
