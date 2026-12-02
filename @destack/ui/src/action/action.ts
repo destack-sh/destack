@@ -38,6 +38,14 @@ export const openItem = defineAction({
     input: { items },
 });
 
+/** Close the item, returning to where it was opened. */
+export const closeItem = defineAction({
+    name: "item.close",
+    title: t.context("action")`Close`,
+    category: t.context("title")`Navigation`,
+    keybinding: "escape",
+});
+
 /** Show the item after the one shown. */
 export const nextItem = defineAction({
     name: "item.next",
