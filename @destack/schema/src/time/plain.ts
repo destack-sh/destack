@@ -69,7 +69,9 @@ export const Period = schema.object({
 export type Period = Readonly<schema.Infer<typeof Period>>;
 
 /** The schema of a calendar date. */
-const plainDateSchema = schema.string().regex(DATE_TEXT);
+const plainDateSchema = schema
+    .string()
+    .regex(DATE_TEXT, { error: "must be a calendar date such as 2026-12-31" });
 /** A calendar date without a time zone, written YYYY-MM-DD. */
 export type PlainDate = schema.Infer<typeof plainDateSchema>;
 
@@ -215,29 +217,34 @@ export const PlainDate = Object.assign(plainDateSchema, {
 });
 
 /** A time of day written HH:MM on a 24-hour clock, as Temporal's PlainTime without seconds. */
-export const PlainTime = Object.assign(schema.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u), {
-    /** Read the minutes since midnight of a time of day. */
-    minutes(time: PlainTime): number {
-        const hours = Number(time.slice(0, 2));
-        const minutes = Number(time.slice(3, 5));
+export const PlainTime = Object.assign(
+    schema
+        .string()
+        .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, { error: "must be a time such as 09:30" }),
+    {
+        /** Read the minutes since midnight of a time of day. */
+        minutes(time: PlainTime): number {
+            const hours = Number(time.slice(0, 2));
+            const minutes = Number(time.slice(3, 5));
 
-        return hours * HOUR_MINUTES + minutes;
+            return hours * HOUR_MINUTES + minutes;
+        },
+
+        /** Write the time of day some minutes after midnight, within one day. */
+        of(minutes: number): string {
+            // refuse minutes outside the day
+            if (!Number.isInteger(minutes) || minutes < 0 || minutes >= DAY_MINUTES) {
+                throw new RangeError(
+                    `time of day is invalid: '${String(minutes)}' minutes after midnight`,
+                );
+            }
+            const hours = String(Math.floor(minutes / HOUR_MINUTES)).padStart(2, "0");
+            const rest = String(minutes % HOUR_MINUTES).padStart(2, "0");
+
+            return `${hours}:${rest}`;
+        },
     },
-
-    /** Write the time of day some minutes after midnight, within one day. */
-    of(minutes: number): string {
-        // refuse minutes outside the day
-        if (!Number.isInteger(minutes) || minutes < 0 || minutes >= DAY_MINUTES) {
-            throw new RangeError(
-                `time of day is invalid: '${String(minutes)}' minutes after midnight`,
-            );
-        }
-        const hours = String(Math.floor(minutes / HOUR_MINUTES)).padStart(2, "0");
-        const rest = String(minutes % HOUR_MINUTES).padStart(2, "0");
-
-        return `${hours}:${rest}`;
-    },
-});
+);
 /** A time of day, written HH:MM. */
 export type PlainTime = schema.Infer<typeof PlainTime>;
 
