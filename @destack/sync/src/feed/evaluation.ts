@@ -298,10 +298,8 @@ export class Evaluation {
             for (const [key, table] of dataflow.sink.rows()) {
                 released.rows.set(key, { table, row: Key.parse(table, key), operation: "delete" });
             }
-            for (const node of dataflow.nodes) {
-                if (node.aggregate !== undefined) {
-                    released.clear(node);
-                }
+            for (const { node, group } of dataflow.sink.groups()) {
+                released.result(node, group, undefined);
             }
         }
         this.#dataflows.clear();
@@ -455,20 +453,20 @@ export class Evaluation {
 
     /** Walk the queries as of a view, returning the last page. */
     async *#walk(view: View, walk: Walk): AsyncGenerator<Page, Page> {
-        // walk each query in turn, sending a snapshot's full pages as they fill
+        // clear every query's aggregates of a rebuilt subscriber first, as queries share relations' groups
         let isFirst = walk === "snapshot";
-        const pending: Patch[] = [];
+        const cleared = new Patch();
+        const pending: Patch[] = walk === "rebuild" ? [cleared] : [];
+        for (const node of walk === "rebuild" ? this.nodes : []) {
+            if (node.aggregate !== undefined) {
+                cleared.clear(node);
+            }
+        }
+
+        // walk each query in turn, sending a snapshot's full pages as they fill
         for (const dataflow of this.#dataflows.values()) {
-            // clear the aggregates of a rebuilt subscriber
             const run = new Run(view, this.#audience, walk);
             pending.push(run.patch);
-            if (walk === "rebuild") {
-                for (const node of dataflow.nodes) {
-                    if (node.aggregate !== undefined) {
-                        run.patch.clear(node);
-                    }
-                }
-            }
 
             // select the query's rows and results
             const batches = await dataflow.hydrate(run);
@@ -674,11 +672,16 @@ export class Evaluation {
 
     /** Join the queries' decisions into the subscriber's rows. */
     #union(patches: readonly Patch[], walk: Walk | undefined): Patch {
-        // take every group as decided, as each belongs to one query
+        // take every group as decided, keeping a leaving group another query still shows
         const union = new Patch();
+        const dataflows = [...this.#dataflows.values()];
         for (const patch of patches) {
             for (const [key, result] of patch.results) {
-                union.results.set(key, result);
+                const isLeaving = result.group !== null && result.values === null;
+                const isShown = dataflows.some((dataflow) => dataflow.sink.shows(key));
+                if (!isLeaving || !isShown) {
+                    union.results.set(key, result);
+                }
             }
         }
 

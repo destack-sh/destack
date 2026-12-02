@@ -133,7 +133,7 @@ function select(
     for (const row of selected) {
         retain(table, row, evaluation);
     }
-    measureRelations(name, query, selected, scopes, evaluation);
+    measureRelations(query, selected, scopes, evaluation);
     selectIncludes(name, query, selected, scopes, evaluation);
 
     return selected;
@@ -208,14 +208,13 @@ function retain(
 
 /** Measure each selected row's relations a query's computed values roll up. */
 function measureRelations(
-    name: string,
     query: Level,
     selected: readonly Row[],
     scopes: Query["scopes"],
     evaluation: Evaluation,
 ): void {
     const { relations, tables, audience, contents } = evaluation;
-    for (const { suffix, via, where, values } of measures(query)) {
+    for (const { via, where, values } of measures(query)) {
         // partition the measures by the related column
         const relation = relationOf(query, relations, via, where);
         const path = relation.on;
@@ -229,7 +228,9 @@ function measureRelations(
         for (const row of selected) {
             const related = relatedOf(query, relations, via, where, row, scopes, tables, audience);
             if (related.length > 0) {
-                const group = groupName(`${name}?${via}${suffix}`, {
+                const identity = canonicalize([scopes, where, values]);
+                const relationName = `${query.table[TABLE].sqlName}?${via}${identity}`;
+                const group = groupName(relationName, {
                     [partitionColumn]: json(query.table, column, row[column]),
                 });
                 const measuredValues = Object.entries(values).map(
@@ -459,8 +460,10 @@ function rolledUp(measure: Rollup, column: string | undefined, rows: readonly Ro
         .filter((value) => value !== null && value !== undefined);
     if (values.length === 0) {
         return null;
-    } else if (measure === "sum") {
-        return values.reduce<number>((total, value) => total + Number(value), 0);
+    } else if (measure === "sum" || measure === "avg") {
+        const total = values.reduce<number>((sum, value) => sum + Number(value), 0);
+
+        return measure === "sum" ? total : total / values.length;
     }
     const sorted = values.toSorted((left, right) => Order.missingFirst(left, right));
 
@@ -494,7 +497,6 @@ function includeOf(relation: Relation, options: QuerySelection): Level & { reado
 
 /** List the measures of each relation and condition a query reads. */
 function measures(query: Level): {
-    readonly suffix: string;
     readonly via: string;
     readonly where: Condition;
     readonly values: Record<string, Measure>;
@@ -503,7 +505,6 @@ function measures(query: Level): {
     const found = new Map<
         string,
         {
-            suffix: string;
             via: string;
             where: Condition;
             values: Record<string, Measure>;
@@ -517,7 +518,6 @@ function measures(query: Level): {
         // add the measures a use reads
         const suffix = canonicalize(where);
         const entry = found.get(`${via}${suffix}`) ?? {
-            suffix,
             via,
             where,
             values: { count: { function: "count" } },

@@ -20,19 +20,29 @@ const LOW_BITS = 21;
 export class Sink {
     /** Each row's table and how many members and chains retain it, by key. */
     readonly #rows: Map<string, { readonly table: Table; readonly count: number }>;
-    /** The aggregate groups the subscriber has, by query and group. */
-    readonly #groups: Set<string>;
+    /** The aggregate groups the subscriber has, by query and group, with the nodes showing each. */
+    readonly #groups: Map<string, ShownGroup>;
 
     /** Start empty. */
     constructor() {
         // start with empty state
         this.#rows = new Map<string, { readonly table: Table; readonly count: number }>();
-        this.#groups = new Set<string>();
+        this.#groups = new Map<string, ShownGroup>();
     }
 
     /** Decide whether the subscriber has a row. */
     has(key: string): boolean {
         return this.#rows.has(key);
+    }
+
+    /** Decide whether the subscriber is shown a group, by query and group. */
+    shows(key: string): boolean {
+        return this.#groups.has(key);
+    }
+
+    /** List the groups the subscriber is shown. */
+    groups(): readonly ShownGroup[] {
+        return [...this.#groups.values()];
     }
 
     /** Note a row a run touched, and whether the subscriber had it before. */
@@ -69,12 +79,20 @@ export class Sink {
         tally: Result | undefined,
         isShown = true,
     ): void {
+        // show a group while any of the nodes sharing its name shows it
         const key = `${node.name}${JSON.stringify(group)}`;
+        const shown = this.#groups.get(key);
         if (tally !== undefined && !tally.isEmpty && isShown) {
-            const isNew = !this.#groups.has(key);
-            this.#groups.add(key);
-            run.patch.result(node, group, tally, isNew);
-        } else if (this.#groups.delete(key)) {
+            this.#groups.set(key, {
+                node,
+                group: { ...group },
+                nodes: (shown?.nodes ?? new Set<Node>()).add(node),
+            });
+            run.patch.result(node, group, tally, shown === undefined);
+        }
+        // let the group go once the last node stops showing it
+        else if (shown?.nodes.delete(node) === true && shown.nodes.size === 0) {
+            this.#groups.delete(key);
             run.patch.result(node, group, undefined);
         }
     }
@@ -154,6 +172,16 @@ export class Sink {
 
         return touched.row;
     }
+}
+
+/** An aggregate group the subscriber is shown, with the nodes showing it. */
+export interface ShownGroup {
+    /** A node showing the group, which names it. */
+    readonly node: Node;
+    /** The group's values of the grouping columns. */
+    readonly group: Readonly<Record<string, Scalar>>;
+    /** Every node showing the group, each of the queries sharing its name. */
+    readonly nodes: Set<Node>;
 }
 
 /** The row and group decisions of a page. */

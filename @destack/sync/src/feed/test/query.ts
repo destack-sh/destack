@@ -313,6 +313,7 @@ export const ROLLUPS: Readonly<Record<string, Query>> = {
         extras: {
             open: Expression.rollup("count", "tasks", undefined, { state: "open" }),
             effort: Expression.rollup("sum", "tasks", "points"),
+            average: Expression.rollup("avg", "tasks", "points"),
             top: Expression.rollup("max", "tasks", "rank"),
             first: Expression.rollup("min", "tasks", "state"),
         },

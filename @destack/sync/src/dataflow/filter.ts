@@ -148,10 +148,10 @@ export class Filter {
                     );
                 }
 
-                return relation.fromJson(
-                    column,
-                    measured[Node.measureName(measure, column)] ?? null,
-                );
+                // read an average as the number it is, another measure as the column's value
+                const value = measured[Node.measureName(measure, column)] ?? null;
+
+                return measure === "avg" ? value : relation.fromJson(column, value);
             },
         };
     }

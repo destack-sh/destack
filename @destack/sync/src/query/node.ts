@@ -303,7 +303,7 @@ export class Node {
         }
 
         return new Node(
-            Node.#relationName(this.name, via, where),
+            Node.#relationName(this.table, this.scopes, via, where, values),
             {
                 table: relation.table,
                 on: relation.on,
@@ -943,9 +943,17 @@ export class Node {
         return query.limit;
     }
 
-    /** Name the aggregate of a relation under a condition. */
-    static #relationName(name: string, via: string, where: Condition): string {
-        return `${name}?${via}${canonicalize(where)}`;
+    /** Name a relation's aggregate by what it measures, the same in every query and replica. */
+    static #relationName(
+        table: Table,
+        scopes: Query["scopes"],
+        via: string,
+        where: Condition,
+        values: Readonly<Record<string, Measure>>,
+    ): string {
+        const measured = canonicalize([scopes, where, values]);
+
+        return `${table[TABLE].sqlName}?${via}${measured}`;
     }
 
     /** Describe a path in JSON. */
