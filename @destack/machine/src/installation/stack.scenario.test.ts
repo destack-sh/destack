@@ -76,7 +76,6 @@ import { fixtureGraph } from "@destack/build/test";
 import { defineSetting } from "@destack/setting/declare";
 import { describeSetting } from "@destack/setting/inspect";
 import settingPackage from "@destack/setting/package";
-import { CHECK_INTERVAL_MILLISECONDS } from "./installation.ts";
 import { BuildStore } from "@destack/build/store";
 import { t } from "@destack/locale";
 import registryPackage from "@destack/registry/package";
@@ -287,7 +286,7 @@ test("apply a waiting stack", async () => {
     // install notes through the stack, then declare a gauge waiting for the archive database
     const notes = {
         packageId: ids.package,
-        version: { kind: "release", version: "distribution" },
+        version: { kind: "distribution" },
         status: "enabled",
         name: "notes",
         bindings: {},
@@ -400,7 +399,7 @@ test("apply a stack's notes installation", async () => {
     await call(
         installation.call("update", {
             ...installation.target(await read()),
-            selection: { kind: "release", version: "latest" },
+            selection: { kind: "channel", channel: "latest" },
         }),
     );
     const detached = await read();
@@ -421,7 +420,7 @@ test("apply a stack's notes installation", async () => {
         reapplied: ["Applied", before],
         // change the stack's label, remove its dropped one, and keep the other writer's
         labels: { tier: "app", pinned: "yes" },
-        detached: [["selection"], { kind: "release", version: "latest" }],
+        detached: [["selection"], { kind: "channel", channel: "latest" }],
         returned: [[], { kind: "release", version: "2026.9.0" }],
     });
 });
@@ -435,7 +434,7 @@ test("run host installations as linked", async () => {
     // apply a stack declaring the package on the host, following the distribution's release
     const notes = {
         packageId: ids.package,
-        version: { kind: "release", version: "distribution" },
+        version: { kind: "distribution" },
         status: "enabled",
         name: "notes",
         bindings: {},
@@ -487,7 +486,7 @@ test("revise host installations on restart", async () => {
     const { database } = fixture;
     const notes = {
         packageId: ids.package,
-        version: { kind: "release", version: "distribution" },
+        version: { kind: "distribution" },
         status: "enabled",
         name: "notes",
         bindings: {},
@@ -551,7 +550,7 @@ test("hold an unprovided host installation", async () => {
     const { database } = fixture;
     const notes = {
         packageId: ids.package,
-        version: { kind: "release", version: "distribution" },
+        version: { kind: "distribution" },
         status: "enabled",
         name: "notes",
         bindings: {},
@@ -999,7 +998,7 @@ test("respect installation pins", async () => {
     const vault = await fixtureRelease("@example/vault", "2026.10.0", true, [], world);
     const notes = await fixtureRelease("@example/notes", "2026.10.0", true, [vault], world);
     const pages = await fixtureRelease("@example/pages", "2026.10.0", true, [], world);
-    const latest = { kind: "release", version: "latest" } as const;
+    const latest = { kind: "channel", channel: "latest" } as const;
     const stack = await installingStack([notes, vault, pages], world, {
         notes: latest,
         pages: latest,
@@ -1682,33 +1681,27 @@ test("follow packages' latest releases", async () => {
         installer.installation.create({
             scope: ids.space,
             packageId,
-            selection: { kind: "release", version: "latest" },
+            selection: { kind: "channel", channel: "latest" },
             name,
         });
-    const notes = await createInstallation(ids.package, "notes");
+    await createInstallation(ids.package, "notes");
     const unpublished = await createInstallation(unclaimed, "unclaimed");
     await fixture.simulation.idle();
     const before = await runningVersion(fixture);
     const waitingRegistry = await callRegistry();
 
-    // publish a newer release and make it public, then update the installation as its owner
+    // publish a newer release and make it public, which the installation follows on its own
     await fixture.publish(
         await fixtureBuild(ids.package, "2027.1.0", fixture.environment.crypto, "@example/notes"),
     );
     await fixture.visibility(ids.package, "public");
-    await installer.installation.reconcile({
-        scope: ids.space,
-        id: notes.id,
-    });
     await fixture.simulation.idle();
     const listed = async () => {
         const row = await fixture.machine.directory.snapshot
             .read(listing.table)
             .findFirst({ where: { objectId: ids.package } });
 
-        return row === undefined
-            ? undefined
-            : [row.account.id, row.fields["name"], row.fields["latest"]];
+        return row === undefined ? undefined : [row.account.id, row.fields["name"]];
     };
     const shown = await listed();
     const after = await runningVersion(fixture);
@@ -1738,16 +1731,16 @@ test("follow packages' latest releases", async () => {
             "INSTALLATION_UNAVAILABLE",
             `${named} is unavailable: this space does not serve it yet`,
         ],
-        waiting: ["false", "WaitingForLatest"],
+        waiting: ["false", "WaitingForChannel"],
         refused: [
             "SERVICE_UNAVAILABLE",
             "RELEASE_UNAVAILABLE",
-            "installation 'unclaimed' is unavailable: its package has no release yet",
+            "installation 'unclaimed' is unavailable: its channel has no release yet",
         ],
         before: "2026.12.0",
         after: "2027.1.0",
-        // list the public package with its name and latest, then no listing once unlisted
-        shown: [ids.account, "notes", "2027.1.0"],
+        // list the public package with its name, then no listing once unlisted
+        shown: [ids.account, "notes"],
         withdrawn: undefined,
     });
 });
@@ -1760,7 +1753,7 @@ test("run a declared newer release", async () => {
         installations: {
             notes: {
                 packageId: ids.package,
-                version: { kind: "release", version: "latest" },
+                version: { kind: "channel", channel: "latest" },
                 status: "enabled",
                 name: "notes",
                 bindings: {},
@@ -1775,11 +1768,10 @@ test("run a declared newer release", async () => {
     await fixture.simulation.idle();
     const before = await runningVersion(fixture);
 
-    // publish a newer release, then let the installation check its latest again
+    // publish a newer release, which the installation follows on its latest channel
     await fixture.publish(
         await fixtureBuild(ids.package, "2027.1.0", fixture.environment.crypto, "@example/notes"),
     );
-    await fixture.simulation.sleep(CHECK_INTERVAL_MILLISECONDS);
     await fixture.simulation.idle();
 
     // expect the newer release run though its stack manages the installation

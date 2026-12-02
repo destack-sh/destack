@@ -2436,7 +2436,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const declared = {
             packageId: released.id,
             version: isDistribution
-                ? { kind: "release" as const, version: "distribution" as const }
+                ? { kind: "distribution" as const }
                 : { kind: "release" as const, version: released.version },
             status: "enabled" as const,
             name,

@@ -30,7 +30,12 @@ import stackPackage from "@destack/stack/package";
 import { implementRestore, implementSnapshot } from "../resource/snapshot.ts";
 import { Binder, ResourceBindingKind } from "../resource/binding.ts";
 import { implementDeployment, implementInstance } from "../deployment/deployment.ts";
-import { type InstallationOptions, implementInstallations } from "../installation/installation.ts";
+import {
+    followChannels,
+    type InstallationOptions,
+    implementInstallations,
+} from "../installation/installation.ts";
+import { channel, packageObject, release } from "@destack/registry/object";
 import { implementInstallationRevision } from "../installation/revision.ts";
 import { installationProvider, ProviderIndex } from "../resource/resource.ts";
 import { implementSpace } from "./placement.ts";
@@ -79,11 +84,20 @@ function stackServer(
         // follow the space's row, and its account's plan on a primary
         follows: [
             ...(isPrimary || isStandby ? SPACE_FOLLOWS : []),
-            ...(isPrimary ? Entitlement.objects : []),
+            ...(isPrimary
+                ? [...Entitlement.objects, accountObject.claim, packageObject, release, channel]
+                : []),
         ],
         shapes: [
             ...(isPrimary || isStandby ? spaceShapes(space, start) : []),
-            ...(isPrimary ? [Entitlement.perSpace()] : []),
+            ...(isPrimary
+                ? [
+                      Entitlement.perSpace(),
+                      ...followChannels(
+                          principal.machine.reference(Scope.universe.id, space.machine.id),
+                      ),
+                  ]
+                : []),
         ],
         // answer moving spaces' targets and installations' hook sessions
         mounts: {
@@ -136,9 +150,9 @@ export function openStore(
         // read by the space's jobs beside its rows, so a machine configured otherwise lists them again
         configuration: {
             runtimes: space.machine.runtimes.map((runtime) => runtime.name),
-            builtins: [...space.machine.distribution.builtins.values()].map((release) => [
-                release.package.id,
-                release.image,
+            builtins: [...space.machine.distribution.builtins.values()].map((builtin) => [
+                builtin.package.id,
+                builtin.image,
             ]),
             destack: JSON.stringify(space.machine.destack),
             isEnforcingEntitlements: space.machine.isEnforcingEntitlements,

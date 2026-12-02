@@ -21,7 +21,7 @@ import {
     type PermissionSet,
     principal,
 } from "@destack/access";
-import { Now, type Relation, TABLE } from "@destack/db";
+import { type Relation, TABLE } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import {
     type MethodContext,
@@ -35,9 +35,13 @@ import {
     type ResourceType,
     type ResultOf,
     changeRequest,
+    claimTable,
     InstallationVersion,
+    type RowShape,
+    Shape,
 } from "@destack/object";
-import { account, Space, space } from "@destack/account/object";
+import { Account, account, claim, Space, space } from "@destack/account/object";
+import { channel } from "@destack/registry/object";
 import { quota, subscription } from "@destack/finance/object";
 import { ViewDescription } from "@destack/package/manifest";
 import { type ApplicationOptions, ApplicationInstallation } from "./application.ts";
@@ -47,13 +51,6 @@ import { StackInstallation } from "./stack.ts";
 import type { TokenIssuer } from "@destack/access/token";
 import { StackError } from "@destack/stack/error";
 import { InstallationTarget, type RevisionOptions } from "./target.ts";
-
-/**
- * How long an installation following its package's latest waits to check it again, in milliseconds.
- *
- * An hour, as browsers check extensions every few hours: a local listing read per installation.
- */
-export const CHECK_INTERVAL_MILLISECONDS = 3_600_000;
 
 /** The options a machine serves installations with. */
 export interface InstallationOptions extends RevisionOptions, ApplicationOptions {
@@ -69,7 +66,7 @@ export interface InstallationOptions extends RevisionOptions, ApplicationOptions
 export function implementInstallations(options: InstallationOptions) {
     return installation.implement({
         // reconcile each installation once its spec changes, and again once what it waits on arrives
-        controllers: [reconcileController(options), checkController()],
+        controllers: [reconcileController(options)],
         // make the name other installations address a declared one by immutable, and resolve its bindings' targets
         declaration: {
             // follow the types its bindings target, retired before them
@@ -184,19 +181,6 @@ export function implementInstallations(options: InstallationOptions) {
                     };
                 },
                 handle: async (call) => {
-                    // record a check of the latest once its interval passed, cleared once it selects no latest
-                    const checked = call.target.checkedAt;
-                    const isDue =
-                        checked === null || call.now - checked >= CHECK_INTERVAL_MILLISECONDS;
-                    const isLatest = InstallationVersion.isLatest(call.target.selection);
-                    const checkedAt = isLatest ? (isDue ? call.now : checked) : null;
-                    if (checkedAt !== checked) {
-                        await call.observe(installation, call.target, {
-                            conditions: {},
-                            fields: { checkedAt },
-                        });
-                    }
-
                     // present one nothing has applied yet as its pulled release's package does
                     const { prepared } = call;
                     const { pulled } = prepared;
@@ -273,17 +257,51 @@ export function implementInstallations(options: InstallationOptions) {
     });
 }
 
-/** Check each installation's latest release again once an interval passed since it last did. */
-function checkController(): ObjectController<typeof installation> {
-    return {
-        name: "check",
-        when: {
-            deletedAt: { isNull: true },
-            checkedAt: { lte: new Now().minus({ milliseconds: CHECK_INTERVAL_MILLISECONDS }) },
-        },
-        by: ["id"],
-        call: "reconcile",
-    };
+/** Follow each installation's channel: its package's claim, then the channel at its home. */
+export function followChannels(host: Subject): readonly RowShape[] {
+    return [
+        // follow the package's claim at the universe as the host, which finds its publisher
+        Shape.per(installation, {
+            shape: async (row) =>
+                InstallationVersion.channel(row.selection) === undefined
+                    ? undefined
+                    : {
+                          scope: Scope.universe.id,
+                          subject: host,
+                          queries: [
+                              claim.query({ scopes: "every", where: { objectId: row.packageId } }),
+                          ],
+                      },
+        }),
+        // follow the channel at the publisher's home once the claim arrived
+        Shape.per(installation, {
+            reads: [claimTable],
+            shape: async (row, view) => {
+                // read the active claim of a followed channel's package
+                const name = InstallationVersion.channel(row.selection);
+                if (name === undefined) {
+                    return undefined;
+                }
+                const claimed = await view.read(claimTable).findFirst({
+                    where: { objectId: row.packageId, state: "active" },
+                });
+
+                return claimed === undefined
+                    ? undefined
+                    : {
+                          scope: Account.home(account.identifier(claimed.owner)),
+                          queries: [
+                              // with the package and release it refers to, which its row requires
+                              channel.query({
+                                  scopes: "every",
+                                  where: { parent: { id: row.packageId }, name },
+                                  with: { parent: true, release: true },
+                              }),
+                          ],
+                      };
+            },
+        }),
+    ];
 }
 
 /** Read a call's installation after its writes, as loaded once the call removed it. */
@@ -345,6 +363,14 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
                 isObserving: true,
                 on: { id: "managerInstallationId" },
             })),
+            // an installation following a channel once the channel moves to another release
+            {
+                table: channel.table,
+                fields: ["releaseId"],
+                isObserving: true,
+                path: [CHANNEL_FOLLOWERS],
+                on: { id: "id" },
+            },
             // an installation following the host once the host's image of its package changes
             {
                 table: installation.table,
@@ -473,6 +499,13 @@ function machineOf(selection: InstallationVersion) {
 
     return machine === undefined ? null : principal.machine.reference(Scope.universe.id, machine);
 }
+
+/** The installations of a channel's package, by the channel. */
+const CHANNEL_FOLLOWERS: Relation = {
+    table: installation.table,
+    cardinality: "many",
+    on: { kind: "key", column: "packageId", parent: "parentId" },
+};
 
 /** The installations whose version is a row, by that row. */
 const FOLLOWERS: Relation = {

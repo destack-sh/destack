@@ -516,7 +516,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
         return {
             packageId: id,
-            version: { kind: "release", version: "distribution" },
+            version: { kind: "distribution" },
             export: exported,
             settings: {},
             routes: {},

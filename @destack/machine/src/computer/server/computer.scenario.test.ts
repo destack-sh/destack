@@ -690,9 +690,7 @@ test("follow the distribution on restart", async () => {
             .read(installation.table)
             .findMany({ where: { scope: spaceId, deletedAt: { isNull: true } } });
     const following = present(
-        (await read(home)).find(
-            (row) => row.selection.kind === "release" && row.selection.version === "distribution",
-        ),
+        (await read(home)).find((row) => row.selection.kind === "distribution"),
         "an installation following the distribution",
     );
 

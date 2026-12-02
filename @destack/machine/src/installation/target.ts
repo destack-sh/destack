@@ -41,6 +41,7 @@ import {
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { callRegistry } from "../machine/registry.ts";
+import { channel, release } from "@destack/registry/object";
 import type { Binder } from "../resource/binding.ts";
 import { space } from "@destack/account/object";
 import { StackError } from "@destack/stack/error";
@@ -107,7 +108,7 @@ export class InstallationTarget {
     static isPinned(installed: Pick<Installation, "selection">): boolean {
         const { selection } = installed;
 
-        return selection.kind === "release" || InstallationVersion.build(selection) !== undefined;
+        return selection.kind !== "checkout";
     }
 
     /** Whether it runs the release its machine's distribution ships. */
@@ -129,15 +130,25 @@ export class InstallationTarget {
     async resolve(reader: Pick<Snapshot, "read">): Promise<InstallationTarget | undefined> {
         // keep a resolved row, resolving a moving selection again
         const { selection, packageId, scope } = this.row;
-        const isMoving = InstallationVersion.isLatest(selection) || selection.kind === "checkout";
+        const isMoving = selection.kind === "channel" || selection.kind === "checkout";
         if (!this.isPending && !isMoving) {
             return this;
         }
 
-        // resolve a release at the machine, a build or a checkout's newest build in the space
+        // resolve a release at the machine, a channel's by the space's replica, a build or a checkout's
         let version: ObjectReference | undefined;
-        if (selection.kind === "release") {
+        if (selection.kind === "release" || selection.kind === "distribution") {
             ({ version } = await this.space.machine.select(packageId, selection));
+        }
+        // take the release the followed channel points at, none before the channel arrives
+        else if (selection.kind === "channel") {
+            const followed = await reader.read(channel.table).findFirst({
+                where: { parent: { id: packageId }, name: selection.channel },
+            });
+            version =
+                followed === undefined
+                    ? undefined
+                    : release.reference(followed.scope, followed.release.id);
         }
         // take the named build
         else if (selection.kind === "build") {
@@ -217,9 +228,13 @@ export class InstallationTarget {
                           }
                         : Installation.waiting("WaitingForBuild", `waiting for ${named}`);
             }
-            // wait for the latest release
+            // wait for the followed channel's first release
             else {
-                waiting = Installation.waitingForLatest();
+                const followed = present(
+                    InstallationVersion.channel(selection),
+                    "a followed channel",
+                );
+                waiting = Installation.waitingForChannel(followed);
             }
             await call.observe(installation, this.row, { conditions: { Ready: waiting } });
 
@@ -249,8 +264,8 @@ export class InstallationTarget {
         }
         const released = current.source.kind === "release" ? current.source.version : undefined;
 
-        // compare its release's or latest version at its registry
-        if (!this.isDistribution && this.row.selection.kind === "release") {
+        // compare its pinned or channel release's version at its registry
+        if (this.row.selection.kind === "release" || this.row.selection.kind === "channel") {
             const version = await readVersion(this.space.machine, this.row);
 
             return version === released;
@@ -338,37 +353,42 @@ export class InstallationTarget {
         // leave an installation following a build of the space
         const installed = this.row;
         const { packageId } = installed;
-        if ((!this.isDistribution && this.row.selection.kind !== "release") || this.isPending) {
+        const { kind } = this.row.selection;
+        if (
+            (kind !== "distribution" && kind !== "release" && kind !== "channel") ||
+            this.isPending
+        ) {
             return undefined;
         }
 
         // leave a distribution's release already on the machine
-        const release = this.isDistribution
+        const shipped = this.isDistribution
             ? this.space.machine.distribution.require(packageId)
             : undefined;
-        if (release !== undefined && (await this.space.isPulled(release.image))) {
+        if (shipped !== undefined && (await this.space.isPulled(shipped.image))) {
             return undefined;
         }
 
-        // leave the latest while it is still the targeted release and the machine holds its image
+        // leave a channel's release while it is still the targeted one and the machine holds its image
         const current =
             this.row.targetRevision === null
                 ? undefined
                 : await InstallationRevision.build(reader, this.row.targetRevision.id);
-        const latest = InstallationVersion.isLatest(installed.selection)
-            ? await readVersion(this.space.machine, this.row)
-            : undefined;
+        const followed =
+            installed.selection.kind === "channel"
+                ? await readVersion(this.space.machine, this.row)
+                : undefined;
         if (
-            latest !== undefined &&
+            followed !== undefined &&
             current?.source.kind === "release" &&
-            current.source.version === latest &&
+            current.source.version === followed &&
             (await this.space.isPulled(current.source.image))
         ) {
             return undefined;
         }
 
-        // resolve the distribution's release, or its release or latest at its registry
-        const resolved = release ?? (await selectedRelease(reader, this, this.space));
+        // resolve the distribution's release, or its release or channel's at its registry
+        const resolved = shipped ?? (await selectedRelease(reader, this, this.space));
         if (resolved === undefined) {
             return undefined;
         }
@@ -432,9 +452,9 @@ export class InstallationTarget {
         // find the packages whose build here is the distribution's
         const distribution = new Set<PackageId>();
         for (const entry of releases.filter((each) => each.kind === "destack")) {
-            const release = machine.distribution.release(entry.package.id);
+            const shipped = machine.distribution.release(entry.package.id);
             const distributionImage =
-                release === undefined ? undefined : await this.space.builds.image(release.image);
+                shipped === undefined ? undefined : await this.space.builds.image(shipped.image);
             if (distributionImage?.root === entry.manifest) {
                 distribution.add(entry.package.id);
             }
@@ -624,16 +644,16 @@ async function selectedRelease(
         return undefined;
     }
 
-    // read the version its release or latest names at its registry, and that release's image
+    // read the version of the release it resolved to at its registry, and that release's image
     const { packageId } = target.row;
     const { machine } = served;
     const version = await readVersion(machine, target.row);
-    const image = version === undefined ? undefined : await published(machine, packageId, version);
+    const image = await published(machine, packageId, version);
 
-    return version === undefined || image === undefined ? undefined : { version, image };
+    return image === undefined ? undefined : { version, image };
 }
 
-/** Find a published release's image by version or as latest, absent while none is published. */
+/** Find a published release's image by version, absent while none is published. */
 async function published(
     machine: Pick<Machine, "resolve">,
     packageId: PackageId,
@@ -780,21 +800,15 @@ async function declaredStates(
     return states;
 }
 
-/** Read the version a release or latest selection names at its registry, none before a release. */
+/** Read the version of the release an installation resolved to, at its registry. */
 async function readVersion(
     machine: Machine,
-    row: Pick<Installation, "packageId" | "selection" | "version">,
-): Promise<string | undefined> {
-    // read the package's latest now
-    if (InstallationVersion.isLatest(row.selection)) {
-        return await machine.latest(PackageId.parse(row.packageId));
-    }
-    // read the pinned release's version
-    else {
-        const followed = present(row.version, `the pinned release of ${row.packageId}`);
-        const home = schema.identifier("space").parse(followed.scope);
-        const id = schema.identifier("release").parse(followed.id);
+    row: Pick<Installation, "packageId" | "version">,
+): Promise<string> {
+    // read the resolved release at its home
+    const resolved = present(row.version, `the release of ${row.packageId}`);
+    const home = schema.identifier("space").parse(resolved.scope);
+    const id = schema.identifier("release").parse(resolved.id);
 
-        return (await callRegistry(machine, home).release.get({ scope: home, id })).version;
-    }
+    return (await callRegistry(machine, home).release.get({ scope: home, id })).version;
 }

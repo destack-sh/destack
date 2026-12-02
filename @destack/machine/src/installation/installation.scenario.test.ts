@@ -242,7 +242,7 @@ test("list enabled installations", async () => {
                 scope: ids.space,
                 packageId: Identifier.create("package", fixture.environment),
                 name,
-                selection: { kind: "release", version: "distribution" },
+                selection: { kind: "distribution" },
                 version: undefined,
                 installer: fixture.owner.subject,
             },
@@ -536,7 +536,7 @@ test("wait for a granted type", async () => {
         .installation.create({
             scope: ids.space,
             packageId: BOARD.id,
-            selection: { kind: "release", version: "distribution" },
+            selection: { kind: "distribution" },
             name: "board",
         });
     await fixture.simulation.idle();

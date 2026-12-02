@@ -968,14 +968,16 @@ export class TestComputer implements AsyncDisposable {
         const release = this.machine.distribution.release(released.id);
         const isDistribution =
             release !== undefined && (await this.machine.builds.image(release.image)).root === root;
-        const version = isDistribution ? "distribution" : released.version;
+        const selection = isDistribution
+            ? ({ kind: "distribution" } as const)
+            : ({ kind: "release", version: released.version } as const);
 
         // install it as the person, until the space applies it
         const service = await this.#objects(login, spaceId);
         const created = await service.installation.create({
             scope: spaceId,
             packageId: released.id,
-            selection: { kind: "release", version },
+            selection,
             name,
             ...options,
         });

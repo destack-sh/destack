@@ -2491,11 +2491,7 @@ export class Space {
         const { version, hostImage } = await this.machine.select(stack.packageId, stack.version);
 
         // refuse a stack whose release is not published, as the space runs nothing without it
-        if (
-            version === undefined &&
-            hostImage === null &&
-            stack.version.version !== "distribution"
-        ) {
+        if (version === undefined && hostImage === null && stack.version.kind !== "distribution") {
             throw StackError.of(
                 "STACK_NOT_FOUND",
                 `stack '${stack.packageId}' of '${spaceId}' not found: it has no release at its version yet`,
@@ -3202,11 +3198,12 @@ export class Space {
         return this.#current().mounts.filter((each) => each.installationId === installationId);
     }
 
-    /** Publish each of an account's packages in a stored image for a caller. */
+    /** Publish each of an account's packages in a stored image for a caller, moving a channel. */
     async publish(
         store: BuildStore,
         image: Digest,
         account: AccountReference,
+        channel: string,
         commit: string,
         caller: Caller,
         requested: GrantRequest,
@@ -3218,6 +3215,7 @@ export class Space {
         const published = await callRegistry(this.machine, home, fetch).package.publish({
             spaceId: home,
             account,
+            channel,
             image,
             commit,
         });

@@ -19,7 +19,6 @@ import { type RevisionOptions, InstallationTarget } from "./target.ts";
 import { account, space } from "@destack/account/object";
 import { planOf } from "../space/entitlement.ts";
 import {
-    InstallationVersion,
     ObjectType,
     Observation,
     SYNCED,
@@ -533,10 +532,14 @@ export class ApplicationInstallation {
 
             const isUnrevised = !isDeleted && target.status === "enabled" && revision === undefined;
             // report a package with no release yet, or a pinned release not published yet
-            if (isUnrevised && target.selection.kind === "release") {
-                const message = InstallationVersion.isLatest(target.selection)
-                    ? `${target.name} has no release yet`
-                    : `${target.name} runs a release that is not published yet`;
+            if (
+                isUnrevised &&
+                (target.selection.kind === "release" || target.selection.kind === "channel")
+            ) {
+                const message =
+                    target.selection.kind === "channel"
+                        ? `${target.name} has no release on channel ${target.selection.channel} yet`
+                        : `${target.name} runs a release that is not published yet`;
                 await call.observe(installation, target, {
                     conditions: {
                         Ready: { status: "false", reason: "ReleaseNotPublished", message },

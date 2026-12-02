@@ -55,8 +55,7 @@ import {
     ClaimLookup,
     claimTable,
     type Fetch,
-    InstallationVersion,
-    type ReleaseSelection,
+    ReleaseSelection,
     type KnownDeclaration,
     ObjectDescription,
     type ObjectType,
@@ -130,9 +129,6 @@ const OWN_MACHINE = "http://machine.invalid";
 
 /** How long this machine's own calls as itself to its spaces last: a minute, one call's latency. */
 const MACHINE_CALL_MILLISECONDS = 60_000;
-
-/** The latest release a public package's listing carries, null before its first. */
-const LISTED_LATEST = schema.looseObject({ latest: schema.string().nullable() });
 
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
@@ -504,7 +500,7 @@ export class Machine {
         // find the release at the forge in the home of the package's publisher
         const home = await findOwnerHome(this, packageObject, packageId);
         const registry = callRegistry(this, home);
-        const found = await Release.find(registry, home, packageId, named);
+        const found = await Release.find(registry, home, packageId, ReleaseSelection.of(named));
 
         return found.image;
     }
@@ -666,7 +662,7 @@ export class Machine {
         readonly hostImage: Digest | null;
     }> {
         // run the distribution's release without a registry row
-        if (InstallationVersion.isDistribution(selection)) {
+        if (selection.kind === "distribution") {
             return {
                 version: undefined,
                 hostImage: this.distribution.release(packageId)?.image ?? null,
@@ -677,37 +673,10 @@ export class Machine {
         return { version: await this.#published(packageId, selection), hostImage: null };
     }
 
-    /** Read a package's latest release: its listing here while public, else its home. */
-    async latest(packageId: PackageId): Promise<string | undefined> {
-        // read the listing this machine replicates of a public package
-        const listed = await this.#listing(packageId);
-        if (listed !== undefined) {
-            return listed.latest ?? undefined;
-        }
-
-        // read the package at its publisher's home
-        const home = await findOwnerHome(this, packageObject, packageId);
-        const row = await callRegistry(this, home).package.get({ scope: home, id: packageId });
-
-        return row.latest ?? undefined;
-    }
-
-    /** Read the listing this machine replicates of a public package, none for another. */
-    async #listing(packageId: PackageId): Promise<schema.Infer<typeof LISTED_LATEST> | undefined> {
-        const listed = await this.directory.snapshot.read(accountObject.listing.table).findFirst({
-            where: {
-                objectType: ObjectTypeReference.key(packageObject.typeReference),
-                objectId: packageId,
-            },
-        });
-
-        return listed === undefined ? undefined : LISTED_LATEST.parse(listed.fields);
-    }
-
-    /** Find the release or latest a selection names at its registry's home, none if unpublished. */
+    /** Find the release a version or channel selects at its registry, none if unpublished. */
     async #published(
         packageId: PackageId,
-        selection: ReleaseSelection,
+        selection: Exclude<ReleaseSelection, { readonly kind: "distribution" }>,
     ): Promise<ObjectReference | undefined> {
         // find the publisher's home, none while nobody has published the package yet
         const publisher = await this.directory.owner(packageObject, packageId);
@@ -716,22 +685,19 @@ export class Machine {
         }
         const home = Account.home(publisher);
 
-        // find the version selected, none before its first release
-        const version =
-            selection.version === "latest" ? await this.latest(packageId) : selection.version;
-        if (version === undefined) {
-            return undefined;
-        }
+        // find the selected release at the home, none before it is published
+        const registry = callRegistry(this, home);
+        const found = await Release.find(registry, home, packageId, selection).catch(
+            (error: unknown) => {
+                // answer none for a release not published yet, and fail otherwise
+                if (Failure.of(error).reason === "RELEASE_NOT_FOUND") {
+                    return undefined;
+                }
+                throw error;
+            },
+        );
 
-        // find the release of the version at the home
-        const items = await callRegistry(this, home).release.findMany({
-            scope: home,
-            where: { parent: { id: packageId }, version },
-            limit: 1,
-        });
-        const [row] = items;
-
-        return row === undefined ? undefined : release.reference(row.scope, row.id);
+        return found === undefined ? undefined : release.reference(found.scope, found.id);
     }
 
     /** Link a package's release in place of the earlier one, reading the builtin images anew. */
