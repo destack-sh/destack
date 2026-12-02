@@ -1029,9 +1029,9 @@ function requireScoped(object: ObjectType, permission: string, reads: "scope" | 
             case "through":
                 return isField(expression.relation)
                     ? undefined
-                    : `through '${expression.relation}'`;
+                    : `through ${expression.relation}`;
             case "relation":
-                return isField(expression.name) ? undefined : `relation '${expression.name}'`;
+                return isField(expression.name) ? undefined : `relation ${expression.name}`;
             case "resource":
                 return reads === "columns" ? undefined : expression.kind;
             case "granters":
@@ -1056,7 +1056,7 @@ function requireScoped(object: ObjectType, permission: string, reads: "scope" | 
     const found = named(permission);
     if (found !== undefined) {
         throw new TypeError(
-            `object '${object.name}' scoped method permission '${permission}' is invalid: reads ${found}, not only its ${reads}`,
+            `object '${object.name}' scoped method permission '${permission}' is invalid: reads '${found}', not only its '${reads}'`,
         );
     }
 }

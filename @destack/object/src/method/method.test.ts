@@ -179,8 +179,8 @@ test("refuse scoped methods reading past their scope", () => {
     // allow a query on its scope and a mutation on its written owner, refusing the rest
     expect([decide("read", "own"), decide("own", "own"), decide("read", "self")]).toEqual([
         "valid",
-        "TypeError: object 'tally' scoped method permission 'own' is invalid: reads relation 'owner', not only its scope",
-        "TypeError: object 'tally' scoped method permission 'self' is invalid: reads self, not only its columns",
+        "TypeError: object 'tally' scoped method permission 'own' is invalid: reads 'relation owner', not only its 'scope'",
+        "TypeError: object 'tally' scoped method permission 'self' is invalid: reads 'self', not only its 'columns'",
     ]);
 });
 
