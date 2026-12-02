@@ -1,7 +1,7 @@
 import { ObjectReference } from "@destack/sync";
 import { type JsonValue, schema } from "@destack/schema";
 import { type Field, type FieldType, StateMachine, type StateStage } from "../field/field.ts";
-import type { Localization, NumberFormat } from "@destack/locale";
+import { type Localization, Message, type NumberFormat } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
 import { Choice } from "./choice.ts";
 
@@ -38,7 +38,7 @@ const KINDS: Readonly<Record<FieldType, Exclude<ObjectValue["kind"], "absent">>>
     reference: "reference",
     binary: "json",
     json: "json",
-    message: "json",
+    message: "text",
     subject: "subject",
     object: "json",
     file: "json",
@@ -100,6 +100,8 @@ export const ObjectValue = {
             return { ...choiceOf(field, chosen, localization), kind, value: chosen };
         } else if (kind === "reference") {
             return { kind: "text", value: ObjectReference.parse(value).id };
+        } else if (kind === "text" && field.type === "message") {
+            return { kind: "text", value: localization.render(Message.parse(value)) };
         } else if (kind === "text") {
             return { kind: "text", value: schema.string().parse(value) };
         }
