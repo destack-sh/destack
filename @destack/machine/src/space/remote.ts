@@ -2,7 +2,7 @@ import { Caller, principal } from "@destack/access";
 import { PartitionId } from "@destack/access/token";
 import type { Credential } from "@destack/account/client";
 import * as accountObject from "@destack/account/object";
-import type { ObjectRemote, Push, PushResult, Signer } from "@destack/object";
+import type { ApplyResult, ObjectRemote, Push, PushResult, Signer } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import type { PackageId } from "@destack/package";
 import type { JsonValue } from "@destack/schema";
@@ -45,6 +45,15 @@ export class PartitionRemote implements ObjectRemote {
         const calls = push.mutations.flatMap((mutation) => mutation.calls);
 
         return (await this.#signer(calls, push.signer)).push(home, push, signal);
+    }
+
+    /** Apply pages at their target's home as their signer, else the space. */
+    async apply(
+        subscription: sync.Subscription,
+        pages: readonly sync.Page[],
+        signer?: Signer,
+    ): Promise<ApplyResult> {
+        return (await this.#signer([], signer)).apply(subscription, pages);
     }
 
     /** Make a reading call at the home as its signer. */

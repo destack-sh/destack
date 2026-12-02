@@ -524,10 +524,9 @@ export class Space {
                     buckets,
                     s3: serveS3(buckets, this.database, machine.environment),
                     remote,
-                    // claim names and list public objects as the space
+                    // claim names as the space
                     directory: {
                         claim: accountObject.claim,
-                        listing: accountObject.listing,
                         home: RemoteStore.of(remote, Scope.universe.id, Caller.of(this.principal)),
                     },
                     external: volume.graphs(this.builds),
@@ -1221,6 +1220,9 @@ export class Space {
                     signal,
                 );
             },
+            apply: (subscription, pages, signer) =>
+                // publish the space's rows as the space, or as their signer
+                signed(signer?.subject).apply(subscription, pages),
             call: (scope, call, signer) =>
                 // ask the universe as the machine, and for the space as the query's signer
                 (signer === undefined ? machine : signed(signer.subject)).call(scope, call),

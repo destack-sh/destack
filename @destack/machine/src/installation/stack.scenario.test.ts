@@ -29,7 +29,7 @@ import {
     CallError,
 } from "@destack/object";
 import { STACKS } from "@destack/account/test";
-import { space, listing } from "@destack/account/object";
+import { space } from "@destack/account/object";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { and, defineDatabase, eq, isNotNull } from "@destack/db";
@@ -79,6 +79,7 @@ import settingPackage from "@destack/setting/package";
 import { BuildStore } from "@destack/build/store";
 import { t } from "@destack/locale";
 import registryPackage from "@destack/registry/package";
+import { packageObject } from "@destack/registry/object";
 
 /** A database a stack declares for its own use, in addition to the space's main database. */
 const archiveDatabase = defineDatabase({ name: "archive", tables: [] });
@@ -1696,17 +1697,18 @@ test("follow packages' latest releases", async () => {
     );
     await fixture.visibility(ids.package, "public");
     await fixture.simulation.idle();
-    const listed = async () => {
-        const row = await fixture.machine.directory.snapshot
-            .read(listing.table)
-            .findFirst({ where: { objectId: ids.package } });
+    const published = async () => {
+        const row = await fixture.universe.universe.store.database
+            .snapshot()
+            .read(packageObject.table)
+            .findFirst({ where: { id: ids.package } });
 
-        return row === undefined ? undefined : [row.account.id, row.fields["name"]];
+        return row === undefined ? undefined : [row["name"], row["visibility"]];
     };
-    const shown = await listed();
+    const shown = await published();
     const after = await runningVersion(fixture);
 
-    // make it unlisted again
+    // make it unlisted again, which withdraws it
     await fixture.visibility(ids.package, "unlisted");
     await fixture.simulation.idle();
 
@@ -1722,7 +1724,7 @@ test("follow packages' latest releases", async () => {
         before,
         after,
         shown,
-        withdrawn: await listed(),
+        withdrawn: await published(),
     }).toEqual({
         // answer not found in the settled space, and unavailable while an installation waits
         settled: ["NOT_FOUND", "INSTALLATION_NOT_FOUND", `${named} in this space not found`],
@@ -1739,8 +1741,8 @@ test("follow packages' latest releases", async () => {
         ],
         before: "2026.12.0",
         after: "2027.1.0",
-        // list the public package with its name, then no listing once unlisted
-        shown: [ids.account, "notes"],
+        // publish the public package's name alone, then withdraw it once unlisted
+        shown: ["notes", null],
         withdrawn: undefined,
     });
 });
