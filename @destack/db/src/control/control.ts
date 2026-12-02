@@ -170,15 +170,15 @@ export interface Projection {
     readonly key: string;
     /** The rows the projection reads, whose changed fields touch keys. */
     readonly reads: readonly Watch[];
-    /** Every key: the distinct values of one input's column. */
-    readonly all: {
-        /** The input defining the keys. */
+    /** Every key: the distinct values of some inputs' columns. */
+    readonly all: readonly {
+        /** An input defining keys. */
         readonly table: Table;
         /** Its column holding the key. */
         readonly column: string;
         /** Its rows that define keys, every row when absent. */
         readonly where?: Condition;
-    };
+    }[];
     /** Where its result lives: in rows, or in the process, which lists it at each start. */
     readonly result: "rows" | "process";
     /** Project one key from its inputs as they are now. */
@@ -794,9 +794,11 @@ export class ControlLoop {
         if (ControlLoop.#isCursor(job)) {
             return job.tables;
         }
-        const own = ControlLoop.#isProjection(job) ? job.all.table : job.table;
+        const own = ControlLoop.#isProjection(job)
+            ? job.all.map((each) => each.table)
+            : [job.table];
 
-        return [own, ...(job.reads ?? []).map((watch) => watch.table)];
+        return [...own, ...(job.reads ?? []).map((watch) => watch.table)];
     }
 
     /** Count the comparisons to the loop's time anywhere in a condition. */
@@ -1125,10 +1127,14 @@ export class ControlLoop {
         const fields = ControlLoop.#isProjection(job)
             ? [job.key]
             : (job.by ?? job.table[TABLE].key);
-        const table = ControlLoop.#isProjection(job) ? job.all.table : job.table;
-        const columns = ControlLoop.#isProjection(job) ? [job.all.column] : fields;
-        const space = ControlLoop.#isProjection(job) ? job.all.where : undefined;
         for (const watch of watches) {
+            // key the watch by the projection's input on its table, else its first, or the controller's rows
+            const source = ControlLoop.#isProjection(job)
+                ? (job.all.find((each) => each.table === watch.table) ?? nth(job.all, 0))
+                : { table: job.table, column: undefined, where: undefined };
+            const { table, where: space } = source;
+            const columns = source.column === undefined ? fields : [source.column];
+
             // list the job again once a listing watch's change reaches a row
             if (watch.isListing === true) {
                 if ((await this.#walk(watch, ControlLoop.#images(watch, change))).length > 0) {
@@ -1437,23 +1443,27 @@ export class ControlLoop {
             return;
         }
 
-        // take every key of a projection: the distinct values of its key-defining input's column
+        // take every key of a projection: the distinct values of its key-defining inputs' columns
         if (ControlLoop.#isProjection(controller)) {
-            const { table, column, where } = controller.all;
-            const condition =
-                where === undefined
-                    ? undefined
-                    : Predicate.render(
-                          Condition.resolve(where, Namespace.fields(table)),
-                          Predicate.bind(table, {}),
-                      );
-            const rows = await this.database
-                .selectDistinct({ key: table[TABLE].column(column) })
-                .from(table)
-                .where(condition);
+            const keys = new Set<string>();
+            for (const { table, column, where } of controller.all) {
+                const condition =
+                    where === undefined
+                        ? undefined
+                        : Predicate.render(
+                              Condition.resolve(where, Namespace.fields(table)),
+                              Predicate.bind(table, {}),
+                          );
+                const rows = await this.database
+                    .selectDistinct({ key: table[TABLE].column(column) })
+                    .from(table)
+                    .where(condition);
+                rows.forEach((row) => keys.add(ProjectionKey.parse(row.key)));
+            }
+
+            // enqueue each key once, but the failing ones
             const failures = found(this.#failures, controller);
-            for (const row of rows) {
-                const key = ProjectionKey.parse(row.key);
+            for (const key of keys) {
                 if (!failures.has(key)) {
                     this.#enqueue(controller, key, this.#clock.now(), by);
                 }

@@ -1291,7 +1291,7 @@ test("project changed keys across restarts", async () => {
         name: "note-spaces",
         key: "scope",
         reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: { table: note, column: "scope" },
+        all: [{ table: note, column: "scope" }],
         result: "rows",
         project: async (key) => {
             projected.push(key);
@@ -1339,6 +1339,66 @@ test("project changed keys across restarts", async () => {
     });
 });
 
+test("project keys listed by several inputs", async () => {
+    // record a note in one space and an order in another before the start
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [note, order, lock]);
+    await database.transaction((transaction) =>
+        transaction.insert(note).values({ id: "first", scope: "a" }).execute(),
+    );
+    await database.transaction((transaction) =>
+        transaction
+            .insert(order)
+            .values({ id: "second", scope: "b", generation: 1, state: "open" })
+            .execute(),
+    );
+
+    // project a space from its notes and orders, listing every space with either
+    const projected: string[] = [];
+    const projection: Projection = {
+        name: "spaces",
+        key: "scope",
+        reads: [
+            { table: note, fields: ["scope"] },
+            { table: order, fields: ["scope", "state"] },
+        ],
+        all: [
+            { table: note, column: "scope" },
+            { table: order, column: "scope" },
+        ],
+        result: "rows",
+        project: async (key) => {
+            projected.push(key);
+        },
+    };
+    const stopping = new AbortController();
+    const loop = new ControlLoop(
+        database,
+        [{ controllers: [], projections: [projection], cursors: [], position: "control" }],
+        { positionInterval: 0 },
+    );
+    const run = loop.run(stopping.signal);
+    await loop.idle();
+    const listed = projected.splice(0);
+
+    // add an order, which wakes its space through the order's input
+    await database.transaction((transaction) =>
+        transaction
+            .insert(order)
+            .values({ id: "third", scope: "b", generation: 1, state: "open" })
+            .execute(),
+    );
+    await simulation.waitUntil(() => projected.length > 0);
+    stopping.abort();
+    await run;
+
+    // expect both spaces listed at the start, then the order's alone
+    expect({ listed: listed.toSorted(), changed: projected }).toEqual({
+        listed: ["a", "b"],
+        changed: ["b"],
+    });
+});
+
 test("reproject interrupted keys", async () => {
     // record a note, and project its space until the loop stops the first time
     await using simulation = testSimulation();
@@ -1354,7 +1414,7 @@ test("reproject interrupted keys", async () => {
         name: "note-spaces",
         key: "scope",
         reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: { table: note, column: "scope" },
+        all: [{ table: note, column: "scope" }],
         result: "rows",
         project: async (key, reconciliation) => {
             projected.push(key);
@@ -1412,7 +1472,7 @@ test("list in-process projections", async () => {
         name,
         key: "scope",
         reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: { table: note, column: "scope" },
+        all: [{ table: note, column: "scope" }],
         result,
         project: async (key) => {
             projected.push(`${name} ${key}`);
@@ -1455,7 +1515,7 @@ test("replay late projections", async () => {
         name: "note-spaces",
         key: "scope",
         reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: { table: note, column: "scope" },
+        all: [{ table: note, column: "scope" }],
         result: "rows",
         project: async (key) => {
             projected.push(key);
@@ -1516,7 +1576,7 @@ test("save positions periodically", async () => {
         name: "note-spaces",
         key: "scope",
         reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: { table: note, column: "scope" },
+        all: [{ table: note, column: "scope" }],
         result: "rows",
         project: async () => {},
     };
@@ -1584,7 +1644,7 @@ test("continue projections in the next loop", async () => {
         name: "note-spaces",
         key: "scope",
         reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: { table: note, column: "scope" },
+        all: [{ table: note, column: "scope" }],
         result: "rows",
         project: async (key) => {
             passed.push(`space ${key}`);
@@ -1789,7 +1849,7 @@ test("reproject after compaction", async () => {
         name: "note-spaces",
         key: "scope",
         reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: { table: note, column: "scope" },
+        all: [{ table: note, column: "scope" }],
         result: "rows",
         project: async (key) => {
             projected.push(key);
