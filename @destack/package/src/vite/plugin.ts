@@ -6,6 +6,7 @@ import {
     type ModuleTransformer,
 } from "../transform/transform.ts";
 import { PackageModule } from "../definition/metadata.ts";
+import { present } from "@destack/schema";
 
 /** The resolved id of the declaration recorder, a pass-through outside evaluation. */
 const DECLARED_ID = `\0${DECLARED_MODULE}`;
@@ -21,9 +22,15 @@ export function modulePlugin(
     transformer: ModuleTransformer,
     resolution: PackageResolution = "source",
 ): Plugin {
+    // generated modules belong to the package Vite serves at its root
+    let root: string | undefined;
+
     return {
         name: "destack-module",
         enforce: "pre",
+        configResolved(configuration) {
+            root = configuration.root;
+        },
         async resolveId(specifier, importer) {
             // provide the declaration recorder as its pass-through
             if (specifier === DECLARED_MODULE) {
@@ -38,15 +45,23 @@ export function modulePlugin(
             ) {
                 return { id: specifier, external: true };
             }
-            // answer a source module's package here, by the package's directory
+            // answer a source module's package here, by the package's directory, a generated one's by the root's
             else if (
                 PackageModule.isSpecifier(specifier) &&
                 importer !== undefined &&
                 !PackageModule.isBuilt(importer)
             ) {
-                const owner = await transformer.packages.find(importer);
+                const isGenerated = importer.startsWith("\0");
+                const path = isGenerated
+                    ? join(present(root, "Vite's root"), "package.json")
+                    : importer;
+                const owner = await transformer.packages.find(path);
                 if (owner === undefined) {
                     throw new TypeError(`module '${importer}' is in no package`);
+                } else if (PackageModule.specifier(owner.metadata.package.id) !== specifier) {
+                    throw new TypeError(
+                        `module '${importer}' imports '${specifier}', not its package's`,
+                    );
                 }
 
                 return `${PACKAGE_ID}${owner.directory}`;
