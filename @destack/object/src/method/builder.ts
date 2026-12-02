@@ -936,14 +936,13 @@ export class MethodBuilder<
                 ? {
                       authorize: (context: MethodContext, execution: StoreExecution) =>
                           execution.store.record.authorizeScoped(context, execution, selected),
-                      // decide a scoped query on its scope, as a scoped mutation checks the rows it writes
-                      //  and a selecting query checks the objects its condition names
-                      ...(mutates || selected !== undefined
-                          ? {}
-                          : {
-                                validate: (object: ObjectType) =>
-                                    requireScoped(object, definition.permission),
-                            }),
+                      // decide a plain query on its scope, else on the columns it writes or selects
+                      validate: (object: ObjectType) =>
+                          requireScoped(
+                              object,
+                              definition.permission,
+                              mutates || selected !== undefined ? "columns" : "scope",
+                          ),
                   }
                 : {}),
             ...(inverse === undefined
@@ -980,10 +979,13 @@ export class MethodBuilder<
 /** The method builder of object types whose table its callers' types state. */
 export const method = new MethodBuilder();
 
-/** Refuse a scoped query whose permission reads more of a row than its scope. */
-function requireScoped(object: ObjectType, permission: string): void {
-    // follow named permissions, allowing only the scope's relation and request attributes
+/** Refuse a scoped method whose permission reads more than its scope, or its written columns. */
+function requireScoped(object: ObjectType, permission: string, reads: "scope" | "columns"): void {
+    // follow named permissions, allowing the scope, request attributes and, for columns, the row's fields
     const { permissions } = object.policy.definition;
+    const isField = (relation: string) =>
+        relation === "scope" ||
+        (reads === "columns" && object.mapping.relations[relation] !== undefined);
     const seen = new Set<string>();
     const unscoped = (expression: PolicyDescription["permissions"][string]): string | undefined => {
         // decide the expression by its kind
@@ -1000,11 +1002,13 @@ function requireScoped(object: ObjectType, permission: string): void {
             case "exclusion":
                 return unscoped(expression.include) ?? unscoped(expression.exclude);
             case "through":
-                return expression.relation === "scope"
+                return isField(expression.relation)
                     ? undefined
                     : `through '${expression.relation}'`;
             case "relation":
+                return isField(expression.name) ? undefined : `relation '${expression.name}'`;
             case "resource":
+                return reads === "columns" ? undefined : expression.kind;
             case "granters":
             case "readers":
             case "subjectSet":
@@ -1027,7 +1031,7 @@ function requireScoped(object: ObjectType, permission: string): void {
     const found = named(permission);
     if (found !== undefined) {
         throw new TypeError(
-            `object '${object.name}' scoped query permission '${permission}' is invalid: reads '${found}', not only its scope`,
+            `object '${object.name}' scoped method permission '${permission}' is invalid: reads '${found}', not only its '${reads}'`,
         );
     }
 }

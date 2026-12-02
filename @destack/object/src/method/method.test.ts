@@ -42,6 +42,9 @@ import {
     type GrantPermission,
     none,
     principal,
+    relation,
+    self,
+    through,
     type GrantClaim,
     accessInvitation,
     Invitation,
@@ -126,6 +129,58 @@ test("derive and describe routes", () => {
     expect([Object.keys(updateInput.properties), updateInput.required]).toEqual([
         ["spaceId", "id", "requestId", "revision", "title", "estimate", "current", "labels"],
         ["id", "requestId", "spaceId"],
+    ]);
+});
+
+test("refuse scoped methods reading past their scope", () => {
+    // declare a type whose scoped methods read their scope, their written field, or the stored row
+    type Permission = "read" | "own" | "self";
+    const tally = (query: Permission, mutation: Permission) =>
+        defineObject(
+            {
+                name: "tally",
+                plural: "tallies",
+                title: t`${plural(argument("count"), { one: "Tally", other: "Tallies" })}`,
+                scope: space,
+                fields: { owner: field.reference(principal.user) },
+                access: {
+                    permissions: {
+                        read: through("scope", "read"),
+                        own: relation("owner"),
+                        self: self(),
+                    },
+                },
+            },
+            (declared) => ({
+                count: declared.query({
+                    title: t.context("action")`Count`,
+                    permission: query,
+                    target: "scope",
+                    output: schema.object({ count: schema.number() }),
+                }),
+                bump: declared.mutation({
+                    title: t.context("action")`Bump`,
+                    permission: mutation,
+                    target: "scope",
+                    input: schema.object({ owner: schema.string() }),
+                }),
+            }),
+        );
+    const decide = (query: Permission, mutation: Permission) => {
+        try {
+            tally(query, mutation).requireValid();
+
+            return "valid";
+        } catch (error) {
+            return String(error);
+        }
+    };
+
+    // allow a query on its scope and a mutation on its written owner, refusing the rest
+    expect([decide("read", "own"), decide("own", "own"), decide("read", "self")]).toEqual([
+        "valid",
+        "TypeError: object 'tally' scoped method permission 'own' is invalid: reads relation 'owner', not only its scope",
+        "TypeError: object 'tally' scoped method permission 'self' is invalid: reads self, not only its columns",
     ]);
 });
 

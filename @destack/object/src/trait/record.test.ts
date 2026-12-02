@@ -1035,6 +1035,81 @@ test("recreate past retired flags", async () => {
     });
 });
 
+/** Badges unique by label, whose creation of a held label passes it to another holder. */
+const badge = defineObject(
+    {
+        name: "badge",
+        plural: "badges",
+        title: t`${plural(argument("count"), { one: "Badge", other: "Badges" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user),
+            label: field.string(schema.string().min(1)),
+            holder: field.reference(principal.user),
+        },
+        constraints: {
+            label: { kind: "unique", on: ["scope", "label"] },
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+    },
+    (method) => ({
+        create: method.create("write", { onConflict: { key: "label", update: ["holder"] } }),
+        update: method.update("write", { fields: ["holder"] }),
+    }),
+);
+
+test("pass a reference on conflict", async () => {
+    // serve the badges in a public space
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { badge }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([badge]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: badge.package },
+    });
+    const create = (holder: Identifier<"user">) =>
+        store
+            .mutate(userContext(users.alice, spaceId, { environment: world }).access(), {
+                id: RequestId.create(world),
+                calls: [
+                    badge.call("create", {
+                        spaceId: spaceId,
+                        owner: principal.user.reference("universe", users.alice),
+                        label: "lead",
+                        holder: principal.user.reference("universe", holder),
+                    }),
+                ],
+            })
+            .then(([written]) => written);
+
+    // create the badge for alice, then create its label again for bob
+    const first = await create(users.alice);
+    const second = await create(users.bob);
+
+    // pass the one badge to bob, its reference updated like any other listed field
+    expect([second.id === first.id, first.holder.id, second.holder.id]).toEqual([
+        true,
+        users.alice,
+        users.bob,
+    ]);
+});
+
 /** Chores on lists, finished a list at a time. */
 const chore = defineObject(
     {

@@ -517,12 +517,20 @@ export const RecordExecution = {
         written: Row,
         conflict: MethodConflict,
     ): Promise<Select<Table>> {
-        // take the listed fields the written row changes
+        // take the listed fields the written row changes in any of their columns
         const definition = context.object.table[TABLE];
         const encodedWritten = definition.encode(Table.values(context.object.table, written));
         const encodedExisting = definition.encode(existing);
-        const updated = (conflict.update ?? []).filter(
-            (name) => !Step.same(encodedWritten[name] ?? null, encodedExisting[name] ?? null),
+        const columns = (name: string) => {
+            const composite = definition.composites[name];
+
+            return composite === undefined ? [name] : Object.values(composite.parts);
+        };
+        const updated = (conflict.update ?? []).filter((name) =>
+            columns(name).some(
+                (column) =>
+                    !Step.same(encodedWritten[column] ?? null, encodedExisting[column] ?? null),
+            ),
         );
         if (updated.length === 0) {
             return Table.complete(context.object.table, existing);
@@ -783,18 +791,12 @@ export const RecordExecution = {
                       ),
                   );
 
-        // check the permission on a new object with those columns, under an unused identifier
-        // TODO #Architecture: check scoped mutations on their written columns alone, without a placeholder identifier
+        // check the permission on a new object with those columns and no relationships, reading none
         const id = context.object.generateId(execution.store.environment);
         const row = definition.defaults({ ...named, id, scope: context.scope });
-        await RecordExecution.requirePermitted(
-            context,
-            execution,
-            row,
-            "scope",
-            await execution.authorization.reader(context.scope),
-            "open",
-        );
+        const grants = await execution.authorization.reader(context.scope);
+        grants.creating(context.object.reference(context.scope, id), row, []);
+        await RecordExecution.requirePermitted(context, execution, row, "scope", grants, "open");
     },
 
     /** Read the columns of a call candidate from its input. */
