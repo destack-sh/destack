@@ -538,14 +538,22 @@ export const RecordExecution = {
             return Table.complete(context.object.table, existing);
         }
 
-        // require the type's update permission on the object at its home, then change the fields
+        // require the type's update permission on the loaded object at its home, then change the fields
         if (!execution.isPredicted) {
             const updating = Object.values(context.object.methods).find(
                 (method) => method.kind === "update",
             );
-            const { permission } = present(updating, `the update method of ${context.object.name}`);
-            const target = context.object.reference(context.scope, RecordedRow.parse(existing).id);
-            await context.require(context.object.permission(permission), target);
+            const method = present(updating, `the update method of ${context.object.name}`);
+            const grants = await execution.authorization.reader(context.scope);
+            const checked = context.object.table[TABLE].row(existing);
+            await RecordExecution.requirePermitted(
+                context.with({ method }),
+                execution,
+                checked,
+                "stored",
+                grants,
+                "open",
+            );
         }
         const changes = Object.fromEntries(updated.map((name) => [name, written[name]]));
 
