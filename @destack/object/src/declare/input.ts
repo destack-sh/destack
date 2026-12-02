@@ -14,6 +14,7 @@ import {
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 import { FieldChoice } from "../field/choice.ts";
+import { Choice } from "../presentation/choice.ts";
 import { Place } from "./place.ts";
 import {
     type ActionInputDefinition,
@@ -133,6 +134,45 @@ export class ActionInput {
                     { count: 1 },
                 )
               : this.name;
+    }
+
+    /** Read a value the input takes as a choice, titled in a locale: a listed choice as listed. */
+    choice(value: JsonValue, localization: Localization): Choice {
+        // title a listed choice as listed, then a date, a time and a number in the reader's format
+        const { value: taken } = this;
+        if (taken.kind === "choice") {
+            const listed = taken.choices.find((each) => each.value === value);
+
+            return Choice.of(
+                listed ?? { value: schema.union([schema.string(), schema.number()]).parse(value) },
+                localization,
+            );
+        } else if (taken.kind === "date") {
+            const date = PlainDate.parse(value);
+
+            return {
+                value,
+                title: localization.plainDate(date, { month: "short", day: "numeric" }),
+            };
+        } else if (taken.kind === "time") {
+            const time = schema.number().parse(value);
+
+            return { value, title: localization.date(time, { month: "short", day: "numeric" }) };
+        } else if (taken.kind === "number") {
+            const number = schema.number().parse(value);
+
+            return { value, title: localization.number(number, taken.format) };
+        }
+        // title an object by its reference, and text as it is
+        else if (taken.kind === "object" || taken.kind === "person") {
+            return { value, title: ObjectReference.parse(value).id };
+        } else if (typeof value === "string") {
+            return { value, title: value };
+        }
+        // title anything else as its JSON
+        else {
+            return { value, title: JSON.stringify(value) };
+        }
     }
 
     /** Read an input as its definition declares it. */
