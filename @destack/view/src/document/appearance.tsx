@@ -6,7 +6,6 @@ import { createMutationObserver } from "../primitives/mutation-observer.ts";
 import { onMount } from "../primitives/utils.ts";
 import { type Accessor, createMemo, createSignal } from "../solid/reactive.ts";
 import { useEnvironment } from "../page/context.ts";
-import { StoredItem } from "../primitives/storage.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 
@@ -56,9 +55,21 @@ export function createAppearance(options: AppearanceOptions = {}): LocalAppearan
     // restore the stored choice from the page's storage once the page runs
     const environment = useEnvironment();
     const telemetry = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-    const item = new StoredItem(storageKey, environment, telemetry);
+    const report = (error: unknown) => {
+        // report storage the browser blocks or fills up, rethrowing every other failure
+        if (!(error instanceof DOMException)) {
+            throw error;
+        }
+        telemetry.captureException(error, { level: "warn" });
+    };
     onMount(() => {
-        const stored = item.read();
+        // read the choice, none where storage refuses it
+        let stored: string | null = null;
+        try {
+            stored = environment.storage.getItem(storageKey);
+        } catch (error) {
+            report(error);
+        }
         setStored(
             stored === "light" || stored === "dark" || stored === "system"
                 ? stored
@@ -70,7 +81,11 @@ export function createAppearance(options: AppearanceOptions = {}): LocalAppearan
         appearance,
         setAppearance(next) {
             // store the choice, then set the root's scheme, the system's leaving it to the device
-            item.write(next);
+            try {
+                environment.storage.setItem(storageKey, next);
+            } catch (error) {
+                report(error);
+            }
             document.documentElement.style.colorScheme = next === "system" ? "light dark" : next;
             setStored(next);
         },
