@@ -1,7 +1,8 @@
 import { type ObjectType, TextChange } from "@destack/object";
 import type { Submission, TextDocument } from "@destack/object/client";
 import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
-import { type ScopeOptions, useNode } from "./query.ts";
+import type { ScopeOptions } from "./query.ts";
+import { useReplica } from "./replica.ts";
 
 /** A text field followed live and replaced by whole values. */
 export interface TextField {
@@ -18,13 +19,13 @@ export function useText(
     field: string,
     options: ScopeOptions = {},
 ): TextField {
-    // open the field on the node of the object's scope for the component's lifetime
-    const nodes = useNode(object, options);
+    // open the field on the replica of the object's scope for the component's lifetime
+    const replica = useReplica(object, options);
     const opened = createMemo(async () => {
-        // register the close while the memo owns its cleanup, before the node opens
+        // register the close while the memo owns its cleanup, before the replica opens
         const closing = new AbortController();
         onCleanup(() => closing.abort());
-        const followed = (await nodes().node).$text(object, id, field);
+        const followed = (await replica().replica).$text(object, id, field);
         if (closing.signal.aborted) {
             await followed.close();
         } else {

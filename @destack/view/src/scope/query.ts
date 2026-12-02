@@ -6,17 +6,18 @@ import { TelemetryScope } from "@destack/telemetry";
 import {
     ObjectCollection,
     type ObjectClient,
-    type ObjectNode,
+    type ObjectReplica,
     ObjectSource,
     type ObjectQuery,
     Submission,
-    type Subscription,
+    Subscription,
 } from "@destack/object/client";
 import { type ContextScope, ViewContext } from "../declare/context.ts";
 import { RENDER_DEADLINE } from "../declare/render.ts";
-import { abortable } from "@destack/environment";
+import { abortable, type Scheduler } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount } from "../page/context.ts";
+import { useReplica } from "./replica.ts";
 import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
 import { isServer } from "../solid/component.ts";
 
@@ -33,6 +34,10 @@ export interface ScopeOptions {
 export type QueryAccessor<Value> = Accessor<Value> & {
     /** Whether the replica has the query from its server, so an empty value means none. */
     readonly isComplete: Accessor<boolean>;
+    /** Whether a collection of the value has it all: partial until the replica has it whole. */
+    readonly state: Accessor<"partial" | "loaded">;
+    /** Throw a failed query's error to the nearest error boundary. */
+    readonly check: () => void;
 };
 
 /** Follow a collection's read live, anew whenever what it reads changes. */
@@ -68,28 +73,28 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         onCleanup(() => stopping.abort());
         const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
-        return follow(built, mount.context.view, signal, render, complete);
+        return follow(built, mount.context.view, signal, render, complete, environment.scheduler);
     });
 
-    return Object.assign(value, { isComplete });
+    // read the value as partial until the replica has it whole
+    const state = () => (isComplete() ? "loaded" : "partial");
+
+    return Object.assign(value, { isComplete, state, check: () => void value() });
 }
 
-/** Read and call some object types on the view's nodes of their scopes, opening any as needed. */
+/** Read and call some object types on the replicas of their scopes, opening any as needed. */
 export function useClient<const Objects extends Readonly<Record<string, ObjectType>>>(
     objects: Objects,
     options: ScopeOptions = {},
 ): ObjectClient<Objects> {
-    // take each type's node, using it once it is open
+    // take each type's replica, using it once it is open
     const environment = useEnvironment();
     const moment = () => Moment.of(environment);
-    const nodes = new Map(
-        Object.values(objects).map((object) => [object, useNode(object, options)]),
+    const replicas = new Map(
+        Object.values(objects).map((object) => [object, useReplica(object, options)]),
     );
-    const opened = async (object: ObjectType): Promise<ObjectNode> => {
-        const node = present(nodes.get(object), `the node of ${object.name}`)();
-
-        return node.kind === "open" ? node.node : await node.node;
-    };
+    const opened = async (object: ObjectType): Promise<ObjectReplica> =>
+        await present(replicas.get(object), `the replica of ${object.name}`)().replica;
 
     // read and call on each type's node, following a query once its node opens
     const source: ObjectSource = {
@@ -139,64 +144,6 @@ function deferred<Value>(opening: Promise<Subscription<Value>>): Subscription<Va
     };
 }
 
-/** A scope's node for a hook, held in an object since a memo of a promise awaits it. */
-type ScopeNode = (
-    | {
-          /** The node is open. */
-          readonly kind: "open";
-          /** The node. */
-          readonly node: ObjectNode;
-      }
-    | {
-          /** The node is opening. */
-          readonly kind: "opening";
-          /** The node once it opened. */
-          readonly node: Promise<ObjectNode>;
-      }
-) & {
-    /** Aborts once the scope changes or the component goes. */
-    readonly signal: AbortSignal;
-};
-
-/** Read the view's node of an object type's scope, opening a scope outside the view's context. */
-export function useNode(object: ObjectType, options: ScopeOptions): Accessor<ScopeNode> {
-    return createMemo(() => nodeOf(object, options, useMount()));
-}
-
-/** Take the mount's node of an object type's scope, opening one outside the view's context. */
-function nodeOf(
-    object: ObjectType,
-    options: ScopeOptions,
-    mount: ReturnType<typeof useMount>,
-): ScopeNode {
-    // refuse a node that does not hold the type, on first read as every read of the mount
-    const held = (node: ObjectNode) => {
-        if (!node.$objects.some((type) => type.same(object))) {
-            throw new TypeError(`the node has no object ${object.name}`);
-        }
-
-        return node;
-    };
-
-    // stop once the scope changes, the component goes or the mount ends
-    const stopping = new AbortController();
-    onCleanup(() => stopping.abort());
-    const signal = AbortSignal.any([stopping.signal, mount.signal]);
-
-    // take an opened node of the scope, else open it
-    const scope = scopeOf(mount.context, object, options);
-    const opened = mount.clients().get(scope);
-    if (opened !== undefined) {
-        return { kind: "open", node: held(opened), signal };
-    }
-
-    // observe a refused open, which each reader of the node takes
-    const node = mount.open(scope, signal).then(held);
-    node.catch(() => undefined);
-
-    return { kind: "opening", node, signal };
-}
-
 /** Read the scope a hook reads and writes: the one asked, else the one the object type lives in. */
 export function scopeOf(view: ViewContext, object: ObjectType, options: ScopeOptions): string {
     // take the scope asked, a context scope by name or a scope by identifier
@@ -224,6 +171,7 @@ async function* follow<Value>(
     signal: AbortSignal,
     render: (value: Value) => void,
     complete: (ready: Promise<void>) => void,
+    scheduler: Scheduler,
 ): AsyncGenerator<Value> {
     // render one complete snapshot on the server, which ends the page's stream
     if (isServer) {
@@ -231,9 +179,9 @@ async function* follow<Value>(
         complete(Promise.resolve());
         yield value;
     }
-    // else follow it live from the local replica until aborted, complete once the replica has it
+    // else follow it live until aborted, counted as the world's work until its first value
     else {
-        const live = query.subscribe();
+        const live = Subscription.counted(query.subscribe(), scheduler);
         complete(live.ready);
         try {
             for await (const value of live.watch(signal)) {
@@ -247,7 +195,7 @@ async function* follow<Value>(
 }
 
 /** Read a query once on the server, refusing it once the signal aborts before it is ready. */
-async function readOnce<Value>(
+export async function readOnce<Value>(
     query: ObjectQuery<Value>,
     view: string,
     signal: AbortSignal,
