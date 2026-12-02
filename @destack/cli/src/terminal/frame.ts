@@ -203,7 +203,7 @@ export class Frame {
         const found = new Map<string, Reference>();
         const { fields = {} } = type.declared.source;
         for (const [column, field] of Object.entries(fields)) {
-            if (field.reference === "none") {
+            if (!field.isObjectReference) {
                 continue;
             }
             for (const row of rows) {

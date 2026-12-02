@@ -429,6 +429,11 @@ export class FlagSet {
 
         return {
             fields: new Set(this.type.table[TABLE].fields),
+            maps: new Set(
+                Object.entries(this.type.fields).flatMap(([name, field]) =>
+                    field.type === "json" ? [name] : [],
+                ),
+            ),
             values,
             convert: (path, literal) => this.#convert(path, literal, timeZone),
         };
