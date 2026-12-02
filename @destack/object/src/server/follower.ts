@@ -232,8 +232,8 @@ export class Follower implements Audience {
         } else if (listed === "none") {
             return sql`false`;
         }
-        // match every row at its home in another scope than the followed one, each decided in its chain
-        else if (this.#isElsewhere(listed.object)) {
+        // match every row at its home in another scope, or published here, each decided apart
+        else if (this.#isElsewhere(listed.object) || this.#authorization.isTarget(listed.object)) {
             return sql`true`;
         }
 

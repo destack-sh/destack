@@ -6,7 +6,6 @@ import {
     ObjectReference,
     ObjectTypeReference,
     type Page,
-    type RowChange,
     Scope,
     type Subscription,
 } from "@destack/sync";
@@ -19,17 +18,15 @@ import { Shape, type RowShape } from "../replica/shape.ts";
 import type { ObjectStore } from "../server/store.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
 
-/** Where and what objects publish: a scope up their chain, the rows, and the fields it reads. */
+/** Where and which objects publish: a scope up their chain, and the rows. */
 export interface PublishedDefinition {
     /** Where they publish: the universe, or the nearest scope of a type up their chain. */
     readonly to: "universe" | ObjectType;
     /** The rows that publish, every row when absent. */
     readonly where?: Condition;
-    /** The fields the target reads, each declared and read without a guard. */
-    readonly fields: readonly string[];
 }
 
-/** Objects their home publishes up their chain, with the fields the target reads. */
+/** Objects their home publishes up their chain, as whole rows. */
 const publishedTrait: TraitBehavior<PublishedDefinition> = {
     key: "published",
     storages: ["durable"],
@@ -37,13 +34,13 @@ const publishedTrait: TraitBehavior<PublishedDefinition> = {
     columns: () => ({}),
     constraints: () => [],
     methods: () => ({}),
-    validate: (options, object) => Published.require(object, options),
+    validate: (_options, object) => Published.require(object),
 };
 
-/** Publish the objects up their chain, with the fields the target reads. */
+/** Publish the objects up their chain, as whole rows. */
 export const published = callableTrait("published", publishedTrait);
 
-/** The publishing of objects: the target, the columns it reads, and the projection pushing them. */
+/** The publishing of objects: the target, the rows, and the projection pushing them. */
 export const Published = {
     /** Report whether a type publishes its objects. */
     is(object: ObjectType): boolean {
@@ -55,67 +52,25 @@ export const Published = {
         return present(object.definition.published, `the publishing of '${object.name}'`);
     },
 
-    /** Refuse publishing a field the type lacks or guards, or leaving out one its reads need. */
-    require(object: ObjectType, options: PublishedDefinition): void {
-        // refuse a field the type lacks or guards
-        const guarded = new Set(object.guarded);
-        const refused = options.fields.find(
-            (name) => object.fields[name] === undefined || guarded.has(name),
-        );
-        if (refused !== undefined) {
+    /** Refuse publishing objects with guarded fields, or whose reads rest on rows outside them. */
+    require(object: ObjectType): void {
+        // refuse a guarded field
+        const [guarded] = object.guarded;
+        if (guarded !== undefined) {
             throw new TypeError(
-                `published object '${object.name}' is invalid: publishes '${refused}', which it lacks or guards`,
+                `published object '${object.name}' is invalid: field '${guarded}' is guarded`,
             );
         }
 
-        // refuse leaving out a field its condition reads
-        const missing = Object.keys(options.where ?? {}).find(
-            (name) => !options.fields.includes(name),
-        );
-        if (missing !== undefined) {
-            throw new TypeError(
-                `published object '${object.name}' is invalid: leaves out '${missing}', which its condition reads`,
-            );
-        }
-
-        // refuse a read or list permission the published fields cannot decide
+        // refuse a read or list permission resting on relationship rows
         const undecided = [object.reading, object.listing].find(
-            (permission) =>
-                permission !== undefined && !decides(object, permission.name, options.fields),
+            (permission) => permission !== undefined && !decides(object, permission.name),
         );
         if (undecided !== undefined) {
             throw new TypeError(
-                `published object '${object.name}' is invalid: its fields cannot decide '${undecided.name}'`,
+                `published object '${object.name}' is invalid: permission '${undecided.name}' reads relationships`,
             );
         }
-    },
-
-    /** List the columns a type's target reads: its key, its scope and its published fields'. */
-    columns(object: ObjectType): ReadonlySet<string> {
-        const { key, composites } = object.table[TABLE];
-        const fields = Published.of(object).fields.flatMap(
-            (name) => composites[name]?.columns ?? [name],
-        );
-
-        return new Set([...key, "scope", ...fields]);
-    },
-
-    /** Leave out a change's unpublished columns, listing them concealed. */
-    conceal(object: ObjectType, change: RowChange): RowChange {
-        // send a deletion's key as it is
-        if (change.operation === "delete") {
-            return change;
-        }
-
-        // conceal every column the target does not read
-        const shown = Published.columns(object);
-        const order = Object.keys(object.table[TABLE].columns);
-        const concealed = order.filter((name) => !shown.has(name));
-        const row = Object.fromEntries(
-            Object.entries(change.row).filter(([name]) => shown.has(name)),
-        );
-
-        return { ...change, row, concealed };
     },
 
     /** List a type's object references, each with the published types it may name. */
@@ -296,9 +251,11 @@ export const Published = {
                 if (typeof id !== "string" || field.source.builder === "subject") {
                     return [];
                 }
-                // take a typed reference's type
+                // take a typed reference to a published type, which holds the row, leaving others as values
                 else if (target !== undefined) {
-                    return [{ object: target(), id }];
+                    const referenced = target();
+
+                    return Published.is(referenced) ? [{ object: referenced, id }] : [];
                 }
                 // take the type an object reference names among the stored ones, refusing another
                 else if (field.reference === "object") {
@@ -358,16 +315,11 @@ export const Published = {
             key: "scope",
             result: "rows",
             all: types.map((type) => ({ table: type.table, column: "scope" })),
-            // wake at each type's published columns and its condition's fields
-            reads: types.map((type) => {
-                const read = new Set([
-                    ...Published.columns(type),
-                    ...Object.keys(Published.of(type).where ?? {}),
-                ]);
-                const columns = Object.keys(type.table[TABLE].columns);
-
-                return { table: type.table, fields: columns.filter((name) => read.has(name)) };
-            }),
+            // wake at each change of the types' rows
+            reads: types.map((type) => ({
+                table: type.table,
+                fields: Object.keys(type.table[TABLE].columns),
+            })),
             project: async (scope) => Published.push(store, types, scope),
         };
     },
@@ -402,16 +354,7 @@ export const Published = {
         const reading = new AbortController();
         try {
             for await (const page of store.source.pages(subscription, position, reading.signal)) {
-                const changes = page.changes.map((change) =>
-                    Published.conceal(
-                        present(
-                            types.find((type) => type.table[TABLE].sqlName === change.table),
-                            `the published type of table '${change.table}'`,
-                        ),
-                        change,
-                    ),
-                );
-                pages.push({ ...page, changes });
+                pages.push(page);
                 if (page.complete) {
                     break;
                 }
@@ -427,15 +370,12 @@ export const Published = {
     },
 };
 
-/** Decide whether the published fields alone decide a permission. */
-function decides(object: ObjectType, permission: string, fields: readonly string[]): boolean {
+/** Decide whether a row's fields alone decide a permission, without relationship rows. */
+function decides(object: ObjectType, permission: string): boolean {
     // read a relation's field by the property its relation is declared under
     const declared = Object.entries(object.fields);
-    const isPublished = (relation: string) =>
-        declared.some(
-            ([property, field]) =>
-                field.relationAt(property) === relation && fields.includes(property),
-        );
+    const isField = (relation: string) =>
+        declared.some(([property, field]) => field.relationAt(property) === relation);
     const permissions = new Map(Object.entries(object.policy.definition.permissions));
     const seen = new Set([permission]);
 
@@ -443,11 +383,11 @@ function decides(object: ObjectType, permission: string, fields: readonly string
     const walk = (expression: AccessExpression | undefined): boolean => {
         switch (expression?.kind) {
             case "relation":
-                return isPublished(expression.name);
+                return isField(expression.name);
             case "through":
-                return isPublished(expression.relation);
+                return isField(expression.relation);
             case "resource":
-                return Object.keys(expression.condition).every((name) => fields.includes(name));
+                return true;
             case "permission":
                 if (seen.has(expression.name)) {
                     return false;

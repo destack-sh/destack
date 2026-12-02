@@ -431,6 +431,14 @@ export const ObjectPolicy = {
         return new Policy(represented?.package ?? owner, {
             name: definition.name,
             scopes: definition.scope === undefined ? [] : ObjectScope.policies(definition.scope),
+            ...(definition.published === undefined
+                ? {}
+                : {
+                      publishes:
+                          definition.published.to === "universe"
+                              ? "universe"
+                              : definition.published.to.policy,
+                  }),
             attributes: Object.fromEntries([
                 ...policies.flatMap((policy) => Object.entries(policy.attributes ?? {})),
                 ...Object.entries(definition.attributes ?? {}),

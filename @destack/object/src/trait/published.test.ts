@@ -8,13 +8,14 @@ import {
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
-import { Caller, principal, relation } from "@destack/access";
+import { Caller, principal, relation, resource, through, union } from "@destack/access";
 import { defineDatabase, eq, TABLE } from "@destack/db";
 import type { Environment } from "@destack/environment";
-import { present, schema } from "@destack/schema";
+import { type Identifier, present, schema } from "@destack/schema";
 import { type Call, type Page, Scope, RequestId, type Subscription } from "@destack/sync";
 import { defineObject, field, published, QUERIES_PUBLICATION } from "../index.ts";
 import type { ObjectStore } from "../server/index.ts";
+import { Package } from "../declare/package.ts";
 import type { ObjectType } from "../object/object.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
@@ -28,7 +29,7 @@ const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-
 /** Another space, outside the notes' chain. */
 const otherSpaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000003");
 
-/** Notes their space publishes to the universe while shared, with their title alone. */
+/** Notes their space publishes to the universe while shared, which anyone reads once shared. */
 const note = defineObject(
     {
         name: "note",
@@ -42,20 +43,19 @@ const note = defineObject(
             visibility: field.enum(["shared", "private"] as const),
         },
         access: {
-            permissions: { read: relation("owner"), write: relation("owner") },
+            attributes: { visibility: "string" },
+            permissions: {
+                read: union(relation("owner"), resource({ visibility: "shared" })),
+                write: relation("owner"),
+            },
         },
-        traits: [
-            published({
-                to: "universe",
-                where: { visibility: "shared" },
-                fields: ["owner", "title", "visibility"],
-            }),
-        ],
+        traits: [published({ to: "universe", where: { visibility: "shared" } })],
     },
     (method) => ({
         create: method.create("write", { fields: ["title", "body", "visibility"] }),
         update: method.update("write", { fields: ["title", "visibility"] }),
         delete: method.delete("write"),
+        list: method.list("read"),
     }),
 );
 
@@ -85,11 +85,17 @@ const excerpt = defineObject(
             note: field.reference(note),
         },
         access: {
-            permissions: { read: relation("owner"), write: relation("owner") },
+            permissions: {
+                read: union(relation("owner"), through("note", "read")),
+                write: relation("owner"),
+            },
         },
-        traits: [published({ to: "universe", fields: ["owner", "title", "note"] })],
+        traits: [published({ to: "universe" })],
     },
-    (method) => ({ create: method.create("write", { fields: ["title", "note"] }) }),
+    (method) => ({
+        create: method.create("write", { fields: ["title", "note"] }),
+        list: method.list("read"),
+    }),
 );
 
 /** Stars their space publishes to the universe while the object they star publishes. */
@@ -106,12 +112,12 @@ const star = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [published({ to: "universe", fields: ["owner", "object"] })],
+        traits: [published({ to: "universe" })],
     },
     (method) => ({ create: method.create("write", { fields: ["object"] }) }),
 );
 
-test("publish matching objects up with their published fields", async () => {
+test("publish matching objects up as whole rows", async () => {
     // publish a shared note and keep a private one
     const { world, owner, universe } = await openPublishing();
     const notes = noteClient(world, owner);
@@ -136,11 +142,79 @@ test("publish matching objects up with their published fields", async () => {
     await notes.update(shared, { visibility: "private" });
     const withdrawn = await read();
 
-    // expect the shared note's title alone, renamed, then gone once private
+    // expect the shared note whole, renamed, then gone once private
     expect({ shown, renamed, withdrawn }).toEqual({
-        shown: [{ title: "Plan", body: null, visibility: "shared" }],
-        renamed: [{ title: "Plans", body: null, visibility: "shared" }],
+        shown: [{ title: "Plan", body: "secret", visibility: "shared" }],
+        renamed: [{ title: "Plans", body: "secret", visibility: "shared" }],
         withdrawn: [],
+    });
+});
+
+test("list published objects at their target", async () => {
+    // publish frank's shared note and his excerpt of it, and keep his private note
+    const { world, owner, universe } = await openPublishing();
+    const notes = noteClient(world, owner);
+    const shared = await notes.create("Plan", "shared");
+    await notes.create("Diary", "private");
+    const context = userContext(users.frank, spaceId, { environment: world });
+    await owner.mutate(context.access(), {
+        id: RequestId.create(world),
+        calls: [
+            excerpt.call("create", {
+                spaceId,
+                title: "Intro",
+                note: { scope: spaceId, id: shared },
+            }),
+        ],
+    });
+    await settleControl(owner);
+
+    // serve the followed types at the universe over HTTP, as the universe serves its catalogue
+    const handle = Package.of(note.package, { objects: [note, excerpt] });
+    const served = TestObjectStore.serve(universe, {
+        packages: [universe.implement(handle, [note, excerpt])],
+    });
+    onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // list the notes and excerpts at the universe as frank, and as grace, in the store and over HTTP
+    const titles = async (user: Identifier<"user">, type: typeof note | typeof excerpt) => {
+        const access = userContext(user, Scope.universe.id, { environment: world }).access();
+        const listed = await universe.query(access, type.call("list", type.in(Scope.universe.id)));
+
+        return schema
+            .looseObject({ items: schema.array(schema.looseObject({ title: schema.string() })) })
+            .parse(listed)
+            .items.map((item) => item.title);
+    };
+    const fetched = async (user: Identifier<"user">) => {
+        const client = served.as(principal.user.reference("universe", user)).client(handle);
+        const listed = {
+            notes: await client.note.findMany({ scope: Scope.universe.id }),
+            excerpts: await client.excerpt.findMany({ scope: Scope.universe.id }),
+        };
+
+        return {
+            notes: listed.notes.map((row) => row.title),
+            excerpts: listed.excerpts.map((row) => row.title),
+        };
+    };
+    const read = async (user: Identifier<"user">) => ({
+        notes: await titles(user, note),
+        excerpts: await titles(user, excerpt),
+    });
+
+    // expect the shared note and its excerpt for both, the excerpt read through its note
+    expect({
+        frank: await read(users.frank),
+        grace: await read(users.grace),
+        fetched: { frank: await fetched(users.frank), grace: await fetched(users.grace) },
+    }).toEqual({
+        frank: { notes: ["Plan"], excerpts: ["Intro"] },
+        grace: { notes: ["Plan"], excerpts: ["Intro"] },
+        fetched: {
+            frank: { notes: ["Plan"], excerpts: ["Intro"] },
+            grace: { notes: ["Plan"], excerpts: ["Intro"] },
+        },
     });
 });
 
@@ -274,8 +348,8 @@ test("publish a chain of references in one push", async () => {
     expect({ held, shared: await counts() }).toEqual({ held: [0, 0, 0], shared: [1, 1, 1] });
 });
 
-test("refuse publishing without the fields its reads need", () => {
-    // publish shared notes without their visibility
+test("refuse publishing guarded fields or reads resting on relationships", () => {
+    // publish memos whose body only their owner reads
     const memo = defineObject({
         name: "memo",
         plural: "memos",
@@ -283,30 +357,33 @@ test("refuse publishing without the fields its reads need", () => {
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
-            visibility: field.enum(["shared", "private"] as const),
+            body: field.string().guard({ read: "write" }),
         },
-        access: { permissions: { read: relation("owner") } },
-        traits: [published({ to: "universe", where: { visibility: "shared" }, fields: ["owner"] })],
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        traits: [published({ to: "universe" })],
     });
 
-    // publish listed notes without their owner, whom alone the listing grants
+    // publish sketches whose owners are relationships beside their rows
     const sketch = defineObject(
         {
             name: "sketch",
             plural: "sketches",
             title: t`${plural(argument("count"), { one: "Sketch", other: "Sketches" })}`,
             scope: space,
-            fields: { owner: field.reference(principal.user).caller(), title: field.string() },
-            access: { permissions: { read: relation("owner") } },
-            traits: [published({ to: "universe", fields: ["title"] })],
+            fields: { title: field.string() },
+            access: {
+                permissions: { read: relation("owner") },
+                relations: { owner: { subjects: [principal.user] } },
+            },
+            traits: [published({ to: "universe" })],
         },
         (method) => ({ list: method.list("read") }),
     );
 
-    // expect both types refused: the condition reads the visibility, the listing the owner
+    // expect both refused: the memo's guarded body, and the sketch's relationships
     expect([refused(memo), refused(sketch)]).toEqual([
-        "published object 'memo' is invalid: leaves out 'visibility', which its condition reads",
-        "published object 'sketch' is invalid: its fields cannot decide 'read'",
+        "published object 'memo' is invalid: field 'body' is guarded",
+        "published object 'sketch' is invalid: permission 'read' reads relationships",
     ]);
 });
 

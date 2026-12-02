@@ -878,6 +878,13 @@ export class ObjectStore {
         return this.#catalog.onDemand;
     }
 
+    /** Read the graph a type's queries compile against: the served types', else the followed. */
+    graph(object: ObjectType): RelationGraph {
+        return this.objects.some((served) => served.same(object))
+            ? this.relations
+            : this.#catalog.followed;
+    }
+
     /** The types follower replicas compile against: the followed and the decided. */
     get followed(): RelationGraph {
         return this.#catalog.followed;
@@ -2783,7 +2790,7 @@ export class ObjectStore {
     }
 
     /** Report whether an unhandled custom query of a replicated type runs at its rows' home. */
-    #isAskedAtHome(object: ObjectType, method: Method): boolean {
+    #isHomeQuery(object: ObjectType, method: Method): boolean {
         return (
             method.handler === undefined &&
             !method.mutates &&
@@ -2793,7 +2800,7 @@ export class ObjectStore {
     }
 
     /** Answer a custom query at its rows' home, as the caller's subject. */
-    async #askHome(
+    async #queryHome(
         object: ObjectType,
         name: string,
         input: JsonObject,
@@ -3729,7 +3736,7 @@ export class ObjectStore {
             ...(options.expansion === undefined ? {} : { expansion: options.expansion }),
             ...(options.requestId === undefined ? {} : { requestId: options.requestId }),
             location: execution,
-            relations: this.relations,
+            relations: this.graph(object),
             replicas: this.replicas,
         });
 
@@ -3788,7 +3795,7 @@ export class ObjectStore {
             caller,
             requestId,
             location: execution,
-            relations: this.relations,
+            relations: this.graph(object),
             replicas: this.replicas,
         });
 
@@ -4062,7 +4069,7 @@ export class ObjectStore {
     ): Promise<Prepared[]> {
         // skip when nothing prepares or the request executed
         const methods = calls.map((call) =>
-            this.#isAskedAtHome(call.object, call.object.method(call.name))
+            this.#isHomeQuery(call.object, call.object.method(call.name))
                 ? call.object.method(call.name)
                 : ObjectStore.#preparing(call.object, call.name),
         );
@@ -4313,15 +4320,15 @@ export class ObjectStore {
 
         // authorize the call here unless prepared, or asked at its rows' home for a caller acting alone, which the home authorizes
         let executed: unknown;
-        const isAskedAtHome = this.#isAskedAtHome(object, method);
+        const isHomeQuery = this.#isHomeQuery(object, method);
         try {
-            if (prepared === undefined && (!isAskedAtHome || caller.actors.length > 0)) {
+            if (prepared === undefined && (!isHomeQuery || caller.actors.length > 0)) {
                 await method.authorize?.(called, execution);
             }
 
             // ask a query at its rows' home, else execute it here
-            executed = isAskedAtHome
-                ? await this.#askHome(object, name, input, scope, caller)
+            executed = isHomeQuery
+                ? await this.#queryHome(object, name, input, scope, caller)
                 : await method.execute(called, execution);
         }
         // hide a denial the caller cannot see

@@ -123,11 +123,12 @@ async function compile(
     execution: Execution,
     options: Parameters<MethodContext["relations"]["compile"]>[1],
 ): Promise<sync.Query> {
-    const replicated = await new ReplicaSet(Execution.snapshot(execution).database).scopes(
-        call.object.table,
-        call.scope,
-        Caller.principal(call.caller),
-    );
+    // read every scope publishing to a target, else the scopes the caller's replicas hold
+    const replicas = new ReplicaSet(Execution.snapshot(execution).database);
+    const isTarget = !execution.isPredicted && execution.authorization.isTarget(call.object);
+    const replicated = isTarget
+        ? await replicas.scopes(call.object.table)
+        : await replicas.scopes(call.object.table, call.scope, Caller.principal(call.caller));
 
     return {
         ...call.relations.compile(call.object, options),

@@ -207,12 +207,13 @@ export class Authorization extends access.Authorization {
         // decide in the call's scope
         const { scope = this.access.scope, reader } = options;
 
-        // place each row in its scope
+        // place each row in its scope, published rows in the target they publish to
         const table = object.table;
+        const isTarget = scope === this.access.scope && this.isTarget(object);
         const scoped = rows.map((row, position) => ({
             position,
             row,
-            scope: ObjectType.scopeOf(row),
+            scope: isTarget ? scope : ObjectType.scopeOf(row),
         }));
         const others = scoped.filter((entry) => entry.scope !== scope);
         let passed: ReadonlySet<number>;
@@ -552,8 +553,20 @@ export class Authorization extends access.Authorization {
         );
     }
 
-    /** Decide whether an object type's rows live in scopes of the authorized scope's type. */
+    /** Decide whether an object type's rows live in or publish to the authorized scope. */
     isScopeOf(object: ObjectType): boolean {
+        return this.#livesHere(object) || this.isTarget(object);
+    }
+
+    /** Decide whether the authorized scope has every row of a type its replicas read. */
+    isHomeOf(object: ObjectType): boolean {
+        return this.access.scope === Scope.universe.id
+            ? object.scope === Scope.universe.id
+            : this.#livesHere(object);
+    }
+
+    /** Decide whether an object type's rows live in scopes of the authorized scope's type. */
+    #livesHere(object: ObjectType): boolean {
         const first = this.access.scopes[0];
 
         return this.access.scope === Scope.universe.id
@@ -561,11 +574,9 @@ export class Authorization extends access.Authorization {
             : first?.id === this.access.scope && object.livesIn(first);
     }
 
-    /** Decide whether the authorized scope has every row of a type its replicas read. */
-    isHomeOf(object: ObjectType): boolean {
-        return this.access.scope === Scope.universe.id
-            ? object.scope === Scope.universe.id
-            : this.isScopeOf(object);
+    /** Decide whether an object type publishes to the authorized scope. */
+    isTarget(object: ObjectType): boolean {
+        return object.policy.publishesTo(this.access);
     }
 
     /** Refuse a type routed outside the authorized scope. */
