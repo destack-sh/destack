@@ -4,7 +4,7 @@ Declare object types with access, methods and sync, and call them from anywhere.
 
 ## Overview
 
-`@destack/object` is Convex's model with access and standard methods: object types, traits, methods, and typed clients that sync.
+`@destack/object` is similar to Convex's model with access and standard methods: object types, traits, methods, and typed clients that sync.
 
 Packages declare object types:
 
@@ -129,8 +129,7 @@ export async function finishTask(client: ObjectClient<ObjectsOf<typeof tasks>>, 
 
 ### Numbers
 
-`field.integer(schema)` and `field.number(schema)` take the limits of their schema, and `formatted` says how people read them.
-Inputs, lists and the terminal write and refuse numbers by both.
+`field.integer(schema)` and `field.number(schema)` take the limits of their schema, and `formatted` defines how people read them.
 
 ```ts
 import { field } from "@destack/object";
@@ -367,41 +366,6 @@ A change joins the open group when it composes into it within 500 ms.
 | text `edit`             | it types or deletes next to the previous characters |
 | `mutation({ compose })` | `compose(previous, next)` returns one step          |
 | any other method        | never                                               |
-
-A method declared with `isUndoable: false`, such as `draft.set`, stays out of undo.
-
-```ts
-import { principal } from "@destack/access";
-import { argument, plural, t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
-
-/** A person's sort of a list, which undo leaves alone. */
-export const sorting = defineObject(
-    {
-        name: "sorting",
-        plural: "sortings",
-        title: t`${plural(argument("count"), { one: "Sorting", other: "Sortings" })}`,
-        scope: [principal.user],
-        fields: { field: field.string() },
-        access: { permissions: ["read", "write"] },
-    },
-    (method) => ({
-        create: method.create("write", { isUndoable: false }),
-        update: method.update("write", { isUndoable: false }),
-    }),
-);
-```
-
-### Drafts
-
-A `draft` keeps a person's unfinished edits under a key in an installation, on all their devices.
-`draft.set` replaces the edits kept under the key, and both of its methods stay out of undo.
-
-| Field          | What it holds                                         |
-| -------------- | ----------------------------------------------------- |
-| `installation` | the installation whose view edits it                  |
-| `key`          | what it edits, unique in the installation, 1 to 200   |
-| `value`        | the edits as JSON, at most 64 KB                      |
 
 ### defineAction
 
