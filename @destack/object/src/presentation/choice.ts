@@ -7,6 +7,7 @@ import type { Hit } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { FieldChoice } from "../field/choice.ts";
 import type { Icon } from "../trait/presentable.ts";
+import type { ObjectGroup, ObjectView } from "./view.ts";
 
 /** One of the values a person picks, groups or filters by, with how it looks. */
 export interface Choice {
@@ -59,6 +60,32 @@ export const Choice = {
         localization: Localization,
     ): Choice {
         return { value: reference, ...type.appearance(row, moment, localization) };
+    },
+
+    /** Read a view's group as a choice in a locale: none, its referenced object, or its value. */
+    group(
+        type: ObjectType,
+        view: ObjectView,
+        group: ObjectGroup,
+        moment: Moment,
+        localization: Localization,
+    ): Choice {
+        // read the field the view groups by, and the type it refers to
+        const { field } = type.grouping(view);
+        const target = field.target?.();
+
+        // the objects without a value
+        if (group.value === null) {
+            return Choice.none(localization);
+        }
+        // a referenced object, as its type presents it
+        else if (group.object !== undefined && target !== undefined) {
+            return { value: group.value, ...target.appearance(group.object, moment, localization) };
+        }
+        // a value of the field
+        else {
+            return field.choice(group.value, localization);
+        }
     },
 
     /** Read a search's hit as a choice in a locale, as it looks at a moment. */

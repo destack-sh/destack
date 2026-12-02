@@ -1,7 +1,7 @@
 import type * as db from "@destack/db";
 import { type Extras, Moment } from "@destack/db";
 import type { Environment } from "@destack/environment";
-import { type JsonObject, mapValues, schema, type TimeScale } from "@destack/schema";
+import { type JsonObject, mapValues, type TimeScale } from "@destack/schema";
 import type * as sync from "@destack/sync";
 import type { AggregateGroup, ObjectReference } from "@destack/sync";
 import { CallError } from "../error/call.ts";
@@ -321,7 +321,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         if (view.groupBy === undefined) {
             return new ObjectQuery(this.object, rows.options, (subscribed) =>
                 Subscription.presented(rows.subscribe(subscribed), (items) => [
-                    { value: null, rows: items },
+                    { value: null, rows: items, object: undefined },
                 ]),
             );
         }
@@ -338,12 +338,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 Subscription.joined(
                     rows.subscribe(subscribed),
                     referenced.subscribe(subscribed),
-                    (items, objects) =>
-                        object.groups(
-                            view,
-                            items,
-                            objects.map((each) => schema.string().parse(each["id"])),
-                        ),
+                    (items, objects) => object.groups(view, items, objects),
                 ),
             );
         }

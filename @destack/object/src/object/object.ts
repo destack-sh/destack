@@ -1,7 +1,7 @@
 import type { IconName } from "@destack/icon/name";
 import { argument, type Localization, type Message, t } from "@destack/locale";
 import { ObjectAppearance } from "../presentation/appearance.ts";
-import { Layout } from "../layout/layout.ts";
+import { ObjectLayout } from "../layout/layout.ts";
 import { type ObjectGroup, ObjectView } from "../presentation/view.ts";
 import { AuditTarget } from "../audit/execution.ts";
 import { ObjectError, refuseInput } from "../error/error.ts";
@@ -1523,15 +1523,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** The layouts a list of the objects offers, derived and declared. */
-    get layouts(): readonly Layout[] {
+    get layouts(): readonly ObjectLayout[] {
         // derive from the fields the type shows, and add the declared views' layouts
         const shown = new Set(this.shown);
 
-        return Layout.list({
+        return ObjectLayout.list({
             fields: Object.fromEntries(
                 Object.entries(this.fields).filter(([name]) => shown.has(name)),
             ),
-            tree: this.tree,
+            isTree: this.tree !== undefined,
             hasCover: this.presentation.cover !== undefined,
             declared: (this.presentation.views ?? []).map((view) => view.layout),
         });
@@ -1583,7 +1583,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ...(Object.keys(orderBy).length === 0 ? {} : { orderBy }),
         };
 
-        return Layout.query(view.layout, ordered, this.fields, moment.timeZone, window);
+        return ObjectLayout.query(view.layout, ordered, this.fields, moment.timeZone, window);
     }
 
     /** List the values a view groups by in order, none for a reference or a subject field. */
@@ -1594,11 +1594,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.grouping(view, properties).field.choices?.map((choice) => choice.value);
     }
 
-    /** Group rows by a view's field in its values' order, else in the rows' order. */
+    /** Group rows by a view's field, ordered by its values, its referenced objects or the rows. */
     groups<Item extends JsonObject>(
         view: ObjectView,
         rows: readonly Item[],
-        values: readonly (string | number)[] | undefined,
+        values: readonly (string | number)[] | readonly JsonObject[] | undefined,
         properties: Readonly<Record<string, Field>> = {},
     ): ObjectGroup<Item>[] {
         // bucket the rows by their value in one pass, a reference's by its identifier
@@ -1612,10 +1612,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         };
         const bucketed = Map.groupBy(rows, (row) => valueOf(row));
         const found = [...bucketed.keys()].filter((value) => typeof value === "string");
-        const ordered = values ?? found;
+
+        // order by the listed values, else by the referenced objects, keeping each, else as found
+        const objects = new Map(
+            (values ?? []).flatMap((each) =>
+                typeof each === "object"
+                    ? [[schema.string().parse(each["id"]), each] as const]
+                    : [],
+            ),
+        );
+        const choices = (values ?? []).filter((each) => typeof each !== "object");
+        const ordered =
+            values === undefined ? found : objects.size > 0 ? [...objects.keys()] : choices;
 
         // group in that order, leaving out the empty groups the view hides and empty archived ones
-        const groups = ordered.map((value) => ({ value, rows: bucketed.get(value) ?? [] }));
+        const groups = ordered.map((value) => ({
+            value,
+            rows: bucketed.get(value) ?? [],
+            object: objects.get(String(value)),
+        }));
         const shown = groups.filter(
             (each) =>
                 each.rows.length > 0 ||
@@ -1626,7 +1641,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const ordering = new Set<unknown>(ordered);
         const rest = rows.filter((row) => !ordering.has(valueOf(row)));
 
-        return rest.length === 0 ? shown : [{ value: null, rows: rest }, ...shown];
+        return rest.length === 0
+            ? shown
+            : [{ value: null, rows: rest, object: undefined }, ...shown];
     }
 
     /** Read the values an object takes to show in a view's group: its filter's and the group's. */
@@ -1687,6 +1704,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
     }
 
+    /** Read the label of a field, or of the attachments under their plural. */
+    label(name: string): Message | string | undefined {
+        return (
+            this.fields[name]?.label ??
+            this.attachments.find(({ object }) => object.plural === name)?.label
+        );
+    }
+
     /** Find a field by name: a declared one, else a property's, as `properties.priority`. */
     field(name: string, properties: Readonly<Record<string, Field>> = {}): Field | undefined {
         return this.fields[name] ?? properties[name];
@@ -1701,18 +1726,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 : [new ObjectFilter(field.actionInput(name, "optional"))],
         );
 
-        // take each attachment pointing to one other type, compared through that reference
-        const attached = this.attachments.flatMap(({ object }) => {
+        // take each labeled attachment pointing to one other type, compared through that reference
+        const attached = this.attachments.flatMap(({ object, label }) => {
             // leave out an attachment with nothing to compare, such as a comment
             const [reference, ...others] = object.references();
-            if (reference === undefined || others.length > 0) {
+            if (label === undefined || reference === undefined || others.length > 0) {
                 return [];
             }
 
-            // compare the objects it points to, as the type titles them
+            // compare the objects it points to, under the attachment's label
             const input = new ActionInput({
                 name: object.plural,
-                label: undefined,
+                label,
                 presence: "optional",
                 value: {
                     kind: "object",
@@ -2595,9 +2620,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return inArray(this.table[TABLE].column("id"), [...ids]);
     }
 
-    /** Take these objects as attachments of a host, many to each. */
+    /** Take these objects as attachments of a host, many to each, a property once labeled. */
     attach(options: {
         readonly by: string;
+        readonly label?: Message | string;
     }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host has once, which extends it instead
         if (this.parent?.object !== "any") {
@@ -2606,12 +2632,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw new TypeError(`object '${this.name}' is once per parent: extend with it`);
         }
 
-        return { object: this, by: options.by };
+        return { object: this, by: options.by, label: options.label };
     }
 
     /** Take one of these objects as an extension of a host, which it then also is. */
     extend(options: {
         readonly by: string;
+        readonly label?: Message | string;
     }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host may have many of, which attaches to it instead
         if (this.parent?.object !== "any") {
@@ -2620,7 +2647,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw new TypeError(`object '${this.name}' is not once per parent: attach it`);
         }
 
-        return { object: this, by: options.by };
+        return { object: this, by: options.by, label: options.label };
     }
 
     /** The object types of plain reference relations, read by the type's permissions. */
@@ -4302,6 +4329,8 @@ export interface Attachment<Object extends ObjectType = ObjectType> {
     readonly object: Object;
     /** The host permission whose holders attach. */
     readonly by: string;
+    /** What people call the attachments on a host, absent where they show as no property. */
+    readonly label: Message | string | undefined;
 }
 
 /** The builder of a definition's declared methods, typed by its table, fields and permissions. */

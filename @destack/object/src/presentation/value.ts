@@ -96,7 +96,7 @@ export const ObjectValue = {
             const state = schema.string().parse(value);
             const stage = StateMachine.stage(machine, state);
 
-            return { ...choiceOf(field, state, localization), kind, value: state, stage };
+            return { ...field.choice(state, localization), kind, value: state, stage };
         } else if (kind === "reference" && target !== undefined) {
             return { kind, value: ObjectReference.parse(value).id, target };
         } else if (kind === "subject") {
@@ -104,7 +104,7 @@ export const ObjectValue = {
         } else if (kind === "choice") {
             const chosen = schema.union([schema.string(), schema.number()]).parse(value);
 
-            return { ...choiceOf(field, chosen, localization), kind, value: chosen };
+            return { ...field.choice(chosen, localization), kind, value: chosen };
         } else if (kind === "reference") {
             return { kind: "text", value: ObjectReference.parse(value).id };
         } else if (kind === "text" && field.type === "message") {
@@ -116,10 +116,3 @@ export const ObjectValue = {
         return { kind: "json", value };
     },
 };
-
-/** Read a field's stored value as a choice, titled as stored where the field lists it no more. */
-function choiceOf(field: Field, value: string | number, localization: Localization): Choice {
-    const listed = field.choices?.find((each) => each.value === value);
-
-    return Choice.of(listed ?? { value }, localization);
-}

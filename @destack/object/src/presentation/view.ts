@@ -3,7 +3,7 @@ import { Condition, OrderBy } from "@destack/db";
 import { Message } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import { type JsonObject, schema } from "@destack/schema";
-import { Layout } from "../layout/layout.ts";
+import { ObjectLayout } from "../layout/layout.ts";
 
 /** A view's name: lowercase words joined by hyphens, as deep links and flags write it. */
 export const ViewName = schema.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
@@ -32,7 +32,7 @@ const viewShape = schema.object({
     /** Whether objects nested in others show under them, else only the top ones show. */
     hasNested: schema.boolean().exactOptional(),
     /** How the objects draw. */
-    layout: Layout,
+    layout: ObjectLayout,
     /** The fields shown beside the title, the layout's default when absent. */
     fields: schema.array(schema.string().min(1)).readonly().exactOptional(),
     /** The groups folded to their headings, by their keys. */
@@ -67,6 +67,8 @@ export interface ObjectGroup<Row extends JsonObject = JsonObject> {
     readonly value: string | number | null;
     /** The objects with the value. */
     readonly rows: readonly Row[];
+    /** The object the value refers to, for a group by a reference, else none. */
+    readonly object: JsonObject | undefined;
 }
 
 /** One way of looking at a type's objects. */
@@ -87,7 +89,7 @@ export const ObjectView = Object.assign(objectView, {
 
 /** Report whether a view's board, where it draws one, groups its objects by a field. */
 function isBoardGrouped(view: {
-    readonly layout: Layout;
+    readonly layout: ObjectLayout;
     readonly groupBy?: string | undefined;
 }): boolean {
     return view.layout.kind !== "board" || view.groupBy !== undefined;

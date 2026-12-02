@@ -1,14 +1,15 @@
 import { principal, through } from "@destack/access";
 import { connectBunSqlite } from "@destack/db/bun";
-import { argument, plural, t } from "@destack/locale";
+import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { Identifier } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ObjectRemote } from "./index.ts";
-import { ObjectReplica } from "../device/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
 import { device } from "../object/device.ts";
+import { Choice } from "../presentation/choice.ts";
 import type { ObjectGroup, ObjectView } from "../presentation/view.ts";
 import { orderable, recoverable } from "../trait/index.ts";
 import { testSimulation } from "../test/index.ts";
@@ -103,13 +104,22 @@ test("group by reference", async () => {
     const live = client.task.groups({ view }).subscribe();
     onTestFinished(() => live.close());
     await live.ready;
-    const before = titled(await live.read());
+    const groups = await live.read();
+    const before = titled(groups);
+
+    // title each group: none, then each list by its name
+    const moment = { now: 0, timeZone: "UTC" };
+    const localization = Localization.of(SOURCE_LOCALE, []);
+    const titles = groups.map(
+        (group) => Choice.group(task, view, group, moment, localization).title,
+    );
     const someday = await client.list.create({ name: "Someday" }).predicted;
     const after = titled(await live.read());
     await client.list.delete({ id: later.id }).predicted;
     const trashed = titled(await live.read());
 
-    expect({ before, after, trashed }).toEqual({
+    expect({ titles, before, after, trashed }).toEqual({
+        titles: ["No value", "Inbox", "Later"],
         before: [
             [null, ["Loose"]],
             [inbox.id, []],
@@ -141,7 +151,7 @@ async function openClient() {
     onTestFinished(() => database.close());
     const id = Identifier.create("device", environment);
     const caller = principal.device.reference(Scope.universe.id, id);
-    const client = await ObjectReplica.open({
+    const client = await DeviceReplica.open({
         environment,
         database,
         objects: { list, task },

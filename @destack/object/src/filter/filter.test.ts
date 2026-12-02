@@ -43,7 +43,14 @@ const task = defineObject({
             .optional()
             .labeled(t.context("label")`List`),
     },
-    attachments: [tagging.attach({ by: "write" })],
+    attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
+});
+
+test("label fields and attachments", () => {
+    // read a field's label, an attachment's under its plural, and nothing for an unknown name
+    const labels = [task.label("list"), task.label("taggings"), task.label("comments")];
+
+    expect(labels).toEqual([t.context("label")`List`, t.context("label")`Tags`, undefined]);
 });
 
 test("derive filters from fields", () => {
