@@ -3,6 +3,7 @@ import {
     installationRevision,
     Installation,
     InstallationWait,
+    type SelectedBuild,
     type StackPreparation,
     type StackReadiness,
 } from "@destack/stack/object";
@@ -57,9 +58,9 @@ export class StackInstallation {
     /** Choose the build the stack runs and evaluate its export, none while none is here. */
     async prepare(
         reader: Pick<Snapshot, "read">,
-        requested: Identifier<"build"> | undefined,
+        requested: Identifier<"build"> | SelectedBuild | undefined,
     ): Promise<StackPreparation | undefined> {
-        // choose the build: the requested one, else its version's
+        // choose the build: the requested one or pulled release, else its version's
         const selected = new InstallationTarget(this.#target, this.#options.space);
         const chosen = await selected.choose(reader, requested, this.#options);
         if (chosen === undefined) {

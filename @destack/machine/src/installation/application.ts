@@ -172,10 +172,13 @@ export class ApplicationInstallation {
     }
 
     /** Target the build the installation runs, establish its types and deploy its revision. */
-    async reconcile(call: MethodContextOf<typeof installation, "reconcile">): Promise<void> {
+    async reconcile(
+        call: MethodContextOf<typeof installation, "reconcile">,
+        requested: Identifier<"build"> | undefined,
+    ): Promise<void> {
         // target the revision of the requested build, else of its version
         const target = this.#target;
-        const isMoved = await this.#span("target", () => this.target(call, call.input.build));
+        const isMoved = await this.#span("target", () => this.target(call, requested));
 
         // establish the types its revision declares, before a server of the space serves them
         await this.#span("establish", () =>
