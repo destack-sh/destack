@@ -623,7 +623,7 @@ export class MachineWorker {
             send: async (message) => end.send(message),
             close: (code, reason) => end.close(code, reason),
         });
-        const upgrade: Upgrade = { status: 101, webSocket: pair[0] };
+        const upgrade: Upgrade = { status: 101, webSocket: pair[0], headers: refused.headers };
 
         return new Response(null, upgrade);
     }
