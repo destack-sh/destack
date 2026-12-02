@@ -122,19 +122,19 @@ test("follow latest then pin", async () => {
 
     // install the notebooks following their latest release
     const following = Created.parse(await json(terminal, ["install", name, "--name", "notebooks"]));
-    const converged = await terminal.installation(following.id, isReady);
+    const first = await terminal.installation(following.id, isReady);
 
     // pin it to the release instead, until it runs it at the new generation
     const { image } = released;
     const { version } = released.package;
     await json(terminal, ["install", specifier, "--name", "notebooks"]);
-    const settled = await terminal.installation(
+    const second = await terminal.installation(
         following.id,
         (target) => isReady(target) && target.selection.kind === "release",
     );
 
     // run the one release, following latest and then pinned, on a build of the release
-    const builds = [await build(terminal, converged), await build(terminal, settled)];
+    const builds = [await build(terminal, first), await build(terminal, second)];
     const { files } = terminal.device.environment;
     const declared = schema
         .looseObject({ id: schema.string() })
@@ -148,7 +148,7 @@ test("follow latest then pin", async () => {
     };
     expect({
         version,
-        installations: [readiness(converged), readiness(settled)],
+        installations: [readiness(first), readiness(second)],
         builds,
     }).toEqual({
         version: NEXT_RELEASE,

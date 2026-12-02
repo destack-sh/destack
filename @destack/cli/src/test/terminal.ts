@@ -256,7 +256,7 @@ export class TerminalFixture {
                 // name the installation's conditions
                 const row = await read();
                 throw new TypeError(
-                    `installation '${id}' fell short of the check, its conditions ${JSON.stringify(row?.conditions ?? null)}`,
+                    `installation '${id}' fell short of the check at version ${JSON.stringify(row?.version ?? null)} and served revision ${JSON.stringify(row?.servedRevision ?? null)}, its conditions ${JSON.stringify(row?.conditions ?? null)}`,
                     { cause },
                 );
             });
