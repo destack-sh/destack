@@ -12,7 +12,7 @@ import type { MailTransport } from "@destack/mail/transport";
 import { IdentityKeystore, IdentityRegistry } from "@destack/account/identity";
 import { OAuthError } from "@destack/account/authentication";
 import { Bookmark } from "@destack/object/client";
-import { account, Account, claim, listing, Region } from "@destack/account/object";
+import { account, Account, claim, Region } from "@destack/account/object";
 import { Entitlement } from "@destack/finance/object";
 import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
@@ -117,6 +117,9 @@ export interface ReleaseRegistry {
 /** The packages of the universe itself, which its store serves acting as the universe. */
 export const UNIVERSE_PACKAGES = [objectPackage, accountPackage, settingPackage, universePackage];
 
+/** The objects the universe follows from the scopes below it: entitlements, and public packages. */
+const UNIVERSE_FOLLOWS = [...Entitlement.objects, packageObject];
+
 /** A running universe: its packages over one store, each below its mount. */
 export class Universe implements AsyncDisposable {
     /** The universe's database: the packages its store serves. */
@@ -124,7 +127,7 @@ export class Universe implements AsyncDisposable {
         name: "account",
         ...tablesOf({
             packages: UNIVERSE_PACKAGES,
-            follows: Entitlement.objects,
+            follows: UNIVERSE_FOLLOWS,
             tables: [universeRow],
         }),
     });
@@ -328,7 +331,7 @@ export class Universe implements AsyncDisposable {
             settingServer({ after: [] }),
             implementPackage(universePackage, {
                 objects: applied.objects,
-                follows: Entitlement.objects,
+                follows: UNIVERSE_FOLLOWS,
                 shapes,
             }),
         ];
@@ -347,7 +350,7 @@ export class Universe implements AsyncDisposable {
             partitions: [Scope.universe.id],
             database,
             blobs: options.blobs,
-            directory: { claim, listing },
+            directory: { claim },
             environment: options.environment,
             callKey,
             events,
