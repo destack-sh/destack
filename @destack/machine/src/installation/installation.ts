@@ -22,6 +22,7 @@ import {
     principal,
 } from "@destack/access";
 import { Now, type Relation, TABLE } from "@destack/db";
+import type { Snapshot } from "@destack/db/database";
 import {
     type MethodContext,
     type MethodContextOf,
@@ -151,35 +152,82 @@ export function implementInstallations(options: InstallationOptions) {
 
                 return { plan, digest, approval: await Approval.asked(call, call.target, digest) };
             },
-            reconcile: async (call) => {
-                // record a check of the latest once its interval passed, cleared once it selects no latest
-                const checked = call.target.checkedAt;
-                const isDue = checked === null || call.now - checked >= CHECK_INTERVAL_MILLISECONDS;
-                const isLatest = InstallationVersion.isLatest(call.target.selection);
-                const checkedAt = isLatest ? (isDue ? call.now : checked) : null;
-                if (checkedAt !== checked) {
-                    await call.observe(installation, call.target, {
-                        conditions: {},
-                        fields: { checkedAt },
-                    });
-                }
+            reconcile: {
+                prepare: async (call) => {
+                    // resolve the row its selection names, then choose and evaluate a stack's build
+                    const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
+                    const resolved = await new InstallationTarget(
+                        call.target,
+                        options.space,
+                    ).resolve();
+                    const stack =
+                        resolved === undefined || resolved.row.export === null
+                            ? undefined
+                            : await new StackInstallation(resolved.row, options).prepare(
+                                  reader,
+                                  call.input.build,
+                              );
 
-                // run the row its selection names, leaving one waiting while it is unpublished
-                const target = await new InstallationTarget(call.target, options.space).select(
-                    call,
-                );
-                if (target === undefined) {
+                    return {
+                        generation: call.target.generation,
+                        ...(resolved === undefined
+                            ? {}
+                            : { resolved: { version: resolved.row.version } }),
+                        ...(stack === undefined ? {} : { stack }),
+                    };
+                },
+                handle: async (call) => {
+                    // refuse a preparation its spec moved past, which the controller runs again
+                    const { prepared } = call;
+                    if (prepared.generation !== call.target.generation) {
+                        throw StackError.of(
+                            "INSTALLATION_CONFLICT",
+                            `cannot reconcile '${call.target.name}': its spec changed while it prepared`,
+                        );
+                    }
+
+                    // record a check of the latest once its interval passed, cleared once it selects no latest
+                    const checked = call.target.checkedAt;
+                    const isDue =
+                        checked === null || call.now - checked >= CHECK_INTERVAL_MILLISECONDS;
+                    const isLatest = InstallationVersion.isLatest(call.target.selection);
+                    const checkedAt = isLatest ? (isDue ? call.now : checked) : null;
+                    if (checkedAt !== checked) {
+                        await call.observe(installation, call.target, {
+                            conditions: {},
+                            fields: { checkedAt },
+                        });
+                    }
+
+                    // run the row its selection resolved to, leaving one waiting while it is unpublished
+                    const resolved =
+                        prepared.resolved === undefined
+                            ? undefined
+                            : new InstallationTarget(
+                                  { ...call.target, version: prepared.resolved.version },
+                                  options.space,
+                              );
+                    const target = await new InstallationTarget(call.target, options.space).select(
+                        call,
+                        resolved,
+                    );
+                    if (target === undefined) {
+                        return stored(call);
+                    }
+
+                    // reconcile a stack with what its document declares, or an application
+                    if (target.export !== null) {
+                        await new StackInstallation(target, options).reconcile(
+                            call,
+                            call.input.build,
+                            prepared.stack,
+                        );
+                    } else {
+                        await new ApplicationInstallation(target, options).reconcile(call);
+                    }
+
                     return stored(call);
-                }
-
-                // reconcile a stack with what its document declares, or an application
-                if (target.export !== null) {
-                    await new StackInstallation(target, options).reconcile(call, call.input.build);
-                } else {
-                    await new ApplicationInstallation(target, options).reconcile(call);
-                }
-
-                return stored(call);
+                },
             },
             follow: {
                 handle: (context) => {

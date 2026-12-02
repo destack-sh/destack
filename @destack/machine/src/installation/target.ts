@@ -4,6 +4,7 @@ import {
     build,
     Build,
     type BuildSource,
+    type ChosenBuild,
     StackEvaluation,
     Binding,
     InstallationRevision,
@@ -71,9 +72,6 @@ export interface RevisionOptions {
     /** The types every space knows beside those it serves, which descriptions refer to. */
     readonly known: readonly ObjectType[];
 }
-
-/** A build chosen for an installation, with what its revision records of it. */
-export interface ChosenBuild extends SelectedBuild, RevisionDescription {}
 
 /** The build a selection resolves to: the space's build, its image and source. */
 export interface SelectedBuild {
@@ -145,12 +143,12 @@ export class InstallationTarget {
         return new InstallationTarget({ ...this.row, version: resolved.version }, this.space);
     }
 
-    /** Record the row its selection resolves to, reporting it waiting while unpublished. */
+    /** Record the row its selection resolved to, reporting it waiting while unpublished. */
     async select(
         call: MethodContextOf<typeof installation, "reconcile">,
+        resolved: InstallationTarget | undefined,
     ): Promise<Installation | undefined> {
         // wait while the selection names nothing yet
-        const resolved = await this.resolve();
         if (resolved === undefined) {
             const { selection } = this.row;
             const pinned = InstallationVersion.pinned(selection);

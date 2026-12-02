@@ -303,7 +303,7 @@ test("resubmit a changed stack", async () => {
             // retain the revision of an unchanged stack
             { image: first, settings: placed },
         ],
-        // record one revision per submission, and one of the owner's build as the placed setting value reaches it first
-        revisions: 4,
+        // record one revision per submission
+        revisions: 3,
     });
 });

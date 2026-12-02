@@ -3,6 +3,7 @@ import {
     installationRevision,
     Installation,
     InstallationWait,
+    type StackPreparation,
     type StackReadiness,
 } from "@destack/stack/object";
 import { Caller } from "@destack/access";
@@ -53,13 +54,36 @@ export class StackInstallation {
         );
     }
 
+    /** Choose the build the stack runs and evaluate its export, none while none is here. */
+    async prepare(
+        reader: Pick<Snapshot, "read">,
+        requested: Identifier<"build"> | undefined,
+    ): Promise<StackPreparation | undefined> {
+        // choose the build: the requested one, else its version's
+        const selected = new InstallationTarget(this.#target, this.#options.space);
+        const chosen = await selected.choose(reader, requested, this.#options);
+        if (chosen === undefined) {
+            return undefined;
+        }
+
+        // evaluate its export at its inputs
+        const image = await this.#options.space.builds.image(chosen.image);
+        const inputs = await selected.inputs(reader);
+        const evaluation = await this.#span("evaluate", this.#target, () =>
+            selected.evaluate(inputs, image),
+        );
+
+        return { chosen, evaluation };
+    }
+
     /** Target the stack's revision, apply its document, then reconcile what the plan wrote. */
     async reconcile(
         call: MethodContextOf<typeof installation, "reconcile">,
         requested: Identifier<"build"> | undefined,
+        prepared: StackPreparation | undefined,
     ): Promise<void> {
         // target the build the stack runs, then read it as it stands
-        await this.#span("revise", this.#target, () => this.#revise(call, requested));
+        await this.#span("revise", this.#target, () => this.#revise(call, requested, prepared));
         const stack = await call
             .read(installation.table)
             .findFirst({ where: { id: this.#target.id } });
@@ -87,17 +111,18 @@ export class StackInstallation {
         let isMoved = false;
         for (const row of managed) {
             const moved = await this.#step(call, row, async () => {
-                // reconcile a stack it declares whole
+                // reconcile a stack it declares whole, prepared here as its plan wrote it in this call
                 if (row.export !== null) {
-                    await new StackInstallation(row, this.#options).reconcile(call, undefined);
+                    const declared = new StackInstallation(row, this.#options);
+                    const evaluated = await declared.prepare(call, undefined);
+                    await declared.reconcile(call, undefined, evaluated);
 
                     return "reconciled";
                 }
 
                 // resolve its selection, leaving one waiting while unpublished
-                const resolved = await new InstallationTarget(row, this.#options.space).select(
-                    call,
-                );
+                const selected = new InstallationTarget(row, this.#options.space);
+                const resolved = await selected.select(call, await selected.resolve());
                 if (resolved === undefined) {
                     return "waiting";
                 }
@@ -161,27 +186,23 @@ export class StackInstallation {
     async #revise(
         call: MethodContextOf<typeof installation, "reconcile">,
         requested: Identifier<"build"> | undefined,
+        prepared: StackPreparation | undefined,
     ): Promise<void> {
-        // choose the build the stack runs: the requested one, else its version's
-        const target = this.#target;
-        const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
-        const selected = new InstallationTarget(target, this.#options.space);
-        const chosen = await selected.choose(reader, requested, this.#options);
-        if (chosen === undefined) {
+        // leave a stack without a build here
+        if (prepared === undefined) {
             return;
         }
 
         // refuse a requested build the stack cannot run
+        const target = this.#target;
+        const { chosen, evaluation } = prepared;
         const application = new ApplicationInstallation(target, this.#options);
         if (requested !== undefined) {
             await application.requireDeployable(call, chosen.image);
         }
 
-        // record a chosen release as the space's build, and evaluate its export at its inputs
+        // record a chosen release as the space's build
         const built = chosen.build ?? (await application.record(call, chosen.source)).id;
-        const image = await this.#options.space.builds.image(chosen.image);
-        const inputs = await selected.inputs(reader);
-        const evaluation = await selected.evaluate(inputs, image);
 
         // target the revision of the evaluation
         const revision = await application.revise(call, {
