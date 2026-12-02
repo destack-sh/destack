@@ -54,7 +54,8 @@ export const TableState = schema.object({
     log: ChangeDescription.exactOptional(),
     /** The table's multikey indexes. */
     multikeyIndexes: schema.array(MultikeyIndexDescription).exactOptional(),
-    /** The aggregates the table declares, of its rows or of another table's into it. */
+    // TODO #Cleanup: drop once every database applied a state without aggregates
+    /** The aggregates an earlier release kept on the table, whose triggers a migration drops. */
     aggregates: schema.array(AggregateDescription).exactOptional(),
     /** The rows of other tables referencing this table's rows. */
     dependents: schema.array(DependentDescription).exactOptional(),
@@ -234,10 +235,6 @@ export function declareState(
             ? declared
             : declared.filter((table) => packages.includes(table[TABLE].package.id));
 
-    // attach each aggregate of a described table to it, a replica's too
-    const named = new Set(declared.map((table) => table[TABLE].sqlName));
-    const aggregates = describeAggregates(included, named, isReplica);
-
     // describe each table once, as each table reads the foreign keys of every other
     const descriptions = new Map<Table, TableDescription>();
     const describe = (table: Table): TableDescription => {
@@ -268,7 +265,6 @@ export function declareState(
                   ...describeDependents(table, tables, isReplicated),
                   ...declared.flatMap((source) => describeReferences(source, table, database)),
               ];
-        const aggregated = aggregates.get(definition.sqlName);
 
         // keep a replicated table's keys unique among its home rows, leaving references logical
         const described = withinDatabase(describe(table), local, replicated);
@@ -281,7 +277,6 @@ export function declareState(
             ...(isReplicated ? { isReplicated: true as const } : {}),
             ...(log === undefined ? {} : { log }),
             ...(multikeyIndexes.length === 0 ? {} : { multikeyIndexes }),
-            ...(aggregated === undefined ? {} : { aggregates: aggregated }),
             ...(dependents.length === 0 ? {} : { dependents }),
             ...(definition.fullText === undefined
                 ? {}
@@ -763,67 +758,6 @@ function describeConversions(table: Table): TableState["conversions"] {
             ),
         ]),
     );
-}
-
-/** Describe the aggregates the described tables declare, skipping those a replica lacks. */
-function describeAggregates(
-    described: readonly Table[],
-    named: ReadonlySet<string>,
-    isReplica: boolean,
-): Map<string, AggregateDescription[]> {
-    const aggregates = new Map<string, AggregateDescription[]>();
-    for (const table of described) {
-        for (const aggregate of table[TABLE].aggregates) {
-            // require both tables in the database by name unless a replica lacks one
-            const source = "from" in aggregate ? aggregate.from() : table;
-            const holder = "into" in aggregate ? aggregate.into() : table;
-            const definition = source[TABLE];
-            const missing = [source, holder].find((entry) => !named.has(entry[TABLE].sqlName));
-            if (missing !== undefined) {
-                if (isReplica) {
-                    continue;
-                }
-                throw new TypeError(
-                    `aggregate of '${definition.name}' into '${holder[TABLE].name}' references undeclared table '${missing[TABLE].name}'`,
-                );
-            }
-
-            // require a single-column key
-            const [id, ...rest] = loggedKey(holder);
-            if (id === undefined || rest.length > 0) {
-                throw new TypeError(
-                    `aggregate into '${holder[TABLE].name}' needs a single-column key`,
-                );
-            }
-
-            // refer to every column by its SQL name, on the state of the table declaring it
-            const declaring = table[TABLE].sqlName;
-            const entries = aggregates.get(declaring) ?? [];
-            const target = {
-                table: holder[TABLE].sqlName,
-                column: holder[TABLE].column(aggregate.column).definition.name,
-                id: id.definition.name,
-                source: definition.sqlName,
-                key: source[TABLE].column(aggregate.key).definition.name,
-                where: Object.entries(aggregate.where ?? {}).map(([name, value]) => ({
-                    column: source[TABLE].column(name).definition.name,
-                    value,
-                })),
-            };
-            entries.push(
-                aggregate.function === "count"
-                    ? { ...target, function: "count" }
-                    : {
-                          ...target,
-                          function: aggregate.function,
-                          value: source[TABLE].column(aggregate.value).definition.name,
-                      },
-            );
-            aggregates.set(declaring, entries);
-        }
-    }
-
-    return aggregates;
 }
 
 /** Describe the rows referencing a table's rows that this database cascades. */

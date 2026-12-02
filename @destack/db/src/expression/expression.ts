@@ -77,7 +77,7 @@ export type Expression =
     | { readonly kind: "relevance"; readonly columns: readonly string[]; readonly search: string };
 
 /** How a rollup measures related rows. */
-export const Rollup = schema.enum(["count", "sum", "min", "max"]);
+export const Rollup = schema.enum(["count", "sum", "avg", "min", "max"]);
 /** How a rollup measures related rows. */
 export type Rollup = schema.Infer<typeof Rollup>;
 
@@ -341,47 +341,22 @@ export const Expression = {
         return names;
     },
 
-    /** Rename the columns an expression reads, leaving its other terms as they are. */
+    /** Rename the columns an expression reads. */
     rename(expression: Expression, name: (column: string) => string): Expression {
-        const renamed = (each: Expression) => Expression.rename(each, name);
-        switch (expression.kind) {
-            case "column":
-                return { ...expression, name: name(expression.name) };
-            case "add":
-            case "subtract":
-            case "multiply":
-            case "divide":
-                return {
-                    ...expression,
-                    left: renamed(expression.left),
-                    right: renamed(expression.right),
-                };
-            case "coalesce":
-                return { ...expression, values: expression.values.map(renamed) };
-            case "path":
-            case "scalar":
-            case "before":
-                return { ...expression, of: renamed(expression.of) };
-            case "object":
-                return { ...expression, fields: mapValues(expression.fields, renamed) };
-            case "case":
-                return {
-                    ...expression,
-                    of: renamed(expression.of),
-                    cases: expression.cases.map((entry) => ({
-                        ...entry,
-                        then: renamed(entry.then),
-                    })),
-                    otherwise: renamed(expression.otherwise),
-                };
-            case "relevance":
-                return { ...expression, columns: expression.columns.map(name) };
-            case "json":
-            case "literal":
-            case "lookup":
-            case "rollup":
-                return expression;
-        }
+        return rewrite(
+            expression,
+            (column) => ({ ...column, name: name(column.name) }),
+            (columns) => columns.map(name),
+        );
+    },
+
+    /** Replace each column an expression reads by a named expression of that name, if any. */
+    inline(expression: Expression, named: Readonly<Record<string, Expression>>): Expression {
+        return rewrite(
+            expression,
+            (column) => named[column.name] ?? column,
+            (columns) => columns,
+        );
     },
 
     /** Upgrade a partial record of an earlier edition through later editions' assignments. */
@@ -981,6 +956,53 @@ function sharedKind(kinds: readonly (Kind | "null" | undefined)[]): Kind | "null
     return distinct.has(undefined) || distinct.size > 1 ? undefined : ([...distinct][0] ?? "null");
 }
 
+/** Rewrite an expression's columns, and the columns a relevance searches. */
+function rewrite(
+    expression: Expression,
+    column: (expression: ExpressionOf<"column">) => Expression,
+    columns: (names: readonly string[]) => readonly string[],
+): Expression {
+    const rewritten = (each: Expression) => rewrite(each, column, columns);
+    switch (expression.kind) {
+        case "column":
+            return column(expression);
+        case "add":
+        case "subtract":
+        case "multiply":
+        case "divide":
+            return {
+                ...expression,
+                left: rewritten(expression.left),
+                right: rewritten(expression.right),
+            };
+        case "coalesce":
+            return { ...expression, values: expression.values.map(rewritten) };
+        case "path":
+        case "scalar":
+        case "before":
+            return { ...expression, of: rewritten(expression.of) };
+        case "object":
+            return { ...expression, fields: mapValues(expression.fields, rewritten) };
+        case "case":
+            return {
+                ...expression,
+                of: rewritten(expression.of),
+                cases: expression.cases.map((entry) => ({
+                    ...entry,
+                    then: rewritten(entry.then),
+                })),
+                otherwise: rewritten(expression.otherwise),
+            };
+        case "relevance":
+            return { ...expression, columns: columns(expression.columns) };
+        case "json":
+        case "literal":
+        case "lookup":
+        case "rollup":
+            return expression;
+    }
+}
+
 /** Read the kind a rollup yields. */
 function kindOfRollup(
     expression: ExpressionOf<"rollup">,
@@ -1016,6 +1038,17 @@ function kindOfRollup(
         }
 
         return "integer";
+    }
+    // average numbers to a real
+    else if (expression.function === "avg") {
+        if (definition.kind !== "integer" && definition.kind !== "real") {
+            throw DatabaseError.of(
+                "QUERY_INVALID",
+                `rollup avg of '${expression.via}' is invalid: averages ${definition.kind} values, and averages need numbers`,
+            );
+        }
+
+        return "real";
     }
 
     return SCALAR_KINDS[definition.kind];

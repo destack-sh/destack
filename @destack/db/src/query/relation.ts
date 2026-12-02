@@ -538,7 +538,7 @@ function aggregateOf(measure: Rollup, column: Column | undefined): SQL {
     else if (measure === "sum") {
         return sql`sum(${column})`;
     }
-    // take the least or greatest value
+    // average, or take the least or greatest value
     else {
         return sql`${sql.raw(measure)}(${column})`;
     }

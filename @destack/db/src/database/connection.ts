@@ -834,8 +834,6 @@ export class ConnectionState {
     #replicated: ReadonlySet<string>;
     /** The tables each operation on each declared table changes, itself first, through cascades. */
     #cascades: ReadonlyMap<WriteOperation, ReadonlyMap<string, readonly string[]>> = new Map();
-    /** The SQL names of the declared tables whose writes fire aggregate triggers. */
-    #aggregated: ReadonlySet<string> = new Set();
     /** The SQL names of the declared tables whose deletes fire dependent triggers. */
     #dependent: ReadonlySet<string> = new Set();
     /** The commits this connection's readers wait for. */
@@ -963,11 +961,6 @@ export class ConnectionState {
         return this.#cascades;
     }
 
-    /** The SQL names of the declared tables whose writes fire aggregate triggers. */
-    get aggregated(): ReadonlySet<string> {
-        return this.#aggregated;
-    }
-
     /** The SQL names of the declared tables whose deletes fire dependent triggers. */
     get dependent(): ReadonlySet<string> {
         return this.#dependent;
@@ -1029,13 +1022,6 @@ export class ConnectionState {
         // list what writes to every declared table change, derive, search and name
         const declared = this.tables;
         this.#cascades = listCascades(declared, this.#dialect);
-        this.#aggregated = new Set(
-            declared.flatMap((table) =>
-                table[TABLE].aggregates.map(
-                    (aggregate) => ("from" in aggregate ? aggregate.from() : table)[TABLE].sqlName,
-                ),
-            ),
-        );
         this.#dependent = new Set(
             declared
                 .filter((table) => table[TABLE].dependents.length > 0)
@@ -1216,16 +1202,8 @@ function listCascades(
 
 /** List a table's links from a write of one table to the write it makes in another. */
 function cascadeLinks(table: Table, dialect: Dialect): CascadeLink[] {
-    // update an aggregate's holder at every write of its source
-    const definition = table[TABLE];
-    const aggregates = definition.aggregates.map((aggregate): CascadeLink => ({
-        written: ("from" in aggregate ? aggregate.from() : table)[TABLE].sqlName,
-        operations: WRITE_OPERATIONS,
-        changed: ("into" in aggregate ? aggregate.into() : table)[TABLE].sqlName,
-        operation: "UPDATE",
-    }));
-
     // delete the dependents a deletion deletes
+    const definition = table[TABLE];
     const dependents = definition.dependents
         .filter((dependent) => dependent.onDelete === "cascade")
         .map((dependent): CascadeLink => ({
@@ -1267,7 +1245,7 @@ function cascadeLinks(table: Table, dialect: Dialect): CascadeLink[] {
         return [...deleting, ...updating];
     });
 
-    return [...aggregates, ...dependents, ...references];
+    return [...dependents, ...references];
 }
 
 /** Require distinct SQL names across a database's tables and their indexes and keys. */

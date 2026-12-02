@@ -337,12 +337,11 @@ export class DatabaseDriver {
 
     /** Decide whether a write fires derivations. */
     #isDerived(tables: readonly string[], statement: DriverStatement): boolean {
-        const { aggregated, dependent, declared, unlogged } = this.state;
+        const { dependent, declared, unlogged } = this.state;
         const isDeleting = writeOperation(statement) === "DELETE";
 
         return tables.some(
             (table) =>
-                aggregated.has(table) ||
                 (isDeleting && dependent.has(table)) ||
                 (!declared.has(table) && !unlogged.has(table)),
         );

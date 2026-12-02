@@ -1,54 +1,9 @@
 import { expect, single, test } from "@destack/test";
-import { PackageId } from "@destack/package";
-import { archive, item, list } from "../aggregate/test/fixture.ts";
 import { post, remark } from "../dependent/test/fixture.ts";
 import { TABLE } from "../table/index.ts";
 import { playlist } from "../multikey/test/fixture.ts";
 import { mergeStates } from "./merge.ts";
 import { declareState, localState, namespaceState } from "./state.ts";
-
-/** A package that declares none of the fixture's tables. */
-const OTHER = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000e1");
-
-test("describe aggregates by table", () => {
-    // place another package's aggregated table without describing its aggregates
-    const placed = declareState([item], "sqlite", { packages: [OTHER] });
-
-    // describe a replica's aggregates, which its predictions maintain
-    const replicated = declareState([item, list], "sqlite", { isReplica: true }).map((state) =>
-        (state.aggregates ?? []).map((aggregate) => aggregate.column),
-    );
-
-    // describe each aggregate on the table that declares it, its source or its holder
-    const described = declareState([archive, item, list], "sqlite").map((state) => [
-        state.table.name,
-        state.aggregates?.map((aggregate) => [aggregate.table, aggregate.column]) ?? [],
-    ]);
-
-    // refuse an aggregate into a table the database lacks
-    expect(() => declareState([item], "sqlite")).toThrow(
-        new TypeError(
-            "aggregate of 'aggregate_item' into 'aggregate_list' references undeclared table 'aggregate_list'",
-        ),
-    );
-    expect({ placed, replicated, described }).toEqual({
-        placed: [],
-        replicated: [["items", "done", "points", "largest"], []],
-        described: [
-            ["destack__db__aggregate_archive", [["destack__db__aggregate_archive", "done"]]],
-            [
-                "destack__db__aggregate_item",
-                [
-                    ["destack__db__aggregate_list", "items"],
-                    ["destack__db__aggregate_list", "done"],
-                    ["destack__db__aggregate_list", "points"],
-                    ["destack__db__aggregate_list", "largest"],
-                ],
-            ],
-            ["destack__db__aggregate_list", []],
-        ],
-    });
-});
 
 test("describe replicated dependents", () => {
     // replicate posts without their remarks, then beside them

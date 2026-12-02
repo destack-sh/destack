@@ -24,7 +24,7 @@ import { qualify } from "../table/namespace.ts";
 import { mergeStates } from "./merge.ts";
 import { applyPlan } from "./apply.ts";
 import { TestDatabase } from "../test/database.ts";
-import { DATABASE_MANAGER, declareState, STATE } from "./state.ts";
+import { DATABASE_MANAGER, declareState, STAMP, STATE } from "./state.ts";
 import type { TablePlan } from "./plan.ts";
 import { Expression } from "../expression/expression.ts";
 import { ResourceError } from "@destack/resource/error";
@@ -402,6 +402,77 @@ test("reinstall changed triggers", async () => {
         created: triggered(changed.after, [taskOne, note]),
     }).toEqual({ dropped: [table(taskOne)], created: [table(taskOne)] });
 });
+
+test("drop the triggers of retired aggregates", async () => {
+    // record an aggregate an earlier release kept on the notes, with its trigger
+    const database = await open([note]);
+    await database.migrate([note]);
+    const name = table(note);
+    const prefix = `${name}__${name}_body`;
+    const [row] = await database.execute(
+        sql`SELECT state FROM ${sql.relation(STATE)} WHERE "table" = ${name}`,
+        schema.object({ state: schema.string() }),
+    );
+    const aggregate = { table: name, column: "body", id: "id", source: name, key: "id" };
+    const recorded = {
+        ...schema
+            .record(schema.string(), schema.unknown())
+            .parse(JSON.parse(present(row, "the notes' state").state)),
+        aggregates: [{ ...aggregate, where: [], function: "count" }],
+    };
+    await database.transaction(async (transaction) => {
+        await transaction.run(
+            sql`UPDATE ${sql.relation(STATE)} SET state = ${JSON.stringify(recorded)} WHERE "table" = ${name}`,
+        );
+        await transaction.run(sql`DELETE FROM ${sql.relation(STAMP)}`);
+    });
+    await installTrigger(database, prefix, name);
+
+    // stop keeping it and drop its trigger once a release leaves it out, then plan nothing more
+    const retired = await database.migrate([note]);
+    const again = await database.migrate([note]);
+    expect({
+        steps: review(retired),
+        triggers: await installed(database, prefix),
+        again: review(again),
+    }).toEqual({
+        steps: [`safe delete table/${name}/aggregate/body: stop keeping body from ${name}`],
+        triggers: [],
+        again: [],
+    });
+});
+
+/** Install a trigger under an aggregate's names, as an earlier release did. */
+async function installTrigger(database: DatabaseConnection, prefix: string, name: string) {
+    // install one SQLite trigger, or the PostgreSQL function with its trigger
+    const trigger = sql.identifier(`${prefix}_maintain`);
+    const maintain = sql.relation(`${prefix}_maintain`);
+    const statements =
+        TestDatabase.target() === "sqlite"
+            ? [
+                  sql`CREATE TRIGGER ${sql.identifier(`${prefix}_insert`)} AFTER INSERT ON ${sql.relation(name)} BEGIN SELECT 1; END`,
+              ]
+            : [
+                  sql`CREATE FUNCTION ${maintain}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$`,
+                  sql`CREATE TRIGGER ${trigger} AFTER INSERT ON ${sql.relation(name)} FOR EACH ROW EXECUTE FUNCTION ${maintain}()`,
+              ];
+    await database.transaction(async (transaction) => {
+        for (const statement of statements) {
+            await transaction.run(statement);
+        }
+    });
+}
+
+/** List the installed triggers whose names start with a prefix. */
+async function installed(database: DatabaseConnection, prefix: string): Promise<string[]> {
+    const listed =
+        TestDatabase.target() === "sqlite"
+            ? sql`SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE ${`${prefix}%`}`
+            : sql`SELECT tgname AS name FROM pg_trigger WHERE tgname LIKE ${`${prefix}%`}`;
+    const rows = await database.execute(listed, schema.object({ name: schema.string() }));
+
+    return rows.map((each) => each.name);
+}
 
 /** The outbox queueing rows for their global indexes' home. */
 const outbox = defineTable(

@@ -126,7 +126,6 @@ export class Table<
             generation: undefined,
             moved: {},
             convert: {},
-            aggregates: [],
             dependents: [],
             predefined: [],
             fullText: undefined,
@@ -136,15 +135,12 @@ export class Table<
         return Object.assign(table, columns);
     }
 
-    /** Add to tables those their aggregates write and their dependents cascade into. */
+    /** Add to tables those their dependents cascade into. */
     static affected(tables: Iterable<Table>): Set<Table> {
         const closed = new Set(tables);
         for (const table of closed) {
-            // add the table an aggregate counts into or from, and each dependent
-            const { aggregates, dependents } = table[TABLE];
-            for (const aggregate of aggregates) {
-                closed.add("into" in aggregate ? aggregate.into() : aggregate.from());
-            }
+            // add each dependent
+            const { dependents } = table[TABLE];
             for (const dependent of dependents) {
                 closed.add(dependent.from());
             }
@@ -213,7 +209,6 @@ export class Table<
                 generation: undefined,
                 moved: {},
                 convert: {},
-                aggregates: [],
                 dependents: [],
                 predefined: [],
                 globalIndexes: () => state.globalIndexes ?? [],
@@ -392,8 +387,6 @@ export class TableDefinition<
     readonly moved: TableMove;
     /** The row conversions by the edition each leads to. */
     readonly convert: Readonly<Record<number, RowConversion>>;
-    /** The aggregates this table's rows feed or store. */
-    readonly aggregates: readonly Aggregate[];
     /** The rows of other tables referencing this table's rows. */
     readonly dependents: readonly Dependent[];
     /** The predefined rows every database has, identical everywhere, each in its columns. */
@@ -457,7 +450,6 @@ export class TableDefinition<
         this.generation = declaration.generation;
         this.moved = declaration.moved;
         this.convert = declaration.convert;
-        this.aggregates = declaration.aggregates;
         this.dependents = declaration.dependents;
         this.fullText = declaration.fullText;
         this.composites = declaration.composites;
@@ -483,7 +475,6 @@ export class TableDefinition<
                 generation: this.generation,
                 moved: this.moved,
                 convert,
-                aggregates: this.aggregates,
                 dependents: this.dependents,
                 predefined: this.predefined,
                 fullText: this.fullText,
@@ -1062,8 +1053,6 @@ interface TableDeclaration {
     readonly moved: TableMove;
     /** The row conversions by the edition each leads to. */
     readonly convert: Readonly<Record<number, RowConversion>>;
-    /** The aggregates this table's rows feed or store. */
-    readonly aggregates: readonly Aggregate[];
     /** The rows of other tables referencing this table's rows. */
     readonly dependents: readonly Dependent[];
     /** The predefined rows every database has, identical everywhere. */
@@ -1089,40 +1078,6 @@ export interface GlobalIndex {
     /** The SQL name of the outbox queueing rows for the home, by request, object, owner, index. */
     readonly outbox: string;
 }
-
-/** A count, sum or extreme of one table's rows, stored on the rows they reference. */
-export type Aggregate = AggregateOptions &
-    (
-        | {
-              /** The target table. */
-              readonly into: () => Table;
-          }
-        | {
-              /** The aggregated table. */
-              readonly from: () => Table;
-          }
-    );
-
-/** The options of an aggregate: a count, or a sum or extreme of a property. */
-type AggregateOptions = {
-    /** The target property. */
-    readonly column: string;
-    /** The aggregated table's property referencing the target rows. */
-    readonly key: string;
-    /** The values of the aggregated rows. */
-    readonly where?: Readonly<Record<string, Scalar>>;
-} & (
-    | {
-          /** Count the rows. */
-          readonly function: "count";
-      }
-    | {
-          /** Sum the values, or take their least or greatest. */
-          readonly function: "sum" | "min" | "max";
-          /** The aggregated property. */
-          readonly value: string;
-      }
-);
 
 /** Rows of another table referencing this table's rows, as a polymorphic reference does. */
 export interface Dependent {
@@ -1169,8 +1124,6 @@ export interface TableOptions<
     };
     /** The row conversions by the edition each leads to, converting rows of earlier editions. */
     readonly convert?: Readonly<Record<number, RowConversion<Columns>>>;
-    /** The aggregates this table's rows feed or store. */
-    readonly aggregates?: readonly Aggregate[];
     /** The rows of other tables referencing this table's rows. */
     readonly dependents?: readonly Dependent[];
     /** The predefined rows every database has, identical everywhere and never written. */
@@ -1420,7 +1373,6 @@ export function defineTable<
             generation: options.log?.generation,
             moved: options.moved ?? {},
             convert: options.convert ?? {},
-            aggregates: options.aggregates ?? [],
             dependents: options.dependents ?? [],
             predefined: options.predefined ?? [],
             fullText: fullTextOf(name, sqlName, columns, options),
@@ -1463,7 +1415,6 @@ export function alias<Definition extends Table, Name extends string>(
             generation: source[TABLE].generation,
             moved: source[TABLE].moved,
             convert: source[TABLE].convert,
-            aggregates: source[TABLE].aggregates,
             dependents: source[TABLE].dependents,
             predefined: source[TABLE].predefined,
             fullText: source[TABLE].fullText,

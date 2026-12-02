@@ -3,7 +3,7 @@ import type { TableDescription } from "../table/description.ts";
 import { createLog, logTriggers } from "../log/trigger.ts";
 import { multikeyIndexTriggers, rebuildMultikeyIndex } from "../multikey/trigger.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
-import { aggregateTriggers, recomputeAggregate } from "../aggregate/trigger.ts";
+import { aggregateTriggers } from "../aggregate/trigger.ts";
 import { dependentTriggers } from "../dependent/trigger.ts";
 import { createStamp, createState, deleteState, coversState, type TableState } from "./state.ts";
 import * as statement from "./statement.ts";
@@ -164,8 +164,8 @@ export function planTables(input: PlanInput): TablePlan {
                   ...rest,
               ]);
 
-    // plan the tables' aggregates, dependents and foreign keys
-    steps.push(...aggregateSteps(declared, applied, dialect));
+    // plan the tables' retired aggregates, dependents and foreign keys
+    steps.push(...aggregateSteps(applied));
     steps.push(...multikeyIndexSteps(declared, applied, dialect));
     steps.push(...dependentSteps(declared, applied));
     steps.push(...(dialect === "postgresql" ? foreignKeySteps(created) : []));
@@ -558,32 +558,10 @@ function fullTextSteps(state: TableState, previous: TableState): TableStep[] {
     return [isFilled ? { ...rebuilt, indexed: state } : rebuilt];
 }
 
-/** Compute new or changed aggregates and stop maintaining removed ones. */
-function aggregateSteps(
-    declared: readonly TableState[],
-    applied: readonly TableState[],
-    dialect: Dialect,
-): TableStep[] {
-    // compute new or changed aggregates
-    const created = declared.flatMap((state) => {
-        const previous = applied.find((entry) => entry.table.name === state.table.name);
-
-        return missing(state.aggregates, previous?.aggregates).map((aggregate) =>
-            step(
-                "create",
-                Address.join("table", aggregate.table, "aggregate", aggregate.column),
-                "safe",
-                `compute ${aggregate.column} from ${aggregate.source}`,
-                [recomputeAggregate(aggregate, dialect)],
-            ),
-        );
-    });
-
-    // stop maintaining removed aggregates
-    const deleted = applied.flatMap((previous) => {
-        const state = declared.find((entry) => entry.table.name === previous.table.name);
-
-        return missing(previous.aggregates, state?.aggregates).map((aggregate) =>
+/** Stop maintaining the aggregates an earlier release kept, which the triggers drop. */
+function aggregateSteps(applied: readonly TableState[]): TableStep[] {
+    return applied.flatMap((previous) =>
+        (previous.aggregates ?? []).map((aggregate) =>
             step(
                 "delete",
                 Address.join("table", aggregate.table, "aggregate", aggregate.column),
@@ -591,10 +569,8 @@ function aggregateSteps(
                 `stop keeping ${aggregate.column} from ${aggregate.source}`,
                 [],
             ),
-        );
-    });
-
-    return [...created, ...deleted];
+        ),
+    );
 }
 
 /** Start maintaining new dependents and stop maintaining removed ones. */
