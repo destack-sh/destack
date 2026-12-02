@@ -300,7 +300,7 @@ async function replicate(
 ): Promise<void> {
     // read the pages up to the source's head
     const { replica, subscription } = chain;
-    await replica.register(database, { subscription, audience: "contained" });
+    await replica.register(database, { subscription, audience: "contained", direction: "pull" });
     const head = await feed.database.log.position();
     const after = from === "snapshot" ? undefined : await replica.position(database);
     const pages = [];
