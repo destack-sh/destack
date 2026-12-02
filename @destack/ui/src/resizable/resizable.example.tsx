@@ -60,11 +60,11 @@ export const resizablePanelGroupNotebookSplit = defineScenario({
     ],
 });
 
-/** A notebook list collapsed beside the open note, its split saved for the next visit. */
+/** A notebook list collapsed beside the open note. */
 export const resizablePanelGroupNotebookCollapsed = defineScenario({
     of: ResizablePanelGroup,
     name: "notebookCollapsed",
-    description: t`A notebook list collapsed beside the open note, its split saved for the next visit.`,
+    description: t`A notebook list collapsed beside the open note.`,
     layout: "padded",
     render: (properties) => (
         <ResizablePanelGroup {...properties} xstyle={styles.split}>
@@ -81,10 +81,7 @@ export const resizablePanelGroupNotebookCollapsed = defineScenario({
     ),
     when: [
         {
-            set: {
-                direction: "horizontal",
-                autoSaveId: "notebook-split",
-            },
+            set: { direction: "horizontal" },
         },
     ],
 });

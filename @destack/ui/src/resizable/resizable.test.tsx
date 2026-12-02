@@ -1,8 +1,6 @@
-import { testSimulation } from "@destack/test/world";
 import { expect, test } from "@destack/test";
 import { createSignal, flush, type JSX, Show } from "@destack/view";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "./index.ts";
-import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { render } from "@destack/view/test";
 
 /** The custom property StyleX sets to a panel's dynamic flex grow, its share of the group. */
@@ -102,26 +100,30 @@ test("collapse and restore by Enter", () => {
     ]);
 });
 
-test("restore a saved layout", async () => {
-    // save a layout in a tab's storage, and render the group in that tab
-    await using simulation = testSimulation();
-    const tab = new BrowserSimulation(simulation).environment("tab");
-    tab.storage.setItem("destack-resizable:notes", JSON.stringify([45, 55]));
-    const { container } = render(
-        () => (
-            <ResizablePanelGroup autoSaveId="notes">
-                <ResizablePanel defaultSize={30}>Notebooks</ResizablePanel>
-                <ResizableHandle />
-                <ResizablePanel>Note</ResizablePanel>
-            </ResizablePanelGroup>
-        ),
-        { environment: tab },
-    );
+test("follow a given layout and commit moves", () => {
+    // start from a kept layout, step once by key, then take a layout set elsewhere
+    const [layout, setLayout] = createSignal<readonly number[]>([45, 55]);
+    const commits: (readonly number[])[] = [];
+    const { container } = render(() => (
+        <ResizablePanelGroup layout={layout()} onLayoutCommit={(next) => commits.push(next)}>
+            <ResizablePanel defaultSize={30}>Notebooks</ResizablePanel>
+            <ResizableHandle />
+            <ResizablePanel>Note</ResizablePanel>
+        </ResizablePanelGroup>
+    ));
+    flush();
+    const kept = shares(container);
     press(container, "ArrowRight");
-    expect([shares(container), tab.storage.getItem("destack-resizable:notes")]).toEqual([
-        ["55", "45"],
-        "[55,45]",
-    ]);
+    const stepped = shares(container);
+    setLayout([30, 70]);
+    flush();
+
+    expect({ kept, stepped, commits, set: shares(container) }).toEqual({
+        kept: ["45", "55"],
+        stepped: ["55", "45"],
+        commits: [[55, 45]],
+        set: ["30", "70"],
+    });
 });
 
 test("retain panel content", () => {

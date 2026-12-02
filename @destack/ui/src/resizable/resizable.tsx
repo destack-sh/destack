@@ -2,26 +2,22 @@ import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import { state } from "@destack/theme/state";
 import { type Axis, AXES } from "../position/index.ts";
-import { schema } from "@destack/schema";
-import { TelemetryScope } from "@destack/telemetry";
-import { StoredItem } from "@destack/view/primitives/storage";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
+    createEffect,
     createSignal,
     createUniqueId,
     type JSX,
     omit,
-    onSettled,
     type Setter,
     Show,
     useContext,
     useEnvironment,
     useLocale,
-    untrack,
 } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { Move } from "../interaction/index.ts";
@@ -32,12 +28,6 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-
-/** The storage key prefix of saved layouts. */
-const LAYOUT_KEY = "destack-resizable:";
-
-/** The shape of a saved layout: each panel's share. */
-const SavedLayout = schema.array(schema.number());
 
 /** The share a keyboard step moves a handle by, in percent of the group. */
 const KEYBOARD_STEP = 10;
@@ -140,15 +130,13 @@ export class ResizableControl {
     readonly direction: () => Axis;
     /** The panels in document order. */
     readonly panels: Accessor<readonly ResizablePanelState[]>;
-    /** The properties of the group, read for its handlers and saved layout. */
+    /** The layout the current move reported last, which its commit hands on, none between moves. */
+    #reported: readonly number[] | undefined;
+    /** The properties of the group, read for its handlers and given layout. */
     readonly #properties: RenderProperties<
         ResizablePanelGroupAttributes,
         typeof RESIZABLE_PANEL_GROUP_PROPERTIES
     >;
-    /** The layout the group saves under its id, absent without one. */
-    readonly #stored: StoredItem | undefined;
-    /** The package's telemetry, reporting garbled saved layouts. */
-    readonly #telemetry: TelemetryScope;
     /** The panels as they mount. */
     readonly #panels: CollectionBuilder<ResizablePanelState>;
     /** Replace the group element. */
@@ -172,13 +160,6 @@ export class ResizableControl {
         this.direction = direction;
         this.panels = () => this.#panels.items();
         this.#properties = properties;
-        const environment = useEnvironment();
-        this.#telemetry = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-        const autoSaveId = untrack(() => properties.autoSaveId);
-        this.#stored =
-            autoSaveId === undefined
-                ? undefined
-                : new StoredItem(`${LAYOUT_KEY}${autoSaveId}`, environment, this.#telemetry);
         const [element, setElement] = createSignal<HTMLElement>();
         this.#setElement = setElement;
         this.#size = createElementSize(element);
@@ -222,11 +203,14 @@ export class ResizableControl {
         this.#panels.add(panel);
     }
 
-    /** Set the panels' shares to the saved layout, which the server never reads. */
-    restore(): void {
-        const saved = this.#load();
-        if (saved.length > 0) {
-            this.apply(saved);
+    /** Set the panels' shares to a given layout where it differs from theirs. */
+    follow(layout: readonly number[]): void {
+        const current = this.layout();
+        if (
+            layout.length === current.length &&
+            layout.some((share, index) => share !== current[index])
+        ) {
+            this.apply(layout);
         }
     }
 
@@ -310,23 +294,16 @@ export class ResizableControl {
         );
     }
 
-    /** Tell the layout handler of a layout and save it under the group's id. */
+    /** Tell the layout handler of a layout, keeping it for the move's commit. */
     report(layout: readonly number[]): void {
+        this.#reported = layout;
         this.#properties.onLayout?.(layout);
-        this.#stored?.write(JSON.stringify(layout));
     }
 
-    /** Read the saved layout, none where storage refuses or has something else. */
-    #load(): readonly number[] {
-        // read the saved shares, reporting a garbled layout
-        const text = this.#stored?.read();
-        try {
-            return text === undefined ? [] : SavedLayout.parse(JSON.parse(text));
-        } catch (error) {
-            this.#telemetry.captureException(error, { level: "warn" });
-
-            return [];
-        }
+    /** Tell the commit handler of the layout a finished move last reported. */
+    commit(): void {
+        this.#properties.onLayoutCommit?.(this.#reported ?? this.layout());
+        this.#reported = undefined;
     }
 }
 
@@ -360,8 +337,10 @@ export interface ResizablePanelGroupAttributes extends Omit<
 > {
     /** Handle the panels' shares changing, in order. */
     readonly onLayout?: (layout: readonly number[]) => void;
-    /** The id the group saves its layout under in the browser, restoring it on the next visit. */
-    readonly autoSaveId?: string;
+    /** The panels' shares in order, applied whenever they change, none for their own. */
+    readonly layout?: readonly number[] | undefined;
+    /** Handle a finished move: a released pointer, a key step, a collapse or a limit. */
+    readonly onLayoutCommit?: (layout: readonly number[]) => void;
     /** The StyleX styles applied after the group's styles. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
@@ -429,10 +408,17 @@ export const ResizablePanelGroup = defineComponent({
     ): JSX.Element {
         // share one group with its panels and handles
         const control = new ResizableControl(() => properties.direction, properties);
-        const rest = omit(properties, "direction", "onLayout", "autoSaveId");
+        const rest = omit(properties, "direction", "layout", "onLayout", "onLayoutCommit");
 
-        // restore the saved layout once settled, so the server and the hydrating page render alike
-        onSettled(() => control.restore());
+        // follow the given layout once the panels are there
+        createEffect(
+            () => properties.layout,
+            (layout) => {
+                if (layout !== undefined) {
+                    control.follow(layout);
+                }
+            },
+        );
 
         return (
             <ResizableContext value={control}>
@@ -536,6 +522,7 @@ export const ResizableHandle = defineComponent({
                         control.direction() === "horizontal" ? group?.width : group?.height;
                     start = { extent: extent ?? 0, layout: control.layout() };
                 },
+                onMoveEnd: () => control.commit(),
                 onMove: (event) => {
                     // step by an arrow key along the group's axis, mirrored right to left
                     const isHorizontal = control.direction() === "horizontal";
@@ -564,10 +551,12 @@ export const ResizableHandle = defineComponent({
                 if (event.key === "Enter") {
                     event.preventDefault();
                     control.toggle(handle());
+                    control.commit();
                 } else if (panel !== undefined && (event.key === "Home" || event.key === "End")) {
                     event.preventDefault();
                     const limit = event.key === "Home" ? panel.minimum : panel.maximum;
                     control.move(handle(), control.share(limit) - control.sizeOf(panel));
+                    control.commit();
                 }
             },
         };
