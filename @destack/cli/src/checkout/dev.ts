@@ -1,17 +1,13 @@
-import { Manager } from "@destack/access";
 import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { type PackageJson, PackageName } from "@destack/package";
 import { type Identifier, present, type Version } from "@destack/schema";
 import * as stackObject from "@destack/stack/object";
-import * as checkoutObject from "@destack/machine/checkout";
-import { SYNCED } from "@destack/object";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 
 import { Account } from "@destack/account/object";
 import { LocalCheckout } from "./checkout.ts";
-import { InstallationWatch } from "../catalog/status.ts";
 import stackPackage from "@destack/stack/package";
 import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
@@ -31,28 +27,32 @@ const OUTPUTS_OPTION = {
 /** The start of a target that is a path or a package, such as `./tasks` or `@ada/tasks`. */
 const TARGET_PATTERN = /^[./@]/u;
 
-/** The option developing a package in a fork in the person's own account. */
-const FORK_OPTION = {
+/** The options of `dev`: develop in a fork, or stop developing. */
+const DEV_OPTIONS = {
     fork: {
         type: "boolean",
         description: "Develop the package in a fork in your own account",
     },
+    stop: {
+        type: "boolean",
+        description: "Stop developing the checkout",
+    },
 } as const;
 
-/** Develop a checkout live through this computer. */
+/** Develop a checkout live in this computer's sandbox, then return. */
 export const devCommand: CommandBody = {
     arguments: [
         {
             name: "target",
             default: ".",
             isDirectory: true,
-            usage: "./directory | installation | @scope/name",
+            usage: "./directory | @scope/name",
         },
     ],
-    options: FORK_OPTION,
+    options: DEV_OPTIONS,
     isJson: true,
     async run({ arguments: { target: given }, options, isJson: json }, context) {
-        // read a path or a package by its specifier, else an installation of the space by its name
+        // read a checkout's directory
         const asked = present(given, "the target argument");
         const specifier = TARGET_PATTERN.test(asked) ? PackageSpecifier.read(asked) : undefined;
         if (specifier?.kind !== "checkout") {
@@ -62,35 +62,46 @@ export const devCommand: CommandBody = {
             );
         }
 
-        // open the checkout, this computer's space, and the space's installation of its package
+        // open the checkout, this computer's sandbox, and the sandbox's installation of its package
         const isFork = options["fork"] === true;
         const checkout = await LocalCheckout.open(specifier.directory, isFork, context);
-        const spaceId = await LocalCheckout.space(context);
+        const spaceId = await LocalCheckout.sandbox(context);
         const device = await context.device();
         const place = await device.locate(spaceId);
         const stack = await context.package(stackPackage, place);
-        const items = await stack.installation.findMany({
+        const [installed] = await stack.installation.findMany({
             scope: spaceId,
             where: { packageId: checkout.package.id },
             limit: 1,
         });
+        const checkouts = device.machine().checkout;
+        const { terminal } = context;
+
+        // stop developing: the machine stops following the checkout for the installation
+        if (options["stop"] === true) {
+            if (installed !== undefined) {
+                await checkouts.unfollow({
+                    machineId: checkout.machine,
+                    id: checkout.id,
+                    installation: installed.id,
+                });
+            }
+            await terminal.print(
+                json
+                    ? JSON.stringify({ space: spaceId, stopped: installed?.id ?? null })
+                    : terminal.event("Stopped", "done", `checkout '${checkout.path}'`),
+            );
+
+            return;
+        }
+
+        // point the sandbox's installation at the checkout, else install it following the checkout
         const selection = {
             kind: "checkout",
             machine: checkout.machine,
             checkout: checkout.id,
             build: null,
         } as const;
-
-        // point the space's installation of the package at the checkout, detaching one its stack declares
-        const [installed] = items;
-        const isDeclared = installed !== undefined && Manager.isManaged(installed);
-        if (isDeclared) {
-            await stack.installation.detach({
-                scope: spaceId,
-                id: installed.id,
-                fields: ["selection"],
-            });
-        }
         if (installed !== undefined) {
             const current = await stack.installation.get({ scope: spaceId, id: installed.id });
             await stack.installation.update({
@@ -100,8 +111,6 @@ export const devCommand: CommandBody = {
                 selection,
             });
         }
-
-        // else install it following the checkout
         const { id, name } =
             installed ??
             (await new InstallationTarget({
@@ -112,9 +121,8 @@ export const devCommand: CommandBody = {
                 detail: `${checkout.package.name} from checkout '${checkout.path}'`,
             }).install(spaceId, undefined, undefined, { kind: "none" }, context));
 
-        // let this computer develop it as the person
+        // let this computer develop it as the person, until `dev --stop`
         const login = (await context.signedIn()).row.id;
-        const checkouts = device.machine().checkout;
         await checkouts.follow({
             machineId: checkout.machine,
             id: checkout.id,
@@ -125,7 +133,6 @@ export const devCommand: CommandBody = {
         });
 
         // print where the installation answers, as a development server prints its address
-        const { terminal } = context;
         const session = await context.session();
         const url = await device
             .lookup(session)
@@ -137,6 +144,8 @@ export const devCommand: CommandBody = {
                       space: spaceId,
                       name,
                       url,
+                      checkout: checkout.id,
+                      machine: checkout.machine,
                       package: checkout.package.name,
                       directory: checkout.path,
                   })
@@ -144,71 +153,9 @@ export const devCommand: CommandBody = {
                       "Developing",
                       "running",
                       `installation '${name}' ${url}`,
-                      `${checkout.package.name} from checkout '${checkout.path}' · live on each save`,
+                      `${checkout.package.name} from checkout '${checkout.path}' · live on each save, in this computer's sandbox`,
                   ),
         );
-
-        // show the installation at each change until interrupted
-        using interrupt = new Interrupt(context.environment.process);
-        const live = terminal.live(json);
-        const showing = (async () => {
-            const watch = new InstallationWatch(id, spaceId, context);
-            for await (const status of watch.statuses(interrupt.signal)) {
-                await live.show(status.show(json, context));
-            }
-        })();
-
-        // print each failed sync of the checkout once, and its recovery
-        await using followed = new AsyncDisposableStack();
-        const local = await device.follow({ checkout: checkoutObject.checkout }, followed);
-        const found = local.checkout.findFirst({ where: { id: checkout.id } });
-        const syncing = (async () => {
-            let shown: string | undefined;
-            for await (const row of found.watch(interrupt.signal)) {
-                // skip a row whose failure did not change
-                const synced = row?.conditions[SYNCED];
-                const failure = synced?.status === "false" ? synced.message : undefined;
-                if (failure === shown) {
-                    continue;
-                }
-                shown = failure;
-
-                // print the condition as JSON
-                if (json) {
-                    await terminal.print(JSON.stringify({ id, synced: synced ?? null }));
-                }
-                // print a recovery
-                else if (failure === undefined) {
-                    await terminal.print(
-                        terminal.event("Synced", "done", `checkout '${checkout.path}'`),
-                    );
-                }
-                // print a failure
-                else {
-                    await terminal.print(terminal.event("Failed", "failed", failure));
-                }
-                live.release();
-            }
-        })();
-        try {
-            await Promise.all([showing, syncing]);
-        }
-        // stop following the checkout, attaching a declared installation to its stack again
-        finally {
-            await checkouts.unfollow({
-                machineId: checkout.machine,
-                id: checkout.id,
-                installation: id,
-            });
-            if (isDeclared) {
-                await stack.installation.attach({
-                    scope: spaceId,
-                    id,
-                    fields: ["selection"],
-                });
-            }
-        }
-        interrupt.require();
     },
 };
 

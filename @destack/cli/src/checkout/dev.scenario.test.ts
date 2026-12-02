@@ -35,22 +35,14 @@ const Summary = schema.looseObject({
     package: schema.looseObject({ name: schema.string() }),
 });
 
-/** What `dev --json` prints first: the installation it develops, and where it answers. */
+/** What `dev --json` prints: the installation it develops, where it answers, and its checkout. */
 const Development = schema.looseObject({
     id: schema.identifier("installation"),
     space: schema.identifier("space"),
     name: schema.string(),
     url: schema.string(),
-});
-
-/** A line `dev --json` prints at a change of the checkout's sync. */
-const Sync = schema.object({
-    id: schema.identifier("installation"),
-    synced: schema.looseObject({
-        status: schema.string(),
-        reason: schema.string(),
-        message: schema.string(),
-    }),
+    checkout: schema.identifier("checkout"),
+    machine: schema.identifier("machine"),
 });
 
 /** An installation as `installations --json` lists it. */
@@ -130,9 +122,8 @@ test("develop a checkout", async () => {
     // develop the checkout from the home
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const { directory } = await notes(terminal);
-    const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
-    await job.waitLines(1);
-    const { id, space } = Development.parse(jsonLines(job.output())[0]);
+    const developed = await terminal.printed(["dev", directory, "--json"]);
+    const { id, space, checkout, machine } = Development.parse(jsonLines(developed.output)[0]);
     const first = await terminal.installation(id, (row) => row.version?.type === "build", space);
 
     // change the package's declaration and wait for the next build
@@ -146,11 +137,13 @@ test("develop a checkout", async () => {
         space,
     );
 
-    // stop, and read the home's installations of the package
-    job.interrupt();
-    const printed = await job.printed;
+    // stop developing, and read the machine's sandbox, the checkout and the home's installations of the package
+    const stop = await terminal.printed(["dev", directory, "--stop", "--json"]);
     const stopped = await terminal.installation(id, () => true, space);
-    const { home } = terminal.computer.world.owner;
+    const { home, account } = terminal.computer.world.owner;
+    const session = await terminal.device.session(terminal.login.id);
+    const own = await session.accounts().machine.get({ scope: account, id: machine });
+    const followed = await terminal.device.machine().checkout.get({ scope: machine, id: checkout });
     const homed = await (
         await terminal.computer.machine.space(home)
     ).database
@@ -158,13 +151,20 @@ test("develop a checkout", async () => {
         .read(installation.table)
         .findMany({ where: { packageId: stopped.packageId } });
 
-    // leave the home without the package, and the installation on the checkout
+    // develop in the machine's sandbox, leave the home without the package, and follow nothing once stopped
     expect({
-        code: [printed.code, printed.error],
-        isOutsideHome: space !== home,
+        codes: [developed.code, developed.error, stop.code, stop.error],
+        isSandbox: space === own.sandbox?.id && space !== home,
         homed: homed.length,
         selection: stopped.selection.kind,
-    }).toEqual({ code: [130, ""], isOutsideHome: true, homed: 0, selection: "checkout" });
+        followed: followed.installations.length,
+    }).toEqual({
+        codes: [0, "", 0, ""],
+        isSandbox: true,
+        homed: 0,
+        selection: "checkout",
+        followed: 0,
+    });
 });
 
 test("serve views live", async () => {
@@ -179,9 +179,8 @@ test("serve views live", async () => {
     });
 
     // develop it
-    const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
-    await job.waitLines(1);
-    const { id, space, name: installed, url } = Development.parse(jsonLines(job.output())[0]);
+    const developed = await terminal.printed(["dev", directory, "--json"]);
+    const { id, space, name: installed, url } = Development.parse(jsonLines(developed.output)[0]);
     const ready = await terminal.installation(
         id,
         (row) => row.conditions["Ready"]?.status === "true" && row.servedRevision !== null,
@@ -266,8 +265,6 @@ test("serve views live", async () => {
     const edited = await (await fetch(`${DEVELOPMENT}/src/view/page.tsx`)).text();
     const after = await terminal.installation(id, () => true, space);
     socket.close();
-    job.interrupt();
-    await job.printed;
 
     // expect one update of the edited module, and no new build
     expect({
@@ -285,7 +282,7 @@ test("serve views live", async () => {
     });
 });
 
-test("print failed syncs", async () => {
+test("record failed syncs on the checkout", async () => {
     // make a package with a view from its template, without dependencies
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const directory = join(terminal.device.home, "viewer");
@@ -296,24 +293,34 @@ test("print failed syncs", async () => {
     await files.remove(join(directory, "node_modules"), { recursive: true });
 
     // develop it until it runs
-    const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
-    await job.waitLines(1);
-    const { id, space } = Development.parse(jsonLines(job.output())[0]);
+    const developed = await terminal.printed(["dev", directory, "--json"]);
+    const { id, space, checkout, machine } = Development.parse(jsonLines(developed.output)[0]);
     await terminal.installation(id, (row) => row.conditions["Ready"]?.status === "true", space);
+    const synced = async () => {
+        const row = await terminal.device.machine().checkout.get({ scope: machine, id: checkout });
+        const { status, reason, message } = present(
+            row.conditions["Synced"],
+            "the checkout's sync",
+        );
 
-    // save a declaration that does not parse, then save it as it was
+        return { status, reason, message };
+    };
+
+    // save a declaration that does not parse, then save it as it was, keeping each sync seen
     const view = join(directory, "src/view/view.ts");
     const source = await files.readTextFile(view);
+    const { simulation } = terminal.computer.world;
+    let seen = await synced();
     await files.writeTextFile(view, `${source}export const broken = ;\n`);
-    await job.waitOutput((output) => syncsOf(output).length === 1);
+    await simulation.waitUntil(async () => (seen = await synced()).status === "false");
+    const failed = seen;
     await files.writeTextFile(view, source);
-    await job.waitOutput((output) => syncsOf(output).length === 2);
-    job.interrupt();
-    await job.printed;
+    await simulation.waitUntil(async () => (seen = await synced()).status === "true");
+    const recovered = seen;
 
     // expect the failure naming the file and position, then the recovery
     const failure = `declaration evaluation of '${name}' is invalid: failed with 'src/view/view.ts:12:23: Unexpected token'`;
-    expect(syncsOf(job.output())).toEqual([
+    expect([failed, recovered]).toEqual([
         {
             status: "false",
             reason: "ReconcileError",
@@ -323,8 +330,7 @@ test("print failed syncs", async () => {
     ]);
 });
 
-// FUGU #Incomplete: the dev reshape, a sandbox space per machine, replaces this scenario
-test.skip("run server code live", async () => {
+test("run server code live", async () => {
     // make the greeter from its template, without dependencies as a fresh clone has none
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const directory = join(terminal.device.home, "greeter");
@@ -341,9 +347,8 @@ test.skip("run server code live", async () => {
     await files.remove(join(directory, "node_modules"), { recursive: true });
 
     // develop it until its workloads run
-    const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
-    await job.waitLines(1);
-    const { id, space } = Development.parse(jsonLines(job.output())[0]);
+    const developed = await terminal.printed(["dev", directory, "--json"]);
+    const { id, space } = Development.parse(jsonLines(developed.output)[0]);
     const ready = await terminal.installation(
         id,
         (row) => row.conditions["Ready"]?.status === "true",
@@ -377,8 +382,6 @@ test.skip("run server code live", async () => {
         after = await say();
     }
     const settled = await terminal.installation(id, () => true, space);
-    job.interrupt();
-    await job.printed;
 
     // expect the saved words from the same build, as the workload loads its modules live
     expect({ before, after, build: settled.version?.id }).toEqual({
@@ -387,21 +390,6 @@ test.skip("run server code live", async () => {
         build: ready.version?.id,
     });
 });
-
-/** Read the syncs `dev --json` printed: each status, reason and message of the checkout. */
-function syncsOf(output: string): unknown[] {
-    return jsonLines(output).flatMap((line) => {
-        const parsed = Sync.safeParse(line);
-
-        // keep each condition's status, reason and message
-        if (!parsed.success) {
-            return [];
-        }
-        const { status, reason, message } = parsed.data.synced;
-
-        return [{ status, reason, message }];
-    });
-}
 
 /** Report whether a module exports the greeter's package as its default. */
 function isGreeterModule(value: unknown): value is { readonly default: typeof greeterPackage } {

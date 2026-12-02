@@ -6,7 +6,7 @@ import { InstallationTarget } from "../catalog/installation.ts";
 import { Claim, PackageDirectory } from "@destack/object";
 import { account } from "@destack/account/object";
 import { GitAuthor } from "@destack/git";
-import type { Commit, Identifier } from "@destack/schema";
+import { type Commit, type Identifier, schema } from "@destack/schema";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
 import type { WorkingTreeSource } from "@destack/machine/checkout";
@@ -63,17 +63,29 @@ export class LocalCheckout {
         this.author = fields.author;
     }
 
-    /** Read this computer's own space, refusing a computer not enrolled. */
-    static async space(context: CommandContext): Promise<Identifier<"space">> {
-        const { space } = await (await context.device()).loopback.computer();
-        if (space === null) {
+    /** Read this computer's sandbox space, where development runs, refusing one not provisioned. */
+    static async sandbox(context: CommandContext): Promise<Identifier<"space">> {
+        // read the machine as its account records it
+        const computer = await (await context.device()).loopback.computer();
+        const accountId = computer.enrollment?.accountId;
+        const session = await context.session();
+        const machine =
+            accountId === undefined
+                ? undefined
+                : await session
+                      .accounts()
+                      .machine.get({ scope: accountId, id: computer.machine.id });
+
+        // refuse a computer without its sandbox
+        const sandbox = machine?.sandbox?.id;
+        if (sandbox === undefined) {
             throw CliError.of(
                 "SPACE_REQUIRED",
-                "space of this computer is required: sign in on it to enroll it with its space",
+                "sandbox of this computer is required: sign in on it to enroll it with its spaces",
             );
         }
 
-        return space;
+        return schema.identifier("space").parse(sandbox);
     }
 
     /** Open the checkout of a package directory, registering it once, in a fork when asked. */
