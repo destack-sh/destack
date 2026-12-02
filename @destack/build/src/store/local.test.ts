@@ -29,6 +29,9 @@ const WEEK_MILLISECONDS = 7 * 24 * 60 * 60_000 + 1;
 /** The package most builds here build. */
 const ANSWER = { id: "package-00000000-0000-7000-8000-00000000a001", name: "@example/answer" };
 
+/** A library an image links beside its application. */
+const LIBRARY = { id: "package-00000000-0000-7000-8000-00000000a002", name: "@example/library" };
+
 /** The bytes a test stores as a blob. */
 const MARKER = new TextEncoder().encode("stored");
 
@@ -280,6 +283,52 @@ test("keep overlay images while mounted", async () => {
         environment,
     });
     expect([isKept, await reopened.contains(image)]).toEqual([true, false]);
+});
+
+test("pull the outputs a runtime loads once a layer is gone", async () => {
+    // layer an image of an application beside a library it never imports
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const library = await distributor.put(
+        await written("export const library = 1;", crypto, LIBRARY),
+    );
+    const application = await distributor.put(await written("export const answer = 42;", crypto));
+    const linked = BuildImage.of(application, {
+        [library]: {},
+        [application]: { [LIBRARY.name]: library },
+    });
+    const image = await distributor.putImage(linked);
+    const distribution = join(directory, "distribution");
+    await distributor.writeLayer([image], ["bun"], distribution, "linked");
+    {
+        await using layered = await LocalBuildStore.of({
+            blobs: store.blobs,
+            directory: join(directory, "layered"),
+            environment,
+            layer: await BuildLayer.open(distribution, environment),
+        });
+        await layered.putImage(linked);
+    }
+
+    // pull it for Bun without the layer, as a machine does once its distribution changes
+    await using reopened = await LocalBuildStore.of({
+        blobs: store.blobs,
+        directory: join(directory, "layered"),
+        environment,
+    });
+    const root = { kind: "image" as const, digest: image };
+    await reopened.pull(distributor, root, ["bun"]);
+    expect({
+        isPulled: await reopened.isPulled(root, ["bun"]),
+        outputs: [
+            await reopened.containsOutput(application, "bun"),
+            await reopened.containsOutput(library, "bun"),
+        ],
+    }).toEqual({ isPulled: true, outputs: [true, false] });
 });
 
 test("relink old layer formats", async () => {

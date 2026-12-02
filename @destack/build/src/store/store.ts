@@ -490,7 +490,7 @@ export class BuildStore<
         return undefined;
     }
 
-    /** Report whether a root is pulled here: whole, or each build's outputs for some runtimes. */
+    /** Report whether a root is pulled here: whole, or the outputs its runtimes load. */
     async isPulled(
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
@@ -503,24 +503,38 @@ export class BuildStore<
             return false;
         }
 
-        // require each build it runs past what the host provides, with its manifest and its outputs for the runtimes
-        const builds =
-            root.kind === "image"
-                ? BuildImage.runs(await this.image(root.digest), host)
-                : [root.digest];
-        const held = await Promise.all(
-            builds.map(async (build) => {
-                // read the build's outputs for the runtimes, and whether each is stored
-                const manifest = await this.find(build);
-                const outputs = Object.entries(manifest?.outputs ?? {}).filter(([, output]) =>
-                    runtimes.includes(output.runtime),
-                );
-                const stored = await Promise.all(
-                    outputs.map(([name]) => this.containsOutput(build, name)),
-                );
+        // require the manifest of each build it runs past what the host provides
+        const image = root.kind === "image" ? await this.image(root.digest) : undefined;
+        const builds = image === undefined ? [root.digest] : BuildImage.runs(image, host);
+        const manifests = await Promise.all(builds.map((build) => this.find(build)));
+        if (manifests.some((manifest) => manifest === undefined)) {
+            return false;
+        }
 
-                return manifest !== undefined && stored.every(Boolean);
-            }),
+        // require each runtime's outputs of the builds it loads, as a pull writes them
+        const loaded = new Map(
+            await Promise.all(
+                runtimes.map(async (runtime) => {
+                    const reached =
+                        image === undefined
+                            ? new Set([root.digest])
+                            : await BuildImage.loads(
+                                  image,
+                                  runtime,
+                                  (build) => this.find(build),
+                                  "export",
+                              );
+
+                    return [runtime, reached] as const;
+                }),
+            ),
+        );
+        const held = await Promise.all(
+            builds.flatMap((build, index) =>
+                Object.entries(manifests[index]?.outputs ?? {})
+                    .filter(([, output]) => loaded.get(output.runtime)?.has(build) === true)
+                    .map(([name]) => this.containsOutput(build, name)),
+            ),
         );
 
         return held.every(Boolean);
