@@ -1,6 +1,6 @@
 import type { DatabaseConnection } from "../database/index.ts";
 import { DatabaseError } from "../error/index.ts";
-import { Lock } from "../limit/index.ts";
+import { LockHolder } from "../limit/index.ts";
 import type { Tracker } from "../tracker/index.ts";
 import { Change, LogColumn } from "../log/index.ts";
 import type { LogCursor } from "../log/log.ts";
@@ -371,8 +371,8 @@ export class ControlLoop {
     readonly #unsettled = new Set<symbol>();
     /** The tracker whose instance locks each key, when other connections share the database. */
     readonly #tracker?: Tracker;
-    /** The lock of each controller, when other connections share the database. */
-    readonly #locks = new Map<Job, Lock>();
+    /** The holder of the controllers' locks, when other connections share the database. */
+    readonly #holder?: LockHolder;
     /** Whether the loop leads each controller, settled once its lock is taken or refused. */
     readonly #leading = new Map<Job, Promise<boolean>>();
     /** The keys waiting for another holder's lock, run again once it releases or stops. */
@@ -527,10 +527,9 @@ export class ControlLoop {
             const { tracker } = database;
             const holder = Uuid.v4(database.state.environment.random);
             this.#tracker = tracker;
-            for (const controller of jobs) {
-                const name = ControlLoop.#lockName(controller);
-                this.#locks.set(controller, new Lock(database, name, tracker.instance, holder));
-            }
+            this.#holder = new LockHolder(database, tracker.instance, holder, (instance) =>
+                tracker.isLive(instance),
+            );
         }
 
         // refuse a read with both a path and stored conditions, or of a field its table does not log
@@ -641,10 +640,9 @@ export class ControlLoop {
 
             // leave a closing database's locks for the next instance to take over
             if (tracker !== undefined && !this.database.state.isClosing) {
-                for (const [controller, leading] of this.#leading) {
-                    if (await leading) {
-                        await found(this.#locks, controller).release();
-                    }
+                const leading = await Promise.all(this.#leading.values());
+                if (leading.some(Boolean)) {
+                    await present(this.#holder, "the loop's lock holder").release();
                 }
                 tracker.broadcast(RELEASED_TOPIC, null);
             }
@@ -2249,8 +2247,8 @@ export class ControlLoop {
         };
 
         // reconcile without a lock
-        const tracker = this.#tracker;
-        if (tracker === undefined) {
+        const holder = this.#holder;
+        if (holder === undefined) {
             return reconcile({ key: work.key, signal: stopped, changed });
         }
 
@@ -2259,7 +2257,7 @@ export class ControlLoop {
         const releases = this.#releases;
         let leading = this.#leading.get(controller);
         if (leading === undefined) {
-            leading = found(this.#locks, controller).take((instance) => tracker.isLive(instance));
+            leading = holder.take(ControlLoop.#lockName(controller));
             this.#leading.set(controller, leading);
         }
 
