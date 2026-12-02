@@ -749,33 +749,23 @@ export class ApplicationInstallation {
             return;
         }
 
-        // declare its own records again, as their parents may be provisioned since its revision, and wait for a deferred one
+        // declare its own records again, as their parents may be provisioned since its revision
         const deferred = await this.#span("declare", () => this.#redeclare(call, revision));
-        if (deferred !== undefined) {
-            const message = `waiting for a ${deferred.object.name} its declarations need`;
-            await call.observe(installation, target, {
-                conditions: {
-                    Bound: Installation.waiting("WaitingForResources", message),
-                    Ready: Installation.waiting("WaitingForResources", message),
-                },
-                fields: planWait(deferred, this.#options),
-            });
 
-            return;
-        }
-
-        // wait for the resources its revision binds
-        const unready = await this.#span("ready", () =>
-            this.#options.binder.ready(call, target, revision, requirements),
-        );
+        // wait for a deferred declaration, else for the resources its revision binds
+        const unready =
+            deferred ??
+            (await this.#span("ready", () =>
+                this.#options.binder.ready(call, target, revision, requirements),
+            ));
         if (unready !== undefined) {
-            const message = `waiting for ${unready.object.name} ${unready.id} to be ready`;
+            const message = `waiting for a ${unready.object.name} to be ready`;
             await call.observe(installation, target, {
                 conditions: {
                     Bound: Installation.waiting("WaitingForResources", message),
                     Ready: Installation.waiting("WaitingForResources", message),
                 },
-                fields: InstallationWait.of(unready.object, { id: unready.id }),
+                fields: planWait(unready, this.#options),
             });
 
             return;
