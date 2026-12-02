@@ -44,7 +44,7 @@ import {
     untilAborted,
     WebSocketUpgrade,
 } from "@destack/environment";
-import { packageObject, release } from "@destack/registry/object";
+import { Release, packageObject, release } from "@destack/registry/object";
 import { Distribution } from "./distribution.ts";
 import registryPackage from "@destack/registry/package";
 import { RegistryError } from "@destack/registry/error";
@@ -56,7 +56,7 @@ import {
     claimTable,
     type Fetch,
     InstallationVersion,
-    type Release,
+    type ReleaseSelection,
     type KnownDeclaration,
     ObjectDescription,
     type ObjectType,
@@ -501,12 +501,10 @@ export class Machine {
 
     /** Resolve a release's image at its publisher's forge, as the machine. */
     async #resolveAtForge(packageId: PackageId, named: string): Promise<Digest> {
+        // find the release at the forge in the home of the package's publisher
         const home = await findOwnerHome(this, packageObject, packageId);
-        const found = await callRegistry(this, home).release.resolve({
-            spaceId: home,
-            parentId: packageId,
-            release: named,
-        });
+        const registry = callRegistry(this, home);
+        const found = await Release.find(registry, home, packageId, named);
 
         return found.image;
     }
@@ -661,7 +659,7 @@ export class Machine {
     /** Resolve the release a selection names: its registry's row or the distribution's image. */
     async select(
         packageId: PackageId,
-        selection: Release,
+        selection: ReleaseSelection,
     ): Promise<{
         readonly version: ObjectReference | undefined;
         /** The host's image it runs, absent unless this machine carries the selected release. */
@@ -709,7 +707,7 @@ export class Machine {
     /** Find the release or latest a selection names at its registry's home, none if unpublished. */
     async #published(
         packageId: PackageId,
-        selection: Release,
+        selection: ReleaseSelection,
     ): Promise<ObjectReference | undefined> {
         // find the publisher's home, none while nobody has published the package yet
         const publisher = await this.directory.owner(packageObject, packageId);
@@ -1894,7 +1892,9 @@ export class Machine {
         const universe = UniverseOrigin.of(enrollment.universe);
         const { issuer } = universe;
         const account = enrollment.accountId;
-        const relay = relayed.url ?? (await (await this.accounts()).region.relay({ account })).url;
+        const relay =
+            relayed.url ??
+            (await (await this.accounts()).machine.tunnel({ accountId: account, id: this.id })).url;
         const url = relayed.url ?? `${relay}${TUNNEL_PATH}`;
         const binding = { lifetime: TUNNEL_TOKEN_LIFETIME_MILLISECONDS };
         const tunnel = TunnelClient.open({
