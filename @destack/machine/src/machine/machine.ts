@@ -1607,6 +1607,10 @@ export class Machine {
             }
         }
 
+        // require the machine's key before anything signs
+        this.health.set("starting", "it loads its key");
+        await this.identity.key();
+
         // let the follows of its universe start, then serve its own partition while enrolled
         this.#enrolling.resolve();
         this.health.set("starting", "it opens its own partition");

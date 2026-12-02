@@ -260,7 +260,7 @@ test("report a missing machine key", async () => {
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
         reported: ["NOT_FOUND", "MACHINE_KEY_NOT_FOUND", missing],
-        captured: [missing, missing],
+        captured: [missing],
     });
 });
 
