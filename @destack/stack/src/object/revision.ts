@@ -13,6 +13,7 @@ import { StackError } from "../error/index.ts";
 import { Binding } from "./binding.ts";
 import { ResourceRequirement } from "./requirement.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectReference } from "@destack/sync";
 
 /** The revision namespace: the DNS namespace's UUIDv8 of installation-revision.destack.app. */
 const REVISION_NAMESPACE: Uuid = "472ed1a0-20d1-8e8e-b9d9-c6879123e146";
@@ -100,6 +101,25 @@ export type RevisionDescription = Pick<
     InstallationRevision,
     "dependencies" | "states" | "release" | "declarations"
 >;
+
+/** The release an installation's selection resolves to here, with its stack's evaluation. */
+export const Resolution = schema.object({
+    /** What its selection resolves to: a row, or null for the distribution's; null while none. */
+    resolved: schema.object({ version: ObjectReference.nullable() }).nullable(),
+    /** The image of the release pulled onto the machine, null without a pull. */
+    pulled: Digest.nullable(),
+    /** A stack's export evaluated at an image, null for an application or without a build here. */
+    evaluation: schema
+        .object({
+            /** The image evaluated. */
+            image: Digest,
+            /** The evaluation, read late as stacks import this module. */
+            stack: schema.lazy(() => StackEvaluation),
+        })
+        .nullable(),
+});
+/** The release an installation's selection resolves to on this machine. */
+export type Resolution = schema.Infer<typeof Resolution>;
 
 /** The revisions of an installation: one per distinct build and stack evaluation. */
 export const InstallationRevision = {
