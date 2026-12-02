@@ -1,6 +1,6 @@
 import type { Action, ActionInputs, Choice } from "@destack/object";
 import * as style from "@destack/style";
-import { color } from "@destack/theme/tokens.stylex";
+import { color, weight } from "@destack/theme/tokens.stylex";
 import {
     createMemo,
     createSignal,
@@ -11,6 +11,7 @@ import {
     useAction,
     useActions,
     useLocale,
+    onSettled,
 } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { mergeProperties } from "../part/index.ts";
@@ -20,6 +21,7 @@ import { ChoiceIcon } from "./choice-icon.tsx";
 const styles = style.create({
     empty: {
         color: color.mutedForeground,
+        fontWeight: weight.regular,
     },
     text: {
         minWidth: 0,
@@ -54,12 +56,27 @@ export function ActionSelect<Inputs extends ActionInputs>(
     const [button, setButton] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
+    let created: HTMLElement | undefined;
+    onSettled(() => {
+        // look for what runs it once it is in the page
+        setButton(created);
+    });
     const own = useAction(() => {
         const element = button();
 
         return element === undefined ? undefined : { action: properties.action, element };
     });
-    const chosen = createMemo(() => own.choices().filter((choice) => own.isChosen(choice)));
+    const chosen = createMemo(() => {
+        // take the listed choices it has, else title each value set of an input without a list
+        const input = own.input();
+
+        return own.isListed() || input === undefined
+            ? own.choices().filter((choice) => own.isChosen(choice))
+            : own
+                  .chosen()
+                  .filter((value) => value !== null)
+                  .map((value) => input.choice(value, locale));
+    });
 
     // show what it is set to, else what stands for nothing
     const isSet = () => chosen().some((choice) => choice.value !== null);
@@ -93,7 +110,9 @@ export function ActionSelect<Inputs extends ActionInputs>(
             aria-label={label()}
             {...mergeProperties(
                 {
-                    ref: (element: HTMLElement) => setButton(element),
+                    ref: (element: HTMLElement) => {
+                        created = element;
+                    },
                     onClick: (event: MouseEvent & { readonly currentTarget: HTMLElement }) =>
                         actions.start(properties.action, event.currentTarget),
                 },

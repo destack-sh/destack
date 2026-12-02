@@ -1,3 +1,5 @@
+import checkIcon from "@destack/icon/phosphor/check";
+import circleIcon from "@destack/icon/phosphor/circle";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import caretLeft from "@destack/icon/phosphor/caret-left";
@@ -934,7 +936,7 @@ export const MenuCheckboxItem = defineComponent({
                                         {...style.attrs(styles.indicator)}
                                     >
                                         <Show when={properties.checked}>
-                                            <Icon name="check" />
+                                            <Icon icon={checkIcon} />
                                         </Show>
                                     </span>
                                 </>
@@ -1033,7 +1035,7 @@ export const MenuRadioItem = defineComponent({
                                         {...style.attrs(styles.indicator)}
                                     >
                                         <Show when={isChecked()}>
-                                            <Icon name="circle" weight="fill" size="0.5em" />
+                                            <Icon icon={circleIcon} weight="fill" size="0.5em" />
                                         </Show>
                                     </span>
                                 </>
@@ -1287,7 +1289,7 @@ export function MenuAction<Inputs extends ActionInputs>(
     return (
         <Show when={own.isEnabled()}>
             <Show
-                when={own.input()}
+                when={own.isListed() ? own.input() : undefined}
                 fallback={
                     <Show
                         when={own.isOn() !== undefined}
