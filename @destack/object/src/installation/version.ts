@@ -40,8 +40,6 @@ const versions = schema.discriminatedUnion("kind", [
         machine: schema.identifier("machine"),
         /** The checkout. */
         checkout: schema.identifier("checkout"),
-        /** The newest build of its declarations, null before the first. */
-        build: schema.identifier("build").nullable(),
     }),
 ]);
 /** The version an installation runs: a release of its package, a build, or a checkout. */
@@ -60,9 +58,14 @@ export const InstallationVersion = Object.assign(versions, {
             : undefined;
     },
 
-    /** Read the build a version names, none for a release. */
+    /** Read the build a version names, none for a release or a checkout. */
     build(version: InstallationVersion): Identifier<"build"> | undefined {
-        return version.kind === "release" ? undefined : (version.build ?? undefined);
+        return version.kind === "build" ? version.build : undefined;
+    },
+
+    /** Read the machine whose checkout a version names, none for a release or a build. */
+    machine(version: InstallationVersion): Identifier<"machine"> | undefined {
+        return version.kind === "checkout" ? version.machine : undefined;
     },
 
     /** Report whether a version follows the release its machine's distribution ships. */
