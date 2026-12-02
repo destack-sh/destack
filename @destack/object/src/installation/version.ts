@@ -14,19 +14,19 @@ export const PackageDirectory = Object.assign(schema.union([schema.literal("."),
 /** A package directory within a repository or checkout, or its root. */
 export type PackageDirectory = schema.Infer<typeof PackageDirectory>;
 
-/** A release of the package: a version, its latest release, or its machine's distribution's. */
-export const Release = schema.object({
+/** A release a package runs: a version, its latest, or its machine's distribution's. */
+export const ReleaseSelection = schema.object({
     /** Run a registry release of the package. */
     kind: schema.literal("release"),
     /** The version, `latest` to move with publishes, or `distribution` to move with Destack. */
     version: schema.union([Version, schema.literal("latest"), schema.literal("distribution")]),
 });
-/** A release of the package. */
-export type Release = schema.Infer<typeof Release>;
+/** A selection of a release of the package. */
+export type ReleaseSelection = schema.Infer<typeof ReleaseSelection>;
 
 /** The schema of the version an installation runs. */
 const versions = schema.discriminatedUnion("kind", [
-    Release,
+    ReleaseSelection,
     schema.object({
         /** Run a build of the installation's space. */
         kind: schema.literal("build"),
