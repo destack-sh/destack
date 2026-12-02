@@ -187,6 +187,11 @@ test("generate a view's mount", async () => {
         name: "@destack/view",
         version: "2026.9.0",
     });
+    const social = PackageVersion.parse({
+        id: "package-01996ab0-0000-7000-8000-00000000000d",
+        name: "@example/social",
+        version: "2026.9.0",
+    });
     const objects = PackageVersion.parse({
         id: ACTION_KIND.packageId,
         name: "@destack/object",
@@ -200,7 +205,10 @@ test("generate a view's mount", async () => {
         source: { file: "src/view.ts", line: 0, column: 0 },
         description: {
             presents: [{ packageId: owner.id, type: "note", priority: "default" }],
-            opens: [{ packageId: owner.id, type: "note" }],
+            opens: [
+                { packageId: owner.id, type: "note" },
+                { packageId: social.id, type: "comment" },
+            ],
             categories: ["home"],
             audience: "person",
             packages: [],
@@ -244,7 +252,7 @@ test("generate a view's mount", async () => {
         directory: "/package",
         exports: {},
         requires: new Set(),
-        packages: new Map(),
+        packages: new Map([[social.id, "@example/social"]]),
         runtime: "browser",
         sandbox: { network: { connect: ["api.github.com"] }, camera: {} },
         declarations: [
@@ -257,6 +265,14 @@ test("generate a view's mount", async () => {
                 symbol: { package: owner, symbol: { module: "src/note.ts", name: "note" } },
                 description: {},
             },
+            {
+                ...view,
+                name: "notebook",
+                kind: "object",
+                package: objects,
+                symbol: { package: owner, symbol: { module: "src/note.ts", name: "notebook" } },
+                description: {},
+            },
             declared("theme", owner, "ocean", ocean),
             declared("action", owner, "complete", action("complete", owner, "mod+enter")),
             declared("action", owner, "archive", action("archive", owner)),
@@ -265,7 +281,7 @@ test("generate a view's mount", async () => {
         ],
         locate: (declaration) =>
             declaration.kind === "object"
-                ? { file: "/package/src/note.ts", export: "note" }
+                ? { file: "/package/src/note.ts", export: declaration.name }
                 : { file: "/package/src/view.ts", export: "main" },
         definitions: async () => [],
         entry: (entrypoint, module) => entries.set(entrypoint, module),
@@ -280,8 +296,9 @@ test("generate a view's mount", async () => {
     const module = entries.get("./view/main");
     const loaded: unknown = await invoke(mount?.load, [`\0${module}`]);
     const device: unknown = await invoke(mount?.load, ["\0virtual:@destack/view/device"]);
-    if (typeof loaded !== "string" || typeof device !== "string") {
-        throw new TypeError("expected the view's and the device's module sources");
+    const example: unknown = await invoke(mount?.load, ["\0virtual:@destack/view/example"]);
+    if (typeof loaded !== "string" || typeof device !== "string" || typeof example !== "string") {
+        throw new TypeError("expected the view's, the device's and the example's module sources");
     }
 
     // expect the view to use only the camera
@@ -305,7 +322,14 @@ test("generate a view's mount", async () => {
         JSON.stringify(owner),
         "__destackPackage",
     );
-    expect([[...entries.keys()], loaded.split("\n"), device.split("\n"), described]).toEqual([
+    // expect the device and the examples to store every type of the packages the view opens
+    expect([
+        [...entries.keys()],
+        loaded.split("\n"),
+        device.split("\n"),
+        example.split("\n"),
+        described,
+    ]).toEqual([
         ["./view/main", "./device"],
         [
             'import "@destack/view/baseline";',
@@ -325,10 +349,30 @@ test("generate a view's mount", async () => {
             'import { BrowserEnvironment, serveDevice } from "@destack/view/device/browser";',
             `import __destackPackage from "#destack/package/${owner.id}";`,
             'import { note as module0 } from "/package/src/note.ts";',
+            'import { notebook as module1 } from "/package/src/note.ts";',
+            'import { objects as module2 } from "@example/social/objects";',
             ``,
             `export function serve(scope, request, loading) {`,
-            `    serveDevice([module0], scope, request, __destackPackage, loading, BrowserEnvironment.system);`,
+            `    serveDevice([module0, module1, ...Object.values(module2)], scope, request, __destackPackage, loading, BrowserEnvironment.system);`,
             `}`,
+            ``,
+        ],
+        [
+            'import "@destack/view/baseline";',
+            'import "@destack/view/styles.css";',
+            'import "virtual:stylex.css";',
+            'import { BrowserEnvironment } from "@destack/view/browser";',
+            'import { appendFaces, destackFonts } from "@destack/view/document";',
+            'import { Stage } from "@destack/view/example";',
+            'import { note as module0 } from "/package/src/note.ts";',
+            'import { notebook as module1 } from "/package/src/note.ts";',
+            'import { objects as module2 } from "@example/social/objects";',
+            ``,
+            `appendFaces(document, destackFonts);`,
+            `const library = {`,
+            `};`,
+            `const objects = [module0, module1, ...Object.values(module2)];`,
+            `await Stage.host(document.body, library, objects, ${JSON.stringify(owner.id)}, BrowserEnvironment.system);`,
             ``,
         ],
         {
@@ -338,7 +382,10 @@ test("generate a view's mount", async () => {
                     stylesheets: ["output/browser/view-main.css"],
                     sandbox: { camera: {} },
                     presents: [{ packageId: owner.id, type: "note", priority: "default" }],
-                    opens: [{ packageId: owner.id, type: "note" }],
+                    opens: [
+                        { packageId: owner.id, type: "note" },
+                        { packageId: social.id, type: "comment" },
+                    ],
                     categories: ["home"],
                     audience: "person",
                     packages: [],

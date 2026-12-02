@@ -46,6 +46,8 @@ const OFFLINE = { url: "https://sample.invalid", fetch: () => new Promise<Respon
 interface ViewSampleProperties {
     /** The view to render. */
     readonly view: View;
+    /** The object types of the packages the view opens, which its scopes store. */
+    readonly objects: readonly ObjectType[];
     /** The calls made in its scopes once they open, each the person's own local change. */
     readonly calls: readonly CallStep[];
 }
@@ -99,7 +101,8 @@ async function openSample(
     const clients = new Map<string, ObjectReplica>();
     const types = new Map<string, readonly ObjectType[]>();
     for (const name of CONTEXT_SCOPES) {
-        const opened = view.opens(name === "account" ? account : space);
+        const lives = name === "account" ? account : space;
+        const opened = properties.objects.filter((object) => object.livesInType(lives));
         const scope = context[name];
         if (opened.length > 0 && scope !== undefined) {
             clients.set(scope, await openScope(scope, opened, context.user, environment, signal));
@@ -142,7 +145,13 @@ async function openSample(
             clients: () => clients,
             signal,
             open: (scope, closing) =>
-                openScope(scope, view.opens(space), context.user, environment, closing),
+                openScope(
+                    scope,
+                    properties.objects.filter((object) => object.livesInType(space)),
+                    context.user,
+                    environment,
+                    closing,
+                ),
             packages,
             origin: () => OFFLINE,
             connect: (path, scope) =>

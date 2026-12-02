@@ -1,3 +1,4 @@
+import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
@@ -11,7 +12,7 @@ import { CallStep } from "@destack/object";
 import type { Globals } from "../scenario/interaction.ts";
 import { View } from "../declare/view.ts";
 import { ViewSample } from "./view.ts";
-import { type JsonObject, schema } from "@destack/schema";
+import { type JsonObject, present, schema } from "@destack/schema";
 import {
     Accent,
     Appearance,
@@ -73,6 +74,8 @@ export interface ScenarioFrame<
     readonly properties?: JsonObject;
     /** The catalogs translating the messages of the scenario's package and its dependencies. */
     readonly catalogs?: readonly Catalog[];
+    /** The object types of the packages its view opens, given on a page that builds them. */
+    readonly objects?: readonly ObjectType[];
     /** The theme of the scenario's package, Destack's own when absent. */
     readonly theme?: Theme;
 }
@@ -179,7 +182,11 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
 
     // render a view as a sample over the calls its scenario makes
     if (scenario.of instanceof View) {
-        return createComponent(ViewSample, { view: scenario.of, calls: callsOf(scenario) });
+        return createComponent(ViewSample, {
+            view: scenario.of,
+            objects: present(frame.objects, "the object types of the page's packages"),
+            calls: callsOf(scenario),
+        });
     }
     // refuse a scenario of anything else without a render
     else if (scenario.render === undefined) {

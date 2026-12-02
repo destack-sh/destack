@@ -1,3 +1,4 @@
+import type { ObjectType } from "@destack/object";
 import { InstallationOrigin } from "@destack/account/address";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { Operation, Reference, Scenario, SetStep } from "@destack/package/declare";
@@ -69,6 +70,7 @@ export class Stage {
         page: {
             readonly catalogs?: readonly Catalog[];
             readonly globals?: Globals;
+            readonly objects?: readonly ObjectType[];
         } = {},
     ): Stage {
         // render over the properties a set step or a host changes: those given, its set steps' and its component's
@@ -108,6 +110,7 @@ export class Stage {
                     scenario,
                     properties: reactive,
                     ...(page.catalogs === undefined ? {} : { catalogs: page.catalogs }),
+                    ...(page.objects === undefined ? {} : { objects: page.objects }),
                     ...(globals === undefined ? {} : { globals }),
                 },
                 environment,
@@ -125,6 +128,7 @@ export class Stage {
     static async host(
         element: HTMLElement,
         library: Library,
+        objects: readonly ObjectType[],
         owner: PackageId,
         environment: BrowserEnvironment,
     ): Promise<void> {
@@ -163,8 +167,7 @@ export class Stage {
                 showing = showing.then(async () => {
                     const next = await show(
                         element,
-                        library,
-                        catalogs,
+                        { library, catalogs, objects },
                         environment,
                         origin,
                         request,
@@ -192,7 +195,13 @@ export class Stage {
             ),
         };
         showing = showing.then(async () => {
-            current = await show(element, library, catalogs, environment, origin, first);
+            current = await show(
+                element,
+                { library, catalogs, objects },
+                environment,
+                origin,
+                first,
+            );
         });
         await showing;
     }
@@ -565,15 +574,14 @@ interface Presentation {
 /** Show an example alone, laid out as a matrix, or a scenario, telling the host what it may do. */
 async function show(
     container: HTMLElement,
-    library: Library,
-    catalogs: readonly Catalog[],
+    declared: Pick<Page, "library" | "catalogs" | "objects">,
     environment: BrowserEnvironment,
     origin: string,
     address: Address,
 ): Promise<Presentation> {
     // load the scenario by its name, refusing anything else
     const { name } = address;
-    const entry = present(library[name], `the scenario '${name}' of the page`);
+    const entry = present(declared.library[name], `the scenario '${name}' of the page`);
     const value = await entry.load();
     if (!isShowable(value)) {
         throw new TypeError(`'${name}' is invalid: not a scenario`);
@@ -583,7 +591,7 @@ async function show(
     const element = container.ownerDocument.createElement("div");
     container.append(element);
     const globals = Globals.parse(address.globals);
-    const page = { element, library, catalogs, environment, origin, globals };
+    const page = { ...declared, element, environment, origin, globals };
 
     // lay a point out along its axes, else show it alone, else play a trajectory
     const isPoint = Scenario.isPoint(value);
@@ -596,7 +604,7 @@ async function show(
     }
 }
 
-/** The page an example or scenario shows on: its element, library, catalogs and globals. */
+/** The page an example or scenario shows on: its element, library, catalogs, types and globals. */
 interface Page {
     /** The element it shows in, which it removes once taken down. */
     readonly element: HTMLElement;
@@ -604,6 +612,8 @@ interface Page {
     readonly library: Library;
     /** The catalogs translating them. */
     readonly catalogs: readonly Catalog[];
+    /** The object types of the packages its views open, which its samples store. */
+    readonly objects: readonly ObjectType[];
     /** The page's environment. */
     readonly environment: BrowserEnvironment;
     /** The globals it renders with. */
@@ -621,12 +631,12 @@ function showMatrix(
     page: Page,
 ): Presentation {
     // draw every cell of the axes with the point's values, telling the host the cell picked
-    const { element, catalogs, environment, globals, origin } = page;
+    const { element, catalogs, objects, environment, globals, origin } = page;
     const values = valuesOf(scenario, given);
     const matrix = new Matrix(
         element,
         name,
-        { scenario, globals, catalogs },
+        { scenario, globals, catalogs, objects },
         values,
         axes,
         environment,
@@ -739,6 +749,7 @@ function stageOf(
     const stage = Stage.render(page.element, scenario, properties, page.environment, {
         catalogs: page.catalogs,
         globals: page.globals,
+        objects: page.objects,
     });
     Reflect.set(globalThis, STAGE, stage);
 

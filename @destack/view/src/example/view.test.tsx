@@ -68,9 +68,10 @@ export const cardsTwoCards = defineScenario({
 });
 
 test("render over a scenario's calls", async () => {
-    // render the view holding two cards
+    // render the view holding two cards, with its package's types as its page gives them
     const element = document.createElement("main");
-    onTestFinished(renderScenario(element, { scenario: cardsTwoCards }, testBrowser()));
+    const frame = { scenario: cardsTwoCards, objects: [card] };
+    onTestFinished(renderScenario(element, frame, testBrowser()));
 
     // list the cards in the view's order
     await changed(element, () => element.textContent === "ApplesBread", RENDER_MILLISECONDS);
