@@ -645,6 +645,7 @@
                 "@destack/update/src/test/command.ts",
                 "@destack/view/src/build/prerender/program.ts",
                 "@destack/view/src/test/browser.ts",
+                "@destack/view/src/test/inject.ts",
                 "@platform/brand/generate.ts",
                 "@platform/deployment/src/main.ts",
                 "@platform/deployment/src/universe/worker.ts",
