@@ -48,6 +48,16 @@ function declare(
     });
 }
 
+/** Read where a scenario of a declaration goes, padded where it says so. */
+function placed(of: unknown, layout?: "padded"): string {
+    return defineScenario({
+        of,
+        name: "count",
+        description: t`Count nothing.`,
+        ...(layout === undefined ? {} : { layout }),
+    }).layout;
+}
+
 /** Read a declaration's refusal message. */
 function refusal(declared: () => unknown): string {
     try {
@@ -58,6 +68,17 @@ function refusal(declared: () => unknown): string {
 
     return "declared";
 }
+
+test("place a scenario where it says, else where its declaration says, else centred", () => {
+    // place a counter, a page saying it goes across the whole page, and a padded page
+    const page = { layout: "fullscreen" } as const;
+
+    expect([placed(createCounter), placed(page), placed(page, "padded")]).toEqual([
+        "centered",
+        "fullscreen",
+        "padded",
+    ]);
+});
 
 test("declare checked operations", () => {
     const counted = { mark: {} } as const;
