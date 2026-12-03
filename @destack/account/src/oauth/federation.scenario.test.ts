@@ -144,10 +144,10 @@ test("grant a trusted workflow a token", async () => {
         environment: fixture.environment,
     });
     const unclaimed = Claim.key(account, "handle", ["nobody"]);
-    expect(await session.accounts().claim.owner(unclaimed)).toBeNull();
+    expect(await session.client(accountPackage).claim.owner(unclaimed)).toBeNull();
 
     // hide the account's clients from it, as it holds publishing alone
-    const another = session.accounts().client.trust({
+    const another = session.client(accountPackage).client.trust({
         scope: owned.id,
         name: "Another",
         issuer: WORKFLOW_ISSUER,

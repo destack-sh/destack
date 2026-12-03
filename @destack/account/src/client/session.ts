@@ -14,7 +14,6 @@ import {
     ObjectCollection,
     ObjectConnection,
 } from "@destack/object/client";
-import objectPackage from "@destack/object/package";
 import { type GrantClaim, GrantPermission, StepUp } from "@destack/access";
 import { Failure } from "@destack/error";
 import type { PackageId } from "@destack/package";
@@ -29,11 +28,13 @@ import {
     RequestedPermission,
 } from "../authentication/index.ts";
 import type { PlacementEndpoint } from "../object/placement.ts";
-import accountPackage from "../package.ts";
 import { OAuthError } from "../authentication/token.ts";
 import type { Credential } from "./credential.ts";
 import type { TokenBinding } from "./issuer.ts";
+import type { PartitionId } from "@destack/access/token";
 import type { UserIdentity } from "./user.ts";
+import objectPackage from "@destack/object/package";
+import accountPackage from "../package.ts";
 
 /** How a session's calls answer what a callee asks of the principal: a grant, or a step-up. */
 export interface SessionConsent {
@@ -43,9 +44,10 @@ export interface SessionConsent {
     readonly elevate?: (stepUp: StepUp) => Promise<Session<UserIdentity>>;
 }
 
-/** Where a call goes: the universe, a space where it is placed, or an installation of one. */
+/** Where a call goes: the universe, an origin's partition, a placed space, or its installation. */
 export type SessionPlace =
     | "universe"
+    | { readonly origin: string; readonly partition: PartitionId }
     | PlacementEndpoint
     | { readonly endpoint: PlacementEndpoint; readonly installation: string };
 
@@ -92,17 +94,9 @@ export class Session<Principal extends Credential = Credential> {
         return { url, fetch: this.fetch(audience, binding), bookmark: this.bookmark };
     }
 
-    /** Read and call a package's objects mounted below an endpoint over HTTP, bound as asked. */
-    client<Handle extends Package>(handle: Handle, endpoint: string, binding: TokenBinding = {}) {
-        return ObjectCollection.http(
-            handle,
-            {
-                url: PackageMount.url(endpoint, handle.id),
-                fetch: this.fetch(handle.id, binding),
-                bookmark: this.bookmark,
-            },
-            this.environment,
-        );
+    /** Read and call a package's objects at a place over HTTP. */
+    client<Handle extends Package>(handle: Handle, place: SessionPlace = "universe") {
+        return ObjectCollection.http(handle, this.endpoint(handle.id, place), this.environment);
     }
 
     /** Connect to the store of a package below an endpoint, as the principal bound as asked. */
@@ -124,24 +118,6 @@ export class Session<Principal extends Credential = Credential> {
         });
     }
 
-    /** Read and call the account package's objects the universe serves, over HTTP. */
-    accounts() {
-        return ObjectCollection.http(
-            accountPackage,
-            this.endpoint(accountPackage.id),
-            this.environment,
-        );
-    }
-
-    /** Read and call the object package's objects, which keep the principal's grants, over HTTP. */
-    objects() {
-        return ObjectCollection.http(
-            objectPackage,
-            this.endpoint(objectPackage.id),
-            this.environment,
-        );
-    }
-
     /** Read where a package answers at a place, and how its token is bound there. */
     at(
         packageId: PackageId,
@@ -150,6 +126,13 @@ export class Session<Principal extends Credential = Credential> {
         // place a universe package at the universe
         if (place === "universe") {
             return { url: PackageMount.url(this.universe, packageId), binding: {} };
+        }
+        // place a package below an origin, bound to a partition there
+        else if ("origin" in place) {
+            return {
+                url: PackageMount.url(place.origin, packageId),
+                binding: { partition: place.partition },
+            };
         }
         // place an installation's package below its mount in the space
         else if ("installation" in place) {
@@ -298,7 +281,10 @@ export class Session<Principal extends Credential = Credential> {
     async granted(this: Session<UserIdentity>, delegate: Subject): Promise<GrantClaim | undefined> {
         // read the person's one grant to the delegate, an expiring one asking again
         const scope = this.credential.subject.id;
-        const items = await this.objects().grant.findMany({ scope, where: { delegate } });
+        const items = await this.client(objectPackage).grant.findMany({
+            scope,
+            where: { delegate },
+        });
         const [found] = items;
 
         return found === undefined || found.expiresAt !== null
@@ -321,7 +307,7 @@ export class Session<Principal extends Credential = Credential> {
         // grant them together with what the person granted already
         const scope = this.credential.subject.id;
         const merged = GrantPermission.merge(found?.permissions ?? [], permissions);
-        const created = await this.objects().grant.create({
+        const created = await this.client(objectPackage).grant.create({
             scope,
             delegate,
             permissions: merged,
@@ -337,7 +323,7 @@ export class Session<Principal extends Credential = Credential> {
         readonly handle: string;
     }> {
         // list the person's accounts of kind personal
-        const items = await this.accounts().account.findMany({
+        const items = await this.client(accountPackage).account.findMany({
             scope: this.credential.userId,
             where: { kind: "personal" },
         });
@@ -355,7 +341,7 @@ export class Session<Principal extends Credential = Credential> {
     /** List the addresses of the spaces of the person's accounts, and those shared with them. */
     async spaces(this: Session<UserIdentity>): Promise<SpaceAddress[]> {
         // list the person's accounts, then each account's spaces
-        const accounts = this.accounts();
+        const accounts = this.client(accountPackage);
         const owned = await accounts.account.findMany({ scope: this.credential.userId });
         const spaces = await Promise.all(
             owned.map(async (account) => {
@@ -379,7 +365,7 @@ export class Session<Principal extends Credential = Credential> {
     /** Read the handle a person's personal account claims, which anyone finding it reads. */
     async handle(userId: Identifier<"user">): Promise<string> {
         // list the person's personal account, whose handle its guard shows to anyone
-        const items = await this.accounts().account.findMany({
+        const items = await this.client(accountPackage).account.findMany({
             scope: userId,
             where: { kind: "personal" },
         });
@@ -396,7 +382,7 @@ export class Session<Principal extends Credential = Credential> {
 
     /** Read the address of a placed space: its name and its account's handle. */
     async address(place: PlacementEndpoint): Promise<SpaceAddress> {
-        const { address } = await this.accounts().space.address({
+        const { address } = await this.client(accountPackage).space.address({
             accountId: place.placement.scope,
             id: place.placement.space,
         });

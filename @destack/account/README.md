@@ -121,7 +121,7 @@ export async function signIn(native: NativeClient) {
 
 ### Call a package as a person
 
-`client` exchanges the person's token for the package's.
+`client` exchanges the person's token for the package's, at a place: the universe by default.
 
 ```ts
 import type { Session } from "@destack/account/client";
@@ -135,7 +135,7 @@ export function connectNotes(
     origin: string,
     spaceId: Identifier<"space">,
 ) {
-    return session.client(notes, origin, { partition: spaceId });
+    return session.client(notes, { origin, partition: spaceId });
 }
 ```
 
