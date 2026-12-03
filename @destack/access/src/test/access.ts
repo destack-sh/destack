@@ -36,6 +36,9 @@ export class TestAccess {
 
     /** Record a scope below its containing scopes, partitioned as its type's policy declares. */
     async replicateScope(scope: ObjectReference, policy: Policy): Promise<void> {
+        // TODO #Architecture: rows written here bypass the chain; follow a real universe instead,
+        //  a SQLite image with Authorization.create, once it costs at most 5 ms per test
+
         // read the ancestry and partition of the containing scope
         const [parent] =
             scope.scope === Scope.universe.id
@@ -94,6 +97,8 @@ export class TestAccess {
         owner: Subject,
         now = this.environment.clock.now(),
     ): Promise<Identifier<"relationship">> {
+        // TODO #Architecture: rows written here bypass the chain; follow a real universe instead,
+        //  a SQLite image with Authorization.create, once it costs at most 5 ms per test
         const id = Identifier.create("relationship", this.environment);
         await this.database.transaction(
             async (transaction) =>
@@ -125,6 +130,9 @@ export class TestAccess {
         subject: Subject,
         now = this.environment.clock.now(),
     ): Promise<string> {
+        // TODO #Architecture: rows written here bypass the chain; follow a real universe instead,
+        //  a SQLite image with Authorization.create, once it costs at most 5 ms per test
+
         // define the role with its permissions and bind it inside the scope, as the replica delivers them
         const transaction = await Transaction.open(this.database);
         const id = present(
@@ -174,6 +182,8 @@ export class TestAccess {
         subject: Subject,
         now = this.environment.clock.now(),
     ): Promise<Identifier<"relationship">> {
+        // TODO #Architecture: rows written here bypass the chain; follow a real universe instead,
+        //  a SQLite image with Authorization.create, once it costs at most 5 ms per test
         const id = Identifier.create("relationship", this.environment);
         await this.database.transaction(
             async (transaction) =>
@@ -206,6 +216,9 @@ export class TestAccess {
         now = this.environment.clock.now(),
         id = Identifier.create("grant", this.environment),
     ): Promise<GrantClaim> {
+        // TODO #Architecture: rows written here bypass the chain; follow a real universe instead,
+        //  a SQLite image with Authorization.create, once it costs at most 5 ms per test
+
         // replace the parties' earlier grant in one transaction
         await this.database.transaction(async (transaction) => {
             await transaction
