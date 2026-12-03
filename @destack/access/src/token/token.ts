@@ -158,7 +158,15 @@ export class TokenVerifier {
 
     /** Verify an access token for an audience at a time, optionally for one partition. */
     verify(token: string, verification: TokenVerification): Promise<Authentication> {
-        return this.#scope.span("destack.access.token.verify", {}, () =>
+        // trace the audience and partition the token must name
+        const attributes = {
+            "destack.package.id": verification.audience,
+            ...(verification.partition === undefined
+                ? {}
+                : { "destack.partition.id": verification.partition }),
+        };
+
+        return this.#scope.span("destack.access.token.verify", attributes, () =>
             this.#verify(token, verification),
         );
     }
