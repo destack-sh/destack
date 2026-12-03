@@ -3288,13 +3288,20 @@ export class Space {
         return this.machine.id;
     }
 
-    /** Call the registry in a home as the space, a peer call to the home's stack. */
+    /** Call the registry in a home as the space. */
     #registry(home: Identifier<"space">): ObjectClient<ObjectsOf<typeof registryPackage>> {
-        // sign as the space for the home's stack
+        // sign as the space for the home's stack, which verifies peer calls
         const self = principal.space.reference(Scope.universe.id, this.id);
-        const fetch = this.session(this.identityOf(self)).fetch(stackPackage.id);
+        const session = this.session(this.identityOf(self));
+        const place = { partition: home, url: this.machine.directory };
+        const endpoint = session.endpoint(registryPackage.id, place);
+        const fetch = session.fetch(stackPackage.id, { partition: home });
 
-        return callRegistry(this.machine, home, fetch);
+        return ObjectCollection.http(
+            registryPackage,
+            { ...endpoint, fetch },
+            this.machine.environment,
+        );
     }
 
     /** Forward an instance's telemetry export, stamped with its installation and instance. */
