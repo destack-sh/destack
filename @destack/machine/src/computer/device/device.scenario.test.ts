@@ -101,7 +101,7 @@ test("read the owner's home through the device", async () => {
     const { device, world } = home;
     const session = await device.session(login);
     const stack = session.connection(stackPackage, world.owner.home, async () =>
-        device.place({ space: world.owner.home }),
+        device.host({ space: world.owner.home }),
     );
     const described = await stack.describe([installation.typeReference]);
 

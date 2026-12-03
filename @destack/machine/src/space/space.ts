@@ -23,7 +23,7 @@ import {
 } from "@destack/stack/object";
 import { TelemetryScope } from "@destack/telemetry";
 import { repository } from "@destack/registry/object";
-import { callRegistry, findOwnerHome } from "../machine/registry.ts";
+import { findOwnerHome } from "../machine/registry.ts";
 import type * as packageRuntime from "@destack/package/runtime";
 import {
     type defineDatabase,
@@ -132,10 +132,10 @@ import {
     Bookmark,
     type ObjectClient,
     type ObjectsOf,
+    ObjectCollection,
     createClient,
     ObjectRemote,
     ObjectConnection,
-    ObjectCollection,
 } from "@destack/object/client";
 import { type Credential, Session } from "@destack/account/client";
 import { graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
@@ -1160,21 +1160,6 @@ export class Space {
             bookmark: new Bookmark(),
             environment: this.machine.environment,
         });
-    }
-
-    /** Call the account package as the machine, or as a principal of the space. */
-    accounts(subject?: Subject): ObjectClient<ObjectsOf<typeof accountPackage>> {
-        return ObjectCollection.http(
-            accountPackage,
-            {
-                url: PackageMount.url(this.universe.origin, accountPackage.id),
-                fetch:
-                    subject === undefined
-                        ? this.machine.fetch(accountPackage.id)
-                        : this.session(this.identityOf(subject).granted).fetch(accountPackage.id),
-            },
-            this.machine.environment,
-        );
     }
 
     /** Replicate account rows: the machine's own as the machine, the rest as the space. */
@@ -2979,7 +2964,7 @@ export class Space {
             return;
         }
 
-        await this.accounts().placement.report({
+        await this.session(this.machine.credential).client(accountPackage).placement.report({
             accountId: placement.scope,
             id: this.id,
             epoch: placement.epoch,
@@ -3217,9 +3202,13 @@ export class Space {
     ): Promise<readonly PackageRelease[]> {
         // push the image and publish the account's packages in it, for the caller under the grant the space asks
         const home = Account.home(account.id);
-        const fetch = this.session(this.onBehalfOf(caller, requested)).fetch(registryPackage.id);
-        await this.machine.push(store, image, account.id, fetch);
-        const published = await callRegistry(this.machine, home, fetch).package.publish({
+        const session = this.session(this.onBehalfOf(caller, requested));
+        await this.machine.push(store, image, account.id, session.fetch(registryPackage.id));
+        const registry = session.client(registryPackage, {
+            partition: home,
+            url: this.machine.directory,
+        });
+        const published = await registry.package.publish({
             spaceId: home,
             account,
             channel,
@@ -3349,15 +3338,12 @@ export class Space {
         consumer: Subject,
     ): Promise<ConnectionLease> {
         // call the connections' primary in the home of the scope's account as the consumer
-        const { environment } = this.machine;
         const home = await accountObject.Account.homeOf(this.database.snapshot(), lent.scope);
-        const identity = this.identityOf(consumer);
-        const primary = this.machine.directory.client(
-            connectionPackage,
-            home,
-            this.session(identity).fetch(connectionPackage.id),
-            environment,
-        );
+        const session = this.session(this.identityOf(consumer));
+        const primary = session.client(connectionPackage, {
+            partition: home,
+            url: this.machine.directory,
+        });
 
         return primary.connection.lease({ scope: lent.scope, id: lent.id });
     }
@@ -3365,15 +3351,15 @@ export class Space {
     /** Append an account's uses of a page of readings at its payer's home, as the machine. */
     async append(page: CursorPage): Promise<void> {
         const { directory, environment } = this.machine;
+        const session = this.session(this.machine.credential);
         for (const use of await Reading.uses(page, environment.crypto)) {
             // record the usage at the payer's home, whose seller reads it under the payer's grant
-            const payer = await this.accounts().placement.payer({
+            const payer = await session.client(accountPackage).placement.payer({
                 accountId: use.accountId,
                 id: this.id,
             });
             const home = Account.home(payer);
-            const fetch = this.machine.fetch(stackPackage.id);
-            const stack = directory.client(stackPackage, home, fetch, environment);
+            const stack = session.client(stackPackage, { partition: home, url: directory });
             await stack.usage.append({ ...use, accountId: payer });
         }
     }

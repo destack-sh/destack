@@ -1,7 +1,7 @@
 import { principal, StepUp, Role } from "@destack/access";
 import { ObjectConnection, type TextDocument, ObjectCollection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { space } from "@destack/account/object";
+import { PlacementEndpoint, space } from "@destack/account/object";
 import type { Login } from "@destack/account/native";
 import type { Workspace } from "@destack/build";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -34,8 +34,10 @@ import { CallStep } from "@destack/object";
 import { FILES_NODE, OWNER_EMAIL, TestComputer } from "../computer/test/computer.ts";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { TestFixture } from "../computer/test/fixture.ts";
-import { Session, type SessionPlace, type UserIdentity } from "@destack/account/client";
+import { Session, type SessionHost, type UserIdentity } from "@destack/account/client";
 import { SpaceAddress } from "@destack/account/address";
+import { ViewAddress } from "@destack/view/declare";
+import objectPackage from "@destack/object/package";
 
 /** The most simulated milliseconds a call waits for every device to see its result. */
 const VISIBLE_MILLISECONDS = 30_000;
@@ -607,7 +609,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const { packageId } = present(this.#objects.get(object), `an object type ${object}`);
         const session = await device.session(this.#login(person));
         const remote = session.connection({ id: packageId }, world.owner.home, async () =>
-            device.place({ space: world.owner.home }),
+            device.host({ space: world.owner.home }),
         );
         this.#callers.set(key, remote);
 
@@ -685,7 +687,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const invited = this.#member(member).login;
         const spaceId = present(this.#spaces.get(name), `a created space ${name}`);
         const session = await this.home.device.session(this.login);
-        const invitation = await session.objects().invitation.create({
+        const invitation = await session.client(objectPackage).invitation.create({
             scope: world.owner.account,
             object: space.reference(world.owner.account, spaceId),
             relationship: {
@@ -702,7 +704,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const { world } = this.home;
         const signedIn = this.#member(member).login;
         const session = await this.home.device.session(signedIn.id);
-        await session.objects().invitation.accept({
+        await session.client(objectPackage).invitation.accept({
             scope: world.owner.account,
             id: present(this.#invitations.get(member), `member ${member}'s invitation`),
         });
@@ -714,18 +716,18 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         environment: Environment,
     ): Promise<{
         readonly session: Session<UserIdentity>;
-        readonly place: (scope: string) => Promise<SessionPlace>;
+        readonly place: (scope: string) => Promise<SessionHost>;
     }> {
         // place spaces through the home's directory as it runs now, at its public origin
         const proven = await this.home.device.signedIn(loginId);
-        const place = async (scope: string): Promise<SessionPlace> => {
+        const place = async (scope: string): Promise<SessionHost> => {
             const located = await this.home.device.locate(schema.identifier("space").parse(scope));
             const { url } = await this.home.machine.directory.locate(
                 located.placement.space,
                 this.clock.now(),
             );
 
-            return { ...located, url };
+            return PlacementEndpoint.host({ ...located, url });
         };
 
         // prove the person's sign-in to the home's machine, over the device's own network

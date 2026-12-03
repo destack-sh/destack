@@ -222,7 +222,7 @@ export type GatewaySpace = Pick<
         | "scope"
         | "traffic"
         | "verifier"
-        | "accounts"
+        | "session"
         | "fetch"
         | "authorize"
     >;

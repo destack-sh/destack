@@ -117,8 +117,9 @@ test("list checkouts across computers", async () => {
     // list the checkouts at the relayed name as the owner signed in on another computer
     const other = await TestComputer.open({ world });
     const session = await other.device.session((await other.signIn(OWNER_EMAIL)).id);
-    const client = session.client(machinePackage, relayed.machine.origin, {
+    const client = session.client(machinePackage, {
         partition: relayed.machine.id,
+        url: relayed.machine.origin,
     });
     const items = await client.checkout.findMany({ scope: relayed.machine.id });
     expect(items.map((item) => item.id)).toEqual([registered.id]);
@@ -211,7 +212,7 @@ test("deliver changes after a restart", async () => {
     const owner = await restarted.device.session(login);
     const objects = ObjectCollection.http(
         stackPackage,
-        owner.endpoint(stackPackage.id, await restarted.device.locate(world.owner.home)),
+        owner.endpoint(stackPackage.id, await restarted.device.host({ space: world.owner.home })),
         restarted.environment,
     );
     await objects.installation.update({

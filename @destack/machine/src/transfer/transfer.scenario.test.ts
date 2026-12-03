@@ -226,7 +226,7 @@ async function objectsOf(served: Echo) {
         stackPackage,
         (await device.session(served.login.id)).endpoint(
             stackPackage.id,
-            await device.locate(served.space),
+            await device.host({ space: served.space }),
         ),
         device.environment,
     );

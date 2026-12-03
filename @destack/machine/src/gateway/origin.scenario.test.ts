@@ -446,7 +446,7 @@ async function openShared(
     // invite them to own the space with the owner, and accept as them from their own listing
     const object = space.reference(computer.world.owner.account, spaceId);
     const inviting = await computer.device.session(opened.login);
-    const invitation = await inviting.objects().invitation.create({
+    const invitation = await inviting.client(objectPackage).invitation.create({
         scope: computer.world.owner.account,
         object,
         relationship: {
@@ -455,9 +455,11 @@ async function openShared(
         },
     });
     const accepting = await computer.device.session(member.id);
-    const { items } = await accepting.accounts().user.invited({ id: member.subject.id });
+    const { items } = await accepting
+        .client(accountPackage)
+        .user.invited({ id: member.subject.id });
     expect(items.map((each) => each.id)).toEqual([invitation.id]);
-    await accepting.objects().invitation.accept({
+    await accepting.client(objectPackage).invitation.accept({
         scope: computer.world.owner.account,
         id: invitation.id,
     });
@@ -705,7 +707,7 @@ test("launch a view", async () => {
     // allow the optional camera and read the document again
     const service = ObjectCollection.http(
         stackPackage,
-        login.endpoint(stackPackage.id, await device.locate(spaceId)),
+        login.endpoint(stackPackage.id, await device.host({ space: spaceId })),
         device.environment,
     );
     await service.installation.update({
@@ -1269,7 +1271,7 @@ test("serve the tasks board's calls", async () => {
     const list = (opened: typeof page) =>
         refusal(opened.connect(home.spaceId, { bookmark }).list(task));
     const before = await list(page);
-    const accounts = page.session.accounts();
+    const accounts = page.session.client(accountPackage);
     const objects = ObjectCollection.http(
         objectPackage,
         { ...page.session.endpoint(PackageId.parse(objectPackage.id)), bookmark },
@@ -1545,7 +1547,7 @@ test("scope the start page and bind clients", async () => {
     const elsewhere = await bind(`${page.origin}${OriginPath.session}/elsewhere`);
 
     // remove the client as the person, and bind again
-    await page.session.accounts().client.revoke({
+    await page.session.client(accountPackage).client.revoke({
         scope: home.computer.world.owner.id,
         id: client,
     });
@@ -1639,7 +1641,7 @@ test("call a space on another machine", async () => {
 
     // create and list tasks in the work space through the route the CLI's platform calls take
     const remote = login.connection({ id: tasks.id }, work.spaceId, async () =>
-        device.place({ space: work.spaceId, installation: "tasks" }),
+        device.host({ space: work.spaceId, installation: "tasks" }),
     );
     await remote.run(task, "create", { title: "Write the report" });
     const listed = await remote.list(task);
@@ -2055,10 +2057,10 @@ async function createRoute(
     // create the route as the owner, at the machine serving the space
     const { device, environment } = served.computer;
     const login = await device.session(served.login);
-    const place = await device.locate(served.spaceId);
+    const host = await device.host({ space: served.spaceId });
     const stacks = ObjectCollection.http(
         stackPackage,
-        login.endpoint(stackPackage.id, place),
+        login.endpoint(stackPackage.id, host),
         environment,
     );
     await stacks.route.create({

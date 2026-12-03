@@ -8,7 +8,7 @@ import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
 import {
     Account,
     HOME_SPACE,
-    type PlacementEndpoint,
+    PlacementEndpoint,
     Platform,
     type Region,
 } from "@destack/account/object";
@@ -16,7 +16,7 @@ import {
     Issuer,
     Session,
     type SessionConsent,
-    type SessionPlace,
+    type SessionHost,
     type UserIdentity,
 } from "@destack/account/client";
 import {
@@ -62,16 +62,10 @@ import { MachineError } from "../../error/index.ts";
 import { Lookup } from "@destack/stack/client";
 import stackPackage from "@destack/stack/package";
 import { LoopbackCredential } from "./credential.ts";
-import {
-    computer,
-    signIn,
-    type SignInMethod,
-    type SignInState,
-    Visit,
-    visit,
-} from "./object/index.ts";
+import { computer, signIn, type SignInMethod, type SignInState } from "./object/index.ts";
 import { Loopback, UniverseHome } from "../process/index.ts";
 import { type Clock, type Environment, FileSystemError } from "@destack/environment";
+import accountPackage from "@destack/account/package";
 
 /** The origin of a request before the package it goes to, never resolving (RFC 2606). */
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
@@ -509,7 +503,7 @@ export class Device<
     /** Sign a person out on this computer, revoking this computer's client and their session. */
     async signOut(login: Login): Promise<void> {
         // revoke the client the person's sign-in registered, which ends its sessions there
-        await login.session.accounts().client.revoke({
+        await login.session.client(accountPackage).client.revoke({
             scope: schema.identifier("user").parse(login.row.subject.id),
             id: schema.identifier("client").parse(login.row.client.id),
         });
@@ -752,12 +746,7 @@ export class Device<
             "space" in location
                 ? (await this.locate(location.space)).placement.space
                 : location.scope;
-        const remote = session.connection(
-            serving,
-            scope,
-            async () => this.place(location),
-            consent,
-        );
+        const remote = session.connection(serving, scope, async () => this.host(location), consent);
 
         // follow them as the person until the stack closes, the connection with it
         return DeviceReplica.start(
@@ -793,17 +782,11 @@ export class Device<
         return new Lookup(session, (space) => this.locate(space));
     }
 
-    /** Read where a location's calls go: the universe for a scope, else its space where placed. */
-    async place(location: DeviceLocation): Promise<SessionPlace> {
-        // call a scope of the universe there, and a space where it is placed, or its installation
-        if (!("space" in location)) {
-            return "universe";
-        }
-        const endpoint = await this.locate(location.space);
-
-        return location.installation === undefined
-            ? endpoint
-            : { endpoint, installation: location.installation };
+    /** Read the host of a location: the universe for a scope, else its space or installation. */
+    async host(location: DeviceLocation): Promise<SessionHost> {
+        return "space" in location
+            ? PlacementEndpoint.host(await this.locate(location.space), location.installation)
+            : "universe";
     }
 
     /** Forward a request as a person to a universe, space or installation package. */
@@ -827,13 +810,13 @@ export class Device<
         }
         // send to a package in a space, at the machine serving it
         else if (kind === "space") {
-            const place = await this.place({ space: Device.#space(rest[0]) });
+            const place = await this.host({ space: Device.#space(rest[0]) });
 
             return session.send(below(rest.slice(2)), PackageId.parse(rest[1]), place);
         }
         // send to an installation's package, with the token bound to its space
         else if (kind === "installation") {
-            const place = await this.place({
+            const place = await this.host({
                 space: Device.#space(rest[0]),
                 installation: schema.string().parse(rest[1]),
             });
@@ -866,7 +849,7 @@ export class Device<
         } else if (alias !== undefined) {
             return (await this.locate(alias)).placement.space;
         } else if (name === HOME_SPACE) {
-            return Account.home((await session.personal()).id);
+            return Account.home((await session.personal(session.credential.userId)).id);
         }
 
         // find the person's one space of that name among every account's
@@ -984,7 +967,7 @@ export class Device<
         // enroll a machine that is not enrolled, as the person
         const recorded = await this.loopback.computer();
         const session = await this.session(signedIn.id);
-        const personal = await session.personal();
+        const personal = await session.personal(session.credential.userId);
         if (recorded.enrollment?.status !== "enrolled") {
             await this.machine().computer.enroll({
                 deviceId: recorded.scope,

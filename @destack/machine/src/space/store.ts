@@ -1,3 +1,4 @@
+import accountPackage from "@destack/account/package";
 import { Entitlement } from "@destack/finance/object";
 import {
     PROCESS_RUNTIME,
@@ -327,7 +328,7 @@ function installationOptions(
         binder,
         runtimes: space.machine.runtimes.filter((runtime) => runtime.name !== PROCESS_RUNTIME),
         destack: space.machine.destack,
-        accounts: space.accounts(),
+        accounts: space.session(space.machine.credential).client(accountPackage),
         known: KNOWN_TYPES,
         issuer: space.keystore.issuer(space.database, space.principal.id),
         isEnforcingEntitlements: space.machine.isEnforcingEntitlements,

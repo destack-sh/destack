@@ -612,7 +612,7 @@ test("serve around failing installations", async () => {
         settingPackage,
         (await device.session(ownerLogin.id)).endpoint(
             settingPackage.id,
-            await device.locate(regionalSpace),
+            await device.host({ space: regionalSpace }),
         ),
         device.environment,
     );
