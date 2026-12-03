@@ -1,5 +1,11 @@
 import { type Message, t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { nth, schema } from "@destack/schema";
+
+/** The offset basis of 32-bit FNV-1a, from the FNV specification. */
+const FNV_OFFSET = 0x81_1c_9d_c5;
+
+/** The prime of 32-bit FNV-1a, from the FNV specification. */
+const FNV_PRIME = 0x01_00_01_93;
 
 /** The hues colors mean things in, which each theme fills in. */
 export const HUES = [
@@ -33,6 +39,20 @@ export const Hue = Object.assign(schema.enum(HUES), {
         (typeof HUES)[number],
         { readonly title: Message; readonly color: (typeof HUES)[number] }
     >,
+
+    /** Pick a colored hue for a name, the same one each time, as for a space without a choice. */
+    of(name: string): (typeof HUES)[number] {
+        // hash the name's code units with 32-bit FNV-1a
+        let hash = FNV_OFFSET;
+        for (let index = 0; index < name.length; index++) {
+            hash = Math.imul(hash ^ name.charCodeAt(index), FNV_PRIME);
+        }
+
+        // take one of the hues after gray by the hash
+        const colored = HUES.slice(1);
+
+        return nth(colored, (hash >>> 0) % colored.length);
+    },
 });
 /** A hue. */
 export type Hue = schema.Infer<typeof Hue>;
