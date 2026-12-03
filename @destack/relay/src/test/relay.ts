@@ -86,22 +86,15 @@ export class TestRelay implements AsyncDisposable {
             authorize: host.authorize(accountPackage.id),
             environment,
         });
-        const universal = universe.universe.store.remote;
+        // run the relay's changes at the universe as the hosting machine
         const replicas: ObjectRemote = {
-            ...universal,
+            ...universe.universe.store.asRemote(Caller.of(hosting)),
             async *stream(subscription, signal) {
                 yield* accounts.stream({ ...subscription, target: Scope.universe.id }, signal);
             },
             request: async (subscription) => {
                 await accounts.request({ ...subscription, target: Scope.universe.id });
             },
-            // run the relay's changes at the universe as the hosting machine
-            push: (scope, push, signal) =>
-                universal.push(
-                    scope,
-                    { ...push, signer: push.signer ?? Caller.of(hosting) },
-                    signal,
-                ),
         };
 
         // keep each instance's memory in its own database, the root's read for its replicas' progress
