@@ -242,7 +242,7 @@ export class Lookup {
         // address a person by the handle of their personal account
         const { object, state } = location;
         if (object.packageId === user.typeReference.packageId && object.type === user.name) {
-            const handle = await this.session.handle(user.identifier(object.id));
+            const { handle } = await this.session.personal(user.identifier(object.id));
 
             return Address.of({ account: handle, path: [], state });
         }
