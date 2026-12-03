@@ -276,6 +276,42 @@ test("offer spans and choices", () => {
     ]);
 });
 
+test("resolve the objects a condition names", async () => {
+    // find people by their identifiers, answering with references as a page's search does
+    const searched: unknown[] = [];
+    const ada = {
+        packageId: "package-01996ab0-0000-7000-8000-000000000001",
+        type: "person",
+        scope: "space-1",
+        id: "ada",
+    };
+    const person = filterOf("owner", t.context("label")`Owner`, {
+        kind: "object",
+        types: [],
+        source: "picked",
+        where: undefined,
+        within: undefined,
+    });
+    const control = new FilterControl(
+        { filters: [person], defaultValue: { owner: { id: "ada" } } },
+        async (value) => {
+            searched.push(value.where);
+
+            return [{ value: ada, title: "Ada" }];
+        },
+    );
+    control.resolve("owner", ["ada"]);
+    await Promise.resolve();
+    flush();
+
+    // name the person by identifier once found, and find no one twice
+    control.resolve("owner", ["ada"]);
+    expect([control.choices("owner", ENGLISH), searched]).toEqual([
+        [{ value: "ada", title: "Ada" }],
+        [{ id: { in: ["ada"] } }],
+    ]);
+});
+
 /** Filter a task's field by what it holds. */
 function filterOf(name: string, label: Message, value: ActionValue): ObjectFilter {
     return new ObjectFilter(new ActionInput({ name, label, presence: "optional", value }));

@@ -8,6 +8,7 @@ import {
     TIME_SPANS,
 } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
     createContext,
@@ -102,6 +103,10 @@ export class FilterControl {
     readonly #found: Accessor<Readonly<Record<string, readonly Choice[]>>>;
     /** Replace the objects found for an object filter. */
     readonly #setFound: (name: string, choices: readonly Choice[]) => void;
+    /** The objects a condition's values name, by filter, found by their identifiers. */
+    readonly #resolved: Accessor<Readonly<Record<string, readonly Choice[]>>>;
+    /** Replace the objects a condition's values name for an object filter. */
+    readonly #setResolved: (name: string, choices: readonly Choice[]) => void;
     /** The latest search of each object filter, whose answer alone is kept. */
     readonly #searches = new Map<string, number>();
     /** The last entry's id. */
@@ -118,6 +123,12 @@ export class FilterControl {
         );
         this.#found = found;
         this.#setFound = (name, choices) => setFound((all) => ({ ...all, [name]: choices }));
+        const [resolved, setResolved] = createSignal<Readonly<Record<string, readonly Choice[]>>>(
+            {},
+            { ownedWrite: true },
+        );
+        this.#resolved = resolved;
+        this.#setResolved = (name, choices) => setResolved((all) => ({ ...all, [name]: choices }));
         const [value, setValue] = createControllableSignal<JsonCondition>({
             isControlled: () => "value" in options,
             value: () => options.value ?? {},
@@ -174,7 +185,47 @@ export class FilterControl {
             ];
         }
 
-        return this.#found()[name] ?? [];
+        return this.#objects(name);
+    }
+
+    /** Find the objects some values of an object filter name, which its choices then list. */
+    resolve(name: string, values: readonly JsonValue[]): void {
+        // find only the objects of a searched filter that no choice lists yet
+        const value = this.filter(name)?.input.value;
+        const known = untrack(() => this.#objects(name));
+        const missing = values.filter(
+            (each): each is string =>
+                typeof each === "string" && !known.some((choice) => choice.value === each),
+        );
+        if (!this.isSearched(name) || value?.kind !== "object" || missing.length === 0) {
+            return;
+        }
+
+        // find them by their identifiers, within what the filter offers
+        const named = { id: { in: missing } };
+        const where = value.where === undefined ? named : { AND: [value.where, named] };
+        void this.#search?.({ ...value, where }, "").then((choices) => {
+            this.#setResolved(name, FilterControl.#identified(choices));
+        });
+    }
+
+    /** Read found objects by their identifiers, the values their conditions compare. */
+    static #identified(choices: readonly Choice[]): Choice[] {
+        return choices.map((choice) => {
+            const reference = ObjectReference.safeParse(choice.value);
+
+            return reference.success ? { ...choice, value: reference.data.id } : choice;
+        });
+    }
+
+    /** List the objects of an object filter: those found, then the others resolved. */
+    #objects(name: string): readonly Choice[] {
+        const found = this.#found()[name] ?? [];
+        const resolved = (this.#resolved()[name] ?? []).filter(
+            (choice) => !found.some((each) => each.value === choice.value),
+        );
+
+        return [...found, ...resolved];
     }
 
     /** Report whether a filter's values are found by what a person types, not narrowed here. */
@@ -199,7 +250,7 @@ export class FilterControl {
         this.#searches.set(name, search);
         void this.#search?.(value, text).then((choices) => {
             if (this.#searches.get(name) === search) {
-                this.#setFound(name, choices);
+                this.#setFound(name, FilterControl.#identified(choices));
             }
         });
     }

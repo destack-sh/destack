@@ -20,6 +20,7 @@ import { text } from "@destack/theme/text";
 import {
     type Accessor,
     createContext,
+    createEffect,
     createMemo,
     createSignal,
     flush,
@@ -462,6 +463,12 @@ export function FilterValue(properties: FilterValueProperties): JSX.Element {
     };
     const name = createMemo(() => rule()?.field ?? "");
     const choices = createMemo(() => control.choices(name(), locale));
+
+    // find the objects its values name, which a search has not listed
+    createEffect(
+        () => rule()?.values,
+        (values) => (values === undefined ? undefined : control.resolve(name(), values)),
+    );
 
     return (
         <Show when={rule()}>
