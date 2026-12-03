@@ -1,4 +1,5 @@
 import { Button } from "../button/index.ts";
+import { Choice } from "@destack/object";
 import linesIcon from "@destack/icon/phosphor/list";
 import settingsIcon from "@destack/icon/phosphor/sliders-horizontal";
 import { t } from "@destack/locale";
@@ -19,28 +20,27 @@ import {
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { type JSX, Show, useLocale } from "@destack/view";
-import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
-import { Inspector } from "../inspector/inspector.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
-import { NumberPart } from "./dimension.tsx";
-import { choiceType, ValueNone, ValuePart, ValueSet, valueStyles } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
-import { DimensionPart } from "./dimension.tsx";
-import { ColorPart } from "./color.tsx";
+import { NumberInput, DimensionInput } from "./dimension.tsx";
+import { ValueNone, ValueSet, valueStyles, choices } from "./group.tsx";
+import { type InputProperties, ChoiceInput } from "./input.tsx";
+import { ColorInput } from "./color.tsx";
+import { ValueField } from "./value-field.tsx";
+import { FieldGroup, FieldSizeContext } from "../field/field.tsx";
 
-/** The types of a text format's and a text stroke's parts. */
-const TYPES = {
-    align: choiceType(TextAlign.options, TEXT_ALIGNS, {
+/** The choices of the value's parts. */
+const CHOICES = {
+    align: choices(TextAlign.options, TEXT_ALIGNS, {
         start: "text-align-left",
         center: "text-align-center",
         end: "text-align-right",
         justify: "text-align-justify",
     }),
-    case: choiceType(TextCase.options, TEXT_CASES),
-    decoration: choiceType(TextDecoration.options, TEXT_DECORATIONS),
-    wrap: choiceType(TextWrap.options, TEXT_WRAPS),
-    truncation: choiceType(TruncationKind.options, TRUNCATION_KINDS),
+    case: choices(TextCase.options, TEXT_CASES),
+    decoration: choices(TextDecoration.options, TEXT_DECORATIONS),
+    wrap: choices(TextWrap.options, TEXT_WRAPS),
+    truncation: choices(TruncationKind.options, TRUNCATION_KINDS),
 };
 
 /** The styles of a text format's popover. */
@@ -54,10 +54,10 @@ const styles = style.create({
 const NEW_STROKE: TextStroke = { color: "#000000", width: { value: 1, unit: "px" } };
 
 /** Render the input of a text format: its alignment, case, decoration, wrapping and truncation. */
-export function TextFormatInput(properties: NamedValueInputProperties): JSX.Element {
+export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.Element {
     // read the format, the browser's where none is given
     const locale = useLocale();
-    const format = (): TextFormat => readValue(properties.value, TextFormat) ?? TextFormat.initial;
+    const format = (): TextFormat => properties.value ?? TextFormat.initial;
     const change = (next: Partial<TextFormat>): void =>
         properties.onValueChange({ ...format(), ...next });
     const lines = (): number | undefined => {
@@ -91,83 +91,107 @@ export function TextFormatInput(properties: NamedValueInputProperties): JSX.Elem
                         aria-label={locale.render(t.context("label")`Text settings`)}
                         xstyle={styles.popover}
                     >
-                        <Inspector>
-                            <ValuePart
-                                isLabelShown
-                                type={TYPES.wrap}
-                                schema={TextWrap}
-                                label={t.context("label")`Wrap`}
-                                value={format().wrap}
-                                disabled={properties.disabled}
-                                onValueChange={(wrap) => change({ wrap })}
-                            />
-                            <ValuePart
-                                isLabelShown
-                                type={TYPES.truncation}
-                                schema={TruncationKind}
-                                label={t.context("label")`Truncation`}
-                                value={format().truncation.kind}
-                                disabled={properties.disabled}
-                                onValueChange={(kind) =>
-                                    change({
-                                        truncation:
-                                            kind === "lines" ? { kind, count: 1 } : { kind },
-                                    })
-                                }
-                            />
-                            <Show when={lines()}>
-                                {(count) => (
-                                    <FieldGroup columns={2}>
-                                        <NumberPart
-                                            label={locale.render(t.context("label")`Lines`)}
-                                            start={<Icon icon={linesIcon} />}
-                                            min={1}
-                                            step={1}
-                                            disabled={properties.disabled}
-                                            value={count()}
+                        <FieldSizeContext value="sm">
+                            <FieldGroup>
+                                <ValueField
+                                    label={locale.render(t.context("label")`Wrap`)}
+                                    required
+                                    disabled={properties.disabled}
+                                    value={format().wrap}
+                                    onValueChange={(wrap) => change({ wrap })}
+                                >
+                                    {(input) => (
+                                        <ChoiceInput
+                                            {...input}
+                                            choices={CHOICES.wrap.map((each) =>
+                                                Choice.of(each, locale),
+                                            )}
                                             onValueChange={(next) =>
-                                                change({
-                                                    truncation: { kind: "lines", count: next },
-                                                })
+                                                input.onValueChange(TextWrap.parse(next))
                                             }
                                         />
-                                    </FieldGroup>
-                                )}
-                            </Show>
-                        </Inspector>
+                                    )}
+                                </ValueField>
+                                <ValueField
+                                    label={locale.render(t.context("label")`Truncation`)}
+                                    required
+                                    disabled={properties.disabled}
+                                    value={format().truncation.kind}
+                                    onValueChange={(kind) =>
+                                        change({
+                                            truncation:
+                                                kind === "lines" ? { kind, count: 1 } : { kind },
+                                        })
+                                    }
+                                >
+                                    {(input) => (
+                                        <ChoiceInput
+                                            {...input}
+                                            choices={CHOICES.truncation.map((each) =>
+                                                Choice.of(each, locale),
+                                            )}
+                                            onValueChange={(next) =>
+                                                input.onValueChange(TruncationKind.parse(next))
+                                            }
+                                        />
+                                    )}
+                                </ValueField>
+                                <Show when={lines()}>
+                                    {(count) => (
+                                        <FieldGroup columns={2}>
+                                            <NumberInput
+                                                aria-label={locale.render(
+                                                    t.context("label")`Lines`,
+                                                )}
+                                                start={<Icon icon={linesIcon} />}
+                                                min={1}
+                                                step={1}
+                                                disabled={properties.disabled}
+                                                value={count()}
+                                                onValueChange={(next) =>
+                                                    change({
+                                                        truncation: { kind: "lines", count: next },
+                                                    })
+                                                }
+                                            />
+                                        </FieldGroup>
+                                    )}
+                                </Show>
+                            </FieldGroup>
+                        </FieldSizeContext>
                     </PopoverContent>
                 </Popover>
             }
         >
             {/* Alignment */}
             <FieldGroup columns={1}>
-                <ValuePart
-                    type={TYPES.align}
-                    schema={TextAlign}
-                    label={t.context("label")`Align`}
-                    value={format().align}
+                <ChoiceInput
+                    aria-label={locale.render(t.context("label")`Align`)}
+                    required
                     disabled={properties.disabled}
-                    onValueChange={(align) => change({ align })}
+                    choices={CHOICES.align.map((each) => Choice.of(each, locale))}
+                    value={format().align}
+                    onValueChange={(next) => change({ align: TextAlign.parse(next) })}
                 />
             </FieldGroup>
 
             {/* Case and decoration */}
             <FieldGroup columns={2}>
-                <ValuePart
-                    type={TYPES.case}
-                    schema={TextCase}
-                    label={t.context("label")`Case`}
+                <ChoiceInput
+                    aria-label={locale.render(t.context("label")`Case`)}
+                    required
+                    disabled={properties.disabled}
+                    choices={CHOICES.case.map((each) => Choice.of(each, locale))}
                     value={format().case}
-                    disabled={properties.disabled}
-                    onValueChange={(next) => change({ case: next })}
+                    onValueChange={(next) => change({ case: TextCase.parse(next) })}
                 />
-                <ValuePart
-                    type={TYPES.decoration}
-                    schema={TextDecoration}
-                    label={t.context("label")`Decoration`}
-                    value={format().decoration}
+                <ChoiceInput
+                    aria-label={locale.render(t.context("label")`Decoration`)}
+                    required
                     disabled={properties.disabled}
-                    onValueChange={(decoration) => change({ decoration })}
+                    choices={CHOICES.decoration.map((each) => Choice.of(each, locale))}
+                    value={format().decoration}
+                    onValueChange={(next) => change({ decoration: TextDecoration.parse(next) })}
                 />
             </FieldGroup>
         </ValueSet>
@@ -175,16 +199,18 @@ export function TextFormatInput(properties: NamedValueInputProperties): JSX.Elem
 }
 
 /** Render the input of a text stroke: its color and width. */
-export function TextStrokeInput(properties: NamedValueInputProperties): JSX.Element {
+export function TextStrokeInput(properties: InputProperties<TextStroke>): JSX.Element {
     // read the stroke, a thin black line where none is given
     const locale = useLocale();
-    const stroke = (): TextStroke | undefined => readValue(properties.value, TextStroke);
     const change = (next: Partial<TextStroke>): void =>
-        properties.onValueChange({ ...present(stroke(), "the value changed"), ...next });
+        properties.onValueChange({
+            ...present(properties.value, "the value changed"),
+            ...next,
+        });
 
     return (
         <Show
-            when={stroke()}
+            when={properties.value}
             fallback={
                 <ValueNone
                     label={properties.label}
@@ -196,14 +222,14 @@ export function TextStrokeInput(properties: NamedValueInputProperties): JSX.Elem
         >
             {(current) => (
                 <ValueSet aria-label={properties["aria-label"]} xstyle={valueStyles.row}>
-                    <ColorPart
-                        label={locale.render(t.context("label")`Color`)}
+                    <ColorInput
+                        aria-label={locale.render(t.context("label")`Color`)}
                         disabled={properties.disabled}
                         value={current().color}
                         onValueChange={(color) => change({ color })}
                     />
-                    <DimensionPart
-                        label={locale.render(t.context("label")`Width`)}
+                    <DimensionInput
+                        aria-label={locale.render(t.context("label")`Width`)}
                         units={["px", "em"]}
                         disabled={properties.disabled === true}
                         value={current().width}

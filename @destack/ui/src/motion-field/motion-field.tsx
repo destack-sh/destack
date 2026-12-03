@@ -4,7 +4,7 @@ import { Button } from "../button/index.ts";
 import delayIcon from "@destack/icon/phosphor/hourglass";
 import plusIcon from "@destack/icon/phosphor/plus";
 import { t } from "@destack/locale";
-import { field } from "@destack/object";
+import { field, Choice } from "@destack/object";
 import { present } from "@destack/schema";
 import {
     Motion,
@@ -23,21 +23,15 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import {
-    choiceType,
-    jsonType,
-    ValueNone,
-    ValuePart,
-    ValueSet,
-    ValueStack,
-    valueStyles,
-} from "../value-field/group.tsx";
+import { ValueNone, ValueSet, ValueStack, valueStyles, choices } from "../value-field/group.tsx";
 import { Field, FieldError, FieldGroup, FieldLabel } from "../field/index.ts";
 import { Input } from "../input/index.ts";
-import { TimePart } from "../value-field/transition.tsx";
+import { TimeInput } from "../value-field/time.tsx";
+import { TransitionInput } from "../value-field/transition.tsx";
 import { AnimationField, AnimationSummary } from "./animation.tsx";
 import { FramePopover } from "./frame.tsx";
 import { MotionStage } from "./stage.tsx";
+import { ChoiceInput } from "../value-field/input.tsx";
 
 /** The transition each part of a new motion starts with: quick, along CSS's ease. */
 const NEW_TRANSITION: Transition = {
@@ -76,11 +70,10 @@ const NEW_ANIMATION: MotionAnimation = {
     timeline: { kind: "time" },
 };
 
-/** The types of a motion's parts. */
-const TYPES = {
-    transition: jsonType(Transition),
-    state: choiceType(MotionState.options, MOTION_STATES),
-    from: choiceType(Stagger.shape.from.options, {
+/** The choices of the value's parts. */
+const CHOICES = {
+    state: choices(MotionState.options, MOTION_STATES),
+    from: choices(Stagger.shape.from.options, {
         first: { title: t.context("option")`First child` },
         last: { title: t.context("option")`Last child` },
     }),
@@ -151,13 +144,11 @@ export const MotionField = defineComponent({
                         <MotionStage motion={motion()} />
 
                         {/* How it moves between states, enters and exits */}
-                        <ValuePart
-                            type={TYPES.transition}
-                            schema={Transition}
-                            label={t.context("label")`Transition`}
-                            isLabelShown
-                            value={motion().transition}
+                        <TransitionInput
+                            label={locale.render(t.context("label")`Transition`)}
+                            aria-label={undefined}
                             disabled={properties.disabled}
+                            value={motion().transition}
                             onValueChange={(transition) => change({ transition })}
                         />
 
@@ -217,17 +208,21 @@ export const MotionField = defineComponent({
 
                                     return (
                                         <>
-                                            <ValuePart
-                                                type={TYPES.state}
-                                                schema={MotionState}
-                                                label={t.context("label")`State`}
-                                                value={each().state}
+                                            <ChoiceInput
+                                                aria-label={locale.render(
+                                                    t.context("label")`State`,
+                                                )}
+                                                required
                                                 disabled={properties.disabled}
-                                                onValueChange={(state) =>
+                                                choices={CHOICES.state.map((state) =>
+                                                    Choice.of(state, locale),
+                                                )}
+                                                value={each().state}
+                                                onValueChange={(next) =>
                                                     change({
                                                         states: motion().states.with(index, {
                                                             ...each(),
-                                                            state,
+                                                            state: MotionState.parse(next),
                                                         }),
                                                     })
                                                 }
@@ -343,8 +338,8 @@ export const MotionField = defineComponent({
                         {/* How it delays its children, one after another */}
                         <ValueSet label={locale.render(t.context("label")`Stagger`)}>
                             <FieldGroup columns={2}>
-                                <TimePart
-                                    label={locale.render(t.context("label")`Delay`)}
+                                <TimeInput
+                                    aria-label={locale.render(t.context("label")`Delay`)}
                                     icon={delayIcon}
                                     disabled={properties.disabled}
                                     value={motion().stagger.delay}
@@ -352,21 +347,26 @@ export const MotionField = defineComponent({
                                         change({ stagger: { ...motion().stagger, delay } })
                                     }
                                 />
-                                <ValuePart
-                                    type={TYPES.from}
-                                    schema={Stagger.shape.from}
-                                    label={t.context("label")`Starts from`}
-                                    value={motion().stagger.from}
+                                <ChoiceInput
+                                    aria-label={locale.render(t.context("label")`Starts from`)}
+                                    required
                                     disabled={properties.disabled}
-                                    onValueChange={(from) =>
-                                        change({ stagger: { ...motion().stagger, from } })
+                                    choices={CHOICES.from.map((each) => Choice.of(each, locale))}
+                                    value={motion().stagger.from}
+                                    onValueChange={(next) =>
+                                        change({
+                                            stagger: {
+                                                ...motion().stagger,
+                                                from: Stagger.shape.from.parse(next),
+                                            },
+                                        })
                                     }
                                 />
                             </FieldGroup>
                         </ValueSet>
 
                         {/* The name it morphs under between views */}
-                        <ViewTransitionPart
+                        <ViewTransitionInput
                             value={motion().viewTransition}
                             disabled={properties.disabled}
                             onValueChange={(viewTransition) => change({ viewTransition })}
@@ -382,7 +382,7 @@ export const MotionField = defineComponent({
 export type MotionFieldProperties = ComponentProperties<typeof MotionField>;
 
 /** Render the name an element morphs under between views, empty for none, CSS identifiers only. */
-function ViewTransitionPart(properties: {
+function ViewTransitionInput(properties: {
     /** The name, or none. */
     readonly value: Motion["viewTransition"];
     /** Whether it takes no input. */

@@ -4,21 +4,22 @@ import { Rating } from "@destack/schema";
 import { For, type JSX, useLocale } from "@destack/view";
 import { Icon } from "../icon/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
+import type { InputProperties } from "./input.tsx";
 
-/** The most stars a rating shows where its schema sets no most, as rating widgets show five. */
+/** The most stars a rating shows by default, as rating widgets show five. */
 const STARS = 5;
 
 /** Render the input of a rating: a row of stars, pressing the one given again clearing it. */
-export function RatingInput(properties: NamedValueInputProperties): JSX.Element {
+export function RatingInput(
+    properties: InputProperties<Rating> & {
+        /** The most stars, five by default. */
+        readonly most?: number | undefined;
+    },
+): JSX.Element {
     // read the rating and the most stars its schema allows
     const locale = useLocale();
-    const rating = (): number => readValue(properties.value, Rating) ?? 0;
-    const most = (): number => {
-        const maximum = properties.type.schema["maximum"];
-
-        return typeof maximum === "number" ? maximum : STARS;
-    };
+    const rating = (): number => properties.value ?? 0;
+    const most = (): number => properties.most ?? STARS;
     const stars = (): readonly number[] => Array.from({ length: most() }, (_, index) => index + 1);
 
     return (

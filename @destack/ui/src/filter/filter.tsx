@@ -61,7 +61,7 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
-import { ValueField, ValueIcon } from "../value-field/index.ts";
+import { ValueIcon, ValueInput } from "../value-field/index.ts";
 import { addFilter, clearFilter } from "./actions.ts";
 import {
     FilterContext,
@@ -590,8 +590,9 @@ export function FilterEditor(properties: {
                         {(place) => (
                             <Show when={entered()}>
                                 {(type) => (
-                                    <ValueField
+                                    <ValueInput
                                         aria-label={labelOf(place, title() ?? "")}
+                                        disabled={undefined}
                                         type={type()}
                                         value={properties.rule.values[place] ?? undefined}
                                         onValueChange={(value) => setAt(place, value)}

@@ -3,13 +3,7 @@ import { Icon } from "../icon/index.ts";
 import { Button } from "../button/index.ts";
 import plusIcon from "@destack/icon/phosphor/plus";
 import { t } from "@destack/locale";
-import {
-    MOTION_PROPERTIES,
-    type MotionFrame,
-    MotionProperty,
-    MotionValue,
-    Transition,
-} from "@destack/style";
+import { MOTION_PROPERTIES, type MotionFrame, MotionProperty, MotionValue } from "@destack/style";
 import * as style from "@destack/style";
 import { For, type JSX, Show, useLocale } from "@destack/view";
 import {
@@ -18,8 +12,10 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
-import { jsonType, ValuePart, ValueSet, valueStyles } from "../value-field/group.tsx";
+import { ValueSet, valueStyles } from "../value-field/group.tsx";
 import { ValueField } from "../value-field/value-field.tsx";
+import { MotionValueInput } from "./value.tsx";
+import { TransitionInput } from "../value-field/transition.tsx";
 
 /** The styles of a frame's popover. */
 const styles = style.create({
@@ -27,9 +23,6 @@ const styles = style.create({
         width: "18rem",
     },
 });
-
-/** The type of a frame's transition. */
-const TRANSITION_TYPE = jsonType(Transition);
 
 /** Render a frame, such as a state's or the entry's: its values and how it moves to them. */
 export function FrameField(properties: {
@@ -74,36 +67,23 @@ export function FrameField(properties: {
                 {(each, index) => (
                     <ValueField
                         label={locale.render(MOTION_PROPERTIES[each.property].title)}
-                        type={jsonType(MOTION_PROPERTIES[each.property].schema)}
-                        orientation="horizontal"
-                        value={each.value}
-                        inherited={undefined}
+                        layout="fieldset"
+                        value={each}
                         disabled={properties.disabled}
-                        onValueChange={(next) =>
-                            change(
-                                next === undefined
-                                    ? values().toSpliced(index(), 1)
-                                    : values().with(
-                                          index(),
-                                          MotionValue.parse({
-                                              property: each.property,
-                                              value: next,
-                                          }),
-                                      ),
-                            )
-                        }
-                    />
+                        onValueChange={(next) => change(values().with(index(), next))}
+                        onReset={() => change(values().toSpliced(index(), 1))}
+                    >
+                        {(input) => <MotionValueInput {...input} />}
+                    </ValueField>
                 )}
             </For>
 
             {/* How it moves to them */}
-            <ValuePart
-                type={TRANSITION_TYPE}
-                schema={Transition}
-                label={t.context("label")`Transition`}
-                isLabelShown
-                value={properties.value.transition}
+            <TransitionInput
+                label={locale.render(t.context("label")`Transition`)}
+                aria-label={undefined}
                 disabled={properties.disabled}
+                value={properties.value.transition}
                 onValueChange={(transition) =>
                     properties.onValueChange({ ...properties.value, transition })
                 }

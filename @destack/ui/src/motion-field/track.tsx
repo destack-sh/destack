@@ -4,24 +4,23 @@ import minusIcon from "@destack/icon/phosphor/minus";
 import plusIcon from "@destack/icon/phosphor/plus";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
-import { MOTION_PROPERTIES, MotionTrack, TimingFunction, type TrackPlace } from "@destack/style";
+import { MOTION_PROPERTIES, MotionTrack, type TrackPlace, MotionValue } from "@destack/style";
 import * as style from "@destack/style";
 import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { createEffect, createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { Field, FieldLabel } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
-import { NumberPart } from "../value-field/dimension.tsx";
-import { jsonType, ValuePart, ValueSet } from "../value-field/group.tsx";
+import { NumberInput } from "../value-field/dimension.tsx";
+import { ValueSet } from "../value-field/group.tsx";
+import { MotionValueInput } from "./value.tsx";
 import { ValueField } from "../value-field/value-field.tsx";
+import { TimingField } from "../timing-field/index.ts";
 
 /** How far an arrow moves a keyframe along its track, and with Shift held. */
 const STEPS = { small: 0.01, large: 0.1 } as const;
 
 /** The hundredths a keyframe's offset keeps. */
 const PRECISION = 100;
-
-/** The type of a keyframe's easing. */
-const EASING_TYPE = jsonType(TimingFunction);
 
 /** The styles of a keyframe track. */
 const styles = style.create({
@@ -259,8 +258,8 @@ export function TrackField(properties: {
                         <Field orientation="horizontal">
                             <FieldLabel>{locale.render(t.context("label")`Offset`)}</FieldLabel>
                             <div {...style.attrs(fieldStyles.row)}>
-                                <NumberPart
-                                    label={locale.render(t.context("label")`Offset`)}
+                                <NumberInput
+                                    aria-label={locale.render(t.context("label")`Offset`)}
                                     start={<Icon icon={positionIcon} />}
                                     min={0}
                                     max={1}
@@ -293,27 +292,29 @@ export function TrackField(properties: {
                         </Field>
                         <ValueField
                             label={locale.render(t.context("label")`Value`)}
-                            orientation="horizontal"
-                            type={jsonType(MOTION_PROPERTIES[properties.value.property].schema)}
-                            value={current().value}
+                            layout="fieldset"
+                            value={MotionValue.parse({
+                                property: properties.value.property,
+                                value: current().value,
+                            })}
                             required
                             disabled={properties.disabled}
-                            onValueChange={(value) =>
+                            onValueChange={(next) =>
                                 place(
                                     MotionTrack.set(properties.value, selected(), {
-                                        value: present(value, "a keyframe's value"),
+                                        value: next.value,
                                     }),
                                 )
                             }
-                        />
+                        >
+                            {(input) => <MotionValueInput {...input} />}
+                        </ValueField>
                         <Show when={!isLast()}>
-                            <ValuePart
-                                type={EASING_TYPE}
-                                schema={TimingFunction}
-                                label={t.context("label")`Easing`}
-                                isLabelShown
-                                value={current().easing}
+                            <TimingField
+                                label={locale.render(t.context("label")`Easing`)}
+                                aria-label={undefined}
                                 disabled={properties.disabled}
+                                value={current().easing}
                                 onValueChange={(easing) =>
                                     place(MotionTrack.set(properties.value, selected(), { easing }))
                                 }

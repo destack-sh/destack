@@ -118,7 +118,9 @@ test("render every scenario to strings", async () => {
                     failures.push(`${exported}: empty`);
                 }
             } catch (error) {
-                failures.push(`${exported}: ${String(error)}`);
+                failures.push(
+                    `${exported}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+                );
             }
             rendered.add(name);
         }

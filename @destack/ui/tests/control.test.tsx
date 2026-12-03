@@ -3,10 +3,6 @@ import { expect, test, vi } from "@destack/test";
 import { flush } from "@destack/view";
 import { accessibleName, render, stubPopovers } from "@destack/view/test";
 import { SCENARIOS } from "./fixture/scenarios.ts";
-import { preloadNamedInputs } from "@destack/ui/value-field";
-
-// load the kit's named inputs, so every field of a named schema renders at once
-await preloadNamedInputs();
 
 /** What a person operates, hidden inputs of a form left out. */
 const CONTROLS =
@@ -78,7 +74,19 @@ function problemsOf(container: HTMLElement): string[] {
     return [...unnamed, ...untyped, ...ordered, ...doubled, ...lost];
 }
 
-/** Write an element by its slot, else its tag. */
+/** The slotted ancestors that place an element, enough to find a field on a page. */
+const PLACES = 4;
+
+/** Write an element by its slot, else its tag, then the slots it sits in, innermost first. */
 function describe(element: Element | null): string {
-    return element?.getAttribute("data-slot") ?? element?.localName ?? "nothing";
+    // name the element, then each slotted ancestor up to the limit
+    const own = element?.getAttribute("data-slot") ?? element?.localName ?? "nothing";
+    const places: string[] = [];
+    for (let place = element?.parentElement?.closest("[data-slot]"); place;) {
+        const name = place instanceof HTMLElement ? accessibleName(place) : "";
+        places.push(`${place.getAttribute("data-slot") ?? ""}${name === "" ? "" : ` '${name}'`}`);
+        place = places.length < PLACES ? place.parentElement?.closest("[data-slot]") : null;
+    }
+
+    return places.length === 0 ? own : `${own} in ${places.join(" in ")}`;
 }

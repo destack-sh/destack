@@ -5,8 +5,8 @@ import eyeSlashIcon from "@destack/icon/phosphor/eye-slash";
 import minusIcon from "@destack/icon/phosphor/minus";
 import { type Message, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
-import type { ActionValue, FieldChoice } from "@destack/object";
-import { type JsonObject, JsonValue, present, type schema, toJsonSchema } from "@destack/schema";
+import type { FieldChoice } from "@destack/object";
+import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import {
@@ -21,13 +21,7 @@ import {
 } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { FieldActionsContext, FieldContext, useFieldControl } from "../field/control.ts";
-import {
-    FieldAction,
-    FieldLegend,
-    type FieldOrientation,
-    FieldSet,
-    FieldSetContext,
-} from "../field/field.tsx";
+import { FieldAction, FieldLegend, FieldSet, FieldSetContext } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
 import {
     Sortable,
@@ -37,7 +31,6 @@ import {
     SortableMove,
 } from "../sortable/index.ts";
 import { stateStyles, useValueHeading, ValueHeadingContext } from "./state.tsx";
-import { ValueField } from "./value-field.tsx";
 
 /** The layouts of a value's parts: a column, a row, a grid of two, or a stack's item. */
 export const valueStyles = style.create({
@@ -194,6 +187,8 @@ export function ValueNone(properties: {
     readonly "aria-label"?: string | undefined;
     /** Whether it takes no input. */
     readonly disabled: boolean | undefined;
+    /** The actions before the add button, such as binding to a token. */
+    readonly actions?: JSX.Element;
     /** Add a value, as the input starts a new one. */
     readonly onAdd: () => void;
 }): JSX.Element {
@@ -205,16 +200,19 @@ export function ValueNone(properties: {
             label={properties.label}
             aria-label={properties["aria-label"]}
             actions={
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    isIconOnly
-                    aria-label={locale.render(t.context("action")`Add ${name()}`)}
-                    disabled={properties.disabled}
-                    onClick={() => properties.onAdd()}
-                >
-                    <Icon icon={plusIcon} />
-                </Button>
+                <>
+                    {properties.actions}
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        isIconOnly
+                        aria-label={locale.render(t.context("action")`Add ${name()}`)}
+                        disabled={properties.disabled}
+                        onClick={() => properties.onAdd()}
+                    >
+                        <Icon icon={plusIcon} />
+                    </Button>
+                </>
             }
         >
             {undefined}
@@ -338,68 +336,15 @@ export function ValueStack<Item>(properties: ValueStackProperties<Item>): JSX.El
     );
 }
 
-/** Type the values of an enum as choices, each titled and described as given, with its icon. */
-export function choiceType<Key extends string>(
+/** List the values of an enum as choices, each titled and described as given, with its icon. */
+export function choices<Key extends string>(
     options: readonly Key[],
     titles: Readonly<Record<Key, { readonly title: Message; readonly description?: Message }>>,
     icons?: Readonly<Record<Key, IconName>>,
-): { readonly kind: "choice"; readonly choices: readonly FieldChoice[] } {
-    return {
-        kind: "choice",
-        choices: options.map((value) => ({
-            value,
-            ...titles[value],
-            ...(icons === undefined ? {} : { icon: icons[value] }),
-        })),
-    };
-}
-
-/** Describe a value type's schema as the JSON Schema a JSON input carries. */
-export function jsonType(definition: schema.Schema): {
-    readonly kind: "json";
-    readonly schema: JsonObject;
-} {
-    return { kind: "json", schema: JsonValue.object(toJsonSchema(definition)) };
-}
-
-/** Render the field of one part of a value, giving back only what the part's schema takes. */
-export function ValuePart<Value extends JsonValue>(properties: {
-    /** What the part takes, such as a choice of an enum's values or a named JSON value. */
-    readonly type: ActionValue;
-    /** The part's schema, which reads what its field gives. */
-    readonly schema: schema.Schema<Value>;
-    /** What the part is called. */
-    readonly label: Message;
-    /** Whether the label shows above the part, as a part of its own such as padding. */
-    readonly isLabelShown?: boolean;
-    /** How a shown label lies: above the part, or across from it as a property sheet's row. */
-    readonly orientation?: FieldOrientation;
-    /** The part's value. */
-    readonly value: Value;
-    /** Whether it takes no input. */
-    readonly disabled: boolean | undefined;
-    /** Handle the part changing to a value its schema takes. */
-    readonly onValueChange: (value: Value) => void;
-}): JSX.Element {
-    // give back what the field gives, where the part's schema reads it
-    const locale = useLocale();
-    const give = (next: JsonValue | undefined): void => {
-        const read = properties.schema.safeParse(next);
-        if (read.success) {
-            properties.onValueChange(read.data);
-        }
-    };
-
-    return (
-        <ValueField
-            type={properties.type}
-            label={properties.isLabelShown === true ? locale.render(properties.label) : undefined}
-            aria-label={locale.render(properties.label)}
-            orientation={properties.orientation}
-            required
-            disabled={properties.disabled}
-            value={properties.value}
-            onValueChange={give}
-        />
-    );
+): readonly FieldChoice[] {
+    return options.map((value) => ({
+        value,
+        ...titles[value],
+        ...(icons === undefined ? {} : { icon: icons[value] }),
+    }));
 }

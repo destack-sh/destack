@@ -1,27 +1,29 @@
 import { Icon } from "../icon/index.ts";
+import { Choice } from "@destack/object";
 import { Button } from "../button/index.ts";
 import plusIcon from "@destack/icon/phosphor/plus";
 import settingsIcon from "@destack/icon/phosphor/sliders-horizontal";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
-import { Dimension, Shadow, ShadowStack } from "@destack/style";
+import { type Bindable, Dimension, Shadow } from "@destack/style";
 import * as style from "@destack/style";
 import { For, type JSX, useLocale } from "@destack/view";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { Label } from "../label/index.ts";
 import { Switch } from "../switch/index.ts";
-import { choiceType, jsonType, ValueStack, ValuePart, ValueSet, valueStyles } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
-import { DimensionPart } from "./dimension.tsx";
-import { ColorPart } from "./color.tsx";
+import { ValueStack, ValueSet, valueStyles, choices } from "./group.tsx";
+import { DimensionInput } from "./dimension.tsx";
+import { ColorInput } from "./color.tsx";
+import { ChoiceInput, type InputProperties } from "./input.tsx";
+import { TokenBinding } from "./bindable.tsx";
+import { InputGroup } from "../input-group/index.ts";
 
 /** Whether a shadow falls outside its box or inside it, as design tools name the two. */
 const ShadowKind = schema.enum(["drop", "inner"]);
 
-/** The types of a shadow's parts, and of each shadow of a stack. */
-const TYPES = {
-    shadow: jsonType(Shadow),
-    kind: choiceType(ShadowKind.options, {
+/** The choices of the value's parts. */
+const CHOICES = {
+    kind: choices(ShadowKind.options, {
         drop: { title: t.context("option")`Drop shadow` },
         inner: { title: t.context("option")`Inner shadow` },
     }),
@@ -53,10 +55,10 @@ const SHADOW_LENGTHS = [
 ] as const;
 
 /** Render the input of a shadow: its color, whether it falls inside, and its four lengths. */
-export function ShadowInput(properties: NamedValueInputProperties): JSX.Element {
+export function ShadowInput(properties: InputProperties<Shadow>): JSX.Element {
     // read the shadow, a soft drop where none is given
     const locale = useLocale();
-    const shadow = (): Shadow => readValue(properties.value, Shadow) ?? START_SHADOW;
+    const shadow = (): Shadow => properties.value ?? START_SHADOW;
     const change = (next: Partial<Shadow>): void =>
         properties.onValueChange({ ...shadow(), ...next });
 
@@ -64,8 +66,8 @@ export function ShadowInput(properties: NamedValueInputProperties): JSX.Element 
         <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
             {/* Color, and whether it falls inside */}
             <div {...style.attrs(valueStyles.row)}>
-                <ColorPart
-                    label={locale.render(t.context("label")`Color`)}
+                <ColorInput
+                    aria-label={locale.render(t.context("label")`Color`)}
                     disabled={properties.disabled}
                     value={shadow().color}
                     onValueChange={(color) => change({ color })}
@@ -84,8 +86,8 @@ export function ShadowInput(properties: NamedValueInputProperties): JSX.Element 
             <div {...style.attrs(valueStyles.grid)}>
                 <For each={SHADOW_LENGTHS}>
                     {([key, label]) => (
-                        <DimensionPart
-                            label={locale.render(label)}
+                        <DimensionInput
+                            aria-label={locale.render(label)}
                             units={["px", "rem"]}
                             disabled={properties.disabled === true}
                             value={shadow()[key]}
@@ -98,26 +100,68 @@ export function ShadowInput(properties: NamedValueInputProperties): JSX.Element 
     );
 }
 
-/** Render the input of shadows: a row for each, first on top, its fields in a popover. */
-export function ShadowStackInput(properties: NamedValueInputProperties): JSX.Element {
+/** Render the input of shadows, or a reference to a shadow token in their place. */
+export function ShadowStackInput(properties: InputProperties<Bindable<Shadow[]>>): JSX.Element {
+    return (
+        <TokenBinding
+            type="shadow"
+            label={properties["aria-label"] ?? properties.label}
+            disabled={properties.disabled}
+            value={properties.value ?? []}
+            onValueChange={properties.onValueChange}
+            detach={(probe, reference) => probe.shadow(reference)}
+            bound={(token, unbind) => (
+                <ValueSet
+                    label={properties.label}
+                    aria-label={properties["aria-label"]}
+                    actions={unbind}
+                >
+                    <InputGroup>{token}</InputGroup>
+                </ValueSet>
+            )}
+        >
+            {(shadows, bind) => (
+                <ShadowList
+                    label={properties.label}
+                    aria-label={properties["aria-label"]}
+                    disabled={properties.disabled}
+                    value={shadows()}
+                    bind={bind}
+                    onValueChange={properties.onValueChange}
+                />
+            )}
+        </TokenBinding>
+    );
+}
+
+/** Render a list of shadows, first on top, with a button to add one and the token menu. */
+function ShadowList(
+    properties: InputProperties<Shadow[]> & {
+        /** The menu to bind the shadows to a token. */
+        readonly bind: JSX.Element;
+    },
+): JSX.Element {
     // read the shadows, none where none are given
     const locale = useLocale();
-    const shadows = (): readonly Shadow[] => readValue(properties.value, ShadowStack) ?? [];
+    const shadows = (): readonly Shadow[] => properties.value ?? [];
     const write = (next: readonly Shadow[]): void => properties.onValueChange([...next]);
 
     return (
         <ValueSet
             actions={
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    isIconOnly
-                    aria-label={locale.render(t.context("action")`Add shadow`)}
-                    disabled={properties.disabled}
-                    onClick={() => write([START_SHADOW, ...shadows()])}
-                >
-                    <Icon icon={plusIcon} />
-                </Button>
+                <>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        isIconOnly
+                        aria-label={locale.render(t.context("action")`Add shadow`)}
+                        disabled={properties.disabled}
+                        onClick={() => write([START_SHADOW, ...shadows()])}
+                    >
+                        <Icon icon={plusIcon} />
+                    </Button>
+                    {properties.bind}
+                </>
             }
             label={properties.label}
             aria-label={properties["aria-label"]}
@@ -153,12 +197,12 @@ export function ShadowStackInput(properties: NamedValueInputProperties): JSX.Ele
                                     )}
                                 />
                                 <PopoverContent aria-label={label()} xstyle={styles.popover}>
-                                    <ValuePart
-                                        type={TYPES.shadow}
-                                        schema={Shadow}
-                                        label={t.context("label")`Shadow ${index + 1}`}
-                                        value={shadow()}
+                                    <ShadowInput
+                                        aria-label={locale.render(
+                                            t.context("label")`Shadow ${index + 1}`,
+                                        )}
                                         disabled={properties.disabled}
+                                        value={shadow()}
                                         onValueChange={(changed) =>
                                             write(shadows().with(index, changed))
                                         }
@@ -167,13 +211,15 @@ export function ShadowStackInput(properties: NamedValueInputProperties): JSX.Ele
                             </Popover>
 
                             {/* Outside the box, or inside it */}
-                            <ValuePart
-                                type={TYPES.kind}
-                                schema={ShadowKind}
-                                label={t.context("label")`Kind`}
-                                value={shadow().inset ? "inner" : "drop"}
+                            <ChoiceInput
+                                aria-label={locale.render(t.context("label")`Kind`)}
+                                required
                                 disabled={properties.disabled}
-                                onValueChange={(kind) => change({ inset: kind === "inner" })}
+                                choices={CHOICES.kind.map((each) => Choice.of(each, locale))}
+                                value={shadow().inset ? "inner" : "drop"}
+                                onValueChange={(next) =>
+                                    change({ inset: ShadowKind.parse(next) === "inner" })
+                                }
                             />
                         </>
                     );

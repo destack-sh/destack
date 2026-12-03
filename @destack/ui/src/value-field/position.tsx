@@ -1,4 +1,5 @@
 import { t } from "@destack/locale";
+import { Choice } from "@destack/object";
 import {
     Constraint,
     ConstraintKind,
@@ -12,15 +13,15 @@ import * as style from "@destack/style";
 import { type JSX, Show, useLocale } from "@destack/view";
 import { FieldGroup } from "../field/field.tsx";
 import { ConstraintField } from "../constraint-field/index.ts";
-import { DimensionPart, NumberPart } from "./dimension.tsx";
-import { choiceType, ValueSet, ValuePart, valueStyles } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
+import { DimensionInput, NumberInput } from "./dimension.tsx";
+import { ValueSet, valueStyles, choices } from "./group.tsx";
+import { type InputProperties, ChoiceInput } from "./input.tsx";
 
-/** The types of a position's parts. */
-const TYPES = {
-    kind: choiceType(PositionKind.options, POSITION_KINDS),
-    x: choiceType(ConstraintKind.options, HORIZONTAL_CONSTRAINTS),
-    y: choiceType(ConstraintKind.options, VERTICAL_CONSTRAINTS),
+/** The choices of the value's parts. */
+const CHOICES = {
+    kind: choices(PositionKind.options, POSITION_KINDS),
+    x: choices(ConstraintKind.options, HORIZONTAL_CONSTRAINTS),
+    y: choices(ConstraintKind.options, VERTICAL_CONSTRAINTS),
 };
 
 /** The two edges and the middle of each axis, each with its mark, as design tools letter them. */
@@ -38,9 +39,10 @@ const EDGES = {
 } as const;
 
 /** Render the input of a position: its placement, its constraints, and their offsets. */
-export function PositionInput(properties: NamedValueInputProperties): JSX.Element {
+export function PositionInput(properties: InputProperties<Position>): JSX.Element {
     // read the position, the one CSS starts from where none is given
-    const position = (): Position => readValue(properties.value, Position) ?? Position.initial;
+    const locale = useLocale();
+    const position = (): Position => properties.value ?? Position.initial;
     const change = (next: Partial<Position>): void =>
         properties.onValueChange({ ...position(), ...next });
 
@@ -55,34 +57,38 @@ export function PositionInput(properties: NamedValueInputProperties): JSX.Elemen
         <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
             {/* How it is placed */}
             <FieldGroup columns={1}>
-                <ValuePart
-                    type={TYPES.kind}
-                    schema={PositionKind}
-                    label={t.context("label")`Placement`}
-                    value={position().kind}
+                <ChoiceInput
+                    aria-label={locale.render(t.context("label")`Placement`)}
+                    required
                     disabled={properties.disabled}
-                    onValueChange={(kind) => change({ kind })}
+                    choices={CHOICES.kind.map((each) => Choice.of(each, locale))}
+                    value={position().kind}
+                    onValueChange={(next) => change({ kind: PositionKind.parse(next) })}
                 />
             </FieldGroup>
 
             {/* The constraint of each axis, beside the box that pins its edges */}
             <FieldGroup columns={2}>
                 <div {...style.attrs(valueStyles.group)}>
-                    <ValuePart
-                        type={TYPES.x}
-                        schema={ConstraintKind}
-                        label={t.context("label")`Across`}
+                    <ChoiceInput
+                        aria-label={locale.render(t.context("label")`Across`)}
+                        required
+                        disabled={properties.disabled}
+                        choices={CHOICES.x.map((each) => Choice.of(each, locale))}
                         value={position().x.kind}
-                        disabled={properties.disabled}
-                        onValueChange={(kind) => change({ x: constrain("x", kind) })}
+                        onValueChange={(next) =>
+                            change({ x: constrain("x", ConstraintKind.parse(next)) })
+                        }
                     />
-                    <ValuePart
-                        type={TYPES.y}
-                        schema={ConstraintKind}
-                        label={t.context("label")`Down`}
-                        value={position().y.kind}
+                    <ChoiceInput
+                        aria-label={locale.render(t.context("label")`Down`)}
+                        required
                         disabled={properties.disabled}
-                        onValueChange={(kind) => change({ y: constrain("y", kind) })}
+                        choices={CHOICES.y.map((each) => Choice.of(each, locale))}
+                        value={position().y.kind}
+                        onValueChange={(next) =>
+                            change({ y: constrain("y", ConstraintKind.parse(next)) })
+                        }
                     />
                 </div>
                 <ConstraintField
@@ -97,13 +103,13 @@ export function PositionInput(properties: NamedValueInputProperties): JSX.Elemen
 
             {/* The offsets of both axes, flowing two to a row */}
             <FieldGroup columns={2}>
-                <OffsetParts
+                <OffsetsInput
                     axis="x"
                     value={position().x}
                     disabled={properties.disabled}
                     onValueChange={(x) => change({ x })}
                 />
-                <OffsetParts
+                <OffsetsInput
                     axis="y"
                     value={position().y}
                     disabled={properties.disabled}
@@ -115,7 +121,7 @@ export function PositionInput(properties: NamedValueInputProperties): JSX.Elemen
 }
 
 /** Render the offsets of one axis: from an edge, both edges, the middle, or shares. */
-function OffsetParts(properties: {
+function OffsetsInput(properties: {
     /** The axis. */
     readonly axis: "x" | "y";
     /** The axis's constraint. */
@@ -144,8 +150,8 @@ function OffsetParts(properties: {
             {/* An offset from one edge */}
             <Show when={pinned()}>
                 {(edge) => (
-                    <DimensionPart
-                        label={name(edge().kind)}
+                    <DimensionInput
+                        aria-label={name(edge().kind)}
                         start={mark(edge().kind)}
                         disabled={properties.disabled}
                         value={edge().offset}
@@ -157,8 +163,8 @@ function OffsetParts(properties: {
             {/* An offset from the middle */}
             <Show when={centered()}>
                 {(middle) => (
-                    <DimensionPart
-                        label={name("center")}
+                    <DimensionInput
+                        aria-label={name("center")}
                         start={mark("center")}
                         disabled={properties.disabled}
                         value={middle().offset}
@@ -173,8 +179,8 @@ function OffsetParts(properties: {
             <Show when={both()}>
                 {(insets) => (
                     <>
-                        <DimensionPart
-                            label={name("start")}
+                        <DimensionInput
+                            aria-label={name("start")}
                             start={mark("start")}
                             disabled={properties.disabled}
                             value={insets().start}
@@ -182,8 +188,8 @@ function OffsetParts(properties: {
                                 properties.onValueChange({ ...insets(), start })
                             }
                         />
-                        <DimensionPart
-                            label={name("end")}
+                        <DimensionInput
+                            aria-label={name("end")}
                             start={mark("end")}
                             disabled={properties.disabled}
                             value={insets().end}
@@ -197,8 +203,8 @@ function OffsetParts(properties: {
             <Show when={shares()}>
                 {(scale) => (
                     <>
-                        <NumberPart
-                            label={name("start")}
+                        <NumberInput
+                            aria-label={name("start")}
                             start={mark("start")}
                             min={0}
                             max={1}
@@ -210,8 +216,8 @@ function OffsetParts(properties: {
                                 properties.onValueChange({ ...scale(), start })
                             }
                         />
-                        <NumberPart
-                            label={name("end")}
+                        <NumberInput
+                            aria-label={name("end")}
                             start={mark("end")}
                             min={0}
                             max={1}

@@ -2,10 +2,7 @@ import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import type { MotionTrack, TimingFunction } from "@destack/style";
 import { render, stubPopovers } from "@destack/view/test";
-import { preloadNamedInputs } from "../value-field/index.ts";
 import { KeyframeTrack, TrackField } from "./index.ts";
-
-await preloadNamedInputs();
 
 test("move keyframes by keys", () => {
     const [offsets, setOffsets] = createSignal<readonly number[]>([0, 0.5, 1]);

@@ -6,7 +6,7 @@ import { NumberField } from "../number-field/index.ts";
 import { Select, SelectItem } from "../select/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { ValueSet, valueStyles } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
+import type { InputProperties } from "./input.tsx";
 
 /** A week from Monday to Sunday, whose dates name the weekdays in the person's language. */
 const WEEK: readonly (readonly [Weekday, PlainDate])[] = [
@@ -38,10 +38,10 @@ const styles = style.create({
 });
 
 /** Render the input of a repeating rule: how often, every how many periods, and on which days. */
-export function RecurrenceInput(properties: NamedValueInputProperties): JSX.Element {
+export function RecurrenceInput(properties: InputProperties<RecurrenceRule>): JSX.Element {
     // read the rule, every week while none is given
     const locale = useLocale();
-    const rule = (): RecurrenceRule => readValue(properties.value, RecurrenceRule) ?? WEEKLY;
+    const rule = (): RecurrenceRule => properties.value ?? WEEKLY;
     const change = (next: RecurrenceRule): void => properties.onValueChange(next);
 
     return (

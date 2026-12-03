@@ -7,10 +7,6 @@ import type { Component } from "@destack/view/declare";
 import { markup, render, stubPopovers } from "@destack/view/test";
 import { layOutElements } from "../src/virtualizer/test/layout.ts";
 import { COMPONENTS, SCENARIOS } from "./fixture/scenarios.ts";
-import { preloadNamedInputs } from "@destack/ui/value-field";
-
-// load the kit's named inputs, so every field of a named schema renders at once
-await preloadNamedInputs();
 
 /** The size every image loads at, a photo's. */
 const PHOTO = { width: 1600, height: 1200 };

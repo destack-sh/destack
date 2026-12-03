@@ -4,13 +4,12 @@ import { Icon } from "../icon/index.ts";
 import { Button } from "../button/index.ts";
 import plusIcon from "@destack/icon/phosphor/plus";
 import { t } from "@destack/locale";
-import { present } from "@destack/schema";
+import { present, type schema } from "@destack/schema";
 import {
     type Bindable,
     BLEND_MODES,
     BlendMode,
     type Fill,
-    FillStack,
     Gradient,
     Paint,
     PAINT_KINDS,
@@ -18,11 +17,11 @@ import {
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { For, type JSX, Show, useLocale } from "@destack/view";
-import { ColorPart } from "./color.tsx";
+import { ColorInput } from "./color.tsx";
 import { Select, SelectItem } from "../select/index.ts";
 import { GradientPicker, PaintPicker, PaintSwatch } from "../paint-picker/index.ts";
 import { ValueSet, ValueStack, valueStyles } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
+import type { InputProperties } from "./input.tsx";
 
 /** The layer a stack adds on top, black as design tools add one. */
 const NEW_LAYER: Fill = { paint: Paint.black, blend: "normal", isVisible: true };
@@ -40,11 +39,10 @@ const styles = style.create({
 });
 
 /** Render the input of a paint: its swatch and kind, which open a picker. */
-export function PaintInput(properties: NamedValueInputProperties): JSX.Element {
+export function PaintInput(properties: InputProperties<Paint>): JSX.Element {
     // read the paint, none while it is not one
     const field = useFieldControl();
     const locale = useLocale();
-    const paint = (): Paint | undefined => readValue(properties.value, Paint);
 
     return (
         <Popover>
@@ -63,8 +61,8 @@ export function PaintInput(properties: NamedValueInputProperties): JSX.Element {
                         xstyle={valueStyles.summary}
                     >
                         <>
-                            <PaintSwatch paint={paint()} />
-                            <Show when={paint()}>
+                            <PaintSwatch paint={properties.value} />
+                            <Show when={properties.value}>
                                 {(shown) => <>{locale.render(PAINT_KINDS[shown().kind].title)}</>}
                             </Show>
                         </>
@@ -78,7 +76,7 @@ export function PaintInput(properties: NamedValueInputProperties): JSX.Element {
                 xstyle={styles.picker}
             >
                 <PaintPicker
-                    value={paint()}
+                    value={properties.value}
                     onValueChange={(next) => properties.onValueChange(next)}
                 />
             </PopoverContent>
@@ -87,12 +85,13 @@ export function PaintInput(properties: NamedValueInputProperties): JSX.Element {
 }
 
 /** Render the input of a gradient: its swatch, which opens a picker. */
-export function GradientInput(properties: NamedValueInputProperties): JSX.Element {
+export function GradientInput(
+    properties: InputProperties<schema.Infer<typeof Gradient.schema>>,
+): JSX.Element {
     // read the gradient, none while it is not one, and paint its swatch with it
     const field = useFieldControl();
-    const gradient = () => readValue(properties.value, Gradient.schema);
     const paint = (): Paint | undefined => {
-        const value = gradient();
+        const value = properties.value;
 
         return value === undefined ? undefined : { kind: "gradient", gradient: value };
     };
@@ -124,7 +123,7 @@ export function GradientInput(properties: NamedValueInputProperties): JSX.Elemen
                 xstyle={styles.picker}
             >
                 <GradientPicker
-                    value={gradient()}
+                    value={properties.value}
                     onValueChange={(next) => properties.onValueChange(next)}
                 />
             </PopoverContent>
@@ -133,10 +132,10 @@ export function GradientInput(properties: NamedValueInputProperties): JSX.Elemen
 }
 
 /** Render a box's fill: its layers top first, each reordered, picked, blended or hidden. */
-export function FillStackInput(properties: NamedValueInputProperties): JSX.Element {
+export function FillStackInput(properties: InputProperties<Fill[]>): JSX.Element {
     // read the stack, and write it back changed
     const locale = useLocale();
-    const stack = (): readonly Fill[] => readValue(properties.value, FillStack) ?? [];
+    const stack = (): readonly Fill[] => properties.value ?? [];
     const write = (next: readonly Fill[]): void => properties.onValueChange([...next]);
     const update = (index: number, change: Partial<Fill>): void => {
         const fill = present(stack()[index], "the changed layer");
@@ -215,8 +214,8 @@ export function FillStackInput(properties: NamedValueInputProperties): JSX.Eleme
                             }
                         >
                             {(color) => (
-                                <ColorPart
-                                    label={label()}
+                                <ColorInput
+                                    aria-label={label()}
                                     disabled={isDisabled()}
                                     value={color()}
                                     custom={

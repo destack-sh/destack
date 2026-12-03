@@ -1,4 +1,5 @@
 import { Toggle } from "../toggle/index.ts";
+import { Choice } from "@destack/object";
 import delayIcon from "@destack/icon/phosphor/hourglass";
 import infinityIcon from "@destack/icon/phosphor/infinity";
 import offsetIcon from "@destack/icon/phosphor/percent";
@@ -23,11 +24,13 @@ import { space } from "@destack/theme/tokens.stylex";
 import { For, type JSX, Show, useLocale } from "@destack/view";
 import { Field, FieldLabel, FieldSeparator } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
-import { NumberPart } from "../value-field/dimension.tsx";
-import { choiceType, ValuePart, ValueSet } from "../value-field/group.tsx";
-import { TimePart } from "../value-field/transition.tsx";
+import { NumberInput } from "../value-field/dimension.tsx";
+import { ValueSet, choices } from "../value-field/group.tsx";
+import { TimeInput } from "../value-field/time.tsx";
 import { PropertyMenu } from "./frame.tsx";
 import { TrackField } from "./track.tsx";
+import { ChoiceInput } from "../value-field/input.tsx";
+import { ValueField } from "../value-field/value-field.tsx";
 
 /** The timelines a person picks from, titled, each starting as it is first picked. */
 export const TIMELINES = {
@@ -56,31 +59,31 @@ const Direction = MotionAnimation.shape.direction;
 /** Whether an animation holds its first frame before and its last after. */
 const Fill = MotionAnimation.shape.fill;
 
-/** The types of an animation's parts, titled as CSS's values. */
-const TYPES = {
-    timeline: choiceType(TimelineKind.options, TIMELINES),
-    direction: choiceType(Direction.options, {
+/** The choices of the value's parts. */
+const CHOICES = {
+    timeline: choices(TimelineKind.options, TIMELINES),
+    direction: choices(Direction.options, {
         normal: { title: t.context("option")`Normal` },
         reverse: { title: t.context("option")`Reverse` },
         alternate: { title: t.context("option")`Alternate` },
         "alternate-reverse": { title: t.context("option")`Alternate reverse` },
     }),
-    fill: choiceType(Fill.options, {
+    fill: choices(Fill.options, {
         none: { title: t.context("option")`None` },
         forwards: { title: t.context("option")`Forwards` },
         backwards: { title: t.context("option")`Backwards` },
         both: { title: t.context("option")`Both` },
     }),
-    axis: choiceType(TimelineAxis.options, {
+    axis: choices(TimelineAxis.options, {
         block: { title: t.context("option")`Vertical` },
         inline: { title: t.context("option")`Horizontal` },
     }),
-    scroller: choiceType(Scroller.options, {
+    scroller: choices(Scroller.options, {
         nearest: { title: t.context("option")`Nearest` },
         root: { title: t.context("option")`Root` },
         self: { title: t.context("option")`Self` },
     }),
-    range: choiceType(ViewRange.options, {
+    range: choices(ViewRange.options, {
         cover: { title: t.context("option")`Cover` },
         contain: { title: t.context("option")`Contain` },
         entry: { title: t.context("option")`Entry` },
@@ -119,23 +122,22 @@ export function AnimationField(properties: {
 }): JSX.Element {
     // change the animation, and read its timeline by kind
     const locale = useLocale();
-    const animation = (): MotionAnimation => properties.value;
     const change = (next: Partial<MotionAnimation>): void =>
-        properties.onValueChange({ ...animation(), ...next });
+        properties.onValueChange({ ...properties.value, ...next });
     const scroll = () => {
-        const timeline = animation().timeline;
+        const timeline = properties.value.timeline;
 
         return timeline.kind === "scroll" ? timeline : undefined;
     };
     const view = () => {
-        const timeline = animation().timeline;
+        const timeline = properties.value.timeline;
 
         return timeline.kind === "view" ? timeline : undefined;
     };
 
     // read a finite number of iterations, none where it repeats forever
     const iterations = (): number | undefined => {
-        const count = animation().iterations;
+        const count = properties.value.iterations;
 
         return count === "infinite" ? undefined : count;
     };
@@ -143,7 +145,7 @@ export function AnimationField(properties: {
     // offer the properties no track animates yet
     const free = (): MotionProperty[] =>
         MotionProperty.options.filter(
-            (property) => !animation().tracks.some((track) => track.property === property),
+            (property) => !properties.value.tracks.some((track) => track.property === property),
         );
 
     return (
@@ -151,34 +153,35 @@ export function AnimationField(properties: {
             {/* Its time: how long, after what wait, how often and which way, as property rows */}
             <Field orientation="horizontal">
                 <FieldLabel>{locale.render(t.context("label")`Duration`)}</FieldLabel>
-                <TimePart
-                    label={locale.render(t.context("label")`Duration`)}
+                <TimeInput
+                    aria-label={locale.render(t.context("label")`Duration`)}
                     icon={durationIcon}
                     disabled={properties.disabled}
-                    value={animation().duration}
+                    value={properties.value.duration}
                     onValueChange={(duration) => change({ duration })}
                 />
             </Field>
             <Field orientation="horizontal">
                 <FieldLabel>{locale.render(t.context("label")`Delay`)}</FieldLabel>
-                <TimePart
-                    label={locale.render(t.context("label")`Delay`)}
+                <TimeInput
+                    aria-label={locale.render(t.context("label")`Delay`)}
                     icon={delayIcon}
                     disabled={properties.disabled}
-                    value={animation().delay}
+                    value={properties.value.delay}
                     onValueChange={(delay) => change({ delay })}
                 />
             </Field>
             <Field orientation="horizontal">
                 <FieldLabel>{locale.render(t.context("label")`Iterations`)}</FieldLabel>
                 <div {...style.attrs(styles.iterations)}>
-                    <NumberPart
-                        label={locale.render(t.context("label")`Iterations`)}
+                    <NumberInput
+                        aria-label={locale.render(t.context("label")`Iterations`)}
                         start={<Icon icon={repeatIcon} />}
                         min={1}
                         step={1}
                         disabled={
-                            properties.disabled === true || animation().iterations === "infinite"
+                            properties.disabled === true ||
+                            properties.value.iterations === "infinite"
                         }
                         value={iterations() ?? 1}
                         onValueChange={(count) => change({ iterations: count })}
@@ -187,7 +190,7 @@ export function AnimationField(properties: {
                         size="sm"
                         isIconOnly
                         aria-label={locale.render(t.context("action")`Repeat forever`)}
-                        pressed={animation().iterations === "infinite"}
+                        pressed={properties.value.iterations === "infinite"}
                         disabled={properties.disabled}
                         onPressedChange={(isForever) =>
                             change({ iterations: isForever ? "infinite" : 1 })
@@ -197,72 +200,108 @@ export function AnimationField(properties: {
                     </Toggle>
                 </div>
             </Field>
-            <ValuePart
-                type={TYPES.direction}
-                schema={Direction}
-                label={t.context("label")`Direction`}
-                isLabelShown
+            <ValueField
+                label={locale.render(t.context("label")`Direction`)}
                 orientation="horizontal"
-                value={animation().direction}
+                required
                 disabled={properties.disabled}
+                value={properties.value.direction}
                 onValueChange={(direction) => change({ direction })}
-            />
-            <ValuePart
-                type={TYPES.fill}
-                schema={Fill}
-                label={t.context("label")`Fill`}
-                isLabelShown
+            >
+                {(input) => (
+                    <ChoiceInput
+                        {...input}
+                        choices={CHOICES.direction.map((each) => Choice.of(each, locale))}
+                        onValueChange={(next) => input.onValueChange(Direction.parse(next))}
+                    />
+                )}
+            </ValueField>
+            <ValueField
+                label={locale.render(t.context("label")`Fill`)}
                 orientation="horizontal"
-                value={animation().fill}
+                required
                 disabled={properties.disabled}
+                value={properties.value.fill}
                 onValueChange={(fill) => change({ fill })}
-            />
+            >
+                {(input) => (
+                    <ChoiceInput
+                        {...input}
+                        choices={CHOICES.fill.map((each) => Choice.of(each, locale))}
+                        onValueChange={(next) => input.onValueChange(Fill.parse(next))}
+                    />
+                )}
+            </ValueField>
 
             <FieldSeparator />
 
             {/* What its progress follows: time, a scroll, or the element's view */}
-            <ValuePart
-                type={TYPES.timeline}
-                schema={TimelineKind}
-                label={t.context("label")`Timeline`}
-                isLabelShown
+            <ValueField
+                label={locale.render(t.context("label")`Timeline`)}
                 orientation="horizontal"
-                value={animation().timeline.kind}
+                required
                 disabled={properties.disabled}
-                onValueChange={(kind) => change({ timeline: TIMELINES[kind].start })}
-            />
+                value={properties.value.timeline.kind}
+                onValueChange={(next) => change({ timeline: TIMELINES[next].start })}
+            >
+                {(input) => (
+                    <ChoiceInput
+                        {...input}
+                        choices={CHOICES.timeline.map((each) => Choice.of(each, locale))}
+                        onValueChange={(next) => input.onValueChange(TimelineKind.parse(next))}
+                    />
+                )}
+            </ValueField>
             <Show when={scroll()}>
                 {(timeline) => (
                     <>
-                        <ValuePart
-                            type={TYPES.axis}
-                            schema={TimelineAxis}
-                            label={t.context("label")`Axis`}
-                            isLabelShown
+                        <ValueField
+                            label={locale.render(t.context("label")`Axis`)}
                             orientation="horizontal"
+                            required
+                            disabled={properties.disabled}
                             value={timeline().axis}
-                            disabled={properties.disabled}
                             onValueChange={(axis) => change({ timeline: { ...timeline(), axis } })}
-                        />
-                        <ValuePart
-                            type={TYPES.scroller}
-                            schema={Scroller}
-                            label={t.context("label")`Scroller`}
-                            isLabelShown
+                        >
+                            {(input) => (
+                                <ChoiceInput
+                                    {...input}
+                                    choices={CHOICES.axis.map((each) => Choice.of(each, locale))}
+                                    onValueChange={(next) =>
+                                        input.onValueChange(TimelineAxis.parse(next))
+                                    }
+                                />
+                            )}
+                        </ValueField>
+                        <ValueField
+                            label={locale.render(t.context("label")`Scroller`)}
                             orientation="horizontal"
-                            value={timeline().scroller}
+                            required
                             disabled={properties.disabled}
+                            value={timeline().scroller}
                             onValueChange={(scroller) =>
                                 change({ timeline: { ...timeline(), scroller } })
                             }
-                        />
+                        >
+                            {(input) => (
+                                <ChoiceInput
+                                    {...input}
+                                    choices={CHOICES.scroller.map((each) =>
+                                        Choice.of(each, locale),
+                                    )}
+                                    onValueChange={(next) =>
+                                        input.onValueChange(Scroller.parse(next))
+                                    }
+                                />
+                            )}
+                        </ValueField>
                     </>
                 )}
             </Show>
             <Show when={view()}>
                 {(timeline) => (
                     <>
-                        <RangeOffsetPart
+                        <RangeOffsetInput
                             label={t.context("label")`Range start`}
                             offsetLabel={t.context("label")`Range start offset`}
                             value={timeline().start}
@@ -271,7 +310,7 @@ export function AnimationField(properties: {
                                 change({ timeline: { ...timeline(), start } })
                             }
                         />
-                        <RangeOffsetPart
+                        <RangeOffsetInput
                             label={t.context("label")`Range end`}
                             offsetLabel={t.context("label")`Range end offset`}
                             value={timeline().end}
@@ -293,21 +332,23 @@ export function AnimationField(properties: {
                         properties={free()}
                         disabled={properties.disabled}
                         onSelect={(property) =>
-                            change({ tracks: [...animation().tracks, MotionTrack.start(property)] })
+                            change({
+                                tracks: [...properties.value.tracks, MotionTrack.start(property)],
+                            })
                         }
                     />
                 }
             >
-                <For each={animation().tracks}>
+                <For each={properties.value.tracks}>
                     {(track, index) => (
                         <TrackField
                             value={track}
                             disabled={properties.disabled}
                             onValueChange={(next) =>
-                                change({ tracks: animation().tracks.with(index(), next) })
+                                change({ tracks: properties.value.tracks.with(index(), next) })
                             }
                             onRemove={() =>
-                                change({ tracks: animation().tracks.toSpliced(index(), 1) })
+                                change({ tracks: properties.value.tracks.toSpliced(index(), 1) })
                             }
                         />
                     )}
@@ -318,7 +359,7 @@ export function AnimationField(properties: {
 }
 
 /** Render where a view timeline's range starts or ends: a range and a share of it, in one row. */
-function RangeOffsetPart(properties: {
+function RangeOffsetInput(properties: {
     /** What the edge is called. */
     readonly label: Message;
     /** What its share is called. */
@@ -336,18 +377,21 @@ function RangeOffsetPart(properties: {
         <Field orientation="horizontal">
             <FieldLabel>{locale.render(properties.label)}</FieldLabel>
             <ValueSet xstyle={styles.range}>
-                <ValuePart
-                    type={TYPES.range}
-                    schema={ViewRange}
-                    label={properties.label}
-                    value={properties.value.range}
+                <ChoiceInput
+                    aria-label={locale.render(properties.label)}
+                    required
                     disabled={properties.disabled}
-                    onValueChange={(range) =>
-                        properties.onValueChange({ ...properties.value, range })
+                    choices={CHOICES.range.map((each) => Choice.of(each, locale))}
+                    value={properties.value.range}
+                    onValueChange={(next) =>
+                        properties.onValueChange({
+                            ...properties.value,
+                            range: ViewRange.parse(next),
+                        })
                     }
                 />
-                <NumberPart
-                    label={locale.render(properties.offsetLabel)}
+                <NumberInput
+                    aria-label={locale.render(properties.offsetLabel)}
                     start={<Icon icon={offsetIcon} />}
                     disabled={properties.disabled}
                     value={properties.value.percent}

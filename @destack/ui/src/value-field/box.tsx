@@ -19,13 +19,13 @@ import type { IconBodies } from "@destack/icon";
 import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
 import { ValueSet } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
-import { DimensionPart } from "./dimension.tsx";
+import type { InputProperties } from "./input.tsx";
+import { DimensionInput } from "./dimension.tsx";
 
 /** Render the input of a box's corners: one radius for all, or one for each corner. */
-export function CornersInput(properties: NamedValueInputProperties): JSX.Element {
+export function CornersInput(properties: InputProperties<Corners>): JSX.Element {
     // read the corners, square ones where none are given
-    const corners = (): Corners => readValue(properties.value, Corners) ?? Corners.initial;
+    const corners = (): Corners => properties.value ?? Corners.initial;
     const labels = {
         topLeft: t.context("label")`Top left`,
         topRight: t.context("label")`Top right`,
@@ -34,7 +34,7 @@ export function CornersInput(properties: NamedValueInputProperties): JSX.Element
     } satisfies Record<keyof Corners, Message>;
 
     return (
-        <SidesParts
+        <SidesInput
             label={properties.label}
             aria-label={properties["aria-label"]}
             keys={["topLeft", "topRight", "bottomRight", "bottomLeft"]}
@@ -58,9 +58,9 @@ export function CornersInput(properties: NamedValueInputProperties): JSX.Element
 }
 
 /** Render the input of a box's sides: one length for all, or one for each side. */
-export function BoxSidesInput(properties: NamedValueInputProperties): JSX.Element {
+export function BoxSidesInput(properties: InputProperties<BoxSides>): JSX.Element {
     // read the sides, none where none are given
-    const sides = (): BoxSides => readValue(properties.value, BoxSides) ?? BoxSides.initial;
+    const sides = (): BoxSides => properties.value ?? BoxSides.initial;
     const labels = {
         top: t.context("label")`Top`,
         right: t.context("label")`Right`,
@@ -69,7 +69,7 @@ export function BoxSidesInput(properties: NamedValueInputProperties): JSX.Elemen
     } satisfies Record<keyof BoxSides, Message>;
 
     return (
-        <SidesParts
+        <SidesInput
             label={properties.label}
             aria-label={properties["aria-label"]}
             keys={["top", "right", "bottom", "left"]}
@@ -88,7 +88,7 @@ export function BoxSidesInput(properties: NamedValueInputProperties): JSX.Elemen
 }
 
 /** Render four lengths of a box: one for all while they match, else one for each. */
-function SidesParts<Key extends string>(properties: {
+function SidesInput<Key extends string>(properties: {
     /** What the four are called, shown as their legend. */
     readonly label: string | undefined;
     /** What the four are called where no legend shows. */
@@ -144,8 +144,8 @@ function SidesParts<Key extends string>(properties: {
                 when={isEach()}
                 fallback={
                     <FieldGroup columns={1}>
-                        <DimensionPart
-                            label={locale.render(properties.every)}
+                        <DimensionInput
+                            aria-label={locale.render(properties.every)}
                             start={<Icon icon={properties.everyIcon} />}
                             disabled={properties.disabled}
                             value={present(lengths()[0], "the first length")}
@@ -159,8 +159,8 @@ function SidesParts<Key extends string>(properties: {
                 <FieldGroup columns={2}>
                     <For each={properties.keys}>
                         {(key) => (
-                            <DimensionPart
-                                label={locale.render(properties.labels[key])}
+                            <DimensionInput
+                                aria-label={locale.render(properties.labels[key])}
                                 start={<Icon icon={properties.icons[key]} />}
                                 disabled={properties.disabled}
                                 value={properties.value[key]}

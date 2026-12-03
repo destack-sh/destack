@@ -1,19 +1,20 @@
 import weightIcon from "@destack/icon/phosphor/line-segments";
+import { Choice } from "@destack/object";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { LINE_STYLES, LineStyle, Stroke, STROKE_ALIGNS, StrokeAlign } from "@destack/style";
 import { type JSX, Show, useLocale } from "@destack/view";
-import { choiceType, ValueNone, ValuePart, ValueSet } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
-import { DimensionPart } from "./dimension.tsx";
-import { ColorPart } from "./color.tsx";
+import { ValueNone, ValueSet, choices } from "./group.tsx";
+import { type InputProperties, ChoiceInput } from "./input.tsx";
+import { DimensionInput } from "./dimension.tsx";
+import { ColorInput } from "./color.tsx";
 import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
 
-/** The types of a stroke's parts. */
-const TYPES = {
-    style: choiceType(LineStyle.options, LINE_STYLES),
-    align: choiceType(StrokeAlign.options, STROKE_ALIGNS),
+/** The choices of the value's parts. */
+const CHOICES = {
+    style: choices(LineStyle.options, LINE_STYLES),
+    align: choices(StrokeAlign.options, STROKE_ALIGNS),
 };
 
 /** The stroke a person adds, a thin black border, as design tools start one. */
@@ -25,16 +26,18 @@ const NEW_STROKE: Stroke = {
 };
 
 /** Render the input of a stroke: its color, width, how it is drawn and where it runs. */
-export function StrokeInput(properties: NamedValueInputProperties): JSX.Element {
+export function StrokeInput(properties: InputProperties<Stroke>): JSX.Element {
     // read the stroke, a thin black border where none is given
     const locale = useLocale();
-    const stroke = (): Stroke | undefined => readValue(properties.value, Stroke);
     const change = (next: Partial<Stroke>): void =>
-        properties.onValueChange({ ...present(stroke(), "the value changed"), ...next });
+        properties.onValueChange({
+            ...present(properties.value, "the value changed"),
+            ...next,
+        });
 
     return (
         <Show
-            when={stroke()}
+            when={properties.value}
             fallback={
                 <ValueNone
                     label={properties.label}
@@ -48,8 +51,8 @@ export function StrokeInput(properties: NamedValueInputProperties): JSX.Element 
                 <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
                     {/* Color */}
                     <FieldGroup columns={1}>
-                        <ColorPart
-                            label={locale.render(t.context("label")`Color`)}
+                        <ColorInput
+                            aria-label={locale.render(t.context("label")`Color`)}
                             disabled={properties.disabled}
                             value={current().color}
                             onValueChange={(color) => change({ color })}
@@ -58,16 +61,16 @@ export function StrokeInput(properties: NamedValueInputProperties): JSX.Element 
 
                     {/* Where it runs, and its weight */}
                     <FieldGroup columns={2}>
-                        <ValuePart
-                            type={TYPES.align}
-                            schema={StrokeAlign}
-                            label={t.context("label")`Position`}
-                            value={current().align}
+                        <ChoiceInput
+                            aria-label={locale.render(t.context("label")`Position`)}
+                            required
                             disabled={properties.disabled}
-                            onValueChange={(align) => change({ align })}
+                            choices={CHOICES.align.map((each) => Choice.of(each, locale))}
+                            value={current().align}
+                            onValueChange={(next) => change({ align: StrokeAlign.parse(next) })}
                         />
-                        <DimensionPart
-                            label={locale.render(t.context("label")`Weight`)}
+                        <DimensionInput
+                            aria-label={locale.render(t.context("label")`Weight`)}
                             start={<Icon icon={weightIcon} />}
                             disabled={properties.disabled === true}
                             value={current().width}
@@ -77,13 +80,13 @@ export function StrokeInput(properties: NamedValueInputProperties): JSX.Element 
 
                     {/* How it is drawn */}
                     <FieldGroup columns={1}>
-                        <ValuePart
-                            type={TYPES.style}
-                            schema={LineStyle}
-                            label={t.context("label")`Style`}
-                            value={current().style}
+                        <ChoiceInput
+                            aria-label={locale.render(t.context("label")`Style`)}
+                            required
                             disabled={properties.disabled}
-                            onValueChange={(line) => change({ style: line })}
+                            choices={CHOICES.style.map((each) => Choice.of(each, locale))}
+                            value={current().style}
+                            onValueChange={(next) => change({ style: LineStyle.parse(next) })}
                         />
                     </FieldGroup>
                 </ValueSet>

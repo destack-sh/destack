@@ -2,10 +2,12 @@ import calendarBlank from "@destack/icon/phosphor/calendar-blank";
 import starIcon from "@destack/icon/phosphor/star";
 import trash from "@destack/icon/phosphor/trash";
 import { argument, plural, t } from "@destack/locale";
-import { defineAction, field, ObjectError } from "@destack/object";
+import { defineAction, field, ObjectError, ActionInput } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import { schema } from "@destack/schema";
-import { createSignal, handleOnPage, type JSX } from "@destack/view";
+import { schema, type JsonObject } from "@destack/schema";
+import { createSignal, For, handleOnPage, type JSX } from "@destack/view";
+import * as style from "@destack/style";
+import { FieldGroup, FieldSizeContext } from "../field/index.ts";
 import { Button } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { MenuAction } from "../menu/index.ts";
@@ -14,6 +16,7 @@ import { Stack } from "../stack/index.ts";
 import { Toaster } from "../toast/index.ts";
 import { ActionButton } from "./action-button.tsx";
 import { ActionDialog } from "./action-dialog.tsx";
+import { ActionInputField } from "./action-input-field.tsx";
 import { ActionSelect } from "./action-select.tsx";
 
 /** The people a task is assigned to. */
@@ -199,3 +202,55 @@ export const actionButtonTask = defineScenario({
         </Toaster>
     ),
 });
+
+/** The styles of the property panel. */
+const styles = style.create({
+    panel: {
+        width: "100%",
+        maxWidth: "20rem",
+    },
+});
+
+/** A button's properties, each in a row of its name and its field. */
+export const actionInputFieldButton = defineScenario({
+    of: ActionInputField,
+    name: "button",
+    description: t`A button's properties, each in a row of its name and its field.`,
+    layout: "padded",
+    render: () => <ButtonProperties />,
+});
+
+/** Render a panel of a button's properties, each as its action input's field. */
+function ButtonProperties(): JSX.Element {
+    // read the button's declared properties as inputs, and store what a person gives
+    const inputs = Object.entries(Button.properties).flatMap(([name, definition]) =>
+        definition === undefined ? [] : [ActionInput.of(name, definition)],
+    );
+    const [values, setValues] = createSignal<JsonObject>({
+        variant: "default",
+        size: "default",
+        loading: false,
+    });
+
+    return (
+        <FieldSizeContext value="sm">
+            <FieldGroup role="group" aria-label="Button" xstyle={styles.panel}>
+                <For each={inputs}>
+                    {(input) => (
+                        <ActionInputField
+                            input={input}
+                            orientation="horizontal"
+                            value={values()[input.name]}
+                            onValueChange={(value) =>
+                                setValues((current) => ({
+                                    ...current,
+                                    [input.name]: value ?? null,
+                                }))
+                            }
+                        />
+                    )}
+                </For>
+            </FieldGroup>
+        </FieldSizeContext>
+    );
+}

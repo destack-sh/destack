@@ -1,23 +1,27 @@
-import { Color, FillStack, Gradient, Paint, Palette } from "@destack/style";
+import type { Fill, Paint } from "@destack/style";
 import { t } from "@destack/locale";
-import {
+import type {
     DateRange,
     Duration,
-    type JsonObject,
     JsonValue,
     Money,
     Rating,
     RecurrenceRule,
-    schema,
-    toJsonSchema,
-    Url,
 } from "@destack/schema";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { createSignal, For } from "@destack/view";
+import { createSignal } from "@destack/view";
 import { Field, FieldLabel } from "../field/index.ts";
-import { ValueField, ValueFieldProvider } from "./value-field.tsx";
+import { ColorInput, PaletteInput } from "./color.tsx";
+import { DurationInput } from "./duration.tsx";
+import { MoneyInput } from "./money.tsx";
+import { FillStackInput, PaintInput } from "./paint.tsx";
+import { DateRangeInput } from "./range.tsx";
+import { RatingInput } from "./rating.tsx";
+import { RecurrenceInput } from "./recurrence.tsx";
+import { UrlInput } from "./url.tsx";
+import { ValueField, ValueInput } from "./value-field.tsx";
 
 /** The styles of the examples. */
 const styles = style.create({
@@ -34,7 +38,7 @@ const PEOPLE = ["Ada", "Grace", "Barbara"].map((name) => ({ value: name, title: 
 
 /** The input of each kind of value, with what it gives. */
 export const valueFieldKinds = defineScenario({
-    of: ValueField,
+    of: ValueInput,
     name: "kinds",
     description: t`The input of each kind of value, with what it gives.`,
     layout: "padded",
@@ -44,26 +48,6 @@ export const valueFieldKinds = defineScenario({
             share: 0.25,
             pinned: true,
             person: "Ada",
-            label: "#f76b15",
-            palette: ["#e0eaff", "#241d9a", "#f75092"],
-            sky: {
-                shape: { kind: "linear", angle: 180 },
-                stops: [
-                    { color: "#241d9a", position: 0 },
-                    { color: "#ffc53d", position: 1 },
-                ],
-                space: "oklch",
-                hue: "shorter",
-            },
-            card: { kind: "solid", color: "#ffffff" },
-            background: [
-                {
-                    paint: { kind: "solid", color: "#24159a33" },
-                    blend: "multiply",
-                    isVisible: true,
-                },
-                { paint: { kind: "solid", color: "#fffdf7" }, blend: "normal", isVisible: true },
-            ],
         });
         const of = (name: string) => ({
             get disabled() {
@@ -80,11 +64,12 @@ export const valueFieldKinds = defineScenario({
             <div {...style.attrs(styles.form)}>
                 <Field>
                     <FieldLabel>Title</FieldLabel>
-                    <ValueField type={{ kind: "text" }} {...of("title")} />
+                    <ValueInput aria-label={undefined} type={{ kind: "text" }} {...of("title")} />
                 </Field>
                 <Field>
                     <FieldLabel>Share</FieldLabel>
-                    <ValueField
+                    <ValueInput
+                        aria-label={undefined}
                         type={{
                             kind: "number",
                             minimum: 0,
@@ -97,15 +82,20 @@ export const valueFieldKinds = defineScenario({
                 </Field>
                 <Field orientation="horizontal">
                     <FieldLabel>Pinned</FieldLabel>
-                    <ValueField type={{ kind: "boolean" }} {...of("pinned")} />
+                    <ValueInput
+                        aria-label={undefined}
+                        type={{ kind: "boolean" }}
+                        {...of("pinned")}
+                    />
                 </Field>
                 <Field>
                     <FieldLabel>Due</FieldLabel>
-                    <ValueField type={{ kind: "time" }} {...of("due")} />
+                    <ValueInput aria-label={undefined} type={{ kind: "time" }} {...of("due")} />
                 </Field>
                 <Field>
                     <FieldLabel>State</FieldLabel>
-                    <ValueField
+                    <ValueInput
+                        aria-label={undefined}
                         type={{ kind: "choice", choices: [{ value: "open" }, { value: "done" }] }}
                         choices={[
                             { value: "open", title: "Open" },
@@ -116,41 +106,89 @@ export const valueFieldKinds = defineScenario({
                 </Field>
                 <Field>
                     <FieldLabel>Person</FieldLabel>
-                    <ValueField type={{ kind: "person" }} choices={PEOPLE} {...of("person")} />
-                </Field>
-                <Field>
-                    <FieldLabel>Label</FieldLabel>
-                    <ValueField
-                        type={{ kind: "json", schema: describe(Color.schema) }}
-                        {...of("label")}
-                    />
-                </Field>
-                <Field>
-                    <FieldLabel>Palette</FieldLabel>
-                    <ValueField
-                        type={{ kind: "json", schema: describe(Palette.min(2).max(5)) }}
-                        {...of("palette")}
-                    />
-                </Field>
-                <Field>
-                    <FieldLabel>Sky</FieldLabel>
-                    <ValueField
-                        type={{ kind: "json", schema: describe(Gradient.schema) }}
-                        {...of("sky")}
-                    />
-                </Field>
-                <Field>
-                    <FieldLabel>Card</FieldLabel>
-                    <ValueField type={{ kind: "json", schema: describe(Paint) }} {...of("card")} />
-                </Field>
-                <Field>
-                    <FieldLabel>Background</FieldLabel>
-                    <ValueField
-                        type={{ kind: "json", schema: describe(FillStack) }}
-                        {...of("background")}
+                    <ValueInput
+                        aria-label={undefined}
+                        type={{ kind: "person" }}
+                        choices={PEOPLE}
+                        {...of("person")}
                     />
                 </Field>
                 <output>{JSON.stringify(given())}</output>
+            </div>
+        );
+    },
+});
+
+/** The inputs of a card's paints, from a color to its fill's layers. */
+export const valueFieldPaints = defineScenario({
+    of: ValueField,
+    name: "paints",
+    description: t`The inputs of a card's paints, from a color to its fill's layers.`,
+    layout: "padded",
+    render: (properties) => {
+        // keep what the inputs give
+        const [label, setLabel] = createSignal<string | undefined>("#f76b15");
+        const [palette, setPalette] = createSignal<readonly string[] | undefined>([
+            "#e0eaff",
+            "#241d9a",
+            "#f75092",
+        ]);
+        const [card, setCard] = createSignal<Paint | undefined>({
+            kind: "solid",
+            color: "#ffffff",
+        });
+        const [background, setBackground] = createSignal<Fill[] | undefined>([
+            { paint: { kind: "solid", color: "#24159a33" }, blend: "multiply", isVisible: true },
+            { paint: { kind: "solid", color: "#fffdf7" }, blend: "normal", isVisible: true },
+        ]);
+
+        return (
+            <div {...style.attrs(styles.form)}>
+                <ValueField
+                    label="Label"
+                    disabled={properties.disabled}
+                    value={label()}
+                    onValueChange={setLabel}
+                    onReset={() => setLabel(undefined)}
+                >
+                    {(input) => <ColorInput {...input} />}
+                </ValueField>
+                <ValueField
+                    label="Palette"
+                    disabled={properties.disabled}
+                    value={palette()}
+                    onValueChange={setPalette}
+                    onReset={() => setPalette(undefined)}
+                >
+                    {(input) => <PaletteInput {...input} minItems={2} maxItems={5} />}
+                </ValueField>
+                <ValueField
+                    label="Card"
+                    disabled={properties.disabled}
+                    value={card()}
+                    onValueChange={setCard}
+                    onReset={() => setCard(undefined)}
+                >
+                    {(input) => <PaintInput {...input} />}
+                </ValueField>
+                <ValueField
+                    label="Background"
+                    layout="fieldset"
+                    disabled={properties.disabled}
+                    value={background()}
+                    onValueChange={setBackground}
+                    onReset={() => setBackground(undefined)}
+                >
+                    {(input) => <FillStackInput {...input} />}
+                </ValueField>
+                <output>
+                    {JSON.stringify({
+                        label: label(),
+                        palette: palette(),
+                        card: card(),
+                        background: background(),
+                    })}
+                </output>
             </div>
         );
     },
@@ -163,84 +201,90 @@ export const valueFieldPlan = defineScenario({
     description: t`The inputs of a project's plan, with what they give.`,
     layout: "padded",
     render: (properties) => {
-        // store what the inputs give, starting from a December launch
-        const [given, setGiven] = createSignal<Readonly<Record<string, JsonValue | undefined>>>({
-            dates: { from: "2026-12-01", to: "2026-12-18" },
-            estimate: { days: 3, hours: 4 },
-            review: { frequency: "weekly", byDay: [{ day: 1 }, { day: 4 }] },
-            budget: { amount: 480000, currency: "EUR" },
-            priority: 4,
-            brief: "https://example.com/launch",
+        // keep what the inputs give, starting from a December launch
+        const [dates, setDates] = createSignal<DateRange | undefined>({
+            from: "2026-12-01",
+            to: "2026-12-18",
         });
-        const of = (name: string) => ({
-            get disabled() {
-                return properties.disabled;
-            },
-            get value() {
-                return given()[name];
-            },
-            onValueChange: (value: JsonValue | undefined) =>
-                setGiven((current) => ({ ...current, [name]: value })),
+        const [estimate, setEstimate] = createSignal<Duration | undefined>({ days: 3, hours: 4 });
+        const [review, setReview] = createSignal<RecurrenceRule | undefined>({
+            frequency: "weekly",
+            byDay: [{ day: 1 }, { day: 4 }],
         });
-        const fields = [
-            ["Dates", "dates", DateRange],
-            ["Estimate", "estimate", Duration],
-            ["Review", "review", RecurrenceRule],
-            ["Budget", "budget", Money],
-            ["Priority", "priority", Rating.max(5)],
-            ["Brief", "brief", Url],
-        ] as const;
+        const [budget, setBudget] = createSignal<Money | undefined>({
+            amount: 480000,
+            currency: "EUR",
+        });
+        const [priority, setPriority] = createSignal<Rating | undefined>(4);
+        const [brief, setBrief] = createSignal<string | undefined>("https://example.com/launch");
 
         return (
             <div {...style.attrs(styles.form)}>
-                <For each={fields}>
-                    {([label, name, type]) => (
-                        <Field>
-                            <FieldLabel>{label}</FieldLabel>
-                            <ValueField
-                                type={{ kind: "json", schema: describe(type) }}
-                                {...of(name)}
-                            />
-                        </Field>
-                    )}
-                </For>
-                <output>{JSON.stringify(given())}</output>
+                <ValueField
+                    label="Dates"
+                    disabled={properties.disabled}
+                    value={dates()}
+                    onValueChange={setDates}
+                    onReset={() => setDates(undefined)}
+                >
+                    {(input) => <DateRangeInput {...input} />}
+                </ValueField>
+                <ValueField
+                    label="Estimate"
+                    disabled={properties.disabled}
+                    value={estimate()}
+                    onValueChange={setEstimate}
+                    onReset={() => setEstimate(undefined)}
+                >
+                    {(input) => <DurationInput {...input} />}
+                </ValueField>
+                <ValueField
+                    label="Review"
+                    disabled={properties.disabled}
+                    value={review()}
+                    onValueChange={setReview}
+                    onReset={() => setReview(undefined)}
+                >
+                    {(input) => <RecurrenceInput {...input} />}
+                </ValueField>
+                <ValueField
+                    label="Budget"
+                    disabled={properties.disabled}
+                    value={budget()}
+                    onValueChange={setBudget}
+                    onReset={() => setBudget(undefined)}
+                >
+                    {(input) => <MoneyInput {...input} />}
+                </ValueField>
+                <ValueField
+                    label="Priority"
+                    disabled={properties.disabled}
+                    value={priority()}
+                    onValueChange={setPriority}
+                    onReset={() => setPriority(undefined)}
+                >
+                    {(input) => <RatingInput {...input} most={5} />}
+                </ValueField>
+                <ValueField<string | undefined>
+                    label="Brief"
+                    disabled={properties.disabled}
+                    value={brief()}
+                    onValueChange={setBrief}
+                    onReset={() => setBrief(undefined)}
+                >
+                    {(input) => <UrlInput {...input} />}
+                </ValueField>
+                <output>
+                    {JSON.stringify({
+                        dates: dates(),
+                        estimate: estimate(),
+                        review: review(),
+                        budget: budget(),
+                        priority: priority(),
+                        brief: brief(),
+                    })}
+                </output>
             </div>
         );
     },
 });
-
-/** A number an app takes by an input of its own. */
-export const valueFieldReplaced = defineScenario({
-    of: ValueFieldProvider,
-    name: "replaced",
-    description: t`A number an app takes by an input of its own.`,
-    render: () => (
-        <ValueFieldProvider
-            inputs={{
-                number: (properties) => (
-                    <input
-                        type="range"
-                        aria-label="Stars"
-                        min={properties.type.minimum}
-                        max={properties.type.maximum}
-                        onInput={(event) =>
-                            properties.onValueChange(Number(event.currentTarget.value))
-                        }
-                    />
-                ),
-            }}
-        >
-            <ValueField
-                type={{ kind: "number", minimum: 0, maximum: 5, step: 1 }}
-                value={undefined}
-                onValueChange={() => {}}
-            />
-        </ValueFieldProvider>
-    ),
-});
-
-/** Describe a schema as the JSON Schema a JSON input carries. */
-function describe(definition: schema.Schema): JsonObject {
-    return JsonValue.object(toJsonSchema(definition));
-}

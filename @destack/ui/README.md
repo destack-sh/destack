@@ -58,12 +58,12 @@ Each entry is `@destack/ui/<entry>`.
 | Forms                  | `autocomplete`, `button`, `button-group`, `calendar`, `checkbox`, `color-picker`, `color-swatch-picker`, `combobox`, `copy-button`, `date-field`, `date-picker`, `date-time-field`, `dimension-field`, `motion-field`, `cropper`, `dropzone`, `editable`, `emoji-picker`, `field`, `form`, `icon-picker`, `input`, `input-group`, `label`, `number-field`, `otp-field`, `paint-picker`, `password-field`, `radio-group`, `search-field`, `select`, `slider`, `switch`, `tag-field`, `textarea`, `time-field`, `toggle`, `toggle-group`, `value-field` |
 | Overlays               | `alert-dialog`, `context-menu`, `dialog`, `drawer`, `dropdown-menu`, `floating-panel`, `hover-card`, `menubar`, `popover`, `sheet`, `toast`, `tooltip`                                                                                                                                                                                                                                                                                                                                                                                                |
 | Navigation             | `breadcrumb`, `command`, `navigation-menu`, `overflow`, `pagination`, `palette`, `sidebar`, `tabs`, `toolbar`                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Data                   | `avatar`, `badge`, `card`, `carousel`, `chart`, `code-block`, `data-list`, `data-table`, `diff`, `feed`, `file-item`, `filter`, `gallery`, `grid-list`, `highlight`, `item`, `kbd`, `list-box`, `load-more`, `object`, `player`, `sort`, `table`, `tree`, `viewer`, `virtual-list`                                                                                                                                                                                                                                                                    |
+| Data                   | `avatar`, `badge`, `card`, `carousel`, `chart`, `code-block`, `data-list`, `data-table`, `diff`, `feed`, `file-item`, `filter`, `gallery`, `grid-list`, `highlight`, `item`, `kbd`, `list-box`, `load-more`, `player`, `sort`, `table`, `tree`, `viewer`, `virtual-list`                                                                                                                                                                                                                                                                    |
 | Conversations          | `activity`, `bubble`, `composer`, `markdown`, `marker`, `message`, `message-scroller`, `quote`, `reaction`, `rich-text`                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Views                  | `board`, `event-calendar`, `timeline`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Feedback and structure | `accordion`, `alert`, `collapsible`, `empty`, `meter`, `pane`, `progress`, `prose`, `relative-time`, `resizable`, `scroll-area`, `separator`, `skeleton`, `spinner`, `sync-status`, `visually-hidden`                                                                                                                                                                                                                                                                                                                                                 |
 | Layout                 | `stack`, `cluster`, `grid`, `center`, `switcher`, `cover`, `content`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Building blocks        | `action`, `part`, `collection`, `focus`, `layer`, `position`, `selection`, `interaction`, `drag`, `sortable`, `toggle-state`, `virtualizer`, `glyph`                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Building blocks        | `action`, `render`, `collection`, `focus`, `layer`, `position`, `selection`, `interaction`, `drag`, `sortable`, `toggle-state`, `virtualizer`, `glyph`                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ### Parts
 
@@ -949,8 +949,8 @@ export function EditTrip(properties: {
 ### Take a number and a value
 
 `NumberField` reads and writes a number as people of the language do.
-`ValueField` takes whatever an action asks for, and an app replaces its input of any kind.
-JSON of a named schema, such as a `Paint` or a `Shadow` of `@destack/style`, takes that type's own input, which an app replaces by its id, such as `style.paint`, with `named`.
+`ValueField` labels the input it is given, and shows its state, a reset and a mark for mixed values.
+`ValueInput` takes any of the kinds an action asks for, and each design value has its own input, such as `PaintInput` or `ShadowStackInput`.
 
 ```tsx
 import { InputGroup, InputGroupAddon } from "@destack/ui/input-group";
@@ -960,7 +960,7 @@ import {
     NumberFieldIncrement,
     NumberFieldInput,
 } from "@destack/ui/number-field";
-import { ValueField, ValueFieldProvider, type ValueInputs } from "@destack/ui/value-field";
+import { RatingInput, ValueField } from "@destack/ui/value-field";
 import { createSignal } from "@destack/view";
 
 /** Set a zoom between its buttons. */
@@ -989,79 +989,80 @@ export function Zoom() {
     );
 }
 
-/** Take a number as a range. */
-const range: ValueInputs["number"] = (properties) => (
-    <input
-        type="range"
-        min={properties.type.minimum}
-        max={properties.type.maximum}
-        onInput={({ currentTarget }) => properties.onValueChange(Number(currentTarget.value))}
-    />
-);
-
-/** Take a rating by an app's own input. */
-export function Rating(properties: {
+/** Take a rating by its stars. */
+export function Priority(properties: {
     readonly value: number;
-    readonly onGive: (value: unknown) => void;
+    readonly onValueChange: (value: number) => void;
 }) {
     return (
-        <ValueFieldProvider inputs={{ number: range }}>
-            <ValueField
-                type={{ kind: "number", minimum: 0, maximum: 5, step: 1 }}
-                value={properties.value}
-                onValueChange={properties.onGive}
-            />
-        </ValueFieldProvider>
+        <ValueField label="Priority" value={properties.value} onValueChange={properties.onValueChange}>
+            {(input) => <RatingInput {...input} most={5} />}
+        </ValueField>
     );
 }
 ```
 
-### Inspect a selection
+### Edit a selection
 
-`Inspector` lays out fieldsets densely, and each `ValueField` shows its label, its inherited value while unset, a reset, and a mark where the selected objects differ.
-A value of another shape shows as unreadable rather than as a value it does not hold.
+A small `FieldGroup` lays out the fields densely.
+Each `ValueField` shows its label, its inherited value while unset, a reset, and a mark where the selected objects differ.
 
 ```tsx
-import { FieldLegend, FieldSet } from "@destack/ui/field";
-import { Inspector } from "@destack/ui/inspector";
-import { sharedValue, ValueField } from "@destack/ui/value-field";
+import { FieldGroup, FieldLegend, FieldSet, FieldSizeContext } from "@destack/ui/field";
+import {
+    CornersInput,
+    MIXED,
+    OpacityInput,
+    sharedValue,
+    ValueField,
+} from "@destack/ui/value-field";
 import { Corners, Opacity } from "@destack/style";
-import { type JsonObject, JsonValue, toJsonSchema } from "@destack/schema";
+import type { JsonObject, JsonValue, schema } from "@destack/schema";
 import { createSignal } from "@destack/view";
 
 /** Edit the corners and opacity of the shapes selected. */
 export function Appearance(properties: { readonly shapes: readonly JsonObject[] }) {
     const [shapes, setShapes] = createSignal(properties.shapes);
-    const field = (name: string, label: string, schema: JsonObject, inherited: JsonValue) => (
-        <ValueField
-            label={label}
-            type={{ kind: "json", schema }}
-            value={sharedValue(shapes().map((shape) => shape[name]))}
-            inherited={inherited}
-            onValueChange={(value) =>
-                setShapes((current) => current.map((shape) => ({ ...shape, [name]: value })))
-            }
-        />
-    );
+    const read = <Value,>(name: string, definition: schema.Schema<Value>) => {
+        const shared = sharedValue(shapes().map((shape) => shape[name]));
+
+        return shared === MIXED || shared === undefined ? shared : definition.parse(shared);
+    };
+    const give = (name: string) => (value: JsonValue | undefined): void =>
+        void setShapes((current) =>
+            current.map(({ [name]: _dropped, ...rest }) =>
+                value === undefined ? rest : { ...rest, [name]: value },
+            ),
+        );
 
     return (
-        <Inspector aria-label="Shapes">
-            <FieldSet>
-                <FieldLegend>Appearance</FieldLegend>
-                {field(
-                    "opacity",
-                    "Opacity",
-                    JsonValue.object(toJsonSchema(Opacity)),
-                    Opacity.initial,
-                )}
-                {field(
-                    "corners",
-                    "Corners",
-                    JsonValue.object(toJsonSchema(Corners)),
-                    Corners.initial,
-                )}
-            </FieldSet>
-        </Inspector>
+        <FieldSizeContext value="sm">
+            <FieldGroup role="group" aria-label="Shapes">
+                <FieldSet>
+                    <FieldLegend>Appearance</FieldLegend>
+                    <ValueField
+                        label="Opacity"
+                        layout="fieldset"
+                        value={read("opacity", Opacity)}
+                        inherited={Opacity.initial}
+                        onValueChange={give("opacity")}
+                        onReset={() => give("opacity")(undefined)}
+                    >
+                        {(input) => <OpacityInput {...input} />}
+                    </ValueField>
+                    <ValueField
+                        label="Corners"
+                        layout="fieldset"
+                        value={read("corners", Corners)}
+                        inherited={Corners.initial}
+                        onValueChange={give("corners")}
+                        onReset={() => give("corners")(undefined)}
+                    >
+                        {(input) => <CornersInput {...input} />}
+                    </ValueField>
+                </FieldSet>
+            </FieldGroup>
+        </FieldSizeContext>
     );
 }
 ```

@@ -1,4 +1,5 @@
 import { Icon } from "../icon/index.ts";
+import { Choice } from "@destack/object";
 import { Toggle } from "../toggle/index.ts";
 import { Button } from "../button/index.ts";
 import caretDownIcon from "@destack/icon/phosphor/caret-down";
@@ -28,9 +29,9 @@ import {
 } from "../dropdown-menu/index.ts";
 import { FieldGroup } from "../field/field.tsx";
 import { InputGroup, InputGroupAddon, InputGroupText } from "../input-group/index.ts";
-import { DimensionPart } from "./dimension.tsx";
-import { choiceType, ValuePart, ValueSet } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
+import { DimensionInput } from "./dimension.tsx";
+import { ValueSet, choices } from "./group.tsx";
+import { type InputProperties, ChoiceInput } from "./input.tsx";
 
 /** No limit. */
 const NO_LIMIT: SizeLimit = { kind: "none" };
@@ -81,10 +82,10 @@ const styles = style.create({
 });
 
 /** Render the input of a size: width and height, each with its sizing in a menu, and limits. */
-export function SizeInput(properties: NamedValueInputProperties): JSX.Element {
+export function SizeInput(properties: InputProperties<Size>): JSX.Element {
     // read the size, the one CSS starts from where none is given
     const locale = useLocale();
-    const size = (): Size => readValue(properties.value, Size) ?? Size.initial;
+    const size = (): Size => properties.value ?? Size.initial;
     const change = (next: Partial<Size>): void => properties.onValueChange({ ...size(), ...next });
     const [isLocked, setLocked] = createSignal(false);
 
@@ -130,7 +131,7 @@ export function SizeInput(properties: NamedValueInputProperties): JSX.Element {
             <FieldGroup columns={2}>
                 <For each={["width", "height"] as const}>
                     {(side) => (
-                        <SizingPart
+                        <SideInput
                             side={side}
                             size={size()}
                             disabled={properties.disabled}
@@ -148,7 +149,7 @@ export function SizeInput(properties: NamedValueInputProperties): JSX.Element {
                         <FieldGroup columns={2}>
                             <For each={SIDES[side].limits}>
                                 {(limit) => (
-                                    <LimitPart
+                                    <LimitInput
                                         limit={limit}
                                         size={size()}
                                         disabled={properties.disabled}
@@ -165,16 +166,16 @@ export function SizeInput(properties: NamedValueInputProperties): JSX.Element {
 }
 
 /** The kinds of one sizing, titled. */
-const SIZING_TYPE = choiceType(SizingKind.options, SIZING_KINDS);
+const SIZING_CHOICES = choices(SizingKind.options, SIZING_KINDS);
 
 /** The length a sizing takes as it turns fixed. */
 const FIXED_LENGTH: Dimension = { value: 100, unit: "px" };
 
 /** Render the input of one sizing, such as a width: its kind, and its length where fixed. */
-export function SizingInput(properties: NamedValueInputProperties): JSX.Element {
+export function SizingInput(properties: InputProperties<Sizing>): JSX.Element {
     // read the sizing, as the layout decides where none is given
     const locale = useLocale();
-    const sizing = (): Sizing => readValue(properties.value, Sizing) ?? { kind: "auto" };
+    const sizing = (): Sizing => properties.value ?? { kind: "auto" };
     const length = (): Bindable<Dimension> | undefined => {
         const current = sizing();
 
@@ -185,24 +186,26 @@ export function SizingInput(properties: NamedValueInputProperties): JSX.Element 
     return (
         <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
             <FieldGroup columns={2}>
-                <ValuePart
-                    type={SIZING_TYPE}
-                    schema={SizingKind}
-                    label={t.context("label")`Sizing`}
-                    value={sizing().kind}
+                <ChoiceInput
+                    aria-label={locale.render(t.context("label")`Sizing`)}
+                    required
                     disabled={properties.disabled}
-                    onValueChange={(kind) =>
+                    choices={SIZING_CHOICES.map((each) => Choice.of(each, locale))}
+                    value={sizing().kind}
+                    onValueChange={(next) => {
+                        // keep the length a fixed sizing had, else start one
+                        const kind = SizingKind.parse(next);
                         properties.onValueChange(
                             kind === "fixed"
                                 ? { kind, length: length() ?? FIXED_LENGTH }
                                 : { kind },
-                        )
-                    }
+                        );
+                    }}
                 />
                 <Show when={length()}>
                     {(fixed) => (
-                        <DimensionPart
-                            label={name() ?? locale.render(t.context("label")`Length`)}
+                        <DimensionInput
+                            aria-label={name() ?? locale.render(t.context("label")`Length`)}
                             disabled={properties.disabled}
                             value={fixed()}
                             onValueChange={(next) =>
@@ -217,7 +220,7 @@ export function SizingInput(properties: NamedValueInputProperties): JSX.Element 
 }
 
 /** Render one side's sizing: its length, or its kind, with a menu of kinds and limits inside. */
-function SizingPart(properties: {
+function SideInput(properties: {
     /** The side. */
     readonly side: Side;
     /** The whole size. */
@@ -265,8 +268,8 @@ function SizingPart(properties: {
             }
         >
             {(fixed) => (
-                <DimensionPart
-                    label={label()}
+                <DimensionInput
+                    aria-label={label()}
                     start={side().mark}
                     end={menu}
                     disabled={properties.disabled}
@@ -362,7 +365,7 @@ function SizingMenu(properties: {
 }
 
 /** Render one limit of a size: its length while set, else an empty field that sets none. */
-function LimitPart(properties: {
+function LimitInput(properties: {
     /** The limit: its key, mark and name. */
     readonly limit: Limit;
     /** The whole size. */
@@ -382,8 +385,8 @@ function LimitPart(properties: {
     return (
         <Show when={length()} fallback={<span />}>
             {(set) => (
-                <DimensionPart
-                    label={locale.render(properties.limit.title)}
+                <DimensionInput
+                    aria-label={locale.render(properties.limit.title)}
                     start={properties.limit.mark}
                     disabled={properties.disabled}
                     value={set()}

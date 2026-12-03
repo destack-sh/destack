@@ -411,7 +411,7 @@
         "160kme39w8urx": {
             "source": "Overflow",
             "context": "label",
-            "locations": ["src/code-block/code-block.tsx", "src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/code-block/code-block.tsx", "src/value-field/design.scenario.tsx"],
             "translation": "Overloop"
         },
         "16196agy9obep": {
@@ -536,10 +536,7 @@
         "18zkb4py48y2h": {
             "source": "Design",
             "context": "title",
-            "locations": [
-                "src/icon-picker/icon-picker.tsx",
-                "src/inspector/inspector.scenario.tsx"
-            ],
+            "locations": ["src/icon-picker/icon-picker.tsx", "src/value-field/design.scenario.tsx"],
             "translation": "Ontwerp"
         },
         "18zy3ykvh1u4q": {
@@ -874,12 +871,12 @@
                 "src/dropzone/dropzone.tsx",
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
-                "src/inspector/inspector.scenario.tsx",
                 "src/item/item.tsx",
                 "src/select/select.tsx",
                 "src/sidebar/sidebar.tsx",
                 "src/switch/switch.tsx",
                 "src/toggle/toggle.tsx",
+                "src/value-field/design.scenario.tsx",
                 "src/value-field/typography.tsx"
             ],
             "translation": "Grootte"
@@ -1444,7 +1441,7 @@
         "1l95ncpffocqc": {
             "source": "Shadows",
             "context": "label",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Schaduwen"
         },
         "1le46y4rslt8q": {
@@ -1672,7 +1669,7 @@
         "1odlyxu5lll5f": {
             "source": "Choose…",
             "context": "option",
-            "locations": ["src/value-field/value-field.tsx"],
+            "locations": ["src/value-field/input.tsx"],
             "translation": "Kiezen…"
         },
         "1odsh6r13c8fz": {
@@ -1781,6 +1778,11 @@
             "context": "label",
             "locations": ["src/color-picker/control.ts"],
             "translation": "Zwartheid"
+        },
+        "1pq9612agldg": {
+            "source": "The inputs of a card's paints, from a color to its fill's layers.",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "De invoer van de verf van een kaart, van een kleur tot de lagen van haar vulling."
         },
         "1pr4wioq0aqc2": {
             "source": "A pane after this one",
@@ -2368,11 +2370,11 @@
             "source": "Position",
             "context": "label",
             "locations": [
-                "src/inspector/inspector.scenario.tsx",
                 "src/message/message.tsx",
                 "src/paint-picker/paint-picker.tsx",
                 "src/player/player.tsx",
                 "src/toast/toast.tsx",
+                "src/value-field/design.scenario.tsx",
                 "src/value-field/stroke.tsx"
             ],
             "translation": "Positie"
@@ -3098,7 +3100,7 @@
         "27r15dh01y97k": {
             "source": "Text",
             "context": "label",
-            "locations": ["src/editable/editable.tsx", "src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/editable/editable.tsx", "src/value-field/design.scenario.tsx"],
             "translation": "Tekst"
         },
         "27wp1l7ib0uf": {
@@ -3733,7 +3735,7 @@
         "2fxdvr57xpen1": {
             "source": "Motion",
             "context": "label",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Beweging"
         },
         "2fxyw67s0obg6": {
@@ -3755,7 +3757,7 @@
         "2g7t3g6vmh6hq": {
             "source": "Fill",
             "context": "label",
-            "locations": ["src/inspector/inspector.scenario.tsx", "src/motion-field/animation.tsx"],
+            "locations": ["src/motion-field/animation.tsx", "src/value-field/design.scenario.tsx"],
             "translation": "Vulling"
         },
         "2gig2qk6se76k": {
@@ -4016,19 +4018,9 @@
             "locations": ["src/value-field/duration.tsx"],
             "translation": "Weken"
         },
-        "2jmy9kry40zwi": {
-            "source": "This value cannot be read",
-            "locations": ["src/value-field/value-field.tsx"],
-            "translation": "Deze waarde kan niet worden gelezen"
-        },
-        "2jquka5qefmhs": {
-            "source": "A task inline with its icon, title and accent, linking to its page.",
-            "locations": ["src/object/object.scenario.tsx"],
-            "translation": "Een taak in de tekst met pictogram, titel en accent, die naar haar pagina linkt."
-        },
         "2jr6xcflopdmq": {
             "source": "A card and a popover edited at once, the values they hold apart shown as mixed.",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Een kaart en een popover tegelijk bewerkt, met de waarden waarin ze verschillen als gemengd getoond."
         },
         "2jsiivczbz3w1": {
@@ -4380,7 +4372,7 @@
         },
         "2phnhszsriodo": {
             "source": "A card's design in sections, from its position to its motion, as a design tool's panel.",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Het ontwerp van een kaart in secties, van positie tot beweging, als het paneel van een ontwerptool."
         },
         "2plxwawh7lg7": {
@@ -4522,7 +4514,7 @@
         "2rcw0jcncuswv": {
             "source": "Type",
             "context": "label",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Letter"
         },
         "2rg2py7dmxvve": {
@@ -4704,7 +4696,7 @@
         "2ukk2ib42klh9": {
             "source": "Backdrop",
             "context": "label",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Achtergrond"
         },
         "2unilo3vrj6cd": {
@@ -5780,7 +5772,7 @@
         "3b997b012jfmv": {
             "source": "Effects",
             "context": "title",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Effecten"
         },
         "3bd61au37w2zh": {
@@ -6036,7 +6028,7 @@
         "3e59hkqc1k7ya": {
             "source": "Auto layout",
             "context": "label",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Automatische indeling"
         },
         "3e8mbx3eutorn": {
@@ -6801,7 +6793,7 @@
         "3q670aeklsem9": {
             "source": "Layout",
             "context": "title",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Indeling"
         },
         "3q84w7ej6966r": {
@@ -7019,7 +7011,7 @@
         "3tl8iob20iftz": {
             "source": "Stroke",
             "context": "label",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Lijn"
         },
         "3tmvlq2wjir9u": {
@@ -7604,7 +7596,7 @@
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Weergave"
         },
         "9vw4yxzbh7b0": {
@@ -7718,7 +7710,7 @@
         "buj5ahftatg4": {
             "source": "Opacity",
             "context": "label",
-            "locations": ["src/color-picker/control.ts", "src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/color-picker/control.ts", "src/value-field/design.scenario.tsx"],
             "translation": "Dekking"
         },
         "c0gw1soa7xj": {
@@ -7942,18 +7934,13 @@
         "evtidcxgr7ke": {
             "source": "Transforms",
             "context": "label",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Transformaties"
         },
         "exns131ei8kb": {
             "source": "A note's options, pinning it set on its own.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "De opties van een notitie, vastzetten apart ingesteld."
-        },
-        "ez6ne25nxy1i": {
-            "source": "A number an app takes by an input of its own.",
-            "locations": ["src/value-field/value-field.scenario.tsx"],
-            "translation": "Een getal dat een app via een eigen invoer aanneemt."
         },
         "f0dys2zi5zi4": {
             "source": "Sum {$p0}",
@@ -8174,7 +8161,7 @@
         },
         "implcfwcgtix": {
             "source": "A button's properties, each in a row of its name and its field.",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "De eigenschappen van een knop, elk in een rij met naam en veld."
         },
         "ipi1bwleaiik": {
@@ -8659,11 +8646,6 @@
             "locations": ["src/color-picker/control.ts"],
             "translation": "Tint"
         },
-        "qfxtsw3fcyjx": {
-            "source": "A task's chip in the purple swatch.",
-            "locations": ["src/object/object.scenario.tsx"],
-            "translation": "De chip van een taak in de paarse staal."
-        },
         "qhdm0ccvskev": {
             "source": "Command palette",
             "context": "title",
@@ -8806,7 +8788,7 @@
         "s6ltltffq1xz": {
             "source": "Corners",
             "context": "label",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Hoeken"
         },
         "s7n74a6c4eiq": {
@@ -9070,7 +9052,7 @@
         "wfh9zz27g9dq": {
             "source": "Typography",
             "context": "title",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Typografie"
         },
         "wkqhw5oipuoj": {

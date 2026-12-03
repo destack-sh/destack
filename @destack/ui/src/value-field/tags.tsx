@@ -9,31 +9,27 @@ import { Icon } from "../icon/index.ts";
 import { Input } from "../input/index.ts";
 import { NumberField } from "../number-field/index.ts";
 import { ValueSet, valueStyles } from "./group.tsx";
+import type { InputProperties } from "./input.tsx";
 
 /** Tagged numbers, such as OpenType features or font axes. */
 type Tags = Readonly<Record<string, number>>;
 
 /** Render tagged numbers: each tag and its number, removed or added by tag. */
-export function TagsParts(properties: {
-    /** What the numbers are called. */
-    readonly label: string | undefined;
-    /** Whether it takes no input. */
-    readonly disabled: boolean;
-    /** The tagged numbers. */
-    readonly value: Tags;
-    /** The schema that reads the numbers, refusing a tag or number it takes not. */
-    readonly schema: schema.Schema<Tags>;
-    /** The number a tag starts at once added. */
-    readonly start: number;
-    /** The step of each number. */
-    readonly step: number;
-    /** Handle the numbers changing to ones the schema takes. */
-    readonly onValueChange: (value: Tags) => void;
-}): JSX.Element {
+export function TagsInput(
+    properties: InputProperties<Tags> & {
+        /** The schema that reads the numbers, refusing a tag or number it takes not. */
+        readonly schema: schema.Schema<Tags>;
+        /** The number a tag starts at once added. */
+        readonly start: number;
+        /** The step of each number. */
+        readonly step: number;
+    },
+): JSX.Element {
     // give back numbers the schema takes, keeping each tag in its place
     const locale = useLocale();
     const [added, setAdded] = createSignal("");
-    const entries = (): readonly (readonly [string, number])[] => Object.entries(properties.value);
+    const entries = (): readonly (readonly [string, number])[] =>
+        Object.entries(properties.value ?? {});
     const write = (next: readonly (readonly [string, number])[]): void => {
         const read = properties.schema.safeParse(Object.fromEntries(next));
         if (read.success) {
@@ -42,7 +38,7 @@ export function TagsParts(properties: {
     };
 
     return (
-        <ValueSet aria-label={properties.label} xstyle={valueStyles.group}>
+        <ValueSet aria-label={properties["aria-label"]} xstyle={valueStyles.group}>
             {/* Each tag and its number, in place as they change */}
             <For each={entries()} keyed={false}>
                 {(entry, index) => (

@@ -1,17 +1,24 @@
-import { Duration, JsonValue, present, type schema, toJsonSchema } from "@destack/schema";
-import { Color, Dimension, FontFamily, Reference } from "@destack/style";
+import timerIcon from "@destack/icon/phosphor/timer";
+import { type Duration, type JsonValue, present } from "@destack/schema";
+import type { Bindable } from "@destack/style";
 import { expect, test } from "@destack/test";
-import { createSignal, flush } from "@destack/view";
+import { createSignal, flush, type JSX } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
-import { preloadNamedInputs, ValueField } from "./index.ts";
-
-// load the kit's named inputs, so a field of a bindable schema renders at once
-await preloadNamedInputs();
+import {
+    ColorInput,
+    DimensionInput,
+    FontFamilyInput,
+    type InputProperties,
+    TimeInput,
+} from "./index.ts";
 
 /** Draw a value that binds to a token where some tokens are set, recording what it gives. */
-function draw(start: JsonValue, definition: schema.Schema = Dimension.bindable) {
-    const given: JsonValue[] = [];
-    const [value, setValue] = createSignal<JsonValue | undefined>(start);
+function draw<Value extends JsonValue | undefined>(
+    start: NoInfer<Value>,
+    Input: (properties: InputProperties<Value>) => JSX.Element,
+) {
+    const given: Value[] = [];
+    const [shown, show] = createSignal<{ readonly value: Value | undefined }>({ value: start });
     const { container } = render(() => (
         <div
             style={{
@@ -21,13 +28,13 @@ function draw(start: JsonValue, definition: schema.Schema = Dimension.bindable) 
                 "--destack-motion-duration-short": "150ms",
             }}
         >
-            <ValueField
-                type={{ kind: "json", schema: JsonValue.object(toJsonSchema(definition)) }}
+            <Input
                 aria-label="Radius"
-                value={value()}
+                disabled={false}
+                value={shown().value}
                 onValueChange={(next) => {
-                    given.push(present(next, "a value"));
-                    setValue(() => next);
+                    given.push(next);
+                    show({ value: next });
                 }}
             />
         </div>
@@ -42,7 +49,7 @@ function draw(start: JsonValue, definition: schema.Schema = Dimension.bindable) 
 
 test("bind a length to a token", () => {
     stubPopovers();
-    const { container, given, click } = draw({ value: 16, unit: "px" });
+    const { container, given, click } = draw({ value: 16, unit: "px" }, DimensionInput);
 
     // open the menu of dimension tokens, and pick one
     click("Bind to token");
@@ -57,7 +64,7 @@ test("bind a length to a token", () => {
 
 test("list matching tokens first", () => {
     stubPopovers();
-    const { click } = draw({ value: 6, unit: "px" });
+    const { click } = draw({ value: 6, unit: "px" }, DimensionInput);
     click("Bind to token");
     const matching = [...document.querySelectorAll("[data-value^=Matching]")].map((item) =>
         item.getAttribute("data-value"),
@@ -67,7 +74,7 @@ test("list matching tokens first", () => {
 });
 
 test("detach a token", () => {
-    const { given, click } = draw("{radius.2}");
+    const { given, click } = draw("{radius.2}", DimensionInput);
     click("Detach from token");
 
     expect(given).toEqual([{ value: 6, unit: "px" }]);
@@ -77,13 +84,14 @@ test("offer binding again", () => {
     // detach a length, a color, fonts and a duration, then look for each field's bind button
     stubPopovers();
     const cases = [
-        ["{radius.2}", Dimension.bindable],
-        ["{color.border}", Color.bindable],
-        ["{font.text}", FontFamily.bindable],
-        ["{motion.duration.short}", Reference.or(Duration, "duration")],
-    ] as const;
-    const after = cases.map(([token, definition]) => {
-        const { container, click } = draw(token, definition);
+        draw("{radius.2}", DimensionInput),
+        draw("{color.border}", ColorInput),
+        draw("{font.text}", FontFamilyInput),
+        draw<Bindable<Duration>>("{motion.duration.short}", (properties) => (
+            <TimeInput {...properties} icon={timerIcon} />
+        )),
+    ];
+    const after = cases.map(({ container, click }) => {
         click("Detach from token");
 
         return container.querySelector('[aria-label="Bind to token"]') !== null;

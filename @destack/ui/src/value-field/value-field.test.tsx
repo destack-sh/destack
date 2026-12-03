@@ -1,78 +1,94 @@
 import {
+    type Bindable,
     BoxSides,
-    Color,
     Corners,
-    Dimension,
-    FilterStack,
-    FontFeatures,
-    Layout,
-    Paint,
-    Palette,
+    type Dimension,
+    type Layout,
     type Shadow,
-    ShadowStack,
-    Size,
-    Stroke,
-    TextFormat,
-    Transition,
-    Opacity,
-    Typography,
+    type Size,
+    type Stroke,
+    type TextFormat,
+    type Transition,
+    type Typography,
 } from "@destack/style";
 import type { ActionValue, Choice } from "@destack/object";
-import {
-    Duration,
-    type JsonObject,
-    JsonValue,
-    Money,
-    present,
-    Rating,
-    RecurrenceRule,
-    schema,
-    toJsonSchema,
-    Url,
-} from "@destack/schema";
+import { type JsonValue, type Money, present, type Rating } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { createSignal, flush } from "@destack/view";
+import { createSignal, flush, type JSX } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
-import { MIXED, sharedValue, ValueField, ValueFieldProvider, preloadNamedInputs } from "./index.ts";
+import {
+    ColorInput,
+    CornersInput,
+    DimensionInput,
+    DurationInput,
+    FilterStackInput,
+    FontFeaturesInput,
+    type InputProperties,
+    LayoutInput,
+    MIXED,
+    MoneyInput,
+    NumberInput,
+    PaletteInput,
+    RatingInput,
+    RecurrenceInput,
+    ShadowStackInput,
+    SizeInput,
+    StrokeInput,
+    sharedValue,
+    TextFormatInput,
+    TransitionInput,
+    TypographyInput,
+    UrlInput,
+    ValueField,
+    ValueInput,
+} from "./index.ts";
 
-// load the kit's named inputs, so every field of a named schema renders at once
-await preloadNamedInputs();
-
-/** Draw a value's input, recording what it gives. */
-function draw(type: ActionValue, start?: JsonValue, choices: readonly Choice[] = []) {
-    const given: (JsonValue | undefined)[] = [];
-    const [value, setValue] = createSignal(start);
+/** Draw an input from a start, recording what it gives. */
+function draw<Value extends JsonValue | undefined>(
+    Input: (properties: InputProperties<Value>) => JSX.Element,
+    start?: NoInfer<Value>,
+) {
+    const given: Value[] = [];
+    const [shown, show] = createSignal<{ readonly value: Value | undefined }>({ value: start });
     const { container } = render(() => (
-        <ValueField
-            type={type}
-            value={value()}
-            choices={choices}
+        <Input
+            aria-label={undefined}
+            disabled={false}
+            value={shown().value}
             onValueChange={(next) => {
                 given.push(next);
-                setValue(() => next);
+                show({ value: next });
             }}
         />
     ));
     const write = (text: string) => {
-        const input = present(
+        const element = present(
             container.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea"),
             "the input",
         );
-        input.value = text;
-        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        element.value = text;
+        element.dispatchEvent(new InputEvent("input", { bubbles: true }));
         flush();
     };
 
     return { container, given, type: write };
 }
 
+/** Draw the input of a value's kind, recording what it gives. */
+function drawKind(type: ActionValue, start?: JsonValue, choices: readonly Choice[] = []) {
+    return draw<JsonValue | undefined>(
+        (properties) => <ValueInput {...properties} type={type} choices={choices} />,
+        start,
+    );
+}
+
 test("edit text numbers and JSON", () => {
-    const text = draw({ kind: "text" });
+    const text = drawKind({ kind: "text" });
     text.type("Lake");
     text.type("");
-    const number = draw({ kind: "number", format: { style: "percent" } });
+    const number = drawKind({ kind: "number", format: { style: "percent" } });
     number.type("25%");
-    const json = draw({ kind: "json", schema: describe(schema.json()) });
+    const json = drawKind({ kind: "json", schema: {} });
     json.type('{"count": 1}');
     json.type("{");
 
@@ -84,81 +100,17 @@ test("edit text numbers and JSON", () => {
 });
 
 test("edit a boolean", () => {
-    const { container, given } = draw({ kind: "boolean" }, true);
+    const { container, given } = drawKind({ kind: "boolean" }, true);
     container.querySelector<HTMLElement>("[role=switch], input[type=checkbox]")?.click();
     flush();
 
     expect(given).toEqual([false]);
 });
 
-test("take an input an app replaces", () => {
-    const given: (JsonValue | undefined)[] = [];
-    const { container } = render(() => (
-        <ValueFieldProvider
-            inputs={{
-                number: (properties) => (
-                    <button
-                        type="button"
-                        onClick={() => properties.onValueChange(properties.type.maximum)}
-                    >
-                        most
-                    </button>
-                ),
-            }}
-        >
-            <ValueField
-                type={{ kind: "number", maximum: 5 }}
-                value={undefined}
-                onValueChange={(value) => void given.push(value)}
-            />
-        </ValueFieldProvider>
-    ));
-    container.querySelector("button")?.click();
-
-    expect(given).toEqual([5]);
-});
-
-test("replace inputs by schema", () => {
-    // replace the paint's input, inside a provider that replaces the number's
-    const given: (JsonValue | undefined)[] = [];
-    const { container } = render(() => (
-        <ValueFieldProvider inputs={{ number: () => <output>number</output> }}>
-            <ValueFieldProvider
-                named={{
-                    "style.paint": (properties) => (
-                        <button
-                            type="button"
-                            onClick={() =>
-                                properties.onValueChange({ kind: "solid", color: "#ff0000" })
-                            }
-                        >
-                            red
-                        </button>
-                    ),
-                }}
-            >
-                <ValueField
-                    type={{ kind: "json", schema: describe(Paint) }}
-                    value={undefined}
-                    onValueChange={(value) => void given.push(value)}
-                />
-                <ValueField type={{ kind: "number" }} value={undefined} onValueChange={() => {}} />
-            </ValueFieldProvider>
-        </ValueFieldProvider>
-    ));
-    present(container.querySelector("button"), "the app's paint input").click();
-
-    // expect the paint given by the app's input, and the outer provider's number kept
-    expect({ given, number: container.querySelector("output")?.textContent }).toEqual({
-        given: [{ kind: "solid", color: "#ff0000" }],
-        number: "number",
-    });
-});
-
 test("pick a person", () => {
     stubPopovers();
     const people = [{ value: "a", title: "Ada" }];
-    const { container, given, type } = draw({ kind: "person" }, "a", people);
+    const { container, given, type } = drawKind({ kind: "person" }, "a", people);
     const shown = () => container.querySelector("input")?.value;
     const before = shown();
     type("Gr");
@@ -169,7 +121,7 @@ test("pick a person", () => {
 });
 
 test("keep JSON as it is typed", () => {
-    const { container, type } = draw({ kind: "json", schema: describe(schema.json()) }, [1]);
+    const { container, type } = drawKind({ kind: "json", schema: {} }, [1]);
     const shown = () => container.querySelector("textarea")?.value;
     const before = shown();
     type("[1,  2]");
@@ -181,7 +133,7 @@ test("keep JSON as it is typed", () => {
 
 test("edit a color", () => {
     stubPopovers();
-    const { container, given } = draw({ kind: "json", schema: describe(Color.schema) }, "#f76b15");
+    const { container, given } = draw(ColorInput, "#f76b15");
 
     // type a color into the row's own text, without opening the picker
     const field = present(
@@ -197,10 +149,10 @@ test("edit a color", () => {
 
 test("edit a palette", () => {
     stubPopovers();
-    const { container, given } = draw({ kind: "json", schema: describe(Palette.min(2).max(3)) }, [
-        "#e0eaff",
-        "#241d9a",
-    ]);
+    const { container, given } = draw<readonly string[]>(
+        (properties) => <PaletteInput {...properties} minItems={2} maxItems={3} />,
+        ["#e0eaff", "#241d9a"],
+    );
 
     // adding repeats the last color up to the most, a swatch's popover moves its color and removes it
     press(container, "Add color");
@@ -219,7 +171,7 @@ test("edit a palette", () => {
 
 test("edit a length", () => {
     stubPopovers();
-    const { given, type } = draw(typeOf(Dimension), px(12));
+    const { given, type } = draw(DimensionInput, px(12));
     type("16");
 
     expect(given).toEqual([px(16)]);
@@ -228,7 +180,7 @@ test("edit a length", () => {
 test("edit corner radii", () => {
     // set all four, then turn each one apart and change the top left
     stubPopovers();
-    const { container, given } = draw(typeOf(Corners), Corners.all(px(8)));
+    const { container, given } = draw(CornersInput, Corners.all(px(8)));
     fill(container, "All corners", "12");
     press(container, "Each corner");
     fill(container, "Top left", "0");
@@ -239,7 +191,7 @@ test("edit corner radii", () => {
 test("draw a stroke outside the box", () => {
     stubPopovers();
     const start: Stroke = { color: "#000000", width: px(1), style: "solid", align: "inside" };
-    const { container, given } = draw(typeOf(Stroke), start);
+    const { container, given } = draw(StrokeInput, start);
     press(container, "Outside");
 
     expect(given).toEqual([{ ...start, align: "outside" }]);
@@ -256,7 +208,7 @@ test("edit shadows", () => {
         spread: px(0),
         inset: false,
     };
-    const { container, given } = draw(typeOf(ShadowStack), [old]);
+    const { container, given } = draw(ShadowStackInput, [old]);
     press(container, "Add shadow");
     const top = present(container.querySelector("[aria-label='Shadow 1']"), "the top shadow");
     press(top, "Inner shadow");
@@ -289,7 +241,7 @@ test("pick a typeface", () => {
         letterSpacing: px(0),
         lineHeight: 1.5,
     };
-    const { container, given } = draw(typeOf(Typography), start);
+    const { container, given } = draw(TypographyInput, start);
 
     // pick the family, then read the weights its faces draw
     press(container, "Font family");
@@ -331,7 +283,7 @@ test("edit a duration", () => {
         delay: {},
         timingFunction: [0, 0, 0.58, 1],
     };
-    const { container, given } = draw(typeOf(Transition), start);
+    const { container, given } = draw(TransitionInput, start);
     fill(container, "Duration", "300");
 
     expect(given).toEqual([{ ...start, duration: { milliseconds: 300 } }]);
@@ -348,7 +300,7 @@ test("lay out children", () => {
         isWrapping: false,
         padding: BoxSides.all(px(0)),
     };
-    const { container, given } = draw(typeOf(Layout), start);
+    const { container, given } = draw(LayoutInput, start);
     press(container, "Column");
     fill(container, "All sides", "16");
 
@@ -369,7 +321,7 @@ test("size a box", () => {
         minHeight: none,
         maxHeight: none,
     };
-    const { container, given } = draw(typeOf(Size), start);
+    const { container, given } = draw(SizeInput, start);
 
     // pick fill in the width's menu, then turn on its min width there
     press(container, "Width sizing");
@@ -392,7 +344,7 @@ test("cut text after some lines", () => {
         wrap: "wrap",
         truncation: { kind: "none" },
     };
-    const { container, given } = draw(typeOf(TextFormat), start);
+    const { container, given } = draw(TextFormatInput, start);
     press(container, "Text settings");
     press(container, "Cut after lines");
     fill(container, "Lines", "3");
@@ -405,9 +357,9 @@ test("cut text after some lines", () => {
 
 test("add filters and features", () => {
     stubPopovers();
-    const filters = draw(typeOf(FilterStack), []);
+    const filters = draw(FilterStackInput, []);
     press(filters.container, "Add filter");
-    const features = draw(typeOf(FontFeatures), {});
+    const features = draw(FontFeaturesInput, {});
     const tag = present(
         features.container.querySelector<HTMLInputElement>("input[aria-label='New tag']"),
         "the new tag",
@@ -426,7 +378,9 @@ test("add filters and features", () => {
 test("edit a Temporal duration", () => {
     // change the hours, add minutes below them, then remove the hours
     stubPopovers();
-    const { container, given } = draw(typeOf(Duration), { hours: 1 });
+    const { container, given } = draw(DurationInput, {
+        hours: 1,
+    });
     fill(container, "Amount", "2");
     press(container, "Add unit");
     const minutes = present(
@@ -448,7 +402,9 @@ test("edit a Temporal duration", () => {
 
 test("carry fractional units", () => {
     stubPopovers();
-    const { container, given } = draw(typeOf(Duration), { hours: 1 });
+    const { container, given } = draw(DurationInput, {
+        hours: 1,
+    });
     fill(container, "Amount", "1.5");
 
     expect(given).toEqual([{ hours: 1, minutes: 30 }]);
@@ -456,7 +412,9 @@ test("carry fractional units", () => {
 
 test("repeat on weekdays", () => {
     stubPopovers();
-    const { container, given } = draw(typeOf(RecurrenceRule), { frequency: "weekly" });
+    const { container, given } = draw(RecurrenceInput, {
+        frequency: "weekly",
+    });
     fill(container, "Every", "2");
     press(container, "Monday");
     press(container, "Friday");
@@ -473,7 +431,7 @@ test("repeat on weekdays", () => {
 test("edit money", () => {
     const start: Money = { amount: 1250, currency: "EUR" };
     stubPopovers();
-    const { container, given } = draw(typeOf(Money), start);
+    const { container, given } = draw(MoneyInput, start);
     fill(container, "Amount", "19.99");
 
     expect(given).toEqual([{ amount: 1999, currency: "EUR" }]);
@@ -481,7 +439,10 @@ test("edit money", () => {
 
 test("rate by stars", () => {
     stubPopovers();
-    const { container, given } = draw(typeOf(Rating.max(3)), 2);
+    const { container, given } = draw<Rating>(
+        (properties) => <RatingInput {...properties} most={3} />,
+        2,
+    );
     const stars = container.querySelectorAll("[data-slot=toggle-group-item], button");
     press(container, "3 stars");
     press(container, "3 stars");
@@ -491,7 +452,7 @@ test("rate by stars", () => {
 
 test("edit a web address", () => {
     stubPopovers();
-    const { container, given } = draw(typeOf(Url), undefined);
+    const { container, given } = draw(UrlInput);
     const input = present(
         container.querySelector<HTMLInputElement>("input[type=url]"),
         "the address",
@@ -507,12 +468,10 @@ test("edit a web address", () => {
 
 test("reset to inherited", () => {
     // start unset, with half in force
-    const { container, given, type } = drawLabelled({
-        label: "Opacity",
-        type: { kind: "number", format: { style: "percent" } },
-        start: undefined,
-        inherited: 0.5,
-    });
+    const { container, given, type } = drawLabelled<number>(
+        { label: "Opacity", start: undefined, inherited: 0.5 },
+        (input) => <NumberInput {...input} start={undefined} format={{ style: "percent" }} />,
+    );
     const seen = () => ({
         state: container.querySelector("[data-slot=field]")?.getAttribute("data-state"),
         shown: container.querySelector("input")?.value,
@@ -536,12 +495,10 @@ test("reset to inherited", () => {
 
 test("edit mixed values", () => {
     // press the mark, which the label names and which hands the focus to the input
-    const { container, given, type } = drawLabelled({
-        label: "Title",
-        type: { kind: "text" },
-        start: MIXED,
-        inherited: undefined,
-    });
+    const { container, given, type } = drawLabelled<JsonValue | undefined>(
+        { label: "Title", start: MIXED, inherited: undefined },
+        (input) => <ValueInput {...input} type={{ kind: "text" }} />,
+    );
     const mark = present(
         [...container.querySelectorAll("button")].find((button) => nameOf(button) === "Mixed"),
         "the mark of mixed values",
@@ -571,12 +528,10 @@ test("share equal values", () => {
 });
 
 test("add a stroke", () => {
-    const { container, given } = drawLabelled({
-        label: "Stroke",
-        type: typeOf(Stroke),
-        start: undefined,
-        inherited: undefined,
-    });
+    const { container, given } = drawLabelled<Stroke>(
+        { label: "Stroke", layout: "fieldset", start: undefined, inherited: undefined },
+        (input) => <StrokeInput {...input} />,
+    );
     const before = [...container.querySelectorAll("input, select")].length;
     press(container, "Add Stroke");
 
@@ -587,12 +542,10 @@ test("add a stroke", () => {
 });
 
 test("show unbound types", () => {
-    const { container } = drawLabelled({
-        label: "Type",
-        type: typeOf(Typography.bindable),
-        start: undefined,
-        inherited: undefined,
-    });
+    const { container } = drawLabelled<Bindable<Typography>>(
+        { label: "Type", layout: "fieldset", start: undefined, inherited: undefined },
+        (input) => <TypographyInput {...input} />,
+    );
 
     // the value inside hands its add action to the binding's legend, which draws the only legend
     expect(
@@ -604,40 +557,11 @@ test("show unbound types", () => {
     ).toEqual([["Bind to token", "Add Type"]]);
 });
 
-test("mark unreadable values", () => {
-    // store text where an opacity belongs, as data from before a schema changed would
-    const { container } = render(() => (
-        <>
-            <ValueField
-                label="Opacity"
-                type={typeOf(Opacity)}
-                value="half"
-                onValueChange={() => {}}
-            />
-            <ValueField
-                label="Name"
-                type={{ kind: "text" }}
-                value="Card"
-                onValueChange={() => {}}
-            />
-        </>
-    ));
-    const inputs = [...container.querySelectorAll("input")];
-
-    // the opacity says it cannot be read, and the field beside it keeps working
-    expect(inputs.map((input) => [input.value, input.getAttribute("aria-invalid")])).toEqual([
-        ["This value cannot be read", "true"],
-        ["Card", null],
-    ]);
-});
-
 test("reset composite values", () => {
-    const { container, given } = drawLabelled({
-        label: "Corners",
-        type: typeOf(Corners),
-        start: Corners.all(px(8)),
-        inherited: undefined,
-    });
+    const { container, given } = drawLabelled<Corners>(
+        { label: "Corners", layout: "fieldset", start: Corners.all(px(8)), inherited: undefined },
+        (input) => <CornersInput {...input} />,
+    );
     const legend = present(container.querySelector("legend"), "the legend");
     const isInLegend = buttonNames(legend).includes("Reset Corners");
     press(container, "Reset Corners");
@@ -646,32 +570,43 @@ test("reset composite values", () => {
 });
 
 /** Draw a labelled value's field from a start and the value in force, recording what it gives. */
-function drawLabelled(options: {
-    readonly label: string;
-    readonly type: ActionValue;
-    readonly start: JsonValue | undefined | typeof MIXED;
-    readonly inherited: JsonValue | undefined;
-}) {
+function drawLabelled<Value extends JsonValue | undefined>(
+    options: {
+        readonly label: string;
+        readonly layout?: "control" | "fieldset";
+        readonly start: Value | undefined | typeof MIXED;
+        readonly inherited: Value | undefined;
+    },
+    input: (properties: InputProperties<Value>) => JSX.Element,
+) {
     stubPopovers();
-    const given: (JsonValue | undefined)[] = [];
-    const [value, setValue] = createSignal<JsonValue | undefined | typeof MIXED>(options.start);
+    const given: (Value | undefined)[] = [];
+    const [shown, show] = createSignal<{ readonly value: Value | undefined | typeof MIXED }>({
+        value: options.start,
+    });
     const { container } = render(() => (
         <ValueField
             label={options.label}
-            type={options.type}
-            value={value()}
+            layout={options.layout}
+            value={shown().value}
             inherited={options.inherited}
             onValueChange={(next) => {
                 given.push(next);
-                setValue(() => next);
+                show({ value: next });
             }}
-        />
+            onReset={() => {
+                given.push(undefined);
+                show({ value: undefined });
+            }}
+        >
+            {input}
+        </ValueField>
     ));
     const type = (text: string) => {
-        const input = present(container.querySelector("input"), "the input");
-        input.focus();
-        input.value = text;
-        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        const element = present(container.querySelector("input"), "the input");
+        element.focus();
+        element.value = text;
+        element.dispatchEvent(new InputEvent("input", { bubbles: true }));
         flush();
     };
 
@@ -686,11 +621,6 @@ function buttonNames(root: Element): string[] {
 /** A length in pixels. */
 function px(value: number): Dimension {
     return { value, unit: "px" };
-}
-
-/** Type a value's schema as the JSON a JSON input takes. */
-function typeOf(definition: schema.Schema): ActionValue {
-    return { kind: "json", schema: describe(definition) };
 }
 
 /** Type a number into the number field of a name, or into the input inside it. */
@@ -739,26 +669,3 @@ function press(root: Element, label: string, popover?: string): void {
     ).click();
     flush();
 }
-
-/** Describe a schema as the JSON Schema a JSON input carries. */
-function describe(definition: schema.Schema): JsonObject {
-    return JsonValue.object(toJsonSchema(definition));
-}
-
-test("load a schema's input", async () => {
-    // draw a color's field, loading its input unless another test loaded it first
-    stubPopovers();
-    const { container } = render(() => (
-        <ValueField
-            type={{ kind: "json", schema: JsonValue.object(toJsonSchema(Color.schema)) }}
-            value="#f76b15"
-            onValueChange={() => undefined}
-        />
-    ));
-
-    await expect
-        .poll(
-            () => container.querySelector<HTMLInputElement>("input[data-slot=color-field]")?.value,
-        )
-        .toBe("#f76b15");
-});

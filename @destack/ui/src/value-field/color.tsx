@@ -3,7 +3,6 @@ import caretRight from "@destack/icon/phosphor/caret-right";
 import minusIcon from "@destack/icon/phosphor/minus";
 import plusIcon from "@destack/icon/phosphor/plus";
 import { t } from "@destack/locale";
-import { type JsonObject, LocalReference, schema } from "@destack/schema";
 import { type Bindable, type Reference } from "@destack/style";
 import * as style from "@destack/style";
 import { radius, space } from "@destack/theme/tokens.stylex";
@@ -24,7 +23,7 @@ import { Sortable, SortableContainer, SortableItem, type SortableMove } from "..
 import { Tabs, TabsContent, TabsList, TabsTitle, TabsTrigger } from "../tabs/index.ts";
 import { TokenBinding, TokenList } from "./bindable.tsx";
 import { ValueSet } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
+import type { InputProperties } from "./input.tsx";
 
 /** The color a list of colors adds first, before it has one to repeat. */
 const FIRST_COLOR = "#ffffff";
@@ -58,35 +57,17 @@ const styles = style.create({
     },
 });
 
-/** Render the input of a color: a swatch that opens a picker, its text and its opacity. */
-export function ColorInput(properties: NamedValueInputProperties): JSX.Element {
-    return (
-        <ColorRow
-            label={properties["aria-label"]}
-            disabled={properties.disabled}
-            value={typeof properties.value === "string" ? properties.value : undefined}
-            onValueChange={(next) => properties.onValueChange(next)}
-        />
-    );
-}
-
-/** Render a color of a value, or a reference to a color token in its place. */
-export function ColorPart(properties: {
-    /** What the color is called. */
-    readonly label: string | undefined;
-    /** Whether it takes no input. */
-    readonly disabled: boolean | undefined;
-    /** The color, or its token. */
-    readonly value: Bindable<string>;
-    /** Handle the color or its token changing. */
-    readonly onValueChange: (value: Bindable<string>) => void;
-    /** What the picker's own tab shows in place of the color's, such as a paint's picker. */
-    readonly custom?: JSX.Element;
-}): JSX.Element {
+/** Render the input of a color, or a reference to a color token in its place. */
+export function ColorInput(
+    properties: InputProperties<Bindable<string>> & {
+        /** What the picker's own tab shows in place of the color's, such as a paint's picker. */
+        readonly custom?: JSX.Element;
+    },
+): JSX.Element {
     return (
         <TokenBinding
             type="color"
-            label={properties.label}
+            label={properties["aria-label"]}
             disabled={properties.disabled}
             value={properties.value}
             onValueChange={properties.onValueChange}
@@ -95,7 +76,7 @@ export function ColorPart(properties: {
         >
             {(color, bind) => (
                 <ColorRow
-                    label={properties.label}
+                    label={properties["aria-label"]}
                     disabled={properties.disabled}
                     value={color()}
                     end={bind}
@@ -205,12 +186,21 @@ function ColorRow(properties: {
 }
 
 /** Render a palette: swatches a drag reorders, each picked or removed in its popover. */
-export function PaletteInput(properties: NamedValueInputProperties): JSX.Element {
+export function PaletteInput(
+    properties: InputProperties<readonly string[]> & {
+        /** The fewest colors it takes, none by default. */
+        readonly minItems?: number | undefined;
+        /** The most colors it takes, any number by default. */
+        readonly maxItems?: number | undefined;
+    },
+): JSX.Element {
     // key each color by its value and how often it came before, as colors repeat
     const locale = useLocale();
-    const colors = (): readonly string[] =>
-        readValue(properties.value, schema.array(schema.string())) ?? [];
-    const entries = (): readonly { readonly key: string; readonly color: string }[] => {
+    const colors = (): readonly string[] => properties.value ?? [];
+    const entries = (): readonly {
+        readonly key: string;
+        readonly color: string;
+    }[] => {
         const seen = new Map<string, number>();
 
         return colors().map((each) => {
@@ -223,10 +213,8 @@ export function PaletteInput(properties: NamedValueInputProperties): JSX.Element
 
     // write the colors back changed, within the fewest and the most
     const write = (next: readonly string[]): void => properties.onValueChange([...next]);
-    const isFewest = (): boolean =>
-        colors().length <= limitOf(properties.type.schema, "minItems", 0);
-    const isMost = (): boolean =>
-        colors().length >= limitOf(properties.type.schema, "maxItems", Infinity);
+    const isFewest = (): boolean => colors().length <= (properties.minItems ?? 0);
+    const isMost = (): boolean => colors().length >= (properties.maxItems ?? Infinity);
     const move = ({ id, previous }: SortableMove): void => {
         // place the moved color after the one it lands after
         const rest = entries().filter((entry) => entry.key !== id);
@@ -393,17 +381,4 @@ function blendOf(colors: readonly string[]): string {
     const stops = colors.length === 1 ? [...colors, ...colors] : colors;
 
     return `linear-gradient(to right in oklab, ${stops.join(", ")})`;
-}
-
-/** Read a limit of a schema, such as its most items, at its root or in its named definition. */
-function limitOf(description: JsonObject, keyword: "minItems" | "maxItems", none: number): number {
-    // take the root's own, then the named definition's
-    const name = LocalReference.root(description);
-    const definitions = schema
-        .record(schema.string(), schema.jsonObject())
-        .safeParse(description["$defs"]).data;
-    const definition = name === null ? undefined : definitions?.[name];
-    const found = description[keyword] ?? definition?.[keyword];
-
-    return typeof found === "number" ? found : none;
 }

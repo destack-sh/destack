@@ -4,17 +4,17 @@ import type { JSX } from "@destack/view";
 import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
 import { Slider } from "../slider/index.ts";
-import { NumberPart } from "./dimension.tsx";
+import { NumberInput } from "./dimension.tsx";
 import { ValueSet, valueStyles } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
+import type { InputProperties } from "./input.tsx";
 
 /** The steps of an opacity, one percent each. */
 const STEP = 0.01;
 
 /** Render the input of an opacity: a slider from none to all, and its percent typed beside it. */
-export function OpacityInput(properties: NamedValueInputProperties): JSX.Element {
+export function OpacityInput(properties: InputProperties<Opacity>): JSX.Element {
     // read the opacity, opaque where none is given
-    const opacity = (): Opacity => readValue(properties.value, Opacity) ?? Opacity.initial;
+    const opacity = (): Opacity => properties.value ?? Opacity.initial;
     const label = (): string => properties.label ?? properties["aria-label"] ?? "";
 
     return (
@@ -36,8 +36,8 @@ export function OpacityInput(properties: NamedValueInputProperties): JSX.Element
                         }
                     }}
                 />
-                <NumberPart
-                    label={label()}
+                <NumberInput
+                    aria-label={label()}
                     start={<Icon icon={opacityIcon} />}
                     min={0}
                     max={1}

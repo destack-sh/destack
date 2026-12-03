@@ -1,15 +1,8 @@
 import hexagonIcon from "@destack/icon/phosphor/hexagon";
 import linkBreakIcon from "@destack/icon/phosphor/link-break";
 import { t } from "@destack/locale";
-import { type JsonValue, present } from "@destack/schema";
-import {
-    type Bindable,
-    Color,
-    Dimension,
-    FontFamily,
-    Reference,
-    type TokenType,
-} from "@destack/style";
+import { present } from "@destack/schema";
+import { type Bindable, Reference, type TokenType } from "@destack/style";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { TOKENS, type TokenEntry, type TokenGroup } from "@destack/theme";
@@ -30,13 +23,8 @@ import {
 import { useFieldControl } from "../field/control.ts";
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
-import { Binding } from "./binding.ts";
-import { ColorPart } from "./color.tsx";
-import { DimensionPart } from "./dimension.tsx";
-import { FontFamilyPart } from "./font.tsx";
-import { ValueSet, valueStyles } from "./group.tsx";
+import { valueStyles } from "./group.tsx";
 import { TokenProbe } from "./probe.ts";
-import { type NamedValueInputProperties, ValueField } from "./value-field.tsx";
 
 /** A token's button too narrow for its name and what it draws, which keeps its name. */
 const NARROW_QUERY = "@container token (max-width: 9rem)";
@@ -125,8 +113,8 @@ export interface TokenBindingProperties<Value> {
     readonly label: string | undefined;
     /** Whether it takes no input. */
     readonly disabled: boolean | undefined;
-    /** The value, or a reference to its token. */
-    readonly value: Bindable<Value>;
+    /** The value, or a reference to its token, none while none is given. */
+    readonly value: Bindable<Value> | undefined;
     /** Handle the value changing, or its binding. */
     readonly onValueChange: (value: Bindable<Value>) => void;
     /** Read the value a token draws now, which detaching it writes. */
@@ -137,97 +125,6 @@ export interface TokenBindingProperties<Value> {
     readonly children: (value: () => Value | undefined, bind: JSX.Element) => JSX.Element;
     /** Lay out the bound token and the button to detach it, inside one field by default. */
     readonly bound?: ((token: JSX.Element, detach: JSX.Element) => JSX.Element) | undefined;
-}
-
-/** Render the input of a value or a reference to a token, as its schema takes them. */
-export function BindableInput(properties: NamedValueInputProperties): JSX.Element {
-    // read the token type, and the description of the value itself
-    const binding = present(Binding.of(properties.type.schema), "a value or a token reference");
-    const literal = { kind: "json", schema: binding.literal } as const;
-    const value = (): unknown => properties.value;
-    const name = (): string | undefined => properties.label ?? properties["aria-label"];
-
-    // take the kit's own field of a length or a color, else the value's field beside a button to bind
-    if (binding.type === "dimension") {
-        return (
-            <DimensionPart
-                label={name()}
-                disabled={properties.disabled}
-                value={Dimension.bindable.parse(value() ?? Dimension.zero)}
-                onValueChange={(next) => properties.onValueChange(next)}
-            />
-        );
-    } else if (binding.type === "fontFamily") {
-        return (
-            <FontFamilyPart
-                label={name()}
-                disabled={properties.disabled}
-                value={FontFamily.bindable.parse(value() ?? ["sans-serif"])}
-                onValueChange={(next) => properties.onValueChange(next)}
-            />
-        );
-    } else if (binding.type === "color") {
-        return (
-            <ColorPart
-                label={name()}
-                disabled={properties.disabled}
-                value={Color.bindable.parse(value() ?? "#000000")}
-                onValueChange={(next) => properties.onValueChange(next)}
-            />
-        );
-    }
-
-    // bind a value of several parts from its legend, as one pill while bound
-    const isWhole = Binding.isWhole(binding.type);
-
-    return (
-        <TokenBinding<JsonValue | undefined>
-            type={binding.type}
-            label={name()}
-            disabled={properties.disabled}
-            value={properties.value}
-            onValueChange={properties.onValueChange}
-            detach={(probe, reference) => probe.json(binding.type, reference)}
-            bound={
-                !isWhole
-                    ? undefined
-                    : (token, unbind) => (
-                          <ValueSet label={properties.label} aria-label={name()} actions={unbind}>
-                              <InputGroup>{token}</InputGroup>
-                          </ValueSet>
-                      )
-            }
-        >
-            {(own, bind) => {
-                // offer to bind a value of several parts from its legend, else inside its input,
-                //  the field made where it stands so it sits in the set around it
-                const field = (): JSX.Element => (
-                    <ValueField
-                        type={literal}
-                        aria-label={name()}
-                        required
-                        disabled={properties.disabled}
-                        value={own()}
-                        onValueChange={properties.onValueChange}
-                    />
-                );
-                if (isWhole) {
-                    return (
-                        <ValueSet label={properties.label} aria-label={name()} actions={bind}>
-                            {field()}
-                        </ValueSet>
-                    );
-                }
-
-                return (
-                    <div {...style.attrs(styles.over, groupMarker)}>
-                        <div {...style.attrs(styles.field)}>{field()}</div>
-                        <span {...style.attrs(styles.slot)}>{bind}</span>
-                    </div>
-                );
-            }}
-        </TokenBinding>
-    );
 }
 
 /** Render a value bound to a token as its token, else its own input, with a menu to bind it. */

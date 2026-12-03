@@ -1,10 +1,12 @@
 import { t } from "@destack/locale";
-import { CubicBezier, Easing, EASINGS } from "@destack/style";
+import { type Bindable, CubicBezier, Easing, EASINGS } from "@destack/style";
 import * as style from "@destack/style";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { For, type JSX, Show, useLocale } from "@destack/view";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
+import { TokenBinding } from "./bindable.tsx";
+import { valueStyles } from "./group.tsx";
+import type { InputProperties } from "./input.tsx";
 
 /** The key of a curve CSS names with no keyword, which the menu lists by its numbers. */
 const CUSTOM = "custom";
@@ -31,12 +33,37 @@ const styles = style.create({
     },
 });
 
-/** Render the input of an easing: the curves CSS names, each drawn, and a custom one. */
-export function CubicBezierInput(properties: NamedValueInputProperties): JSX.Element {
+/** Render the input of an easing, or a reference to a cubic bezier token in its place. */
+export function CubicBezierInput(properties: InputProperties<Bindable<CubicBezier>>): JSX.Element {
+    return (
+        <TokenBinding
+            type="cubicBezier"
+            label={properties["aria-label"]}
+            disabled={properties.disabled}
+            value={properties.value ?? EASINGS["ease-out"].curve}
+            onValueChange={properties.onValueChange}
+            detach={(probe, reference) => probe.cubicBezier(reference)}
+        >
+            {(curve, bind) => (
+                <div {...style.attrs(valueStyles.item)}>
+                    <CurveSelect
+                        aria-label={properties["aria-label"]}
+                        disabled={properties.disabled}
+                        value={curve()}
+                        onValueChange={properties.onValueChange}
+                    />
+                    {bind}
+                </div>
+            )}
+        </TokenBinding>
+    );
+}
+
+/** Render a menu of the curves CSS names, each drawn, and a custom one. */
+function CurveSelect(properties: InputProperties<CubicBezier>): JSX.Element {
     // read the curve, an ease out where none is given, by its keyword where CSS names it
     const locale = useLocale();
-    const curve = (): CubicBezier =>
-        readValue(properties.value, CubicBezier) ?? EASINGS["ease-out"].curve;
+    const curve = (): CubicBezier => properties.value ?? EASINGS["ease-out"].curve;
     const key = (): string => CubicBezier.easing(curve()) ?? CUSTOM;
     const choose = (next: string): void => {
         const easing = Easing.safeParse(next).data;

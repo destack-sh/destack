@@ -2,7 +2,7 @@ import bounceIcon from "@destack/icon/phosphor/wave-sine";
 import durationIcon from "@destack/icon/phosphor/timer";
 import stepsIcon from "@destack/icon/phosphor/stairs";
 import { type Message, t } from "@destack/locale";
-import { field } from "@destack/object";
+import { Choice, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import {
     CubicBezier,
@@ -24,9 +24,11 @@ import { CurveField } from "../curve-field/index.ts";
 import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
-import { NumberPart } from "../value-field/dimension.tsx";
-import { choiceType, jsonType, ValuePart, ValueSet } from "../value-field/group.tsx";
-import { TimePart } from "../value-field/transition.tsx";
+import { NumberInput } from "../value-field/dimension.tsx";
+import { CubicBezierInput } from "../value-field/bezier.tsx";
+import { choices, ValueSet } from "../value-field/group.tsx";
+import { ChoiceInput } from "../value-field/input.tsx";
+import { TimeInput } from "../value-field/time.tsx";
 
 /** The points a preview draws a timing function with, smooth at the size it shows. */
 const PREVIEW_POINTS = 48;
@@ -61,11 +63,10 @@ const STARTS = {
     spring: { kind: "spring", duration: { milliseconds: 400 }, bounce: 0.2 },
 } satisfies Record<TimingKind, TimingFunction>;
 
-/** The types of a timing function's parts. */
-const TYPES = {
-    kind: choiceType(TimingKind.options, TIMING_KINDS),
-    curve: jsonType(CubicBezier.bindable),
-    position: choiceType(StepPosition.options, STEP_POSITIONS),
+/** The choices of a timing function's kind and step position. */
+const CHOICES = {
+    kind: choices(TimingKind.options, TIMING_KINDS),
+    position: choices(StepPosition.options, STEP_POSITIONS),
 };
 
 /** The styles of a timing function's input. */
@@ -164,13 +165,15 @@ function TimingFieldBody(
         <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
             {/* Kind, then how it eases over its time, an own curve edited on a plot */}
             <FieldGroup columns={1}>
-                <ValuePart
-                    type={TYPES.kind}
-                    schema={TimingKind}
-                    label={t.context("label")`Kind`}
-                    value={kind()}
+                <ChoiceInput
+                    aria-label={locale.render(t.context("label")`Kind`)}
+                    required
                     disabled={properties.disabled}
-                    onValueChange={(next) => properties.onValueChange(STARTS[next])}
+                    choices={CHOICES.kind.map((each) => Choice.of(each, locale))}
+                    value={kind()}
+                    onValueChange={(next) =>
+                        properties.onValueChange(STARTS[TimingKind.parse(next)])
+                    }
                 />
                 <Show when={own()} fallback={<TimingPreview timing={timing()} />}>
                     {(current) => (
@@ -207,12 +210,10 @@ function TimingFieldBody(
             {/* A curve, its keyword or its token */}
             <Show when={curve()}>
                 {(current) => (
-                    <ValuePart
-                        type={TYPES.curve}
-                        schema={CubicBezier.bindable}
-                        label={t.context("label")`Easing`}
-                        value={current()}
+                    <CubicBezierInput
+                        aria-label={locale.render(t.context("label")`Easing`)}
                         disabled={properties.disabled}
+                        value={current()}
                         onValueChange={(next) => properties.onValueChange(next)}
                     />
                 )}
@@ -222,8 +223,8 @@ function TimingFieldBody(
             <Show when={steps()}>
                 {(current) => (
                     <FieldGroup columns={2}>
-                        <NumberPart
-                            label={locale.render(t.context("label")`Steps`)}
+                        <NumberInput
+                            aria-label={locale.render(t.context("label")`Steps`)}
                             start={<Icon icon={stepsIcon} />}
                             min={1}
                             step={1}
@@ -233,14 +234,17 @@ function TimingFieldBody(
                                 properties.onValueChange({ ...current(), count })
                             }
                         />
-                        <ValuePart
-                            type={TYPES.position}
-                            schema={StepPosition}
-                            label={t.context("label")`Jump`}
-                            value={current().position}
+                        <ChoiceInput
+                            aria-label={locale.render(t.context("label")`Jump`)}
+                            required
                             disabled={properties.disabled}
+                            choices={CHOICES.position.map((each) => Choice.of(each, locale))}
+                            value={current().position}
                             onValueChange={(position) =>
-                                properties.onValueChange({ ...current(), position })
+                                properties.onValueChange({
+                                    ...current(),
+                                    position: StepPosition.parse(position),
+                                })
                             }
                         />
                     </FieldGroup>
@@ -251,8 +255,8 @@ function TimingFieldBody(
             <Show when={spring()}>
                 {(current) => (
                     <FieldGroup columns={2}>
-                        <TimePart
-                            label={locale.render(t.context("label")`Duration`)}
+                        <TimeInput
+                            aria-label={locale.render(t.context("label")`Duration`)}
                             icon={durationIcon}
                             disabled={properties.disabled}
                             value={current().duration}
@@ -262,8 +266,8 @@ function TimingFieldBody(
                                 }
                             }}
                         />
-                        <NumberPart
-                            label={locale.render(t.context("label")`Bounce`)}
+                        <NumberInput
+                            aria-label={locale.render(t.context("label")`Bounce`)}
                             start={<Icon icon={bounceIcon} />}
                             min={0}
                             max={1}

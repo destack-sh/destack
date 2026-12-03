@@ -2,7 +2,7 @@ import type { ActionInput, Choice } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
 import { type JSX, useLocale } from "@destack/view";
 import type { FieldOrientation } from "../field/index.ts";
-import { type MIXED, ValueField } from "../value-field/index.ts";
+import { type MIXED, ValueField, ValueInput } from "../value-field/index.ts";
 
 /** The properties of an input's field. */
 export interface ActionInputFieldProperties {
@@ -31,17 +31,22 @@ export function ActionInputField(properties: ActionInputFieldProperties): JSX.El
     };
 
     return (
-        <ValueField
+        <ValueField<JsonValue | undefined>
             label={label()}
             icon={input().icon}
             description={description()}
-            orientation={properties.orientation}
-            type={input().value}
+            orientation={input().value.kind === "boolean" ? "horizontal" : properties.orientation}
             value={properties.value}
             inherited={input().default}
             onValueChange={properties.onValueChange}
-            choices={properties.choices}
+            onReset={
+                input().presence === "required"
+                    ? undefined
+                    : () => properties.onValueChange(undefined)
+            }
             required={input().presence === "required"}
-        />
+        >
+            {(field) => <ValueInput {...field} type={input().value} choices={properties.choices} />}
+        </ValueField>
     );
 }

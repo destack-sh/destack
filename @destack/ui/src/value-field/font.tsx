@@ -28,10 +28,10 @@ import { Icon } from "../icon/index.ts";
 import { InputGroup, InputGroupAddon } from "../input-group/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { TokenBinding } from "./bindable.tsx";
-import { choiceType } from "./group.tsx";
-import { TagsParts } from "./tags.tsx";
+import { choices } from "./group.tsx";
+import { TagsInput } from "./tags.tsx";
 import { TypefaceCatalog, useTypeface } from "./typeface.ts";
-import { type NamedValueInputProperties, readValue, ValueField } from "./value-field.tsx";
+import { ChoiceInput, type InputProperties } from "./input.tsx";
 
 /** The styles of the inputs of fonts. */
 const styles = style.create({
@@ -62,48 +62,27 @@ const START_FAMILY: FontFamily = ["sans-serif"];
 /** The weight an input starts at, a regular one. */
 const START_WEIGHT: FontWeight = 400;
 
-/** The type of a font weight, a choice its input lists as the family around draws. */
-const WEIGHT_TYPE = { kind: "choice", choices: [] } as const;
+/** The style an input starts at, an upright one. */
+const START_STYLE: FontStyle = "normal";
 
-/** The type of a font style, a choice of its values. */
-const STYLE_TYPE = choiceType(FontStyle.options, FONT_STYLES);
+/** The choices of a font style. */
+const STYLE_CHOICES = choices(FontStyle.options, FONT_STYLES);
 
-/** Render the input of a font family: a picker of fonts, each in its own face. */
-export function FontFamilyInput(properties: NamedValueInputProperties): JSX.Element {
-    return (
-        <FontPicker
-            label={properties["aria-label"]}
-            disabled={properties.disabled}
-            value={readValue(properties.value, FontFamily) ?? START_FAMILY}
-            onValueChange={(next) => properties.onValueChange(next)}
-        />
-    );
-}
-
-/** Render the fonts of a value, or a reference to a font family token in their place. */
-export function FontFamilyPart(properties: {
-    /** What the fonts are called. */
-    readonly label: string | undefined;
-    /** Whether it takes no input. */
-    readonly disabled: boolean | undefined;
-    /** The fonts, or their token. */
-    readonly value: Bindable<FontFamily>;
-    /** Handle the fonts or their token changing. */
-    readonly onValueChange: (value: Bindable<FontFamily>) => void;
-}): JSX.Element {
+/** Render the input of a font family, or a reference to a font family token in its place. */
+export function FontFamilyInput(properties: InputProperties<Bindable<FontFamily>>): JSX.Element {
     return (
         <TokenBinding
             type="fontFamily"
-            label={properties.label}
+            label={properties["aria-label"]}
             disabled={properties.disabled}
-            value={properties.value}
+            value={properties.value ?? START_FAMILY}
             onValueChange={properties.onValueChange}
             detach={(probe, reference) => probe.fontFamily(reference)}
             css={(families) => FontFamily.css(families)}
         >
             {(families, bind) => (
                 <FontPicker
-                    label={properties.label}
+                    label={properties["aria-label"]}
                     disabled={properties.disabled}
                     value={families() ?? START_FAMILY}
                     end={bind}
@@ -251,62 +230,73 @@ export function FontPicker(properties: {
     );
 }
 
-/** Render the input of a font weight: the weights its family draws, and any other it is given. */
-export function FontWeightInput(properties: NamedValueInputProperties): JSX.Element {
-    // read the weight, a regular one where none is given
-    const locale = useLocale();
-    const weight = (): FontWeight => readValue(properties.value, FontWeight) ?? START_WEIGHT;
-    const typeface = useTypeface();
-
+/** Render the input of a font weight, or a reference to a font weight token in its place. */
+export function FontWeightInput(properties: InputProperties<Bindable<FontWeight>>): JSX.Element {
     // list the weights the family around draws, else every named one, and the weight given
-    const choices = (): Choice[] => {
+    const locale = useLocale();
+    const typeface = useTypeface();
+    const weights = (weight: FontWeight): Choice[] => {
         // name each weight the family draws
         const drawn = typeface()?.weights("normal");
         const named = Object.values(FONT_WEIGHTS)
             .filter((each) => drawn === undefined || drawn.includes(each.weight))
-            .map((each) => Choice.of({ value: String(each.weight), title: each.title }, locale));
+            .map((each) => Choice.of({ value: each.weight, title: each.title }, locale));
 
         // add the weight given where no name fits it
-        const isNamed = named.some((each) => each.value === String(weight()));
+        const isNamed = named.some((each) => each.value === weight);
 
-        return isNamed ? named : [...named, Choice.of({ value: String(weight()) }, locale)];
-    };
-    const give = (key: unknown): void => {
-        const next = FontWeight.safeParse(Number(key)).data;
-        if (next !== undefined) {
-            properties.onValueChange(next);
-        }
+        return isNamed ? named : [...named, Choice.of({ value: weight }, locale)];
     };
 
     return (
-        <ValueField
-            type={WEIGHT_TYPE}
-            choices={choices()}
-            aria-label={properties["aria-label"]}
-            aria-describedby={properties["aria-describedby"]}
-            required
+        <TokenBinding
+            type="fontWeight"
+            label={properties["aria-label"]}
             disabled={properties.disabled}
-            value={String(weight())}
-            onValueChange={give}
-        />
+            value={properties.value ?? START_WEIGHT}
+            onValueChange={properties.onValueChange}
+            detach={(probe, reference) => probe.fontWeight(reference)}
+        >
+            {(weight, bind) => (
+                <InputGroup>
+                    <ChoiceInput
+                        aria-label={properties["aria-label"]}
+                        required
+                        disabled={properties.disabled}
+                        choices={weights(weight() ?? START_WEIGHT)}
+                        value={weight() ?? START_WEIGHT}
+                        onValueChange={(next) => properties.onValueChange(FontWeight.parse(next))}
+                    />
+                    <InputGroupAddon align="inline-end">{bind}</InputGroupAddon>
+                </InputGroup>
+            )}
+        </TokenBinding>
     );
 }
 
 /** Render the input of a font style: upright, italic or oblique. */
-export function FontStyleInput(properties: NamedValueInputProperties): JSX.Element {
-    return <ValueField {...properties} type={STYLE_TYPE} required />;
+export function FontStyleInput(properties: InputProperties<FontStyle>): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <ChoiceInput
+            aria-label={properties["aria-label"]}
+            required
+            disabled={properties.disabled}
+            choices={STYLE_CHOICES.map((each) => Choice.of(each, locale))}
+            value={properties.value ?? START_STYLE}
+            onValueChange={(next) => properties.onValueChange(FontStyle.parse(next))}
+        />
+    );
 }
 
 /** Render the input of OpenType features: each feature's tag and setting. */
-export function FontFeaturesInput(properties: NamedValueInputProperties): JSX.Element {
-    // read the features, none where none are given
-    const features = (): FontFeatures => readValue(properties.value, FontFeatures) ?? {};
-
+export function FontFeaturesInput(properties: InputProperties<FontFeatures>): JSX.Element {
     return (
-        <TagsParts
-            label={properties["aria-label"]}
-            disabled={properties.disabled === true}
-            value={features()}
+        <TagsInput
+            aria-label={properties["aria-label"]}
+            disabled={properties.disabled}
+            value={properties.value}
             schema={FontFeatures}
             start={1}
             step={1}
@@ -316,15 +306,12 @@ export function FontFeaturesInput(properties: NamedValueInputProperties): JSX.El
 }
 
 /** Render the input of variable font axes: each axis's tag and value. */
-export function FontVariationsInput(properties: NamedValueInputProperties): JSX.Element {
-    // read the axes, none where none are given
-    const variations = (): FontVariations => readValue(properties.value, FontVariations) ?? {};
-
+export function FontVariationsInput(properties: InputProperties<FontVariations>): JSX.Element {
     return (
-        <TagsParts
-            label={properties["aria-label"]}
-            disabled={properties.disabled === true}
-            value={variations()}
+        <TagsInput
+            aria-label={properties["aria-label"]}
+            disabled={properties.disabled}
+            value={properties.value}
             schema={FontVariations}
             start={0}
             step={0.1}

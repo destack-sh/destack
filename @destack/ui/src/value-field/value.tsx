@@ -6,7 +6,6 @@ import type { Localization } from "@destack/locale";
 import { type JSX, useLocale } from "@destack/view";
 import { ChoiceIcon } from "../action/choice-icon.tsx";
 import { Icon } from "../icon/index.ts";
-import { ObjectChip } from "./object.tsx";
 
 /** The text an absent value shows, a dash muted beside present ones. */
 const ABSENT = "–";
@@ -36,11 +35,11 @@ const styles = style.create({
 export interface ValueProperties {
     /** The value, as its field's type reads it. */
     readonly value: ObjectValue;
-    /** The object a reference or a subject points to, as a choice, absent to show its key. */
+    /** The object a reference or a subject points to, as a choice, none to show its key. */
     readonly related?: Choice | undefined;
 }
 
-/** Render one field's value by its kind: a choice by its icon and title, an object as its chip. */
+/** Render one field's value by its kind: a choice or an object by its icon and title. */
 export function Value(properties: ValueProperties): JSX.Element {
     const locale = useLocale();
 
@@ -74,17 +73,13 @@ function draw(value: ObjectValue, related: Choice | undefined, locale: Localizat
             </span>
         );
     }
-    // show another object or a principal as its chip, else by its key
+    // show another object or a principal by its icon and title, else by its key
     else if (value.kind === "reference" || value.kind === "subject") {
-        const icon = related?.icon;
-        const glyph = icon === undefined || "file" in icon ? undefined : icon;
-
         return (
-            <ObjectChip
-                title={related?.title ?? value.value}
-                {...(glyph === undefined ? {} : { glyph })}
-                {...(related?.color === undefined ? {} : { color: related.color })}
-            />
+            <span {...style.attrs(styles.choice)}>
+                {related === undefined ? null : <ChoiceIcon choice={related} />}
+                <span {...style.attrs(styles.title)}>{related?.title ?? value.value}</span>
+            </span>
         );
     }
     // show structure as its JSON, muted

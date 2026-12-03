@@ -2,24 +2,10 @@ import arrowsLeftRightIcon from "@destack/icon/phosphor/arrows-left-right";
 import { type NumberFormat, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
 import { type ActionValue, Choice } from "@destack/object";
-import { canonicalize, type JsonValue, LocalReference, PlainDate, schema } from "@destack/schema";
+import { canonicalize, type JsonValue, PlainDate, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { color, font } from "@destack/theme/tokens.stylex";
-import {
-    createContext,
-    createSignal,
-    Errored,
-    flush,
-    For,
-    lazy,
-    Loading,
-    Show,
-    type JSX,
-    omit,
-    untrack,
-    useContext,
-    useLocale,
-} from "@destack/view";
+import { font } from "@destack/theme/tokens.stylex";
+import { createSignal, flush, For, Show, type JSX, untrack, useLocale } from "@destack/view";
 import { ChoiceIcon } from "../action/choice-icon.tsx";
 import {
     Combobox,
@@ -39,16 +25,12 @@ import {
     useFieldSize,
 } from "../field/field.tsx";
 import { Input } from "../input/index.ts";
-import { NumberField, NumberFieldInput, NumberFieldScrubArea } from "../number-field/index.ts";
-import { InputGroup, InputGroupAddon } from "../input-group/index.ts";
 import { Icon } from "@destack/ui/icon";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Switch } from "../switch/index.ts";
-import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { Textarea } from "../textarea/index.ts";
-import { BINDABLE, Binding } from "./binding.ts";
+import { NumberInput } from "./dimension.tsx";
 import { ValueSet } from "./group.tsx";
+import { ChoiceInput, type InputProperties, keyOf } from "./input.tsx";
 import {
     ValueHeadingContext,
     ValueLabel,
@@ -57,121 +39,29 @@ import {
     type ValueState,
 } from "./state.tsx";
 
-/** The most choices with icons laid out side by side as segments, past which they go in a menu. */
-const SEGMENTS = 4;
-
-/** The most choices with words alone laid out side by side, as more do not fit a field's width. */
-const WORD_SEGMENTS = 3;
-
 /** The styles of inputs of values. */
 const styles = style.create({
     frame: {
         display: "contents",
-    },
-    control: {
-        width: "100%",
-    },
-    scrub: {
-        display: "inline-flex",
-        alignItems: "center",
-        color: color.mutedForeground,
     },
     code: {
         fontFamily: font.code,
     },
 });
 
-/** What a JSON input takes: JSON its schema takes. */
-type JsonValueType = ActionValue & { readonly kind: "json" };
-
 /** The kinds of values a person gives. */
 export type ValueKind = ActionValue["kind"];
 
-/** The properties of the input of a value. */
-export interface ValueInputProperties<Type extends ActionValue = ActionValue> {
+/** The properties of the input of a value of a kind, such as an action's input. */
+export interface ValueInputProperties<
+    Type extends ActionValue = ActionValue,
+> extends InputProperties<JsonValue | undefined> {
     /** What it takes. */
     readonly type: Type;
-    /** The value, undefined while none is given. */
-    readonly value: JsonValue | undefined;
-    /** Handle the value changing, undefined for none. */
-    readonly onValueChange: (value: JsonValue | undefined) => void;
     /** The choices a person picks from, none for what they type. */
     readonly choices?: readonly Choice[] | undefined;
     /** Find the choices of what a person types, which are then not narrowed here. */
     readonly onSearch?: ((text: string) => void) | undefined;
-    /** What it is called, shown above or beside it. */
-    readonly label?: string | undefined;
-    /** What it is called where no label shows, such as a part of another value. */
-    readonly "aria-label"?: string | undefined;
-    /** The id of the element describing the value, none without one. */
-    readonly "aria-describedby"?: string | undefined;
-    /** Whether a form needs a value. */
-    readonly required?: boolean | undefined;
-    /** Whether it takes no input. */
-    readonly disabled?: boolean | undefined;
-}
-
-/** The inputs of kinds of values. */
-export type ValueInputs = {
-    readonly [Kind in ValueKind]: (
-        properties: ValueInputProperties<ActionValue & { readonly kind: Kind }>,
-    ) => JSX.Element;
-};
-
-/** The properties of the input of a named JSON value. */
-export type NamedValueInputProperties = ValueInputProperties<JsonValueType>;
-
-/** Read a field's value by its schema: none where unset, an error where it has another shape. */
-export function readValue<Value>(
-    value: JsonValue | undefined,
-    definition: schema.Schema<Value>,
-): Value | undefined {
-    // leave an unset value unset, as its field shows what applies in its place
-    if (value === undefined) {
-        return undefined;
-    }
-
-    // refuse a value of another shape, such as one stored before its schema changed
-    const read = definition.safeParse(value);
-    if (!read.success) {
-        const name = definition.meta()?.title ?? "value";
-        throw new TypeError(`a '${name}' has another shape: ${read.error.message}`);
-    }
-
-    return read.data;
-}
-
-/** The input of a named JSON value, such as a color's or a paint's. */
-export type NamedValueInput = (properties: NamedValueInputProperties) => JSX.Element;
-
-/** The inputs an app replaces: by kind, and by the name of a JSON value's schema. */
-interface Replacement {
-    /** The inputs by kind. */
-    readonly inputs: Partial<ValueInputs>;
-    /** The inputs of named JSON values, by their schema's name. */
-    readonly named: Readonly<Record<string, NamedValueInput>>;
-}
-
-/** The inputs an app replaces, none by default. */
-const ValueFieldsContext = createContext<Replacement>({ inputs: {}, named: {} });
-
-/** Replace the inputs of kinds of values, and of named JSON values, inside. */
-export function ValueFieldProvider(properties: {
-    /** The inputs, by the kind of value they take. */
-    readonly inputs?: Partial<ValueInputs>;
-    /** The inputs of named JSON values, by their schema's name, such as `paint`. */
-    readonly named?: Readonly<Record<string, NamedValueInput>>;
-    /** What uses them. */
-    readonly children?: JSX.Element;
-}): JSX.Element {
-    // keep those replaced further out
-    const outer = useContext(ValueFieldsContext);
-    const replaced = (): Replacement => ({
-        inputs: { ...outer.inputs, ...properties.inputs },
-        named: { ...outer.named, ...properties.named },
-    });
-
-    return <ValueFieldsContext value={replaced()}>{properties.children}</ValueFieldsContext>;
 }
 
 /** The mark of a value that several objects edited at once hold differently. */
@@ -187,32 +77,47 @@ export function sharedValue(
     return keys.every((key) => key === keys[0]) ? values[0] : MIXED;
 }
 
-/** The properties of a value's field: its label, its input's, and where its value stands. */
-export interface ValueFieldProperties<Type extends ActionValue = ActionValue> extends Omit<
-    ValueInputProperties<Type>,
-    "value"
-> {
+/** How a value's input lays out: one control under a label, or a set under a legend. */
+export type ValueLayout = "control" | "fieldset";
+
+/** The properties of a value's field: its label, where its value stands, and its input. */
+export interface ValueFieldProperties<Value> {
     /** The value: one given, none to leave the inherited one in force, or mixed across objects. */
-    readonly value: JsonValue | undefined | typeof MIXED;
+    readonly value: Value | undefined | typeof MIXED;
     /** The value in force while none is given, such as a declared default, none for none. */
-    readonly inherited?: JsonValue | undefined;
+    readonly inherited?: Value | undefined;
+    /** Handle the value changing, undefined to give it back to the one in force. */
+    readonly onValueChange: (value: Value) => void;
+    /** Give the value back to the one in force, none where it stays given. */
+    readonly onReset?: (() => void) | undefined;
+    /** What it is called, shown above or beside it. */
+    readonly label?: string | undefined;
+    /** What it is called where no label shows, such as a part of another value. */
+    readonly "aria-label"?: string | undefined;
     /** The icon beside the label, none for none. */
     readonly icon?: IconName | undefined;
     /** One sentence on what it takes, below the field, or on its label in a dense panel. */
     readonly description?: string | undefined;
     /** Whether the label sits above the field or beside it, above by default. */
     readonly orientation?: FieldOrientation | undefined;
+    /** How the input lays out, one control by default. */
+    readonly layout?: ValueLayout | undefined;
+    /** Whether a form needs a value. */
+    readonly required?: boolean | undefined;
+    /** Whether it takes no input. */
+    readonly disabled?: boolean | undefined;
+    /** Render the input of the value. */
+    readonly children: (input: InputProperties<Value>) => JSX.Element;
 }
 
-/** Render a value's field: its label and state, then its input, or a mark of mixed values. */
-export function ValueField(properties: ValueFieldProperties): JSX.Element {
+/** Render a value's field: its label, state and input, or a mark of mixed values. */
+export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.Element {
     // read where the value stands, and show the value given, else the one in force
-    const type = untrack(() => properties.type);
-    const isOwnLegend = type.kind === "json" && isSet(type);
+    const isFieldset = untrack(() => properties.layout === "fieldset");
     const fieldSize = useFieldSize();
     const state = (): ValueState =>
         properties.value === MIXED ? "mixed" : properties.value === undefined ? "unset" : "set";
-    const shown = (): JsonValue | undefined => {
+    const shown = (): Value | undefined => {
         const { value } = properties;
 
         return value === MIXED || value === undefined ? properties.inherited : value;
@@ -221,7 +126,7 @@ export function ValueField(properties: ValueFieldProperties): JSX.Element {
 
     // edit mixed values from a press on their mark, focus in the input, until a value is given
     const [isEditing, setEditing] = createSignal(false);
-    const give = (value: JsonValue | undefined): void => {
+    const give = (value: Value): void => {
         setEditing(false);
         properties.onValueChange(value);
     };
@@ -234,31 +139,48 @@ export function ValueField(properties: ValueFieldProperties): JSX.Element {
 
     // offer to give a given value back to the one in force
     const reset = (
-        <Show when={state() !== "unset" && properties.required !== true}>
-            <ValueReset
-                label={name()}
-                disabled={properties.disabled}
-                onReset={() => give(undefined)}
-            />
+        <Show when={state() !== "unset" && properties.onReset}>
+            {(onReset) => (
+                <ValueReset
+                    label={name()}
+                    disabled={properties.disabled}
+                    onReset={() => {
+                        setEditing(false);
+                        onReset()();
+                    }}
+                />
+            )}
         </Show>
     );
 
     // give the state and reset to the legend of a set, none to a part without a label
     const heading = untrack(() => properties.label) === undefined ? null : { state, reset };
 
-    // show the input, or the mark of mixed values until a person edits them
-    const input = (label: string | undefined): JSX.Element => (
+    // show the input, or the mark of mixed values until a person edits them, inside the field's context
+    const input = (): JSX.Element => (
         <div ref={(element) => (frame = element)} {...style.attrs(styles.frame)}>
             <Show
                 when={state() === "mixed" && !isEditing()}
-                fallback={
-                    <ValueControl
-                        {...omit(properties, "inherited", "icon", "description", "orientation")}
-                        label={label}
-                        value={shown()}
-                        onValueChange={give}
-                    />
-                }
+                fallback={properties.children({
+                    get value() {
+                        return shown();
+                    },
+                    onValueChange: give,
+                    get label() {
+                        return isFieldset ? properties.label : undefined;
+                    },
+                    get "aria-label"() {
+                        return properties.label === undefined
+                            ? properties["aria-label"]
+                            : undefined;
+                    },
+                    get required() {
+                        return properties.required;
+                    },
+                    get disabled() {
+                        return properties.disabled;
+                    },
+                })}
             >
                 <ValueMixed
                     aria-label={properties["aria-label"]}
@@ -271,26 +193,21 @@ export function ValueField(properties: ValueFieldProperties): JSX.Element {
 
     return (
         <Show
-            when={properties.label !== undefined && !isOwnLegend}
+            when={properties.label !== undefined && !isFieldset}
             fallback={
                 // a set draws its legend with the state, as a part without a label shows none
                 <ValueHeadingContext value={heading}>
                     <Show
-                        when={isOwnLegend && state() === "mixed" && !isEditing()}
-                        fallback={input(properties.label)}
+                        when={isFieldset && state() === "mixed" && !isEditing()}
+                        fallback={input()}
                     >
-                        <ValueSet label={properties.label}>{input(undefined)}</ValueSet>
+                        <ValueSet label={properties.label}>{input()}</ValueSet>
                     </Show>
                 </ValueHeadingContext>
             }
         >
             {/* A control under its label, or beside it */}
-            <Field
-                data-state={state()}
-                orientation={
-                    type.kind === "boolean" ? "horizontal" : (properties.orientation ?? "vertical")
-                }
-            >
+            <Field data-state={state()} orientation={properties.orientation ?? "vertical"}>
                 {/* Label, state and reset */}
                 <FieldHeader>
                     <ValueLabel
@@ -303,7 +220,7 @@ export function ValueField(properties: ValueFieldProperties): JSX.Element {
                 </FieldHeader>
 
                 {/* Input, then its description in a roomy form */}
-                {input(undefined)}
+                {input()}
                 <Show when={fieldSize === "default" && properties.description}>
                     {(said) => <FieldDescription>{said()}</FieldDescription>}
                 </Show>
@@ -312,39 +229,53 @@ export function ValueField(properties: ValueFieldProperties): JSX.Element {
     );
 }
 
-/** Render the input a value takes, by its kind. */
-function ValueControl(properties: ValueInputProperties): JSX.Element {
-    // take an app's input before the kit's
-    const { inputs: replaced } = useContext(ValueFieldsContext);
+/** Render the input of a value by its kind, JSON as text. */
+export function ValueInput(properties: ValueInputProperties): JSX.Element {
+    // choose among what an app lists, whatever kind it is of, else among the type's active ones
+    const locale = useLocale();
     const type = untrack(() => properties.type);
-    const inputs = { ...DEFAULTS, ...replaced };
-
-    // choose among what an app lists, whatever kind it is of
+    const held = untrack(() => properties.value);
+    const listed = (): readonly Choice[] =>
+        properties.choices ??
+        (properties.type.kind === "choice"
+            ? properties.type.choices
+                  .filter((each) => Choice.isOffered(each, held))
+                  .map((each) => Choice.of(each, locale))
+            : []);
     const isListed = untrack(() => (properties.choices ?? []).length > 0);
-    if (isListed && replaced[type.kind] === undefined && !FOUND.has(type.kind)) {
-        return <ChoiceInput {...properties} />;
+    if (isListed && !FOUND.has(type.kind)) {
+        return <ChoiceInput {...properties} choices={listed()} />;
     }
 
     // narrow what it takes to its kind
     switch (type.kind) {
         case "text":
-            return <inputs.text {...properties} type={{ kind: "text" }} />;
+            return <TextInput {...properties} />;
         case "number":
-            return <inputs.number {...properties} type={type} />;
+            return (
+                <NumberInput
+                    {...properties}
+                    value={typeof properties.value === "number" ? properties.value : undefined}
+                    start={<Icon icon={arrowsLeftRightIcon} />}
+                    min={type.minimum}
+                    max={type.maximum}
+                    step={type.step}
+                    format={formatOf(type)}
+                />
+            );
         case "boolean":
-            return <inputs.boolean {...properties} type={{ kind: "boolean" }} />;
+            return <BooleanInput {...properties} />;
         case "time":
-            return <inputs.time {...properties} type={{ kind: "time" }} />;
+            return <InstantInput {...properties} />;
         case "date":
-            return <inputs.date {...properties} type={{ kind: "date" }} />;
+            return <DateInput {...properties} />;
         case "choice":
-            return <inputs.choice {...properties} type={type} />;
+            return <ChoiceInput {...properties} choices={listed()} />;
         case "person":
-            return <inputs.person {...properties} type={{ kind: "person" }} />;
         case "object":
-            return <inputs.object {...properties} type={type} />;
+            return <FoundInput {...properties} />;
         case "json":
-            return <inputs.json {...properties} type={type} />;
+            return <JsonText {...properties} />;
     }
 }
 
@@ -366,37 +297,6 @@ function TextInput(properties: ValueInputProperties): JSX.Element {
     );
 }
 
-/** Render the input of a number, typed or scrubbed by dragging its leading handle sideways. */
-function NumberInput(
-    properties: ValueInputProperties<ActionValue & { readonly kind: "number" }>,
-): JSX.Element {
-    return (
-        <NumberField
-            aria-label={properties["aria-label"]}
-            aria-describedby={properties["aria-describedby"]}
-            value={typeof properties.value === "number" ? properties.value : undefined}
-            min={properties.type.minimum}
-            max={properties.type.maximum}
-            step={properties.type.step}
-            smallStep={properties.type.step}
-            format={formatOf(properties.type)}
-            required={properties.required}
-            disabled={properties.disabled}
-            onValueChange={(changed) => properties.onValueChange(changed)}
-        >
-            {/* Handle, then the typed number */}
-            <InputGroup>
-                <InputGroupAddon>
-                    <NumberFieldScrubArea xstyle={styles.scrub}>
-                        <Icon icon={arrowsLeftRightIcon} />
-                    </NumberFieldScrubArea>
-                </InputGroupAddon>
-                <NumberFieldInput />
-            </InputGroup>
-        </NumberField>
-    );
-}
-
 /** Render the input of a yes or no. */
 function BooleanInput(properties: ValueInputProperties): JSX.Element {
     return (
@@ -410,176 +310,8 @@ function BooleanInput(properties: ValueInputProperties): JSX.Element {
     );
 }
 
-/** A component loaded on first draw, as Solid's lazy returns it. */
-type Lazy<Shown> = Shown & { readonly preload: () => Promise<unknown> };
-
-/** What a named input draws: one control a field labels, or a set of parts under its own legend. */
-type NamedInputKind = "control" | "set";
-
-/** The kit's input of each named schema, such as a color's, each loaded as a chunk of its own. */
-const NAMED_INPUTS: Readonly<
-    Record<string, { readonly kind: NamedInputKind; readonly input: Lazy<NamedValueInput> }>
-> = {
-    "style.color": {
-        kind: "control",
-        input: lazy(async () => await import("./color.tsx"), { export: "ColorInput" }),
-    },
-    "style.palette": {
-        kind: "set",
-        input: lazy(async () => await import("./color.tsx"), { export: "PaletteInput" }),
-    },
-    "style.gradient": {
-        kind: "control",
-        input: lazy(async () => await import("./paint.tsx"), { export: "GradientInput" }),
-    },
-    "style.paint": {
-        kind: "control",
-        input: lazy(async () => await import("./paint.tsx"), { export: "PaintInput" }),
-    },
-    "style.fillStack": {
-        kind: "set",
-        input: lazy(async () => await import("./paint.tsx"), { export: "FillStackInput" }),
-    },
-    "style.dimension": {
-        kind: "control",
-        input: lazy(async () => await import("./dimension.tsx"), { export: "DimensionInput" }),
-    },
-    "style.cubicBezier": {
-        kind: "control",
-        input: lazy(async () => await import("./bezier.tsx"), { export: "CubicBezierInput" }),
-    },
-    "style.fontFamily": {
-        kind: "control",
-        input: lazy(async () => await import("./font.tsx"), { export: "FontFamilyInput" }),
-    },
-    "style.fontWeight": {
-        kind: "control",
-        input: lazy(async () => await import("./font.tsx"), { export: "FontWeightInput" }),
-    },
-    "style.fontStyle": {
-        kind: "control",
-        input: lazy(async () => await import("./font.tsx"), { export: "FontStyleInput" }),
-    },
-    "style.fontFeatures": {
-        kind: "control",
-        input: lazy(async () => await import("./font.tsx"), { export: "FontFeaturesInput" }),
-    },
-    "style.fontVariations": {
-        kind: "control",
-        input: lazy(async () => await import("./font.tsx"), { export: "FontVariationsInput" }),
-    },
-    "style.corners": {
-        kind: "set",
-        input: lazy(async () => await import("./box.tsx"), { export: "CornersInput" }),
-    },
-    "style.boxSides": {
-        kind: "set",
-        input: lazy(async () => await import("./box.tsx"), { export: "BoxSidesInput" }),
-    },
-    "style.size": {
-        kind: "set",
-        input: lazy(async () => await import("./size.tsx"), { export: "SizeInput" }),
-    },
-    "style.sizing": {
-        kind: "set",
-        input: lazy(async () => await import("./size.tsx"), { export: "SizingInput" }),
-    },
-    "style.position": {
-        kind: "set",
-        input: lazy(async () => await import("./position.tsx"), { export: "PositionInput" }),
-    },
-    "style.opacity": {
-        kind: "set",
-        input: lazy(async () => await import("./opacity.tsx"), { export: "OpacityInput" }),
-    },
-    "style.overflow": {
-        kind: "control",
-        input: lazy(async () => await import("./overflow.tsx"), { export: "OverflowInput" }),
-    },
-    "style.stroke": {
-        kind: "set",
-        input: lazy(async () => await import("./stroke.tsx"), { export: "StrokeInput" }),
-    },
-    "style.shadow": {
-        kind: "set",
-        input: lazy(async () => await import("./shadow.tsx"), { export: "ShadowInput" }),
-    },
-    "style.shadowStack": {
-        kind: "set",
-        input: lazy(async () => await import("./shadow.tsx"), { export: "ShadowStackInput" }),
-    },
-    "style.filter": {
-        kind: "set",
-        input: lazy(async () => await import("./filter.tsx"), { export: "FilterInput" }),
-    },
-    "style.filterStack": {
-        kind: "set",
-        input: lazy(async () => await import("./filter.tsx"), { export: "FilterStackInput" }),
-    },
-    "style.typography": {
-        kind: "set",
-        input: lazy(async () => await import("./typography.tsx"), { export: "TypographyInput" }),
-    },
-    "style.textFormat": {
-        kind: "set",
-        input: lazy(async () => await import("./text.tsx"), { export: "TextFormatInput" }),
-    },
-    "style.textStroke": {
-        kind: "set",
-        input: lazy(async () => await import("./text.tsx"), { export: "TextStrokeInput" }),
-    },
-    "style.transform": {
-        kind: "set",
-        input: lazy(async () => await import("./transform.tsx"), { export: "TransformInput" }),
-    },
-    "style.layout": {
-        kind: "set",
-        input: lazy(async () => await import("./layout.tsx"), { export: "LayoutInput" }),
-    },
-    "style.motion": {
-        kind: "set",
-        input: lazy(async () => await import("./motion.tsx"), { export: "MotionInput" }),
-    },
-    "style.timingFunction": {
-        kind: "set",
-        input: lazy(async () => await import("./timing.tsx"), { export: "TimingFunctionInput" }),
-    },
-    "style.transition": {
-        kind: "set",
-        input: lazy(async () => await import("./transition.tsx"), { export: "TransitionInput" }),
-    },
-    [BINDABLE]: {
-        kind: "control",
-        input: lazy(async () => await import("./bindable.tsx"), { export: "BindableInput" }),
-    },
-    "schema.duration": {
-        kind: "set",
-        input: lazy(async () => await import("./duration.tsx"), { export: "DurationInput" }),
-    },
-    "schema.dateRange": {
-        kind: "control",
-        input: lazy(async () => await import("./range.tsx"), { export: "DateRangeInput" }),
-    },
-    "schema.recurrence": {
-        kind: "set",
-        input: lazy(async () => await import("./recurrence.tsx"), { export: "RecurrenceInput" }),
-    },
-    "schema.money": {
-        kind: "set",
-        input: lazy(async () => await import("./money.tsx"), { export: "MoneyInput" }),
-    },
-    "schema.rating": {
-        kind: "control",
-        input: lazy(async () => await import("./rating.tsx"), { export: "RatingInput" }),
-    },
-    "schema.url": {
-        kind: "control",
-        input: lazy(async () => await import("./url.tsx"), { export: "UrlInput" }),
-    },
-};
-
 /** Render the input of an instant. */
-function TimeInput(properties: ValueInputProperties): JSX.Element {
+function InstantInput(properties: ValueInputProperties): JSX.Element {
     return (
         <DateTimeField
             aria-label={properties["aria-label"]}
@@ -603,100 +335,6 @@ function DateInput(properties: ValueInputProperties): JSX.Element {
             disabled={properties.disabled}
             onValueChange={(value) => properties.onValueChange(value)}
         />
-    );
-}
-
-/** Render the input of a choice, as a list. */
-function ChoiceInput(properties: ValueInputProperties): JSX.Element {
-    // write each choice by its value, from the caller's list or else the type's active ones and the one held at first
-    const locale = useLocale();
-    const held = untrack(() => properties.value);
-    const choices = (): readonly Choice[] =>
-        properties.choices ??
-        (properties.type.kind === "choice"
-            ? properties.type.choices
-                  .filter((each) => Choice.isOffered(each, held))
-                  .map((each) => Choice.of(each, locale))
-            : []);
-    const choose = (key: string | undefined): JsonValue | undefined =>
-        choices().find((choice) => keyOf(choice.value) === key)?.value;
-    const isIconic = (): boolean => choices().every((choice) => choice.icon !== undefined);
-
-    return (
-        <Show
-            when={choices().length <= (isIconic() ? SEGMENTS : WORD_SEGMENTS)}
-            fallback={
-                <Select
-                    xstyle={styles.control}
-                    aria-label={properties["aria-label"]}
-                    aria-describedby={properties["aria-describedby"]}
-                    required={properties.required}
-                    disabled={properties.disabled}
-                    value={keyOf(properties.value)}
-                    onValueChange={(key) => properties.onValueChange(choose(key))}
-                >
-                    <SelectTrigger>
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="">
-                            {locale.render(t.context("option")`Choose…`)}
-                        </SelectItem>
-                        <For each={choices()}>
-                            {(choice) => (
-                                <SelectItem value={keyOf(choice.value)}>{choice.title}</SelectItem>
-                            )}
-                        </For>
-                    </SelectContent>
-                </Select>
-            }
-        >
-            {/* Segments, for a few choices side by side */}
-            <ToggleGroup
-                variant="segmented"
-                size="sm"
-                xstyle={styles.control}
-                aria-label={properties["aria-label"]}
-                aria-describedby={properties["aria-describedby"]}
-                disabled={properties.disabled === true}
-                disallowEmptySelection={properties.required === true}
-                value={keyOf(properties.value)}
-                onValueChange={(key) => properties.onValueChange(choose(key))}
-            >
-                <For each={choices()}>
-                    {(choice) => {
-                        // show the choice's icon alone where every choice has one, its title when pointed at
-                        const segment = (
-                            attributes: JSX.HTMLAttributes<HTMLButtonElement> = {},
-                        ) => (
-                            <ToggleGroupItem
-                                {...attributes}
-                                value={keyOf(choice.value)}
-                                aria-label={isIconic() ? choice.title : undefined}
-                            >
-                                <Show when={choice.icon}>
-                                    <ChoiceIcon choice={choice} />
-                                </Show>
-                                <Show when={!isIconic()}>{choice.title}</Show>
-                            </ToggleGroupItem>
-                        );
-                        const tip = (): string | undefined =>
-                            isIconic() ? choice.title : choice.description;
-
-                        return (
-                            <Show when={tip()} fallback={segment()}>
-                                {(said) => (
-                                    <Tooltip>
-                                        <TooltipTrigger render={segment} />
-                                        <TooltipContent>{said()}</TooltipContent>
-                                    </Tooltip>
-                                )}
-                            </Show>
-                        );
-                    }}
-                </For>
-            </ToggleGroup>
-        </Show>
     );
 }
 
@@ -733,84 +371,6 @@ function FoundInput(properties: ValueInputProperties): JSX.Element {
             </ComboboxContent>
         </Combobox>
     );
-}
-
-/** Render the input of JSON: its named schema's own, such as a color's, else the JSON typed. */
-function JsonInput(properties: ValueInputProperties<JsonValueType>): JSX.Element {
-    // take an app's input of the schema's name, then the kit's once loaded
-    const { named } = useContext(ValueFieldsContext);
-    const name = untrack(() => nameOf(properties.type));
-    const own = name === null ? undefined : named[name];
-    const kit = name === null ? undefined : NAMED_INPUTS[name]?.input;
-    if (own !== undefined) {
-        const Named = own;
-
-        return (
-            <Unreadable label={properties["aria-label"]}>
-                <Named {...properties} />
-            </Unreadable>
-        );
-    }
-    // load the kit's input once, showing nothing meanwhile, its failure thrown to the error boundary
-    else if (kit !== undefined) {
-        const Named = kit;
-
-        return (
-            <Loading>
-                <Unreadable label={properties["aria-label"]}>
-                    <Named {...properties} />
-                </Unreadable>
-            </Loading>
-        );
-    }
-    // type JSON as text for any other schema
-    else {
-        return <JsonText {...properties} />;
-    }
-}
-
-/** Render an input, or where it cannot read its value, a field saying so in its place. */
-function Unreadable(properties: {
-    /** What the value is called. */
-    readonly label: string | undefined;
-    /** The input. */
-    readonly children: JSX.Element;
-}): JSX.Element {
-    const locale = useLocale();
-
-    return (
-        <Errored
-            fallback={() => (
-                <Input
-                    aria-label={properties.label}
-                    aria-invalid="true"
-                    readonly
-                    value={locale.render(t`This value cannot be read`)}
-                />
-            )}
-        >
-            {properties.children}
-        </Errored>
-    );
-}
-
-/** Tell whether a JSON value's input renders a set of parts under a legend of its own. */
-function isSet(type: JsonValueType): boolean {
-    const binding = Binding.of(type.schema);
-
-    return binding === undefined
-        ? NAMED_INPUTS[LocalReference.root(type.schema) ?? ""]?.kind === "set"
-        : Binding.isWhole(binding.type);
-}
-
-/** Read the name of a JSON value's input: its schema's, or the name of values bound to tokens. */
-function nameOf(type: JsonValueType): string | null {
-    return Binding.of(type.schema) === undefined ? LocalReference.root(type.schema) : BINDABLE;
-}
-
-/** Load every named input of the kit, so a field of any named schema renders at once. */
-export async function preloadNamedInputs(): Promise<void> {
-    await Promise.all(Object.values(NAMED_INPUTS).map(({ input }) => input.preload()));
 }
 
 /** Render JSON as text, kept while it is typed and given once it parses. */
@@ -858,11 +418,6 @@ function formatOf({ format, step }: ActionValue & { readonly kind: "number" }): 
     };
 }
 
-/** Write a value as the key of its option, empty for none. */
-function keyOf(value: JsonValue | undefined): string {
-    return value === undefined ? "" : JSON.stringify(value);
-}
-
 /** Read the value of the choice a key is of, undefined for none. */
 function valueOf(properties: ValueInputProperties, key: string | undefined): JsonValue | undefined {
     return properties.choices?.find((choice) => keyOf(choice.value) === key)?.value;
@@ -886,16 +441,3 @@ function readJson(text: string): {
 
 /** The kinds a person finds by typing, however many there are. */
 const FOUND: ReadonlySet<ValueKind> = new Set<ValueKind>(["person", "object"]);
-
-/** The inputs of kinds of values, unless an app replaces them. */
-const DEFAULTS: ValueInputs = {
-    text: TextInput,
-    number: NumberInput,
-    boolean: BooleanInput,
-    time: TimeInput,
-    date: DateInput,
-    choice: ChoiceInput,
-    person: FoundInput,
-    object: FoundInput,
-    json: JsonInput,
-};

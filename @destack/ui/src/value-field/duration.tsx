@@ -9,7 +9,7 @@ import { Button } from "../button/index.ts";
 import { UnitParts } from "../dimension-field/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ValueSet, valueStyles } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
+import type { InputProperties } from "./input.tsx";
 
 /** What each unit of a duration is called. */
 const UNIT_TITLES = {
@@ -42,10 +42,10 @@ const styles = style.create({
 const START_UNIT: DurationUnit = "seconds";
 
 /** Render the input of a duration: a number and a unit for each of its units. */
-export function DurationInput(properties: NamedValueInputProperties): JSX.Element {
+export function DurationInput(properties: InputProperties<Duration>): JSX.Element {
     // read the duration, and its units largest first, one unit for a duration of nothing
     const locale = useLocale();
-    const duration = (): Duration => readValue(properties.value, Duration) ?? {};
+    const duration = (): Duration => properties.value ?? {};
     const units = (): readonly DurationUnit[] => {
         const present = DURATION_UNITS.filter((unit) => duration()[unit] !== undefined);
 

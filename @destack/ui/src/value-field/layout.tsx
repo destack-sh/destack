@@ -1,4 +1,5 @@
 import { Button } from "../button/index.ts";
+import { Choice } from "@destack/object";
 import gapIcon from "@destack/icon/phosphor/arrows-in-line-horizontal";
 import settingsIcon from "@destack/icon/phosphor/sliders-horizontal";
 import { t } from "@destack/locale";
@@ -15,17 +16,17 @@ import {
 } from "../dropdown-menu/index.ts";
 import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
-import { choiceType, jsonType, ValueNone, ValuePart, ValueSet, valueStyles } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
-import { DimensionPart } from "./dimension.tsx";
+import { ValueNone, ValueSet, valueStyles, choices } from "./group.tsx";
+import { type InputProperties, ChoiceInput } from "./input.tsx";
+import { DimensionInput } from "./dimension.tsx";
+import { BoxSidesInput } from "./box.tsx";
 
-/** The types of a layout's parts. */
-const TYPES = {
-    direction: choiceType(LayoutDirection.options, LAYOUT_DIRECTIONS, {
+/** The choices of the value's parts. */
+const CHOICES = {
+    direction: choices(LayoutDirection.options, LAYOUT_DIRECTIONS, {
         row: "arrow-right",
         column: "arrow-down",
     }),
-    padding: jsonType(BoxSides),
 };
 
 /** The layout a person adds, children side by side from the start. */
@@ -39,16 +40,18 @@ const NEW_LAYOUT: Layout = {
 };
 
 /** Render the input of a layout: its direction, gap, alignment, wrapping and padding. */
-export function LayoutInput(properties: NamedValueInputProperties): JSX.Element {
+export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
     // read the layout, children side by side where none is given
     const locale = useLocale();
-    const layout = (): Layout | undefined => readValue(properties.value, Layout);
     const change = (next: Partial<Layout>): void =>
-        properties.onValueChange({ ...present(layout(), "the value changed"), ...next });
+        properties.onValueChange({
+            ...present(properties.value, "the value changed"),
+            ...next,
+        });
 
     return (
         <Show
-            when={layout()}
+            when={properties.value}
             fallback={
                 <ValueNone
                     label={properties.label}
@@ -110,16 +113,18 @@ export function LayoutInput(properties: NamedValueInputProperties): JSX.Element 
                     {/* Direction and gap beside the alignment grid */}
                     <FieldGroup columns={2}>
                         <div {...style.attrs(valueStyles.group)}>
-                            <ValuePart
-                                type={TYPES.direction}
-                                schema={LayoutDirection}
-                                label={t.context("label")`Direction`}
-                                value={current().direction}
+                            <ChoiceInput
+                                aria-label={locale.render(t.context("label")`Direction`)}
+                                required
                                 disabled={properties.disabled}
-                                onValueChange={(direction) => change({ direction })}
+                                choices={CHOICES.direction.map((each) => Choice.of(each, locale))}
+                                value={current().direction}
+                                onValueChange={(next) =>
+                                    change({ direction: LayoutDirection.parse(next) })
+                                }
                             />
-                            <DimensionPart
-                                label={locale.render(t.context("label")`Gap`)}
+                            <DimensionInput
+                                aria-label={locale.render(t.context("label")`Gap`)}
                                 start={<Icon icon={gapIcon} />}
                                 disabled={properties.disabled === true}
                                 value={current().gap}
@@ -137,13 +142,11 @@ export function LayoutInput(properties: NamedValueInputProperties): JSX.Element 
                     </FieldGroup>
 
                     {/* Padding, a set of its own */}
-                    <ValuePart
-                        type={TYPES.padding}
-                        schema={BoxSides}
-                        label={t.context("label")`Padding`}
-                        isLabelShown
-                        value={current().padding}
+                    <BoxSidesInput
+                        label={locale.render(t.context("label")`Padding`)}
+                        aria-label={undefined}
                         disabled={properties.disabled}
+                        value={current().padding}
                         onValueChange={(padding) => change({ padding })}
                     />
                 </ValueSet>

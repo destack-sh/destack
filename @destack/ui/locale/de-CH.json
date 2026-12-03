@@ -44,12 +44,12 @@
                 "src/dropzone/dropzone.tsx",
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
-                "src/inspector/inspector.scenario.tsx",
                 "src/item/item.tsx",
                 "src/select/select.tsx",
                 "src/sidebar/sidebar.tsx",
                 "src/switch/switch.tsx",
                 "src/toggle/toggle.tsx",
+                "src/value-field/design.scenario.tsx",
                 "src/value-field/typography.tsx"
             ],
             "translation": "Grösse"

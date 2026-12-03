@@ -1,14 +1,10 @@
-import { type Fill, FillStack, type Paint } from "@destack/style";
-import { JsonValue, present, toJsonSchema } from "@destack/schema";
+import { type Fill, type Paint } from "@destack/style";
+import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
-import { ValueField } from "../value-field/index.ts";
+import { FillStackInput } from "../value-field/paint.tsx";
 import { PaintPicker } from "./index.ts";
-import { preloadNamedInputs } from "../value-field/index.ts";
-
-// load the kit's named inputs, so every field of a named schema renders at once
-await preloadNamedInputs();
 
 /** Draw a paint picker from a paint, recording what it gives. */
 function draw(start: Paint) {
@@ -146,18 +142,19 @@ test("place an image", () => {
 });
 
 test("edit fill layers", () => {
-    // draw a stack of one white layer through its named input
+    // draw a stack of one white layer
     stubPopovers();
-    const given: (JsonValue | undefined)[] = [];
+    const given: Fill[][] = [];
     const white: Fill = {
         paint: { kind: "solid", color: "#ffffff" },
         blend: "normal",
         isVisible: true,
     };
-    const [value, setValue] = createSignal<JsonValue | undefined>([white]);
+    const [value, setValue] = createSignal<Fill[]>([white]);
     const { container } = render(() => (
-        <ValueField
-            type={{ kind: "json", schema: JsonValue.object(toJsonSchema(FillStack)) }}
+        <FillStackInput
+            aria-label="Fill"
+            disabled={false}
             value={value()}
             onValueChange={(next) => {
                 given.push(next);

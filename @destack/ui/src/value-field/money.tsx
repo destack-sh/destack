@@ -11,7 +11,7 @@ import {
     ComboboxItem,
 } from "../combobox/index.ts";
 import { ValueSet, valueStyles } from "./group.tsx";
-import { type NamedValueInputProperties, readValue } from "./value-field.tsx";
+import type { InputProperties } from "./input.tsx";
 
 /** The currencies of ISO 4217 the platform knows, as Intl lists them. */
 const CURRENCIES: readonly string[] = Intl.supportedValuesOf("currency");
@@ -31,10 +31,10 @@ const styles = style.create({
 });
 
 /** Render the input of money: its amount in the currency's major unit, and its currency. */
-export function MoneyInput(properties: NamedValueInputProperties): JSX.Element {
+export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
     // read the money, and the digits its currency writes past the major unit
     const locale = useLocale();
-    const money = (): Money => readValue(properties.value, Money) ?? NO_MONEY;
+    const money = (): Money => properties.value ?? NO_MONEY;
     const scale = (): number => 10 ** Currency.digits(money().currency);
     const names = new Intl.DisplayNames([locale.tag], { type: "currency" });
     const titleOf = (code: string): string =>
