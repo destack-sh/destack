@@ -34,6 +34,12 @@ const AVATAR_SIZES = {
     lg: { title: t.context("option")`Large` },
 };
 
+/** The shapes of an avatar: round for a person, square for a space or organization. */
+const AVATAR_SHAPES = {
+    circle: { title: t.context("option")`Circle` },
+    square: { title: t.context("option")`Square` },
+};
+
 /** The styles of an avatar and its elements. */
 const styles = style.create({
     avatar: {
@@ -43,11 +49,14 @@ const styles = style.create({
         borderRadius: radius.full,
         userSelect: "none",
     },
+    square: {
+        borderRadius: radius[2],
+    },
     image: {
         aspectRatio: "1",
         width: "100%",
         height: "100%",
-        borderRadius: radius.full,
+        borderRadius: "inherit",
         objectFit: "cover",
     },
     loading: {
@@ -59,7 +68,7 @@ const styles = style.create({
         justifyContent: "center",
         width: "100%",
         height: "100%",
-        borderRadius: radius.full,
+        borderRadius: "inherit",
         backgroundColor: color.muted,
         color: color.mutedForeground,
     },
@@ -159,6 +168,11 @@ const AVATAR_PROPERTIES = {
         .labeled(t.context("label")`Size`)
         .described(t`How large the picture or initials show, as large as its group's when absent.`)
         .optional(),
+    shape: field
+        .enum(AVATAR_SHAPES)
+        .labeled(t.context("label")`Shape`)
+        .described(t`The outline: round for a person, square for a space or organization.`)
+        .optional(),
     color: field
         .enum(Hue.choices)
         .labeled(t.context("label")`Color`)
@@ -166,7 +180,7 @@ const AVATAR_PROPERTIES = {
         .optional(),
 };
 
-/** Render a round picture of a person or organization. */
+/** Render a picture of a person, round, or of a space or organization, square. */
 export const Avatar = defineComponent({
     name: "avatar",
     properties: AVATAR_PROPERTIES,
@@ -175,7 +189,7 @@ export const Avatar = defineComponent({
         const group = useContext(AvatarGroupContext);
         const avatar = merge(group ?? {}, properties);
         const shown = (): AvatarSize => avatar.size ?? "default";
-        const rest = omit(avatar, "size", "color");
+        const rest = omit(avatar, "size", "shape", "color");
         const isGrouped = group !== null;
         const [status, setStatus] = createSignal<AvatarImageStatus>("loading", {
             ownedWrite: true,
@@ -187,10 +201,18 @@ export const Avatar = defineComponent({
                     "span",
                     "avatar",
                     rest,
-                    () => [styles.avatar, sizes[shown()], isGrouped && styles.grouped],
+                    () => [
+                        styles.avatar,
+                        avatar.shape === "square" && styles.square,
+                        sizes[shown()],
+                        isGrouped && styles.grouped,
+                    ],
                     {
                         get "data-size"() {
                             return shown();
+                        },
+                        get "data-shape"() {
+                            return avatar.shape;
                         },
                         get "data-color"() {
                             return avatar.color;

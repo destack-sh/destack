@@ -93,6 +93,7 @@
         "./prose.css": "./src/prose/prose.css",
         "./quote": "./src/quote/index.ts",
         "./radio-group": "./src/radio-group/index.ts",
+        "./rail": "./src/rail/index.ts",
         "./reaction": "./src/reaction/index.ts",
         "./relative-time": "./src/relative-time/index.ts",
         "./resizable": "./src/resizable/index.ts",

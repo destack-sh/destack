@@ -1,0 +1,134 @@
+import * as style from "@destack/style";
+import { state } from "@destack/theme/state";
+import { text } from "@destack/theme/text";
+import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { media } from "@destack/style/media.stylex";
+import { type JSX, omit, untrack } from "@destack/view";
+import { Button, type ButtonProperties } from "../button/index.ts";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
+import {
+    type ElementPartProperties,
+    mergeProperties,
+    type PartAttributes,
+    renderPart,
+} from "../part/index.ts";
+
+/** The width of the bar marking the shown place. */
+const MARK_WIDTH = "3px";
+
+/** The height of the app: its host's size container, as a sidebar beside the rail takes. */
+const VIEWPORT_HEIGHT = "100cqh";
+
+/** The styles of a rail and its places. */
+const styles = style.create({
+    rail: {
+        position: "sticky",
+        top: 0,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: space[2],
+        flexShrink: 0,
+        height: VIEWPORT_HEIGHT,
+        paddingBlock: space[2],
+        backgroundColor: color.sidebar,
+        borderInlineEndWidth: stroke.border,
+        borderInlineEndStyle: "solid",
+        borderInlineEndColor: color.border,
+    },
+    content: {
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: space[1],
+        flexGrow: 1,
+        minBlockSize: 0,
+        paddingInline: space[2],
+        overflowY: "auto",
+        scrollbarWidth: "none",
+    },
+    item: {
+        position: "relative",
+    },
+    shown: {
+        "::before": {
+            content: "''",
+            position: "absolute",
+            insetInlineStart: `calc(-1 * ${space[2]})`,
+            insetBlock: "25%",
+            inlineSize: MARK_WIDTH,
+            borderStartEndRadius: radius.full,
+            borderEndEndRadius: radius.full,
+            backgroundColor: { default: color.foreground, [media.forcedColors]: "Highlight" },
+        },
+    },
+});
+
+/** The properties of a rail's element, the native element's attributes included. */
+export type RailElementProperties<Element extends HTMLElement> = Omit<
+    JSX.HTMLAttributes<Element>,
+    "class"
+> &
+    ElementPartProperties;
+
+/** Render a narrow column of places, such as a space's apps, beside a sidebar. */
+export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Element {
+    return renderPart("nav", "rail", properties, styles.rail);
+}
+
+/** Render a rail's places, scrolling when they overflow. */
+export function RailContent(properties: RailElementProperties<HTMLDivElement>): JSX.Element {
+    return renderPart("div", "rail-content", properties, styles.content);
+}
+
+/** The properties of a rail's place: a link or button named by its label, marked while shown. */
+export type RailItemProperties = Omit<ButtonProperties, "isIconOnly" | "variant" | "size"> & {
+    /** The place's name, which its hint shows. */
+    readonly "aria-label": string;
+    /** The place's address, which renders the place as a link. */
+    readonly href?: string | undefined;
+    /** Whether the place is shown. */
+    readonly active?: boolean | undefined;
+};
+
+/** Render a place of a rail as its mark, named in a hint beside the rail and marked while shown. */
+export function RailItem(properties: RailItemProperties): JSX.Element {
+    // render a link for an address, else a button
+    const rest = omit(properties, "active", "xstyle", "href");
+    const link =
+        untrack(() => properties.href) === undefined
+            ? {}
+            : {
+                  render: (attributes: PartAttributes) => (
+                      <a {...attributes} href={properties.href} />
+                  ),
+              };
+
+    return (
+        <Tooltip>
+            {/* Mark */}
+            <TooltipTrigger
+                render={(attributes) => (
+                    <Button
+                        {...link}
+                        isIconOnly
+                        variant="ghost"
+                        size="lg"
+                        aria-current={properties.active === true ? "page" : undefined}
+                        {...mergeProperties(attributes, rest)}
+                        data-slot="rail-item"
+                        xstyle={[
+                            text.lg,
+                            styles.item,
+                            properties.active === true && [state.current, styles.shown],
+                            properties.xstyle,
+                        ]}
+                    />
+                )}
+            />
+
+            {/* Name, beside the rail */}
+            <TooltipContent side="right">{properties["aria-label"]}</TooltipContent>
+        </Tooltip>
+    );
+}

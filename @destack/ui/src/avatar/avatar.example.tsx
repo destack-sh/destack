@@ -31,6 +31,19 @@ export const avatarInitials = defineScenario({
     ),
 });
 
+/** A space by its initial, square and in its color. */
+export const avatarSquare = defineScenario({
+    of: Avatar,
+    name: "square",
+    description: t`A space by its initial, square and in its color.`,
+    render: (properties) => (
+        <Avatar {...properties}>
+            <AvatarFallback>A</AvatarFallback>
+        </Avatar>
+    ),
+    when: [{ set: { shape: "square", color: "orange" } }],
+});
+
 /** A person's initials with a mark on their corner. */
 export const avatarBadge = defineScenario({
     of: Avatar,
