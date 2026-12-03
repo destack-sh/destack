@@ -1,7 +1,8 @@
 import type { Clock } from "@destack/environment";
 import type { JsonValue } from "@destack/schema";
 import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-accessibility-api";
-import { type Locator, OBSERVED_STATES, Observation } from "../scenario/index.ts";
+import type { Locator } from "../scenario/locator.ts";
+import { OBSERVED_STATES, type Observation } from "../scenario/observation.ts";
 
 /** The global a page exposes its screen as, which a browser's driver calls. */
 export const SCREEN = "destackScreen";

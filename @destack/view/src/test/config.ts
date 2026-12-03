@@ -25,8 +25,15 @@ export function defineConfiguration(
     const root = configuration.root ?? environment.process.workingDirectory;
     const isBrowser = options.isBrowser === true;
     const isDom = configuration.test?.environment === undefined && !isBrowser;
-    const drivers = fileURLToPath(new URL(isBrowser ? "page.ts" : "index.ts", import.meta.url));
-    const setup = fileURLToPath(new URL("chromium.ts", import.meta.url));
+    // play browser scenarios in the universe a run names, else in the package's laboratory
+    const isReal = environment.process.variables[test.REALITY_VARIABLE] !== undefined;
+    const browser = isReal
+        ? { drivers: "reality.ts", setup: "universe.ts" }
+        : { drivers: "page.ts", setup: "chromium.ts" };
+    const drivers = fileURLToPath(
+        new URL(isBrowser ? browser.drivers : "index.ts", import.meta.url),
+    );
+    const setup = fileURLToPath(new URL(browser.setup, import.meta.url));
     const transforms = loadTransforms({
         directory: root,
         runtime: isDom ? "browser" : "bun",

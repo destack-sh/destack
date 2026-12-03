@@ -4,7 +4,7 @@
     "role": "library",
     "language": "typescript",
     "runtimes": ["browser", "bun", "workerd"],
-    "entrypoints": ["src/build/prerender/program.ts", "src/test/browser.ts"],
+    "entrypoints": ["src/build/prerender/program.ts", "src/test/browser.ts", "src/test/inject.ts"],
     "exports": {
         "./browser": {
             "runtimes": ["browser"],

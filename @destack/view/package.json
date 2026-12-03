@@ -112,6 +112,7 @@
         "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/db": "workspace:*",
+        "@destack/mail": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",
         "dom-accessibility-api": "0.7.1",
@@ -129,6 +130,9 @@
             "optional": true
         },
         "@destack/db": {
+            "optional": true
+        },
+        "@destack/mail": {
             "optional": true
         },
         "@destack/test": {
@@ -161,6 +165,7 @@
         "@destack/build": "workspace:*",
         "@destack/check": "workspace:*",
         "@destack/db": "workspace:*",
+        "@destack/mail": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",
         "dom-accessibility-api": "0.7.1",

@@ -1,9 +1,13 @@
 import { JsonValue, schema } from "@destack/schema";
+import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { testHost } from "@destack/test/host";
 import type { Page } from "playwright";
 import { REACH_INTERVAL, SCREEN } from "../example/screen.ts";
 import type { Locator, Observation, Step } from "../scenario/index.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
+
+/** The viewport of a scenario's page: a common laptop's, at 1x. */
+export const VIEWPORT = { width: 1280, height: 800 };
 
 /** The milliseconds a wheel that scrolls nothing is waited for, in real time. */
 const WHEEL_TIME = 500;
@@ -31,6 +35,31 @@ export class BrowserScreen {
         this.#time = time;
         this.#pointer = pointer;
         this.#errors = errors;
+    }
+
+    /** Collect the errors a page throws or logs, printing its other log at the run's level. */
+    static collect(page: Page, name: string): string[] {
+        // keep each thrown error
+        const { process } = testHost();
+        const errors: string[] = [];
+        const level = process.variables[LOG_LEVEL_VARIABLE];
+        page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
+
+        // keep each logged error, naming where it comes from, such as a resource that failed
+        page.on("console", (message) => {
+            if (message.type() === "error") {
+                const { url } = message.location();
+                errors.push(
+                    url === undefined || url === ""
+                        ? message.text()
+                        : `${message.text()} at ${url}`,
+                );
+            } else if (level !== undefined) {
+                process.stderr.writeSync(`${name}: ${message.text()}\n`);
+            }
+        });
+
+        return errors;
     }
 
     /** Take one input step as a person would, then let the page settle and fail on its errors. */

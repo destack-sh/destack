@@ -17,10 +17,7 @@ import { LOG_PARAMETER, STAGE } from "../example/stage.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { type Globals, type Observation, Step, viewInteraction } from "../scenario/index.ts";
 import { openPointer } from "./pointer.ts";
-import { BrowserScreen } from "./screen.ts";
-
-/** The viewport of a scenario's page. */
-const VIEWPORT = { width: 1280, height: 800 };
+import { BrowserScreen, VIEWPORT } from "./screen.ts";
 
 /** The milliseconds a page may take to load. */
 const LOAD_TIME = 60_000;
@@ -90,23 +87,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         });
         const page = await context.newPage();
 
-        // collect the errors the page throws or logs from its start, printing its log at the run's level
-        const errors: string[] = [];
-        const level = process.variables[LOG_LEVEL_VARIABLE];
-        page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
-        page.on("console", (message) => {
-            // name where a logged error comes from, such as the address of a resource that failed
-            if (message.type() === "error") {
-                const { url } = message.location();
-                errors.push(
-                    url === undefined || url === ""
-                        ? message.text()
-                        : `${message.text()} at ${url}`,
-                );
-            } else if (level !== undefined) {
-                process.stderr.writeSync(`${scenario.name}: ${message.text()}\n`);
-            }
-        });
+        // collect the errors the page throws or logs from its start
+        const errors = BrowserScreen.collect(page, scenario.name);
 
         // point with the scenario's pointer, and profile the page's start when the run profiles
         const pointer = await openPointer(kind, context, page);
@@ -126,7 +108,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             }),
         );
 
-        // render the scenario it plays, which may be the start of the running test's
+        // render the scenario it plays, which may be the start of the running test's, logging at the run's level
+        const level = process.variables[LOG_LEVEL_VARIABLE];
         const query = new URLSearchParams({
             name: scenario.name,
             ...(level === undefined ? {} : { [LOG_PARAMETER]: level }),
