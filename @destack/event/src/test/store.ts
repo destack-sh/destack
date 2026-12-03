@@ -13,7 +13,7 @@ import { ControlLoop } from "@destack/db/database";
 import { present, schema, toJsonSchema, type JsonValue } from "@destack/schema";
 import { TestDatabase } from "@destack/db/test";
 import { LocalKeyring } from "@destack/identity";
-import { MemoryBucket } from "@destack/bucket/test";
+import { MemoryBucket } from "@destack/bucket";
 import { DatabasePersonalKeyring } from "../store/personal-keyring.ts";
 import {
     EventKind,
@@ -120,7 +120,7 @@ export class TestEventStore implements AsyncDisposable {
         this.database = database;
         this.simulation = simulation;
         this.telemetry = telemetry;
-        this.bucket = new MemoryBucket(simulation.clock);
+        this.bucket = new MemoryBucket(simulation.environment("events"));
         this.store = open(this);
 
         // run the store's controller in the world, which refuses the failures no test took
