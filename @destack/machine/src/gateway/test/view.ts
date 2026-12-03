@@ -53,8 +53,8 @@ export const TestViewBuild = {
             readonly dependencies?: readonly BuildReader[];
             /** The other declarations it makes, such as commands, each at an export. */
             readonly declarations?: readonly Omit<graph.Declaration, "moniker" | "symbol">[];
-            /** The example page of a development build, which its origin serves. */
-            readonly example?: PackageOutput["example"];
+            /** The preview page of a development build, which its origin serves. */
+            readonly preview?: PackageOutput["preview"];
         },
         crypto: Crypto,
     ): Promise<BuildReader> {
@@ -64,7 +64,7 @@ export const TestViewBuild = {
         const entries = [
             BROWSER_MAIN,
             ...Object.values(views).map((view) => view.entrypoint),
-            ...(options.example === undefined ? [] : [options.example.entrypoint]),
+            ...(options.preview === undefined ? [] : [options.preview.entrypoint]),
         ];
         for (const entry of entries.filter((path) => !files.has(path))) {
             files.set(entry, module);
@@ -132,8 +132,8 @@ export const TestViewBuild = {
         for (const [name, view] of Object.entries(views)) {
             exports[`./${name}`] = { path: view.entrypoint, imports };
         }
-        if (options.example !== undefined) {
-            exports["./example"] = { path: options.example.entrypoint, imports };
+        if (options.preview !== undefined) {
+            exports["./preview"] = { path: options.preview.entrypoint, imports };
         }
 
         // render the client views in a server output's view workload, as a view build derives it
@@ -153,7 +153,7 @@ export const TestViewBuild = {
                     emit: true,
                     workloads: {},
                     views,
-                    ...(options.example === undefined ? {} : { example: options.example }),
+                    ...(options.preview === undefined ? {} : { preview: options.preview }),
                     directory: "browser",
                     exports,
                     peers: {},

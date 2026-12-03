@@ -62,7 +62,7 @@ import {
     PATH_PARAMETER,
     VIEW_PARAMETER,
     ViewAddress,
-    EXAMPLE_VIEW,
+    PREVIEW_VIEW,
     ViewContext,
     ViewEntry,
     ViewState,
@@ -1427,18 +1427,18 @@ export class InstallationOriginServer {
             );
         }
 
-        // answer a development build's example page at its reserved path, as a view serving people
+        // answer a development build's preview page at its reserved path, as a view serving people
         const opened = { request, url, page, policy, resolution, builds };
-        if (pathname === OriginPath.example) {
-            const example = reader.manifest.outputs["browser"]?.example;
-            if (example === undefined) {
+        if (pathname === OriginPath.preview) {
+            const preview = reader.manifest.outputs["browser"]?.preview;
+            if (preview === undefined) {
                 throw MachineError.of(
                     "VIEW_NOT_FOUND",
-                    `example page of '${found.name}' not found: it runs no development build`,
+                    `preview page of '${found.name}' not found: it runs no development build`,
                 );
             }
 
-            return this.#document(opened, { name: EXAMPLE_VIEW, audience: "person", ...example });
+            return this.#document(opened, { name: PREVIEW_VIEW, audience: "person", ...preview });
         }
 
         // find the view a route fixes, else the one the path's first segment names, the main view at the root
@@ -1469,7 +1469,7 @@ export class InstallationOriginServer {
         return this.#document(opened, { name, ...view });
     }
 
-    /** Answer a view's or an example page's document in its context, signing a visitor in first. */
+    /** Answer a view's or an preview page's document in its context, signing a visitor in first. */
     async #document(
         opened: {
             readonly request: Request;
@@ -1558,8 +1558,8 @@ export class InstallationOriginServer {
             const live = `${base}${OriginPath.development}/@id/${ViewEntry.module(name)}`;
             rendered = ViewContext.document(context, live, [], []);
         }
-        // render the example page on the device
-        else if (name === EXAMPLE_VIEW) {
+        // render the preview page on the device
+        else if (name === PREVIEW_VIEW) {
             rendered = ViewContext.document(context, entry, view.stylesheets, preloads);
         }
         // render the view on the server as its visitor, linking what the page loads

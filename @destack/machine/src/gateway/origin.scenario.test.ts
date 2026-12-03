@@ -54,7 +54,7 @@ import stackPackage from "@destack/stack/package";
 import { expect, refusal, test } from "@destack/test";
 import {
     BUILD_PARAMETER,
-    EXAMPLE_VIEW,
+    PREVIEW_VIEW,
     OpenPath,
     RELOAD_EVENT,
     ScopePath,
@@ -1911,8 +1911,8 @@ test("serve a view's modules and assets", async () => {
     });
 });
 
-test("serve development examples", async () => {
-    // install a development build with an example page and a build without one
+test("serve development previews", async () => {
+    // install a development build with an preview page and a build without one
     const { crypto } = testHost();
     const greeting = await TestViewBuild.of(
         GREETING,
@@ -1930,16 +1930,16 @@ test("serve development examples", async () => {
                 render: { mode: "client" },
             },
         },
-        { example: { entrypoint: "browser/example.js", stylesheets: ["browser/example.css"] } },
+        { preview: { entrypoint: "browser/preview.js", stylesheets: ["browser/preview.css"] } },
         crypto,
     );
     const opened = await openHome();
     await install(opened, greeting, "greeting");
     await install(opened, await notesBuild(crypto), "notes");
 
-    // open the example page at each installation's origin, hosted by an origin of the space or one elsewhere
+    // open the preview page at each installation's origin, hosted by an origin of the space or one elsewhere
     const query = new URLSearchParams({ module: "src/greeting.scenario.tsx", name: "hello" });
-    const exampleOf = async (
+    const previewOf = async (
         installation: string,
         view: string,
         host?: (origin: string) => string,
@@ -1955,18 +1955,18 @@ test("serve development examples", async () => {
         }
 
         return await page.fetch(
-            new Request(`${page.origin}${OriginPath.example}?${hosted.toString()}`),
+            new Request(`${page.origin}${OriginPath.preview}?${hosted.toString()}`),
         );
     };
-    const served = await exampleOf("greeting", "greeting");
-    const besideNotes = await exampleOf("greeting", "greeting", (origin) =>
+    const served = await previewOf("greeting", "greeting");
+    const besideNotes = await previewOf("greeting", "greeting", (origin) =>
         origin.replace("//greeting--", "//notes--"),
     );
-    const elsewhere = await exampleOf("greeting", "greeting", () => "http://evil.example");
+    const elsewhere = await previewOf("greeting", "greeting", () => "http://evil.example");
     const text = await served.clone().text();
     const context = schema.looseObject({ view: schema.string() }).parse(await contextOf(served));
     const loaded = [...text.matchAll(/(?:src|href)="([^"]+)"/gu)].map((match) => match[1]);
-    const refused = await exampleOf("notes", "home");
+    const refused = await previewOf("notes", "home");
 
     // load the page's module and styles in its context, and refuse a build without one
     expect({
@@ -1979,18 +1979,18 @@ test("serve development examples", async () => {
         loaded: loaded.map((path) => path?.replace(MODULE_PREFIX, "/.destack/module/<build>/")),
         refused: await summary(refused),
     }).toEqual({
-        served: [200, EXAMPLE_VIEW],
+        served: [200, PREVIEW_VIEW],
         framed: [
             "frame-ancestors 'self'",
             "frame-ancestors 'self' http://<notes>",
             "frame-ancestors 'self'",
         ],
-        loaded: ["data:,", "/browser/example.css", "/.destack/module/<build>/browser/example.js"],
+        loaded: ["data:,", "/browser/preview.css", "/.destack/module/<build>/browser/preview.js"],
         refused: answered(
             "NOT_FOUND",
             "VIEW_NOT_FOUND",
             404,
-            "example page of 'notes' not found: it runs no development build",
+            "preview page of 'notes' not found: it runs no development build",
         ),
     });
 });
