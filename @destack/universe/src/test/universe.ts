@@ -8,12 +8,12 @@ import { Bookmark } from "@destack/object/client";
 import { DEVICE_SCOPES, Issuer, MachineKey } from "@destack/account/client";
 import { MemoryBlobStorage } from "@destack/resource";
 import accountPackage from "@destack/account/package";
+import { Outbox } from "@destack/mail/outbox";
 import { sudo } from "@destack/account/authentication";
 import {
     authenticatorCode,
     Enrollment,
     TestBrowser,
-    TestMail,
     OPERATOR_EMAIL,
     PersonSignIn,
     PLATFORM_STACK,
@@ -21,7 +21,7 @@ import {
     TestPerson,
     PLATFORM_HANDLE,
 } from "@destack/account/test";
-import { MemoryBucket } from "@destack/bucket/test";
+import { MemoryBucket } from "@destack/bucket";
 import { TestDatabase } from "@destack/db/test";
 import type { Clock, Environment } from "@destack/environment";
 import { testSimulation } from "@destack/object/test";
@@ -173,7 +173,7 @@ export class TestUniverse implements AsyncDisposable {
     /** The test database. */
     readonly storage: TestDatabase;
     /** The mail the universe sends. */
-    readonly mail: TestMail;
+    readonly mail: Outbox;
     /** The clock, network and randomness it runs in. */
     readonly environment: Environment;
     /** The origin the universe answers at on its simulation's network. */
@@ -206,7 +206,7 @@ export class TestUniverse implements AsyncDisposable {
     private constructor(
         universe: Universe,
         storage: TestDatabase,
-        mail: TestMail,
+        mail: Outbox,
         environment: Environment,
         machines: ReadonlyMap<RegionCode, DeclaredMachine>,
         disposables: AsyncDisposableStack,
@@ -270,7 +270,7 @@ export class TestUniverse implements AsyncDisposable {
         const secret = options.world?.keyring ?? LocalKeyring.generate(environment);
         const keyring = await LocalKeyring.read(secret, environment);
         const key = CallKey.of(keyring, environment.crypto);
-        const mail = new TestMail();
+        const mail = Outbox.memory();
 
         // declare one managed machine per region, keeping its keychain to serve as it, the world's keys when restored
         const regions = options.regions ?? [
@@ -334,7 +334,7 @@ export class TestUniverse implements AsyncDisposable {
                 callKey: () => key,
                 mail,
                 providers: {},
-                events: new MemoryBucket(clock),
+                events: new MemoryBucket({ clock, crypto: environment.crypto }),
                 blobs: new MemoryBlobStorage(environment.crypto),
                 ipAddress: { disableIpTracking: true },
                 environment,
@@ -621,6 +621,7 @@ export class TestUniverse implements AsyncDisposable {
             TEST_UNIVERSE.issuer,
             (request) => this.simulation.network.of(CLIENT_NODE).fetch(request),
             BROWSER_LANGUAGE,
+            this.environment,
         );
     }
 

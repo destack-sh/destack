@@ -216,11 +216,7 @@ export class Universe implements AsyncDisposable {
         const connected = Promise.withResolvers<Session>();
         const serving = Promise.withResolvers<Universe>();
 
-        // call publishers' homes as the universe once its identity exists
-        const connect =
-            (audience: PackageId): Fetch =>
-            async (request) =>
-                (await connected.promise).fetch(audience)(request);
+        // locate spaces from the universe's directory
         const directory = new Directory(database.snapshot());
 
         // follow each home over one publisher, closed with the universe
@@ -248,15 +244,13 @@ export class Universe implements AsyncDisposable {
                     );
                 }
                 const home = Account.home(owner);
-                const fetch = connect(registryPackage.id);
 
                 // resolve the release there as the universe, then open its root build
-                const registry = directory.client(
-                    registryPackage,
-                    home,
-                    fetch,
-                    options.environment,
-                );
+                const session = await connected.promise;
+                const registry = session.client(registryPackage, {
+                    partition: home,
+                    url: directory,
+                });
                 const found = await Release.find(
                     registry,
                     home,
@@ -268,7 +262,7 @@ export class Universe implements AsyncDisposable {
 
                 return await RemoteBuildStore.open(
                     builds,
-                    fetch,
+                    session.fetch(registryPackage.id, { partition: home }),
                     found.image,
                     options.environment.crypto,
                 );
@@ -483,11 +477,22 @@ export class Universe implements AsyncDisposable {
                     environment: options.environment,
                     health: new Health(implementation.package.name),
                     resources: new ResourceContext(),
-                    authenticate: (request) =>
-                        AccountAuthentication.bearer(request, verifier, {
-                            audience: implementation.package.id,
+                    authenticate: async (request) => {
+                        // take a bearer token, else the session of the universe's own pages at the issuer's package
+                        const audience = implementation.package.id;
+                        const bearer = await AccountAuthentication.bearer(request, verifier, {
+                            audience,
                             now: clock.now(),
-                        }),
+                        });
+                        const isIssuer = audience === accountPackage.id;
+
+                        return (
+                            bearer ??
+                            (isIssuer
+                                ? await (await signIn.promise).authenticate(request, audience)
+                                : undefined)
+                        );
+                    },
                     authorizeMachine: async () => {},
                     drainTimeout: DRAIN_MILLISECONDS,
                     ready,
