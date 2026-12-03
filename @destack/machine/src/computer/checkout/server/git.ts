@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { FileSystemError } from "@destack/environment";
 import { Command, type CommandHost } from "../../process/command.ts";
 import { WorkingTree, type WorkingTreeSource } from "../object/tree.ts";
-import { PackageDefinition, type PackageId } from "@destack/package";
+import { Definition, type PackageDefinition, type PackageId } from "@destack/package";
 import * as check from "@destack/check/workspace";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
@@ -42,6 +42,30 @@ export class Git {
 
     /** List the members of a working tree declaring a Destack package, by path below its root. */
     async members(root: string): Promise<string[]> {
+        const packages = await this.#packages(root);
+
+        return packages.map(({ member }) => member);
+    }
+
+    /** Find the directory of the member declaring a package, refusing a missing one. */
+    async member(root: string, packageId: PackageId): Promise<string> {
+        // find the member by its declared package
+        const packages = await this.#packages(root);
+        const found = packages.find(({ definition }) => definition.id === packageId);
+        if (found === undefined) {
+            throw MachineError.of(
+                "CHECKOUT_PACKAGE_NOT_FOUND",
+                `package '${packageId}' not found: no member of checkout '${root}' declares it`,
+            );
+        }
+
+        return join(root, found.member);
+    }
+
+    /** Read the packages a working tree's members declare, skipping a workspace root's settings. */
+    async #packages(
+        root: string,
+    ): Promise<{ readonly member: string; readonly definition: PackageDefinition }[]> {
         // read the enclosing workspace
         const { files } = this.host;
         const workspace = await check.Workspace.read(root, files);
@@ -49,39 +73,42 @@ export class Git {
             return [];
         }
 
-        // take the members below the root with a destack.json
-        const members = await Promise.all(
-            workspace.members.map(async (member) => {
-                // take a member by its path below the root
-                const path = join(workspace.root, member.directory);
-                const below = WorkingTree.below(root, path);
-                const isMember =
-                    below !== undefined && (await files.exists(join(path, "destack.json")));
+        // read each member below the root with a destack.json defining a package
+        const packages = await Promise.all(
+            workspace.members.map(async (each) => {
+                // skip a member outside the root or without a destack.json
+                const path = join(workspace.root, each.directory);
+                const member = WorkingTree.below(root, path);
+                const file = join(path, "destack.json");
+                if (member === undefined || !(await files.exists(file))) {
+                    return [];
+                }
 
-                return isMember ? [below] : [];
+                // keep a package's definition
+                const definition = Definition.package(
+                    Definition.read(await files.readTextFile(file), file),
+                );
+
+                return definition === undefined ? [] : [{ member, definition }];
             }),
         );
 
-        return members.flat().toSorted();
+        return packages.flat().toSorted((left, right) => (left.member < right.member ? -1 : 1));
     }
 
-    /** Find the directory of the member declaring a package, refusing a missing one. */
-    async member(root: string, packageId: PackageId): Promise<string> {
-        // read each member's declared package
-        const { files } = this.host;
-        for (const member of await this.members(root)) {
-            const path = join(root, member);
-            const file = join(path, "destack.json");
-            const declared = PackageDefinition.read(await files.readTextFile(file), file);
-            if (declared.id === packageId) {
-                return path;
-            }
-        }
-
-        throw MachineError.of(
-            "CHECKOUT_PACKAGE_NOT_FOUND",
-            `package '${packageId}' not found: no member of checkout '${root}' declares it`,
+    /** List the untracked paths Git ignores below a root, with a slash after directories. */
+    async ignored(root: string): Promise<string[]> {
+        const output = await this.#git(
+            root,
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+            "-z",
         );
+
+        return output.split("\0").filter((path) => path !== "");
     }
 
     /** Resolve a directory to its canonical path, its Git root and its universe's remote. */

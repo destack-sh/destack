@@ -5,12 +5,19 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { MachineError } from "../../../error/index.ts";
 import { WorkingTree } from "../object/index.ts";
 import { Git } from "./git.ts";
+import { PackageId } from "@destack/package";
 
 /** The name of the universe's remote in the working trees, its host. */
 const REMOTE = "destack.localhost";
 
 /** The author of the snapshot commits. */
 const AUTHOR = GitAuthor.of({ name: "Ada", handle: "ada" });
+
+/** The JSON Schema address of the fixtures' definitions. */
+const SCHEMA = "https://destack.app/schemas/destack.json";
+
+/** The package a fixture workspace's member declares. */
+const SITE = PackageId.parse("package-00000000-0000-7000-8000-00000000a001");
 
 /** The root of the fixture's working tree. */
 const ROOT = "/work/repository";
@@ -78,6 +85,63 @@ async function git(directory: string, ...command: readonly string[]): Promise<st
 
     return output.trim();
 }
+
+test("find members declaring a package", async () => {
+    // lay out a workspace whose root holds settings alone and whose member declares a package
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-checkout-"));
+    onTestFinished(() => files.remove(root, { recursive: true }));
+    await files.writeTextFile(
+        join(root, "bun.lock"),
+        `{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": { "name": "@example/workspace" },
+    "site": { "name": "@example/site" },
+  },
+  "packages": {},
+}
+`,
+    );
+    await files.writeTextFile(
+        join(root, "destack.json"),
+        JSON.stringify({ $schema: SCHEMA, workspace: {} }),
+    );
+    await files.mkdir(join(root, "site"), { recursive: true });
+    await files.writeTextFile(
+        join(root, "site/destack.json"),
+        JSON.stringify({ $schema: SCHEMA, id: SITE, role: "app", language: "typescript" }),
+    );
+
+    // list the member alone and find it by its package
+    const reader = new Git(host);
+    expect({
+        members: await reader.members(root),
+        member: await reader.member(root, SITE),
+    }).toEqual({ members: ["site"], member: join(root, "site") });
+});
+
+test("skip what Git ignores", async () => {
+    // ignore a build directory and a log file in a new working tree
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-checkout-"));
+    onTestFinished(() => files.remove(root, { recursive: true }));
+    await git(root, "init", "--quiet", "--initial-branch=main");
+    await files.writeTextFile(join(root, ".gitignore"), "target/\n*.log\n");
+    await files.mkdir(join(root, "target/releases"), { recursive: true });
+    await files.writeTextFile(join(root, "target/releases/store.db"), "");
+    await files.writeTextFile(join(root, "serve.log"), "");
+    await files.writeTextFile(join(root, "main.ts"), "export {};\n");
+
+    // list the ignored paths, then check sources, builds and Git's own files against them
+    const ignored = await new Git(host).ignored(root);
+    const paths = ["main.ts", "target/releases/store.db", "target", "serve.log", ".git/index"];
+    expect({
+        ignored,
+        skipped: paths.filter((path) => WorkingTree.isIgnored(path, ignored)),
+    }).toEqual({
+        ignored: ["serve.log", "target/"],
+        skipped: ["target/releases/store.db", "target", "serve.log", ".git/index"],
+    });
+});
 
 test("snapshot a working tree", async () => {
     // commit one file into a new working tree
