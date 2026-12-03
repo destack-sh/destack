@@ -268,11 +268,9 @@ export class View implements Placed {
         return this.objects.find((each) => each.package.id === packageId && each.name === type);
     }
 
-    /** List the setters of the types the view opens that a key binds. */
-    setters(): Action[] {
-        return this.objects
-            .flatMap((object) => object.setters())
-            .filter((setter) => setter.keybinding !== undefined);
+    /** List the actions a key binds on the types the view opens. */
+    bound(): Action[] {
+        return this.objects.flatMap((object) => object.bound());
     }
 
     /** Bind a declared action to the types the view opens, absent where it calls others. */

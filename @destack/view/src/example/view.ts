@@ -20,7 +20,7 @@ import { SqliteDatabase } from "@destack/db/sqlite";
 import { call, CallKey, CallStep, ObjectType, Package } from "@destack/object";
 import { ObjectConnection, ObjectRemote, type Signer } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { Digest, type JsonValue, nth, present, schema } from "@destack/schema";
+import { Digest, type JsonValue, nth, present } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import { type ObjectReference, ReplicaSet, Scope, Subject } from "@destack/sync";
 import { CONTEXT_SCOPES, type ViewContext } from "../declare/context.ts";
@@ -163,21 +163,21 @@ async function openSample(
         const store = present(homes.get(scope), `the home of scope '${scope}'`);
         const remote = ObjectRemote.signed(store.remote, signerOf(context.user));
         const answer = await ObjectRemote.run(remote, object, method, input, scope, environment);
-        const output = schema.json().parse(answer);
+        const output = CallStep.output(object, answer);
         if (step.bind !== undefined) {
             outputs.set(step.bind, [...(outputs.get(step.bind) ?? []), output]);
         }
     }
 
-    // offer the package's actions and keyed setters on the view's types until it closes
+    // offer the package's actions and the keyed actions on the view's types until it closes
     for (const declaration of properties.actions) {
         const action = view.action(declaration);
         if (action !== undefined) {
             signal.addEventListener("abort", actions.offer(action), { once: true });
         }
     }
-    for (const setter of view.setters()) {
-        signal.addEventListener("abort", actions.offer(setter), { once: true });
+    for (const bound of view.bound()) {
+        signal.addEventListener("abort", actions.offer(bound), { once: true });
     }
     actions.attach({ clients, scope: SAMPLE_SPACE });
 
