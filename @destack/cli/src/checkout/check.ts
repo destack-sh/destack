@@ -84,13 +84,8 @@ export const testCommand: CommandBody = {
         universe: {
             type: "string",
             description:
-                "Play the view scenarios in a universe by its origin, signed in by --as with a code from --outbox, in --space",
+                "Play the view scenarios in a universe by its origin, in the space of --space, signed in by --as with a code from --outbox",
             argument: "origin",
-        },
-        space: {
-            type: "string",
-            description: "The space a universe's scenarios open their views in, such as @ada",
-            argument: "address",
         },
         as: {
             type: "string",
@@ -119,7 +114,7 @@ export const testCommand: CommandBody = {
             ...(typeof options["observe"] === "string"
                 ? { observe: options["observe"].split(",") }
                 : {}),
-            ...testReality(options, project.manifest.name),
+            ...testReality({ ...options, space: context.spaceOption }, project.manifest.name),
         });
 
         // refuse a run with failures
