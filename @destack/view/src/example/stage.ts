@@ -34,7 +34,7 @@ const BIDI_CONTROLS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
 /** A popover the test DOM marks as shown. */
 const SHOWN_POPOVER = "[data-popover-open]";
 
-/** How long a step waits for its target to show, Playwright's default expect timeout. */
+/** How long a step waits on a settled page for its target, Playwright's default expect timeout. */
 const REACH_TIMEOUT = 5000;
 
 /** How often a waiting step looks for its target again, one frame at 60 Hz. */
@@ -438,10 +438,14 @@ export class Stage {
 
     /** Find the one element a locator matches, waiting as a person would until it shows. */
     async reach(locator: Locator): Promise<HTMLElement> {
-        // look again once the page settles, until one element matches or the time runs out
-        const deadline = this.#clock.now() + REACH_TIMEOUT;
+        // look again once the page settles, counting only the time waited on a settled page,
+        //  as settling takes as long as the page loads, by whichever clock drives it
         await this.idle();
-        while (this.#count(locator) !== 1 && this.#clock.now() < deadline) {
+        for (
+            let waited = 0;
+            this.#count(locator) !== 1 && waited < REACH_TIMEOUT;
+            waited += REACH_INTERVAL
+        ) {
             await this.#clock.sleep(REACH_INTERVAL);
             await this.idle();
         }
