@@ -28,19 +28,6 @@ const OUTPUTS_OPTION = {
 /** The start of a target that is a path or a package, such as `./tasks` or `@ada/tasks`. */
 const TARGET_PATTERN = /^[./@]/u;
 
-/** The options of `dev`: develop in a fork, and wait for quiet saves. */
-const DEV_OPTIONS = {
-    fork: {
-        type: "boolean",
-        description: "Develop the package in a fork in your own account",
-    },
-    debounce: {
-        type: "string",
-        description: "How long saves stay quiet before a sync, in milliseconds",
-        argument: "milliseconds",
-    },
-} as const;
-
 /** Select a checkout in this computer's sandbox, which the computer then develops live. */
 export const devCommand: CommandBody = {
     arguments: [
@@ -51,7 +38,17 @@ export const devCommand: CommandBody = {
             usage: "./directory | @scope/name",
         },
     ],
-    options: DEV_OPTIONS,
+    options: {
+        fork: {
+            type: "boolean",
+            description: "Develop the package in a fork in your own account",
+        },
+        debounce: {
+            type: "string",
+            description: "How long saves stay quiet before a sync, in milliseconds",
+            argument: "milliseconds",
+        },
+    },
     isJson: true,
     async run({ arguments: { target: given }, options, isJson: json }, context) {
         // read a checkout's directory
