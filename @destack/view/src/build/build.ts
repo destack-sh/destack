@@ -170,6 +170,7 @@ export const viewExtension: BuildExtension = {
                 presents: view.presents,
                 opens: view.opens,
                 categories: view.categories,
+                links: view.links,
                 audience: view.audience,
                 packages: view.packages,
                 render: { mode: view.render.mode === "static" ? "static" : "client" },
@@ -333,6 +334,8 @@ export interface LocatedView extends DeclarationModule {
     readonly opens: ViewDescription["opens"];
     /** The roles clients open the view in. */
     readonly categories: ViewDescription["categories"];
+    /** The view's places. */
+    readonly links: ViewDescription["links"];
     /** Who the view serves. */
     readonly audience: ViewDescription["audience"];
     /** The packages the view calls. */
@@ -376,6 +379,7 @@ export function locate(compilation: ViewPackage): LocatedView[] {
             presents: ViewDescription.shape.presents.parse(description["presents"]),
             opens: ViewDescription.shape.opens.parse(description["opens"]),
             categories: ViewDescription.shape.categories.parse(description["categories"]),
+            links: ViewDescription.shape.links.parse(description["links"]),
             audience: ViewDescription.shape.audience.parse(description["audience"]),
             packages: ViewDescription.shape.packages.parse(description["packages"]),
             render,

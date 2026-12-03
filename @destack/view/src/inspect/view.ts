@@ -3,7 +3,7 @@ import { ViewRender } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import type { View, ViewDeclaration } from "../declare/view.ts";
 
-/** Describe a view by its name, title, presented types, roles, called packages and render mode. */
+/** Describe a view by its name, title, types, roles, places, called packages and render mode. */
 export function describeView(view: View): ViewDeclaration {
     return {
         name: view.name,
@@ -15,6 +15,7 @@ export function describeView(view: View): ViewDeclaration {
         })),
         opens: view.objects.map((object) => ({ packageId: object.package.id, type: object.name })),
         categories: [...view.categories],
+        links: [...view.links],
         audience: view.audience,
         packages: view.packages.map((handle) => handle.id),
         render: renderedOf(view),

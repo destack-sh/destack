@@ -49,6 +49,7 @@ test("describe a view without loading it", () => {
             objects: [note],
             presents: [{ object: note, priority: "default" }],
             categories: ["home"],
+            links: [{ path: "/?view=pinned", title: pinned }],
             audience: "person",
             packages: [counter],
             component: () => Promise.reject(new Error("loaded")),
@@ -56,7 +57,7 @@ test("describe a view without loading it", () => {
         { package: notes },
     );
 
-    // describe the name, presented types, categories, packages and the client mode it renders in by default, and keep the package and opened types
+    // describe the name, presented types, categories, places, packages and the client mode it renders in by default, and keep the package and opened types
     expect([view.package, view.objects, describeView(view)]).toEqual([
         notes,
         [note],
@@ -66,6 +67,7 @@ test("describe a view without loading it", () => {
             presents: [{ packageId: note.package.id, type: "note", priority: "default" }],
             opens: [{ packageId: note.package.id, type: "note" }],
             categories: ["home"],
+            links: [{ path: "/?view=pinned", title: pinned }],
             audience: "person",
             packages: [notes.id],
             render: { mode: "client" },
