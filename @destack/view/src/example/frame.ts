@@ -11,7 +11,7 @@ import { Operation, type PropertiesOf, Scenario } from "@destack/package/declare
 import { CallStep } from "@destack/object";
 import type { Globals } from "../scenario/interaction.ts";
 import { View } from "../declare/view.ts";
-import { ViewSample } from "./view.ts";
+import { ViewPreview } from "./view.ts";
 import { type JsonObject, present, schema } from "@destack/schema";
 import {
     Accent,
@@ -194,9 +194,9 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the properties are JSON its declaration takes
     const properties = (frame.properties ?? Scenario.properties(scenario)) as PropertiesOf<Of>;
 
-    // render a view as a sample over the calls its scenario makes
+    // render a view in a preview over the calls its scenario makes
     if (scenario.of instanceof View) {
-        return createComponent(ViewSample, {
+        return createComponent(ViewPreview, {
             view: scenario.of,
             objects: present(frame.objects, "the object types of the page's packages"),
             calls: callsOf(scenario),
