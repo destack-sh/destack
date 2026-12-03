@@ -4,26 +4,15 @@ Write and run Destack tests: unit tests on Vitest, simulated worlds, and scenari
 
 ## Overview
 
-`@destack/test` is Vitest with seeded worlds: tests, simulations, and scenarios played through drivers.
+`@destack/test` is Vitest with seeded worlds, and plays declared scenarios through drivers.
+A test runs the same way on every run, because its world takes its time and randomness from one seed.
 
-Tests use Vitest's API and a few checks:
+1. **Tests**: write tests with Vitest's `test` and `expect`, and check refusals with `refusal`.
+2. **Worlds**: run a test in a world from `testSimulation`, or on the real host from `testHost`.
+3. **Drivers**: play scenarios as tests with `testModule`, through a `Driver` for each kind of world.
+4. **Plans**: name test files by suffix, and `destack test` finds and runs them.
 
-- `test`, `expect`, `describe`, `vi`, …: Vitest's, imported from here.
-- `refusal` and `single`: read a refused call, and the only item of a list.
-
-Tests run in worlds:
-
-- `testSimulation`: a simulation with the same seed in every run, stopped when its test ends.
-- `testHost` and `testTarget`: the real host, and the target a test project runs against, such as its database.
-
-Declared scenarios run through drivers:
-
-- `Driver`: plays one interaction's steps in a world.
-- `testModule`: plays a module's scenarios as tests.
-- `testImages`: caches the worlds scenarios start from.
-- `TestPlan`: the targets of a package's tests, derived from its files and `destack.json`, which `destack test` runs.
-
-Write a test whose effects run in a simulation:
+For example, this is how you sleep a minute of simulated time in a test.
 
 ```ts
 import { expect, test } from "@destack/test";
@@ -43,63 +32,129 @@ test("sleep a minute of simulated time at once", async () => {
 
 ## Reference
 
-### Checks and worlds
+### Tests
 
-These check outcomes and open worlds.
+`@destack/test` exports Vitest's `test`, `expect`, `describe` and `vi`, and two functions that read outcomes.
 
-| Function                         | What it does                                                     |
-| -------------------------------- | ---------------------------------------------------------------- |
-| `refusal(call)`                  | answers `[code, reason, message]` of a refused call, or `"done"` |
-| `single(items)`                  | reads the only item of a list, refusing none or several          |
-| `testSimulation(start, options)` | opens a seeded simulation, stopped when its test or file ends    |
-| `testHost()`                     | reads the real host, for tests that need the operating system    |
-| `testTarget(kind)`               | reads the target of a kind the test's project runs against       |
+```ts
+import type { Refusal } from "@destack/test";
 
-### Driver
+/** Read the code, reason and message of a refused call, or "done". */
+declare function refusal(pending: PromiseLike<unknown> | (() => unknown)): Promise<Refusal>;
+/** Read the only item of a list, and refuse none or several. */
+declare function single<Item>(items: readonly Item[]): Item;
+```
 
-A driver plays one interaction's steps in a world.
+### Worlds
 
-| Verb | What it does |
-| --- | --- |
-| `DriverType.start(scenario, simulation)` | starts a driver in a world |
-| `Driver.start(scenario, type)` | starts one in a fresh world, or at the cached end of `from` |
-| `Driver.play(driver, scenario, options)` | takes the steps and runs the checks |
-| `act(step)`, `observe(observation)` | takes one step, reads one observation |
-| `fingerprint()` | reads what the world did, equal across plays of a seed |
+A test opens a simulation for its effects, or reads the real host or target.
 
-`testModule` plays a module's scenarios as tests.
+```ts
+import type { Environment, HostCapability } from "@destack/environment";
+import type { Simulation, SimulationOptions } from "@destack/environment/simulation";
+import type { test } from "@destack/test";
 
-| Function | What it does |
-| --- | --- |
-| `testModule(exports, types)` | plays each exported scenario as a test |
-| `testScenario(scenario, types)` | plays one, again under `DESTACK_REPLAY=1` |
-| `testImages(module, variables)` | caches the run's worlds by the package's sources |
-| `checkDeterminism(…)`, `format(…)` | names where two plays differ, writes Go benchmark lines |
+/** Open a seeded simulation, stopped when its test ends. */
+declare function testSimulation(start?: number, options?: Partial<SimulationOptions>): Simulation;
+/** Read the real host, for tests that need the operating system. */
+declare function testHost(): Environment<HostCapability>;
+/** Read the target of a kind, such as the database of the test project. */
+declare function testTarget(kind: string): string;
+/** Run tests against one database only, and skip them for the others. */
+declare function testOn(database: string): typeof test;
+```
 
-### Plan
+### Drivers
 
-`TestPlan.of(directory, files)` derives a package's `TestTarget`s from its file names, and `destack test` runs them with no configuration file.
+A `DriverType` starts drivers for one interaction, and a `Driver` takes its steps and reads its observations.
 
-| File                     | Tier       | Runs in                                      |
-| ------------------------ | ---------- | -------------------------------------------- |
-| `*.test.ts`              | `unit`     | Bun                                          |
-| `*.test.tsx`             | `unit`     | a DOM, through `@destack/view/test`          |
-| `*.server.test.ts(x)`    | `unit`     | a server render                              |
-| `*.hydration.test.tsx`   | `unit`     | a hydration                                  |
-| `*.node.test.ts`         | `unit`     | Node, for tools that refuse Bun              |
-| `*.browser.scenario.tsx` | `scenario` | Chromium, through `@destack/view/test`       |
-| `*.scenario.test.ts(x)`  | `scenario` | Bun, or a DOM for `.tsx`                     |
-| `*.scenario.ts(x)`       | `scenario` | a scenario module, measured again in `bench` |
+```ts
+import type { Clock } from "@destack/environment";
+import type { SimulatedTelemetry, Simulation } from "@destack/environment/simulation";
+import type { Interaction, Scenario } from "@destack/scenario";
+import type { JsonValue } from "@destack/schema";
 
-Every target runs once per database in `destack.json`'s `test.databases`, SQLite alone by default.
-A package's global setup is `src/test/setup.ts`, its scenario drivers are the drivers `src/test/index.ts` exports, and a package declaring `@destack/build` as a development dependency transforms its tests as a build does.
+interface DriverType<Step, Observation> {
+    /** The interaction of the drivers. */
+    interaction: Interaction<Step, Observation>;
+    /** How a driver reaches the start of a scenario: restore an image, or replay the steps. */
+    from: "image" | "replay";
+    /** Start a driver on a scenario in a world. */
+    start(
+        scenario: Scenario,
+        simulation: Simulation,
+    ): Driver<Step, Observation> | Promise<Driver<Step, Observation>>;
+}
 
-| Export                    | What it is                                                     |
-| ------------------------- | -------------------------------------------------------------- |
-| `TestPlan`                | a package's targets, and their Vitest configuration            |
-| `TestTarget`              | one runnable set of files in a tier, environment and database  |
-| `testOn(database)`        | `test` for one database alone, skipped under another           |
-| `scenarioPlugin(modules)` | plays scenario modules through the drivers some modules export |
+interface Driver<Step, Observation> extends AsyncDisposable {
+    /** Take one step until its work settles. */
+    act(step: Step): void | Promise<void>;
+    /** Read one observation. */
+    observe(observation: Observation): JsonValue | Promise<JsonValue>;
+    /** The clock of the world. */
+    clock: Clock;
+    /** The telemetry of the world. */
+    telemetry: SimulatedTelemetry;
+    /** Read a fingerprint of what the world did, equal across plays of one seed. */
+    fingerprint(): number;
+}
+```
+
+A scenario module plays its scenarios as tests through the drivers of the package.
+
+```ts
+import type { Scenario } from "@destack/scenario";
+import type { DriverType } from "@destack/test";
+import type { TestProject } from "vitest/node";
+
+/** Play each exported scenario of a module as a test. */
+declare function testModule(exports: Record<string, unknown>, types: DriverType[]): void;
+/** Play one scenario as a test, in a world at its start. */
+declare function testScenario(scenario: Scenario, types: DriverType[]): void;
+/** Cache the worlds that scenarios start from, by the sources of the package. */
+declare function testImages(
+    module: URL,
+    variables?: Record<string, string>,
+): (project: TestProject) => Promise<() => Promise<void>>;
+```
+
+### Plans
+
+`TestPlan.of(directory, files)` reads the targets of a package, and `destack test` runs them without a configuration file.
+
+```ts
+import type { TestDatabase } from "@destack/package";
+import type { TestTier } from "@destack/test/config";
+import type { TestKind } from "@destack/test/plan";
+
+interface TestTarget {
+    /** The name, such as `unit:dom:sqlite`. */
+    name: string;
+    /** The tier: `unit`, `scenario` or `bench`. */
+    tier: TestTier;
+    /** Where the tests run, such as Bun, a DOM or a browser. */
+    kind: TestKind;
+    /** The database the tests run against. */
+    database: TestDatabase;
+    /** The test files. */
+    files: string[];
+    /** The global setup, such as `src/test/setup.ts`. */
+    setup: string | undefined;
+}
+```
+
+The suffix of a file sets its tier and kind, and every target runs once per database in `test.databases` of `destack.json`.
+
+| File                        | Tier       | Runs in                              |
+| --------------------------- | ---------- | ------------------------------------ |
+| `page.test.ts`              | `unit`     | Bun                                  |
+| `page.test.tsx`             | `unit`     | a DOM                                |
+| `page.server.test.tsx`      | `unit`     | a server render                      |
+| `page.hydration.test.tsx`   | `unit`     | a hydration                          |
+| `page.node.test.ts`         | `unit`     | Node, for tools that refuse Bun      |
+| `page.scenario.test.ts`     | `scenario` | Bun, or a DOM for `.tsx`             |
+| `page.browser.scenario.tsx` | `scenario` | Chromium                             |
+| `page.scenario.ts`          | `scenario` | the drivers, and measured in `bench` |
 
 ## Examples
 
@@ -122,50 +177,22 @@ test("refuse reading a missing page", async () => {
 });
 ```
 
-### Declare a scenario
-
-A scenario plays steps through a driver of its interaction, then checks its observations.
-
-```ts
-import { t } from "@destack/locale";
-import { defineInteraction, defineScenario } from "@destack/package/declare";
-import { schema } from "@destack/schema";
-
-/** A tally of marks. */
-const Tally = (properties: { readonly marks?: number }) => ({ marks: properties.marks ?? 0 });
-
-// a tally's steps and observations, which a driver speaks
-const tally = defineInteraction({
-    name: "tally",
-    step: schema.object({ mark: schema.object({}) }),
-    observation: schema.object({ count: schema.literal("marks") }),
-    globals: schema.object({}),
-});
-
-// mark twice, then count the marks
-export const tallyMarkTwice = defineScenario({
-    of: Tally,
-    interaction: tally,
-    name: "markTwice",
-    description: t`Mark a tally twice.`,
-    when: [{ mark: {} }, { mark: {} }],
-    then: [{ count: "marks", is: 2 }],
-});
-```
-
 ### Bound an operation
 
 The scenario tier sets an operation's repetition parameters to one, and the bench tier checks its metrics.
 
 ```ts
 import { t } from "@destack/locale";
-import { defineScenario, type Interaction } from "@destack/package/declare";
+import { defineScenario, type Interaction } from "@destack/scenario";
 
 /** A tally of marks. */
 declare const Tally: (properties: { readonly marks?: number }) => { readonly marks: number };
 
-/** The tally interaction of the scenario above. */
-declare const tally: Interaction<{ readonly mark: Record<string, never> }, { readonly count: "marks" }>;
+/** The interaction of a tally. */
+declare const tally: Interaction<
+    { readonly mark: Record<string, never> },
+    { readonly count: "marks" }
+>;
 
 // allow one database operation per mark
 export const tallyMark = defineScenario({
@@ -192,16 +219,16 @@ export const tallyMark = defineScenario({
 
 ### Play scenarios
 
-A `*.scenario.ts` module plays its exported scenarios through the drivers its package's `src/test/index.ts` exports.
+A `*.scenario.ts` module plays its exported scenarios through the drivers that `src/test/index.ts` exports.
 
-```text
-src/note/note.scenario.ts    the scenarios, each a defineScenario export
-src/test/index.ts            the drivers, such as NotesDriver, beside the package's other test kit
-```
+| File                        | What it holds                                         |
+| --------------------------- | ----------------------------------------------------- |
+| `src/note/note.scenario.ts` | the scenarios, each a `defineScenario` export         |
+| `src/test/index.ts`         | the drivers, such as `ObjectDriver`, and the test kit |
 
 ## Conventions
 
-### Format
+### Titles
 
 A title says what happens, _plainly_, verb first, in eight words or less.
 
@@ -209,7 +236,7 @@ A title says what happens, _plainly_, verb first, in eight words or less.
 - `conceal missing versions`
 - `sign up by mailed code`
 
-The steps go in the body's comments:
+The steps go in comments in the body.
 
 ```ts
 import { expect, test } from "@destack/test";
@@ -230,37 +257,30 @@ test("count words across spaces", () => {
 
 ### Tiers
 
-A test file runs in the tier of what it starts, as Google's test sizes classify tests by the resources they use.
+A test file runs in the tier of what it starts, like the test sizes of Google.
 
-| Tier       | File                    | Starts                            | Slow after | Fails after |
-| ---------- | ----------------------- | --------------------------------- | ---------- | ----------- |
-| `unit`     | `page.test.ts`          | nothing, or a simulation          | 100 ms     | 5 s         |
-| `scenario` | `page.scenario.test.ts` | a prepared image or a server      | 5 s        | 60 s        |
-| `bench`    | `page.scenario.ts`      | a scenario's operations, measured | none       | 600 s       |
+| Tier       | Starts                            | Slow after | Fails after |
+| ---------- | --------------------------------- | ---------- | ----------- |
+| `unit`     | nothing, or a simulation          | 100 ms     | 5 s         |
+| `scenario` | a prepared image or a server      | 5 s        | 60 s        |
+| `bench`    | a scenario's operations, measured | none       | 600 s       |
 
 ### Files
 
-Tests live next to the code they test, as in Go: `page.ts` is tested by `page.test.ts`, and so on.
-The suffix declares how the test runs:
+Tests live next to the code they test, as in Go, with the suffixes from [Plans](#plans).
+A file of tests is named after the module, never after a concept.
 
-| File                        | Runs                                     |
-| --------------------------- | ---------------------------------------- |
-| `page.test.ts`              | in process, in the unit tier             |
-| `page.scenario.test.ts`     | on a world, in the scenario tier         |
-| `page.scenario.ts`          | as measured scenarios, in the bench tier |
-| `page.browser.scenario.tsx` | in a browser                             |
-| `page.server.test.tsx`      | against the server render                |
-| `page.hydration.test.tsx`   | against hydration                        |
-
-There are no test files named after concepts, such as `contained.test.ts`.
-If a file's tests want concept names, the file wants splitting, and its tests follow.
+| File               | What it tests              |
+| ------------------ | -------------------------- |
+| `page.test.ts`     | `page.ts`                  |
+| `page.scenario.ts` | the scenarios of `page.ts` |
 
 ### Folders
 
 Tests that reach into a package's code sit beside it in `src/`.
-Tests that use only its exports sit in `tests/`, like Rust's integration tests:
+Tests that use only its exports sit in `tests/`, like the integration tests of Rust.
 
-| Path                   | Holds                                                           |
+| Path                   | What it holds                                                   |
 | ---------------------- | --------------------------------------------------------------- |
 | `src/<path>.test.ts`   | the tests of `src/<path>.ts`                                    |
 | `src/test/`            | the package's test kit, exported as `./test` for other packages |
@@ -269,22 +289,21 @@ Tests that use only its exports sit in `tests/`, like Rust's integration tests:
 
 ### Fixtures
 
-Scenarios run on worlds, one fixture per layer, each built on the one below:
+Scenarios run on fixtures, and each fixture builds on the one below it.
+A test opens its world with the `open` of a fixture, and acts through its methods.
 
 - `TestUniverse`: a universe in the test's process.
 - `TestComputer`: a machine and its device in a simulated world.
-- `TestSpace`: a space a machine serves.
-- `Test<Package>`: a space with the package installed, and its client.
-- `Test<Service>`: a fake outside service, such as `TestStripe`.
-
-A test opens its world with the fixture's `open` and acts through the fixture's methods.
+- `TestSpace`: a space on a machine.
+- `TestSocial`: a space with a package installed, here social, and its client.
+- `TestStripe`: a fake outside service, here Stripe.
 
 ### Identifiers
 
-Identifiers a world draws come from the world, never from a run's output:
+Take identifiers from the world, never from the output of a run.
 
 ```ts
-/** Write the refusal a stranger's update of a space answers. */
+/** Write the refusal of a stranger who updates a space. */
 export function refused(stranger: { readonly scope: string; readonly id: string }, space: string) {
     // derive the stranger's identifier from the world
     return `user '${stranger.scope}/${stranger.id}' cannot update space '${space}'`;
