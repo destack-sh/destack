@@ -1,8 +1,8 @@
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 
-/** The characters of a segment: RFC 3986's unreserved ones, which a URL path keeps. */
-const SEGMENT = "[A-Za-z0-9._~-]+";
+/** A segment: RFC 3986's unreserved characters and percent-encoded octets. */
+const SEGMENT = "(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})+";
 
 /** The sigil starting an absolute address, before its account. */
 const SIGIL = "@";
@@ -21,7 +21,7 @@ const address = schema
     .string()
     .regex(
         ADDRESS_PATTERN,
-        "addresses are an @account or a segment, then /segments of letters, digits and ._~-, then an optional ?query",
+        "addresses are an @account or a segment, then /segments of letters, digits, ._~- and %XX, then an optional ?query",
     );
 
 /** A location as people write it. */
