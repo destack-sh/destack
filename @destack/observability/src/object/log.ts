@@ -1,12 +1,39 @@
 import { installation } from "@destack/stack/object";
 import { through, union } from "@destack/access";
 import { machine, space } from "@destack/account/object";
-import { defineObject, field } from "@destack/object";
+import { type ChoiceDefinitions, defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { AttributeKey, Instrumentation, PersonalAttributes } from "../event/attribute.ts";
 import { EVENT_FLUSH } from "../event/policy.ts";
 import { telemetryRetention } from "../setting/index.ts";
 import { argument, plural, t } from "@destack/locale";
+
+/** The severity ranges OpenTelemetry numbers in fours from 1, each with its tone. */
+const SEVERITY_RANGES = [
+    { name: "TRACE" },
+    { name: "DEBUG" },
+    { name: "INFO" },
+    { name: "WARN", color: "yellow" },
+    { name: "ERROR", color: "red" },
+    { name: "FATAL", color: "red" },
+] as const;
+
+/** The severities 0 to 24 by short name: TRACE for 1, TRACE2 to TRACE4 for 2 to 4, and so on. */
+const SEVERITIES: ChoiceDefinitions = Object.fromEntries<ChoiceDefinitions[string]>([
+    [0, { title: t.context("option")`UNSPECIFIED` }],
+    ...SEVERITY_RANGES.flatMap((range, index) =>
+        [1, 2, 3, 4].map((step): [number, ChoiceDefinitions[string]] => [
+            4 * index + step,
+            {
+                title:
+                    step === 1
+                        ? t.context("option")`${range.name}`
+                        : t.context("option")`${range.name}${step}`,
+                ...("color" in range ? { color: range.color } : {}),
+            },
+        ]),
+    ),
+]);
 
 /** What a log record keeps beside its keys. */
 export const LogData = schema.object({
@@ -38,6 +65,19 @@ export const log = defineObject(
             delivery: "at-most-once",
             subject: "person",
         },
+        // present logs as lines: the time, severity, name and attributes
+        presentable: {
+            icon: false,
+            color: false,
+            views: [
+                {
+                    name: "feed",
+                    title: t.context("option")`Feed`,
+                    layout: { kind: "feed" },
+                    fields: ["severity", "name", "attributes"],
+                },
+            ],
+        },
         fields: {
             /** The record, its personal attributes masked unless the reader may unmask them. */
             data: field.json(LogData).guard({ read: "unmask" }),
@@ -48,7 +88,7 @@ export const log = defineObject(
             /** The event name, or a text body naming none. */
             name: field.string(),
             /** The severity, 1 to 24 as OpenTelemetry numbers it, 0 when unspecified. */
-            severity: field.integer(),
+            severity: field.integer(SEVERITIES),
             /** The trace it was emitted in, as 32 hexadecimal digits. */
             trace: field.string().optional(),
             /** The span it was emitted in, as 16 hexadecimal digits. */
