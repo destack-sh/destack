@@ -377,11 +377,6 @@
             "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Toegewezen aan"
         },
-        "15g6d3fyobhuk": {
-            "source": "A page whose changes wait while the device is offline.",
-            "locations": ["src/sync-status/sync-status.scenario.tsx"],
-            "translation": "Een pagina waarvan de wijzigingen wachten terwijl het apparaat offline is."
-        },
         "15j1mmv4ui08o": {
             "source": "Symbols",
             "context": "title",
@@ -712,6 +707,11 @@
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Aan mij toewijzen"
         },
+        "1brwg6rli7io4": {
+            "source": "A narrow window, the lowest priorities in the menu at the end.",
+            "locations": ["src/status-bar/status-bar.scenario.tsx"],
+            "translation": "Een smal venster, met de laagste prioriteiten in het menu aan het eind."
+        },
         "1bu8shrxt1ytc": {
             "source": "Refuses input where the value cannot change now, as its field does when absent.",
             "locations": ["src/date-segment/date-segment.tsx", "src/input/input.tsx"],
@@ -952,6 +952,11 @@
             "source": "A long answer in a conversation, which follows it to its end.",
             "locations": ["src/rich-text/rich-text.scenario.tsx"],
             "translation": "Een lang antwoord in een gesprek dat het tot het eind volgt."
+        },
+        "1ez0y8mnujkqr": {
+            "source": "A space offline with workflows running and an app installing, beside a list's selection.",
+            "locations": ["src/status-bar/status-bar.scenario.tsx"],
+            "translation": "Een ruimte offline met lopende workflows en een app die installeert, naast de selectie van een lijst."
         },
         "1f04clj3j5vhl": {
             "source": "How the label lines up with its value.",
@@ -3275,6 +3280,11 @@
             "locations": ["src/sortable/sortable.browser.scenario.tsx"],
             "translation": "De eerste van duizend taken indrukken, de lijst honderd rijen verder scrollen en hem daar neerzetten."
         },
+        "2a6pm07shdlye": {
+            "source": "Open the workflows' panel, a row for each running workflow.",
+            "locations": ["src/status-bar/status-bar.browser.scenario.tsx"],
+            "translation": "Het paneel van de workflows openen, een rij voor elke lopende workflow."
+        },
         "2ad47tuqio4hc": {
             "source": "A trip's files, opened large over the page.",
             "locations": ["src/viewer/viewer.scenario.tsx"],
@@ -3375,11 +3385,6 @@
             "source": "A form without a draft, whose fields show what the browser says.",
             "locations": ["src/form/form.scenario.tsx"],
             "translation": "Een formulier zonder concept waarvan de velden tonen wat de browser zegt."
-        },
-        "2b8ikh2stesnh": {
-            "source": "A page waiting for its first answer.",
-            "locations": ["src/sync-status/sync-status.scenario.tsx"],
-            "translation": "Een pagina die op haar eerste antwoord wacht."
         },
         "2bcc9409hiuu": {
             "source": "Today",
@@ -3817,12 +3822,6 @@
                 "src/switch/switch.tsx"
             ],
             "translation": "Verplicht"
-        },
-        "2hatm12fg9veu": {
-            "source": "Offline",
-            "context": "label",
-            "locations": ["src/sync-status/sync-status.tsx"],
-            "translation": "Offline"
         },
         "2hb8ius8o1s9v": {
             "source": "The side of the text it stands at.",
@@ -4737,6 +4736,11 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "oranje"
+        },
+        "2v4ymbl320sf4": {
+            "source": "Reach the bar's buttons by the keys, its other items only telling.",
+            "locations": ["src/status-bar/status-bar.browser.scenario.tsx"],
+            "translation": "De knoppen van de balk met de toetsen bereiken, de andere items informeren alleen."
         },
         "2v7hlivj67zk5": {
             "source": "Whether the media stands bare or as an icon on a tile.",
@@ -5818,12 +5822,6 @@
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Binnenschaduw"
         },
-        "3bsdyp3sosj2r": {
-            "source": "Connecting…",
-            "context": "label",
-            "locations": ["src/sync-status/sync-status.tsx"],
-            "translation": "Verbinden…"
-        },
         "3bubdenvmzcl5": {
             "source": "Precision",
             "context": "label",
@@ -6403,6 +6401,12 @@
             "context": "label",
             "locations": ["src/paint-picker/paint-picker.tsx"],
             "translation": "Kleurstop"
+        },
+        "3km0cfq79nxwp": {
+            "source": "Open {$status}",
+            "context": "action",
+            "locations": ["src/status-bar/entry.tsx"],
+            "translation": "{$status} openen"
         },
         "3knd4kpq2wdw2": {
             "source": "Start with a letter, then use letters, digits, - and _",
@@ -7327,6 +7331,11 @@
             "locations": ["src/checkbox/checkbox.tsx"],
             "translation": "Toont een streepje, zoals bij een groep waarvan sommige zijn aangevinkt."
         },
+        "5n7coblh5m43": {
+            "source": "Send the lowest priorities to the menu in a narrow window, and list them there.",
+            "locations": ["src/status-bar/status-bar.browser.scenario.tsx"],
+            "translation": "In een smal venster de laagste prioriteiten naar het menu sturen en ze daar opsommen."
+        },
         "5nkhdpizneu": {
             "source": "Loading emoji…",
             "context": "option",
@@ -7873,16 +7882,6 @@
                 "one {{{$count} ongewijzigde regel}}",
                 "* {{{$count} ongewijzigde regels}}"
             ]
-        },
-        "e1ibewry1pj6": {
-            "source": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} change waiting}}",
-                "* {{{$p0} changes waiting}}"
-            ],
-            "locations": ["src/sync-status/sync-status.tsx"],
-            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} wijziging wacht}} * {{{$p0} wijzigingen wachten}}"
         },
         "e3745rf96p6x": {
             "source": "Whether the frame is raised from the page, filled, or drawn by its edge.",
