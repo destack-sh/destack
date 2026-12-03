@@ -1,25 +1,23 @@
-import { createHash } from "node:crypto";
 import {
     type Bucket,
     type BucketBody,
-    BucketCondition,
-    BucketEntry,
-    BucketFile,
-    BucketFileBody,
     type BucketGetOptions,
-    BucketKey,
-    BucketListing,
     type BucketListOptions,
     type BucketPutOptions,
-    BucketRange,
-    ContentDigest,
-    type DigestAlgorithm,
-    DIGEST_ALGORITHMS,
-    MAX_BATCH_FILES,
-    type MultipartUpload,
-} from "../bucket/index.ts";
+} from "./bucket.ts";
+import { BucketCondition } from "./condition.ts";
+import { ContentDigest, type DigestAlgorithm, DIGEST_ALGORITHMS } from "./digest.ts";
+import { BucketFile, BucketFileBody } from "./file.ts";
+import { BucketKey } from "./key.ts";
+import { BucketEntry, BucketListing, MAX_BATCH_FILES } from "./list.ts";
+import type { MultipartUpload } from "./multipart.ts";
+import { BucketRange } from "./range.ts";
 import { BucketError, preconditionFailed } from "../error/index.ts";
-import type { Clock } from "@destack/environment";
+import { md5 } from "../s3/md5.ts";
+import type { Clock, Environment } from "@destack/environment";
+
+/** The WebCrypto name of each SHA digest algorithm. */
+const SUBTLE_ALGORITHMS = { sha1: "SHA-1", sha256: "SHA-256" } as const;
 
 /** A file a memory bucket keeps: its metadata and bytes. */
 interface MemoryFile {
@@ -35,12 +33,15 @@ export class MemoryBucket implements Bucket {
     readonly #files = new Map<string, MemoryFile>();
     /** The clock object locks lapse by. */
     readonly #clock: Clock;
+    /** The crypto hashing the SHA checksums. */
+    readonly #crypto: Environment["crypto"];
     /** The version the next write takes, counted per bucket. */
     #version = 1;
 
-    /** Keep files on a clock. */
-    constructor(clock: Clock) {
-        this.#clock = clock;
+    /** Keep files on a clock, checksummed with a crypto. */
+    constructor(environment: Pick<Environment, "clock" | "crypto">) {
+        this.#clock = environment.clock;
+        this.#crypto = environment.crypto;
     }
 
     /** Read a file's metadata, null when absent. */
@@ -98,14 +99,14 @@ export class MemoryBucket implements Bucket {
             ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
             : body;
         const bytes = new Uint8Array(await new Response(content).arrayBuffer());
-        const etag = createHash("md5").update(bytes).digest("hex");
+        const etag = await this.#digest("md5", bytes);
 
         // verify and record each checksum the caller supplies, as stored objects keep them
         const digests: Partial<Record<DigestAlgorithm, string>> = { md5: etag };
         for (const algorithm of DIGEST_ALGORITHMS) {
             const supplied = options[algorithm];
             if (supplied !== undefined) {
-                const actual = createHash(algorithm).update(bytes).digest("hex");
+                const actual = await this.#digest(algorithm, bytes);
                 if (ContentDigest.hex(supplied) !== actual) {
                     throw BucketError.of(
                         "CONTENT_INVALID",
@@ -226,5 +227,18 @@ export class MemoryBucket implements Bucket {
         if (file?.isLocked(this.#clock.now()) === true) {
             throw BucketError.of("ACCESS_DENIED", `file '${file.key}' is forbidden: locked`);
         }
+    }
+
+    /** Digest bytes as hex: MD5 by RFC 1321, the SHA ones on WebCrypto. */
+    async #digest(algorithm: DigestAlgorithm, bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+        // hash MD5 here, which WebCrypto lacks
+        if (algorithm === "md5") {
+            return md5(bytes).toHex();
+        }
+
+        // hash a SHA one on WebCrypto
+        const digest = await this.#crypto.digest(SUBTLE_ALGORITHMS[algorithm], bytes);
+
+        return new Uint8Array(digest).toHex();
     }
 }

@@ -138,7 +138,7 @@ Every backend is a `Bucket`.
 | `new R2Bucket(binding)`                               | `@destack/bucket/cloudflare` | the files of an R2 binding                        |
 | `S3Client.of({ location, credentials }, environment)` | `@destack/bucket/s3`         | the files of a bucket at an S3 endpoint, signed   |
 | `new S3Client(url, fetch, environment)`               | `@destack/bucket/s3`         | the files at a bucket's URL, sent through a fetch |
-| `new MemoryBucket(clock)`                             | `@destack/bucket/test`       | the files in memory, without multipart uploads    |
+| `new MemoryBucket(environment)`                       | `@destack/bucket`            | the files in memory, without multipart uploads    |
 
 ### S3Server
 
@@ -245,19 +245,19 @@ const bucket = S3Client.of({ location, credentials }, BunEnvironment.system);
 await bucket.put("notes/first.txt", "Hello");
 ```
 
-### Test code that stores files
+### Keep files in memory
 
-`MemoryBucket` keeps files in memory, on a simulation's clock.
+`MemoryBucket` keeps files in memory, on an environment's clock and crypto, as tests and example pages do.
 
 ```ts
-import { MemoryBucket } from "@destack/bucket/test";
+import { MemoryBucket } from "@destack/bucket";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 
 test("store a note in memory", async () => {
     // store a note in a bucket on the simulation's clock
     await using simulation = testSimulation();
-    const bucket = new MemoryBucket(simulation.environment("host").clock);
+    const bucket = new MemoryBucket(simulation.environment("host"));
     await bucket.put("a.txt", "a");
 
     expect(await (await bucket.get("a.txt"))?.text()).toBe("a");
