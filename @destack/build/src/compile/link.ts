@@ -27,7 +27,7 @@ import type { LocalBuildStore } from "../store/local.ts";
 const MODULE_SUFFIX = ".mjs";
 
 /** The format of a link's cache entry, bumped whenever linking changes. */
-const LINK_FORMAT = 16;
+const LINK_FORMAT = 17;
 
 /** The directory of a bundle's assets, below its browser output's. */
 const ASSET_DIRECTORY = "asset";
@@ -40,6 +40,8 @@ const PREFIXES = { builds: "/.destack/build/", modules: "/.destack/module/" };
 
 /** How a bundle reads modules and where it writes chunks. */
 export interface BuildLinkOptions {
+    /** The specifier of the root package's module, which each of its releases answers. */
+    readonly package: string;
     /** The directory of the bundle's chunks. */
     readonly directory: string;
     /** Whether the chunks are minified, as a release's are. */
@@ -231,6 +233,15 @@ export class BuildLink {
         const builtinContents = await Promise.all(
             [...builtins.values()].map((builtin) => store.content(builtin.root)),
         );
+
+        // key the versions of the packages it bundles, as their modules carry them
+        const others = [value, ...builtins.values()]
+            .flatMap((each) => BuildImage.builds(each))
+            .filter((build) => build !== value.root);
+        const manifests = await Promise.all(others.map((build) => store.get(build)));
+        const versions = manifests
+            .filter((manifest) => BuildManifest.isPackage(manifest))
+            .map((manifest) => `${manifest.package.id}@${manifest.package.version}`);
         const key = await Digest.json(
             {
                 kind: "link",
@@ -238,6 +249,7 @@ export class BuildLink {
                 compiler: COMPILER_VERSION,
                 image: content,
                 builtins: builtinContents.toSorted(),
+                versions: [...new Set(versions)].toSorted(),
                 isMinified,
             },
             crypto,
@@ -290,6 +302,7 @@ export class BuildLink {
             const bundled = await store.environment.scheduler.run(
                 () =>
                     BuildLink.of(resolution, entries, {
+                        package: PackageModule.specifier(BuildManifest.package(root.manifest).id),
                         directory: output.directory,
                         isMinified,
                         ...reading,
@@ -330,7 +343,7 @@ export class BuildLink {
     static #reading(
         resolution: ModuleResolution,
         store: LocalBuildStore,
-    ): Omit<BuildLinkOptions, "directory" | "isMinified"> & {
+    ): Omit<BuildLinkOptions, "package" | "directory" | "isMinified"> & {
         readonly count: () => number;
     } {
         // read each build of the image once
@@ -575,8 +588,8 @@ export class BuildLink {
                     return { id: specifier };
                 }
 
-                // keep a package's module external, as each release has its own
-                if (PackageModule.isSpecifier(specifier)) {
+                // keep the root package's module external, bundling the others through the image
+                if (specifier === options.package) {
                     return { id: specifier, external: true, moduleSideEffects: false };
                 }
 
@@ -591,12 +604,14 @@ export class BuildLink {
                     );
                 }
 
-                // leave runtime and host modules external, and mark pure modules
+                // leave runtime and host modules external, and mark pure modules, package modules among them
                 return resolved === undefined
                     ? { id: specifier, external: true, moduleSideEffects: true }
                     : {
                           id: BuildLink.#id(resolved),
-                          moduleSideEffects: await options.hasSideEffects(resolved),
+                          moduleSideEffects:
+                              !PackageModule.isSpecifier(specifier) &&
+                              (await options.hasSideEffects(resolved)),
                       };
             },
             async load(loaded) {

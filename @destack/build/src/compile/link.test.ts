@@ -1,5 +1,6 @@
+import { PackageModule } from "@destack/package";
 import { BuildManifest, MANIFEST_FORMAT, ModuleResolution } from "@destack/package/manifest";
-import { Digest } from "@destack/schema";
+import { Digest, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { BuildLink } from "./link.ts";
@@ -30,6 +31,15 @@ const MANIFEST = BuildManifest.parse({
     interface: "0".repeat(64),
     outputs: {},
 });
+
+/** The root package's id. */
+const ROOT_ID = "package-01a0c80b-614e-739c-9b50-70e5119010b1";
+/** A dependency package's id. */
+const DEPENDENCY_ID = schema
+    .identifier("package")
+    .parse("package-01a0c80b-614f-73f1-896b-bb411e8814d4");
+/** The specifier of the root package's module. */
+const ROOT_PACKAGE = PackageModule.specifier(ROOT_ID);
 
 /** The image's root build. */
 const ROOT = Digest.parse("a".repeat(64));
@@ -66,6 +76,7 @@ test("drop pure unused imports", async () => {
 
     // bundle the root, the pure package declared free of side effects
     const bundle = await BuildLink.of(resolution, [resolution.url(ROOT, "index.js")], {
+        package: ROOT_PACKAGE,
         directory: "output/browser",
         isMinified: true,
         load: async (url) => MODULES.get(buildOf(url) ?? ROOT),
@@ -106,6 +117,7 @@ test("place hashed assets", async () => {
         resolution,
         [resolution.url(ROOT, "output/browser/index.js")],
         {
+            package: ROOT_PACKAGE,
             directory: "output/browser",
             isMinified: true,
             load: async (url) => (url.endsWith("index.js") ? code : undefined),
@@ -121,4 +133,72 @@ test("place hashed assets", async () => {
         "output/browser/asset/icon-SWxIwwnE.svg",
         "output/browser/asset/plex-DMJ8VG8y.woff2",
     ]);
+});
+
+test("bundle the package modules of all but the root", async () => {
+    // resolve an image whose root and dependency each import their own package's module
+    const crypto = testHost().crypto;
+    const dependency = PackageModule.specifier(DEPENDENCY_ID);
+    const manifest = (build: Digest) =>
+        BuildManifest.parse({
+            ...MANIFEST,
+            package: {
+                id: build === ROOT ? ROOT_ID : DEPENDENCY_ID,
+                name: build === ROOT ? "@example/root" : "@example/dependency",
+                version: "2026.12.0",
+            },
+        });
+    const resolution = await ModuleResolution.of(
+        {
+            imports: { dependency: `${PREFIXES.builds}${EFFECTFUL}/index.js` },
+            scopes: { [`${PREFIXES.builds}${EFFECTFUL}/`]: {} },
+        },
+        ROOT,
+        PREFIXES,
+        async (build) => manifest(build),
+        async (build) => build,
+        crypto,
+    );
+    const modules: ReadonlyMap<string, string> = new Map([
+        [
+            resolution.url(ROOT, "index.js"),
+            `import own from "${ROOT_PACKAGE}";\nimport { used } from "dependency";\nexport const root = [own, used];\n`,
+        ],
+        [
+            resolution.url(EFFECTFUL, "index.js"),
+            `import own from "${dependency}";\nexport const used = own.version;\n`,
+        ],
+        [
+            resolution.url(EFFECTFUL, PackageModule.path),
+            PackageModule.source({
+                id: DEPENDENCY_ID,
+                name: "@example/dependency",
+                version: "2026.12.0",
+            }),
+        ],
+    ]);
+
+    // bundle the root
+    const bundle = await BuildLink.of(resolution, [resolution.url(ROOT, "index.js")], {
+        package: ROOT_PACKAGE,
+        directory: "output/browser",
+        isMinified: false,
+        load: async (url) => modules.get(url),
+        map: async () => undefined,
+        asset: async () => undefined,
+        hasSideEffects: async (url) => {
+            // refuse a module outside every output, as a build's manifest lists none for it
+            if (url.endsWith(PackageModule.path)) {
+                throw new Error(`the output of module '${url}' is missing`);
+            }
+
+            return false;
+        },
+    });
+
+    // expect the root's package module as the one import, the dependency's bundled with its version
+    expect({
+        imports: bundle.chunks.flatMap((chunk) => chunk.imports),
+        isBundled: bundle.chunks.some((chunk) => chunk.code.includes(`"${DEPENDENCY_ID}"`)),
+    }).toEqual({ imports: [ROOT_PACKAGE], isBundled: true });
 });
