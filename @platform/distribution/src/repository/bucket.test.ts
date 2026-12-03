@@ -17,7 +17,8 @@ test("publish exact bytes conditionally", async () => {
     onTestFinished(() => host.files.remove(directory, { recursive: true, force: true }));
 
     // run the release and its storage in a world at the host's time, which TUF checks expiry on
-    const simulation = testSimulation(host.clock.now(), {
+    const simulation = testSimulation({
+        start: host.clock.now(),
         process: {
             arguments: [],
             variables: {

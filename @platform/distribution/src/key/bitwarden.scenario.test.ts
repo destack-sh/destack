@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { TEST_START, testSimulation } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { schema } from "@destack/schema";
@@ -29,7 +29,7 @@ test("persist hardware credentials", async () => {
         `#!${process.executable} --config=/dev/null\nimport ${JSON.stringify(source)};\n`,
         { mode: 0o700 },
     );
-    const simulation = testSimulation(TEST_START, {
+    const simulation = testSimulation({
         process: {
             arguments: [],
             variables: {
