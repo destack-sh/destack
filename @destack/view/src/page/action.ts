@@ -15,12 +15,13 @@ import {
     type ActionValues,
     Choice,
     defineAction,
+    type ObjectConnectionState,
     type ObjectType,
     Place,
     selected,
     type ValuesOf,
 } from "@destack/object";
-import { type ObjectReplica, Subscription } from "@destack/object/client";
+import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError } from "@destack/error";
 import { type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
 import type { Moment } from "@destack/db";
@@ -497,6 +498,30 @@ export class ActionRegistry {
         return this.search(value, "", this.#scopeAt(action, element), localization);
     }
 
+    /** Read a live query once its replica has it, or at once offline, and close it. */
+    async #read<Value>(
+        live: Subscription<Value>,
+        connection: Observable<ObjectConnectionState>,
+    ): Promise<Value> {
+        // wait until the replica has the query, unless its remote is offline
+        const settled = new AbortController();
+        const offline = async () => {
+            for await (const state of connection.watch(settled.signal)) {
+                if (state === "offline") {
+                    return;
+                }
+            }
+        };
+        try {
+            await Promise.race([live.ready, offline()]);
+
+            return await live.read();
+        } finally {
+            settled.abort();
+            await live.close();
+        }
+    }
+
     /** Find the objects a person picks for a value: its type's, meeting its condition and text. */
     async search(
         value: Extract<ActionValue, { readonly kind: "object" }>,
@@ -512,8 +537,7 @@ export class ActionRegistry {
         }
         const searched = types === "any" ? client.$objects : types;
         const live = client.$search(text, { types: searched, where, limit: CHOICES });
-        const { hits } = await live.read();
-        await live.close();
+        const { hits } = await this.#read(live, client.$connection);
         const { moment } = client.$context();
 
         return hits.map((hit) => Choice.hit(hit, moment, localization));
