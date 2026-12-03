@@ -643,14 +643,20 @@ function reasonsOf(cause: unknown, directory: string): string[] {
             .split("\n")
             .map((line) => line.trim())
             .filter((line) => line !== "");
-        const [first = "no message"] = lines;
-        const reason = lines.find((line) => !line.endsWith(":")) ?? first;
+        const start = Math.max(
+            lines.findIndex((line) => !line.endsWith(":")),
+            0,
+        );
+        const kept = lines.slice(start);
+        const [reason = "no message"] = kept;
 
-        // put the file, line and column a bundle error points at before its reason
+        // keep a runtime error's whole message, as the engine prints a failed call across lines
         const located = BundleLocation.safeParse(each);
         if (!located.success) {
-            return reason;
+            return kept.length === 0 ? reason : kept.join(" ");
         }
+
+        // put the file, line and column a bundle error points at before its reason, past its code frame
         const { file, line, column } = located.data.loc;
 
         return `${relative(directory, file)}:${String(line)}:${String(column + 1)}: ${reason}`;

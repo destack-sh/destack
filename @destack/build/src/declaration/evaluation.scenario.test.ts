@@ -211,6 +211,27 @@ test("report syntax errors", async () => {
     ]);
 });
 
+test("report a call across lines whole", async () => {
+    // call a missing method at the end of a chain the engine prints across lines
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await thingPackage(
+        'import { defineThing } from "@example/owner";\n\nexport const greeting = defineThing({\n    name: "greeting",\n    first: { second: { third: [1, 2, 3] } },\n    fourth: { fifth: [4, 5, 6] },\n}).missing();\n',
+        environment,
+    );
+
+    // refuse the build with the whole message, as its first line alone names nothing
+    await using store = await LocalBuildStore.temporary(environment);
+    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+
+    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
+        "BAD_REQUEST",
+        "INSPECTION_INVALID",
+        `declaration evaluation of '@example/app' is invalid: failed with 'defineThing({ name: "greeting", first: { second: { third: [ 1, 2, 3 ] } }, fourth: { fifth: [ 4, 5, 6 ] } }, __destackModule).missing is not a function. (In 'defineThing({ name: "greeting", first: { second: { third: [ 1, 2, 3 ] } }, fourth: { fifth: [ 4, 5, 6 ] } }, __destackModule).missing()', 'defineThing({ name: "greeting", first: { second: { third: [ 1, 2, 3 ] } }, fourth: { fifth: [ 4, 5, 6 ] } }, __destackModule).missing' is undefined)'`,
+    ]);
+});
+
 /** Write a part kind's package beside the thing kind's, which reads a thing's part as its value. */
 async function partPackage(app: string, environment: Environment<"files" | "process">) {
     // declare the part kind by its own package's constructor, linked into the thing kind's
