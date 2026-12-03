@@ -54,7 +54,14 @@ import { type ModuleOptions } from "../build/build.ts";
 import { BuildError, extensionFailureOf, bundleFailureOf } from "../error/index.ts";
 import { sourcePlugin, mapSource } from "./source.ts";
 import { dependencyPlugin, modulePath, type ModuleSource } from "./dependency.ts";
-import { ASSET, assetPlugin, directoryPlugin, moduleScriptPlugin, rawPlugin } from "./asset.ts";
+import {
+    ASSET,
+    assetPlugin,
+    directoryPlugin,
+    moduleScriptPlugin,
+    publicPlugin,
+    rawPlugin,
+} from "./asset.ts";
 import { transformPlugins } from "./extension.ts";
 import { BuildWatch, type BuildWatchOutput } from "./watch.ts";
 import { BundleRecorder } from "./recorder.ts";
@@ -680,7 +687,12 @@ export class ModuleOutput implements Compilation {
             plugins: [
                 // refuse module scripts referenced as assets, and run the browser baseline first in each entry
                 ...(project.runtime === "browser"
-                    ? [moduleScriptPlugin(), baselinePlugin(), contextPlugin()]
+                    ? [
+                          moduleScriptPlugin(),
+                          baselinePlugin(),
+                          contextPlugin(),
+                          publicPlugin(project.directory, project.environment.files),
+                      ]
                     : []),
                 ...this.#packagePlugins(compiled, facades, input, locations),
                 ...plugins,
