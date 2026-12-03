@@ -55,6 +55,8 @@ export interface TestOptions {
     readonly isShowing?: boolean;
     /** The observations to read after each step, by file name such as `markup.html`. */
     readonly observe?: readonly string[];
+    /** The axes to play each scenario across, as `path=value,value`, none by default. */
+    readonly matrix?: readonly string[];
     /** The space the view scenarios play in, as a ScenarioSpace in JSON, a preview when absent. */
     readonly space?: string;
 }
@@ -164,13 +166,15 @@ export class Project {
         const planned = await TestPlan.of(this.directory, this.environment.files);
         const hasNode = planned.targets.some((target) => target.kind === "node");
 
-        // run listings, updates, benches, filtered runs and lone packages as asked, recording nothing
+        // run listings, updates, benches, filtered, observed and matrix runs and lone packages as asked
         const { isLocked } = await this.#workspace();
         const isRecorded =
             isLocked &&
             options.isListing !== true &&
             options.isUpdating !== true &&
             options.grep === undefined &&
+            options.observe === undefined &&
+            (options.matrix ?? []).length === 0 &&
             options.tiers?.includes("bench") !== true;
         if (!isRecorded) {
             return await this.#run(options, hasNode, undefined);
@@ -410,8 +414,13 @@ export class Project {
     ): Promise<number> {
         // run the selected targets on up to four workers, naming the results file the configuration writes
         const { process } = this.environment;
-        const { OBSERVE_VARIABLE, RESULTS_VARIABLE, SHOW_VARIABLE, SPACE_VARIABLE } =
-            await import("@destack/test/plan");
+        const {
+            MATRIX_VARIABLE,
+            OBSERVE_VARIABLE,
+            RESULTS_VARIABLE,
+            SHOW_VARIABLE,
+            SPACE_VARIABLE,
+        } = await import("@destack/test/plan");
         const halved = Math.floor(process.availableParallelism() / 2);
         const workers = Math.max(1, Math.min(MOST_WORKERS, halved));
         const tiers = options.tiers ?? DEFAULT_TIERS;
@@ -451,6 +460,9 @@ export class Project {
                         ? {}
                         : { [OBSERVE_VARIABLE]: options.observe.join(",") }),
                     ...(options.space === undefined ? {} : { [SPACE_VARIABLE]: options.space }),
+                    ...(options.matrix === undefined || options.matrix.length === 0
+                        ? {}
+                        : { [MATRIX_VARIABLE]: options.matrix.join(";") }),
                 },
                 stdout: "inherit",
                 stderr: "inherit",
