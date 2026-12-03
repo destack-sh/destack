@@ -1371,6 +1371,37 @@ test("replicate subscribed queries only", async () => {
     expect(device.errors).toEqual([]);
 });
 
+test("follow a rollup as its related objects change", async () => {
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const device = await openDevice(users.alice);
+    device.follow();
+    await device.waitFor(
+        async () => device.client.$database.select({ id: notebook.table.id }).from(notebook.table),
+        [{ id: travel.id }],
+    );
+
+    // follow the notebooks live, then add a note to one
+    const live = device.client.notebook.findMany().subscribe();
+    const closing = new AbortController();
+    onTestFinished(async () => {
+        closing.abort();
+        await live.close();
+    });
+    const values = live.watch(closing.signal);
+    const counts = async () => {
+        const next = await values.next();
+
+        return next.done === true ? [] : next.value.map((row) => row.noteCount);
+    };
+    const before = await counts();
+    await device.client.note.create({ parent: { id: travel.id }, title: "Packing" }).predicted;
+    const after = await counts();
+
+    expect([before, after]).toEqual([[0], [1]]);
+});
+
 test("count notes predictively", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
