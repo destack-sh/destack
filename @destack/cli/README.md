@@ -91,10 +91,12 @@ destack approve notes --plan 9a2e…
 ### Develop and publish a package
 
 `new` makes a package from a template, `dev` pushes its working tree on each save to the installation following it, and `publish` releases it as its package's latest.
+`dev` develops in your computer's sandbox, or in the installation `--installation` addresses.
 
 ```sh
 destack new @example/notebooks
 destack dev ./notebooks
+destack dev ./notebooks --installation @example/team/notebooks
 destack check ./notebooks
 destack test ./notebooks --tier unit
 destack publish ./notebooks
