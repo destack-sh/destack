@@ -751,16 +751,28 @@ export class Access {
         return this.#waiting.get(PermissionReference.key(permission)) ?? [];
     }
 
-    /** Report whether a role bound on an enclosing scope gives a permission at once. */
+    /** Report whether the caller holds a permission on the chain, by a role or as an owner. */
     holds(permission: PermissionReference): boolean {
-        return this.bindings.some(
+        // hold it by a role bound on a scope of the chain
+        const chain = [...this.scopes, Scope.universe];
+        const isBound = this.bindings.some(
             (binding) =>
-                [...this.scopes, Scope.universe].some(
+                chain.some(
                     (scope) =>
                         scope.id === binding.object.id &&
                         scope.type === binding.object.type &&
                         scope.packageId === binding.object.packageId,
                 ) && this.binds({ id: binding.roleId, binding: binding.id, permission }),
+        );
+
+        // else hold it as the owner of a scope of the chain
+        return (
+            isBound ||
+            chain.some((scope) => {
+                const owner = this.#authorizer.schema.owner(scope, permission);
+
+                return owner !== undefined && this.authority.isMember(owner);
+            })
         );
     }
 

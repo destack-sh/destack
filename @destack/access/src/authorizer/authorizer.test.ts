@@ -36,6 +36,7 @@ import {
     accessRole,
     subjectSet,
     permission,
+    universe,
 } from "../index.ts";
 import { Authorizer, type Access } from "../authorizer.ts";
 import {
@@ -1974,6 +1975,76 @@ test("contain global scope principals", async () => {
 
     // allow the home itself, and refuse another home
     expect([await permits("own"), await permits("other")]).toEqual([true, false]);
+});
+
+test("own a principal's scope, leaving reserved permissions to the universe", async () => {
+    // keep memos in a person's scope, with purge reserved, and pins whose reserved archive is their memo's
+    const memo = new Policy(module4.package, {
+        name: "memo",
+        permissions: { read: none(), purge: none(), archive: none() },
+        reserved: ["purge"],
+    });
+    const pin = new Policy(module4.package, {
+        name: "pin",
+        relations: { parent: { subjects: [memo] } },
+        permissions: { archive: through("parent", "archive") },
+        reserved: ["archive"],
+    });
+    const mapping = { id: "id", scope: "scope", attributes: {}, relations: {} };
+    const authorizer = new Authorizer(
+        [memo, pin],
+        [
+            { ...mapping, policy: memo, table: groupTable },
+            { ...mapping, policy: pin, table: placeTable },
+        ],
+    );
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const opened = await TestDatabase.create([...fixtureDatabase.tables, placeTable], {
+        environment,
+        isMigrated: true,
+    });
+    onTestFinished(() => opened.close());
+    const { database } = opened;
+    const access = new TestAccess(database, environment);
+    const ada = principal.user.reference("universe", "ada");
+    const note = memo.reference("ada", "note");
+    await access.replicateScope(ada, principal.user);
+    await database.insert(groupTable).values({ id: "note", scope: "ada" });
+    await database.insert(placeTable).values({ id: "tack", scope: "ada" });
+    await access.replicateRelationship(pin.reference("ada", "tack"), "parent", note, 0);
+
+    // decide a caller's permission on a memo or pin, in memory, in SQL and as its owner
+    const snapshot = database.snapshot();
+    const permits = async (subject: Subject, target: ObjectReference, name: string) => {
+        const caller = AccessContext.of(Caller.of(subject), 1000);
+        const resolved = await authorizer.resolve(snapshot, "ada", caller);
+        const asked = { ...target, name };
+        const memory = await authorizer.check(snapshot, asked, target, resolved);
+        const { table } = authorizer.schema.requireMapping(target);
+        const isPermitted = await isListed(authorizer, snapshot, asked, resolved, table, target.id);
+        const isOwner = await authorizer.isOwner(snapshot, target, resolved);
+
+        return [subject.id, target.type, name, memory.isAllowed, isPermitted, isOwner];
+    };
+
+    // let the person own their scope with no row, through a pin's parent too, and keep reserved purge to the universe
+    const tack = pin.reference("ada", "tack");
+    const root = universe.reference("universe", "universe");
+    const bob = principal.user.reference("universe", "bob");
+    expect([
+        await permits(ada, note, "read"),
+        await permits(ada, note, "purge"),
+        await permits(ada, tack, "archive"),
+        await permits(bob, note, "read"),
+        await permits(root, note, "purge"),
+    ]).toEqual([
+        ["ada", "memo", "read", true, true, true],
+        ["ada", "memo", "purge", false, false, true],
+        ["ada", "pin", "archive", true, true, true],
+        ["bob", "memo", "read", false, false, false],
+        ["universe", "memo", "purge", true, true, true],
+    ]);
 });
 
 test("admit realm residents", async () => {

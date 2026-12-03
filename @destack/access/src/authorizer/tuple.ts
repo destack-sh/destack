@@ -5,7 +5,6 @@ import type { Snapshot } from "@destack/db/database";
 import { found, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { CONTAINED, type AccessExpression } from "../declare/expression.ts";
-import { principal, universe } from "../declare/principal.ts";
 import type { PermissionReference } from "../declare/policy.ts";
 import { accepts, type RelationDescription } from "../declare/subject.ts";
 import { Relationship } from "../relationship/relationship.ts";
@@ -14,9 +13,6 @@ import type { Access } from "./access.ts";
 import type { Authorizer } from "./authorizer.ts";
 import { TupleCondition } from "./condition.ts";
 import { TableMapping } from "./mapping.ts";
-
-/** The scope principals people act as, which never pass as themselves. */
-const PERSON_SCOPES = [principal.user, principal.group];
 
 /** The most identifiers per bulk read: well within the parameter budget, and a page of rows. */
 const PREFETCH_CHUNK = 500;
@@ -150,7 +146,7 @@ export class Reader {
         return row;
     }
 
-    /** Collect the tree of the owner role bindings on or above a row. */
+    /** Collect the tree of a row's owners: owner role bindings on or above it, and scope owners. */
     async ownership(row: Row, mapping: TableMapping): Promise<Tree> {
         await this.#prefetch(mapping, [row]);
 
@@ -185,44 +181,37 @@ export class Reader {
         const trail = { arrows: [], path: [] };
 
         return Promise.all(
-            rows.map(async (row) => {
-                // pass the scopes the row lives in as themselves beside its grants
-                const granted = isSameType
-                    ? await this.#permission(permission, mapping, row, trail)
-                    : await this.#held(permission, mapping, row, trail);
-                const scopes = await this.#scopes(mapping, row, trail);
-
-                return Tree.some([granted, Tree.any(scopes)]);
-            }),
+            rows.map(async (row) =>
+                isSameType
+                    ? this.#permission(permission, mapping, row, trail)
+                    : this.#held(permission, mapping, row, trail),
+            ),
         );
     }
 
-    /** Collect the scopes a row lives in that hold every permission inside themselves. */
-    async #scopes(mapping: TableMapping, row: Row, trail: Trail): Promise<Tuple[]> {
-        // read the scopes of the row's chain
+    /** Collect the owners of the scopes a row lives in, each holding the permission inside. */
+    async #owners(
+        permission: PermissionReference | null,
+        mapping: TableMapping,
+        row: Row,
+        trail: Trail,
+    ): Promise<Tuple[]> {
+        // read the scopes of the row's chain, passing each one's owner as itself
         const chain = await this.#chain(TableMapping.scope(mapping, row));
 
         return chain.flatMap((object) => {
-            // pass a principal scope as itself, never one people act as
-            const kind = [universe, ...Object.values(principal)].find((each) => each.is(object));
-            if (kind === undefined || PERSON_SCOPES.some((each) => each.is(object))) {
-                return [];
-            }
+            const subject = this.#authorizer.schema.owner(object, permission);
 
-            // pass a global scope's principal by its universe reference
-            const subject =
-                kind.definition.isGlobal === true
-                    ? { ...object, scope: Scope.universe.id }
-                    : object;
-
-            return [
-                {
-                    subject,
-                    object,
-                    arrows: trail.arrows,
-                    path: [...trail.path, `scope ${object.type} ${object.id}`],
-                },
-            ];
+            return subject === undefined
+                ? []
+                : [
+                      {
+                          subject,
+                          object,
+                          arrows: trail.arrows,
+                          path: [...trail.path, `scope ${object.type} ${object.id}`],
+                      },
+                  ];
         });
     }
 
@@ -896,7 +885,7 @@ export class Reader {
         return Tree.some([Tree.any(tuples.flat()), ...contained]);
     }
 
-    /** Collect the role bindings granting a permission on the row, ancestors, owners or chain. */
+    /** Collect the role bindings and scope owners granting a permission on the row or its chain. */
     async #bound(
         permission: PermissionReference | null,
         mapping: TableMapping,
@@ -910,7 +899,8 @@ export class Reader {
             ...(await this.#scopeBindings(TableMapping.scope(mapping, row))),
         ].filter((entry) => !Relationship.isInside(entry) || entry.object.id !== id);
 
-        return bindings.map((entry) => ({
+        // pass each binding's role, which the caller's access decides
+        const bound = bindings.map((entry) => ({
             subject: entry.subject,
             condition: new TupleCondition(entry),
             role: { id: entry.roleId, binding: entry.id, permission },
@@ -921,6 +911,9 @@ export class Reader {
             ],
             arrows: trail.arrows,
         }));
+
+        // pass the owners of the scopes the row lives in beside the bindings
+        return [...bound, ...(await this.#owners(permission, mapping, row, trail))];
     }
 
     /** Read role bindings on the row, its ancestors or owner parent's chain, and its owner. */

@@ -1,4 +1,4 @@
-import { Scope, ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { Scope, ObjectReference, ObjectTypeReference, type Subject } from "@destack/sync";
 import { Table, Placeholder, Predicate, TABLE, type Row } from "@destack/db";
 import { Snapshot } from "@destack/db/database";
 import { PackageId } from "@destack/package";
@@ -14,11 +14,14 @@ import {
     union,
 } from "../declare/expression.ts";
 import { type RelationDescription, type SubjectType } from "../declare/subject.ts";
-import { installedPackage, INTRINSIC_POLICIES } from "../declare/principal.ts";
+import { installedPackage, INTRINSIC_POLICIES, principal, universe } from "../declare/principal.ts";
 import { ACCESS_MAPPINGS, accessTables, decisionTables } from "../replica/replica.ts";
 import { type Elevation } from "../context/elevation.ts";
 import { accessGrant } from "../grant/table.ts";
 import { TableMapping, type FieldRelation } from "./mapping.ts";
+
+/** The policies whose scopes their principal owns: the universe and every kind of principal. */
+const OWNING_POLICIES = [universe, ...Object.values(principal)];
 
 /** How long an access replica stays live without a page: three 10-second beats, in ms. */
 const LAG_MILLISECONDS = 30_000;
@@ -646,6 +649,20 @@ export class AccessSchema {
     /** Report whether arrows follow a relation of a type, so its tuples lead to other objects. */
     isArrow(type: Pick<PermissionReference, "packageId" | "type">, relation: string): boolean {
         return this.#arrows.has(PermissionReference.key({ ...type, name: relation }));
+    }
+
+    /** Read the principal owning a scope, for a permission unless reserved below the universe. */
+    owner(scope: ObjectReference, permission: PermissionReference | null): Subject | undefined {
+        // own no scope that is no principal, nor a reserved permission below the universe
+        const kind = OWNING_POLICIES.find((each) => each.is(scope));
+        const isReserved =
+            permission !== null && this.reserved.has(PermissionReference.key(permission));
+        if (kind === undefined || (kind !== universe && isReserved)) {
+            return undefined;
+        }
+
+        // own a global scope by its principal's universe reference
+        return kind.definition.isGlobal === true ? { ...scope, scope: Scope.universe.id } : scope;
     }
 
     /** Resolve the policy of a package-qualified object type. */
