@@ -206,14 +206,13 @@ Every other folder is an export of the same name, of one of these kinds.
 
 ### Files
 
-Name each file after the one thing it holds, in one singular word, and put its tests, scenarios and examples beside it.
+Name each file after the one thing it holds, in one singular word, and put its tests and scenarios beside it.
 
 | File                   | What it holds              |
 | ---------------------- | -------------------------- |
 | `sidebar.tsx`          | `Sidebar`                  |
 | `sidebar.test.tsx`     | the tests of `Sidebar`     |
 | `sidebar.scenario.tsx` | the scenarios of `Sidebar` |
-| `sidebar.example.tsx`  | the examples of `Sidebar`  |
 | `index.ts`             | re-exports only            |
 
 ### README
