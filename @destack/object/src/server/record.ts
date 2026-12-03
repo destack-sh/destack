@@ -32,6 +32,7 @@ import { Method, type MethodConfiguration, type MethodConflict } from "../method
 import { Step } from "../method/step.ts";
 import { EventLog } from "../query/event.ts";
 import { Numbered } from "../trait/numbered.ts";
+import { Transitions } from "../trait/transition.ts";
 import { Orderable } from "../trait/orderable.ts";
 import { Property } from "../property/property.ts";
 import { get, list } from "../query/list.ts";
@@ -137,12 +138,14 @@ export const RecordExecution = {
         execution: StoreExecution,
         insert: (created: MethodContext<MethodConfiguration, unknown, string>) => Promise<unknown>,
     ): Promise<{ readonly id: string; readonly row: unknown }> {
+        // insert, then require the created object writable and each transition it started through
         const { id, created, row } = await RecordExecution.insertCreated(
             context,
             execution,
             insert,
         );
         await execution.authorization.requireWritable(created, id, execution);
+        await Transitions.requireStarts(created.identify(id));
 
         return { id, row };
     },
@@ -164,9 +167,11 @@ export const RecordExecution = {
         const isSequential = object.ordering !== undefined || object.numbering !== undefined;
         if (!isSequential && !execution.isPredicted) {
             const ids = await RecordExecution.createTogether(context, execution);
-            await RecordExecution.eachItem(context, (item, itemIndex) =>
-                execution.authorization.requireWritable(item, nth(ids, itemIndex), execution),
-            );
+            await RecordExecution.eachItem(context, async (item, itemIndex) => {
+                const id = nth(ids, itemIndex);
+                await execution.authorization.requireWritable(item, id, execution);
+                await Transitions.requireStarts(item.identify(id));
+            });
 
             return { ids };
         }

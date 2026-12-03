@@ -117,12 +117,14 @@ export const Move = {
             return undefined;
         }
 
-        // write the ordering's fields where callers write them
+        // write the ordering's fields where callers write them, except states, which move through transitions
         const ordering = Orderable.of(definition);
         const within = orderable === undefined || orderable === true ? undefined : orderable.within;
         const named = within === undefined ? [] : typeof within === "string" ? [within] : within;
         const { fields: declared = {} } = definition;
-        const fields = named.filter((name) => declared[name]?.written === true);
+        const fields = named.filter(
+            (name) => declared[name]?.written === true && declared[name].machine === undefined,
+        );
 
         return {
             permission,

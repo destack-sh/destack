@@ -337,8 +337,8 @@ export interface FieldConfiguration {
     readonly default: boolean;
     /** Whether reading the value requires a separate permission. */
     readonly guarded: boolean;
-    /** Whether callers write the value: always, only at creation, only after it, or never. */
-    readonly written: boolean | "create" | "update";
+    /** Whether callers write the value: always, only at creation, or never. */
+    readonly written: boolean | "create";
     /** Whether the value is sensitive. */
     readonly sensitive: boolean;
     /** Whether creation fills the value with the caller, outside server-only creations. */
@@ -1714,7 +1714,7 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
     FieldConfigurationOf<{
         value: StateOf<Machine>;
         default: true;
-        written: "update";
+        written: true;
         machine: Machine;
     }>
 > {
@@ -1733,14 +1733,14 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
             throw new TypeError(`final state '${unreached}' is invalid: no transition reaches it`);
         }
 
-        // start in the initial state, which updates change through the transitions
+        // start in the initial state, or one a transition reaches from it, and move through the transitions
         super({
             source: { builder: "state", arguments: [machine] },
             initial: { value: machine.initial },
             build: (name) => textEnum(name, names),
             ...WRITTEN,
             isDefault: true,
-            written: "update",
+            written: true,
         });
     }
 }

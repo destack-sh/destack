@@ -137,6 +137,44 @@ export const Transitions = {
         }
     },
 
+    /** Find the transitions a creation starts its states through, refusing a start none makes. */
+    starts(
+        context: MethodContext<MethodConfiguration, unknown, string | undefined>,
+    ): StateMachine["transitions"][string][] {
+        // take each state field the creation starts away from its initial state
+        const input: Readonly<Record<string, unknown>> = context.input;
+        const started = Object.entries(context.object.fields).flatMap(([field, declared]) => {
+            const { machine } = declared;
+            const to = input[field];
+
+            return machine === undefined || to === undefined || to === machine.initial
+                ? []
+                : [{ field, machine, to: schema.string().parse(to) }];
+        });
+
+        // find the transition from the initial state to each, refusing a start none makes
+        return started.map(({ field, machine, to }) => {
+            const name = StateMachine.between(machine, machine.initial, to);
+            if (name === undefined) {
+                throw ObjectError.of(
+                    "TRANSITION_BLOCKED",
+                    `cannot create ${context.object.name} with '${field}' '${to}': missing transition from '${machine.initial}'`,
+                );
+            }
+
+            return present(machine.transitions[name], `transition '${name}'`);
+        });
+    },
+
+    /** Require the permission of each transition a created object started through. */
+    async requireStarts(
+        created: MethodContext<MethodConfiguration, unknown, string>,
+    ): Promise<void> {
+        for (const { permission } of Transitions.starts(created)) {
+            await created.require(created.object.permission(permission), created.reference());
+        }
+    },
+
     /** Change one state field through one transition. */
     method(field: string, name: string, transition: StateMachine["transitions"][string]): Method {
         return defineMethod<{ kind: "transition" }>({

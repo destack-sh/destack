@@ -550,6 +550,9 @@ export class MethodBuilder<
                 return call === undefined ? undefined : [call];
             },
             async execute(context, execution) {
+                // refuse a state no transition reaches from its initial one
+                Transitions.starts(context);
+
                 // predict the creation under the identifier its call carries, its home recording its access
                 if (execution.isPredicted) {
                     present(context.id, `the identifier of a predicted ${context.object.name}`);

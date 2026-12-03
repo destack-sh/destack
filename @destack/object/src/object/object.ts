@@ -3428,10 +3428,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             .filter(([, declared]) => declared.written !== false)
             .map(([name]) => name);
         const updated = fields
-            .filter(([, declared]) => declared.written === true || declared.written === "update")
+            .filter(([, declared]) => declared.written === true)
             .map(([name]) => name);
         const states = fields
-            .filter(([, declared]) => declared.written === "update")
+            .filter(([, declared]) => declared.machine !== undefined)
             .map(([name]) => name);
 
         // refuse an update of a field written only at creation
