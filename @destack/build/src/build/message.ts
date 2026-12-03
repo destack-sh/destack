@@ -6,14 +6,14 @@ import { Digest, schema, Version } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { BuildError } from "../error/index.ts";
 import { ModuleOptions } from "./build.ts";
-import { EvaluatedDeclaration } from "../declaration/evaluation.ts";
+import { DeclarationExport } from "../declaration/evaluation.ts";
 
 /** Completed compiler work. */
 export const BuildResult = schema.discriminatedUnion("kind", [
     schema.object({
         kind: schema.literal("build"),
         /** The declarations the build compiled on. */
-        declarations: schema.array(EvaluatedDeclaration),
+        declarations: schema.array(DeclarationExport),
     }),
     schema.object({
         kind: schema.literal("declarations"),
@@ -34,7 +34,7 @@ export const BuildResult = schema.discriminatedUnion("kind", [
         /** The package's own files the evaluation loaded. */
         modules: schema.array(schema.string().min(1)),
         /** The declarations the package evaluated to. */
-        declarations: schema.array(EvaluatedDeclaration),
+        declarations: schema.array(DeclarationExport),
     }),
     schema.object({
         kind: schema.literal("serve"),
@@ -43,7 +43,7 @@ export const BuildResult = schema.discriminatedUnion("kind", [
         /** The package's own files its declarations' evaluation loaded. */
         modules: schema.array(schema.string().min(1)),
         /** The declarations the package evaluated to. */
-        declarations: schema.array(EvaluatedDeclaration),
+        declarations: schema.array(DeclarationExport),
     }),
 ]);
 /** Completed compiler work. */
@@ -133,7 +133,7 @@ export const BuildRequest = schema.discriminatedUnion("kind", [
         /** The build's options. */
         options: RequestedBuild,
         /** The declarations the build compiles on, evaluated before. */
-        declarations: schema.array(EvaluatedDeclaration),
+        declarations: schema.array(DeclarationExport),
     }),
     schema.object({
         kind: schema.literal("declarations"),

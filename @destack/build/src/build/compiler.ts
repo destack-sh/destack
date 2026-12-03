@@ -7,7 +7,7 @@ import { Toolchain } from "@destack/check/toolchain";
 import { Distribution } from "@destack/update";
 import { Release } from "@destack/update/release";
 import { FamilyError } from "@destack/error";
-import type { EvaluatedDeclaration } from "../declaration/index.ts";
+import type { DeclarationExport } from "../declaration/index.ts";
 import { BuildError } from "../error/index.ts";
 import { locateWorkspace } from "@destack/check/workspace";
 import { Digest, present } from "@destack/schema";
@@ -139,7 +139,7 @@ export interface CompiledBuild {
     /** The stored build. */
     readonly build: BuildReader;
     /** The declarations it compiled on. */
-    readonly declarations: readonly EvaluatedDeclaration[];
+    readonly declarations: readonly DeclarationExport[];
 }
 
 /** A sandboxed compiler retained across builds of a workspace's packages. */
@@ -459,7 +459,7 @@ export class Compiler implements AsyncDisposable {
     /** Build current source on declarations given, else evaluated here, storing the build. */
     build(
         options: PackageBuildOptions,
-        declarations?: readonly EvaluatedDeclaration[],
+        declarations?: readonly DeclarationExport[],
     ): Promise<CompiledBuild> {
         return this.#scope.span(
             "destack.compiler.build",
@@ -471,7 +471,7 @@ export class Compiler implements AsyncDisposable {
     /** Compile after the requests before it, then move the written build into the store. */
     async #storeBuild(
         options: PackageBuildOptions,
-        declarations: readonly EvaluatedDeclaration[] | undefined,
+        declarations: readonly DeclarationExport[] | undefined,
     ): Promise<CompiledBuild> {
         // build after the requests before it
         const { files } = this.store.environment;
@@ -503,10 +503,10 @@ export class Compiler implements AsyncDisposable {
     /** Compile a package's current source with retained compiler state, evaluating unless given. */
     async #build(
         options: PackageBuildOptions,
-        declarations: readonly EvaluatedDeclaration[] | undefined,
+        declarations: readonly DeclarationExport[] | undefined,
     ): Promise<{
         readonly destination: string;
-        readonly declarations: readonly EvaluatedDeclaration[];
+        readonly declarations: readonly DeclarationExport[];
     }> {
         // build into temporary files moved into place once complete
         const { files } = this.store.environment;
@@ -532,11 +532,11 @@ export class Compiler implements AsyncDisposable {
     /** Compile current source into a directory, answering the declarations it compiled on. */
     async #compile(
         options: RequestedBuild,
-        declarations: readonly EvaluatedDeclaration[] | undefined,
+        declarations: readonly DeclarationExport[] | undefined,
         destination: string,
         signal: AbortSignal | undefined,
         timeout: number | undefined,
-    ): Promise<readonly EvaluatedDeclaration[]> {
+    ): Promise<readonly DeclarationExport[]> {
         // evaluate the declarations unless given
         const evaluated =
             declarations ?? (await this.#evaluate(options, signal, timeout)).declarations;
@@ -561,7 +561,7 @@ export class Compiler implements AsyncDisposable {
     serve(options: PackageBuildOptions): Promise<{
         readonly socket: string;
         readonly modules: readonly string[];
-        readonly declarations: readonly EvaluatedDeclaration[];
+        readonly declarations: readonly DeclarationExport[];
     }> {
         return this.#scope.span(
             "destack.compiler.serve",
@@ -589,7 +589,7 @@ export class Compiler implements AsyncDisposable {
     /** Evaluate a package's declarations again, as its server evaluated them. */
     evaluate(options: PackageBuildOptions): Promise<{
         readonly modules: readonly string[];
-        readonly declarations: readonly EvaluatedDeclaration[];
+        readonly declarations: readonly DeclarationExport[];
     }> {
         return this.#serially(async () =>
             this.#evaluate(await this.#requested(options), undefined, undefined),
@@ -603,7 +603,7 @@ export class Compiler implements AsyncDisposable {
         timeout: number | undefined,
     ): Promise<{
         readonly modules: readonly string[];
-        readonly declarations: readonly EvaluatedDeclaration[];
+        readonly declarations: readonly DeclarationExport[];
     }> {
         // evaluate, refusing an answer of another kind
         const result = await this.#request({ kind: "evaluate", options }, signal, timeout);
