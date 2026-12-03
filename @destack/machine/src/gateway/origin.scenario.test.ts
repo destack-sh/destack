@@ -1938,7 +1938,7 @@ test("serve development examples", async () => {
     await install(opened, await notesBuild(crypto), "notes");
 
     // open the example page at each installation's origin, hosted by an origin of the space or one elsewhere
-    const query = new URLSearchParams({ module: "src/greeting.example.tsx", name: "hello" });
+    const query = new URLSearchParams({ module: "src/greeting.scenario.tsx", name: "hello" });
     const exampleOf = async (
         installation: string,
         view: string,
