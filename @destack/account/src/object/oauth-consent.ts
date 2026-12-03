@@ -8,6 +8,14 @@ import { RequestId } from "@destack/sync";
 import { user } from "./user.ts";
 import { argument, plural, t } from "@destack/locale";
 
+/** A grant a consent gave an installation, with how long the person let it last. */
+export const ConsentGrant = GrantRequest.extend({
+    /** How long it lasts: until the person removes it, or until the sign-in that gave it ends. */
+    lifetime: schema.enum(["lasting", "sign-in"]),
+});
+/** A grant a consent gave an installation. */
+export type ConsentGrant = schema.Infer<typeof ConsentGrant>;
+
 /** A user's consent to a client's scopes, which every refresh token of the client rests on. */
 export const oauthConsent = defineObject(
     {
@@ -18,12 +26,14 @@ export const oauthConsent = defineObject(
         fields: {
             /** The authorized client: an application's public client identifier or a device's. */
             clientId: field.string(),
+            /** The client's name as the person read it when consenting. */
+            name: field.string(),
             /** The approved OAuth scopes. */
             scopes: field.json(schema.array(schema.string())),
             /** When the user granted the consent, before which no refresh token of it stands. */
             grantedAt: field.time(),
             /** The grant the consent gave an installation, as the person read it. */
-            grant: field.json(GrantRequest).optional(),
+            grant: field.json(ConsentGrant).optional(),
         },
         constraints: {
             clientUser: { kind: "unique", on: ["clientId", "scope"] },
@@ -36,13 +46,13 @@ export const oauthConsent = defineObject(
     (method) => ({
         /** Grant a client the scopes a person approved. */
         create: method.create("grant", {
-            fields: ["clientId", "scopes", "grantedAt", "grant"],
+            fields: ["clientId", "name", "scopes", "grantedAt", "grant"],
             visibility: "package",
             isPredicted: false,
         }),
         /** Widen a consent to the further scopes and grant a person approved. */
         widen: method.update("grant", {
-            fields: ["scopes", "grant"],
+            fields: ["name", "scopes", "grant"],
             visibility: "package",
             isPredicted: false,
         }),
@@ -61,12 +71,14 @@ export const OAuthConsent = {
         terms: {
             /** The client. */
             readonly clientId: string;
+            /** The client's name as the person read it. */
+            readonly name: string;
             /** The consenting person. */
             readonly userId: string;
             /** The scopes the person approved. */
             readonly scopes: readonly string[];
-            /** The lasting grant the person approved, absent for none. */
-            readonly grant: GrantRequest | undefined;
+            /** The grant the person approved, absent for none. */
+            readonly grant: ConsentGrant | undefined;
         },
         now: number,
         transaction: Transaction,
@@ -84,12 +96,16 @@ export const OAuthConsent = {
         const granted =
             terms.grant === undefined
                 ? (standing?.grant ?? null)
-                : GrantRequest.merge(standing?.grant ?? null, terms.grant);
+                : {
+                      ...GrantRequest.merge(standing?.grant ?? null, terms.grant),
+                      lifetime: terms.grant.lifetime,
+                  };
 
         // leave a consent covering the scopes and the grant as it is
         if (
             standing !== undefined &&
             scopes.length === standing.scopes.length &&
+            standing.name === terms.name &&
             terms.grant === undefined
         ) {
             return standing;
@@ -101,12 +117,14 @@ export const OAuthConsent = {
                 ? oauthConsent.call("create", {
                       ...oauthConsent.in(userId),
                       clientId,
+                      name: terms.name,
                       scopes,
                       grantedAt: now,
                       grant: granted,
                   })
                 : oauthConsent.call("widen", {
                       ...oauthConsent.target(standing),
+                      name: terms.name,
                       scopes,
                       grant: granted,
                   });

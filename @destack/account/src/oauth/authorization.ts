@@ -236,9 +236,16 @@ export class AuthorizationEndpoint {
                 objects,
                 {
                     clientId: party.clientId,
+                    name: party.name,
                     userId: session.userId,
                     scopes: request.scopes,
-                    grant: request.grant === null ? undefined : request.grant,
+                    grant:
+                        request.grant === null
+                            ? undefined
+                            : {
+                                  ...request.grant,
+                                  lifetime: decision === "approve-once" ? "sign-in" : "lasting",
+                              },
                 },
                 now,
                 transaction,
@@ -525,6 +532,7 @@ export class AuthorizationEndpoint {
                               objects,
                               {
                                   clientId: party.clientId,
+                                  name: party.name,
                                   userId: session.userId,
                                   scopes: stored.scopes,
                                   grant: undefined,
@@ -872,7 +880,7 @@ export async function requireOrigin(
     if (origin === null || !(await context).isTrustedOrigin(origin)) {
         throw AccountError.of(
             "ORIGIN_DENIED",
-            `decision is forbidden: came from '${origin ?? "nowhere"}'`,
+            `request is forbidden: came from '${origin ?? "nowhere"}'`,
         );
     }
 }

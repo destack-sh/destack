@@ -18,12 +18,7 @@ import { Home } from "./home.ts";
 import { BetterAuthRefusal } from "./refusal.ts";
 import { MailError } from "@destack/mail/error";
 import type { MailTransport } from "@destack/mail/transport";
-import {
-    HANDLE_CHECK_PATH,
-    HOME_LOCATION_PATH,
-    JWKS_PATH,
-    REGION_CHOICE_PATH,
-} from "../authentication/path.ts";
+import { HANDLE_CHECK_PATH, HOME_LOCATION_PATH, JWKS_PATH } from "../authentication/path.ts";
 import { Identity } from "../object/identity.ts";
 import type { CodeCheck } from "../oauth/email.ts";
 import { AuthorizationServer } from "../oauth/server.ts";
@@ -34,6 +29,11 @@ import { Identifier, type UuidEnvironment, Uuid } from "@destack/schema";
 import type { Clock, Environment, Scheduler } from "@destack/environment";
 import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
+import { ActiveSession } from "./active-session.ts";
+import { AccountAuthentication } from "./authentication.ts";
+import { requireOrigin } from "../oauth/authorization.ts";
+import type { Authentication } from "@destack/access";
+import type { PackageId } from "@destack/package";
 import type { UniverseOrigin } from "../address/address.ts";
 
 /** The limit of a sign-up form's reads, Better Auth's general rule: 100 requests per 10 seconds. */
@@ -255,6 +255,23 @@ export class BetterAuthAuthenticator {
         return Identity.keys(this.database.snapshot(), Scope.universe.id, this.environment.crypto);
     }
 
+    /** Authenticate a call from the universe's own pages by the browser's session, if any. */
+    async authenticate(request: Request, audience: PackageId): Promise<Authentication | undefined> {
+        // leave a request without a session to its other credentials
+        const { scheduler, clock } = this.environment;
+        const presented = await readBrowserSession(this.auth, request.headers, scheduler);
+        if (presented === null) {
+            return undefined;
+        }
+
+        // take a session only from a trusted origin, as a cookie goes along from any page
+        await requireOrigin(request, this.auth.$context);
+        const now = clock.now();
+        const active = await ActiveSession.read(presented.session.id, this.database, now);
+
+        return AccountAuthentication.activeSession(active, audience, now);
+    }
+
     /** Answer a request below the issuer: its key set, a page, or an endpoint. */
     async handler(request: Request): Promise<Response> {
         // place the request below the issuer's URL, as Better Auth routes it
@@ -447,7 +464,6 @@ function settings(
             storage: "database",
             customRules: {
                 [HANDLE_CHECK_PATH]: FORM_READ_LIMIT,
-                [REGION_CHOICE_PATH]: FORM_READ_LIMIT,
                 [HOME_LOCATION_PATH]: FORM_READ_LIMIT,
             },
         },
