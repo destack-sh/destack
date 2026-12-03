@@ -964,7 +964,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     }
 
     /** Bind key combinations that change the field's value, as an action declares its own. */
-    bound<const Keys extends string, const Mac extends string = Keys>(
+    bind<const Keys extends string, const Mac extends string = Keys>(
         keybinding: ActionKeybindingDefinition<Keys, Mac>,
     ): Field<Configuration> {
         return new Field<Configuration>({

@@ -555,7 +555,7 @@ const issue = defineObject(
                 .enum(["todo", "doing", "done"])
                 .default("todo")
                 .labeled(t`Status`)
-                .bound("s"),
+                .bind("s"),
             assignee: field
                 .subject(principal.user)
                 .optional()
