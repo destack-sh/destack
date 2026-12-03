@@ -140,6 +140,7 @@ export const ViewContext = Object.assign(viewContext, {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
 <script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>
 ${links.join("")}${preloaded.join("")}<script type="module" src="${entry}"></script>
 </head>
