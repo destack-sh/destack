@@ -91,18 +91,8 @@ export const TestDirectory = {
         const access = new TestAccess(database, environment, Scope.universe.id);
         await access.bindOwner(Scope.universe, universal, clock.now());
 
-        // take each push, call and event as its own signer, else as the sending machine
-        const signer = principal.machine.reference(Scope.universe.id, sender);
-        const { remote } = store;
-
-        return {
-            ...remote,
-            push: (home, push, signal) =>
-                remote.push(home, { ...push, signer: push.signer ?? Caller.of(signer) }, signal),
-            call: (scope, call, given) => remote.call(scope, call, given ?? Caller.of(signer)),
-            broadcast: (scope, object, event, given) =>
-                remote.broadcast(scope, object, event, given ?? Caller.of(signer)),
-        };
+        // act as the sending machine, else as the one a forwarded verb names
+        return store.asRemote(Caller.of(principal.machine.reference(Scope.universe.id, sender)));
     },
 
     /** Write the rows of a space placed on a machine, moving to a target when given. */
