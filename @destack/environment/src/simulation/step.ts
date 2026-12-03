@@ -80,14 +80,19 @@ export const SimulationStep = Object.assign(step, {
 /** A step a simulation takes itself. */
 export type SimulationStep = schema.Infer<typeof step>;
 
-/** The interaction of simulations: their own steps, observing nothing of their own. */
-export const simulationInteraction: Interaction<
-    SimulationStep,
-    never,
-    Record<never, never>
-> = Object.freeze({
-    name: "simulation",
-    step: SimulationStep,
-    observation: schema.never(),
-    globals: schema.object({}),
+/** The globals of a simulated world. */
+export const SimulationGlobals = schema.object({
+    /** The moment the world's clock starts at, with its offset, the run's own when absent. */
+    start: schema.iso.datetime({ offset: true }).exactOptional(),
 });
+/** The globals of a simulated world. */
+export type SimulationGlobals = schema.Infer<typeof SimulationGlobals>;
+
+/** The interaction of simulations: their own steps and the world's globals, observing nothing. */
+export const simulationInteraction: Interaction<SimulationStep, never, SimulationGlobals> =
+    Object.freeze({
+        name: "simulation",
+        step: SimulationStep,
+        observation: schema.never(),
+        globals: SimulationGlobals,
+    });
