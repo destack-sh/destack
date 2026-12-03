@@ -13,6 +13,7 @@ import {
     AUTHORIZATION_REQUEST_PATH,
     CODE_PATH,
     CODE_SIGN_IN_PATH,
+    SIGN_OUT_PATH,
     DEVICE_AUTHORIZATION_PATH,
     DEVICE_REQUEST_PATH,
     HANDLE_CHECK_PATH,
@@ -541,6 +542,11 @@ export class Issuer {
     /** Sign a new person up with a mailed code and their profile. */
     async signUp(email: string, code: string, signUp: SignUp): Promise<void> {
         await this.#call(CODE_SIGN_IN_PATH, schema.unknown(), { email, otp: code, ...signUp });
+    }
+
+    /** Sign the browser's person out, ending its session. */
+    async signOut(): Promise<void> {
+        await this.#call(SIGN_OUT_PATH, schema.unknown(), {});
     }
 
     /** Answer a sign-in's second factor with an authenticator's code or a recovery code. */
