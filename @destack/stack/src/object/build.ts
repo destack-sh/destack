@@ -240,7 +240,7 @@ export const build = defineObject(
     }),
 );
 
-/** What a build is keyed by: its source, outputs, version and compiling Destack release. */
+/** What a build is keyed by: its source, outputs, version, compiling Destack release and layer. */
 export interface BuildKey {
     /** The source compiled. */
     readonly source: BuildSource;
@@ -250,6 +250,8 @@ export interface BuildKey {
     readonly version: string | null;
     /** The Destack release whose toolchain compiles it, so a platform upgrade builds again. */
     readonly destack: string;
+    /** The layer of builtin files its image relies on, so a new distribution builds again. */
+    readonly layer: Digest | null;
 }
 
 /** A build's state with the image and failure the table's checks require of it. */
@@ -374,9 +376,9 @@ export const Build = {
 
     /** Write the canonical form of a source, its outputs and version, the key of its live build. */
     key(keyed: BuildKey): string {
-        const { source, outputs, version, destack } = keyed;
+        const { source, outputs, version, destack, layer } = keyed;
 
-        return canonicalize({ source, outputs, version, destack });
+        return canonicalize({ source, outputs, version, destack, layer });
     },
 
     /** Require a space's build with its image, as a revision evaluates it. */
