@@ -8,6 +8,7 @@ function parse(redirects: string | undefined, headers: string | undefined) {
     return StaticHost.parse({
         pages: "site",
         assets: "asset",
+        public: "public",
         files: new Map(),
         redirects,
         headers,
@@ -24,6 +25,7 @@ test("redirect and merge headers", () => {
     const host = StaticHost.parse({
         pages: "site",
         assets: "asset",
+        public: "public",
         files: new Map(),
         redirects:
             "# installers\n/install https://download.example/install 302\n/old/* /new/:splat 301\n/about /team#people\n/blog/:year/:slug /posts/:year-:slug 308\n",
@@ -86,23 +88,18 @@ test("refuse invalid redirects", async () => {
 });
 
 test("resolve trailing slashes", () => {
-    // build a site of an index, a page, a directory's index, an asset and the configuration files
-    const paths = [
-        "index.html",
-        "about.html",
-        "docs/index.html",
-        "app.js",
-        "_redirects",
-        "_headers",
-        "404.html",
-    ];
+    // build a site of pages, a view asset, and public files with the configuration and a page's path
+    const pages = ["index.html", "about.html", "docs/index.html", "app.js", "404.html"];
+    const published = ["sky.svg", "about.html", "_redirects", "_headers"];
     const files = new Map([
-        ...paths.map((path) => [`site/${path}`, file(`site/${path}`)] as const),
+        ...pages.map((path) => [`site/${path}`, file(`site/${path}`)] as const),
+        ...published.map((path) => [`public/${path}`, file(`public/${path}`)] as const),
         ["asset/logo-1a2b.png", file("asset/logo-1a2b.png")] as const,
     ]);
     const site = StaticHost.parse({
         pages: "site",
         assets: "asset",
+        public: "public",
         files,
         redirects: undefined,
         headers: undefined,
@@ -125,6 +122,7 @@ test("resolve trailing slashes", () => {
         directoryIndex: answer("/docs/index.html"),
         asset: answer("/app.js"),
         viewAsset: answer("/.destack/asset/logo-1a2b.png"),
+        published: answer("/sky.svg"),
         redirects: answer("/_redirects"),
         headers: answer("/_headers"),
         missing: answer("/nowhere"),
@@ -139,6 +137,7 @@ test("resolve trailing slashes", () => {
         directoryIndex: ["redirect", "/docs/"],
         asset: ["file", "site/app.js"],
         viewAsset: ["file", "asset/logo-1a2b.png"],
+        published: ["file", "public/sky.svg"],
         redirects: undefined,
         headers: undefined,
         missing: undefined,

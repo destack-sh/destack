@@ -1403,6 +1403,18 @@ export class InstallationOriginServer {
             return new Response(null, { status: 307, headers: { location } });
         }
 
+        // serve the package's public file at its path, as a static site serves its own above
+        const publicFile =
+            site === undefined
+                ? Object.values(reader.manifest.outputs)
+                      .filter((output) => output.runtime === "browser")
+                      .map((output) => files.get(`${ViewDescription.public(output)}${pathname}`))
+                      .find((each) => each !== undefined)
+                : undefined;
+        if (publicFile !== undefined) {
+            return this.#file(request, publicFile, () => reader.load(publicFile.path), headers);
+        }
+
         // serve a release dependency's catalog from its runtime build the views import
         const catalog = Catalog.at(pathname.slice(1));
         if (catalog?.dependency !== undefined) {

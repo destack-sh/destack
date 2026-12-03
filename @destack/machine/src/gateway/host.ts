@@ -166,6 +166,8 @@ export class StaticHost {
     readonly pages: string;
     /** The directory of its pages' assets in the browser output. */
     readonly assets: string;
+    /** The directory of the package's public files in the browser output, served at the root. */
+    readonly public: string;
     /** The build's public files, by path. */
     readonly files: ReadonlyMap<string, PackageFile>;
     /** The redirects, the first matching one applying. */
@@ -174,10 +176,13 @@ export class StaticHost {
     readonly headers: readonly HeadersRule[];
 
     /** Create a site of its pages, redirects and headers. */
-    constructor(fields: Pick<StaticHost, "pages" | "assets" | "files" | "redirects" | "headers">) {
-        // set the pages, their assets and the configuration
+    constructor(
+        fields: Pick<StaticHost, "pages" | "assets" | "public" | "files" | "redirects" | "headers">,
+    ) {
+        // set the pages, their assets, the public files and the configuration
         this.pages = fields.pages;
         this.assets = fields.assets;
+        this.public = fields.public;
         this.files = fields.files;
         this.redirects = fields.redirects;
         this.headers = fields.headers;
@@ -216,21 +221,22 @@ export class StaticHost {
         }
         const { pages, assets } = site;
 
-        // read each host configuration file the pages directory has
+        // read each host configuration file the public files have
         const read = async (name: string) => {
-            const file = files.get(`${pages}/${name}`);
+            const file = files.get(`${site.public}/${name}`);
 
             return file === undefined ? undefined : new TextDecoder().decode(await load(file));
         };
         const [redirects, headers] = await Promise.all([read(REDIRECTS_FILE), read(HEADERS_FILE)]);
 
-        return StaticHost.parse({ pages, assets, files, redirects, headers });
+        return StaticHost.parse({ pages, assets, public: site.public, files, redirects, headers });
     }
 
     /** Read a site from its files and its configuration's texts, refusing an invalid line. */
     static parse(fields: {
         readonly pages: string;
         readonly assets: string;
+        readonly public: string;
         readonly files: ReadonlyMap<string, PackageFile>;
         readonly redirects: string | undefined;
         readonly headers: string | undefined;
@@ -238,6 +244,7 @@ export class StaticHost {
         return new StaticHost({
             pages: fields.pages,
             assets: fields.assets,
+            public: fields.public,
             files: fields.files,
             redirects:
                 fields.redirects === undefined ? [] : StaticHost.#redirects(fields.redirects),
@@ -294,6 +301,12 @@ export class StaticHost {
 
                 return this.#file(path) === file ? [{ path, file }] : [];
             }
+            // place a public file below the root, unless a page takes its path
+            else if (file.path.startsWith(`${this.public}/`)) {
+                const path = file.path.slice(this.public.length);
+
+                return this.#file(path) === file ? [{ path, file }] : [];
+            }
             // place an asset below the asset path
             else if (file.path.startsWith(`${this.assets}/`)) {
                 const path = `${OriginPath.asset}/${file.path.slice(this.assets.length + 1)}`;
@@ -307,16 +320,16 @@ export class StaticHost {
         });
     }
 
-    /** List the host configuration's files, which a static host reads beside the pages. */
+    /** List the host configuration's files, which a static host reads from the public files. */
     configuration(): { readonly path: string; readonly file: PackageFile }[] {
         return [REDIRECTS_FILE, HEADERS_FILE].flatMap((name) => {
-            const file = this.files.get(`${this.pages}/${name}`);
+            const file = this.files.get(`${this.public}/${name}`);
 
             return file === undefined ? [] : [{ path: `/${name}`, file }];
         });
     }
 
-    /** Read the file a path answers: a view asset or a page. */
+    /** Read the file a path answers: a view asset, a page, or a public file. */
     #file(path: string): PackageFile | undefined {
         // leave out the host configuration's files
         if (path === `/${REDIRECTS_FILE}` || path === `/${HEADERS_FILE}`) {
@@ -326,9 +339,11 @@ export class StaticHost {
         else if (path.startsWith(`${OriginPath.asset}/`)) {
             return this.files.get(`${this.assets}/${path.slice(`${OriginPath.asset}/`.length)}`);
         }
-        // answer a page from the pages directory
+        // answer a page, else a public file
         else {
-            return this.files.get(`${this.pages}${path}`);
+            return (
+                this.files.get(`${this.pages}${path}`) ?? this.files.get(`${this.public}${path}`)
+            );
         }
     }
 

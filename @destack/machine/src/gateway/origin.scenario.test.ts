@@ -2019,11 +2019,11 @@ function siteBuild(crypto: Crypto): Promise<BuildReader> {
         ["browser/view/site/assets/site.js", encoder.encode("export {};")],
         ["browser/view/site/404.html", encoder.encode("<h1>Not found</h1>")],
         [
-            "browser/view/site/_redirects",
+            "browser/public/_redirects",
             encoder.encode("/install https://download.example/install\n/old/* /:splat 301\n"),
         ],
         [
-            "browser/view/site/_headers",
+            "browser/public/_headers",
             encoder.encode(
                 "/assets/*\n  X-Robots-Tag: noindex\n  Permissions-Policy: camera=*\n  Cache-Control: public, max-age=60\n",
             ),
