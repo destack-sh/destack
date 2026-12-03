@@ -2,7 +2,7 @@ import { PageUndo } from "./undo.ts";
 import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { type Accessor, createSignal, onCleanup, type Setter, useContext } from "solid-js";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, Scope } from "@destack/sync";
 import { type Localization, type Message, Shortcut, t } from "@destack/locale";
 import {
     type Action,
@@ -522,6 +522,23 @@ export class ActionRegistry {
         }
     }
 
+    /** List the types a value takes in a replica: its own, else stored ones listed at its level. */
+    searchable(
+        value: Extract<ActionValue, { readonly kind: "object" }>,
+        client: Pick<ObjectReplica, "$scope" | "$objects">,
+    ): readonly ObjectType[] {
+        const isGlobal = client.$scope === Scope.universe.id;
+
+        return value.types === "any"
+            ? client.$objects.filter(
+                  (type) =>
+                      type.storage === "durable" &&
+                      type.listing !== undefined &&
+                      type.isGlobal === isGlobal,
+              )
+            : value.types;
+    }
+
     /** Find the objects a person picks for a value: its type's, meeting its condition and text. */
     async search(
         value: Extract<ActionValue, { readonly kind: "object" }>,
@@ -535,21 +552,28 @@ export class ActionRegistry {
         if (client === undefined) {
             return [];
         }
-        const searched = types === "any" ? client.$objects : types;
-        const live = client.$search(text, { types: searched, where, limit: CHOICES });
+        const live = client.$search(text, {
+            types: this.searchable(value, client),
+            where,
+            limit: CHOICES,
+        });
         const { hits } = await this.#read(live, client.$connection);
         const { moment } = client.$context();
 
         return hits.map((hit) => Choice.hit(hit, moment, localization));
     }
 
-    /** Find the space an input's objects are in: the one its action is on, else the page's. */
-    scopeOf(action: Action, { value }: ActionInput, element: Element | null): string | undefined {
+    /** Find the replica of an input's objects: the one its action is on, else the page's. */
+    clientOf(
+        action: Action,
+        { value }: ActionInput,
+        element: Element | null,
+    ): ObjectReplica | undefined {
         return value.kind === "object"
             ? this.#clientOf(
                   value.types === "any" ? undefined : value.types[0],
                   this.#scopeAt(action, element),
-              )?.$scope
+              )
             : undefined;
     }
 
