@@ -34,12 +34,6 @@
         }
     },
     "stamps": {
-        "defineExample": {
-            "module": 1
-        },
-        "defineScenario": {
-            "module": 1
-        },
         "defineKind": {
             "module": 1
         }
