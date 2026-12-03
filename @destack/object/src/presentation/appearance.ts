@@ -56,17 +56,34 @@ export const ObjectAppearance = {
         };
     },
 
-    /** Read an object's title, else the identifier people use for it, such as TRK-214. */
+    /** Read an object's title, else its type and number, such as Cycle 3, else its identifier. */
     title(
         type: ObjectType,
         row: JsonObject,
         localization: Localization,
         key: string | undefined,
     ): string {
-        return (
-            Presentation.title(type.presentation, row, localization) ??
-            ObjectAppearance.identifier(type, row, key)
-        );
+        // read the title it has
+        const title = Presentation.title(type.presentation, row, localization);
+        const number = row["number"];
+        if (title !== undefined) {
+            return title;
+        }
+        // read a plain number, without a prefix or a key, after its type's name
+        else if (
+            type.numbering !== undefined &&
+            type.numbering.identifier === undefined &&
+            type.numbering.prefix === undefined &&
+            typeof number === "number"
+        ) {
+            const name = localization.render(type.declared.title, { count: 1 });
+
+            return `${name} ${number}`;
+        }
+        // read the identifier people use, such as TRK-214
+        else {
+            return ObjectAppearance.identifier(type, row, key);
+        }
     },
 
     /** Read the label people read for an object: its key, else its title. */
