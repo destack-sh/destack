@@ -1,12 +1,11 @@
 import type { CheckResult } from "@destack/check/diagnostic";
-import type { TestTier } from "@destack/check/project";
+import { TEST_TIERS, type TestTier } from "@destack/test/config";
+import { PackageName } from "@destack/package";
 import { present } from "@destack/schema";
+import { ScenarioSpace } from "@destack/view/scenario";
 import type { CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
-
-/** The tiers a test run can select. */
-const TEST_TIERS = new Set<string>(["unit", "scenario", "bench"]);
 
 /** Check a checkout's package: formatting, types, README listings, lints and its own check. */
 export const checkCommand: CommandBody = {
@@ -64,9 +63,37 @@ export const testCommand: CommandBody = {
             argument: "pattern",
         },
         list: { type: "boolean", description: "List the tests instead of running them" },
+        watch: { type: "boolean", description: "Run the tests again on each change" },
+        show: {
+            type: "boolean",
+            description: "Show the scenarios' pages in a headed browser, which stay open",
+        },
+        observe: {
+            type: "string",
+            description:
+                "Read observations after each step, by file name, comma separated: markup.html, screenshot.png, focused",
+            argument: "observations",
+        },
         update: {
             type: "boolean",
             description: "Write the snapshots the tests compare against anew",
+        },
+        universe: {
+            type: "string",
+            description:
+                "Play the view scenarios in a universe by its origin, in the space of --space, signed in by --as with a code from --mail",
+            argument: "origin",
+        },
+        as: {
+            type: "string",
+            description: "The email of the person a universe's scenarios sign in as",
+            argument: "email",
+        },
+        mail: {
+            type: "string",
+            description:
+                "The file a local universe keeps its printed mail in, for the sign-in code",
+            argument: "file",
         },
     },
     async run({ arguments: { package: directory }, rest, options }, context) {
@@ -79,6 +106,12 @@ export const testCommand: CommandBody = {
             isListing: options["list"] === true,
             isUpdating: options["update"] === true,
             ...(typeof options["grep"] === "string" ? { grep: options["grep"] } : {}),
+            isWatching: options["watch"] === true,
+            isShowing: options["show"] === true,
+            ...(typeof options["observe"] === "string"
+                ? { observe: options["observe"].split(",") }
+                : {}),
+            ...testSpace({ ...options, space: context.spaceOption }, project.manifest.name),
         });
 
         // refuse a run with failures
@@ -87,6 +120,38 @@ export const testCommand: CommandBody = {
         }
     },
 };
+
+/** Read the space a test run plays its view scenarios in, none for a preview. */
+function testSpace(
+    options: Readonly<Record<string, unknown>>,
+    name: string | undefined,
+): { readonly space?: string } {
+    // play in a preview without a universe
+    if (options["universe"] === undefined) {
+        return {};
+    }
+
+    // refuse a universe without the space, the person and their mail
+    const missing = ["space", "as", "mail"].filter((flag) => options[flag] === undefined);
+    if (missing.length > 0) {
+        const flags = missing.map((flag) => `--${flag}`).join("', '");
+        throw CliError.of("TEST_INVALID", `test is invalid: --universe needs '${flags}'`);
+    }
+
+    // name the space, the person, their mail and the package's installation
+    const parsed = ScenarioSpace.safeParse({
+        universe: options["universe"],
+        space: options["space"],
+        installation: PackageName.split(present(name, "the package's name")).local,
+        email: options["as"],
+        mail: options["mail"],
+    });
+    if (!parsed.success) {
+        throw CliError.of("TEST_INVALID", `test is invalid: ${parsed.error.message}`);
+    }
+
+    return { space: JSON.stringify(parsed.data) };
+}
 
 /** Read the tiers a test run selects, refusing an unknown tier. */
 function testTiers(value: unknown): { readonly tiers?: readonly TestTier[] } {
@@ -97,7 +162,7 @@ function testTiers(value: unknown): { readonly tiers?: readonly TestTier[] } {
 
     // read each named tier
     const tiers = value.split(",").map((each) => each.trim());
-    const unknown = tiers.find((each) => !TEST_TIERS.has(each));
+    const unknown = tiers.find((each) => !(each in TEST_TIERS));
     if (unknown !== undefined) {
         throw CliError.of(
             "USAGE_INVALID",
@@ -105,7 +170,7 @@ function testTiers(value: unknown): { readonly tiers?: readonly TestTier[] } {
         );
     }
 
-    return { tiers: tiers.filter((each): each is TestTier => TEST_TIERS.has(each)) };
+    return { tiers: tiers.filter((each): each is TestTier => each in TEST_TIERS) };
 }
 
 /** Read the one database a test run selects, refusing an unknown database. */
