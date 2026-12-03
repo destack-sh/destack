@@ -106,7 +106,7 @@ const TallyDriver: DriverType<Marking, Marks, Tally> = {
     configuration: {},
     from: "image",
     isRendering: false,
-    failure: {},
+    files: {},
     async start(
         scenario: Scenario<unknown, Marking, Marks, unknown, Tally>,
     ): Promise<Driver<Marking, Marks>> {
@@ -366,5 +366,5 @@ test("count statements and wakes", () => {
 async function playthrough(scenario: Scenario, tier: "scenario" | "bench"): Promise<Playthrough> {
     await using driver = await Driver.start(scenario, TallyDriver);
 
-    return await Driver.play(driver, scenario, { tier, failure: {} });
+    return await Driver.play(driver, scenario, { tier, files: {} });
 }

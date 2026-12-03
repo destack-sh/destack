@@ -86,8 +86,8 @@ export interface DriverType<Step = unknown, Observation = unknown, Instance = un
     readonly from: "image" | "replay";
     /** Whether the drivers render a scenario's `render`, such as one without an interaction. */
     readonly isRendering: boolean;
-    /** The observations saved when a step fails, by file name such as `markup.html`. */
-    readonly failure: Readonly<Record<string, Observation>>;
+    /** The observations it saves to files, by file name such as `markup.html`. */
+    readonly files: Readonly<Record<string, Observation>>;
     /** Start a driver on a scenario in a world at its start, replaying ephemeral steps. */
     start(
         scenario: Scenario<unknown, Step, Observation, unknown, Instance>,
@@ -174,10 +174,10 @@ export const Driver = {
         driver: Driver,
         scenario: Scenario,
         index: number,
-        failure: Readonly<Record<string, unknown>>,
+        files: Readonly<Record<string, unknown>>,
     ): Promise<string[]> {
         const saved: string[] = [];
-        for (const [name, observation] of Object.entries(failure)) {
+        for (const [name, observation] of Object.entries(files)) {
             // read the observation, and write it beside the step's number
             try {
                 const value = await driver.observe(observation);
@@ -222,13 +222,13 @@ export const Driver = {
             readonly tier: TestTier;
             /** The steps it takes, every one when absent, checking the end only after the last. */
             readonly until?: number;
-            /** The observations saved when a step fails, by file name. */
-            readonly failure: Readonly<Record<string, unknown>>;
+            /** The observations the driver saves to files, by file name. */
+            readonly files: Readonly<Record<string, unknown>>;
         },
     ): Promise<Playthrough> {
         // take each step up to the last asked for, measuring operations and checking observations
         const { clock, process } = testHost();
-        const { tier, until, failure } = options;
+        const { tier, until, files } = options;
         const resolved = resolve(scenario, tier);
         const when = resolved.when.slice(0, until);
         const then = until === undefined ? resolved.then : [];
@@ -236,7 +236,7 @@ export const Driver = {
         const failures: string[] = [];
         const measurements: Measurement[] = [];
         const fingerprints: number[] = [];
-        const watched = new Watch(Watch.listed());
+        const watched = new Watch(Watch.listed(), files);
         await watched.read(driver, scenario, 0);
         for (const [index, entry] of when.entries()) {
             // take the step
@@ -255,7 +255,7 @@ export const Driver = {
                 }
             } catch (error) {
                 failures.push(`${labelOf(entry)}: ${Failure.of(error).message}`);
-                failures.push(...(await Driver.saveFailure(driver, scenario, index, failure)));
+                failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
                 break;
             }
             Driver.report(scenario, labelOf(entry), taken);
@@ -263,7 +263,7 @@ export const Driver = {
 
             // save what the page shows after a step whose checks failed
             if (failures.length > failed) {
-                failures.push(...(await Driver.saveFailure(driver, scenario, index, failure)));
+                failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
             }
             fingerprints.push(driver.fingerprint());
         }
@@ -416,7 +416,7 @@ async function build(
     await using driver = await type.start(scenario, simulation);
     const played = await Driver.play(driver, scenario, {
         tier: "scenario",
-        failure: type.failure,
+        files: type.files,
     });
     if (played.failures.length > 0) {
         throw new TypeError(`scenario '${scenario.name}' failed: '${played.failures.join("; ")}'`);
@@ -439,7 +439,7 @@ async function playthrough(
     await using driver = await Driver.start(scenario, type);
     Driver.report(scenario, "start", started);
 
-    return await Driver.play(driver, scenario, { tier, failure: type.failure });
+    return await Driver.play(driver, scenario, { tier, files: type.files });
 }
 
 /** Resolve a scenario's parameters for a tier. */
@@ -774,12 +774,15 @@ class CpuProfiler {
 class Watch {
     /** The observations by file name, such as `markup.html`, or name alone, such as `focused`. */
     readonly #names: readonly string[];
+    /** The observations the driver saves to files, by file name. */
+    readonly #files: Readonly<Record<string, unknown>>;
     /** The last value of each, as JSON. */
     readonly #last = new Map<string, string>();
 
-    /** Watch some observations by file name. */
-    constructor(names: readonly string[]) {
+    /** Watch some observations by file name, among the files the driver saves. */
+    constructor(names: readonly string[], files: Readonly<Record<string, unknown>>) {
         this.#names = names;
+        this.#files = files;
     }
 
     /** List the observations the run asks for. */
@@ -793,6 +796,17 @@ class Watch {
     async read(driver: Driver, scenario: Scenario, step: number): Promise<void> {
         const { process } = testHost();
         for (const name of this.#names) {
+            // skip a file the driver does not save, telling so before the first step
+            const isFile = name.includes(".");
+            if (isFile && !Object.hasOwn(this.#files, name)) {
+                if (step === 0) {
+                    process.stderr.writeSync(
+                        `${scenario.name}:   ${name} skipped: the driver saves none\n`,
+                    );
+                }
+                continue;
+            }
+
             // read it
             const [kind = name] = name.split(".");
             const value = await driver.observe({ [kind]: {} });
@@ -801,7 +815,7 @@ class Watch {
             this.#last.set(name, serialized);
 
             // save a changed one with a file name
-            if (isChanged && name.includes(".")) {
+            if (isChanged && isFile) {
                 const path = await Driver.save(scenario, `${step}.${name}`, value);
                 process.stderr.writeSync(`${scenario.name}:   ${name} ${path}\n`);
             }
@@ -862,7 +876,7 @@ function isDriverType(value: unknown): value is DriverType {
         "interaction" in value &&
         "configuration" in value &&
         "from" in value &&
-        "failure" in value &&
+        "files" in value &&
         "start" in value &&
         typeof value.start === "function"
     );

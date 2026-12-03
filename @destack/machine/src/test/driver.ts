@@ -99,8 +99,8 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     static readonly from = "image";
     /** Leave examples to a rendering driver. */
     static readonly isRendering = false;
-    /** The observations saved when a step fails, by file name. */
-    static readonly failure = {};
+    /** The observations it saves to files, by file name: on request, and all as a step fails. */
+    static readonly files = {};
 
     /** The managed computer serving the owner's home, a new one after each restart. */
     home: TestComputer;

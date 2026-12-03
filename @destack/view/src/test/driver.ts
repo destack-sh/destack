@@ -28,8 +28,8 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     static readonly from = "replay";
     /** Render a scenario's `render`, which plays scenarios without an interaction. */
     static readonly isRendering = true;
-    /** The observations saved when a step fails, by file name. */
-    static readonly failure = { "markup.html": { markup: {} } };
+    /** The observations it saves to files, by file name: on request, and all as a step fails. */
+    static readonly files = { "markup.html": { markup: {} } };
 
     /** The element holding the rendered declaration. */
     readonly container: HTMLElement;

@@ -71,8 +71,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     static readonly from = "replay";
     /** Render a scenario's `render` in a preview, which plays scenarios without an interaction. */
     static readonly isRendering = inject("host").kind === "preview";
-    /** The observations saved when a step fails, by file name. */
-    static readonly failure = {
+    /** The observations it saves to files, by file name: on request, and all as a step fails. */
+    static readonly files = {
         "markup.html": { markup: {} },
         "screenshot.png": { screenshot: {} },
     };
