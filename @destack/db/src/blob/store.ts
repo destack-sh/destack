@@ -1,5 +1,5 @@
 import { ChunkReader, type Environment } from "@destack/environment";
-import { asc, eq, gt, inArray } from "../sql/operator.ts";
+import { asc, gt, inArray } from "../sql/operator.ts";
 import { sql, type SQL } from "../sql/sql.ts";
 import { Column } from "../table/column.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -379,25 +379,15 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         }
     }
 
-    /** List the blobs whose lease ends first, as one write or use leased them together. */
-    async oldestLeased(): Promise<Digest[]> {
-        // read the earliest live lease end, then every blob it leases
+    /** List the blobs under a live lease, by when it ends, the earliest first. */
+    async leased(): Promise<{ readonly digest: Digest; readonly until: number }[]> {
         const now = this.environment.clock.now();
-        const [first] = await this.database
-            .select({ until: blobTable.leasedUntil })
+
+        return await this.database
+            .select({ digest: blobTable.digest, until: blobTable.leasedUntil })
             .from(blobTable)
             .where(gt(blobTable.leasedUntil, now))
-            .orderBy(asc(blobTable.leasedUntil))
-            .limit(1);
-        if (first === undefined) {
-            return [];
-        }
-        const rows = await this.database
-            .select({ digest: blobTable.digest })
-            .from(blobTable)
-            .where(eq(blobTable.leasedUntil, first.until));
-
-        return rows.map(({ digest }) => digest);
+            .orderBy(asc(blobTable.leasedUntil));
     }
 
     /** Declare the controllers collecting blobs: ended leases, then retired and freed ones. */
