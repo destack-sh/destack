@@ -8,12 +8,14 @@
         "./view": "./src/view/index.ts"
     },
     "devDependencies": {
-        "@destack/check": "latest"
+        "@destack/check": "latest",
+        "@destack/test": "latest"
     },
     "dependencies": {
         "@destack/locale": "latest",
         "@destack/object": "latest",
         "@destack/package": "latest",
+        "@destack/scenario": "latest",
         "@destack/style": "latest",
         "@destack/theme": "latest",
         "@destack/view": "latest"
