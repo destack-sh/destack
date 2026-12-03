@@ -74,8 +74,18 @@ test("find the static site", async () => {
         none: ViewDescription.site(browserOutput({ home: VIEW }), undefined),
         refused: await refusal(() => ViewDescription.site(two, undefined)),
     }).toEqual({
-        found: { name: "site", pages: "browser/view/site", assets: "browser/asset" },
-        named: { name: "docs", pages: "browser/view/docs", assets: "browser/asset" },
+        found: {
+            name: "site",
+            pages: "browser/view/site",
+            assets: "browser/asset",
+            public: "browser/public",
+        },
+        named: {
+            name: "docs",
+            pages: "browser/view/docs",
+            assets: "browser/asset",
+            public: "browser/public",
+        },
         none: undefined,
         refused: [
             "BAD_REQUEST",
