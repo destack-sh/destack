@@ -195,6 +195,8 @@ export class View {
     readonly error: ViewDefinition["error"];
     /** How the view renders. */
     readonly render: ViewRender;
+    /** Where a host puts the view: across the whole page, as a page is. */
+    readonly layout: ScenarioLayout = "fullscreen";
 
     /** Create a view from its package and definition. */
     constructor(owner: PackageVersion, definition: ViewDefinition) {
