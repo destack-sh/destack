@@ -20,6 +20,7 @@ import {
     type Reality,
     Step,
     viewInteraction,
+    World,
 } from "../scenario/index.ts";
 import { openPointer } from "./pointer.ts";
 import { BrowserScreen, VIEWPORT } from "./screen.ts";
@@ -111,7 +112,13 @@ export class RealityViewDriver implements Driver<Step, Observation> {
         Driver.report(scenario, "page", opened);
 
         // let the page settle, refusing one that loads again while the scenario plays
-        const screen = new BrowserScreen(page, "real", pointer, errors);
+        const screen = new BrowserScreen(
+            page,
+            "real",
+            pointer,
+            errors,
+            new World({ address: reality.space }),
+        );
         await screen.settle();
         screen.requireClean();
         page.on("load", () => screen.fail("it loaded again while the scenario played"));

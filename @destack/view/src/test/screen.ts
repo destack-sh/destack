@@ -3,7 +3,7 @@ import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { testHost } from "@destack/test/host";
 import type { Page } from "playwright";
 import { REACH_INTERVAL, SCREEN } from "../example/screen.ts";
-import type { Locator, Observation, Step } from "../scenario/index.ts";
+import type { Locator, Observation, Step, World } from "../scenario/index.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 
 /** The viewport of a scenario's page: a common laptop's, at 1x. */
@@ -25,16 +25,25 @@ export class BrowserScreen {
     readonly #pointer: BrowserPointer;
     /** The errors the page threw or logged since it opened. */
     readonly #errors: string[];
+    /** The world the steps and observations name. */
+    readonly #world: World;
     /** Where the pointer is. */
     #point: ViewportPoint = { x: 0, y: 0 };
 
-    /** Create the screen of a page, its pointer and the errors it collects. */
-    constructor(page: Page, time: ScreenTime, pointer: BrowserPointer, errors: string[]) {
-        // keep the page, how its time passes, the pointer and the errors
+    /** Create the screen of a page in a world, its pointer and the errors it collects. */
+    constructor(
+        page: Page,
+        time: ScreenTime,
+        pointer: BrowserPointer,
+        errors: string[],
+        world: World,
+    ) {
+        // keep the page, how its time passes, the pointer, the errors and the world
         this.page = page;
         this.#time = time;
         this.#pointer = pointer;
         this.#errors = errors;
+        this.#world = world;
     }
 
     /** Collect the errors a page throws or logs, printing its other log at the run's level. */
@@ -63,8 +72,9 @@ export class BrowserScreen {
     }
 
     /** Take one input step as a person would, then let the page settle and fail on its errors. */
-    async act(step: Step): Promise<void> {
-        // focus, point, click or scroll
+    async act(given: Step): Promise<void> {
+        // focus, point, click or scroll, as the world binds the step
+        const step = this.#world.step(given);
         const { keyboard } = this.page;
         if ("focus" in step) {
             await this.call(SCREEN, "focus", step.focus, false);
@@ -100,7 +110,9 @@ export class BrowserScreen {
     }
 
     /** Read one observation: a screenshot of the viewport, else what the page's screen reads. */
-    async observe(observation: Observation): Promise<JsonValue> {
+    async observe(given: Observation): Promise<JsonValue> {
+        // read the observation as the world binds it
+        const observation = this.#world.observation(given);
         if ("screenshot" in observation) {
             const png = await this.page.screenshot({ animations: "disabled", caret: "initial" });
 

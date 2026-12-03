@@ -16,7 +16,7 @@ import type { TestProject } from "@destack/test";
 import { SHOW_VARIABLE } from "@destack/test/plan";
 import { testHost } from "@destack/test/host";
 import { chromium } from "playwright";
-import { EXAMPLE_VIEW, ViewContext } from "../declare/context.ts";
+import { EXAMPLE_ADDRESS, EXAMPLE_VIEW, ViewContext } from "../declare/context.ts";
 
 /** The space a test example page's context names, which no page opens. */
 const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
@@ -184,7 +184,7 @@ class ExamplePage {
             installation: EXAMPLE_VIEW,
             space: SPACE,
             account: SPACE,
-            address: "@example",
+            address: EXAMPLE_ADDRESS,
             view: EXAMPLE_VIEW,
             build: image.root,
             base: "",

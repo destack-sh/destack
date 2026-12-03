@@ -11,7 +11,8 @@ import type { Globals } from "../scenario/interaction.ts";
 import type { JsonValue } from "@destack/schema";
 import type { JSX } from "@solidjs/web";
 import { Stage } from "../example/stage.ts";
-import { type Locator, type Observation, type Step, viewInteraction } from "../scenario/index.ts";
+import { EXAMPLE_ADDRESS } from "../declare/context.ts";
+import { type Locator, type Observation, Step, viewInteraction, World } from "../scenario/index.ts";
 import { stubPopovers } from "./dom.ts";
 
 /** The node the driver's tab runs as in its world. */
@@ -38,6 +39,8 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     readonly #stage: Stage;
     /** The unmounting of the declaration and the container, last mounted first. */
     readonly #mounted: DisposableStack;
+    /** The example world the steps and observations name. */
+    readonly #world = new World({ address: EXAMPLE_ADDRESS });
 
     /** Create a driver over a declaration rendered into a container. */
     private constructor(
@@ -91,11 +94,13 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
 
     /** Take one step: a person's on the page, or a fault in the world. */
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
-        // take a world's fault in the simulation, else the step on the page, waiting in the world
+        // take a world's fault in the simulation, else the step on the page as the world binds it, waiting in the world
         if (SimulationStep.is(step) && !("wait" in step)) {
             await this.#simulation.take(step);
         } else {
-            await this.#stage.act(step, async (milliseconds) =>
+            const input = Step.safeParse(step);
+            const bound = input.success ? this.#world.step(input.data) : step;
+            await this.#stage.act(bound, async (milliseconds) =>
                 this.#simulation.sleep(milliseconds),
             );
         }
@@ -113,7 +118,7 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
 
     /** Read one observation. */
     observe(observation: Observation): JsonValue {
-        return this.#stage.screen.observe(observation);
+        return this.#stage.screen.observe(this.#world.observation(observation));
     }
 
     /** Find the one element a locator matches. */

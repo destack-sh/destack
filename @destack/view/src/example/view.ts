@@ -23,7 +23,7 @@ import { DeviceReplica } from "@destack/object/device";
 import { Digest, type JsonValue, nth, present } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import { type ObjectReference, ReplicaSet, Scope, Subject } from "@destack/sync";
-import { CONTEXT_SCOPES, type ViewContext } from "../declare/context.ts";
+import { CONTEXT_SCOPES, EXAMPLE_ADDRESS, type ViewContext } from "../declare/context.ts";
 import type { View } from "../declare/view.ts";
 import { type Component, type JSX, createComponent } from "../solid/component.ts";
 import { Loading } from "../solid/flow.ts";
@@ -48,9 +48,6 @@ const SAMPLE_BUILD = Digest.parse(
 
 /** The account of the sample space. */
 const SAMPLE_ACCOUNT = "account-01996ab0-0000-7000-8000-00000000e003";
-
-/** The address of the sample space, the account's home under the fixtures' handle. */
-const SAMPLE_ADDRESS = "@example";
 
 /** The sample person. */
 const SAMPLE_USER = "user-01996ab0-0000-7000-8000-00000000e004";
@@ -113,7 +110,7 @@ async function openSample(
         installation: SAMPLE_INSTALLATION,
         space: SAMPLE_SPACE,
         account: SAMPLE_ACCOUNT,
-        address: SAMPLE_ADDRESS,
+        address: EXAMPLE_ADDRESS,
         home: SAMPLE_HOME,
         view: view.name,
         build: SAMPLE_BUILD,

@@ -15,7 +15,8 @@ import { type Browser, chromium, type Response } from "playwright";
 import { SCREEN } from "../example/screen.ts";
 import { LOG_PARAMETER, STAGE } from "../example/stage.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
-import { type Globals, type Observation, Step, viewInteraction } from "../scenario/index.ts";
+import { EXAMPLE_ADDRESS } from "../declare/context.ts";
+import { type Globals, type Observation, Step, viewInteraction, World } from "../scenario/index.ts";
 import { openPointer } from "./pointer.ts";
 import { BrowserScreen, VIEWPORT } from "./screen.ts";
 
@@ -155,7 +156,13 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         await page.clock.pauseAt(now + LOAD_TIME);
 
         // refuse a page that loads again during the scenario
-        const screen = new BrowserScreen(page, "paused", pointer, errors);
+        const screen = new BrowserScreen(
+            page,
+            "paused",
+            pointer,
+            errors,
+            new World({ address: EXAMPLE_ADDRESS }),
+        );
         const driver = new BrowserViewDriver(screen, browser, simulation);
         await screen.settle();
         screen.requireClean();
