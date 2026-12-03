@@ -1,14 +1,27 @@
 import { type Environment, MemoryWebSocket } from "@destack/environment";
-import { principal } from "@destack/access";
+import { AccessContext, Authorization, Caller, principal } from "@destack/access";
 import { account, space } from "@destack/account/object";
+import { MemoryBucket } from "@destack/bucket";
+import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
+import { LocalKeyring } from "@destack/identity";
+import objectPackage from "@destack/object/package";
+import {
+    EphemeralStorage,
+    implementPackage,
+    type ObjectPackage,
+    ObjectStore,
+    type PackageImplementation,
+} from "@destack/object/server";
+import { PackageVersion } from "@destack/package";
+import settingPackage from "@destack/setting/package";
 import { WasmClient } from "@destack/db/browser";
 import { SqliteDatabase } from "@destack/db/sqlite";
-import { CallStep, ObjectType } from "@destack/object";
-import { ObjectConnection, ObjectRemote } from "@destack/object/client";
+import { call, CallKey, CallStep, ObjectType, Package } from "@destack/object";
+import { ObjectConnection, ObjectRemote, type Signer } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { Digest, type JsonValue, present, schema } from "@destack/schema";
+import { Digest, type JsonValue, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
-import { Scope } from "@destack/sync";
+import { ReplicaSet, Scope, Subject } from "@destack/sync";
 import { CONTEXT_SCOPES, type ViewContext } from "../declare/context.ts";
 import type { View } from "../declare/view.ts";
 import { type Component, type JSX, createComponent } from "../solid/component.ts";
@@ -48,7 +61,7 @@ const OFFLINE = { url: "https://sample.invalid", fetch: () => new Promise<Respon
 interface ViewSampleProperties {
     /** The view to render. */
     readonly view: View;
-    /** The object types of the packages the view opens, which its scopes store. */
+    /** The object types of the packages the view opens, which its scopes' homes serve. */
     readonly objects: readonly ObjectType[];
     /** The calls made in its scopes once they open, each the person's own local change. */
     readonly calls: readonly CallStep[];
@@ -105,23 +118,34 @@ async function openSample(
         user: principal.user.reference(Scope.universe.id, SAMPLE_USER),
     };
 
-    // open each scope the context opens
-    const clients = new Map<string, DeviceReplica>();
+    // home the universe with the person's scope and settings, which the view's components read and write
+    const home = await openUniverse(context.user, environment, signal);
+    const clients = new Map<string, DeviceReplica>([
+        [
+            context.user.id,
+            await openReplica(home, context.user.id, [setting], context.user, signal),
+        ],
+    ]);
+
+    // open each scope the context opens: its home, and the person's replica of it
+    const homes = new Map<string, ObjectStore>();
     const types = new Map<string, readonly ObjectType[]>();
     for (const name of CONTEXT_SCOPES) {
         const lives = name === "account" ? account : space;
-        const opened = properties.objects.filter((object) => object.livesInType(lives));
         const scope = context[name];
-        if (opened.length > 0 && scope !== undefined) {
-            clients.set(scope, await openScope(scope, opened, context.user, environment, signal));
+        const opened = properties.objects.filter((object) => object.livesInType(lives));
+        if (scope !== undefined && opened.length > 0) {
+            const store = await openScope(scope, lives, opened, home, context.user, signal);
+            homes.set(scope, store);
+            clients.set(scope, await openReplica(store, scope, opened, context.user, signal));
             types.set(scope, opened);
         }
     }
 
-    // make each call in the scope holding its type, binding its output, as the sample person
+    // make each call at the home of the scope holding its type as the sample person, binding its answer
     const outputs = new Map<string, JsonValue[]>();
-    for (const call of properties.calls) {
-        const { type, method } = CallStep.target(call.call);
+    for (const step of properties.calls) {
+        const { type, method } = CallStep.target(step.call);
         const [scope, object] = present(
             [...types].flatMap(([key, opened]) => {
                 const found = opened.find((each) => each.name === type);
@@ -129,17 +153,15 @@ async function openSample(
             })[0],
             `the scope of view '${view.name}' holding '${type}'`,
         );
-        const input = CallStep.input(call.input, outputs, () => context.user);
-        const client = present(clients.get(scope), `the client of scope '${scope}'`);
-        const output = schema.json().parse(await client.$call(object, method, input).predicted);
-        if (call.bind !== undefined) {
-            outputs.set(call.bind, [...(outputs.get(call.bind) ?? []), output]);
+        const input = CallStep.input(step.input, outputs, () => context.user);
+        const store = present(homes.get(scope), `the home of scope '${scope}'`);
+        const remote = ObjectRemote.signed(store.remote, signerOf(context.user));
+        const answer = await ObjectRemote.run(remote, object, method, input, scope, environment);
+        const output = schema.json().parse(answer);
+        if (step.bind !== undefined) {
+            outputs.set(step.bind, [...(outputs.get(step.bind) ?? []), output]);
         }
     }
-
-    // open the person's scope with their settings, which the view's components read and write, without a device's
-    const person = await openScope(context.user.id, [setting], context.user, environment, signal);
-    clients.set(context.user.id, person);
 
     // offer the package's actions on the view's types until it closes
     for (const declaration of properties.actions) {
@@ -161,14 +183,13 @@ async function openSample(
             context,
             clients: () => clients,
             signal,
-            open: (scope, closing) =>
-                openScope(
-                    scope,
-                    properties.objects.filter((object) => object.livesInType(space)),
-                    context.user,
-                    environment,
-                    closing,
-                ),
+            open: async (scope, closing) => {
+                // open a scope the view reaches later, its home and the person's replica of it
+                const opened = properties.objects.filter((object) => object.livesInType(space));
+                const store = await openScope(scope, space, opened, home, context.user, closing);
+
+                return await openReplica(store, scope, opened, context.user, closing);
+            },
             packages,
             origin: () => OFFLINE,
             connect: (path, scope) =>
@@ -187,34 +208,177 @@ async function openSample(
     };
 }
 
-/** Open one scope's objects in an in-memory database whose service never answers. */
+/** Open the home of a scope born owned by the person, following the universe's home. */
 async function openScope(
     scope: string,
+    lives: ObjectType,
     objects: readonly ObjectType[],
+    home: ObjectStore,
     caller: ViewContext["user"],
+    signal: AbortSignal,
+): Promise<ObjectStore> {
+    // create the scope at the universe's home, as the universe's principal
+    const { environment } = home;
+    const reference = lives.reference(Scope.universe.id, scope);
+    await home.database.commit(async (transaction) => {
+        const authorization = new Authorization(
+            home.authorizer,
+            transaction,
+            () => AccessContext.of(Caller.of(home.principal), environment.clock.now()),
+            environment,
+        );
+        await authorization.create(reference, { owner: caller });
+    });
+
+    // receive the scope at its home, following its chain from the universe's home in process
+    const memory = await openMemory(packagesOf(objects), environment, signal);
+    const principalOf = Subject.parse(reference);
+    const store = await ObjectStore.memory(reference, {
+        ...memory,
+        policies: [account, space],
+        chain: async () => ({ kind: "home", parent: Scope.universe.id }),
+        publisher: () => home.source.publisher(principalOf),
+        origin: { package: PackageVersion.of(objectPackage) },
+        principal: principalOf,
+        environment,
+    });
+    store.run(signal).catch(reportError);
+
+    // wait until the universe's rows arrive, the person's ownership among them
+    const head = await home.database.log.position();
+    await new ReplicaSet(store.database).wait(Scope.universe.id, head, signal);
+
+    return store;
+}
+
+/** Group object types into a handle per package declaring them, which a home serves. */
+function packagesOf(objects: readonly ObjectType[]): ObjectPackage[] {
+    const byPackage = Map.groupBy(objects, (object) => object.package.id);
+
+    return [...byPackage.values()].map((types) =>
+        Package.of(nth(types, 0).package, { objects: types }),
+    );
+}
+
+/** Open the universe's home in memory, homing the person's scope with their settings. */
+async function openUniverse(
+    person: ViewContext["user"],
     environment: Environment,
     signal: AbortSignal,
-): Promise<DeviceReplica> {
-    // keep the objects in memory, keyed by their package-qualified types
-    const named = ObjectType.keyed(objects);
-    const memory = await WasmClient.memory(environment);
-    const database = new SqliteDatabase(memory, DeviceReplica.tables(named), "embedded", "writer", {
+): Promise<ObjectStore> {
+    // decide on the scope types the sample creates beside the served settings
+    const memory = await openMemory([settingPackage], environment, signal);
+
+    return await ObjectStore.memory(person, {
+        ...memory,
+        policies: [account, space],
+        chain: async () => undefined,
+        origin: { package: PackageVersion.of(objectPackage) },
+        principal: Scope.universe,
+        environment,
+    });
+}
+
+/** Open a home's servers, database and event log in memory, closed as the signal aborts. */
+async function openMemory(
+    packages: readonly ObjectPackage[],
+    environment: Environment,
+    signal: AbortSignal,
+): Promise<{
+    readonly servers: readonly PackageImplementation[];
+    readonly database: SqliteDatabase;
+    readonly events: EventStore;
+    readonly callKey: CallKey;
+    readonly ephemeral?: EphemeralStorage;
+}> {
+    // migrate the database in memory, as the core and the packages declare it, with the scope types' rows
+    const servers = packages.map((each) => implementPackage(each, {}));
+    const declared = ObjectStore.declare(servers, [account.table, space.table]);
+    const stored = await WasmClient.memory(environment);
+    const database = new SqliteDatabase(stored, declared, "embedded", "writer", {
         environment,
         name: "memory",
     });
+    await database.migrate(declared.tables);
+    signal.addEventListener("abort", () => void stored.close());
 
-    // call a service that never answers
-    const client = await DeviceReplica.open({
+    // log its calls and events in memory once per kind, sealing personal values under a new keyring
+    const bucket = new MemoryBucket(environment);
+    const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
+    const kinds = servers
+        .flatMap((each) => Object.values(each.package.objects))
+        .filter((type) => type.storage === "events")
+        .map((type) => type.eventKind());
+    const events = new EventStore({
         database,
+        kinds: [...new Map([call.eventKind(), ...kinds].map((kind) => [kind.key, kind])).values()],
+        files: () => bucket,
+        personal: new DatabasePersonalKeyring(database, keyring, environment),
+        environment,
+    });
+
+    // keep the ephemeral types' rows in a database of their own, as a host does
+    const objects = servers.flatMap((each) => Object.values(each.package.objects));
+    const ephemeral = await EphemeralStorage.open(objects, database.tracker, async (tables) => {
+        const client = await WasmClient.memory(environment);
+
+        return new SqliteDatabase(client, tables, "embedded", "writer", {
+            environment,
+            name: "ephemeral",
+        });
+    });
+    signal.addEventListener("abort", () => void ephemeral?.[Symbol.asyncDispose]());
+
+    return {
+        servers,
+        database,
+        events,
+        callKey: (crypto) => CallKey.of(keyring, crypto),
+        ...(ephemeral === undefined ? {} : { ephemeral }),
+    };
+}
+
+/** Open the person's replica of a home's objects in memory, calling and following it in process. */
+async function openReplica(
+    store: ObjectStore,
+    scope: string,
+    objects: readonly ObjectType[],
+    caller: ViewContext["user"],
+    signal: AbortSignal,
+): Promise<DeviceReplica> {
+    // keep the replica's database in memory
+    const { environment } = store;
+    const named = ObjectType.keyed(objects);
+    const replicated = await WasmClient.memory(environment);
+    const local = new SqliteDatabase(
+        replicated,
+        DeviceReplica.tables(named),
+        "embedded",
+        "writer",
+        { environment, name: "replica" },
+    );
+
+    // follow the home until the signal aborts, then close the replica
+    const client = await DeviceReplica.open({
+        database: local,
         objects: named,
         scope,
         caller,
         environment,
-        remote: ObjectRemote.unanswered(),
+        remote: ObjectRemote.signed(store.remote, signerOf(caller)),
     });
+    const running = client.$run(signal);
     signal.addEventListener("abort", () => {
-        void client.$close().then(() => memory.close());
+        running
+            .then(async () => client.$close())
+            .then(async () => replicated.close())
+            .catch(reportError);
     });
 
     return client;
+}
+
+/** Sign as a person alone, without actors or grants. */
+function signerOf(person: ViewContext["user"]): Signer {
+    return { subject: person, actors: [], grants: [] };
 }

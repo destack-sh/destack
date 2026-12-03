@@ -1,12 +1,20 @@
 import { testBrowser } from "../test/browser.ts";
-import { principal, relation } from "@destack/access";
-import { defineObject, field } from "@destack/object";
+import { principal, relation, through } from "@destack/access";
+import { space } from "@destack/account/object";
+import { archivable, defineObject, field, numbered } from "@destack/object";
+import { worldTelemetry } from "@destack/object/test";
 import { defineScenario } from "@destack/package/declare";
 import { viewInteraction } from "../scenario/interaction.ts";
 import { schema } from "@destack/schema";
-import { onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { defineView } from "../declare/view.ts";
 import { useClient, useQuery } from "../scope/index.ts";
+import { useSearch } from "../scope/search.ts";
+import { useView } from "../page/context.ts";
+import { useActions } from "../page/action.ts";
+import { useLocale } from "../page/locale.ts";
+import { createSignal, untrack } from "solid-js";
+import { present } from "@destack/schema";
 import { For } from "../solid/flow.ts";
 import { renderScenario } from "./frame.ts";
 import { changed } from "../test/dom.ts";
@@ -72,7 +80,111 @@ test("render over a scenario's calls", async () => {
     const element = document.createElement("main");
     const frame = { scenario: cardsTwoCards, objects: [card] };
     onTestFinished(renderScenario(element, frame, testBrowser()));
+    onTestFinished(() => {
+        // fail on any failure the sample's homes captured, as each one's name and message
+        const failed = worldTelemetry(testBrowser())
+            .exceptions()
+            .map((exception) => `${exception.name}: ${exception.message}`);
+        expect(failed).toEqual([]);
+    });
 
     // list the cards in the view's order
     await changed(element, () => element.textContent === "ApplesBread", RENDER_MILLISECONDS);
+});
+
+/** A numbered time box in a space, titled by its number. */
+const round = defineObject({
+    name: "round",
+    plural: "rounds",
+    title: t`${plural(argument("count"), { one: "Round", other: "Rounds" })}`,
+    scope: space,
+    access: {
+        permissions: { read: through("scope", "read"), write: through("scope", "write") },
+    },
+    fields: {
+        name: field.string().optional(),
+        startsOn: field.date(),
+        endsOn: field.date(),
+    },
+    constraints: {
+        span: { kind: "check", condition: { endsOn: { gte: { field: "startsOn" } } } },
+    },
+    traits: [numbered(), archivable({ by: "write" })],
+});
+
+/** A job in a space, planned into a round. */
+const job = defineObject(
+    {
+        name: "job",
+        plural: "jobs",
+        title: t`${plural(argument("count"), { one: "Job", other: "Jobs" })}`,
+        scope: space,
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+        fields: {
+            title: field.string(),
+            round: field.reference(round, { delete: "keep" }).local().optional().inverse("jobs"),
+        },
+    },
+    (method) => ({ create: method.create("write") }),
+);
+
+/** List the rounds a search for nothing finds, and the rounds a job's round setter offers. */
+function Rounds() {
+    const found = useSearch(() => "", { types: [round], limit: 5, scope: useView().space });
+    const actions = useActions();
+    const locale = useLocale();
+    const setter = job.setter("round");
+    const input = present(
+        setter.inputs.find((each) => each.name === "round"),
+        "the round input",
+    );
+    const [offered, setOffered] = createSignal<readonly string[]>([]);
+    const listed = untrack(() => actions.choices(setter, input, null, locale));
+    void listed.then((choices) => setOffered(choices.map((choice) => choice.title)));
+
+    return (
+        <output>
+            {[(found.choices() ?? []).map((choice) => choice.title).join(","), ...offered()].join(
+                "|",
+            )}
+        </output>
+    );
+}
+
+/** The rounds of a space. */
+const rounds = defineView({
+    name: "rounds",
+    title: t`Rounds`,
+    objects: [round, job],
+    component: async () => ({ default: Rounds }),
+});
+
+/** The view holding one round. */
+export const roundsOneRound = defineScenario({
+    of: rounds,
+    interaction: viewInteraction,
+    name: "oneRound",
+    description: t`The view holding one round.`,
+    when: [
+        {
+            call: "round.create",
+            as: "owner",
+            input: { startsOn: "2026-12-01", endsOn: "2026-12-07" },
+            bind: "week",
+        },
+        { call: "job.create", as: "owner", input: { title: "Plan", round: { id: "$week" } } },
+    ],
+});
+
+test("search numbered objects at their home", async () => {
+    // render the view searching its one round, with its package's types as its page gives them
+    const element = document.createElement("main");
+    onTestFinished(
+        renderScenario(element, { scenario: roundsOneRound, objects: [round, job] }, testBrowser()),
+    );
+
+    // find the round by its type and number
+    await changed(element, () => element.textContent === "Round 1|Round 1", RENDER_MILLISECONDS);
 });
