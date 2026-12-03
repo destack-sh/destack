@@ -278,60 +278,93 @@ Each subpath loads only what its role runs, so a page importing `./client` never
 
 ### Files
 
-Every package has the same layout, whatever its size.
-`src/package.ts` declares the package, and each kind of declaration it exports has its own folder.
-A folder's `index.ts` only re-exports.
-Each view has its own folder, with its declaration in `view.ts` and its content in `root.tsx`.
-
-| Path                                          | What it holds                                              | Export      |
-| --------------------------------------------- | ---------------------------------------------------------- | ----------- |
-| `src/package.ts`                              | the package: its objects, views, actions and access        | `./package` |
-| `src/object/index.ts`, `src/object/<type>.ts` | the object types, one per file                             | `./object`  |
-| `src/view/index.ts`                           | the views, re-exported                                     | `./view`    |
-| `src/view/<view>/view.ts`                     | a view's declaration                                       |             |
-| `src/view/<view>/root.tsx`                    | a view's content, next to the components only it uses      |             |
-| `src/component/<name>.tsx`                    | the components several views share                         |             |
-| `src/<kind>/index.ts`, `src/<kind>/<name>.ts` | each further kind, such as `setting`, `server` or `client` | `./<kind>`  |
+Lay out `src/` by what the package declares, and each view by what it shows.
 
 ```text
 src/
-    package.ts
-    object/
-        index.ts
-        task.ts
-        list.ts
-    view/
-        index.ts
-        tasks/
-            view.ts
-            root.tsx
-            item.tsx
-    component/
-        header.tsx
+├── package.ts                the package
+├── object/
+│   ├── index.ts
+│   └── task.ts               an object type and its verbs
+├── setting/                  any further kind: setting, server, shader
+└── view/
+    ├── index.ts
+    └── tasks/                a view
+        ├── view.ts           its declaration
+        ├── root.tsx          what it shows
+        ├── toolbar.tsx       a part it shows
+        └── board/            a part with parts of its own
+            ├── board.tsx
+            ├── board.scenario.tsx
+            └── lane.tsx
 ```
 
-Every view folder uses the same file names.
-Views use `@destack/ui` components with the queries and methods of their objects.
-Creating goes through a declared action, which the `@destack/ui` action dialog asks for.
-Packages that declare objects do not declare views for them.
+Group views that share parts in one folder, and put each shared part in the `component/` of the closest folder above every view that shows it.
 
-| File                        | Contents                                          |
-| --------------------------- | ------------------------------------------------- |
-| `view.ts`                   | The view declaration.                             |
-| `root.tsx`                  | The root component, which picks the screen.       |
-| `header.tsx`                | The bar at the top of each screen.                |
-| `toolbar.tsx`               | The places, filter and display options.           |
-| `list.tsx`, `board.tsx`     | The objects as a list and as a board.             |
-| `group.tsx`                 | The heading of one group of objects.              |
-| `item.tsx`, `card.tsx`      | One object as a list item and as a board card.    |
-| `peek.tsx`, `page.tsx`      | One object in the side panel and on its own page. |
-| `properties.tsx`            | The properties of one object.                     |
-| `activity.tsx`              | The history and comments of one object.           |
-| `read.ts`, `write.ts`       | The queries and the writes.                       |
-| `view.example.ts`           | The examples.                                     |
-| `view.browser.scenario.tsx` | The browser scenarios.                            |
+```text
+view/
+├── home/                     the space's shell, sharing nothing
+└── account/                  the pages people sign in and manage access on
+    ├── component/
+    │   ├── page.tsx          the card every account page shows
+    │   └── consent.tsx       shown by consent and verification
+    ├── sign-in/
+    ├── consent/
+    ├── verification/
+    └── apps/
+        └── grant.tsx         shown by apps alone, so it stays here
+```
 
-Component files put constants first, then styles, then components, with the main component first.
+Name each file after the one thing it holds, in one singular word.
+
+| File                                                     | Holds                                   |
+| -------------------------------------------------------- | --------------------------------------- |
+| `lane.tsx`                                               | `Lane`                                  |
+| `lane.test.tsx`, `lane.scenario.tsx`, `lane.example.tsx` | the tests, scenarios and examples of it |
+| `index.ts`                                               | re-exports only                         |
+
+Write every part file in the same order: constants, actions, styles, properties, then the part.
+A view's `root.tsx` exports its part as `Root`.
+
+```tsx
+/** The most tasks a lane shows before it scrolls. */
+const ROWS = 50;
+
+/** The styles of a lane. */
+const styles = style.create({ lane: { display: "grid" } });
+
+/** The properties of a lane. */
+export interface LaneProperties {
+    /** The group the lane shows. */
+    readonly group: TaskGroup;
+}
+
+/** Render a group of tasks as a lane of the board. */
+export function Lane(properties: LaneProperties): JSX.Element {
+    // read the person's locale
+    const locale = useLocale();
+
+    return <section {...style.attrs(styles.lane)}>{/* Cards */}</section>;
+}
+```
+
+Import a ui kit as a module where a part shares its name.
+
+```tsx
+import * as board from "@destack/ui/board";
+
+export function Board(properties: BoardProperties): JSX.Element {
+    return <board.Board>{/* Lanes */}</board.Board>;
+}
+```
+
+Put logic on its noun, never in a file of free functions.
+
+| Logic                | Goes                                          |
+| -------------------- | --------------------------------------------- |
+| about an object type | on the type, in `object/<type>.ts`            |
+| about anything else  | on a noun class next to the code that uses it |
+| a part apps share    | into a ui kit, head-only                      |
 
 ### Scenarios
 
