@@ -11,8 +11,8 @@ import {
     defineConfiguration,
     type ProjectConfiguration,
     scenarioPlugin,
-    type TestTier,
 } from "../config/config.ts";
+import type { TestTier } from "../config/tier.ts";
 
 /** The directories a package's tests live in. */
 const TEST_DIRECTORIES = ["src", "tests"] as const;

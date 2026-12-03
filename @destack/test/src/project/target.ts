@@ -1,6 +1,6 @@
 import { inject, test } from "vitest";
 import type { TestProject } from "vitest/node";
-import type { TestTier } from "../config/config.ts";
+import type { TestTier } from "../config/tier.ts";
 
 /** The values a package's tests run against by kind, each combination one project. */
 export type TestMatrix = Readonly<Record<string, readonly [string, ...string[]]>>;

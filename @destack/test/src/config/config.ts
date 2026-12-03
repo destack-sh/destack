@@ -14,6 +14,7 @@ import {
 import { BunFileSystem } from "@destack/environment/bun";
 import { Digest, present, schema, Version } from "@destack/schema";
 import type { TestMatrix } from "../project/index.ts";
+import { TEST_TIERS, type TestTier } from "./tier.ts";
 import type { Reporter, TestCase, TestModule } from "vitest/node";
 
 /** The modules whose exported scenarios a run plays as tests. */
@@ -47,19 +48,6 @@ function withCaches(
 
 /** How often `expect.poll` rechecks in milliseconds, a local sync round trip taking a few. */
 const POLL_INTERVAL = 5;
-
-/** A test tier: how a test costs, which sets when it counts as slow and when as hung. */
-export type TestTier = keyof typeof TEST_TIERS;
-
-/** The milliseconds after which a tier's test is reported as slow, and fails as hung. */
-export const TEST_TIERS = {
-    /** One package's nouns in process: tens of milliseconds each, as AGENTS CT40 asks. */
-    unit: { slow: 100, hang: 5_000 },
-    /** A story across a simulated world, which boots in about a second, on CI about two. */
-    scenario: { slow: 5_000, hang: 60_000 },
-    /** A measurement, its world's setup included, reported by its own numbers and never as slow. */
-    bench: { slow: 600_000, hang: 600_000 },
-} as const satisfies Record<string, { readonly slow: number; readonly hang: number }>;
 
 /** The variable listing the tiers a run includes, comma separated, every tier when absent. */
 export const TIERS_VARIABLE = "DESTACK_TEST_TIERS";

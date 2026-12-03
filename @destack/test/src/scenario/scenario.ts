@@ -23,7 +23,7 @@ import { testHost } from "../host/index.ts";
 import { SEED, TEST_START, testSimulationOptions } from "../world/world.ts";
 import { OBSERVE_VARIABLE } from "../config/config.ts";
 import { testImageStore } from "./image.ts";
-import type { TestTier } from "../config/config.ts";
+import type { TestTier } from "../config/tier.ts";
 import { Recording } from "./recording.ts";
 
 /** The variable naming a run's baseline, the commit by default. */
