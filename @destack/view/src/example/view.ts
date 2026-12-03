@@ -1,6 +1,6 @@
 import { type Environment, MemoryWebSocket } from "@destack/environment";
-import { AccessContext, Authorization, Caller, principal } from "@destack/access";
-import { account, space } from "@destack/account/object";
+import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
+import { account, space, User } from "@destack/account/object";
 import { MemoryBucket } from "@destack/bucket";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalKeyring } from "@destack/identity";
@@ -21,7 +21,7 @@ import { ObjectConnection, ObjectRemote, type Signer } from "@destack/object/cli
 import { DeviceReplica } from "@destack/object/device";
 import { Digest, type JsonValue, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
-import { ReplicaSet, Scope, Subject } from "@destack/sync";
+import { type ObjectReference, ReplicaSet, Scope, Subject } from "@destack/sync";
 import { CONTEXT_SCOPES, type ViewContext } from "../declare/context.ts";
 import type { View } from "../declare/view.ts";
 import { type Component, type JSX, createComponent } from "../solid/component.ts";
@@ -220,18 +220,10 @@ async function openScope(
     caller: ViewContext["user"],
     signal: AbortSignal,
 ): Promise<ObjectStore> {
-    // create the scope at the universe's home, as the universe's principal
+    // create the scope at the universe's home, owned by the person
     const { environment } = home;
     const reference = lives.reference(Scope.universe.id, scope);
-    await home.database.commit(async (transaction) => {
-        const authorization = new Authorization(
-            home.authorizer,
-            transaction,
-            () => AccessContext.of(Caller.of(home.principal), environment.clock.now()),
-            environment,
-        );
-        await authorization.create(reference, { owner: caller });
-    });
+    await createScope(home, reference, { owner: caller });
 
     // receive the scope at its home, following its chain from the universe's home in process
     const memory = await openMemory(packagesOf(objects), environment, signal);
@@ -271,14 +263,35 @@ async function openUniverse(
 ): Promise<ObjectStore> {
     // decide on the scope types the sample creates beside the served settings
     const memory = await openMemory([settingPackage], environment, signal);
-
-    return await ObjectStore.memory(person, {
+    const home = await ObjectStore.memory(Scope.universe, {
         ...memory,
         policies: [account, space],
         chain: async () => undefined,
         origin: { package: PackageVersion.of(objectPackage) },
         principal: Scope.universe,
         environment,
+    });
+
+    // create the person's scope as a person is born, owned by themselves
+    await createScope(home, person, User.creation(Subject.parse(person)));
+
+    return home;
+}
+
+/** Create a scope at the universe's home as the universe's principal, with its first access. */
+async function createScope(
+    home: ObjectStore,
+    reference: ObjectReference,
+    creation: Creation,
+): Promise<void> {
+    await home.database.commit(async (transaction) => {
+        const authorization = new Authorization(
+            home.authorizer,
+            transaction,
+            () => AccessContext.of(Caller.of(home.principal), home.environment.clock.now()),
+            home.environment,
+        );
+        await authorization.create(reference, creation);
     });
 }
 

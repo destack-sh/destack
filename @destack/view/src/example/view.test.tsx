@@ -8,12 +8,13 @@ import { viewInteraction } from "../scenario/interaction.ts";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { defineView } from "../declare/view.ts";
-import { useClient, useQuery } from "../scope/index.ts";
+import { useClient, useQuery, useSetting } from "../scope/index.ts";
+import { recents } from "../palette/setting.ts";
 import { useSearch } from "../scope/search.ts";
 import { useView } from "../page/context.ts";
 import { useActions } from "../page/action.ts";
 import { useLocale } from "../page/locale.ts";
-import { createSignal, untrack } from "solid-js";
+import { createSignal, onSettled, untrack } from "solid-js";
 import { present } from "@destack/schema";
 import { For } from "../solid/flow.ts";
 import { renderScenario } from "./frame.ts";
@@ -176,6 +177,40 @@ export const roundsOneRound = defineScenario({
         },
         { call: "job.create", as: "owner", input: { title: "Plan", round: { id: "$week" } } },
     ],
+});
+
+/** Save the person's palette recents once, and list the entries saved. */
+function Recents() {
+    const [kept, keep] = useSetting(recents);
+    onSettled(() => void keep({ cards: [{ id: "open", count: 1, last: 0 }] }));
+
+    return <p>{(kept()?.["cards"] ?? []).map(({ id }) => id).join(",")}</p>;
+}
+
+/** The person's palette recents. */
+const recentsView = defineView({
+    name: "recents",
+    title: t`Recents`,
+    objects: [],
+    component: async () => ({ default: Recents }),
+});
+
+/** The view saving the person's recents. */
+export const recentsSaved = defineScenario({
+    of: recentsView,
+    interaction: viewInteraction,
+    name: "saved",
+    description: t`The view saving the person's recents.`,
+    when: [],
+});
+
+test("save a person's setting in their scope", async () => {
+    // render the view writing to the person's own scope, which they own
+    const element = document.createElement("main");
+    onTestFinished(renderScenario(element, { scenario: recentsSaved, objects: [] }, testBrowser()));
+
+    // read the saved entry back from the person's scope
+    await changed(element, () => element.textContent === "open", RENDER_MILLISECONDS);
 });
 
 test("search numbered objects at their home", async () => {
