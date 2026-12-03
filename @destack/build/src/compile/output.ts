@@ -27,6 +27,7 @@ import {
     type Compilation,
     type Bundle,
     type DeclarationModule,
+    type BundleMode,
     type DefinitionModule,
     HostModuleResolver,
     isHostModule,
@@ -106,9 +107,6 @@ export interface OutputBuild {
     /** The chunks holding a module that runs code on import, by path below the output. */
     effectful: Set<string>;
 }
-
-/** How an output bundles: once per build, or warm across the builds of a package in development. */
-export type BundleMode = "release" | "development";
 
 /** An output's warm bundle and the state its plugins keep across its rebuilds. */
 interface Session {
