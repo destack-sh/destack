@@ -34,13 +34,13 @@ const ELEMENTS: ReadonlySet<string> = new Set([
     "ul",
 ]);
 
-/** Draw a part by renderPart, which runs the caller's handlers and draws the caller's element. */
-export const requireRenderPart: Rule = {
+/** Draw a part by renderElement, which runs the caller's handlers and element. */
+export const requireRenderElement: Rule = {
     meta: {
         type: "problem",
         schema: [],
-        docs: { description: "draw a part by renderPart" },
-        messages: { part: "draw the part by renderPart in place of <{{name}}>" },
+        docs: { description: "draw a part by renderElement" },
+        messages: { part: "draw the part by renderElement in place of <{{name}}>" },
     },
     create(context) {
         // leave other packages to draw as they like

@@ -1276,14 +1276,14 @@ tester.run("style-focus", rules["style-focus"], {
 /** A part of the kit. */
 const PART = "/workspace/@destack/ui/src/card/card.tsx";
 
-tester.run("require-render-part", rules["require-render-part"], {
+tester.run("require-render-element", rules["require-render-element"], {
     valid: [
         ...[
             '<div data-slot="card" {...style.attrs(styles.card)} />',
             '<div data-slot="card" {...style.attributes([styles.card, properties.xstyle])} />',
             "<div {...rest} {...style.attributes([styles.card, properties.xstyle])} />",
             '<svg data-slot="icon" {...rest} {...style.attributes([styles.icon, properties.xstyle])} />',
-            'renderPart("div", "card", properties, styles.card)',
+            'renderElement("div", "card", properties, styles.card)',
         ].map((code) => ({ code, filename: PART })),
         {
             code: '<div data-slot="card" {...rest} {...style.attributes([properties.xstyle])} />',
