@@ -8,7 +8,7 @@ import { repository } from "@destack/registry/object";
 
 test("refuse mixed origin columns", async () => {
     // store the repositories' table
-    const simulation = testSimulation(0);
+    const simulation = testSimulation({ start: 0 });
     const { clock } = simulation;
     const world = simulation.environment("test");
     const storage = await TestDatabase.create(repository.tables, {
