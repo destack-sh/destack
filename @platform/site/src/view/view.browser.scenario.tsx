@@ -15,7 +15,7 @@ export const siteHome = defineScenario({
             focus: { role: "link", name: "Open Destack" },
             then: [
                 { count: { role: "navigation", name: "Primary navigation" }, is: 1 },
-                { count: { role: "link", name: "Install Destack" }, is: 1 },
+                { count: { role: "button", name: "Install Destack" }, is: 1 },
             ],
         },
     ],
