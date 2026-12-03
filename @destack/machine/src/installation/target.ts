@@ -13,7 +13,6 @@ import {
 } from "@destack/stack/object";
 import type { Machine } from "../machine/machine.ts";
 import type { Space } from "../space/space.ts";
-import { Failure } from "@destack/error";
 import { installableBuilds, MAIN_DATABASE, StackDefinition } from "@destack/stack/declare";
 import { TABLE, DatabaseState, replicatedState, Table, TableState } from "@destack/db";
 import type { BlobStore, Snapshot } from "@destack/db/database";
@@ -40,8 +39,8 @@ import {
     Version,
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { callRegistry } from "../machine/registry.ts";
-import { channel, release } from "@destack/registry/object";
+import { channel, type Release, release } from "@destack/registry/object";
+import registryPackage from "@destack/registry/package";
 import type { Binder } from "../resource/binding.ts";
 import { space } from "@destack/account/object";
 import { StackError } from "@destack/stack/error";
@@ -265,7 +264,7 @@ export class InstallationTarget {
 
         // compare its pinned or channel release's version at its registry
         if (this.row.selection.kind === "release" || this.row.selection.kind === "channel") {
-            const version = await readVersion(this.space.machine, this.row);
+            const version = (await readRelease(this.space.machine, this.row)).version;
 
             return version === released;
         }
@@ -375,7 +374,7 @@ export class InstallationTarget {
                 : await InstallationRevision.build(reader, this.row.targetRevision.id);
         const followed =
             installed.selection.kind === "channel"
-                ? await readVersion(this.space.machine, this.row)
+                ? (await readRelease(this.space.machine, this.row)).version
                 : undefined;
         if (
             followed !== undefined &&
@@ -643,28 +642,10 @@ async function selectedRelease(
         return undefined;
     }
 
-    // read the version of the release it resolved to at its registry, and that release's image
-    const { packageId } = target.row;
-    const { machine } = served;
-    const version = await readVersion(machine, target.row);
-    const image = await published(machine, packageId, version);
+    // read the release it resolved to at its registry, with its image
+    const { version, image } = await readRelease(served.machine, target.row);
 
-    return image === undefined ? undefined : { version, image };
-}
-
-/** Find a published release's image by version, absent while none is published. */
-async function published(
-    machine: Pick<Machine, "resolve">,
-    packageId: PackageId,
-    named: string,
-): Promise<Digest | undefined> {
-    return await machine.resolve(packageId, named).catch((error: unknown) => {
-        // answer absent for the registry's missing release, and fail on any other refusal
-        if (Failure.of(error).reason === "RELEASE_NOT_FOUND") {
-            return undefined;
-        }
-        throw error;
-    });
+    return { version, image };
 }
 
 /** The tables a build lists its package's types keep, by dialect, none for one without types. */
@@ -799,15 +780,19 @@ async function declaredStates(
     return states;
 }
 
-/** Read the version of the release an installation resolved to, at its registry. */
-async function readVersion(
+/** Read the release an installation resolved to, at its registry. */
+async function readRelease(
     machine: Machine,
     row: Pick<Installation, "packageId" | "version">,
-): Promise<string> {
+): Promise<Release> {
     // read the resolved release at its home
     const resolved = present(row.version, `the release of ${row.packageId}`);
     const home = schema.identifier("space").parse(resolved.scope);
     const id = schema.identifier("release").parse(resolved.id);
 
-    return (await callRegistry(machine, home).release.get({ scope: home, id })).version;
+    // read the release there as the machine
+    const session = await machine.session();
+    const registry = session.client(registryPackage, { partition: home, url: machine.directory });
+
+    return await registry.release.get({ scope: home, id });
 }
