@@ -1402,17 +1402,17 @@ function describe(
     }
 }
 
-/** Add an extension's workloads, views and example page to an output, refusing a duplicate. */
+/** Add an extension's workloads, views and preview page to an output, refusing a duplicate. */
 function merge(output: PackageOutput, described: OutputDescription): void {
     // add the workloads and the views
     mergeSection("workloads", output.workloads, described.workloads);
     mergeSection("views", output.views, described.views);
 
-    // add the example page, refusing a second
-    if (described.example !== undefined && output.example !== undefined) {
-        throw BuildError.of("ENTRY_INVALID", "'example' entry is invalid: a duplicate");
-    } else if (described.example !== undefined) {
-        output.example = described.example;
+    // add the preview page, refusing a second
+    if (described.preview !== undefined && output.preview !== undefined) {
+        throw BuildError.of("ENTRY_INVALID", "'preview' entry is invalid: a duplicate");
+    } else if (described.preview !== undefined) {
+        output.preview = described.preview;
     }
 }
 
