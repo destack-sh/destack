@@ -72,7 +72,7 @@ function invoke(
 }
 
 test("split views into chunks", async () => {
-    // build the notebook package's browser output
+    // build the notebook package's browser output in development, at the source version
     await using simulation = testSimulation();
     await using store = await testStore();
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
@@ -84,6 +84,7 @@ test("split views into chunks", async () => {
             dependencies,
             links: {},
             outputs: { browser: { kind: "module", runtime: "browser" } },
+            versions: { "@example/view-notebook": import.meta.destack.package.version },
         }),
     );
 
@@ -254,6 +255,7 @@ test("generate a view's mount", async () => {
         requires: new Set(),
         packages: new Map([[social.id, "@example/social"]]),
         runtime: "browser",
+        mode: "release",
         sandbox: { network: { connect: ["api.github.com"] }, camera: {} },
         declarations: [
             view,

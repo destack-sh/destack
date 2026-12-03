@@ -26,7 +26,7 @@ import {
 import { WorkloadModule } from "@destack/object/workload";
 import { ACTION_KIND, ActionDescription, OBJECT_KIND } from "@destack/object";
 import { OBJECTS_ENTRYPOINT } from "@destack/object/build";
-import { present, Version } from "@destack/schema";
+import { present } from "@destack/schema";
 import { THEME_KIND } from "@destack/theme/declare";
 import { fontPlugin } from "./font.ts";
 import { imagePlugin } from "./image.ts";
@@ -116,7 +116,7 @@ export const viewExtension: BuildExtension = {
         // emit the example page of a browser development build whose package renders through this one
         const isShowingExamples =
             compilation.runtime === "browser" &&
-            !Version.isRelease(compilation.package.version) &&
+            compilation.mode === "development" &&
             compilation.requires.has(VIEW_PACKAGE);
         if (isShowingExamples) {
             compilation.entry(EXAMPLE_ENTRYPOINT, EXAMPLE_MODULE);
