@@ -384,7 +384,7 @@ A check names what it reads and the value it expects.
 
 | Check                                                        | What it reads                |
 | ------------------------------------------------------------ | ---------------------------- |
-| `{ count: "notebook", is: 2 }`                               | a type's objects             |
+| `{ total: "notebook", is: 2 }`                               | a type's objects             |
 | `{ rows: "instance", fields: ["status"], is: [["failed"]] }` | some fields of a type's rows |
 | `{ answer: "secret.read", as, input, is }`                   | a query method's answer      |
 

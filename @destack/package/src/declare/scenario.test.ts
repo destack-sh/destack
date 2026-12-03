@@ -192,7 +192,7 @@ test("bind references to outputs and people", () => {
 });
 
 test("refuse interactions off the standard", () => {
-    // declare one keyed by no approved verb, and union two taking the same verb
+    // declare one keyed by no approved verb, and union two taking the same verb or reading the same observation
     expect([
         refusal(() =>
             defineInteraction({
@@ -203,8 +203,20 @@ test("refuse interactions off the standard", () => {
             }),
         ),
         refusal(() => Interaction.union("counts", [countInteraction, countInteraction])),
+        refusal(() =>
+            Interaction.union("counts", [
+                countInteraction,
+                defineInteraction({
+                    name: "clicks",
+                    step: schema.object({ click: schema.object({}) }),
+                    observation: schema.object({ count: schema.literal("clicks") }),
+                    globals: schema.object({}),
+                }),
+            ]),
+        ),
     ]).toEqual([
         "interaction 'machine' is invalid: a step takes no single approved verb among 'signon'",
         "interaction 'counts' is invalid: more than one of its interactions takes 'mark'",
+        "interaction 'counts' is invalid: more than one of its interactions reads 'count'",
     ]);
 });
