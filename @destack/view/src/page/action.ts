@@ -1,8 +1,18 @@
+import type { BrowserEnvironment } from "@destack/environment/browser";
+import { TelemetryScope } from "@destack/telemetry";
 import { PageUndo } from "./undo.ts";
 import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
-import { type Accessor, createSignal, onCleanup, type Setter, useContext } from "solid-js";
-import { ObjectReference } from "@destack/sync";
+import {
+    type Accessor,
+    createEffect,
+    createSignal,
+    onCleanup,
+    type Setter,
+    untrack,
+    useContext,
+} from "solid-js";
+import { ObjectReference, Scope } from "@destack/sync";
 import { type Localization, type Message, Shortcut, t } from "@destack/locale";
 import {
     type Action,
@@ -15,15 +25,16 @@ import {
     type ActionValues,
     Choice,
     defineAction,
+    type ObjectConnectionState,
     type ObjectType,
     Place,
     selected,
     type ValuesOf,
 } from "@destack/object";
-import { type ObjectReplica, Subscription } from "@destack/object/client";
+import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError } from "@destack/error";
 import { type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
-import type { Moment } from "@destack/db";
+import type { JsonCondition, Moment } from "@destack/db";
 import { ActionRegistryContext } from "./context.ts";
 import { isModifier, type ShortcutBinding, ShortcutSequence } from "./sequence.ts";
 
@@ -499,7 +510,89 @@ export class ActionRegistry {
         }
 
         // list the objects in the scope of the one the action is on
-        return this.search(value, "", this.#scopeAt(action, element), localization);
+        const scope = this.#scopeAt(action, element);
+        if (value.within === undefined) {
+            return this.search(value, "", scope, localization);
+        }
+
+        // list those sharing a field with every target, none where the targets share none
+        const shared = await this.#within(action, value.within, element);
+        const where =
+            shared === undefined || value.where === undefined
+                ? shared
+                : { AND: [value.where, shared] };
+
+        return where === undefined ? [] : this.search({ ...value, where }, "", scope, localization);
+    }
+
+    /** Read the condition of sharing a field's value with every target, absent for none. */
+    async #within(
+        action: Action,
+        shared: string,
+        element: Element | null,
+    ): Promise<JsonCondition | undefined> {
+        // read the targets' rows in their space
+        const { call } = action;
+        const targets = this.targets(action, element);
+        const [first] = targets;
+        const client = first === undefined ? undefined : this.#host?.clients.get(first.scope);
+        if (call === undefined || client === undefined) {
+            return undefined;
+        }
+        const live = client
+            .$collection(call.object)
+            .findMany({ where: { id: { in: targets.map(({ id }) => id) } } })
+            .subscribe();
+        const rows = await this.#read(live, client.$connection);
+
+        // take the one value they all share, none where any lacks it or they differ
+        const ids = new Set(rows.map((row) => ObjectReference.safeParse(row[shared]).data?.id));
+        const [id] = ids;
+
+        return ids.size === 1 && id !== undefined && rows.length === targets.length
+            ? { [shared]: { id } }
+            : undefined;
+    }
+
+    /** Read a live query once its replica has it, or at once offline, and close it. */
+    async #read<Value>(
+        live: Subscription<Value>,
+        connection: Observable<ObjectConnectionState>,
+    ): Promise<Value> {
+        // wait until the replica has the query, unless its remote is offline
+        const settled = new AbortController();
+        const offline = async () => {
+            for await (const state of connection.watch(settled.signal)) {
+                if (state === "offline") {
+                    return;
+                }
+            }
+        };
+        try {
+            await Promise.race([live.ready, offline()]);
+
+            return await live.read();
+        } finally {
+            settled.abort();
+            await live.close();
+        }
+    }
+
+    /** List the types a value takes in a replica: its own, else stored ones listed at its level. */
+    searchable(
+        value: Extract<ActionValue, { readonly kind: "object" }>,
+        client: Pick<ObjectReplica, "$scope" | "$objects">,
+    ): readonly ObjectType[] {
+        const isGlobal = client.$scope === Scope.universe.id;
+
+        return value.types === "any"
+            ? client.$objects.filter(
+                  (type) =>
+                      type.storage === "durable" &&
+                      type.listing !== undefined &&
+                      type.isGlobal === isGlobal,
+              )
+            : value.types;
     }
 
     /** Find the objects a person picks for a value: its type's, meeting its condition and text. */
@@ -515,22 +608,28 @@ export class ActionRegistry {
         if (client === undefined) {
             return [];
         }
-        const searched = types === "any" ? client.$objects : types;
-        const live = client.$search(text, { types: searched, where, limit: CHOICES });
-        const { hits } = await live.read();
-        await live.close();
+        const live = client.$search(text, {
+            types: this.searchable(value, client),
+            where,
+            limit: CHOICES,
+        });
+        const { hits } = await this.#read(live, client.$connection);
         const { moment } = client.$context();
 
         return hits.map((hit) => Choice.hit(hit, moment, localization));
     }
 
-    /** Find the space an input's objects are in: the one its action is on, else the page's. */
-    scopeOf(action: Action, { value }: ActionInput, element: Element | null): string | undefined {
+    /** Find the replica of an input's objects: the one its action is on, else the page's. */
+    clientOf(
+        action: Action,
+        { value }: ActionInput,
+        element: Element | null,
+    ): ObjectReplica | undefined {
         return value.kind === "object"
             ? this.#clientOf(
                   value.types === "any" ? undefined : value.types[0],
                   this.#scopeAt(action, element),
-              )?.$scope
+              )
             : undefined;
     }
 

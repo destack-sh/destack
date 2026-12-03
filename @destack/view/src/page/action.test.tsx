@@ -18,7 +18,12 @@ import {
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { schema, type JsonValue, present } from "@destack/schema";
-import { type ActionHandler, ActionRegistry, type ActionQuestion } from "./action.ts";
+import {
+    type ActionHandler,
+    ActionRegistry,
+    type ActionQuestion,
+    provideOnPage,
+} from "./action.ts";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import type { Environment } from "@destack/environment";
@@ -26,6 +31,7 @@ import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
+import { frame } from "../test/dom.ts";
 import { render } from "../test/index.ts";
 import { useSearch } from "../scope/index.ts";
 import { useAction } from "./state.ts";
@@ -838,6 +844,79 @@ function titlesOf(choices: readonly Choice[] | undefined): string {
     return (choices ?? []).map(({ title }) => title).join();
 }
 
+test("take stored types listed at a replica's level for any object", () => {
+    // offer cards, leaving out a board's listed cursors kept in memory and the universe's decks
+    const cursor = defineObject(
+        {
+            name: "cursor",
+            plural: "cursors",
+            title: t`${plural(argument("count"), { one: "Cursor", other: "Cursors" })}`,
+            scope: board,
+            storage: "ephemeral",
+            fields: {},
+            access: { permissions: { read: none() } },
+        },
+        (method) => ({ list: method.list("read") }),
+    );
+    const deck = defineObject(
+        {
+            name: "deck",
+            plural: "decks",
+            title: t`${plural(argument("count"), { one: "Deck", other: "Decks" })}`,
+            scope: Scope.universe.id,
+            fields: {},
+            access: { permissions: { read: none() } },
+        },
+        (method) => ({ list: method.list("read") }),
+    );
+    const replica = { $scope: "board-1", $objects: [card, cursor, deck, board] };
+    const actions = new ActionRegistry();
+
+    expect(
+        actions
+            .searchable(
+                {
+                    kind: "object",
+                    types: "any",
+                    source: "picked",
+                    where: undefined,
+                    within: undefined,
+                },
+                replica,
+            )
+            .map(({ name }) => name),
+    ).toEqual(["card"]);
+});
+
+test("give the page a place that follows its component", () => {
+    // give the page the current card, then another, then nothing once the component goes
+    const actions = new ActionRegistry();
+    const [current, setCurrent] = createSignal(card.policy.reference("board-1", "card-1"));
+    const { unmount } = render(
+        () => {
+            provideOnPage(() => Place.current(current()));
+
+            return <output />;
+        },
+        { actions },
+    );
+    const shown = () => {
+        flush();
+
+        return actions.places(null).map((place) => JSON.stringify(place));
+    };
+    const first = shown();
+    setCurrent(card.policy.reference("board-1", "card-2"));
+    const second = shown();
+    unmount();
+
+    expect([first, second, shown()]).toEqual([
+        [JSON.stringify(Place.current(card.policy.reference("board-1", "card-1")))],
+        [JSON.stringify(Place.current(card.policy.reference("board-1", "card-2")))],
+        [],
+    ]);
+});
+
 test("pick from search results", async () => {
     // add more cards than a list shows, the last found by its words alone
     const { actions, clients } = await openPage();
@@ -860,7 +939,7 @@ test("pick from search results", async () => {
             const found = useSearch(text, {
                 types: [card],
                 limit: 5,
-                scope: actions.scopeOf(follow, input, null),
+                scope: actions.clientOf(follow, input, null)?.$scope,
             });
 
             return <output>{titlesOf(found.choices())}</output>;
