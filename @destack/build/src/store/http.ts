@@ -69,7 +69,7 @@ async function write(
 
     // tell which of the asked objects the store has complete, so an upload resends incomplete ones
     if (target?.kind === "has" && request.method === "POST") {
-        const asked = schema.array(Digest).parse(await request.json());
+        const asked = schema.array(BuildObject.reference).parse(await request.json());
 
         return Response.json(await store.complete(asked));
     }
@@ -244,9 +244,7 @@ async function objects(
     request: Request,
 ): Promise<Response> {
     // read the asked objects, requiring each among the root's or a root build's attachments
-    const asked = schema
-        .array(schema.object({ kind: schema.enum(["file", "manifest", "image"]), digest: Digest }))
-        .parse(await request.json());
+    const asked = schema.array(BuildObject.reference).parse(await request.json());
     const listed = await BuildObject.of(store, [root]);
     const attached = root.kind === "manifest" ? await store.attachments(root.digest) : [];
     const owned = new Set([...listed, ...attached].map((object) => object.digest));

@@ -103,6 +103,9 @@ async function describeRecords(
 
 /** The objects transfers send: listing them and their tarball paths. */
 export const BuildObject = {
+    /** The shape of an object a store is asked about: its kind and digest. */
+    reference: schema.object({ kind: schema.enum(["file", "manifest", "image"]), digest: Digest }),
+
     /** List every object of images and builds from their indexes: files, manifests, then images. */
     async of(
         store: Pick<BuildStore, "head" | "image" | "references">,
@@ -593,11 +596,13 @@ export class BuildStore<
     }
 
     /** Tell which objects lie here complete, manifests and images only once recorded complete. */
-    async complete(digests: readonly Digest[]): Promise<boolean[]> {
+    async complete(objects: readonly Pick<BuildObject, "kind" | "digest">[]): Promise<boolean[]> {
         // locate the bytes, and read the stored manifests' and images' records a batch at a time
-        const located = await this.locate(digests);
-        const stored = digests.filter((digest) => located.has(digest));
-        const incomplete = new Set<Digest>();
+        const located = await this.locate(objects.map((object) => object.digest));
+        const stored = objects
+            .filter((object) => object.kind !== "file" && located.has(object.digest))
+            .map((object) => object.digest);
+        const recorded = new Set<Digest>();
         for (let start = 0; start < stored.length; start += BATCH_ROWS) {
             const records = await this.database
                 .select({
@@ -608,17 +613,20 @@ export class BuildStore<
                 .from(buildManifest)
                 .where(inArray(buildManifest.digest, stored.slice(start, start + BATCH_ROWS)));
 
-            // note the records incomplete here, as the layer's are complete
+            // note the records complete here
             for (const record of records) {
-                const isShipped = this.layer.head(record.digest) !== undefined;
-                if (!isShipped && (!record.isComplete || !this.#isMounted(record.layer))) {
-                    incomplete.add(record.digest);
+                if (record.isComplete && this.#isMounted(record.layer)) {
+                    recorded.add(record.digest);
                 }
             }
         }
 
-        // have an object whose bytes lie here, unless a push must write its record again
-        return digests.map((digest) => located.has(digest) && !incomplete.has(digest));
+        // have a file whose bytes lie here, and a manifest or image the layer ships or the store recorded
+        return objects.map(
+            ({ kind, digest }) =>
+                located.has(digest) &&
+                (kind === "file" || this.layer.head(digest) !== undefined || recorded.has(digest)),
+        );
     }
 
     /** Read objects as tarball entries, in the order given. */
@@ -977,7 +985,7 @@ export class BuildStore<
             // take an image the store already keeps complete, else write its canonical bytes under their digest
             const bytes = BuildImage.serialize(image);
             const digest = await Digest.of(bytes, this.environment.crypto);
-            const [isKept] = await this.complete([digest]);
+            const [isKept] = await this.complete([{ kind: "image", digest }]);
             if (isKept === true) {
                 return digest;
             }

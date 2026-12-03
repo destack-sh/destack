@@ -1132,6 +1132,13 @@ test("refuse manifests outside the schema", async () => {
         invalidManifest(shaped.digest, "'formatVersion: Invalid input: expected 9'"),
         invalidManifest(garbled.digest, "not JSON"),
     ]);
+
+    // hold the refused manifest's bytes, yet answer a push that it is incomplete, so it is sent again
+    const reference = { kind: "manifest", digest: shaped.digest } as const;
+    expect([
+        await empty.store.has([shaped.digest]),
+        await empty.store.complete([reference]),
+    ]).toEqual([[true], [false]]);
 });
 
 /** The refusal of a write sending an invalid manifest. */
@@ -1349,7 +1356,10 @@ test("pull one output", async () => {
             await pulled.store.isPulled(root, "all"),
         ],
         // hold the manifest's bytes, yet answer an upload that it is incomplete, so a push sends it again
-        uploaded: [await pulled.store.has([digest]), await pulled.store.complete([digest])],
+        uploaded: [
+            await pulled.store.has([digest]),
+            await pulled.store.complete([{ kind: "manifest", digest }]),
+        ],
         arrived: files.filter((_, index) => stored[index] === true).map((file) => file.path),
     }).toEqual({
         requested: ["read", "read", "read"],
