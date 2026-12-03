@@ -111,7 +111,7 @@ export class LocalCheckout {
         const packageJson = await readPackageJson(canonical, context.environment.files);
         const session = await context.session();
         const universe = new URL(session.universe);
-        const personal = await session.personal();
+        const personal = await session.personal(session.credential.userId);
         const author = GitAuthor.of(personal);
         const { handle } = personal;
         const forked = `@${handle}/${PackageName.split(packageJson.package.name).local}`;

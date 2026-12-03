@@ -229,7 +229,9 @@ export class CommandContext implements AsyncDisposable {
         // read the person's own account outside a space
         const space = await this.space();
         if (space === undefined) {
-            return (await (await this.session()).personal()).id;
+            const session = await this.session();
+
+            return (await session.personal(session.credential.userId)).id;
         }
 
         // read the account of the space
