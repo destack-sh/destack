@@ -1010,10 +1010,24 @@ class Replica<
         const { compiled, named } = followed;
         this.#traceReady(object, followed.ready);
 
+        // trace each read with the query's filter and the rows it found
+        const attributes = {
+            "destack.object.type": object.name,
+            "destack.scope.id": this.#readScope(object),
+            "destack.query.where": JSON.stringify(query.where ?? {}),
+        };
+        const read = async () =>
+            await this.#instruments.span("destack.client.query.read", attributes, async (span) => {
+                const items = await this.#present(await named, compiled);
+                span.setAttribute("destack.query.rows", items.length);
+
+                return items;
+            });
+
         return {
             query: compiled,
             ready: followed.ready,
-            read: async () => await this.#present(await named, compiled),
+            read,
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) => this.#watch(named, compiled, stop),
