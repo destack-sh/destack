@@ -19,7 +19,7 @@ import {
 } from "../client/index.ts";
 import { account, Account, Region } from "../object/index.ts";
 import type { RegionCode } from "../object/index.ts";
-import type { TestMail } from "./account.ts";
+import type { Outbox } from "@destack/mail/outbox";
 import { ACCESS_TOKEN_TYPE, type SubjectToken } from "../oauth/exchange.ts";
 import accountPackage from "../package.ts";
 
@@ -36,7 +36,7 @@ export interface TestSignIn {
     /** The issuer people sign up and in with. */
     readonly issuer: Issuer;
     /** The mail the issuer's codes arrive in. */
-    readonly mail: TestMail;
+    readonly mail: Outbox;
     /** The origin the packages answer at. */
     readonly origin: string;
     /** Send a request to the packages, as a native client's network does. */
