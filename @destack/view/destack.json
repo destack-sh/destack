@@ -32,9 +32,6 @@
         "./inspect": {
             "runtimes": ["bun"],
             "internal": true
-        },
-        "./scenario": {
-            "internal": true
         }
     },
     "build": "./build#viewExtension",
