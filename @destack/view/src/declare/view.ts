@@ -1,5 +1,5 @@
 import { GrantDeclaration } from "@destack/access";
-import { user } from "@destack/account/object";
+import { account, space, user } from "@destack/account/object";
 import { setting } from "@destack/setting/object";
 import { DeclarationName, defineKind, ModuleMetadata, type PackageVersion } from "@destack/package";
 import {
@@ -21,7 +21,7 @@ import {
     type ActionKeybindingDefinition,
     type ObjectType,
 } from "@destack/object";
-import { draft, type Package } from "@destack/object";
+import { draft, type Package, RelationGraph } from "@destack/object";
 import type { ObjectTypeReference } from "@destack/sync";
 import type { ActionDeclaration } from "../palette/keybinding.ts";
 import type { Component } from "solid-js";
@@ -312,7 +312,19 @@ export function defineView(definition: ViewDefinition, module?: ModuleMetadata):
         );
     }
 
-    return new View(owner, definition);
+    // require the types of each scope to relate whatever their rollups count, as the page's clients relate them
+    const view = new View(owner, definition);
+    for (const lives of [space, account]) {
+        const missing = new RelationGraph(view.opens(lives)).missingRollup();
+        if (missing !== undefined) {
+            throw ViewError.of(
+                "TYPE_INVALID",
+                `view '${definition.name}' is invalid: ${missing.object.name} counts '${missing.rollup}' over '${missing.relation}', which none of its objects relates`,
+            );
+        }
+    }
+
+    return view;
 }
 
 /** The module each view's page starts from, which the view build generates. */
