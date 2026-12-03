@@ -3280,6 +3280,11 @@
             "locations": ["src/date-segment/format.ts"],
             "translation": "Minute"
         },
+        "2akemt4mv8h6e": {
+            "source": "Hover an app on the rail to read its name in a hint.",
+            "locations": ["src/rail/rail.browser.scenario.tsx"],
+            "translation": "Mit dem Zeiger über eine App in der Leiste fahren, um ihren Namen in einem Hinweis zu lesen."
+        },
         "2ang82a1l7rxy": {
             "source": "How much room the card leaves around its content.",
             "locations": ["src/card/card.tsx"],
@@ -7528,6 +7533,11 @@
             "locations": ["src/popover/popover.tsx", "src/tabs/tabs.tsx"],
             "translation": "Fest"
         },
+        "90udce4zyq0q": {
+            "source": "A space's apps down a rail, its tasks shown.",
+            "locations": ["src/rail/rail.example.tsx"],
+            "translation": "Die Apps eines Bereichs untereinander in einer Leiste, seine Aufgaben angezeigt."
+        },
         "92udouqbbyal": {
             "source": "Layout",
             "context": "label",
@@ -9072,6 +9082,11 @@
             "source": "A picker whose search finds no emoji, showing its note.",
             "locations": ["src/emoji-picker/emoji-picker.example.tsx"],
             "translation": "Eine Auswahl, deren Suche kein Emoji findet, mit ihrem Hinweis."
+        },
+        "x09dtd2jjxd4": {
+            "source": "A space's apps down a rail, beside the shown app's places in a sidebar.",
+            "locations": ["src/rail/rail.example.tsx"],
+            "translation": "Die Apps eines Bereichs in einer Leiste, neben den Orten der angezeigten App in einer Seitenleiste."
         },
         "x0rchx5dph32": {
             "source": "Sending",
