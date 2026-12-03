@@ -237,7 +237,7 @@ export function scopeRoute(object: ObjectType): ScopeRoute {
     // route universe objects without a scope, and put the scope in a field for several or any
     const [single, ...others] = object.scopes;
     const scopes: readonly unknown[] = [object.scope].flat();
-    if (object.scope === Scope.universe.id) {
+    if (object.isGlobal) {
         return { prefix: "" };
     }
     // refuse one policy as the scope, whose route its type's plural would name but a policy lacks

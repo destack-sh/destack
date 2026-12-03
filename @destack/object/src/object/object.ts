@@ -1030,6 +1030,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.derived.scopes();
     }
 
+    /** Whether the objects live in the universe, outside every scope. */
+    get isGlobal(): boolean {
+        return this.scope === Scope.universe.id;
+    }
+
     /** Report whether the objects live in scopes of a type: in any scope, or in that type's. */
     livesInType(type: ObjectType): boolean {
         return this.scopes.length === 0 || this.scopes.some((each) => each.same(type));
@@ -2810,8 +2815,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const policies = ObjectScope.policies(this.scope);
 
         return (
-            this.scope !== Scope.universe.id &&
-            (policies.length === 0 || policies.some((policy) => policy.is(scope)))
+            !this.isGlobal && (policies.length === 0 || policies.some((policy) => policy.is(scope)))
         );
     }
 

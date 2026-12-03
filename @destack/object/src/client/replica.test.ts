@@ -1371,6 +1371,31 @@ test("replicate subscribed queries only", async () => {
     expect(device.errors).toEqual([]);
 });
 
+test("keep a query's rows through a search over their types", async () => {
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    await alice.note.create({ spaceId, parent: { id: travel.id }, title: "Packing" });
+
+    // follow the travel notes with their notebook
+    const device = await openDevice(users.alice, []);
+    const notes = device.client.note
+        .findMany({ where: { parent: { id: travel.id } }, with: { parent: true } })
+        .subscribe();
+    onTestFinished(() => notes.close());
+    device.online();
+    await notes.ready;
+    const parents = async () => (await notes.read()).map((row) => row.parent?.name ?? null);
+    const before = await parents();
+
+    // search the notebooks once, then stop
+    const searched = device.client.$search("", { types: [notebook, note], limit: 5 });
+    await searched.ready;
+    await searched.close();
+
+    expect([before, await parents()]).toEqual([["Travel"], ["Travel"]]);
+});
+
 test("follow a rollup as its related objects change", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);

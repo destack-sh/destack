@@ -173,7 +173,7 @@ export class RelationGraph {
                     return [name, { ...this.compile(object, options), scopes }];
                 }
                 // refuse a type of another scope level
-                else if ((object.scope === Scope.universe.id) !== isGlobal) {
+                else if (object.isGlobal !== isGlobal) {
                     throw ObjectError.of(
                         "SCOPE_INVALID",
                         `object '${objectName}' is invalid: not in scope '${scope}'`,
@@ -403,8 +403,7 @@ const QueryDerivation = {
         isGlobal: boolean,
     ): Record<string, ObjectQueryInput> {
         const listed = objects.filter(
-            (object) =>
-                object.listing !== undefined && (object.scope === Scope.universe.id) === isGlobal,
+            (object) => object.listing !== undefined && object.isGlobal === isGlobal,
         );
 
         // name each query by its type, and by its package too where several packages' types share the name
