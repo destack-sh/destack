@@ -10,7 +10,14 @@ import {
 } from "@destack/access";
 import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { Decision, defineObject, field, type ObjectOf } from "@destack/object";
+import {
+    Decision,
+    defineObject,
+    field,
+    InstallationMount,
+    type ObjectOf,
+    SpaceMount,
+} from "@destack/object";
 import { Digest, type DigestCrypto, Identifier, present, schema } from "@destack/schema";
 import { account } from "./account.ts";
 import { machine } from "./machine.ts";
@@ -168,14 +175,31 @@ export const Placement = Object.assign(PlacementSchema, {
 export type Placement = schema.Infer<typeof PlacementSchema>;
 
 /** A space's placement and the URL its machine answers at now. */
-export const PlacementEndpoint = schema.object({
-    /** Where the space runs. */
-    placement: PlacementSchema,
-    /** The URL the placement's machine answers at. */
-    url: schema.string(),
-    /** Whether the machine serves the space yet. */
-    status: schema.enum(PLACEMENT_STATUSES),
-});
+export const PlacementEndpoint = Object.assign(
+    schema.object({
+        /** Where the space runs. */
+        placement: PlacementSchema,
+        /** The URL the placement's machine answers at. */
+        url: schema.string(),
+        /** Whether the machine serves the space yet. */
+        status: schema.enum(PLACEMENT_STATUSES),
+    }),
+    {
+        /** Read the host of the space's packages, or of an installation's in it. */
+        host(
+            endpoint: Pick<PlacementEndpoint, "placement" | "url">,
+            installation?: string,
+        ): { readonly partition: Identifier<"space">; readonly url: string } {
+            const partition = endpoint.placement.space;
+            const url =
+                installation === undefined
+                    ? SpaceMount.url(endpoint.url, partition)
+                    : InstallationMount.url(endpoint.url, partition, installation);
+
+            return { partition, url };
+        },
+    },
+);
 /** A space's placement and the URL its machine answers at now. */
 export type PlacementEndpoint = schema.Infer<typeof PlacementEndpoint>;
 

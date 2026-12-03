@@ -135,7 +135,7 @@ export function connectNotes(
     origin: string,
     spaceId: Identifier<"space">,
 ) {
-    return session.client(notes, origin, { partition: spaceId });
+    return session.client(notes, { partition: spaceId, url: origin });
 }
 ```
 

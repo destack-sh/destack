@@ -418,7 +418,7 @@ test("read the account with refreshed tokens", async () => {
         laptop,
         new Bookmark(),
     );
-    const items = await signedInLogin.session.accounts().account.findMany({
+    const items = await signedInLogin.session.client(accountPackage).account.findMany({
         scope: signedInLogin.user.userId,
         where: { kind: "personal" },
     });
