@@ -20,8 +20,8 @@ export const OriginPath = {
     asset: "/.destack/asset",
     /** Serve an image's modules. */
     module: "/.destack/module",
-    /** Show one example or scenario of a development build, which the query gives. */
-    example: "/.destack/example",
+    /** Show one scenario of a development build, which the query gives. */
+    preview: "/.destack/preview",
 } as const;
 
 /** The paths below an origin's development path that a module runner calls. */

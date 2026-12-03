@@ -27,8 +27,8 @@ export const PackageOutput = schema.object({
     workloads: schema.record(DeclarationName, WorkloadDescription),
     /** The views this output mounts, keyed by their declared names. */
     views: schema.record(DeclarationName, ViewDescription),
-    /** The example page of a browser development build, which its origin serves at its path. */
-    example: ViewDescription.pick({ entrypoint: true, stylesheets: true }).exactOptional(),
+    /** The preview page of a browser development build, which its origin serves at its path. */
+    preview: ViewDescription.pick({ entrypoint: true, stylesheets: true }).exactOptional(),
     /** The output directory within the build. */
     directory: PackagePath,
     /** Generated entrypoints keyed by their exported names. */

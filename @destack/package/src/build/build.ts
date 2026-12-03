@@ -130,7 +130,7 @@ export interface Compilation {
     readonly declarations: readonly DeclarationDescription[];
     /** Locate the module and export with one of the package's own declarations. */
     readonly locate: (declaration: DeclarationDescription) => DeclarationModule;
-    /** Read the package's examples and scenarios, each by its name with the module exporting it. */
+    /** Read the package's scenarios, each by its name with the module exporting it. */
     readonly definitions: () => Promise<readonly DefinitionModule[]>;
     /** Emit a module as a chunk the package exports under an entrypoint, such as `./view/notes`. */
     readonly entry: (entrypoint: string, module: string) => void;
@@ -146,8 +146,8 @@ export interface Bundle {
     readonly stylesheets: (entrypoint: string) => string[];
 }
 
-/** The workloads, views and example page an extension describes in one output. */
-export type OutputDescription = Partial<Pick<PackageOutput, "workloads" | "views" | "example">>;
+/** The workloads, views and preview page an extension describes in one output. */
+export type OutputDescription = Partial<Pick<PackageOutput, "workloads" | "views" | "preview">>;
 
 /** A package's own declaration, located by the module exporting it. */
 export interface DeclarationModule {
