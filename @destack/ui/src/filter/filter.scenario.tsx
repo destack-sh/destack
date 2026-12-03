@@ -1,6 +1,6 @@
 import { type Message, t } from "@destack/locale";
 import { ActionInput, type ActionValue, ObjectFilter } from "@destack/object";
-import { Condition, type JsonCondition, now } from "@destack/db";
+import { Condition, type JsonCondition, Moment, now } from "@destack/db";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -103,8 +103,7 @@ export const filterTasks = defineScenario({
     layout: "padded",
     render: () => {
         // match the tasks as the engine does
-        const { clock, timeZone } = useEnvironment();
-        const moment = { now: clock.now(), timeZone };
+        const moment = Moment.of(useEnvironment());
         const [where, setWhere] = createSignal<JsonCondition>({ state: { in: ["open", "doing"] } });
         const tasks = tasksAround(moment.now);
         const shown = () => tasks.filter((task) => matchesFilter(where(), task, moment));

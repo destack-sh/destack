@@ -29,7 +29,7 @@ import {
     tableFeatures,
 } from "./index.ts";
 import { createMemo, createSignal, handleOnPage, type JSX, useEnvironment } from "@destack/view";
-import type { JsonCondition } from "@destack/db";
+import { type JsonCondition, Moment } from "@destack/db";
 import { present } from "@destack/schema";
 import { type Message, t } from "@destack/locale";
 import { ActionInput, type ActionValue, defineAction, ObjectFilter } from "@destack/object";
@@ -469,8 +469,7 @@ function LaunchTasksTable(): JSX.Element {
     // store the tasks, changing the cells people edit or paste
     const [tasks, setTasks] = createSignal(LAUNCH_TASKS);
     const [where, setWhere] = createSignal<JsonCondition>({});
-    const { clock, timeZone } = useEnvironment();
-    const moment = { now: clock.now(), timeZone };
+    const moment = Moment.of(useEnvironment());
     const shown = createMemo(() =>
         tasks().filter((task) => matchesFilter(where(), { ...task }, moment)),
     );

@@ -40,6 +40,7 @@ import { Prose } from "../prose/index.ts";
 import "../prose/prose.css";
 import { createReveal, type Reveal, type RichTextReveal } from "./reveal.ts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../table/index.ts";
+import { Moment } from "@destack/db";
 
 /** Text coming up. */
 const rise = style.keyframes({
@@ -789,7 +790,7 @@ function MentionNode(properties: {
 }): JSX.Element {
     // follow the object by its reference, without the subject's relation
     const locale = useLocale();
-    const { clock, timeZone } = useEnvironment();
+    const environment = useEnvironment();
     const { packageId, type, scope, id } = untrack(() => properties.subject);
     const reference = { packageId, type, scope, id };
     const found = useObject(() => reference);
@@ -797,7 +798,7 @@ function MentionNode(properties: {
     // draw it as its type presents it, else as missing
     const choice = (): Choice => {
         const object = found();
-        const moment = { now: clock.now(), timeZone };
+        const moment = Moment.of(environment);
 
         return object === undefined
             ? absent(reference, "missing", locale)
