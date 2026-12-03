@@ -68,12 +68,14 @@ test("write info spans as lines", async () => {
         },
         { level: "info" },
     );
-    await span("notes.load", {}, () => Promise.reject(new Error("the disk is gone")), {
+    const full = new Error("no space left on the device");
+    const failure = new Error("the disk is gone", { cause: full });
+    await span("notes.load", {}, () => Promise.reject(failure), {
         level: "info",
     }).catch(() => undefined);
     await span("notes.request", {}, () => undefined);
 
-    // write the info spans with their durations, traces and parents, the failed one with its error type
+    // write the info spans with their durations, traces and parents, the failed one with its error type and cause
     const ids: string[] = [];
     const named = (id: string) => {
         // name each identifier by the order it first appears in
@@ -93,7 +95,7 @@ test("write info spans as lines", async () => {
     ).toEqual([
         "INFO  notes.open duration_ms=… trace_id=#0 span_id=#1 parent_span_id=#2\n",
         "INFO  notes.start notes.count=2 duration_ms=… trace_id=#0 span_id=#2\n",
-        'ERROR notes.load error.type=INTERNAL_SERVER_ERROR error.message="the disk is gone" duration_ms=… trace_id=#3 span_id=#4\n',
+        'ERROR notes.load destack.error.cause="no space left on the device" error.type=INTERNAL_SERVER_ERROR error.message="the disk is gone" duration_ms=… trace_id=#3 span_id=#4\n',
     ]);
 });
 
