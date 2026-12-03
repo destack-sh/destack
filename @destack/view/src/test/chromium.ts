@@ -122,15 +122,16 @@ class ExamplePage {
         store: Awaited<ReturnType<typeof testStore>>,
         compilers: CompilerPool,
     ): Promise<ExamplePage> {
-        // build each builtin member of the package's workspace
+        // build each builtin member of the package's workspace in one workspace, sharing their closures
         const { clock, process } = testHost();
         const started = clock.now();
-        const workspace = await (await Workspace.open(root, compilers)).package();
+        const opened = await Workspace.open(root, compilers);
+        const workspace = await opened.package();
         const linked = new Map<string, BuildImage>();
         for (const builtin of workspace.members.filter(
             (each) => each.packageJson.definition.role === "builtin",
         )) {
-            const member = await (await Workspace.open(builtin.directory, compilers)).package();
+            const member = await opened.package(builtin.directory);
             const built = await member.build({
                 outputs: outputsOf(builtin.packageJson),
                 isUnreleased: true,
@@ -158,6 +159,7 @@ class ExamplePage {
             isUnreleased: true,
         });
         const image = await store.image(await workspace.image(await reader.digest()));
+        const built = clock.now();
 
         // resolve the package's modules, builtins at their linked builds
         const base = `${OriginPath.build}/`;
@@ -194,6 +196,7 @@ class ExamplePage {
 
         // preload every module the page imports statically, as an installation's origin does
         const entry = resolution.url(image.root, example.entrypoint);
+        const resolved = clock.now();
         const preloads = await this.#preloads(entry, resolution);
         this.#build = {
             reader,
@@ -203,7 +206,10 @@ class ExamplePage {
             stylesheets: example.stylesheets,
             preloads,
         };
-        process.stderr.writeSync(`example page: built in ${secondsSince(started)} s\n`);
+        const phases = `build ${secondsSince(started, built)} s, resolution ${secondsSince(built, resolved)} s`;
+        process.stderr.writeSync(
+            `example page: built in ${secondsSince(started)} s (${phases}, preloads ${secondsSince(resolved)} s)\n`,
+        );
     }
 
     /** Answer a request for the page's document, a module, or a file of the package. */
@@ -285,9 +291,9 @@ class ExamplePage {
     }
 }
 
-/** Read the seconds since a moment of the test host's clock. */
-function secondsSince(started: number): string {
-    return ((testHost().clock.now() - started) / MILLISECONDS_PER_SECOND).toFixed(1);
+/** Read the seconds from a moment of the test host's clock to another, now by default. */
+function secondsSince(started: number, ended: number = testHost().clock.now()): string {
+    return ((ended - started) / MILLISECONDS_PER_SECOND).toFixed(1);
 }
 
 /** Answer a build's file with the media type the build lists for it. */
