@@ -72,13 +72,22 @@ export const Interaction = {
         ObservationOf<Interactions[number]>,
         GlobalsOf<Interactions[number]>
     > {
-        // refuse two interactions taking the same verb
+        // refuse two interactions taking the same verb, or reading the same observation
         const verbs = interactions.flatMap((each) => Interaction.verbs(each));
         const repeated = verbs.find((verb, index) => verbs.indexOf(verb) !== index);
+        const observations = interactions.flatMap((each) => [
+            ...new Set(Interaction.observations(each)),
+        ]);
+        const reread = observations.find((key, index) => observations.indexOf(key) !== index);
         if (repeated !== undefined) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
                 `interaction '${name}' is invalid: more than one of its interactions takes '${repeated}'`,
+            );
+        } else if (reread !== undefined) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `interaction '${name}' is invalid: more than one of its interactions reads '${reread}'`,
             );
         }
 
@@ -104,6 +113,13 @@ export const Interaction = {
             ObservationOf<Interactions[number]>,
             GlobalsOf<Interactions[number]>
         >;
+    },
+
+    /** List the observations an interaction reads, each by its first key. */
+    observations(interaction: Interaction): string[] {
+        return optionsOf(interaction.observation).flatMap((observation) =>
+            keysOf(observation).slice(0, 1),
+        );
     },
 
     /** List the verbs an interaction's steps take. */
