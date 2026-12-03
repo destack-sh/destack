@@ -213,6 +213,21 @@ export class RelationGraph {
         };
     }
 
+    /** Find the first rollup counting over a relation the related types lack, absent for none. */
+    missingRollup():
+        | { readonly object: ObjectType; readonly rollup: string; readonly relation: string }
+        | undefined {
+        return this.objects
+            .flatMap((object) =>
+                Object.entries(object.rollups).flatMap(([rollup, expression]) =>
+                    Expression.rollups(expression)
+                        .filter(({ via }) => this.relations.of(object.table)[via] === undefined)
+                        .map(({ via }) => ({ object, rollup, relation: via })),
+                ),
+            )
+            .at(0);
+    }
+
     /** List the declarations installed types resolve against: served types, scopes and policies. */
     known(policies: readonly (Policy | ObjectType | TableMapping)[]): KnownDeclaration[] {
         // add the scope types enclosing the served types, up to the universe
