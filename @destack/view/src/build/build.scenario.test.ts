@@ -1,4 +1,4 @@
-import { expect, refusal, test, afterAll, beforeAll } from "@destack/test";
+import { expect, refusal, test, afterAll, beforeAll, onTestFinished } from "@destack/test";
 import { present, schema, Version } from "@destack/schema";
 import { fileURLToPath } from "node:url";
 import { Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
@@ -456,16 +456,15 @@ test("serve views live", async () => {
     // wait for the connection, as Vite sends updates to connected clients alone
     await connected.promise;
 
-    // save the component, restoring it after its update
+    // save the component, restoring it once the test ends, even past its timeout
     const path = join(NOTES, "src/view/app.tsx");
     const text = await files.readTextFile(path);
-    try {
-        await files.writeTextFile(path, `${text}\n`);
-        await updated.promise;
-    } finally {
-        await files.writeTextFile(path, text);
+    onTestFinished(async () => {
         socket.close();
-    }
+        await files.writeTextFile(path, text);
+    });
+    await files.writeTextFile(path, `${text}\n`);
+    await updated.promise;
 
     // expect the component refreshable, and one update of it after the connection
     expect({
