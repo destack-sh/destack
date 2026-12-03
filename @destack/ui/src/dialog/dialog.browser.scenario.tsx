@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { Dialog } from "./dialog.tsx";
-import { dialogDefault } from "./dialog.example.tsx";
+import { dialogDefault } from "./dialog.scenario.tsx";
 
 /** The rename dialog. */
 const dialog = { role: "dialog", name: "Rename note" };

@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { drawerContentDefault } from "./drawer.example.tsx";
+import { drawerContentDefault } from "./drawer.scenario.tsx";
 import { Drawer } from "./drawer.tsx";
 
 /** The open drawer's content. */

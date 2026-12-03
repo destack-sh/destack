@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { boardLaunch, boardLongBacklog } from "./board.example.tsx";
+import { boardLaunch, boardLongBacklog } from "./board.scenario.tsx";
 import { Board } from "./board.tsx";
 
 /** The card the scenarios drag. */

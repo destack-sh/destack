@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { EmojiPicker } from "./emoji-picker.tsx";
-import { emojiPickerReaction } from "./emoji-picker.example.tsx";
+import { emojiPickerReaction } from "./emoji-picker.scenario.tsx";
 
 /** The emoji the picker lists. */
 const emoji = { css: "[data-slot=emoji-picker-emoji]" };

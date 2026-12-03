@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { Toggle } from "./toggle.tsx";
-import { toggleBold } from "./toggle.example.tsx";
+import { toggleBold } from "./toggle.scenario.tsx";
 
 /** The toggle of the bold example. */
 const bold = { role: "button", name: "Bold" };

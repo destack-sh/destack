@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
-import { commandNoteCommands } from "./command.example.tsx";
+import { commandNoteCommands } from "./command.scenario.tsx";
 import {
     Command,
     CommandGroup,

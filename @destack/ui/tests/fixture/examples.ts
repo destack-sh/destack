@@ -17,7 +17,7 @@ export const EXAMPLES: readonly (readonly [
     await Promise.all(
         DRAWN.map(async (name) => {
             // read the component's module as its exports
-            const module: unknown = await import(`../../src/${name}/${name}.example.tsx`);
+            const module: unknown = await import(`../../src/${name}/${name}.scenario.tsx`);
 
             return Object.entries(module ?? {})
                 .filter(

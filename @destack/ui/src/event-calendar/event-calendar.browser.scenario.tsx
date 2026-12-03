@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { EventCalendar } from "./event-calendar.tsx";
-import { eventCalendarLaunchMonth, eventCalendarWorkWeek } from "./event-calendar.example.tsx";
+import { eventCalendarLaunchMonth, eventCalendarWorkWeek } from "./event-calendar.scenario.tsx";
 
 /** The title of the calendar's shown range. */
 const title = { css: "[data-slot=event-calendar-title] > :first-child" };

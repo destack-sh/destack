@@ -19,7 +19,7 @@ const ICON_BODY = /(<svg[^>]*>).*?(<\/svg>)/gu;
 /** The examples module of each component, loaded once before the tests run. */
 const EXAMPLES: readonly (readonly [string, object])[] = await Promise.all(
     DIRECTORIES.map(
-        async (name) => [name, await import(`../src/${name}/${name}.example.tsx`)] as const,
+        async (name) => [name, await import(`../src/${name}/${name}.scenario.tsx`)] as const,
     ),
 );
 

@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { createSignal, Errored, flush, For, type JSX } from "@destack/view";
 import { markup, render } from "@destack/view/test";
-import { tabsTriggerDisabled } from "./tabs.example.tsx";
+import { tabsTriggerDisabled } from "./tabs.scenario.tsx";
 import { Tabs, TabsClose, TabsIndicator, TabsItem, TabsList, TabsTrigger } from "./tabs.tsx";
 import { type TabsControl, useTabs } from "./index.ts";
 

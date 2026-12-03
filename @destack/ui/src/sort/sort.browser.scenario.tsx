@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { sortTasks } from "./sort.example.tsx";
+import { sortTasks } from "./sort.scenario.tsx";
 import { Sort } from "./sort.tsx";
 
 /** The fields of an order. */

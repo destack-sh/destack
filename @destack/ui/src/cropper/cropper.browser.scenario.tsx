@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { cropperPhoto, cropperProfile } from "./cropper.example.tsx";
+import { cropperPhoto, cropperProfile } from "./cropper.scenario.tsx";
 import { Cropper } from "./cropper.tsx";
 
 /** The frame around the part. */

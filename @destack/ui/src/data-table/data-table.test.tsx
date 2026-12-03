@@ -39,7 +39,7 @@ import {
     selectionColumn,
     useDataTableState,
 } from "./index.ts";
-import { dataTableGrouped, dataTableVirtual, dataTableNested } from "./data-table.example.tsx";
+import { dataTableGrouped, dataTableVirtual, dataTableNested } from "./data-table.scenario.tsx";
 
 /** The marks that isolate interpolated names in rendered messages. */
 const ISOLATES = /[⁦-⁩]/gu;

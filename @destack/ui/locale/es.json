@@ -69,12 +69,12 @@
         },
         "10pruzy3mo6bv": {
             "source": "Notebooks as a tree with the Lisbon note selected inside its expanded notebook.",
-            "locations": ["src/tree/tree.example.tsx"],
+            "locations": ["src/tree/tree.scenario.tsx"],
             "translation": "Cuadernos como árbol, con la nota de Lisboa seleccionada dentro de su cuaderno desplegado."
         },
         "10qhzvb8n7s6u": {
             "source": "The notebook combobox unavailable.",
-            "locations": ["src/combobox/combobox.example.tsx"],
+            "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "El cuadro combinado de cuadernos, no disponible."
         },
         "10xqh1hos977y": {
@@ -84,7 +84,7 @@
         },
         "10zo2ypal9qco": {
             "source": "A date picker that types or picks the day a trip starts and ends.",
-            "locations": ["src/date-picker/date-picker.example.tsx"],
+            "locations": ["src/date-picker/date-picker.scenario.tsx"],
             "translation": "Un selector de fecha que escribe o elige el día en que empieza y acaba un viaje."
         },
         "110emskh7pmyr": {
@@ -95,7 +95,7 @@
         },
         "114lxe6hc4sk1": {
             "source": "A list of note and settings commands with an unavailable one, reporting the command it runs.",
-            "locations": ["src/command/command.example.tsx"],
+            "locations": ["src/command/command.scenario.tsx"],
             "translation": "Una lista de comandos de notas y ajustes con uno no disponible, que informa del comando que ejecuta."
         },
         "118y3nl58fr82": {
@@ -127,12 +127,12 @@
         },
         "11k30uf5jrcbs": {
             "source": "A card's background: a sunset sky, its kind, shape, stops and blend.",
-            "locations": ["src/paint-picker/paint-picker.example.tsx"],
+            "locations": ["src/paint-picker/paint-picker.scenario.tsx"],
             "translation": "El fondo de una tarjeta: un cielo de atardecer, su tipo, forma, paradas y fusión."
         },
         "123bd55l9v12n": {
             "source": "A message to a team, whose @ finds people and pages to mention.",
-            "locations": ["src/composer/composer.example.tsx"],
+            "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Un mensaje a un equipo, cuyo @ encuentra personas y páginas para mencionar."
         },
         "123d1c81lnq0b": {
@@ -147,7 +147,7 @@
         },
         "129g2wtiidkov": {
             "source": "A confirmation before a notebook and its notes are deleted.",
-            "locations": ["src/alert-dialog/alert-dialog.example.tsx"],
+            "locations": ["src/alert-dialog/alert-dialog.scenario.tsx"],
             "translation": "Una confirmación antes de eliminar un cuaderno y sus notas."
         },
         "129s1cqyenqv4": {
@@ -169,7 +169,7 @@
         },
         "12ut4jz0aitle": {
             "source": "A note's view without a grammar or line numbers.",
-            "locations": ["src/code-block/code-block.example.tsx"],
+            "locations": ["src/code-block/code-block.scenario.tsx"],
             "translation": "La vista de una nota sin gramática ni números de línea."
         },
         "12zn2jr2iufr0": {
@@ -179,7 +179,7 @@
         },
         "130l3diox20vw": {
             "source": "A team's launch month, each day with its events.",
-            "locations": ["src/event-calendar/event-calendar.example.tsx"],
+            "locations": ["src/event-calendar/event-calendar.scenario.tsx"],
             "translation": "El mes de lanzamiento de un equipo, cada día con sus eventos."
         },
         "130ubh0hkoklc": {
@@ -197,7 +197,7 @@
         "138ktrmlkryb3": {
             "source": "Priority",
             "context": "label",
-            "locations": ["src/data-table/data-table.example.tsx"],
+            "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Prioridad"
         },
         "138stidpcnczm": {
@@ -207,7 +207,7 @@
                 "one {{Postpone by {$days} day}}",
                 "* {{Postpone by {$days} days}}"
             ],
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": ".input {$days :number} .match $days one {{Aplazar {$days} día}} * {{Aplazar {$days} días}}"
         },
         "13aseiw60jem5": {
@@ -246,17 +246,17 @@
         },
         "13oi6yq32mrc3": {
             "source": "A label next to the checkbox it names.",
-            "locations": ["src/label/label.example.tsx"],
+            "locations": ["src/label/label.scenario.tsx"],
             "translation": "Una etiqueta junto a la casilla que nombra."
         },
         "13qzj7hbjwlkx": {
             "source": "A note card's actions, duplicating it set on its own.",
-            "locations": ["src/context-menu/context-menu.example.tsx"],
+            "locations": ["src/context-menu/context-menu.scenario.tsx"],
             "translation": "Las acciones de una tarjeta de nota, duplicarla ajustado aparte."
         },
         "13u03xr1n8y4o": {
             "source": "Three toasts in a stack, with a long error in front.",
-            "locations": ["src/toast/toast.example.tsx"],
+            "locations": ["src/toast/toast.scenario.tsx"],
             "translation": "Tres avisos apilados, con un error largo delante."
         },
         "13ugtxte49ei1": {
@@ -267,7 +267,7 @@
         },
         "13wfrp66e1fqg": {
             "source": "A panel of notes, which moves by its header and resizes by its sides.",
-            "locations": ["src/floating-panel/floating-panel.example.tsx"],
+            "locations": ["src/floating-panel/floating-panel.scenario.tsx"],
             "translation": "Un panel de notas que se mueve por su cabecera y cambia de tamaño por sus lados."
         },
         "13yclj9bt0rcp": {
@@ -278,7 +278,7 @@
         },
         "1459kz4oqqs5l": {
             "source": "A notebook list beside the open note, the divider between them set on its own.",
-            "locations": ["src/resizable/resizable.example.tsx"],
+            "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Una lista de libretas junto a la nota abierta, con el separador entre ambas ajustado aparte."
         },
         "146ij7dbmts0f": {
@@ -342,7 +342,7 @@
         },
         "14mw1ir7i8bef": {
             "source": "A date field that types a person's birthday, labelled and described by its field.",
-            "locations": ["src/date-field/date-field.example.tsx"],
+            "locations": ["src/date-field/date-field.scenario.tsx"],
             "translation": "Un campo de fecha donde se escribe un cumpleaños, con etiqueta y descripción de su campo."
         },
         "14qc5hncyclht": {
@@ -352,12 +352,12 @@
         },
         "14xjst4tx9x0y": {
             "source": "The due day picker with its calendar open below its fields.",
-            "locations": ["src/date-picker/date-picker.example.tsx"],
+            "locations": ["src/date-picker/date-picker.scenario.tsx"],
             "translation": "El selector de vencimiento con su calendario abierto bajo sus campos."
         },
         "14yi1y5et74ll": {
             "source": "Panes with tabs, a look and a button of one's own.",
-            "locations": ["src/pane/pane.example.tsx"],
+            "locations": ["src/pane/pane.scenario.tsx"],
             "translation": "Paneles con pestañas, un aspecto y un botón propios."
         },
         "152cgb4zunq4a": {
@@ -374,12 +374,12 @@
         "15d9vdd6a3b3g": {
             "source": "Assignee",
             "context": "label",
-            "locations": ["src/filter/filter.example.tsx"],
+            "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Responsable"
         },
         "15g6d3fyobhuk": {
             "source": "A page whose changes wait while the device is offline.",
-            "locations": ["src/sync-status/sync-status.example.tsx"],
+            "locations": ["src/sync-status/sync-status.scenario.tsx"],
             "translation": "Una página cuyos cambios esperan mientras el dispositivo está sin conexión."
         },
         "15j1mmv4ui08o": {
@@ -390,12 +390,12 @@
         },
         "15kqed7p0xty0": {
             "source": "The actions of a note card on right click.",
-            "locations": ["src/context-menu/context-menu.example.tsx"],
+            "locations": ["src/context-menu/context-menu.scenario.tsx"],
             "translation": "Las acciones de una tarjeta de nota con clic derecho."
         },
         "15roiqrtzaoiu": {
             "source": "Tasks with subtasks in a table that expands each task to its subtasks.",
-            "locations": ["src/data-table/data-table.example.tsx"],
+            "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Tareas con subtareas en una tabla que despliega cada tarea en sus subtareas."
         },
         "15xix1mrug6a7": {
@@ -411,12 +411,12 @@
         "160kme39w8urx": {
             "source": "Overflow",
             "context": "label",
-            "locations": ["src/code-block/code-block.tsx", "src/inspector/inspector.example.tsx"],
+            "locations": ["src/code-block/code-block.tsx", "src/inspector/inspector.scenario.tsx"],
             "translation": "Desbordamiento"
         },
         "16196agy9obep": {
             "source": "Notes grouped by notebook with every group expanded to its notes.",
-            "locations": ["src/data-table/data-table.example.tsx"],
+            "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Notas agrupadas por cuaderno con cada grupo desplegado en sus notas."
         },
         "1638n20wo7e5a": {
@@ -452,7 +452,7 @@
         },
         "16py7fd4dmqw5": {
             "source": "A page's paper, an image tiled from the top.",
-            "locations": ["src/paint-picker/paint-picker.example.tsx"],
+            "locations": ["src/paint-picker/paint-picker.scenario.tsx"],
             "translation": "El papel de una página, una imagen en mosaico desde arriba."
         },
         "16v596zckmvga": {
@@ -468,7 +468,7 @@
         },
         "172ionhvx0qca": {
             "source": "A button that deletes a note.",
-            "locations": ["src/button/button.example.tsx"],
+            "locations": ["src/button/button.scenario.tsx"],
             "translation": "Un botón que elimina una nota."
         },
         "17elrxffe8s1i": {
@@ -479,7 +479,7 @@
         },
         "17mzqepdfdkq6": {
             "source": "The rename dialog open over the page.",
-            "locations": ["src/dialog/dialog.example.tsx"],
+            "locations": ["src/dialog/dialog.scenario.tsx"],
             "translation": "El diálogo de cambio de nombre abierto sobre la página."
         },
         "17sj0pwisaz44": {
@@ -496,7 +496,7 @@
         },
         "17ztr848meupd": {
             "source": "The note search marked invalid.",
-            "locations": ["src/input-group/input-group.example.tsx"],
+            "locations": ["src/input-group/input-group.scenario.tsx"],
             "translation": "La búsqueda de notas marcada como no válida."
         },
         "180v59w0nzxye": {
@@ -536,7 +536,10 @@
         "18zkb4py48y2h": {
             "source": "Design",
             "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx", "src/inspector/inspector.example.tsx"],
+            "locations": [
+                "src/icon-picker/icon-picker.tsx",
+                "src/inspector/inspector.scenario.tsx"
+            ],
             "translation": "Diseño"
         },
         "18zy3ykvh1u4q": {
@@ -547,7 +550,7 @@
         },
         "195i05zb5qwkf": {
             "source": "A note's actions with a box that pins it and the order its list sorts by.",
-            "locations": ["src/dropdown-menu/dropdown-menu.example.tsx"],
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Las acciones de una nota con una casilla que la fija y el orden de su lista."
         },
         "196znqxd0i8az": {
@@ -558,7 +561,7 @@
         },
         "199t7yc5uy8i": {
             "source": "Three actions as icons in the current text color, one bold.",
-            "locations": ["src/icon/icon.example.tsx"],
+            "locations": ["src/icon/icon.scenario.tsx"],
             "translation": "Tres acciones como iconos en el color de texto actual, una en negrita."
         },
         "19ajulznc4pvl": {
@@ -590,7 +593,7 @@
         },
         "19n1qq88zhqjf": {
             "source": "A command list whose owner controls the highlight, reporting the option the arrow keys ask for.",
-            "locations": ["src/command/command.example.tsx"],
+            "locations": ["src/command/command.scenario.tsx"],
             "translation": "Una lista de comandos cuyo dueño controla el resaltado e informa de la opción que piden las flechas."
         },
         "19sgbkzj5oj1n": {
@@ -612,7 +615,7 @@
         },
         "1a63qiyrn1vsc": {
             "source": "A line per notebook of the notes written each month, with a tooltip and a legend.",
-            "locations": ["src/chart/chart.example.tsx"],
+            "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Una línea por cuaderno de las notas escritas cada mes, con información emergente y leyenda."
         },
         "1a9hudvygtyfe": {
@@ -623,7 +626,7 @@
         "1aaut6djsavc4": {
             "source": "Points",
             "context": "label",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "Puntos"
         },
         "1acdhydrrl282": {
@@ -634,7 +637,7 @@
         },
         "1ad64rdiae6bd": {
             "source": "Ada's message with its actions in view.",
-            "locations": ["src/message/message.example.tsx"],
+            "locations": ["src/message/message.scenario.tsx"],
             "translation": "El mensaje de Ada con sus acciones a la vista."
         },
         "1aduu68v04zbz": {
@@ -645,7 +648,7 @@
         },
         "1aw48k88061g2": {
             "source": "An error's details beside their labels, to read out to support.",
-            "locations": ["src/data-list/data-list.example.tsx"],
+            "locations": ["src/data-list/data-list.scenario.tsx"],
             "translation": "Los detalles de un error junto a sus etiquetas, para leérselos al soporte."
         },
         "1axbdx9wq7gpg": {
@@ -709,7 +712,7 @@
         "1brlvskolz2j8": {
             "source": "Assign",
             "context": "action",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "Asignarme"
         },
         "1bu8shrxt1ytc": {
@@ -725,7 +728,7 @@
         },
         "1by1z3xp8sqry": {
             "source": "A toolbar whose buttons hide where they do not fit, its send button never.",
-            "locations": ["src/overflow/overflow.example.tsx"],
+            "locations": ["src/overflow/overflow.scenario.tsx"],
             "translation": "Una barra de herramientas cuyos botones se ocultan donde no caben, nunca el de enviar."
         },
         "1c0cm6t466nzb": {
@@ -776,7 +779,7 @@
         },
         "1caw0ff0kzwov": {
             "source": "A long list of tags in a scrolling region.",
-            "locations": ["src/scroll-area/scroll-area.example.tsx"],
+            "locations": ["src/scroll-area/scroll-area.scenario.tsx"],
             "translation": "Una larga lista de etiquetas en una región desplazable."
         },
         "1cikq0mz87xhl": {
@@ -787,12 +790,12 @@
         },
         "1cjewwx80aee9": {
             "source": "A list of guests, each a field of its own.",
-            "locations": ["src/form/form.example.tsx"],
+            "locations": ["src/form/form.scenario.tsx"],
             "translation": "Una lista de invitados, cada uno en su propio campo."
         },
         "1clceq7mzidnv": {
             "source": "A team's week, each person a row, tasks moved in time and between people.",
-            "locations": ["src/timeline/timeline.example.tsx"],
+            "locations": ["src/timeline/timeline.scenario.tsx"],
             "translation": "La semana de un equipo, cada persona una fila, con tareas movidas en el tiempo y entre personas."
         },
         "1cw68cev6l51o": {
@@ -833,7 +836,7 @@
         },
         "1dc7qwoy0bgth": {
             "source": "A notebook form whose name field reports an error until it has a value.",
-            "locations": ["src/field/field.example.tsx"],
+            "locations": ["src/field/field.scenario.tsx"],
             "translation": "Un formulario de cuaderno cuyo campo de nombre muestra un error hasta que tiene un valor."
         },
         "1dd22iqudnfr6": {
@@ -871,7 +874,7 @@
                 "src/dropzone/dropzone.tsx",
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
-                "src/inspector/inspector.example.tsx",
+                "src/inspector/inspector.scenario.tsx",
                 "src/item/item.tsx",
                 "src/select/select.tsx",
                 "src/sidebar/sidebar.tsx",
@@ -889,7 +892,7 @@
         },
         "1dsbd3w7yqe6t": {
             "source": "The controls of a text.",
-            "locations": ["src/toolbar/toolbar.example.tsx"],
+            "locations": ["src/toolbar/toolbar.scenario.tsx"],
             "translation": "Los controles de un texto."
         },
         "1dsufkc6l4yyy": {
@@ -925,12 +928,12 @@
         },
         "1eaatwkhcuo8t": {
             "source": "A release note rendered from its tree, its strong words swapped for badges.",
-            "locations": ["src/content/content.example.tsx"],
+            "locations": ["src/content/content.scenario.tsx"],
             "translation": "Una nota de versión renderizada desde su árbol, con sus palabras en negrita cambiadas por insignias."
         },
         "1edd7waxe7byh": {
             "source": "Notes whose actions show in a menu by right click, a bar, a palette, a list of keys and a hint.",
-            "locations": ["src/action/action-menu.example.tsx"],
+            "locations": ["src/action/action-menu.scenario.tsx"],
             "translation": "Notas cuyas acciones aparecen en un menú con clic derecho, una barra, una paleta, una lista de teclas y una pista."
         },
         "1eiubilncjfo9": {
@@ -940,7 +943,7 @@
         },
         "1ek7qbpomu76i": {
             "source": "Notes in a table whose shared notes cannot be selected, the others selected.",
-            "locations": ["src/data-table/data-table.example.tsx"],
+            "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Notas en una tabla cuyas notas compartidas no se pueden seleccionar, con el resto seleccionado."
         },
         "1esjluruhtpx7": {
@@ -950,7 +953,7 @@
         },
         "1esyog440vspd": {
             "source": "A long answer in a conversation, which follows it to its end.",
-            "locations": ["src/rich-text/rich-text.example.tsx"],
+            "locations": ["src/rich-text/rich-text.scenario.tsx"],
             "translation": "Una respuesta larga en una conversación que la sigue hasta el final."
         },
         "1f04clj3j5vhl": {
@@ -970,7 +973,7 @@
         },
         "1f4rgdx8swjn5": {
             "source": "A trip's photos as cards, which a person opens and removes.",
-            "locations": ["src/file-item/file-item.example.tsx"],
+            "locations": ["src/file-item/file-item.scenario.tsx"],
             "translation": "Las fotos de un viaje como tarjetas que se abren y quitan."
         },
         "1f9479ojgc88g": {
@@ -1038,22 +1041,22 @@
         "1fp63b4dyntlt": {
             "source": "Pinned",
             "context": "label",
-            "locations": ["src/filter/filter.example.tsx"],
+            "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Fijada"
         },
         "1fq46bm2ihyq": {
             "source": "A list of notes that loads the next page as its end scrolls near.",
-            "locations": ["src/load-more/load-more.example.tsx"],
+            "locations": ["src/load-more/load-more.scenario.tsx"],
             "translation": "Una lista de notas que carga la página siguiente al acercarse su final."
         },
         "1fr8p7mgkb1ih": {
             "source": "A log of ten thousand lines of two heights, only the ones in view in the document.",
-            "locations": ["src/virtual-list/virtual-list.example.tsx"],
+            "locations": ["src/virtual-list/virtual-list.scenario.tsx"],
             "translation": "Un registro de diez mil líneas de dos alturas, solo las visibles en el documento."
         },
         "1frnrbxpubvod": {
             "source": "A note's title, body and action stacked with one space between each.",
-            "locations": ["src/stack/stack.example.tsx"],
+            "locations": ["src/stack/stack.scenario.tsx"],
             "translation": "El título, el cuerpo y la acción de una nota, apilados con un espacio entre cada uno."
         },
         "1fy7c1s0ak8ys": {
@@ -1064,7 +1067,7 @@
         },
         "1fzossrzixfql": {
             "source": "A page that failed, with its code and request id to report and a way to try again.",
-            "locations": ["src/cover/cover.example.tsx"],
+            "locations": ["src/cover/cover.scenario.tsx"],
             "translation": "Una página fallida con su código y su id de petición para informar, y una forma de reintentar."
         },
         "1g3qw4zxyise3": {
@@ -1101,7 +1104,7 @@
         },
         "1gc12ir7nsfvu": {
             "source": "An accent's saturation and brightness, its hue kept.",
-            "locations": ["src/color-picker/color-picker.example.tsx"],
+            "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "La saturación y el brillo de un color de acento, con su tono intacto."
         },
         "1gcienvnhi2bo": {
@@ -1118,13 +1121,13 @@
         },
         "1gdlu616edc2o": {
             "source": "CSS's ease out, its control points to drag or move by arrows.",
-            "locations": ["src/curve-field/curve-field.example.tsx"],
+            "locations": ["src/curve-field/curve-field.scenario.tsx"],
             "translation": "El ease-out de CSS, con puntos de control para arrastrar o mover con flechas."
         },
         "1ge6tmbcfkeq1": {
             "source": "Change status",
             "context": "action",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "Cambiar estado"
         },
         "1glgmrmgocz82": {
@@ -1156,12 +1159,12 @@
         },
         "1hgcomg3w3oge": {
             "source": "The split save button stacked.",
-            "locations": ["src/button-group/button-group.example.tsx"],
+            "locations": ["src/button-group/button-group.scenario.tsx"],
             "translation": "El botón de guardar dividido, apilado."
         },
         "1hi0jvfh3yq7u": {
             "source": "A note's tabs that select on Enter, Space or a click, not as the focus moves.",
-            "locations": ["src/tabs/tabs.example.tsx"],
+            "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Las pestañas de una nota que se seleccionan con Entrar, Espacio o un clic, no al mover el foco."
         },
         "1hkp2apqjz44l": {
@@ -1172,7 +1175,7 @@
         },
         "1hnsikjntjn8d": {
             "source": "A trip's steps, their list laid out on its own.",
-            "locations": ["src/sortable/sortable.example.tsx"],
+            "locations": ["src/sortable/sortable.scenario.tsx"],
             "translation": "Los pasos de un viaje, con su lista dispuesta aparte."
         },
         "1hpav2hijijbl": {
@@ -1195,7 +1198,7 @@
         },
         "1i0trzd03oc0p": {
             "source": "A trip's photos, dropped or chosen and shown at once.",
-            "locations": ["src/dropzone/dropzone.example.tsx"],
+            "locations": ["src/dropzone/dropzone.scenario.tsx"],
             "translation": "Las fotos de un viaje, soltadas o elegidas y mostradas al momento."
         },
         "1i41c2w3ppc5x": {
@@ -1205,7 +1208,7 @@
         },
         "1i65dks26ezgu": {
             "source": "A help page's questions, one answer open at a time.",
-            "locations": ["src/accordion/accordion.example.tsx"],
+            "locations": ["src/accordion/accordion.scenario.tsx"],
             "translation": "Las preguntas de una página de ayuda, con una respuesta abierta cada vez."
         },
         "1i94o07ebul15": {
@@ -1229,8 +1232,8 @@
             "source": "Status",
             "context": "label",
             "locations": [
-                "src/action/action.example.tsx",
-                "src/data-table/data-table.example.tsx",
+                "src/action/action.scenario.tsx",
+                "src/data-table/data-table.scenario.tsx",
                 "src/marker/marker.tsx"
             ],
             "translation": "Estado"
@@ -1255,7 +1258,7 @@
         },
         "1ioax6tirwz28": {
             "source": "A dialog that renames a note from a form.",
-            "locations": ["src/dialog/dialog.example.tsx"],
+            "locations": ["src/dialog/dialog.scenario.tsx"],
             "translation": "Un diálogo que cambia el nombre de una nota desde un formulario."
         },
         "1iqnh7ijc5g0h": {
@@ -1271,7 +1274,7 @@
         },
         "1ivmox0jbsb34": {
             "source": "The site's main navigation with its products panel open.",
-            "locations": ["src/navigation-menu/navigation-menu.example.tsx"],
+            "locations": ["src/navigation-menu/navigation-menu.scenario.tsx"],
             "translation": "La navegación principal del sitio con su panel de productos abierto."
         },
         "1j3cdi9bjok12": {
@@ -1281,7 +1284,7 @@
         },
         "1j576rkvyvy65": {
             "source": "A search that found nothing, with the action that clears it.",
-            "locations": ["src/empty/empty.example.tsx"],
+            "locations": ["src/empty/empty.scenario.tsx"],
             "translation": "Una búsqueda sin resultados, con la acción que la borra."
         },
         "1j8wmhb2zx3jl": {
@@ -1292,7 +1295,7 @@
         },
         "1jaqbntmbyfh": {
             "source": "Buttons that save, fail and warn, a toast of each kind.",
-            "locations": ["src/toast/toast.example.tsx"],
+            "locations": ["src/toast/toast.scenario.tsx"],
             "translation": "Botones que guardan, fallan y avisan, un aviso de cada tipo."
         },
         "1jdd2ua60awpo": {
@@ -1302,7 +1305,7 @@
         },
         "1jeq1ccwx2t3t": {
             "source": "A space's apps in wider columns.",
-            "locations": ["src/grid/grid.example.tsx"],
+            "locations": ["src/grid/grid.scenario.tsx"],
             "translation": "Las apps de un espacio en columnas más anchas."
         },
         "1jmsowjxepxp7": {
@@ -1330,9 +1333,9 @@
             "source": "Estimate",
             "context": "label",
             "locations": [
-                "src/data-table/data-table.example.tsx",
-                "src/filter/filter.example.tsx",
-                "src/sort/sort.example.tsx"
+                "src/data-table/data-table.scenario.tsx",
+                "src/filter/filter.scenario.tsx",
+                "src/sort/sort.scenario.tsx"
             ],
             "translation": "Estimación"
         },
@@ -1359,7 +1362,7 @@
         },
         "1kily8tz61rs0": {
             "source": "A dense panel: a legend with its action, measures in two columns, then rows.",
-            "locations": ["src/field/field.example.tsx"],
+            "locations": ["src/field/field.scenario.tsx"],
             "translation": "Un panel denso: una leyenda con su acción, medidas en dos columnas y luego filas."
         },
         "1kjt8umxwpssr": {
@@ -1381,7 +1384,7 @@
         },
         "1klcgpbt8w6um": {
             "source": "A note's notebooks, the archived one set on its own.",
-            "locations": ["src/list-box/list-box.example.tsx"],
+            "locations": ["src/list-box/list-box.scenario.tsx"],
             "translation": "Las libretas de una nota, la archivada ajustada aparte."
         },
         "1klt0fhrvdcaj": {
@@ -1397,12 +1400,12 @@
         },
         "1kpjxf0r8sq6h": {
             "source": "The plans stacked below a wider threshold.",
-            "locations": ["src/switcher/switcher.example.tsx"],
+            "locations": ["src/switcher/switcher.scenario.tsx"],
             "translation": "Los planes apilados por debajo de un umbral más ancho."
         },
         "1ksg7uckchrep": {
             "source": "More tabs than fit, which scroll with the sides that have more faded.",
-            "locations": ["src/tabs/tabs.example.tsx"],
+            "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Más pestañas de las que caben, que se desplazan con los lados que tienen más atenuados."
         },
         "1kt0xi2rx739x": {
@@ -1413,7 +1416,7 @@
         },
         "1kvdr5ghhy691": {
             "source": "A message's text that takes files dropped anywhere on it, pasted into it or chosen beside it.",
-            "locations": ["src/dropzone/dropzone.example.tsx"],
+            "locations": ["src/dropzone/dropzone.scenario.tsx"],
             "translation": "El texto de un mensaje que acepta archivos soltados en cualquier parte, pegados o elegidos al lado."
         },
         "1l2x9jlv99wbd": {
@@ -1441,7 +1444,7 @@
         "1l95ncpffocqc": {
             "source": "Shadows",
             "context": "label",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Sombras"
         },
         "1le46y4rslt8q": {
@@ -1463,16 +1466,16 @@
         },
         "1lnrqnfjci8vw": {
             "source": "A project's icon picked from the icon set by category, with a search, the active icon's name and a note while nothing matches.",
-            "locations": ["src/icon-picker/icon-picker.example.tsx"],
+            "locations": ["src/icon-picker/icon-picker.scenario.tsx"],
             "translation": "El icono de un proyecto elegido del conjunto por categoría, con búsqueda, el nombre del icono activo y una nota mientras nada coincide."
         },
         "1lrjzcbp0prpr": {
             "source": "Title",
             "context": "label",
             "locations": [
-                "src/action/action.example.tsx",
-                "src/filter/filter.example.tsx",
-                "src/sort/sort.example.tsx"
+                "src/action/action.scenario.tsx",
+                "src/filter/filter.scenario.tsx",
+                "src/sort/sort.scenario.tsx"
             ],
             "translation": "Título"
         },
@@ -1498,12 +1501,12 @@
         },
         "1lxwgnsbwz3p8": {
             "source": "A note's state and its number of comments.",
-            "locations": ["src/badge/badge.example.tsx"],
+            "locations": ["src/badge/badge.scenario.tsx"],
             "translation": "El estado de una nota y su número de comentarios."
         },
         "1m1lwogmpqiyq": {
             "source": "A modal popover that renames a note, the page behind it inert while it is open.",
-            "locations": ["src/popover/popover.example.tsx"],
+            "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "Un popover modal que cambia el nombre de una nota, con la página detrás inactiva mientras está abierto."
         },
         "1m4rldplf2adn": {
@@ -1513,7 +1516,7 @@
         },
         "1m5vgjfh64665": {
             "source": "An upload two thirds of the way through.",
-            "locations": ["src/progress/progress.example.tsx"],
+            "locations": ["src/progress/progress.scenario.tsx"],
             "translation": "Una subida a dos tercios."
         },
         "1m7gptfqs3nhw": {
@@ -1528,7 +1531,7 @@
         },
         "1mbakylli34j5": {
             "source": "Books in sections whose headings stay in view, moved between them by a drag or by keys.",
-            "locations": ["src/grid-list/grid-list.example.tsx"],
+            "locations": ["src/grid-list/grid-list.scenario.tsx"],
             "translation": "Libros en secciones cuyos títulos quedan a la vista, movidos entre ellas arrastrando o con teclas."
         },
         "1mcn6qz05rrua": {
@@ -1544,12 +1547,12 @@
         },
         "1moulz07zl3jr": {
             "source": "The archive date marked invalid.",
-            "locations": ["src/date-field/date-field.example.tsx"],
+            "locations": ["src/date-field/date-field.scenario.tsx"],
             "translation": "La fecha de archivo marcada como no válida."
         },
         "1ms1c12hynrhp": {
             "source": "The shortcuts of a note's actions, one per row, labelled for the viewer's platform.",
-            "locations": ["src/kbd/kbd.example.tsx"],
+            "locations": ["src/kbd/kbd.scenario.tsx"],
             "translation": "Los atajos de las acciones de una nota, uno por fila, etiquetados para la plataforma de quien mira."
         },
         "1mt8u6c9nyf2o": {
@@ -1626,7 +1629,7 @@
         },
         "1nh5p2ftfyy3o": {
             "source": "A layer pinned to its container's top left, as design tools start one.",
-            "locations": ["src/constraint-field/constraint-field.example.tsx"],
+            "locations": ["src/constraint-field/constraint-field.scenario.tsx"],
             "translation": "Una capa fijada arriba a la izquierda de su contenedor, como la empiezan las herramientas de diseño."
         },
         "1nkyyx2ji6uw0": {
@@ -1680,7 +1683,7 @@
         },
         "1of3k01ef8vkj": {
             "source": "A birthday calendar with month and year pickers, numbered weeks and no later day than today.",
-            "locations": ["src/calendar/calendar.example.tsx"],
+            "locations": ["src/calendar/calendar.scenario.tsx"],
             "translation": "Un calendario de cumpleaños con selectores de mes y año, semanas numeradas y ningún día posterior a hoy."
         },
         "1og13fecdajxp": {
@@ -1690,7 +1693,7 @@
         },
         "1ogy25pqxi85v": {
             "source": "A notebook list beside the open note, the person choosing the split.",
-            "locations": ["src/resizable/resizable.example.tsx"],
+            "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Una lista de cuadernos junto a la nota abierta, con la división a elección."
         },
         "1ohtxaqdx5qul": {
@@ -1706,17 +1709,17 @@
         },
         "1oiqvv8nr0q09": {
             "source": "When a booking starts, within its season, in a form that needs it.",
-            "locations": ["src/date-time-field/date-time-field.example.tsx"],
+            "locations": ["src/date-time-field/date-time-field.scenario.tsx"],
             "translation": "Cuándo empieza una reserva, dentro de su temporada, en un formulario que la exige."
         },
         "1om9kvf2oy8xw": {
             "source": "Files in panes, which open and split with files from the desktop.",
-            "locations": ["src/pane/pane.example.tsx"],
+            "locations": ["src/pane/pane.scenario.tsx"],
             "translation": "Archivos en paneles que se abren y dividen con archivos del escritorio."
         },
         "1ooemwog3e9kq": {
             "source": "A picker composed of its search, content and footer, reporting the emoji it picks.",
-            "locations": ["src/emoji-picker/emoji-picker.example.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
             "translation": "Un selector compuesto por búsqueda, contenido y pie, que informa del emoji elegido."
         },
         "1oowtgrqulo5t": {
@@ -1733,7 +1736,7 @@
         },
         "1ot1avru7x6fc": {
             "source": "An accent written out to edit.",
-            "locations": ["src/color-picker/color-picker.example.tsx"],
+            "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "Un color de acento escrito para editarlo."
         },
         "1ov4d7n9vp40t": {
@@ -1786,7 +1789,7 @@
         },
         "1ps3vn7ly1hcr": {
             "source": "Conditions laid out by an app, without their comparison.",
-            "locations": ["src/filter/filter.example.tsx"],
+            "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Condiciones dispuestas por una app, sin su comparación."
         },
         "1pv5t4ygd960w": {
@@ -1903,7 +1906,7 @@
         },
         "1rb1nyqrn79la": {
             "source": "The density choices of a list.",
-            "locations": ["src/radio-group/radio-group.example.tsx"],
+            "locations": ["src/radio-group/radio-group.scenario.tsx"],
             "translation": "Las opciones de densidad de una lista."
         },
         "1rkyd2gj9so4w": {
@@ -1929,7 +1932,7 @@
         },
         "1s2y55yfe0o5c": {
             "source": "Ten thousand cells in four lanes with a gap.",
-            "locations": ["src/virtual-list/virtual-list.example.tsx"],
+            "locations": ["src/virtual-list/virtual-list.scenario.tsx"],
             "translation": "Diez mil celdas en cuatro carriles con separación."
         },
         "1s4vd58nwdxea": {
@@ -1962,17 +1965,17 @@
         },
         "1s9x02ac13q06": {
             "source": "What an agent thought, ran, failed to run and used, each with its detail.",
-            "locations": ["src/marker/marker.example.tsx"],
+            "locations": ["src/marker/marker.scenario.tsx"],
             "translation": "Lo que un agente pensó, ejecutó, no pudo ejecutar y usó, cada cosa con su detalle."
         },
         "1sbzyw9cx07dq": {
             "source": "A long conversation with its button to one end, its first or its latest message.",
-            "locations": ["src/message-scroller/message-scroller.example.tsx"],
+            "locations": ["src/message-scroller/message-scroller.scenario.tsx"],
             "translation": "Una conversación larga con su botón hacia un extremo, el primer o el último mensaje."
         },
         "1seuk7i7wlrpv": {
             "source": "A notebook list with no notebooks yet and the action that creates the first.",
-            "locations": ["src/empty/empty.example.tsx"],
+            "locations": ["src/empty/empty.scenario.tsx"],
             "translation": "Una lista de cuadernos aún vacía, con la acción que crea el primero."
         },
         "1sgbkde1g6gma": {
@@ -1983,12 +1986,12 @@
         },
         "1skh4273le5oc": {
             "source": "An answer to a message, which takes files dropped on it or chosen.",
-            "locations": ["src/composer/composer.example.tsx"],
+            "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Una respuesta a un mensaje, que acepta archivos soltados o elegidos."
         },
         "1sphrefe22oim": {
             "source": "The command palette open over the page, its first command highlighted.",
-            "locations": ["src/command/command.example.tsx"],
+            "locations": ["src/command/command.scenario.tsx"],
             "translation": "La paleta de comandos abierta sobre la página, con su primer comando resaltado."
         },
         "1sq9pznlgmss5": {
@@ -1999,7 +2002,7 @@
         },
         "1st8n00if70vc": {
             "source": "A part of a photo, its sides moved by handles.",
-            "locations": ["src/cropper/cropper.example.tsx"],
+            "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "Una parte de una foto, con sus lados movidos por tiradores."
         },
         "1sxkwblzb7fmh": {
@@ -2030,7 +2033,7 @@
         },
         "1t5ie7s7tv588": {
             "source": "A search that finds no fruit, showing the list box's empty note.",
-            "locations": ["src/autocomplete/autocomplete.example.tsx"],
+            "locations": ["src/autocomplete/autocomplete.scenario.tsx"],
             "translation": "Una búsqueda que no encuentra ninguna fruta, con la nota de vacío de la lista."
         },
         "1t9smpzge80g": {
@@ -2047,7 +2050,7 @@
         },
         "1td5h7vfek577": {
             "source": "This month's invoices with amounts in the reader's locale.",
-            "locations": ["src/table/table.example.tsx"],
+            "locations": ["src/table/table.scenario.tsx"],
             "translation": "Las facturas de este mes con importes en la configuración regional de quien lee."
         },
         "1tk8p1xmbruly": {
@@ -2072,7 +2075,7 @@
         },
         "1tt5ed9vggx9x": {
             "source": "A note's tags: type, paste, change in place and remove.",
-            "locations": ["src/tag-field/tag-field.example.tsx"],
+            "locations": ["src/tag-field/tag-field.scenario.tsx"],
             "translation": "Las etiquetas de una nota: escribir, pegar, cambiar en el sitio y quitar."
         },
         "1ttgnvdi23hic": {
@@ -2088,28 +2091,28 @@
         },
         "1txsvfek5wny8": {
             "source": "An import counted in rows, with its label and its value above the bar.",
-            "locations": ["src/progress/progress.example.tsx"],
+            "locations": ["src/progress/progress.scenario.tsx"],
             "translation": "Una importación contada en filas, con su etiqueta y su valor sobre la barra."
         },
         "1tzjk24pbgafz": {
             "source": "A title someone else changes while a person edits it.",
-            "locations": ["src/form/form.example.tsx"],
+            "locations": ["src/form/form.scenario.tsx"],
             "translation": "Un título que otra persona cambia mientras uno lo edita."
         },
         "1u3meib2ijxl3": {
             "source": "The tags of a task, each in its hue's tint.",
-            "locations": ["src/badge/badge.example.tsx"],
+            "locations": ["src/badge/badge.scenario.tsx"],
             "translation": "Las etiquetas de una tarea, cada una en el matiz de su tono."
         },
         "1uhbuooqqtsl8": {
             "source": "Open",
             "context": "option",
-            "locations": ["src/filter/filter.example.tsx"],
+            "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Abierta"
         },
         "1ulolqo36taye": {
             "source": "A person without a picture, by their initials.",
-            "locations": ["src/avatar/avatar.example.tsx"],
+            "locations": ["src/avatar/avatar.scenario.tsx"],
             "translation": "Una persona sin foto, por sus iniciales."
         },
         "1uqfu9sqh4ofh": {
@@ -2137,27 +2140,27 @@
         },
         "1v54cfa4yxvox": {
             "source": "A conversation with an assistant: a question comes near the top, and its answer grows below it.",
-            "locations": ["src/message-scroller/message-scroller.example.tsx"],
+            "locations": ["src/message-scroller/message-scroller.scenario.tsx"],
             "translation": "Una conversación con un asistente: una pregunta aparece arriba y su respuesta crece debajo."
         },
         "1v5u37pwh07d1": {
             "source": "A page's title, put back where nothing is left, and what it is about, in lines.",
-            "locations": ["src/editable/editable.example.tsx"],
+            "locations": ["src/editable/editable.scenario.tsx"],
             "translation": "El título de una página, restaurado donde no queda nada, y de qué trata, en líneas."
         },
         "1v6z4q7xjv2b4": {
             "source": "The people sharing a notebook: two pictures, initials for one without, and the rest as a count.",
-            "locations": ["src/avatar/avatar.example.tsx"],
+            "locations": ["src/avatar/avatar.scenario.tsx"],
             "translation": "Las personas que comparten un cuaderno: dos fotos, iniciales para una sin foto y el resto como cifra."
         },
         "1v94hke8e1s0a": {
             "source": "The pages of a long search, the sixth current.",
-            "locations": ["src/pagination/pagination.example.tsx"],
+            "locations": ["src/pagination/pagination.scenario.tsx"],
             "translation": "Las páginas de una búsqueda larga, con la sexta actual."
         },
         "1vcw3y26do78b": {
             "source": "A work week with the open slots of a booking page shaded behind the meetings.",
-            "locations": ["src/event-calendar/event-calendar.example.tsx"],
+            "locations": ["src/event-calendar/event-calendar.scenario.tsx"],
             "translation": "Una semana laboral con los huecos libres de una página de reservas sombreados detrás de las reuniones."
         },
         "1vd93sl80zmub": {
@@ -2206,12 +2209,12 @@
         },
         "1vsl5piieb3gy": {
             "source": "The editor's File menu open, laid out by its side and alignment.",
-            "locations": ["src/menubar/menubar.example.tsx"],
+            "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "El menú Archivo del editor abierto, dispuesto según su lado y alineación."
         },
         "1w2ea2i88vqjq": {
             "source": "A trip's photos in rows that fill the page.",
-            "locations": ["src/gallery/gallery.example.tsx"],
+            "locations": ["src/gallery/gallery.scenario.tsx"],
             "translation": "Las fotos de un viaje en filas que llenan la página."
         },
         "1w9y7e6tve2fj": {
@@ -2227,7 +2230,7 @@
         },
         "1wfchq2he4fx0": {
             "source": "The density choices composed from each radio and its indicator.",
-            "locations": ["src/radio-group/radio-group.example.tsx"],
+            "locations": ["src/radio-group/radio-group.scenario.tsx"],
             "translation": "Las opciones de densidad compuestas por cada opción y su indicador."
         },
         "1wia4bdl1xsyy": {
@@ -2255,7 +2258,7 @@
         },
         "1ws7z2aob7dkb": {
             "source": "A label's colors, orange set on its own.",
-            "locations": ["src/color-swatch-picker/color-swatch-picker.example.tsx"],
+            "locations": ["src/color-swatch-picker/color-swatch-picker.scenario.tsx"],
             "translation": "Los colores de una etiqueta, el naranja ajustado aparte."
         },
         "1wvtf802f8wh7": {
@@ -2293,12 +2296,12 @@
         },
         "1x7kfn7q17a6e": {
             "source": "The photos of a message: one to four of them, and the first five of many.",
-            "locations": ["src/gallery/gallery.example.tsx"],
+            "locations": ["src/gallery/gallery.scenario.tsx"],
             "translation": "Las fotos de un mensaje: de una a cuatro, y las cinco primeras de muchas."
         },
         "1xcjicmb9w8uh": {
             "source": "Ten thousand photos in rows that fill the page, only those in view in the document.",
-            "locations": ["src/grid-list/grid-list.example.tsx"],
+            "locations": ["src/grid-list/grid-list.scenario.tsx"],
             "translation": "Diez mil fotos en filas que llenan la página, solo las visibles en el documento."
         },
         "1xdrej6vqh6ng": {
@@ -2315,7 +2318,7 @@
         },
         "1xhder2eg05ir": {
             "source": "A card's motion: its stage, transition, hover, entry, exit and a scroll-driven fade.",
-            "locations": ["src/motion-field/motion-field.example.tsx"],
+            "locations": ["src/motion-field/motion-field.scenario.tsx"],
             "translation": "El movimiento de una tarjeta: su escenario, transición, hover, entrada, salida y un fundido guiado por el desplazamiento."
         },
         "1xldmqjdwrsq6": {
@@ -2332,17 +2335,17 @@
         },
         "1xncbbzvlg818": {
             "source": "The steps an agent plans, and how far it has come.",
-            "locations": ["src/marker/marker.example.tsx"],
+            "locations": ["src/marker/marker.scenario.tsx"],
             "translation": "Los pasos que planea un agente y hasta dónde ha llegado."
         },
         "1xokre4fslo60": {
             "source": "A battery's charge, good when high, its bar alone.",
-            "locations": ["src/meter/meter.example.tsx"],
+            "locations": ["src/meter/meter.scenario.tsx"],
             "translation": "La carga de una batería, buena cuando es alta, solo su barra."
         },
         "1xs3qn09cr1ro": {
             "source": "A trip's recordings of other parts: a drawn wave, who sent it and when.",
-            "locations": ["src/file-item/file-item.example.tsx"],
+            "locations": ["src/file-item/file-item.scenario.tsx"],
             "translation": "Las grabaciones de un viaje de otros tramos: una onda dibujada, quién la envió y cuándo."
         },
         "1xtnwf9xa343s": {
@@ -2358,14 +2361,14 @@
         },
         "1y188gggn1y0s": {
             "source": "A note's row, its picture framed on its own.",
-            "locations": ["src/item/item.example.tsx"],
+            "locations": ["src/item/item.scenario.tsx"],
             "translation": "La fila de una nota, con su imagen enmarcada aparte."
         },
         "1y28ymvc0tb3o": {
             "source": "Position",
             "context": "label",
             "locations": [
-                "src/inspector/inspector.example.tsx",
+                "src/inspector/inspector.scenario.tsx",
                 "src/message/message.tsx",
                 "src/paint-picker/paint-picker.tsx",
                 "src/player/player.tsx",
@@ -2381,7 +2384,7 @@
         },
         "1y4365m6p0a02": {
             "source": "Numbers as amounts, shares, measures and counts.",
-            "locations": ["src/number-field/number-field.example.tsx"],
+            "locations": ["src/number-field/number-field.scenario.tsx"],
             "translation": "Números como importes, proporciones, medidas y recuentos."
         },
         "1y72v0ekni5ch": {
@@ -2391,7 +2394,7 @@
         },
         "1y75xtjdq4pr5": {
             "source": "An agent's run: each step's kind, time and tokens, and the one that failed.",
-            "locations": ["src/timeline/timeline.example.tsx"],
+            "locations": ["src/timeline/timeline.scenario.tsx"],
             "translation": "La ejecución de un agente: tipo, tiempo y tokens de cada paso, y el que falló."
         },
         "1ydaswdwmvm66": {
@@ -2401,12 +2404,12 @@
         },
         "1yeaj77u7qmef": {
             "source": "The actions on a task, assigning it and moving it on pages that Backspace leaves.",
-            "locations": ["src/command/command.example.tsx"],
+            "locations": ["src/command/command.scenario.tsx"],
             "translation": "Las acciones de una tarea, asignarla y moverla, en páginas que deja Retroceso."
         },
         "1ygghgiuzxrid": {
             "source": "A popover titled and described for assistive technology, with a button that closes it.",
-            "locations": ["src/popover/popover.example.tsx"],
+            "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "Un popover con título y descripción para tecnologías de apoyo, con un botón que lo cierra."
         },
         "1yookqo9cno3e": {
@@ -2432,12 +2435,12 @@
         },
         "1yv62selmh5py": {
             "source": "A trip's photos as squares.",
-            "locations": ["src/gallery/gallery.example.tsx"],
+            "locations": ["src/gallery/gallery.scenario.tsx"],
             "translation": "Las fotos de un viaje como cuadrados."
         },
         "1ywzwcidpbtvz": {
             "source": "A note's tabs, its history tab unavailable.",
-            "locations": ["src/tabs/tabs.example.tsx"],
+            "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Las pestañas de una nota, con la del historial no disponible."
         },
         "1yxohcnzmfrs7": {
@@ -2458,7 +2461,7 @@
         },
         "1z281yqrnfhlp": {
             "source": "A notes table with no notes.",
-            "locations": ["src/data-table/data-table.example.tsx"],
+            "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Una tabla de notas sin notas."
         },
         "1z3t32sub9dj8": {
@@ -2469,7 +2472,7 @@
         "1z7exzh4p38s7": {
             "source": "Postpone",
             "context": "action",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "Aplazar"
         },
         "1z9lzzk8e61jd": {
@@ -2507,7 +2510,7 @@
         },
         "1zn184fah8oyi": {
             "source": "Notes as tabs whose names are longer than their room, which fade at their end.",
-            "locations": ["src/tabs/tabs.example.tsx"],
+            "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Notas como pestañas cuyos nombres son más largos que su espacio y se desvanecen al final."
         },
         "1znd1n46i2aws": {
@@ -2545,7 +2548,7 @@
         },
         "2072gu84l6pcq": {
             "source": "When a note reminds, in a zone.",
-            "locations": ["src/date-time-field/date-time-field.example.tsx"],
+            "locations": ["src/date-time-field/date-time-field.scenario.tsx"],
             "translation": "Cuándo recuerda una nota, en una zona horaria."
         },
         "20eo3a5xwmut3": {
@@ -2568,7 +2571,7 @@
         },
         "20mnnmm6utwyv": {
             "source": "An event's settings: every control with its label, its help and its error.",
-            "locations": ["src/field/field.example.tsx"],
+            "locations": ["src/field/field.scenario.tsx"],
             "translation": "Los ajustes de un evento: cada control con su etiqueta, su ayuda y su error."
         },
         "20pf25ibni325": {
@@ -2578,12 +2581,12 @@
         },
         "20u51wy3wsh2j": {
             "source": "Trip photos that rotate on their own, with a button that stops them and a dot per photo.",
-            "locations": ["src/carousel/carousel.example.tsx"],
+            "locations": ["src/carousel/carousel.scenario.tsx"],
             "translation": "Fotos de viaje que rotan solas, con un botón que las detiene y un punto por foto."
         },
         "20ucf4ajw8ffv": {
             "source": "A site's main navigation with a products panel, on its pricing page.",
-            "locations": ["src/navigation-menu/navigation-menu.example.tsx"],
+            "locations": ["src/navigation-menu/navigation-menu.scenario.tsx"],
             "translation": "La navegación principal de un sitio con un panel de productos, en su página de precios."
         },
         "20yvs55362ard": {
@@ -2598,7 +2601,7 @@
         },
         "219w3rjwk109u": {
             "source": "A note's view, numbered under its file name.",
-            "locations": ["src/code-block/code-block.example.tsx"],
+            "locations": ["src/code-block/code-block.scenario.tsx"],
             "translation": "La vista de una nota, numerada bajo su nombre de archivo."
         },
         "21e227u7st40k": {
@@ -2618,7 +2621,7 @@
         },
         "21g6u884wgm12": {
             "source": "A task's actions as buttons with their keys, asking for a person or a plan.",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "Las acciones de una tarea como botones con sus teclas, que piden una persona o un plan."
         },
         "21plrsdze4425": {
@@ -2629,7 +2632,7 @@
         },
         "21rg3ceyxt9zi": {
             "source": "The inputs of a project's plan, with what they give.",
-            "locations": ["src/value-field/value-field.example.tsx"],
+            "locations": ["src/value-field/value-field.scenario.tsx"],
             "translation": "Las entradas del plan de un proyecto, con lo que devuelven."
         },
         "21uc1khhwt22r": {
@@ -2698,7 +2701,7 @@
         },
         "22hbhxms7d0yb": {
             "source": "A combobox that tags a note, several tags at once and new ones from the typed text.",
-            "locations": ["src/combobox/combobox.example.tsx"],
+            "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "Un cuadro combinado que etiqueta una nota, varias etiquetas a la vez y nuevas a partir del texto escrito."
         },
         "22km7rpz6ljz3": {
@@ -2708,12 +2711,12 @@
         },
         "22kq1xr80ngsg": {
             "source": "A tracker's issues, the one a person picks shown beside them.",
-            "locations": ["src/peek/peek.example.tsx"],
+            "locations": ["src/peek/peek.scenario.tsx"],
             "translation": "Las incidencias de un gestor, con la que elige una persona al lado."
         },
         "22m7p5prv49zf": {
             "source": "Channels a person is told by, with a box for them all and one that stays.",
-            "locations": ["src/checkbox/checkbox.example.tsx"],
+            "locations": ["src/checkbox/checkbox.scenario.tsx"],
             "translation": "Canales por los que se avisa a una persona, con una casilla para todos y una que se queda."
         },
         "22n4jz51jsd66": {
@@ -2740,7 +2743,7 @@
         },
         "22uogsdjxrtjm": {
             "source": "A failed sync with what to do about it.",
-            "locations": ["src/alert/alert.example.tsx"],
+            "locations": ["src/alert/alert.scenario.tsx"],
             "translation": "Una sincronización fallida con lo que hay que hacer."
         },
         "22y4nsbbbw9dk": {
@@ -2750,7 +2753,7 @@
         },
         "22yrkhh9vu0wt": {
             "source": "The toolbar of a text's selection, beside the words a person selects.",
-            "locations": ["src/popover/popover.example.tsx"],
+            "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "La barra de herramientas de una selección de texto, junto a las palabras seleccionadas."
         },
         "22z3vvzxccyku": {
@@ -2765,7 +2768,7 @@
         },
         "231q1jmq988ll": {
             "source": "A date picker beside a time field that schedule a note's reminder at a day and time.",
-            "locations": ["src/time-field/time-field.example.tsx"],
+            "locations": ["src/time-field/time-field.scenario.tsx"],
             "translation": "Un selector de fecha junto a un campo de hora que programan el recordatorio de una nota."
         },
         "232rqoij36ly3": {
@@ -2804,7 +2807,7 @@
         },
         "23q79tlvm40aw": {
             "source": "A notebook's sort orders, by title set on its own.",
-            "locations": ["src/context-menu/context-menu.example.tsx"],
+            "locations": ["src/context-menu/context-menu.scenario.tsx"],
             "translation": "Los órdenes de una libreta, el de título ajustado aparte."
         },
         "23qqcuxbxwnoa": {
@@ -2825,17 +2828,17 @@
         },
         "23t0km0oq9rm3": {
             "source": "The notebook a note files into, one chosen at a time, with an archived one unavailable.",
-            "locations": ["src/list-box/list-box.example.tsx"],
+            "locations": ["src/list-box/list-box.scenario.tsx"],
             "translation": "El cuaderno donde va una nota, uno elegido cada vez, con uno archivado no disponible."
         },
         "23tlj7ydnyj26": {
             "source": "A label's color, over squares where it is see-through.",
-            "locations": ["src/color-picker/color-picker.example.tsx"],
+            "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "El color de una etiqueta, sobre cuadros donde es transparente."
         },
         "242mgvtc7qmur": {
             "source": "An order a person edits, as a query takes it.",
-            "locations": ["src/sort/sort.example.tsx"],
+            "locations": ["src/sort/sort.scenario.tsx"],
             "translation": "Un orden que se edita tal como lo toma una consulta."
         },
         "24dc7ojhzeyb0": {
@@ -2901,12 +2904,12 @@
         },
         "25dg5c17v0fic": {
             "source": "A note's properties, its tags lined up on their own.",
-            "locations": ["src/data-list/data-list.example.tsx"],
+            "locations": ["src/data-list/data-list.scenario.tsx"],
             "translation": "Las propiedades de una nota, con sus etiquetas alineadas aparte."
         },
         "25fppuedykz5v": {
             "source": "A setup guide rendered from its tree with the elements the tree has.",
-            "locations": ["src/content/content.example.tsx"],
+            "locations": ["src/content/content.scenario.tsx"],
             "translation": "Una guía de configuración renderizada desde su árbol con los elementos que tiene."
         },
         "25hvfcl81hs3g": {
@@ -2916,7 +2919,7 @@
         },
         "25ie6uera3ott": {
             "source": "A space by its initial, square and in its color.",
-            "locations": ["src/avatar/avatar.example.tsx"],
+            "locations": ["src/avatar/avatar.scenario.tsx"],
             "translation": "Un espacio con su inicial, cuadrado y en su color."
         },
         "25smcovn00swn": {
@@ -2937,12 +2940,12 @@
         },
         "264w4v4mo1cqn": {
             "source": "A glow from the top left, over squares where it is see-through.",
-            "locations": ["src/paint-picker/paint-picker.example.tsx"],
+            "locations": ["src/paint-picker/paint-picker.scenario.tsx"],
             "translation": "Un brillo desde arriba a la izquierda, sobre cuadros donde es transparente."
         },
         "267iqwjg1f30h": {
             "source": "What an icon-only archive button does.",
-            "locations": ["src/tooltip/tooltip.example.tsx"],
+            "locations": ["src/tooltip/tooltip.scenario.tsx"],
             "translation": "Lo que hace un botón de archivar solo con icono."
         },
         "268wvr5vbykq9": {
@@ -2981,7 +2984,7 @@
         },
         "26d3pvfjs6jfx": {
             "source": "The same notice at its default look.",
-            "locations": ["src/alert/alert.example.tsx"],
+            "locations": ["src/alert/alert.scenario.tsx"],
             "translation": "El mismo aviso con su aspecto predeterminado."
         },
         "26npfcdhqx228": {
@@ -2991,12 +2994,12 @@
         },
         "26o9btzdo9mix": {
             "source": "Six labels in a grid of three columns, which every arrow key moves through.",
-            "locations": ["src/list-box/list-box.example.tsx"],
+            "locations": ["src/list-box/list-box.scenario.tsx"],
             "translation": "Seis etiquetas en una cuadrícula de tres columnas que recorre cada flecha."
         },
         "26oci01yoc0r": {
             "source": "A members dialog whose removals toast an undo that works while it stays open.",
-            "locations": ["src/toast/toast.example.tsx"],
+            "locations": ["src/toast/toast.scenario.tsx"],
             "translation": "Un diálogo de miembros cuyas eliminaciones muestran un aviso de deshacer que funciona mientras siga abierto."
         },
         "26x8xrvmahrwf": {
@@ -3018,7 +3021,7 @@
         },
         "2731nd55mb294": {
             "source": "An accent's hue as a slider.",
-            "locations": ["src/color-picker/color-picker.example.tsx"],
+            "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "El tono de un color de acento como control deslizante."
         },
         "273trtw5y1myv": {
@@ -3034,12 +3037,12 @@
         },
         "275pyyxeyqizi": {
             "source": "A note's card with its text and two actions in the footer.",
-            "locations": ["src/card/card.example.tsx"],
+            "locations": ["src/card/card.scenario.tsx"],
             "translation": "La tarjeta de una nota con su texto y dos acciones en el pie."
         },
         "277rcacfsihgc": {
             "source": "A sidebar's notebook entry, set on its own.",
-            "locations": ["src/sidebar/sidebar.example.tsx"],
+            "locations": ["src/sidebar/sidebar.scenario.tsx"],
             "translation": "La entrada de libreta de una barra lateral, ajustada aparte."
         },
         "278djtzcuqp6u": {
@@ -3078,12 +3081,12 @@
         },
         "27nt86f2ogpsy": {
             "source": "A request's spans as the timeline draws them without children.",
-            "locations": ["src/timeline/timeline.example.tsx"],
+            "locations": ["src/timeline/timeline.scenario.tsx"],
             "translation": "Los tramos de una petición tal como los dibuja la línea de tiempo sin hijos."
         },
         "27pzi5bbj97zd": {
             "source": "A dashboard's views in panes without tabs, which move by their bars.",
-            "locations": ["src/pane/pane.example.tsx"],
+            "locations": ["src/pane/pane.scenario.tsx"],
             "translation": "Las vistas de un panel en paneles sin pestañas, que se mueven por sus barras."
         },
         "27qic2krpbkxk": {
@@ -3095,7 +3098,7 @@
         "27r15dh01y97k": {
             "source": "Text",
             "context": "label",
-            "locations": ["src/editable/editable.tsx", "src/inspector/inspector.example.tsx"],
+            "locations": ["src/editable/editable.tsx", "src/inspector/inspector.scenario.tsx"],
             "translation": "Texto"
         },
         "27wp1l7ib0uf": {
@@ -3134,7 +3137,7 @@
         },
         "287n66zav5slu": {
             "source": "A grid that takes no choice now, its center chosen.",
-            "locations": ["src/alignment-field/alignment-field.example.tsx"],
+            "locations": ["src/alignment-field/alignment-field.scenario.tsx"],
             "translation": "Una cuadrícula que ahora no admite elección, con el centro elegido."
         },
         "289jmfw9fpgco": {
@@ -3161,7 +3164,7 @@
         },
         "28fjatpqv2s5u": {
             "source": "An order beside each other, its fields dragged.",
-            "locations": ["src/sort/sort.example.tsx"],
+            "locations": ["src/sort/sort.scenario.tsx"],
             "translation": "Un orden uno junto al otro, con sus campos arrastrados."
         },
         "28hacpkbfgzjj": {
@@ -3183,7 +3186,7 @@
         },
         "28v3tdan6zm1u": {
             "source": "The sort order of a note list.",
-            "locations": ["src/select/select.example.tsx"],
+            "locations": ["src/select/select.scenario.tsx"],
             "translation": "El orden de una lista de notas."
         },
         "28z6anvym2y4v": {
@@ -3199,12 +3202,12 @@
         },
         "29ahde7mydmcf": {
             "source": "Recent notes as outlined items.",
-            "locations": ["src/item/item.example.tsx"],
+            "locations": ["src/item/item.scenario.tsx"],
             "translation": "Notas recientes como elementos con contorno."
         },
         "29fgfjn217fdl": {
             "source": "An answer with every block, read from Markdown.",
-            "locations": ["src/rich-text/rich-text.example.tsx"],
+            "locations": ["src/rich-text/rich-text.scenario.tsx"],
             "translation": "Una respuesta con cada bloque, leída de Markdown."
         },
         "29hij9p97i4tl": {
@@ -3225,7 +3228,7 @@
         },
         "29mjtdxaxfi9v": {
             "source": "A space's search: recent, actions and views, the highlighted entry's detail and keys.",
-            "locations": ["src/command/command.example.tsx"],
+            "locations": ["src/command/command.scenario.tsx"],
             "translation": "La búsqueda de un espacio: recientes, acciones y vistas, con el detalle y las teclas de la entrada resaltada."
         },
         "29mn7z2i1g56n": {
@@ -3235,7 +3238,7 @@
         },
         "29mwi2kdpx1px": {
             "source": "A secret that is refused.",
-            "locations": ["src/password-field/password-field.example.tsx"],
+            "locations": ["src/password-field/password-field.scenario.tsx"],
             "translation": "Un secreto rechazado."
         },
         "29sjicyiubrhy": {
@@ -3251,12 +3254,12 @@
         },
         "29wsbmr7oqksc": {
             "source": "The six-digit code a sign-in sends, confirmed once all digits are in.",
-            "locations": ["src/otp-field/otp-field.example.tsx"],
+            "locations": ["src/otp-field/otp-field.scenario.tsx"],
             "translation": "El código de seis dígitos de un inicio de sesión, confirmado cuando están todos."
         },
         "2a1znsk2pio10": {
             "source": "A note's actions behind a button, reporting the action it runs.",
-            "locations": ["src/dropdown-menu/dropdown-menu.example.tsx"],
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Las acciones de una nota tras un botón, que informa de la acción que ejecuta."
         },
         "2a5ihrw2sou1y": {
@@ -3272,12 +3275,12 @@
         },
         "2ad47tuqio4hc": {
             "source": "A trip's files, opened large over the page.",
-            "locations": ["src/viewer/viewer.example.tsx"],
+            "locations": ["src/viewer/viewer.scenario.tsx"],
             "translation": "Los archivos de un viaje, abiertos en grande sobre la página."
         },
         "2aglur9r1dxsg": {
             "source": "The first page of a search, with no way back.",
-            "locations": ["src/pagination/pagination.example.tsx"],
+            "locations": ["src/pagination/pagination.scenario.tsx"],
             "translation": "La primera página de una búsqueda, sin camino de vuelta."
         },
         "2ago58sm6vn24": {
@@ -3309,7 +3312,7 @@
         },
         "2anrxofjofy7y": {
             "source": "A toolbar with a title on one end and actions on the other.",
-            "locations": ["src/cluster/cluster.example.tsx"],
+            "locations": ["src/cluster/cluster.scenario.tsx"],
             "translation": "Una barra de herramientas con un título en un extremo y acciones en el otro."
         },
         "2ao18ezrv47q9": {
@@ -3358,7 +3361,7 @@
         },
         "2b0gg53wimxgf": {
             "source": "A search over a list box of fruits, reporting the fruit chosen with Enter or a click.",
-            "locations": ["src/autocomplete/autocomplete.example.tsx"],
+            "locations": ["src/autocomplete/autocomplete.scenario.tsx"],
             "translation": "Una búsqueda sobre una lista de frutas, que informa de la fruta elegida con Entrar o un clic."
         },
         "2b0lh8sdddd3f": {
@@ -3368,12 +3371,12 @@
         },
         "2b4jjq3ko9ag9": {
             "source": "A form without a draft, whose fields show what the browser says.",
-            "locations": ["src/form/form.example.tsx"],
+            "locations": ["src/form/form.scenario.tsx"],
             "translation": "Un formulario sin borrador cuyos campos muestran lo que dice el navegador."
         },
         "2b8ikh2stesnh": {
             "source": "A page waiting for its first answer.",
-            "locations": ["src/sync-status/sync-status.example.tsx"],
+            "locations": ["src/sync-status/sync-status.scenario.tsx"],
             "translation": "Una página que espera su primera respuesta."
         },
         "2bcc9409hiuu": {
@@ -3413,7 +3416,7 @@
         },
         "2bnr4iu6dakn4": {
             "source": "The comments of a note in a drawer that rests at half the screen or all of it.",
-            "locations": ["src/drawer/drawer.example.tsx"],
+            "locations": ["src/drawer/drawer.scenario.tsx"],
             "translation": "Los comentarios de una nota en un cajón que se queda a media pantalla o a pantalla completa."
         },
         "2bpq7wpyg62wi": {
@@ -3456,7 +3459,7 @@
         },
         "2c85nrv9llbrx": {
             "source": "The shortcut that opens the command menu.",
-            "locations": ["src/kbd/kbd.example.tsx"],
+            "locations": ["src/kbd/kbd.scenario.tsx"],
             "translation": "El atajo que abre el menú de comandos."
         },
         "2c9wsx5bl9g0e": {
@@ -3466,7 +3469,7 @@
         },
         "2cjbribfl7umg": {
             "source": "A name with buttons that change, keep and leave it, and an empty one.",
-            "locations": ["src/editable/editable.example.tsx"],
+            "locations": ["src/editable/editable.scenario.tsx"],
             "translation": "Un nombre con botones que lo cambian, mantienen y abandonan, y uno vacío."
         },
         "2cozjm6ge447r": {
@@ -3511,7 +3514,7 @@
         },
         "2d90xbf257xct": {
             "source": "A note list's pages, the third set on its own.",
-            "locations": ["src/pagination/pagination.example.tsx"],
+            "locations": ["src/pagination/pagination.scenario.tsx"],
             "translation": "Las páginas de una lista de notas, la tercera ajustada aparte."
         },
         "2d9fx7o3ur7im": {
@@ -3532,7 +3535,7 @@
         },
         "2daklnkucitg8": {
             "source": "A trip's files in rows, which open and download.",
-            "locations": ["src/file-item/file-item.example.tsx"],
+            "locations": ["src/file-item/file-item.scenario.tsx"],
             "translation": "Los archivos de un viaje en filas, que se abren y descargan."
         },
         "2dd2da39idylc": {
@@ -3543,7 +3546,7 @@
         },
         "2dku3uzwf1vsk": {
             "source": "A question for an assistant, which a press stops answering.",
-            "locations": ["src/composer/composer.example.tsx"],
+            "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Una pregunta a un asistente, cuya respuesta detiene una pulsación."
         },
         "2dlx65l7i45uv": {
@@ -3568,7 +3571,7 @@
         },
         "2dt0edkndcktc": {
             "source": "A command list whose owner loads the matching commands, showing their loading.",
-            "locations": ["src/command/command.example.tsx"],
+            "locations": ["src/command/command.scenario.tsx"],
             "translation": "Una lista de comandos cuyo dueño carga los que coinciden y muestra la carga."
         },
         "2dxonqbpjvrhh": {
@@ -3607,7 +3610,7 @@
         },
         "2e90l1vnlna0p": {
             "source": "A sunset sky's shape, stops and blend.",
-            "locations": ["src/paint-picker/paint-picker.example.tsx"],
+            "locations": ["src/paint-picker/paint-picker.scenario.tsx"],
             "translation": "La forma, las paradas y la fusión de un cielo de atardecer."
         },
         "2e99y3r3uyw2d": {
@@ -3632,7 +3635,7 @@
         },
         "2ekp8t3lz9vas": {
             "source": "A note's tabs in a narrow row, laid out by their list's variant and sizing.",
-            "locations": ["src/tabs/tabs.example.tsx"],
+            "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Las pestañas de una nota en una fila estrecha, dispuestas según la variante y el tamaño de su lista."
         },
         "2eld37waqf0ll": {
@@ -3643,7 +3646,7 @@
         },
         "2er4apcgzisuo": {
             "source": "An app's sidebar of notebooks collapsed to its icons beside its main content.",
-            "locations": ["src/sidebar/sidebar.example.tsx"],
+            "locations": ["src/sidebar/sidebar.scenario.tsx"],
             "translation": "La barra lateral de cuadernos de una app, plegada a sus iconos, junto a su contenido principal."
         },
         "2erj650e5hidm": {
@@ -3677,12 +3680,12 @@
         },
         "2f80kgq84pr1e": {
             "source": "Put on desk",
-            "locations": ["src/action/action-menu.example.tsx"],
+            "locations": ["src/action/action-menu.scenario.tsx"],
             "translation": "Poner en el escritorio"
         },
         "2f83n8r6psr41": {
             "source": "A note's actions open beside their button, laid out by the menu's side and alignment.",
-            "locations": ["src/dropdown-menu/dropdown-menu.example.tsx"],
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Las acciones de una nota abiertas junto a su botón, dispuestas según el lado y la alineación del menú."
         },
         "2ffqbsq5khs1b": {
@@ -3697,7 +3700,7 @@
         },
         "2fh8kb7l696g8": {
             "source": "A profile picture, which moves, zooms and turns below a round frame.",
-            "locations": ["src/cropper/cropper.example.tsx"],
+            "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "Una foto de perfil que se mueve, amplía y gira bajo un marco redondo."
         },
         "2fmjrqeaceizs": {
@@ -3713,7 +3716,7 @@
         },
         "2fqepydth943b": {
             "source": "A welcome screen with its heading centered and its actions at the bottom.",
-            "locations": ["src/cover/cover.example.tsx"],
+            "locations": ["src/cover/cover.scenario.tsx"],
             "translation": "Una pantalla de bienvenida con el título centrado y las acciones abajo."
         },
         "2ft3mouffe6l1": {
@@ -3730,7 +3733,7 @@
         "2fxdvr57xpen1": {
             "source": "Motion",
             "context": "label",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Movimiento"
         },
         "2fxyw67s0obg6": {
@@ -3746,13 +3749,13 @@
         },
         "2g1lgmj645wbj": {
             "source": "The input of each kind of value, with what it gives.",
-            "locations": ["src/value-field/value-field.example.tsx"],
+            "locations": ["src/value-field/value-field.scenario.tsx"],
             "translation": "La entrada de cada tipo de valor, con lo que da."
         },
         "2g7t3g6vmh6hq": {
             "source": "Fill",
             "context": "label",
-            "locations": ["src/inspector/inspector.example.tsx", "src/motion-field/animation.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx", "src/motion-field/animation.tsx"],
             "translation": "Relleno"
         },
         "2gig2qk6se76k": {
@@ -3762,7 +3765,7 @@
         },
         "2gjvaizy7anhk": {
             "source": "An article with headings, a list, a quotation, code and a table.",
-            "locations": ["src/prose/prose.example.tsx"],
+            "locations": ["src/prose/prose.scenario.tsx"],
             "translation": "Un artículo con títulos, una lista, una cita, código y una tabla."
         },
         "2gl3otoppxb4e": {
@@ -3772,7 +3775,7 @@
         },
         "2glxfzovvc4q5": {
             "source": "A date picker that filters notes by a span, offering the last week and month beside its calendar.",
-            "locations": ["src/date-picker/date-picker.example.tsx"],
+            "locations": ["src/date-picker/date-picker.scenario.tsx"],
             "translation": "Un selector de fecha que filtra notas por un intervalo, con la última semana y el último mes junto a su calendario."
         },
         "2gp5ulvs2elgv": {
@@ -3838,7 +3841,7 @@
         },
         "2hgw7ytfteolv": {
             "source": "A calendar that picks the days of a trip, past days disabled.",
-            "locations": ["src/calendar/calendar.example.tsx"],
+            "locations": ["src/calendar/calendar.scenario.tsx"],
             "translation": "Un calendario que elige los días de un viaje, con los días pasados desactivados."
         },
         "2hi39jiajth6c": {
@@ -3870,7 +3873,7 @@
         },
         "2hqljne24dxe9": {
             "source": "Voice messages, of which one plays at a time.",
-            "locations": ["src/player/player.example.tsx"],
+            "locations": ["src/player/player.scenario.tsx"],
             "translation": "Mensajes de voz, de los que suena uno cada vez."
         },
         "2hwretlhtmam": {
@@ -3887,12 +3890,12 @@
         },
         "2i22rhhk6rz9r": {
             "source": "A pricing page's changes, in one column or side by side.",
-            "locations": ["src/diff/diff.example.tsx"],
+            "locations": ["src/diff/diff.scenario.tsx"],
             "translation": "Los cambios de una página de precios, en una columna o uno junto al otro."
         },
         "2i2zx41gqr6f0": {
             "source": "A person and a page mentioned in a sentence.",
-            "locations": ["src/mention/mention.example.tsx"],
+            "locations": ["src/mention/mention.scenario.tsx"],
             "translation": "Una persona y una página mencionadas en una frase."
         },
         "2iamgnwjjicg5": {
@@ -3903,17 +3906,17 @@
         },
         "2iat9uxqsm9vx": {
             "source": "A press kit as cards with covers, as many to a row as fit, opened by a press and selected with a modifier or Space.",
-            "locations": ["src/grid-list/grid-list.example.tsx"],
+            "locations": ["src/grid-list/grid-list.scenario.tsx"],
             "translation": "Un dossier de prensa en tarjetas con portadas, tantas por fila como quepan, abiertas al pulsar y seleccionadas con un modificador o Espacio."
         },
         "2ibw3lxmukr29": {
             "source": "A list row's avatar and title while the row loads.",
-            "locations": ["src/skeleton/skeleton.example.tsx"],
+            "locations": ["src/skeleton/skeleton.scenario.tsx"],
             "translation": "El avatar y el título de una fila mientras carga."
         },
         "2icg545xn0t6g": {
             "source": "A project three quarters done, as a circle beside its name.",
-            "locations": ["src/progress/progress.example.tsx"],
+            "locations": ["src/progress/progress.scenario.tsx"],
             "translation": "Un proyecto completado en tres cuartas partes, como un círculo junto a su nombre."
         },
         "2ii5w705ch6pp": {
@@ -3929,7 +3932,7 @@
         },
         "2ivb7je6a6aix": {
             "source": "A date field with the day a note was archived.",
-            "locations": ["src/date-field/date-field.example.tsx"],
+            "locations": ["src/date-field/date-field.scenario.tsx"],
             "translation": "Un campo de fecha con el día en que se archivó una nota."
         },
         "2ixhtqns8rd30": {
@@ -3952,7 +3955,7 @@
         },
         "2j4hh7zszvziu": {
             "source": "A button that archives a note with an undo action.",
-            "locations": ["src/toast/toast.example.tsx"],
+            "locations": ["src/toast/toast.scenario.tsx"],
             "translation": "Un botón que archiva una nota con una acción para deshacer."
         },
         "2j71bibj9kzbr": {
@@ -3962,12 +3965,12 @@
         },
         "2j8jnpzdeh51b": {
             "source": "A conversation with buttons outside its frame, and a row that loads what came before.",
-            "locations": ["src/message-scroller/message-scroller.example.tsx"],
+            "locations": ["src/message-scroller/message-scroller.scenario.tsx"],
             "translation": "Una conversación con botones fuera de su marco y una fila que carga lo anterior."
         },
         "2j8zdq0mo1hhw": {
             "source": "A profile picture below its frame, round as an avatar shows it.",
-            "locations": ["src/cropper/cropper.example.tsx"],
+            "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "Una foto de perfil bajo su marco, redondo como lo muestra un avatar."
         },
         "2j97n0bwmdh0b": {
@@ -3983,13 +3986,13 @@
         },
         "2jbgxdhc68oob": {
             "source": "A combobox that searches people while their matches load.",
-            "locations": ["src/combobox/combobox.example.tsx"],
+            "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "Un cuadro combinado que busca personas mientras cargan sus resultados."
         },
         "2jbpfu4542c49": {
             "source": "Blocked",
             "context": "label",
-            "locations": ["src/data-table/data-table.example.tsx"],
+            "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Bloqueada"
         },
         "2jdk1gv98sopg": {
@@ -3999,12 +4002,12 @@
         },
         "2jdnk2vvvyi52": {
             "source": "A number its label scrubs, with what it settled on.",
-            "locations": ["src/number-field/number-field.example.tsx"],
+            "locations": ["src/number-field/number-field.scenario.tsx"],
             "translation": "Un número que su etiqueta ajusta arrastrando, con el valor alcanzado."
         },
         "2jeikjl7wrr9b": {
             "source": "A spring that bounces a little, its duration and bounce set apart from a curve.",
-            "locations": ["src/timing-field/timing-field.example.tsx"],
+            "locations": ["src/timing-field/timing-field.scenario.tsx"],
             "translation": "Un resorte que rebota un poco, con su duración y rebote ajustados aparte de una curva."
         },
         "2jgl6k1mfqiwp": {
@@ -4020,12 +4023,12 @@
         },
         "2jquka5qefmhs": {
             "source": "A task inline with its icon, title and accent, linking to its page.",
-            "locations": ["src/object/object.example.tsx"],
+            "locations": ["src/object/object.scenario.tsx"],
             "translation": "Una tarea en línea con su icono, título y acento, que enlaza a su página."
         },
         "2jr6xcflopdmq": {
             "source": "A card and a popover edited at once, the values they hold apart shown as mixed.",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Una tarjeta y un popover editados a la vez, con los valores en que difieren mostrados como mixtos."
         },
         "2jsiivczbz3w1": {
@@ -4053,7 +4056,7 @@
         },
         "2k1n0ha4o359q": {
             "source": "The icons of three pages: an emoji, a named icon and an uploaded image.",
-            "locations": ["src/glyph/glyph.example.tsx"],
+            "locations": ["src/glyph/glyph.scenario.tsx"],
             "translation": "Los iconos de tres páginas: un emoji, un icono con nombre y una imagen subida."
         },
         "2k2ztvksi8sdm": {
@@ -4074,17 +4077,17 @@
         },
         "2khwuoz9apxoe": {
             "source": "A note's options, ordering by title set on its own.",
-            "locations": ["src/dropdown-menu/dropdown-menu.example.tsx"],
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Las opciones de una nota, el orden por título ajustado aparte."
         },
         "2kk4eu8ypofp2": {
             "source": "A page that takes a folder dropped anywhere on it.",
-            "locations": ["src/dropzone/dropzone.example.tsx"],
+            "locations": ["src/dropzone/dropzone.scenario.tsx"],
             "translation": "Una página que acepta una carpeta soltada en cualquier parte."
         },
         "2krbsoptjvtvr": {
             "source": "Notes in a table that sorts, filters, selects, hides columns and pages.",
-            "locations": ["src/data-table/data-table.example.tsx"],
+            "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Notas en una tabla que ordena, filtra, selecciona, oculta columnas y pagina."
         },
         "2kw7q5bu5zmh1": {
@@ -4099,7 +4102,7 @@
         },
         "2l8hk3x0cxqe1": {
             "source": "A note's title typed into its group, beside its character limit.",
-            "locations": ["src/input-group/input-group.example.tsx"],
+            "locations": ["src/input-group/input-group.scenario.tsx"],
             "translation": "El título de una nota escrito en su grupo, junto a su límite de caracteres."
         },
         "2l9mvrvlg8zaj": {
@@ -4109,7 +4112,7 @@
         },
         "2lfsy7assbc93": {
             "source": "A dot per note of its length against its edits.",
-            "locations": ["src/chart/chart.example.tsx"],
+            "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Un punto por nota, su longitud frente a sus ediciones."
         },
         "2lh20cpka3kws": {
@@ -4130,7 +4133,7 @@
         },
         "2luygjwwam28k": {
             "source": "A page that cannot load while the device is offline, retrying once it reconnects.",
-            "locations": ["src/cover/cover.example.tsx"],
+            "locations": ["src/cover/cover.scenario.tsx"],
             "translation": "Una página que no carga sin conexión y reintenta al reconectarse."
         },
         "2m131cvd4sryp": {
@@ -4156,7 +4159,7 @@
         },
         "2m77ay2pdr5h8": {
             "source": "A file under review, whose changes are accepted, rejected and commented on.",
-            "locations": ["src/diff/diff.example.tsx"],
+            "locations": ["src/diff/diff.scenario.tsx"],
             "translation": "Un archivo en revisión cuyos cambios se aceptan, rechazan y comentan."
         },
         "2m818l3dpe6mn": {
@@ -4172,7 +4175,7 @@
         },
         "2meulfnnjtibf": {
             "source": "A page the person may not open, with a way to sign in as someone else.",
-            "locations": ["src/cover/cover.example.tsx"],
+            "locations": ["src/cover/cover.scenario.tsx"],
             "translation": "Una página que la persona no puede abrir, con una forma de entrar como otra persona."
         },
         "2mo7nz8u1kvxt": {
@@ -4187,18 +4190,18 @@
         },
         "2mt8xc5py04it": {
             "source": "A notebook's pin, set on its own.",
-            "locations": ["src/context-menu/context-menu.example.tsx"],
+            "locations": ["src/context-menu/context-menu.scenario.tsx"],
             "translation": "El anclado de una libreta, ajustado aparte."
         },
         "2mwqrxz8pxe5i": {
             "source": "Urgent",
             "context": "label",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "Urgente"
         },
         "2myavz7rec2u7": {
             "source": "A project's color chosen from every swatch, cyan checked.",
-            "locations": ["src/color-swatch-picker/color-swatch-picker.example.tsx"],
+            "locations": ["src/color-swatch-picker/color-swatch-picker.scenario.tsx"],
             "translation": "El color de un proyecto elegido entre todas las muestras, con el cian marcado."
         },
         "2n00m2y01xx4o": {
@@ -4214,7 +4217,7 @@
         },
         "2n1roe9zei5yr": {
             "source": "The pages above a page, the ones after the first in a menu.",
-            "locations": ["src/overflow/overflow.example.tsx"],
+            "locations": ["src/overflow/overflow.scenario.tsx"],
             "translation": "Las páginas por encima de una página, las posteriores a la primera en un menú."
         },
         "2n5nnq4vmkeop": {
@@ -4266,13 +4269,13 @@
         },
         "2nnsmzv26w0qf": {
             "source": "A project's color before one is chosen.",
-            "locations": ["src/color-swatch-picker/color-swatch-picker.example.tsx"],
+            "locations": ["src/color-swatch-picker/color-swatch-picker.scenario.tsx"],
             "translation": "El color de un proyecto antes de elegir uno."
         },
         "2nt5uim6jm0pu": {
             "source": "Delete",
             "context": "action",
-            "locations": ["src/action/action.example.tsx", "src/action/action.ts"],
+            "locations": ["src/action/action.scenario.tsx", "src/action/action.ts"],
             "translation": "Eliminar"
         },
         "2nvadoov1dhbb": {
@@ -4350,7 +4353,7 @@
         },
         "2p447xdpo41ab": {
             "source": "A color as people see it: lightness and chroma, the hue, and each as a number.",
-            "locations": ["src/color-picker/color-picker.example.tsx"],
+            "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "Un color como lo ve la gente: luminosidad y croma, el tono y cada uno como número."
         },
         "2p4vy2qfxb18c": {
@@ -4377,7 +4380,7 @@
         },
         "2phnhszsriodo": {
             "source": "A card's design in sections, from its position to its motion, as a design tool's panel.",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "El diseño de una tarjeta en secciones, de su posición a su movimiento, como el panel de una herramienta de diseño."
         },
         "2plxwawh7lg7": {
@@ -4388,7 +4391,7 @@
         },
         "2prt0lmej95s4": {
             "source": "A lost connection's toast that stays while it retries, then turns into one that it is back.",
-            "locations": ["src/toast/toast.example.tsx"],
+            "locations": ["src/toast/toast.scenario.tsx"],
             "translation": "El aviso de una conexión perdida que se queda mientras reintenta y luego dice que ha vuelto."
         },
         "2pu1ypeqs6c3n": {
@@ -4421,17 +4424,17 @@
         },
         "2qd95aebiary6": {
             "source": "A note's properties, each label above its value.",
-            "locations": ["src/data-list/data-list.example.tsx"],
+            "locations": ["src/data-list/data-list.scenario.tsx"],
             "translation": "Las propiedades de una nota, cada etiqueta sobre su valor."
         },
         "2qgcmkmrlziep": {
             "source": "CSS's ease out as a curve, edited on its plot.",
-            "locations": ["src/timing-field/timing-field.example.tsx"],
+            "locations": ["src/timing-field/timing-field.scenario.tsx"],
             "translation": "El ease out de CSS como curva, editado en su gráfico."
         },
         "2qgkrhupk0brf": {
             "source": "A search box that names itself for assistive technology.",
-            "locations": ["src/input/input.example.tsx"],
+            "locations": ["src/input/input.scenario.tsx"],
             "translation": "Un cuadro de búsqueda que se nombra para tecnologías de apoyo."
         },
         "2qhqei3e168g9": {
@@ -4455,12 +4458,12 @@
         "2qogb3d19lowr": {
             "source": "Rename",
             "context": "action",
-            "locations": ["src/action/action-bar.example.tsx"],
+            "locations": ["src/action/action-bar.scenario.tsx"],
             "translation": "Cambiar nombre"
         },
         "2qpexip8uhh3v": {
             "source": "A team's launch week in a month, week, day and agenda view, events moved and created.",
-            "locations": ["src/event-calendar/event-calendar.example.tsx"],
+            "locations": ["src/event-calendar/event-calendar.scenario.tsx"],
             "translation": "La semana de lanzamiento de un equipo en vista de mes, semana, día y agenda, con eventos movidos y creados."
         },
         "2qq4j6z1fk9wj": {
@@ -4497,7 +4500,7 @@
         },
         "2r2wh2wb52gmb": {
             "source": "A booked ferry, confirmed in a soft bubble.",
-            "locations": ["src/bubble/bubble.example.tsx"],
+            "locations": ["src/bubble/bubble.scenario.tsx"],
             "translation": "Un ferri reservado, confirmado en una burbuja suave."
         },
         "2r95awhyqylle": {
@@ -4519,12 +4522,12 @@
         "2rcw0jcncuswv": {
             "source": "Type",
             "context": "label",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Tipo"
         },
         "2rg2py7dmxvve": {
             "source": "A size picker as a segmented track, its chosen segment raised.",
-            "locations": ["src/toggle-group/toggle-group.example.tsx"],
+            "locations": ["src/toggle-group/toggle-group.scenario.tsx"],
             "translation": "Un selector de tamaño como pista segmentada, con el segmento elegido elevado."
         },
         "2rj9qkl802yay": {
@@ -4547,7 +4550,7 @@
         },
         "2rqpjzmkxhnl5": {
             "source": "The editor's zoom levels, the largest set on its own.",
-            "locations": ["src/menubar/menubar.example.tsx"],
+            "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "Los niveles de zoom del editor, el mayor ajustado aparte."
         },
         "2rti5re4x7nrc": {
@@ -4614,7 +4617,7 @@
         },
         "2szig9ky1ti1j": {
             "source": "The confirmation to delete a notebook open over the page.",
-            "locations": ["src/alert-dialog/alert-dialog.example.tsx"],
+            "locations": ["src/alert-dialog/alert-dialog.scenario.tsx"],
             "translation": "La confirmación para eliminar un cuaderno, abierta sobre la página."
         },
         "2t1xd2v35jfmt": {
@@ -4625,7 +4628,7 @@
         },
         "2t2cem3x2wj8e": {
             "source": "A help page's questions with every answer open.",
-            "locations": ["src/accordion/accordion.example.tsx"],
+            "locations": ["src/accordion/accordion.scenario.tsx"],
             "translation": "Las preguntas de una página de ayuda con todas las respuestas abiertas."
         },
         "2t3qpz0y7d5vc": {
@@ -4657,7 +4660,7 @@
         },
         "2tkyt3z5rgg9b": {
             "source": "A conversation between two people, each person's bubbles tight where they meet.",
-            "locations": ["src/bubble/bubble.example.tsx"],
+            "locations": ["src/bubble/bubble.scenario.tsx"],
             "translation": "Una conversación entre dos personas, con las burbujas de cada una juntas donde se encuentran."
         },
         "2tli2wus0yg8j": {
@@ -4668,7 +4671,7 @@
         },
         "2totwf045il5v": {
             "source": "A card of the notes written this month: the figure, its change and the months before.",
-            "locations": ["src/chart/chart.example.tsx"],
+            "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Una tarjeta de las notas escritas este mes: la cifra, su cambio y los meses anteriores."
         },
         "2tpbn8hpv2gs": {
@@ -4689,7 +4692,7 @@
         },
         "2u9mpjc7rsh7s": {
             "source": "A function's changes in its language's colors.",
-            "locations": ["src/diff/diff.example.tsx"],
+            "locations": ["src/diff/diff.scenario.tsx"],
             "translation": "Los cambios de una función en los colores de su lenguaje."
         },
         "2ujiei0acqrta": {
@@ -4701,7 +4704,7 @@
         "2ukk2ib42klh9": {
             "source": "Backdrop",
             "context": "label",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Fondo"
         },
         "2unilo3vrj6cd": {
@@ -4728,7 +4731,7 @@
         },
         "2uzod3xsrrtq7": {
             "source": "A note's link with the button that copies it, alone and in its field.",
-            "locations": ["src/copy-button/copy-button.example.tsx"],
+            "locations": ["src/copy-button/copy-button.scenario.tsx"],
             "translation": "El enlace de una nota con el botón que lo copia, solo y en su campo."
         },
         "2uzruub8xt41j": {
@@ -4779,7 +4782,7 @@
         },
         "2vo6qlx43ycjk": {
             "source": "A help page's questions, the billing question set on its own.",
-            "locations": ["src/accordion/accordion.example.tsx"],
+            "locations": ["src/accordion/accordion.scenario.tsx"],
             "translation": "Las preguntas de una página de ayuda, la de facturación ajustada aparte."
         },
         "2vpl92sfd5yau": {
@@ -4807,7 +4810,7 @@
         },
         "2wadijlutut3b": {
             "source": "Five thousand people in one column under a search field, with only the rows in view in the document.",
-            "locations": ["src/grid-list/grid-list.example.tsx"],
+            "locations": ["src/grid-list/grid-list.scenario.tsx"],
             "translation": "Cinco mil personas en una columna bajo un campo de búsqueda, con solo las filas visibles en el documento."
         },
         "2wbrj6pt04xb6": {
@@ -4818,12 +4821,12 @@
         },
         "2wgop54kpshy5": {
             "source": "A number between its buttons, from the parts.",
-            "locations": ["src/number-field/number-field.example.tsx"],
+            "locations": ["src/number-field/number-field.scenario.tsx"],
             "translation": "Un número entre sus botones, a partir de las piezas."
         },
         "2whde81l3gidr": {
             "source": "Two messages of a team's channel, with actions over the one pointed at.",
-            "locations": ["src/message/message.example.tsx"],
+            "locations": ["src/message/message.scenario.tsx"],
             "translation": "Dos mensajes del canal de un equipo, con acciones sobre el que se señala."
         },
         "2wl0cn5m1tgch": {
@@ -4865,7 +4868,7 @@
         },
         "2x7b4xqt7k23d": {
             "source": "A note's tabs, a mark sliding to the selected one.",
-            "locations": ["src/tabs/tabs.example.tsx"],
+            "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Las pestañas de una nota, con una marca que se desliza a la seleccionada."
         },
         "2x7sbjtj5o21e": {
@@ -4876,7 +4879,7 @@
         },
         "2xjvva365tre8": {
             "source": "A list narrowed by what a person types.",
-            "locations": ["src/search-field/search-field.example.tsx"],
+            "locations": ["src/search-field/search-field.scenario.tsx"],
             "translation": "Una lista filtrada por lo que se escribe."
         },
         "2xoxx67hpc1m": {
@@ -4887,12 +4890,12 @@
         },
         "2xp18wmnuu368": {
             "source": "Red, green and blue as sliders.",
-            "locations": ["src/color-picker/color-picker.example.tsx"],
+            "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "Rojo, verde y azul como controles deslizantes."
         },
         "2xp9krg1dk037": {
             "source": "A drawer that shares a note, and opens another one over it to pick a person.",
-            "locations": ["src/drawer/drawer.example.tsx"],
+            "locations": ["src/drawer/drawer.scenario.tsx"],
             "translation": "Un cajón que comparte una nota y abre otro encima para elegir a una persona."
         },
         "2xrhv42dn55li": {
@@ -4913,7 +4916,7 @@
         },
         "2xx8exbba83ce": {
             "source": "A thousand tasks in a virtual list whose rows mount only in view, reordered by drags and keys.",
-            "locations": ["src/sortable/sortable.example.tsx"],
+            "locations": ["src/sortable/sortable.scenario.tsx"],
             "translation": "Mil tareas en una lista virtual cuyas filas solo se montan a la vista, reordenadas arrastrando y con teclas."
         },
         "2y22nlnbtshm": {
@@ -4924,7 +4927,7 @@
         },
         "2y6hvvikyrl1t": {
             "source": "The image size popover open beside its trigger.",
-            "locations": ["src/popover/popover.example.tsx"],
+            "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "El popover del tamaño de imagen, abierto junto a su botón."
         },
         "2yeityv9zgp2v": {
@@ -4952,16 +4955,16 @@
         },
         "2yj8lwjujj5vg": {
             "source": "A popover that edits the size of an image in a note.",
-            "locations": ["src/popover/popover.example.tsx"],
+            "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "Un popover que edita el tamaño de una imagen en una nota."
         },
         "2yjyb2dpil9jc": {
             "source": "State",
             "context": "label",
             "locations": [
-                "src/filter/filter.example.tsx",
+                "src/filter/filter.scenario.tsx",
                 "src/motion-field/motion-field.tsx",
-                "src/sort/sort.example.tsx"
+                "src/sort/sort.scenario.tsx"
             ],
             "translation": "Estado"
         },
@@ -4973,7 +4976,7 @@
         },
         "2yk0x64vrobdg": {
             "source": "The photos of a note one at a time.",
-            "locations": ["src/carousel/carousel.example.tsx"],
+            "locations": ["src/carousel/carousel.scenario.tsx"],
             "translation": "Las fotos de una nota, de una en una."
         },
         "2yncof4virg31": {
@@ -4983,7 +4986,7 @@
         },
         "2ys31zv7p6fly": {
             "source": "A label's color chosen from three swatches the caller lays out.",
-            "locations": ["src/color-swatch-picker/color-swatch-picker.example.tsx"],
+            "locations": ["src/color-swatch-picker/color-swatch-picker.scenario.tsx"],
             "translation": "El color de una etiqueta elegido entre tres muestras que dispone quien llama."
         },
         "2yz3xkfdwyi8g": {
@@ -4995,7 +4998,7 @@
         "2z72wgfvup7ai": {
             "source": "Person",
             "context": "label",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "Persona"
         },
         "2zb6lzqukagjq": {
@@ -5010,7 +5013,7 @@
         },
         "2zclajeo99710": {
             "source": "An article centered at a readable line length.",
-            "locations": ["src/center/center.example.tsx"],
+            "locations": ["src/center/center.scenario.tsx"],
             "translation": "Un artículo centrado a una longitud de línea legible."
         },
         "2zcturay7mlsh": {
@@ -5020,7 +5023,7 @@
         },
         "2zjf6evpntvly": {
             "source": "An app's menus, the ones that do not fit opening from one more.",
-            "locations": ["src/overflow/overflow.example.tsx"],
+            "locations": ["src/overflow/overflow.scenario.tsx"],
             "translation": "Los menús de una app, los que no caben abiertos desde uno más."
         },
         "2zn4fh5w854n9": {
@@ -5053,7 +5056,7 @@
         },
         "30asbenlm3hou": {
             "source": "The notebooks a note moves to, the archive set on its own.",
-            "locations": ["src/combobox/combobox.example.tsx"],
+            "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "Las libretas a las que se mueve una nota, el archivo ajustado aparte."
         },
         "30cjmcsf7gij5": {
@@ -5069,18 +5072,18 @@
         },
         "30gezpeif4h37": {
             "source": "A password a person gives.",
-            "locations": ["src/password-field/password-field.example.tsx"],
+            "locations": ["src/password-field/password-field.scenario.tsx"],
             "translation": "Una contraseña que da una persona."
         },
         "30mioomgnwwbr": {
             "source": "The symbol grid with two symbols unavailable, which the arrow keys pass over.",
-            "locations": ["src/grid-list/grid-list.example.tsx"],
+            "locations": ["src/grid-list/grid-list.scenario.tsx"],
             "translation": "La cuadrícula de símbolos con dos no disponibles, que las flechas saltan."
         },
         "30n5nb436zsk0": {
             "source": "Days",
             "context": "label",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "Días"
         },
         "30pd0ll0rvuhi": {
@@ -5090,7 +5093,7 @@
         },
         "30y2f4hj3ciej": {
             "source": "A card's title and three lines of text while the card loads.",
-            "locations": ["src/skeleton/skeleton.example.tsx"],
+            "locations": ["src/skeleton/skeleton.scenario.tsx"],
             "translation": "El título de una tarjeta y tres líneas de texto mientras la tarjeta carga."
         },
         "311shrzquzx3q": {
@@ -5108,9 +5111,9 @@
             "source": "Due",
             "context": "label",
             "locations": [
-                "src/action/action.example.tsx",
-                "src/filter/filter.example.tsx",
-                "src/sort/sort.example.tsx"
+                "src/action/action.scenario.tsx",
+                "src/filter/filter.scenario.tsx",
+                "src/sort/sort.scenario.tsx"
             ],
             "translation": "Vence"
         },
@@ -5144,7 +5147,7 @@
         },
         "31wxzqp1s0mkf": {
             "source": "The notes written each month in the work notebook as a filled area.",
-            "locations": ["src/chart/chart.example.tsx"],
+            "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Las notas escritas cada mes en el cuaderno de trabajo como un área rellena."
         },
         "324ng8rnpk12s": {
@@ -5223,7 +5226,7 @@
         },
         "338n7jq91izpc": {
             "source": "An icon button named by text only assistive technology reads.",
-            "locations": ["src/visually-hidden/visually-hidden.example.tsx"],
+            "locations": ["src/visually-hidden/visually-hidden.scenario.tsx"],
             "translation": "Un botón de icono nombrado con texto que solo leen las tecnologías de apoyo."
         },
         "33efq55jxfavh": {
@@ -5240,23 +5243,23 @@
         },
         "33sv2csjta1zl": {
             "source": "The six-digit sign-in code marked invalid.",
-            "locations": ["src/otp-field/otp-field.example.tsx"],
+            "locations": ["src/otp-field/otp-field.scenario.tsx"],
             "translation": "El código de inicio de sesión de seis dígitos marcado como no válido."
         },
         "33tuu5ibwhcvp": {
             "source": "A trip checked by a schema, whose save fails the first time.",
-            "locations": ["src/form/form.example.tsx"],
+            "locations": ["src/form/form.scenario.tsx"],
             "translation": "Un viaje comprobado por un esquema, cuyo guardado falla la primera vez."
         },
         "345tqe6jad157": {
             "source": "Note",
             "context": "title",
-            "locations": ["src/action/action-menu.example.tsx"],
+            "locations": ["src/action/action-menu.scenario.tsx"],
             "translation": "Nota"
         },
         "347mt6zm46zy8": {
             "source": "A budget with its values written out, and one a person only reads.",
-            "locations": ["src/slider/slider.example.tsx"],
+            "locations": ["src/slider/slider.scenario.tsx"],
             "translation": "Un presupuesto con sus valores escritos, y otro que solo se lee."
         },
         "348218554v05n": {
@@ -5272,7 +5275,7 @@
         },
         "34ae83dl5pzw0": {
             "source": "A calendar at the end of October with the thirtieth selected and the fourth as today.",
-            "locations": ["src/calendar/calendar.example.tsx"],
+            "locations": ["src/calendar/calendar.scenario.tsx"],
             "translation": "Un calendario a finales de octubre con el día treinta seleccionado y el cuatro como hoy."
         },
         "34l19jm9wy458": {
@@ -5294,12 +5297,12 @@
         },
         "34se1dafn8r27": {
             "source": "A film with captions.",
-            "locations": ["src/player/player.example.tsx"],
+            "locations": ["src/player/player.scenario.tsx"],
             "translation": "Una película con subtítulos."
         },
         "34z3kdpn5fdmi": {
             "source": "A list of notes while its next page loads.",
-            "locations": ["src/load-more/load-more.example.tsx"],
+            "locations": ["src/load-more/load-more.scenario.tsx"],
             "translation": "Una lista de notas mientras carga su página siguiente."
         },
         "34z8awtamst71": {
@@ -5328,7 +5331,7 @@
         },
         "3596uuqgh2q2o": {
             "source": "An answer as an agent writes it, its finished blocks staying as they are.",
-            "locations": ["src/rich-text/rich-text.example.tsx"],
+            "locations": ["src/rich-text/rich-text.scenario.tsx"],
             "translation": "Una respuesta mientras un agente la escribe, con sus bloques terminados tal como están."
         },
         "3596x8ywzdi2f": {
@@ -5339,7 +5342,7 @@
         },
         "35arx4mernip7": {
             "source": "A page that loads, with the spinner over a line saying what it waits for.",
-            "locations": ["src/spinner/spinner.example.tsx"],
+            "locations": ["src/spinner/spinner.scenario.tsx"],
             "translation": "Una página que carga, con el indicador sobre una línea que dice qué espera."
         },
         "35as21n845w5k": {
@@ -5349,7 +5352,7 @@
         },
         "35d67m228cqbj": {
             "source": "The channels a person is told by, under their legend.",
-            "locations": ["src/field/field.example.tsx"],
+            "locations": ["src/field/field.scenario.tsx"],
             "translation": "Los canales por los que se avisa a una persona, bajo su leyenda."
         },
         "35d8g10rtxl8y": {
@@ -5366,7 +5369,7 @@
         },
         "35g43hflijqh1": {
             "source": "A paragraph with a footnote and a warning alert.",
-            "locations": ["src/prose/prose.example.tsx"],
+            "locations": ["src/prose/prose.scenario.tsx"],
             "translation": "Un párrafo con una nota al pie y una alerta de aviso."
         },
         "35hit0ei7n6dd": {
@@ -5377,7 +5380,7 @@
         },
         "35j62bwhmk5ao": {
             "source": "The notes written each month, stacked by notebook, with a legend.",
-            "locations": ["src/chart/chart.example.tsx"],
+            "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Las notas escritas cada mes, apiladas por cuaderno, con leyenda."
         },
         "35l5ibpsh5hh2": {
@@ -5397,7 +5400,7 @@
         },
         "35y6hgtzuqurq": {
             "source": "The keyframes of an opacity track along its time, the middle one selected.",
-            "locations": ["src/motion-field/motion-field.example.tsx"],
+            "locations": ["src/motion-field/motion-field.scenario.tsx"],
             "translation": "Los fotogramas clave de una pista de opacidad a lo largo de su tiempo, con el del medio seleccionado."
         },
         "35z5vubzhhzgs": {
@@ -5434,7 +5437,7 @@
         "36kqa7e3ry4c0": {
             "source": "Publish",
             "context": "action",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "Publicar"
         },
         "36kw0q7h23m7p": {
@@ -5444,7 +5447,7 @@
         },
         "36mr81dtmf4vm": {
             "source": "An application's documents, two to four of them, which its form submits.",
-            "locations": ["src/dropzone/dropzone.example.tsx"],
+            "locations": ["src/dropzone/dropzone.scenario.tsx"],
             "translation": "Los documentos de una solicitud, de dos a cuatro, que envía su formulario."
         },
         "36prrxu6iqowt": {
@@ -5521,17 +5524,17 @@
         },
         "37zwm5rexw2jl": {
             "source": "A comment box that grows with what the person writes.",
-            "locations": ["src/textarea/textarea.example.tsx"],
+            "locations": ["src/textarea/textarea.scenario.tsx"],
             "translation": "Un cuadro de comentario que crece con lo que se escribe."
         },
         "382cizv2nyh9o": {
             "source": "Notebooks and their notes as a tree, opening a note on selection.",
-            "locations": ["src/tree/tree.example.tsx"],
+            "locations": ["src/tree/tree.scenario.tsx"],
             "translation": "Cuadernos y sus notas como árbol, abriendo una nota al seleccionarla."
         },
         "382nuk6eoo6rh": {
             "source": "A question for an assistant in its frame, with its send button below.",
-            "locations": ["src/composer/composer.example.tsx"],
+            "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Una pregunta para un asistente en su marco, con el botón de enviar debajo."
         },
         "383h8vbks936t": {
@@ -5542,12 +5545,12 @@
         },
         "3848xknsysnm5": {
             "source": "The sharing options of a note in a drawer from the bottom.",
-            "locations": ["src/drawer/drawer.example.tsx"],
+            "locations": ["src/drawer/drawer.scenario.tsx"],
             "translation": "Las opciones para compartir una nota en un cajón desde abajo."
         },
         "387nmzxymumgp": {
             "source": "A note's split save button: save, and a menu button for the other ways to save.",
-            "locations": ["src/button-group/button-group.example.tsx"],
+            "locations": ["src/button-group/button-group.scenario.tsx"],
             "translation": "El botón de guardar dividido de una nota: guardar, y un botón de menú para las otras formas de guardar."
         },
         "389dhhqpmzix": {
@@ -5557,7 +5560,7 @@
         },
         "38bhpxejt3aww": {
             "source": "A notebook's recent notes, one archivable and one opened by a link.",
-            "locations": ["src/item/item.example.tsx"],
+            "locations": ["src/item/item.scenario.tsx"],
             "translation": "Las notas recientes de un cuaderno, una archivable y otra abierta por un enlace."
         },
         "38d9g2nszy38g": {
@@ -5572,7 +5575,7 @@
         },
         "38hwv3hvm0jo5": {
             "source": "A list box without options, showing its empty note.",
-            "locations": ["src/list-box/list-box.example.tsx"],
+            "locations": ["src/list-box/list-box.scenario.tsx"],
             "translation": "Un cuadro de lista sin opciones que muestra su nota de vacío."
         },
         "38jugw8zvg2uh": {
@@ -5624,7 +5627,7 @@
         },
         "38u0fbesc0z35": {
             "source": "A calendar that picks a stay across two months shown side by side.",
-            "locations": ["src/calendar/calendar.example.tsx"],
+            "locations": ["src/calendar/calendar.scenario.tsx"],
             "translation": "Un calendario que elige una estancia en dos meses mostrados uno junto al otro."
         },
         "38u0l58mhsshd": {
@@ -5652,7 +5655,7 @@
         },
         "39ed4zrpmx6g2": {
             "source": "A note's actions open below their button.",
-            "locations": ["src/dropdown-menu/dropdown-menu.example.tsx"],
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Las acciones de una nota abiertas bajo su botón."
         },
         "39qn6a3cl348o": {
@@ -5667,7 +5670,7 @@
         },
         "39xsleqrdgqrw": {
             "source": "The pages of a long note list, on its second page.",
-            "locations": ["src/pagination/pagination.example.tsx"],
+            "locations": ["src/pagination/pagination.scenario.tsx"],
             "translation": "Las páginas de una larga lista de notas, en su segunda página."
         },
         "3a0krp4qmqc7d": {
@@ -5688,7 +5691,7 @@
         },
         "3a66k8tr4txnp": {
             "source": "A long trail with its middle steps left out.",
-            "locations": ["src/breadcrumb/breadcrumb.example.tsx"],
+            "locations": ["src/breadcrumb/breadcrumb.scenario.tsx"],
             "translation": "Una ruta larga con sus pasos intermedios omitidos."
         },
         "3ab4jhwt9r85y": {
@@ -5699,7 +5702,7 @@
         },
         "3afcy9xrrzomy": {
             "source": "A grid that places a box's children at its top start.",
-            "locations": ["src/alignment-field/alignment-field.example.tsx"],
+            "locations": ["src/alignment-field/alignment-field.scenario.tsx"],
             "translation": "Una cuadrícula que coloca los hijos de una caja arriba al inicio."
         },
         "3ak8ekoutuq3x": {
@@ -5714,17 +5717,17 @@
         },
         "3apbei849wnzn": {
             "source": "A workspace's palette: tasks with their actions and detail, assigning, and views.",
-            "locations": ["src/palette/palette.example.tsx"],
+            "locations": ["src/palette/palette.scenario.tsx"],
             "translation": "La paleta de un espacio de trabajo: tareas con sus acciones y detalle, asignación y vistas."
         },
         "3arm7ggpimgi5": {
             "source": "Every tag of a note shown after the request.",
-            "locations": ["src/collapsible/collapsible.example.tsx"],
+            "locations": ["src/collapsible/collapsible.scenario.tsx"],
             "translation": "Todas las etiquetas de una nota mostradas tras la petición."
         },
         "3aujc81lq237l": {
             "source": "The mention's profile card open below the mention.",
-            "locations": ["src/hover-card/hover-card.example.tsx"],
+            "locations": ["src/hover-card/hover-card.scenario.tsx"],
             "translation": "La tarjeta de perfil de la mención, abierta bajo la mención."
         },
         "3av9nkhvniq6c": {
@@ -5777,12 +5780,12 @@
         "3b997b012jfmv": {
             "source": "Effects",
             "context": "title",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Efectos"
         },
         "3bd61au37w2zh": {
             "source": "A photo's thirds over its frame, to line up a horizon.",
-            "locations": ["src/cropper/cropper.example.tsx"],
+            "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "Los tercios de una foto sobre su marco, para alinear un horizonte."
         },
         "3be28vjtqhymr": {
@@ -5798,12 +5801,12 @@
         },
         "3bisyjf11e3es": {
             "source": "Conditions of every kind, with a set of which any holds.",
-            "locations": ["src/filter/filter.example.tsx"],
+            "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Condiciones de todo tipo, con un grupo del que se cumple cualquiera."
         },
         "3blqv85dj44cg": {
             "source": "A trip's photos in columns, each under the shortest.",
-            "locations": ["src/gallery/gallery.example.tsx"],
+            "locations": ["src/gallery/gallery.scenario.tsx"],
             "translation": "Las fotos de un viaje en columnas, cada una bajo la más corta."
         },
         "3bmq9sia3ukrs": {
@@ -5837,7 +5840,7 @@
         },
         "3bvod1io31fs5": {
             "source": "A ticket in one row, which takes a PDF or a picture.",
-            "locations": ["src/dropzone/dropzone.example.tsx"],
+            "locations": ["src/dropzone/dropzone.scenario.tsx"],
             "translation": "Un tique en una fila, que acepta un PDF o una imagen."
         },
         "3bx5ycxps0n0z": {
@@ -5847,7 +5850,7 @@
         },
         "3by4nrlb68acw": {
             "source": "An inbox beside the open message, its list between 240 and 480 pixels.",
-            "locations": ["src/resizable/resizable.example.tsx"],
+            "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Una bandeja de entrada junto al mensaje abierto, con su lista entre 240 y 480 píxeles."
         },
         "3byzggfaaf929": {
@@ -5857,7 +5860,7 @@
         },
         "3bz9k5vedtoyf": {
             "source": "A width in pixels, rem or percent, typed as a sum or scrubbed by its mark.",
-            "locations": ["src/number-field/number-field.example.tsx"],
+            "locations": ["src/number-field/number-field.scenario.tsx"],
             "translation": "Un ancho en píxeles, rem o porcentaje, escrito como una suma o arrastrado desde su marca."
         },
         "3cb5e8jmbsmnh": {
@@ -5877,18 +5880,18 @@
         },
         "3ciyci5wa1wun": {
             "source": "An agent's run, each step's time beside its bar.",
-            "locations": ["src/timeline/timeline.example.tsx"],
+            "locations": ["src/timeline/timeline.scenario.tsx"],
             "translation": "La ejecución de un agente, con el tiempo de cada paso junto a su barra."
         },
         "3cj2b05obrjh4": {
             "source": "An editor's File and Edit menus.",
-            "locations": ["src/menubar/menubar.example.tsx"],
+            "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "Los menús Archivo y Edición de un editor."
         },
         "3clqepzfcud8": {
             "source": "Done",
             "context": "option",
-            "locations": ["src/filter/filter.example.tsx"],
+            "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Hecha"
         },
         "3cme081al8kn3": {
@@ -5939,7 +5942,7 @@
         },
         "3ddjbs9vfl0rd": {
             "source": "A footer whose links a vertical line divides.",
-            "locations": ["src/separator/separator.example.tsx"],
+            "locations": ["src/separator/separator.scenario.tsx"],
             "translation": "Un pie cuyos enlaces separa una línea vertical."
         },
         "3diunsxm2tnlw": {
@@ -5955,12 +5958,12 @@
         },
         "3dlqikpteq7ej": {
             "source": "A donut of the share of each notebook, its total of notes in the middle.",
-            "locations": ["src/chart/chart.example.tsx"],
+            "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Un anillo con la parte de cada cuaderno y el total de notas en el centro."
         },
         "3dmb9x7bnn2cn": {
             "source": "A label above the field it names.",
-            "locations": ["src/label/label.example.tsx"],
+            "locations": ["src/label/label.scenario.tsx"],
             "translation": "Una etiqueta sobre el campo que nombra."
         },
         "3dmr14c59l1kn": {
@@ -5982,7 +5985,7 @@
         },
         "3dph18y7s37h1": {
             "source": "Some lines of a file, with a marked one and those a person selects by their numbers.",
-            "locations": ["src/code-block/code-block.example.tsx"],
+            "locations": ["src/code-block/code-block.scenario.tsx"],
             "translation": "Algunas líneas de un archivo, con una marcada y las que se eligen por sus números."
         },
         "3dro5anonr7xk": {
@@ -5993,7 +5996,7 @@
         },
         "3dw9r5fndm8ia": {
             "source": "A moved file's patch, which has only the lines it changes.",
-            "locations": ["src/diff/diff.example.tsx"],
+            "locations": ["src/diff/diff.scenario.tsx"],
             "translation": "El parche de un archivo movido, que solo tiene las líneas que cambia."
         },
         "3dxo3c8vsihw1": {
@@ -6003,12 +6006,12 @@
         },
         "3e00zk7ivg272": {
             "source": "The bold toggle turned on.",
-            "locations": ["src/toggle/toggle.example.tsx"],
+            "locations": ["src/toggle/toggle.scenario.tsx"],
             "translation": "El botón de negrita activado."
         },
         "3e1pnb30nv5tn": {
             "source": "The trail from a notebook to one of its notes.",
-            "locations": ["src/breadcrumb/breadcrumb.example.tsx"],
+            "locations": ["src/breadcrumb/breadcrumb.scenario.tsx"],
             "translation": "La ruta de un cuaderno a una de sus notas."
         },
         "3e2dedym5t3sh": {
@@ -6022,7 +6025,7 @@
         },
         "3e3iho6vspkv0": {
             "source": "A note whose edits outlive the page, and which asks before it is left.",
-            "locations": ["src/form/form.example.tsx"],
+            "locations": ["src/form/form.scenario.tsx"],
             "translation": "Una nota cuyas ediciones sobreviven a la página y que pregunta antes de salir."
         },
         "3e3nkbisxuo77": {
@@ -6033,7 +6036,7 @@
         "3e59hkqc1k7ya": {
             "source": "Auto layout",
             "context": "label",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Diseño automático"
         },
         "3e8mbx3eutorn": {
@@ -6043,12 +6046,12 @@
         },
         "3e8vtligz479l": {
             "source": "An agent's turn as it happens: open while it works, and a summary once done.",
-            "locations": ["src/marker/marker.example.tsx"],
+            "locations": ["src/marker/marker.scenario.tsx"],
             "translation": "El turno de un agente mientras ocurre: abierto mientras trabaja y un resumen al terminar."
         },
         "3e8yg0alpf3yx": {
             "source": "A team's week with people side by side, calendars listed, two zones and shared free time.",
-            "locations": ["src/event-calendar/event-calendar.example.tsx"],
+            "locations": ["src/event-calendar/event-calendar.scenario.tsx"],
             "translation": "La semana de un equipo con las personas una junto a otra, calendarios listados, dos zonas y tiempo libre compartido."
         },
         "3e96egg7aeslb": {
@@ -6058,12 +6061,12 @@
         },
         "3eerysz70bdc2": {
             "source": "Constraints that take no change now.",
-            "locations": ["src/constraint-field/constraint-field.example.tsx"],
+            "locations": ["src/constraint-field/constraint-field.scenario.tsx"],
             "translation": "Restricciones que ahora no admiten cambios."
         },
         "3eigyinl8tbcv": {
             "source": "A grid list without symbols, showing its empty note.",
-            "locations": ["src/grid-list/grid-list.example.tsx"],
+            "locations": ["src/grid-list/grid-list.scenario.tsx"],
             "translation": "Una lista en cuadrícula sin símbolos que muestra su nota de vacío."
         },
         "3ekmprmbslx1j": {
@@ -6079,12 +6082,12 @@
         },
         "3eoqeb6lblp2y": {
             "source": "A person's profile while the pointer rests on a mention.",
-            "locations": ["src/hover-card/hover-card.example.tsx"],
+            "locations": ["src/hover-card/hover-card.scenario.tsx"],
             "translation": "El perfil de una persona mientras el puntero reposa sobre una mención."
         },
         "3eqh9fvtljcnk": {
             "source": "A backlog of five hundred cards that mounts only the cards in view.",
-            "locations": ["src/board/board.example.tsx"],
+            "locations": ["src/board/board.scenario.tsx"],
             "translation": "Un backlog de quinientas tarjetas que solo monta las visibles."
         },
         "3ez4h1yhk0cfa": {
@@ -6100,7 +6103,7 @@
         },
         "3fbqxt92ubswp": {
             "source": "A launch plan in three columns, cards and columns moving by pointer, touch and keys.",
-            "locations": ["src/board/board.example.tsx"],
+            "locations": ["src/board/board.scenario.tsx"],
             "translation": "Un plan de lanzamiento en tres columnas, con tarjetas y columnas movidas por puntero, toque y teclas."
         },
         "3fnd35ftutz6s": {
@@ -6141,7 +6144,7 @@
         },
         "3g9m8ubsgjzj6": {
             "source": "Files in panes, which split, merge and keep what is typed in them.",
-            "locations": ["src/pane/pane.example.tsx"],
+            "locations": ["src/pane/pane.scenario.tsx"],
             "translation": "Archivos en paneles que se dividen, se unen y guardan lo escrito."
         },
         "3gfd4111fy6mo": {
@@ -6157,7 +6160,7 @@
         },
         "3go06bqk5a4s2": {
             "source": "A conversation that starts at its newest message, loads older ones above and follows new ones.",
-            "locations": ["src/feed/feed.example.tsx"],
+            "locations": ["src/feed/feed.scenario.tsx"],
             "translation": "Una conversación que empieza en su mensaje más reciente, carga los antiguos arriba y sigue los nuevos."
         },
         "3gtyo733dq4zi": {
@@ -6168,7 +6171,7 @@
         },
         "3gv6u4twbk7ks": {
             "source": "A space's activity that loads later entries as its end scrolls near.",
-            "locations": ["src/feed/feed.example.tsx"],
+            "locations": ["src/feed/feed.scenario.tsx"],
             "translation": "La actividad de un espacio que carga entradas posteriores al acercarse su final."
         },
         "3gyc99802sx8n": {
@@ -6227,7 +6230,7 @@
         },
         "3hxxesyxq5exy": {
             "source": "An upload that finished.",
-            "locations": ["src/progress/progress.example.tsx"],
+            "locations": ["src/progress/progress.scenario.tsx"],
             "translation": "Una subida terminada."
         },
         "3hyrikis1vinp": {
@@ -6354,7 +6357,7 @@
         },
         "3jobbn2nw1sp8": {
             "source": "A sound in a card, from the parts and one of its own.",
-            "locations": ["src/player/player.example.tsx"],
+            "locations": ["src/player/player.scenario.tsx"],
             "translation": "Un sonido en una tarjeta, a partir de las piezas y uno propio."
         },
         "3juegyevmxdwc": {
@@ -6400,7 +6403,7 @@
         },
         "3kkp1cit6ro8p": {
             "source": "The notebook combobox marked invalid.",
-            "locations": ["src/combobox/combobox.example.tsx"],
+            "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "El cuadro combinado de cuadernos marcado como no válido."
         },
         "3klla6qjgelwf": {
@@ -6432,12 +6435,12 @@
         },
         "3l06sm8wi4n41": {
             "source": "A note search with a leading icon, its shortcut and a clear button.",
-            "locations": ["src/input-group/input-group.example.tsx"],
+            "locations": ["src/input-group/input-group.scenario.tsx"],
             "translation": "Una búsqueda de notas con un icono delante, su atajo y un botón para borrar."
         },
         "3laofdz0vb3y5": {
             "source": "Badges in a row, with a trigger that counts and a menu of its own.",
-            "locations": ["src/overflow/overflow.example.tsx"],
+            "locations": ["src/overflow/overflow.scenario.tsx"],
             "translation": "Insignias en una fila, con un botón que cuenta y un menú propio."
         },
         "3lfs9h3ebystc": {
@@ -6448,17 +6451,17 @@
         },
         "3lgerpotophw4": {
             "source": "A sign-in form centered at its own width.",
-            "locations": ["src/center/center.example.tsx"],
+            "locations": ["src/center/center.scenario.tsx"],
             "translation": "Un formulario de inicio de sesión centrado a su propio ancho."
         },
         "3lgo6t806s6tz": {
             "source": "A curve that overshoots its end and comes back, as a playful ease does.",
-            "locations": ["src/curve-field/curve-field.example.tsx"],
+            "locations": ["src/curve-field/curve-field.scenario.tsx"],
             "translation": "Una curva que sobrepasa su final y vuelve, como una aceleración juguetona."
         },
         "3lhgud89wfpya": {
             "source": "A long list of tags with its one bar set on its own.",
-            "locations": ["src/scroll-area/scroll-area.example.tsx"],
+            "locations": ["src/scroll-area/scroll-area.scenario.tsx"],
             "translation": "Una larga lista de etiquetas, con su única barra ajustada aparte."
         },
         "3lk0eldtudidf": {
@@ -6485,7 +6488,7 @@
         },
         "3lundih9ef2gw": {
             "source": "A donut of the share of notes in each notebook.",
-            "locations": ["src/chart/chart.example.tsx"],
+            "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Un anillo con la parte de notas de cada cuaderno."
         },
         "3lvy6448x3615": {
@@ -6527,7 +6530,7 @@
         },
         "3m88ifmgr362": {
             "source": "A combobox that picks the notebook a note moves to.",
-            "locations": ["src/combobox/combobox.example.tsx"],
+            "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "Un cuadro combinado que elige el cuaderno al que pasa una nota."
         },
         "3m8i2kwc5tt1z": {
@@ -6548,7 +6551,7 @@
         },
         "3mdtk0w020goc": {
             "source": "Ten thousand messages, only those in view in the document.",
-            "locations": ["src/message-scroller/message-scroller.example.tsx"],
+            "locations": ["src/message-scroller/message-scroller.scenario.tsx"],
             "translation": "Diez mil mensajes, solo los visibles en el documento."
         },
         "3me2i5o0y35i7": {
@@ -6559,7 +6562,7 @@
         },
         "3mftch26juorz": {
             "source": "The reactions to a message, one's own among them, and a button for more.",
-            "locations": ["src/reaction/reaction.example.tsx"],
+            "locations": ["src/reaction/reaction.scenario.tsx"],
             "translation": "Las reacciones a un mensaje, las propias entre ellas, y un botón para más."
         },
         "3mhhjy6qwaf16": {
@@ -6581,7 +6584,7 @@
         },
         "3mn9q2ebplusl": {
             "source": "The box that accepts the terms.",
-            "locations": ["src/checkbox/checkbox.example.tsx"],
+            "locations": ["src/checkbox/checkbox.scenario.tsx"],
             "translation": "La casilla que acepta las condiciones."
         },
         "3mnc7aze5tmsu": {
@@ -6635,7 +6638,7 @@
         },
         "3nfp50jcosu90": {
             "source": "A space's usage as three small cards, each a figure and its label.",
-            "locations": ["src/card/card.example.tsx"],
+            "locations": ["src/card/card.scenario.tsx"],
             "translation": "El uso de un espacio en tres tarjetas pequeñas, cada una con una cifra y su etiqueta."
         },
         "3nnk1s8gdk425": {
@@ -6662,7 +6665,7 @@
         },
         "3o375djerkwpz": {
             "source": "The note and settings commands whose search finds none, showing the empty note.",
-            "locations": ["src/command/command.example.tsx"],
+            "locations": ["src/command/command.scenario.tsx"],
             "translation": "Los comandos de notas y ajustes cuya búsqueda no encuentra ninguno, con la nota de vacío."
         },
         "3o4y15akzns2g": {
@@ -6679,7 +6682,7 @@
         },
         "3o79793qu2svw": {
             "source": "A message's files on their way: sent, paused and failed, in rows and as cards.",
-            "locations": ["src/file-item/file-item.example.tsx"],
+            "locations": ["src/file-item/file-item.scenario.tsx"],
             "translation": "Los archivos de un mensaje en camino: enviados, en pausa y fallidos, en filas y como tarjetas."
         },
         "3oan3vezamxzs": {
@@ -6716,7 +6719,7 @@
         },
         "3ovhbs3y3gexl": {
             "source": "A launch's tasks with a filter, resizable pinned columns, editable titles and row actions.",
-            "locations": ["src/data-table/data-table.example.tsx"],
+            "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Las tareas de un lanzamiento con un filtro, columnas fijas redimensionables, títulos editables y acciones de fila."
         },
         "3oy4kj0m95r5u": {
@@ -6733,7 +6736,7 @@
         },
         "3p3c8ds2l38a": {
             "source": "A failed call with a retry, which a person may dismiss.",
-            "locations": ["src/alert/alert.example.tsx"],
+            "locations": ["src/alert/alert.scenario.tsx"],
             "translation": "Una llamada fallida con reintento, que se puede descartar."
         },
         "3p3fkxt6nq7bs": {
@@ -6756,7 +6759,7 @@
         },
         "3pjjb4kpdlzxd": {
             "source": "Put on shelf",
-            "locations": ["src/action/action-menu.example.tsx"],
+            "locations": ["src/action/action-menu.scenario.tsx"],
             "translation": "Poner en la estantería"
         },
         "3pq4idxzld35e": {
@@ -6772,12 +6775,12 @@
         },
         "3ps3oqlonjjrh": {
             "source": "A project's views in a column too narrow for them.",
-            "locations": ["src/overflow/overflow.example.tsx"],
+            "locations": ["src/overflow/overflow.scenario.tsx"],
             "translation": "Las vistas de un proyecto en una columna demasiado estrecha para ellas."
         },
         "3ptd6mheft2a7": {
             "source": "A picker whose search finds no icon, showing its note.",
-            "locations": ["src/icon-picker/icon-picker.example.tsx"],
+            "locations": ["src/icon-picker/icon-picker.scenario.tsx"],
             "translation": "Un selector cuya búsqueda no encuentra ningún icono, con su nota."
         },
         "3pwn2f5w0vz7u": {
@@ -6798,12 +6801,12 @@
         "3q670aeklsem9": {
             "source": "Layout",
             "context": "title",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Diseño"
         },
         "3q84w7ej6966r": {
             "source": "A site's company link, set on its own.",
-            "locations": ["src/navigation-menu/navigation-menu.example.tsx"],
+            "locations": ["src/navigation-menu/navigation-menu.scenario.tsx"],
             "translation": "El enlace de empresa de un sitio, ajustado aparte."
         },
         "3q8p5dgqk0aou": {
@@ -6828,7 +6831,7 @@
         },
         "3qpeomwbldpqt": {
             "source": "A checklist whose steps a drag or the keyboard reorders, the owner placing each moved step between its new neighbours.",
-            "locations": ["src/sortable/sortable.example.tsx"],
+            "locations": ["src/sortable/sortable.scenario.tsx"],
             "translation": "Una lista de comprobación cuyos pasos se reordenan arrastrando o con el teclado, y su dueño coloca cada paso movido entre sus nuevos vecinos."
         },
         "3qq57sw4o5jwj": {
@@ -6844,7 +6847,7 @@
         },
         "3r64lgla4ky37": {
             "source": "A team's board, a lane per person under the shared columns.",
-            "locations": ["src/board/board.example.tsx"],
+            "locations": ["src/board/board.scenario.tsx"],
             "translation": "El tablero de un equipo, con un carril por persona bajo las columnas compartidas."
         },
         "3r6qckdfocl1d": {
@@ -6881,12 +6884,12 @@
         },
         "3rkrow5tltvck": {
             "source": "A sidebar's width, its number and its unit.",
-            "locations": ["src/dimension-field/dimension-field.example.tsx"],
+            "locations": ["src/dimension-field/dimension-field.scenario.tsx"],
             "translation": "El ancho de una barra lateral, su número y su unidad."
         },
         "3rli1bi9yh1k1": {
             "source": "The tags of a note, several chosen at once.",
-            "locations": ["src/select/select.example.tsx"],
+            "locations": ["src/select/select.scenario.tsx"],
             "translation": "Las etiquetas de una nota, varias elegidas a la vez."
         },
         "3rmius9myh70d": {
@@ -6925,7 +6928,7 @@
         "3sb3vhaji2hrv": {
             "source": "Doing",
             "context": "option",
-            "locations": ["src/filter/filter.example.tsx"],
+            "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "En curso"
         },
         "3sidx0g38xopr": {
@@ -7016,7 +7019,7 @@
         "3tl8iob20iftz": {
             "source": "Stroke",
             "context": "label",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Trazo"
         },
         "3tmvlq2wjir9u": {
@@ -7027,7 +7030,7 @@
         },
         "3tpejqyow7z37": {
             "source": "A time field that sets the hour a daily reminder rings.",
-            "locations": ["src/time-field/time-field.example.tsx"],
+            "locations": ["src/time-field/time-field.scenario.tsx"],
             "translation": "Un campo de hora que fija la hora a la que suena un recordatorio diario."
         },
         "3tqiqyd1yfl9g": {
@@ -7037,7 +7040,7 @@
         },
         "3trgy4mc1a3l1": {
             "source": "The alignment of a paragraph with none chosen yet and right alignment unavailable.",
-            "locations": ["src/toggle-group/toggle-group.example.tsx"],
+            "locations": ["src/toggle-group/toggle-group.scenario.tsx"],
             "translation": "La alineación de un párrafo, sin ninguna elegida aún y la derecha no disponible."
         },
         "3trtvzx6gmq61": {
@@ -7076,7 +7079,7 @@
         },
         "3u1uig2083xod": {
             "source": "A task's status and person, each shown on the button that picks another.",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "El estado y la persona de una tarea, cada uno en el botón que elige otro."
         },
         "3u32o2wwh1z4o": {
@@ -7098,7 +7101,7 @@
         },
         "3u5ak4l4bfj0e": {
             "source": "An app's sidebar of notebooks beside its main content.",
-            "locations": ["src/sidebar/sidebar.example.tsx"],
+            "locations": ["src/sidebar/sidebar.scenario.tsx"],
             "translation": "La barra lateral de cuadernos de una app junto a su contenido principal."
         },
         "3u72ika9c3kbj": {
@@ -7115,7 +7118,7 @@
         "3u94qszl03fyx": {
             "source": "Star",
             "context": "action",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "Destacar"
         },
         "3u94sr54k9q1k": {
@@ -7126,12 +7129,12 @@
         },
         "3u9wvr1excgkk": {
             "source": "A working-hours range composed from the slider's track, range and thumbs.",
-            "locations": ["src/slider/slider.example.tsx"],
+            "locations": ["src/slider/slider.scenario.tsx"],
             "translation": "Un rango de horario laboral compuesto por la pista, el rango y los pulgares del control."
         },
         "3ukjgcfcviai7": {
             "source": "A layer pinned to both sides, growing with its container, kept at its middle down.",
-            "locations": ["src/constraint-field/constraint-field.example.tsx"],
+            "locations": ["src/constraint-field/constraint-field.scenario.tsx"],
             "translation": "Una capa fijada a ambos lados, que crece con su contenedor, centrada en vertical."
         },
         "3uoxafbez5td": {
@@ -7146,22 +7149,22 @@
         },
         "3us3k06ekj28z": {
             "source": "The alignment of a paragraph as a single toggle group.",
-            "locations": ["src/toggle-group/toggle-group.example.tsx"],
+            "locations": ["src/toggle-group/toggle-group.scenario.tsx"],
             "translation": "La alineación de un párrafo como un único grupo de alternancia."
         },
         "3utwcihe4qu1u": {
             "source": "A row of labels wider than its region, scrolling sideways.",
-            "locations": ["src/scroll-area/scroll-area.example.tsx"],
+            "locations": ["src/scroll-area/scroll-area.scenario.tsx"],
             "translation": "Una fila de etiquetas más ancha que su región, que se desplaza de lado."
         },
         "3uvnee3ozw1ca": {
             "source": "A notebook's nested section entry, set on its own.",
-            "locations": ["src/sidebar/sidebar.example.tsx"],
+            "locations": ["src/sidebar/sidebar.scenario.tsx"],
             "translation": "La entrada de sección anidada de una libreta, ajustada aparte."
         },
         "3v22cwp21afx": {
             "source": "The people of an invitation, whose addresses are checked, three at most.",
-            "locations": ["src/tag-field/tag-field.example.tsx"],
+            "locations": ["src/tag-field/tag-field.scenario.tsx"],
             "translation": "Las personas de una invitación, con sus direcciones comprobadas, tres como máximo."
         },
         "3v51am294uu1j": {
@@ -7181,7 +7184,7 @@
         },
         "3ve4e1etmvfap": {
             "source": "Moments near now, and one far off written as a date.",
-            "locations": ["src/relative-time/relative-time.example.tsx"],
+            "locations": ["src/relative-time/relative-time.scenario.tsx"],
             "translation": "Momentos cercanos a ahora, y uno lejano escrito como fecha."
         },
         "3vfbsint5l4p4": {
@@ -7202,7 +7205,7 @@
         },
         "3vm5q5rye56p4": {
             "source": "A note's delete button showing only its icon, named for assistive technology.",
-            "locations": ["src/button/button.example.tsx"],
+            "locations": ["src/button/button.scenario.tsx"],
             "translation": "El botón de eliminar de una nota, solo con icono, nombrado para tecnologías de apoyo."
         },
         "3vt03l751vc34": {
@@ -7212,12 +7215,12 @@
         },
         "3vtsetknup4ba": {
             "source": "A reaction picked from every emoji by category, with a search, the skin tones and a note while nothing matches.",
-            "locations": ["src/emoji-picker/emoji-picker.example.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
             "translation": "Una reacción elegida entre todos los emojis por categoría, con búsqueda, tonos de piel y una nota mientras nada coincide."
         },
         "3vuz3xxy0x6jg": {
             "source": "A thousand days side by side, scrolled along the inline axis.",
-            "locations": ["src/virtual-list/virtual-list.example.tsx"],
+            "locations": ["src/virtual-list/virtual-list.scenario.tsx"],
             "translation": "Mil días uno junto a otro, desplazados a lo largo del eje en línea."
         },
         "3vvq4fqbsoi0p": {
@@ -7228,12 +7231,12 @@
         },
         "3w1e5kbd35k9g": {
             "source": "The filters of a note list in a panel from the right.",
-            "locations": ["src/sheet/sheet.example.tsx"],
+            "locations": ["src/sheet/sheet.scenario.tsx"],
             "translation": "Los filtros de una lista de notas en un panel desde la derecha."
         },
         "3w30ac6z6hsax": {
             "source": "Tasks narrowed by what a person filters by, as a query would be.",
-            "locations": ["src/filter/filter.example.tsx"],
+            "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Tareas filtradas por lo que se elige, como lo haría una consulta."
         },
         "3w3p6yohvlvkt": {
@@ -7275,7 +7278,7 @@
         },
         "4rl8pbls9b0c": {
             "source": "Conditions below each other with how they combine, and all under one button.",
-            "locations": ["src/filter/filter.example.tsx"],
+            "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Condiciones una bajo otra con cómo se combinan, y todas bajo un botón."
         },
         "4yx2xw1bbwcn": {
@@ -7285,7 +7288,7 @@
         },
         "4zrog50gxezb": {
             "source": "The first tags of a note and the rest on request.",
-            "locations": ["src/collapsible/collapsible.example.tsx"],
+            "locations": ["src/collapsible/collapsible.scenario.tsx"],
             "translation": "Las primeras etiquetas de una nota y el resto a petición."
         },
         "538vm0gano4f": {
@@ -7296,7 +7299,7 @@
         },
         "54ntodqq61k9": {
             "source": "Two reactions over the edge of a bubble.",
-            "locations": ["src/bubble/bubble.example.tsx"],
+            "locations": ["src/bubble/bubble.scenario.tsx"],
             "translation": "Dos reacciones sobre el borde de una burbuja."
         },
         "56a032e5z7sl": {
@@ -7346,12 +7349,12 @@
         },
         "6hr08qrqxm9d": {
             "source": "Four steps jumping at their ends, as a ticking clock moves.",
-            "locations": ["src/timing-field/timing-field.example.tsx"],
+            "locations": ["src/timing-field/timing-field.scenario.tsx"],
             "translation": "Cuatro pasos que saltan al final, como avanza un reloj."
         },
         "6k68mogw0g34": {
             "source": "An album, whose app keeps the list and the song that plays.",
-            "locations": ["src/player/player.example.tsx"],
+            "locations": ["src/player/player.scenario.tsx"],
             "translation": "Un álbum cuya app guarda la lista y la canción que suena."
         },
         "6lklvifzmx1c": {
@@ -7377,7 +7380,7 @@
         },
         "6uydv8jv4q33": {
             "source": "A note's save button.",
-            "locations": ["src/button/button.example.tsx"],
+            "locations": ["src/button/button.scenario.tsx"],
             "translation": "El botón de guardar de una nota."
         },
         "6wk8fokqj1bi": {
@@ -7394,7 +7397,7 @@
         },
         "7020fxg4k4fp": {
             "source": "The notes a search finds, the best first, with what it matches marked.",
-            "locations": ["src/highlight/highlight.example.tsx"],
+            "locations": ["src/highlight/highlight.scenario.tsx"],
             "translation": "Las notas que encuentra una búsqueda, las mejores primero, con lo que coincide marcado."
         },
         "74u8f0ngbhxl": {
@@ -7421,7 +7424,7 @@
         },
         "7l7qpuoy5r6z": {
             "source": "A composer that takes nothing, and one that sends by the command key with Enter.",
-            "locations": ["src/composer/composer.example.tsx"],
+            "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Un editor que no admite nada, y otro que envía con la tecla de comando y Entrar."
         },
         "7osrdixak28j": {
@@ -7474,7 +7477,7 @@
         },
         "85ht1zxq79x1": {
             "source": "Notebooks as a tree with trips collapsed and work expanded, reporting the item a person selects.",
-            "locations": ["src/tree/tree.example.tsx"],
+            "locations": ["src/tree/tree.scenario.tsx"],
             "translation": "Cuadernos como árbol, viajes plegado y trabajo desplegado, informando del elemento elegido."
         },
         "8b4st0smjnf9": {
@@ -7485,7 +7488,7 @@
         },
         "8ep4u833z0yy": {
             "source": "A switch that turns notifications on and off.",
-            "locations": ["src/switch/switch.example.tsx"],
+            "locations": ["src/switch/switch.scenario.tsx"],
             "translation": "Un interruptor que activa y desactiva las notificaciones."
         },
         "8gi5elwi9vp2": {
@@ -7502,7 +7505,7 @@
         },
         "8gtadyx7iqaj": {
             "source": "What an assistant did for an answer, the last step under way.",
-            "locations": ["src/marker/marker.example.tsx"],
+            "locations": ["src/marker/marker.scenario.tsx"],
             "translation": "Lo que hizo un asistente para una respuesta, con el último paso en curso."
         },
         "8nbnsxd5mebv": {
@@ -7514,12 +7517,12 @@
         "8nbvzknb5kmy": {
             "source": "Plan",
             "context": "action",
-            "locations": ["src/action/action.example.tsx"],
+            "locations": ["src/action/action.scenario.tsx"],
             "translation": "Planificar"
         },
         "8pqqdbdpw4u1": {
             "source": "A date picker that marks the days off in a month, counted on its trigger.",
-            "locations": ["src/date-picker/date-picker.example.tsx"],
+            "locations": ["src/date-picker/date-picker.scenario.tsx"],
             "translation": "Un selector de fecha que marca los días libres de un mes, contados en su botón."
         },
         "8quca2q38us0": {
@@ -7541,7 +7544,7 @@
         },
         "8xgdntgle7et": {
             "source": "The sort order of a note list before one is chosen.",
-            "locations": ["src/select/select.example.tsx"],
+            "locations": ["src/select/select.scenario.tsx"],
             "translation": "El orden de una lista de notas antes de elegir uno."
         },
         "8xp2fupo3412": {
@@ -7552,7 +7555,7 @@
         },
         "90udce4zyq0q": {
             "source": "A space's apps down a rail, its tasks shown.",
-            "locations": ["src/rail/rail.example.tsx"],
+            "locations": ["src/rail/rail.scenario.tsx"],
             "translation": "Las apps de un espacio en una barra vertical, con sus tareas a la vista."
         },
         "92udouqbbyal": {
@@ -7574,9 +7577,9 @@
             "source": "Archive",
             "context": "action",
             "locations": [
-                "src/action/action-bar.example.tsx",
-                "src/action/action-menu.example.tsx",
-                "src/data-table/data-table.example.tsx"
+                "src/action/action-bar.scenario.tsx",
+                "src/action/action-menu.scenario.tsx",
+                "src/data-table/data-table.scenario.tsx"
             ],
             "translation": "Archivar"
         },
@@ -7601,7 +7604,7 @@
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Apariencia"
         },
         "9vw4yxzbh7b0": {
@@ -7616,7 +7619,7 @@
         },
         "aad5vul2b8fx": {
             "source": "The people of a list, who share one popover that glides from one to the next.",
-            "locations": ["src/popover/popover.example.tsx"],
+            "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "Las personas de una lista, que comparten un popover que se desliza de una a otra."
         },
         "agek3oi7yoig": {
@@ -7644,7 +7647,7 @@
         },
         "aohf7a3tl45a": {
             "source": "A storage plan's usage bar, what uses the space, an upgrade and a way to manage it.",
-            "locations": ["src/card/card.example.tsx"],
+            "locations": ["src/card/card.scenario.tsx"],
             "translation": "La barra de uso de un plan de almacenamiento, qué ocupa el espacio, una mejora y una forma de gestionarlo."
         },
         "ardvy9o3xx8j": {
@@ -7654,12 +7657,12 @@
         },
         "arnwyhb0bpme": {
             "source": "Files of any kind, and a zone that takes none now.",
-            "locations": ["src/dropzone/dropzone.example.tsx"],
+            "locations": ["src/dropzone/dropzone.scenario.tsx"],
             "translation": "Archivos de cualquier tipo, y una zona que ahora no acepta ninguno."
         },
         "avtg0j4cx5x5": {
             "source": "Two sections of a settings page that a horizontal line divides.",
-            "locations": ["src/separator/separator.example.tsx"],
+            "locations": ["src/separator/separator.scenario.tsx"],
             "translation": "Dos secciones de una página de ajustes que separa una línea horizontal."
         },
         "b30dkg272p2h": {
@@ -7699,7 +7702,7 @@
         },
         "bcr2yly7f925": {
             "source": "The sharing drawer of a note open from the bottom.",
-            "locations": ["src/drawer/drawer.example.tsx"],
+            "locations": ["src/drawer/drawer.scenario.tsx"],
             "translation": "El cajón para compartir una nota, abierto desde abajo."
         },
         "bijamm49tufh": {
@@ -7715,7 +7718,7 @@
         "buj5ahftatg4": {
             "source": "Opacity",
             "context": "label",
-            "locations": ["src/color-picker/control.ts", "src/inspector/inspector.example.tsx"],
+            "locations": ["src/color-picker/control.ts", "src/inspector/inspector.scenario.tsx"],
             "translation": "Opacidad"
         },
         "c0gw1soa7xj": {
@@ -7732,7 +7735,7 @@
         },
         "c4mi745m3lc0": {
             "source": "A slider that sets the font size of a note.",
-            "locations": ["src/slider/slider.example.tsx"],
+            "locations": ["src/slider/slider.scenario.tsx"],
             "translation": "Un control deslizante que fija el tamaño de letra de una nota."
         },
         "c4qve0fy67od": {
@@ -7786,7 +7789,7 @@
         },
         "cu6ur4vd1q1y": {
             "source": "A board of two columns whose cards move within and between the columns.",
-            "locations": ["src/sortable/sortable.example.tsx"],
+            "locations": ["src/sortable/sortable.scenario.tsx"],
             "translation": "Un tablero de dos columnas cuyas tarjetas se mueven dentro y entre las columnas."
         },
         "czgx29x8htnj": {
@@ -7896,12 +7899,12 @@
         },
         "e4mm98uq02bs": {
             "source": "A note's commands, deleting it set on its own.",
-            "locations": ["src/command/command.example.tsx"],
+            "locations": ["src/command/command.scenario.tsx"],
             "translation": "Los comandos de una nota, eliminarla ajustado aparte."
         },
         "e5ee1doq8kxd": {
             "source": "A page's cover, whose handles keep its ratio.",
-            "locations": ["src/cropper/cropper.example.tsx"],
+            "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "La portada de una página, cuyos tiradores mantienen su proporción."
         },
         "e65lexyhuq4l": {
@@ -7911,12 +7914,12 @@
         },
         "eaxz1h2d0qys": {
             "source": "A thousand notes in a scrolling table that renders only the rows in view.",
-            "locations": ["src/data-table/data-table.example.tsx"],
+            "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Mil notas en una tabla desplazable que solo renderiza las filas visibles."
         },
         "eg8kp59jvljr": {
             "source": "A launch plan of linked tasks that move and stretch along the days.",
-            "locations": ["src/timeline/timeline.example.tsx"],
+            "locations": ["src/timeline/timeline.scenario.tsx"],
             "translation": "Un plan de lanzamiento de tareas enlazadas que se mueven y estiran a lo largo de los días."
         },
         "ehbpx8s1ik5m": {
@@ -7939,17 +7942,17 @@
         "evtidcxgr7ke": {
             "source": "Transforms",
             "context": "label",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Transformaciones"
         },
         "exns131ei8kb": {
             "source": "A note's options, pinning it set on its own.",
-            "locations": ["src/dropdown-menu/dropdown-menu.example.tsx"],
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Las opciones de una nota, el anclado ajustado aparte."
         },
         "ez6ne25nxy1i": {
             "source": "A number an app takes by an input of its own.",
-            "locations": ["src/value-field/value-field.example.tsx"],
+            "locations": ["src/value-field/value-field.scenario.tsx"],
             "translation": "Un número que una app recoge con un campo propio."
         },
         "f0dys2zi5zi4": {
@@ -7994,12 +7997,12 @@
         },
         "fa5qqy09m1cy": {
             "source": "Ada's initials with a mark on their corner, as for someone online.",
-            "locations": ["src/avatar/avatar.example.tsx"],
+            "locations": ["src/avatar/avatar.scenario.tsx"],
             "translation": "Las iniciales de Ada con una marca en la esquina, como para alguien conectado."
         },
         "fbiihl4cy6sp": {
             "source": "A notebook list collapsed beside the open note.",
-            "locations": ["src/resizable/resizable.example.tsx"],
+            "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Una lista de cuadernos plegada junto a la nota abierta."
         },
         "fcebj0eop819": {
@@ -8078,7 +8081,7 @@
         },
         "gop4shnaepsn": {
             "source": "The terms checkbox checked.",
-            "locations": ["src/checkbox/checkbox.example.tsx"],
+            "locations": ["src/checkbox/checkbox.scenario.tsx"],
             "translation": "La casilla de las condiciones marcada."
         },
         "gqzthbm80llv": {
@@ -8099,7 +8102,7 @@
         },
         "gsx91mzp8zr7": {
             "source": "The editor's File menu open below its trigger.",
-            "locations": ["src/menubar/menubar.example.tsx"],
+            "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "El menú Archivo del editor, abierto bajo su botón."
         },
         "h0yvcqr19oc2": {
@@ -8141,12 +8144,12 @@
         },
         "i0e80u67y13v": {
             "source": "A toast shown with its undo action until someone dismisses it.",
-            "locations": ["src/toast/toast.example.tsx"],
+            "locations": ["src/toast/toast.scenario.tsx"],
             "translation": "Un aviso con su acción de deshacer hasta que alguien lo descarta."
         },
         "i0rxoi9x4o3u": {
             "source": "Storage used in a plan, getting full and nearly full.",
-            "locations": ["src/meter/meter.example.tsx"],
+            "locations": ["src/meter/meter.scenario.tsx"],
             "translation": "Almacenamiento usado en un plan, casi lleno y lleno."
         },
         "i1m2lbirzuvo": {
@@ -8171,7 +8174,7 @@
         },
         "implcfwcgtix": {
             "source": "A button's properties, each in a row of its name and its field.",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Las propiedades de un botón, cada una en una fila con su nombre y su campo."
         },
         "ipi1bwleaiik": {
@@ -8181,12 +8184,12 @@
         },
         "ix4gmq0j5tf6": {
             "source": "Notes grouped by notebook, each group collapsed to its words sum.",
-            "locations": ["src/data-table/data-table.example.tsx"],
+            "locations": ["src/data-table/data-table.scenario.tsx"],
             "translation": "Notas agrupadas por cuaderno, cada grupo plegado en su suma de palabras."
         },
         "ixwyl2cem3z7": {
             "source": "A switch composed from its root and thumb parts.",
-            "locations": ["src/switch/switch.example.tsx"],
+            "locations": ["src/switch/switch.scenario.tsx"],
             "translation": "Un interruptor compuesto por sus piezas raíz y pulgar."
         },
         "iynu2wyaysp7": {
@@ -8250,17 +8253,17 @@
         },
         "k77h9d9p5f3t": {
             "source": "The editor's File menu, exporting set on its own.",
-            "locations": ["src/menubar/menubar.example.tsx"],
+            "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "El menú Archivo del editor, exportar ajustado aparte."
         },
         "k7mpowpceiuy": {
             "source": "A price range filter with marks at every hundred.",
-            "locations": ["src/slider/slider.example.tsx"],
+            "locations": ["src/slider/slider.scenario.tsx"],
             "translation": "Un filtro de rango de precios con marcas cada cien."
         },
         "kar6b8zhoy80": {
             "source": "A toggle that turns bold text on and off.",
-            "locations": ["src/toggle/toggle.example.tsx"],
+            "locations": ["src/toggle/toggle.scenario.tsx"],
             "translation": "Un botón de alternancia que activa y desactiva la negrita."
         },
         "kjlcn8aovael": {
@@ -8276,7 +8279,7 @@
         },
         "kmp29bjgoi60": {
             "source": "An unread count whose unit only assistive technology reads.",
-            "locations": ["src/visually-hidden/visually-hidden.example.tsx"],
+            "locations": ["src/visually-hidden/visually-hidden.scenario.tsx"],
             "translation": "Un recuento de no leídos cuya unidad solo leen las tecnologías de apoyo."
         },
         "kp7u3jomqdkt": {
@@ -8301,7 +8304,7 @@
         },
         "l4m0zghu2byo": {
             "source": "A site's main navigation with a products panel and a company panel.",
-            "locations": ["src/navigation-menu/navigation-menu.example.tsx"],
+            "locations": ["src/navigation-menu/navigation-menu.scenario.tsx"],
             "translation": "La navegación principal de un sitio con un panel de productos y uno de empresa."
         },
         "l88q5gbo7i85": {
@@ -8311,7 +8314,7 @@
         },
         "l9kah9wngtl6": {
             "source": "A sync of unknown length, its indicator sweeping across the bar.",
-            "locations": ["src/progress/progress.example.tsx"],
+            "locations": ["src/progress/progress.scenario.tsx"],
             "translation": "Una sincronización de duración desconocida, con su indicador barriendo la barra."
         },
         "lacq835qm2qr": {
@@ -8332,27 +8335,27 @@
         },
         "lnkeazv5773l": {
             "source": "A film that fails to play.",
-            "locations": ["src/player/player.example.tsx"],
+            "locations": ["src/player/player.scenario.tsx"],
             "translation": "Una película que no se reproduce."
         },
         "lp9san7mqpjy": {
             "source": "The six-digit sign-in code unavailable.",
-            "locations": ["src/otp-field/otp-field.example.tsx"],
+            "locations": ["src/otp-field/otp-field.scenario.tsx"],
             "translation": "El código de inicio de sesión de seis dígitos, no disponible."
         },
         "lrxpz2nsxqfz": {
             "source": "The sort order of a note list marked invalid.",
-            "locations": ["src/select/select.example.tsx"],
+            "locations": ["src/select/select.scenario.tsx"],
             "translation": "El orden de una lista de notas marcado como no válido."
         },
         "ltv7zsth8fpm": {
             "source": "What a message being written answers, which can be taken back.",
-            "locations": ["src/quote/quote.example.tsx"],
+            "locations": ["src/quote/quote.scenario.tsx"],
             "translation": "A qué responde un mensaje en redacción, que se puede retirar."
         },
         "m1gg6cn2vkw0": {
             "source": "What happened to a task: small changes, a comment as a card, and its end.",
-            "locations": ["src/activity/activity.example.tsx"],
+            "locations": ["src/activity/activity.scenario.tsx"],
             "translation": "Lo que le pasó a una tarea: pequeños cambios, un comentario como tarjeta y su final."
         },
         "m2hjagjh42ne": {
@@ -8408,12 +8411,12 @@
         },
         "ms880kyy2y1j": {
             "source": "The editor's View menu, the ruler set on its own.",
-            "locations": ["src/menubar/menubar.example.tsx"],
+            "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "El menú Ver del editor, la regla ajustada aparte."
         },
         "mt5ijd6o798h": {
             "source": "One row with a button to add files beside the text.",
-            "locations": ["src/composer/composer.example.tsx"],
+            "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Una fila con un botón para añadir archivos junto al texto."
         },
         "mx0r1uhtkpn5": {
@@ -8424,12 +8427,12 @@
         },
         "n0j6dpnt6agd": {
             "source": "The invoices with their total in the table's footer.",
-            "locations": ["src/table/table.example.tsx"],
+            "locations": ["src/table/table.scenario.tsx"],
             "translation": "Las facturas con su total en el pie de la tabla."
         },
         "n6y0grztz2ae": {
             "source": "A page that was not found, with the way back home.",
-            "locations": ["src/cover/cover.example.tsx"],
+            "locations": ["src/cover/cover.scenario.tsx"],
             "translation": "Una página no encontrada con el camino de vuelta al inicio."
         },
         "n86zgfxn6nc6": {
@@ -8463,7 +8466,7 @@
         },
         "nxu4t69wcc65": {
             "source": "Grace's picture beside a long bubble, at its top or its tail.",
-            "locations": ["src/message/message.example.tsx"],
+            "locations": ["src/message/message.scenario.tsx"],
             "translation": "La imagen de Grace junto a una burbuja larga, arriba o en su cola."
         },
         "o18haqgmlu2h": {
@@ -8480,7 +8483,7 @@
         },
         "o5rcyr70mp35": {
             "source": "Ada's picture, her initials standing in while it loads.",
-            "locations": ["src/avatar/avatar.example.tsx"],
+            "locations": ["src/avatar/avatar.scenario.tsx"],
             "translation": "La foto de Ada, con sus iniciales en su lugar mientras carga."
         },
         "o60qnjr2hajr": {
@@ -8531,7 +8534,7 @@
         },
         "omki8zd4dxsm": {
             "source": "The density choices of a list, the spacious radio set on its own.",
-            "locations": ["src/radio-group/radio-group.example.tsx"],
+            "locations": ["src/radio-group/radio-group.scenario.tsx"],
             "translation": "Las opciones de densidad de una lista, con la amplia ajustada aparte."
         },
         "oncg1n0yuyau": {
@@ -8558,7 +8561,7 @@
         },
         "oz8dexuronry": {
             "source": "The files an editor has open, which close, reorder and end in a menu.",
-            "locations": ["src/tabs/tabs.example.tsx"],
+            "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Los archivos que un editor tiene abiertos, que se cierran, reordenan y acaban en un menú."
         },
         "p44u48oe6aeg": {
@@ -8573,7 +8576,7 @@
         },
         "p56lpmmayqwr": {
             "source": "A due day in a field that reports the day is missing.",
-            "locations": ["src/date-picker/date-picker.example.tsx"],
+            "locations": ["src/date-picker/date-picker.scenario.tsx"],
             "translation": "Un día de vencimiento en un campo que avisa de que falta el día."
         },
         "p6e8vpysf8f9": {
@@ -8616,7 +8619,7 @@
         },
         "pys3xd1l5xq4": {
             "source": "A note's tags in a row that wraps at narrow widths.",
-            "locations": ["src/cluster/cluster.example.tsx"],
+            "locations": ["src/cluster/cluster.scenario.tsx"],
             "translation": "Las etiquetas de una nota en una fila que se divide en anchos estrechos."
         },
         "pzovenyeyz93": {
@@ -8626,7 +8629,7 @@
         },
         "q2cvi2qas827": {
             "source": "A grid with none of its places chosen, as for children spaced apart.",
-            "locations": ["src/alignment-field/alignment-field.example.tsx"],
+            "locations": ["src/alignment-field/alignment-field.scenario.tsx"],
             "translation": "Una cuadrícula sin ninguna posición elegida, como con hijos espaciados."
         },
         "q2utjjw73f5o": {
@@ -8658,7 +8661,7 @@
         },
         "qfxtsw3fcyjx": {
             "source": "A task's chip in the purple swatch.",
-            "locations": ["src/object/object.example.tsx"],
+            "locations": ["src/object/object.scenario.tsx"],
             "translation": "La ficha de una tarea en la muestra morada."
         },
         "qhdm0ccvskev": {
@@ -8726,12 +8729,12 @@
         },
         "r1jc8x6fhvu3": {
             "source": "A conversation in bubbles, one's own at the end, with whether it was read.",
-            "locations": ["src/message/message.example.tsx"],
+            "locations": ["src/message/message.scenario.tsx"],
             "translation": "Una conversación en burbujas, las propias al final, con si se leyó."
         },
         "r5fwzrt3wtka": {
             "source": "What sent messages answer, over their words, which leads there.",
-            "locations": ["src/quote/quote.example.tsx"],
+            "locations": ["src/quote/quote.scenario.tsx"],
             "translation": "A qué responden los mensajes enviados, sobre sus palabras, que lleva hasta ahí."
         },
         "rdpkvab3yn8y": {
@@ -8742,7 +8745,7 @@
         },
         "rfcl7m9j2q7z": {
             "source": "A label's color, one color with its opacity.",
-            "locations": ["src/paint-picker/paint-picker.example.tsx"],
+            "locations": ["src/paint-picker/paint-picker.scenario.tsx"],
             "translation": "El color de una etiqueta, un color con su opacidad."
         },
         "rg6i8gj05z8c": {
@@ -8752,12 +8755,12 @@
         },
         "ribll3mqfswb": {
             "source": "A command palette that opens with ⌘K and runs note actions.",
-            "locations": ["src/command/command.example.tsx"],
+            "locations": ["src/command/command.scenario.tsx"],
             "translation": "Una paleta de comandos que se abre con ⌘K y ejecuta acciones de notas."
         },
         "rluu9aq2974l": {
             "source": "The actions on selected notes, over their end while any are selected.",
-            "locations": ["src/action/action-bar.example.tsx"],
+            "locations": ["src/action/action-bar.scenario.tsx"],
             "translation": "Las acciones de las notas seleccionadas, sobre su final mientras haya alguna seleccionada."
         },
         "rqqhls9qkvif": {
@@ -8779,7 +8782,7 @@
         },
         "ruokkcyafn6d": {
             "source": "The terms checkbox marked invalid, as a form shows it before the terms are accepted.",
-            "locations": ["src/checkbox/checkbox.example.tsx"],
+            "locations": ["src/checkbox/checkbox.scenario.tsx"],
             "translation": "La casilla de las condiciones marcada como no válida, como la muestra un formulario antes de aceptarlas."
         },
         "ryj0uspupnct": {
@@ -8803,7 +8806,7 @@
         "s6ltltffq1xz": {
             "source": "Corners",
             "context": "label",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Esquinas"
         },
         "s7n74a6c4eiq": {
@@ -8831,22 +8834,22 @@
         },
         "slzs42svgvak": {
             "source": "The archive button's tooltip shown above it.",
-            "locations": ["src/tooltip/tooltip.example.tsx"],
+            "locations": ["src/tooltip/tooltip.scenario.tsx"],
             "translation": "La información emergente del botón de archivar, mostrada encima."
         },
         "sojmdfff3fq1": {
             "source": "The notebook combobox with its list of options open.",
-            "locations": ["src/combobox/combobox.example.tsx"],
+            "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "El cuadro combinado de cuadernos con su lista de opciones abierta."
         },
         "sppsxx32lseb": {
             "source": "A rating on labelled marks, in halves.",
-            "locations": ["src/slider/slider.example.tsx"],
+            "locations": ["src/slider/slider.scenario.tsx"],
             "translation": "Una valoración en marcas con etiqueta, por mitades."
         },
         "sv3yk0wwr0p2": {
             "source": "A bar per notebook of the notes in it.",
-            "locations": ["src/chart/chart.example.tsx"],
+            "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Una barra por cuaderno con sus notas."
         },
         "sxn2evt28295": {
@@ -8894,12 +8897,12 @@
         },
         "tllpp44spp08": {
             "source": "A button that saves while it announces its progress.",
-            "locations": ["src/spinner/spinner.example.tsx"],
+            "locations": ["src/spinner/spinner.scenario.tsx"],
             "translation": "Un botón que guarda mientras anuncia su progreso."
         },
         "tnthrr5dmjic": {
             "source": "The search box marked invalid.",
-            "locations": ["src/input/input.example.tsx"],
+            "locations": ["src/input/input.scenario.tsx"],
             "translation": "El cuadro de búsqueda marcado como no válido."
         },
         "tszpn9e3d1ry": {
@@ -8910,22 +8913,22 @@
         },
         "tvi9yujutnd7": {
             "source": "A note's actions its owner opens and closes, reporting each request to change it.",
-            "locations": ["src/dropdown-menu/dropdown-menu.example.tsx"],
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Las acciones de una nota que su dueño abre y cierra, informando de cada petición de cambio."
         },
         "tzk7i6fjbcp7": {
             "source": "A space's apps as cards in as many columns as fit.",
-            "locations": ["src/grid/grid.example.tsx"],
+            "locations": ["src/grid/grid.scenario.tsx"],
             "translation": "Las apps de un espacio como tarjetas en tantas columnas como quepan."
         },
         "u0e7pbccg2uh": {
             "source": "The comment box marked invalid.",
-            "locations": ["src/textarea/textarea.example.tsx"],
+            "locations": ["src/textarea/textarea.scenario.tsx"],
             "translation": "El cuadro de comentario marcado como no válido."
         },
         "u8pcn8cf3rc2": {
             "source": "A note's tags, several chosen at a time.",
-            "locations": ["src/list-box/list-box.example.tsx"],
+            "locations": ["src/list-box/list-box.scenario.tsx"],
             "translation": "Las etiquetas de una nota, varias elegidas a la vez."
         },
         "uclgyt7q9rmj": {
@@ -8947,7 +8950,7 @@
         },
         "unawu90sihfq": {
             "source": "A date picker that sets a task's due day.",
-            "locations": ["src/date-picker/date-picker.example.tsx"],
+            "locations": ["src/date-picker/date-picker.scenario.tsx"],
             "translation": "Un selector de fecha que fija el día de vencimiento de una tarea."
         },
         "us7bzt175sko": {
@@ -8957,17 +8960,17 @@
         },
         "uuql7tvdoiis": {
             "source": "Ada handing a task to Grace, a small change in the activity.",
-            "locations": ["src/activity/activity.example.tsx"],
+            "locations": ["src/activity/activity.scenario.tsx"],
             "translation": "Ada pasa una tarea a Grace, un cambio pequeño en la actividad."
         },
         "uv3jww803tns": {
             "source": "The filters panel of a note list open from the right.",
-            "locations": ["src/sheet/sheet.example.tsx"],
+            "locations": ["src/sheet/sheet.scenario.tsx"],
             "translation": "El panel de filtros de una lista de notas, abierto desde la derecha."
         },
         "uws5bh0mr1sl": {
             "source": "Three plans side by side, stacked once the container is narrower than 40rem.",
-            "locations": ["src/switcher/switcher.example.tsx"],
+            "locations": ["src/switcher/switcher.scenario.tsx"],
             "translation": "Tres planes uno junto al otro, apilados cuando el contenedor es más estrecho que 40rem."
         },
         "uwv7ssir8hrk": {
@@ -8995,7 +8998,7 @@
         },
         "vbarc2hmjtzo": {
             "source": "Math symbols by section in a grid of three columns, which the arrow keys move through and Enter picks from.",
-            "locations": ["src/grid-list/grid-list.example.tsx"],
+            "locations": ["src/grid-list/grid-list.scenario.tsx"],
             "translation": "Símbolos matemáticos por sección en una cuadrícula de tres columnas, que recorren las flechas y de la que Entrar elige."
         },
         "vdmtewobmf7o": {
@@ -9061,13 +9064,13 @@
         },
         "wb2je97eiqb8": {
             "source": "A note's actions, duplicating it unavailable.",
-            "locations": ["src/dropdown-menu/dropdown-menu.example.tsx"],
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Las acciones de una nota, con duplicar no disponible."
         },
         "wfh9zz27g9dq": {
             "source": "Typography",
             "context": "title",
-            "locations": ["src/inspector/inspector.example.tsx"],
+            "locations": ["src/inspector/inspector.scenario.tsx"],
             "translation": "Tipografía"
         },
         "wkqhw5oipuoj": {
@@ -9087,12 +9090,12 @@
         },
         "wod2ryjjp023": {
             "source": "A compact picker whose footer shows the active emoji beside a button cycling the skin tone.",
-            "locations": ["src/emoji-picker/emoji-picker.example.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
             "translation": "Un selector compacto cuyo pie muestra el emoji activo junto a un botón que cambia el tono de piel."
         },
         "wpjten3mnxt9": {
             "source": "A launch plan whose cards stay where they are.",
-            "locations": ["src/board/board.example.tsx"],
+            "locations": ["src/board/board.scenario.tsx"],
             "translation": "Un plan de lanzamiento cuyas tarjetas se quedan donde están."
         },
         "wpy205n8mfl": {
@@ -9102,12 +9105,12 @@
         },
         "wtialeczcm74": {
             "source": "A picker whose search finds no emoji, showing its note.",
-            "locations": ["src/emoji-picker/emoji-picker.example.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
             "translation": "Un selector cuya búsqueda no encuentra ningún emoji, con su nota."
         },
         "x09dtd2jjxd4": {
             "source": "A space's apps down a rail, beside the shown app's places in a sidebar.",
-            "locations": ["src/rail/rail.example.tsx"],
+            "locations": ["src/rail/rail.scenario.tsx"],
             "translation": "Las apps de un espacio en una barra, junto a los lugares de la app mostrada en una barra lateral."
         },
         "x0rchx5dph32": {
@@ -9118,12 +9121,12 @@
         },
         "x19jxmc62xpd": {
             "source": "A checklist whose steps stay in their order.",
-            "locations": ["src/sortable/sortable.example.tsx"],
+            "locations": ["src/sortable/sortable.scenario.tsx"],
             "translation": "Una lista de comprobación cuyos pasos mantienen su orden."
         },
         "x40spxdfyru3": {
             "source": "A note's edit, preview and history tabs.",
-            "locations": ["src/tabs/tabs.example.tsx"],
+            "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Las pestañas de edición, vista previa e historial de una nota."
         },
         "xb12mtrbz9uf": {
@@ -9144,7 +9147,7 @@
         },
         "xhovn0itubq": {
             "source": "The view options of a notebook on right click: a pin and one sort order.",
-            "locations": ["src/context-menu/context-menu.example.tsx"],
+            "locations": ["src/context-menu/context-menu.scenario.tsx"],
             "translation": "Las opciones de vista de un cuaderno con clic derecho: fijar y un orden."
         },
         "xjwaol7iihwr": {
@@ -9172,7 +9175,7 @@
         },
         "xpsombmv4ghz": {
             "source": "A note's link with its address beside the field.",
-            "locations": ["src/input-group/input-group.example.tsx"],
+            "locations": ["src/input-group/input-group.scenario.tsx"],
             "translation": "El enlace de una nota, con su dirección junto al campo."
         },
         "xs6w9kzliwmt": {
@@ -9187,7 +9190,7 @@
         },
         "xyzyctp05vuv": {
             "source": "A due day in a field that takes no input while its form saves.",
-            "locations": ["src/date-picker/date-picker.example.tsx"],
+            "locations": ["src/date-picker/date-picker.scenario.tsx"],
             "translation": "Un día de vencimiento en un campo que no admite entrada mientras su formulario guarda."
         },
         "xzaw5u9cpblh": {
@@ -9268,12 +9271,12 @@
         },
         "z9fdctox31cq": {
             "source": "A project's views as tabs, the ones that do not fit in a menu.",
-            "locations": ["src/overflow/overflow.example.tsx"],
+            "locations": ["src/overflow/overflow.scenario.tsx"],
             "translation": "Las vistas de un proyecto como pestañas, las que no caben en un menú."
         },
         "zeaeygso970w": {
             "source": "A color's area, hue and text.",
-            "locations": ["src/color-picker/color-picker.example.tsx"],
+            "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "El área, el tono y el texto de un color."
         },
         "zfxec2oyh366": {
@@ -9301,7 +9304,7 @@
         },
         "zvu0oqatqx7f": {
             "source": "A label's color in a popover, with its opacity, presets and the screen's colors.",
-            "locations": ["src/color-picker/color-picker.example.tsx"],
+            "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "El color de una etiqueta en un popover, con su opacidad, preajustes y los colores de la pantalla."
         }
     }

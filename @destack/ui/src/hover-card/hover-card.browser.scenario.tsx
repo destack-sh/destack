@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { HoverCard } from "./hover-card.tsx";
-import { hoverCardMention } from "./hover-card.example.tsx";
+import { hoverCardMention } from "./hover-card.scenario.tsx";
 
 /** The profile the mention's card shows. */
 const profile = { text: "Ada Lovelace" };

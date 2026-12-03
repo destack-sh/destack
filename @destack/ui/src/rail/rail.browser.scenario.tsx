@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { railBesideSidebar } from "./rail.example.tsx";
+import { railBesideSidebar } from "./rail.scenario.tsx";
 import { Rail } from "./rail.tsx";
 
 /** Hover an app on the rail to read its name in a hint. */

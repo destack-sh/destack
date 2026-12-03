@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { timelinePlan } from "./timeline.example.tsx";
+import { timelinePlan } from "./timeline.scenario.tsx";
 import { Timeline } from "./index.ts";
 
 /** The marks of the axis. */

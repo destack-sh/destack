@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { sortableLongList } from "./sortable.example.tsx";
+import { sortableLongList } from "./sortable.scenario.tsx";
 import { Sortable } from "./sortable.tsx";
 
 /** The live region announcing each step of a drag. */

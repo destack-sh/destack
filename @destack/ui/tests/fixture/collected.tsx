@@ -1,13 +1,13 @@
 import { Scenario } from "@destack/scenario";
-import { carouselTripPhotos } from "../../src/carousel/carousel.example.tsx";
-import { dialogDefault } from "../../src/dialog/dialog.example.tsx";
-import { eventCalendarLaunch } from "../../src/event-calendar/event-calendar.example.tsx";
-import { popoverImageSize } from "../../src/popover/popover.example.tsx";
-import { resizablePanelGroupNotebookSplit } from "../../src/resizable/resizable.example.tsx";
-import { sliderWorkingHours } from "../../src/slider/slider.example.tsx";
-import { sortableLongList } from "../../src/sortable/sortable.example.tsx";
-import { timelinePlan } from "../../src/timeline/timeline.example.tsx";
-import { virtualListLog } from "../../src/virtual-list/virtual-list.example.tsx";
+import { carouselTripPhotos } from "../../src/carousel/carousel.scenario.tsx";
+import { dialogDefault } from "../../src/dialog/dialog.scenario.tsx";
+import { eventCalendarLaunch } from "../../src/event-calendar/event-calendar.scenario.tsx";
+import { popoverImageSize } from "../../src/popover/popover.scenario.tsx";
+import { resizablePanelGroupNotebookSplit } from "../../src/resizable/resizable.scenario.tsx";
+import { sliderWorkingHours } from "../../src/slider/slider.scenario.tsx";
+import { sortableLongList } from "../../src/sortable/sortable.scenario.tsx";
+import { timelinePlan } from "../../src/timeline/timeline.scenario.tsx";
+import { virtualListLog } from "../../src/virtual-list/virtual-list.scenario.tsx";
 
 /** Render a carousel, which reads its slides. */
 export function Carousel() {

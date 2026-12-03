@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { overflowNarrow, overflowTabs } from "./overflow.example.tsx";
+import { overflowNarrow, overflowTabs } from "./overflow.scenario.tsx";
 import { Overflow } from "./overflow.tsx";
 
 /** The button that opens the menu of what does not fit. */

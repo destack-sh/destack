@@ -19,7 +19,7 @@
         },
         "13wfrp66e1fqg": {
             "source": "A panel of notes, which moves by its header and resizes by its sides.",
-            "locations": ["src/floating-panel/floating-panel.example.tsx"],
+            "locations": ["src/floating-panel/floating-panel.scenario.tsx"],
             "translation": "Ein Bereich mit Notizen, der sich an seiner Kopfzeile verschieben und an seinen Seiten in der Grösse ändern lässt."
         },
         "163pogwoaq8je": {
@@ -44,7 +44,7 @@
                 "src/dropzone/dropzone.tsx",
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
-                "src/inspector/inspector.example.tsx",
+                "src/inspector/inspector.scenario.tsx",
                 "src/item/item.tsx",
                 "src/select/select.tsx",
                 "src/sidebar/sidebar.tsx",
@@ -86,7 +86,7 @@
         },
         "1ooemwog3e9kq": {
             "source": "A picker composed of its search, content and footer, reporting the emoji it picks.",
-            "locations": ["src/emoji-picker/emoji-picker.example.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
             "translation": "Eine Auswahl aus Suche, Inhalt und Fusszeile, die das gewählte Emoji meldet."
         },
         "1sxkwblzb7fmh": {
@@ -101,12 +101,12 @@
         },
         "1y4365m6p0a02": {
             "source": "Numbers as amounts, shares, measures and counts.",
-            "locations": ["src/number-field/number-field.example.tsx"],
+            "locations": ["src/number-field/number-field.scenario.tsx"],
             "translation": "Zahlen als Beträge, Anteile, Masse und Anzahlen."
         },
         "1ygghgiuzxrid": {
             "source": "A popover titled and described for assistive technology, with a button that closes it.",
-            "locations": ["src/popover/popover.example.tsx"],
+            "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "Ein Popover, für assistive Technologien betitelt und beschrieben, mit einer Schaltfläche, die es schliesst."
         },
         "21uc1khhwt22r": {
@@ -116,7 +116,7 @@
         },
         "22kq1xr80ngsg": {
             "source": "A tracker's issues, the one a person picks shown beside them.",
-            "locations": ["src/peek/peek.example.tsx"],
+            "locations": ["src/peek/peek.scenario.tsx"],
             "translation": "Die Tickets eines Trackers, das gewählte daneben gezeigt."
         },
         "26cp87up1qsnf": {
@@ -126,12 +126,12 @@
         },
         "275pyyxeyqizi": {
             "source": "A note's card with its text and two actions in the footer.",
-            "locations": ["src/card/card.example.tsx"],
+            "locations": ["src/card/card.scenario.tsx"],
             "translation": "Die Karte einer Notiz mit ihrem Text und zwei Aktionen in der Fusszeile."
         },
         "2ad47tuqio4hc": {
             "source": "A trip's files, opened large over the page.",
-            "locations": ["src/viewer/viewer.example.tsx"],
+            "locations": ["src/viewer/viewer.scenario.tsx"],
             "translation": "Die Dateien einer Reise, gross über der Seite geöffnet."
         },
         "2bh52o9w70tt1": {
@@ -151,7 +151,7 @@
         },
         "2j8jnpzdeh51b": {
             "source": "A conversation with buttons outside its frame, and a row that loads what came before.",
-            "locations": ["src/message-scroller/message-scroller.example.tsx"],
+            "locations": ["src/message-scroller/message-scroller.scenario.tsx"],
             "translation": "Ein Gespräch mit Schaltflächen ausserhalb seines Rahmens und einer Zeile, die Früheres lädt."
         },
         "2nczhctu41hwb": {
@@ -176,7 +176,7 @@
         },
         "2rqpjzmkxhnl5": {
             "source": "The editor's zoom levels, the largest set on its own.",
-            "locations": ["src/menubar/menubar.example.tsx"],
+            "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "Die Zoomstufen des Editors, die grösste einzeln eingestellt."
         },
         "2u507gay3xurl": {
@@ -198,12 +198,12 @@
         },
         "2y6hvvikyrl1t": {
             "source": "The image size popover open beside its trigger.",
-            "locations": ["src/popover/popover.example.tsx"],
+            "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "Das Bildgrössen-Popover, neben seinem Auslöser geöffnet."
         },
         "2yj8lwjujj5vg": {
             "source": "A popover that edits the size of an image in a note.",
-            "locations": ["src/popover/popover.example.tsx"],
+            "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "Ein Popover, das die Grösse eines Bildes in einer Notiz bearbeitet."
         },
         "2zrjbini2675r": {
@@ -214,12 +214,12 @@
         },
         "34ae83dl5pzw0": {
             "source": "A calendar at the end of October with the thirtieth selected and the fourth as today.",
-            "locations": ["src/calendar/calendar.example.tsx"],
+            "locations": ["src/calendar/calendar.scenario.tsx"],
             "translation": "Ein Kalender Ende Oktober, der Dreissigste ausgewählt und der Vierte als heute."
         },
         "35g43hflijqh1": {
             "source": "A paragraph with a footnote and a warning alert.",
-            "locations": ["src/prose/prose.example.tsx"],
+            "locations": ["src/prose/prose.scenario.tsx"],
             "translation": "Ein Absatz mit einer Fussnote und einer Warnung."
         },
         "36dgcln8bfg2b": {
@@ -249,7 +249,7 @@
         },
         "3ddjbs9vfl0rd": {
             "source": "A footer whose links a vertical line divides.",
-            "locations": ["src/separator/separator.example.tsx"],
+            "locations": ["src/separator/separator.scenario.tsx"],
             "translation": "Eine Fusszeile, deren Links eine senkrechte Linie trennt."
         },
         "3h57t0rbzshdc": {
@@ -295,7 +295,7 @@
         },
         "c4mi745m3lc0": {
             "source": "A slider that sets the font size of a note.",
-            "locations": ["src/slider/slider.example.tsx"],
+            "locations": ["src/slider/slider.scenario.tsx"],
             "translation": "Ein Schieberegler, der die Schriftgrösse einer Notiz setzt."
         },
         "cdh78eondak1": {
@@ -311,12 +311,12 @@
         },
         "n0j6dpnt6agd": {
             "source": "The invoices with their total in the table's footer.",
-            "locations": ["src/table/table.example.tsx"],
+            "locations": ["src/table/table.scenario.tsx"],
             "translation": "Die Rechnungen mit ihrer Summe in der Fusszeile der Tabelle."
         },
         "oz8dexuronry": {
             "source": "The files an editor has open, which close, reorder and end in a menu.",
-            "locations": ["src/tabs/tabs.example.tsx"],
+            "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Die Dateien, die ein Editor offen hat, die sich schliessen, umsortieren und in einem Menü enden."
         },
         "sxn2evt28295": {
@@ -327,7 +327,7 @@
         },
         "tvi9yujutnd7": {
             "source": "A note's actions its owner opens and closes, reporting each request to change it.",
-            "locations": ["src/dropdown-menu/dropdown-menu.example.tsx"],
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Die Aktionen einer Notiz, die ihr Besitzer öffnet und schliesst, mit jeder Änderungsanfrage gemeldet."
         },
         "vpsw1v5yol8r": {
@@ -344,7 +344,7 @@
         },
         "wod2ryjjp023": {
             "source": "A compact picker whose footer shows the active emoji beside a button cycling the skin tone.",
-            "locations": ["src/emoji-picker/emoji-picker.example.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
             "translation": "Eine kompakte Auswahl, deren Fusszeile das aktive Emoji neben einer Schaltfläche für den Hautton zeigt."
         }
     }

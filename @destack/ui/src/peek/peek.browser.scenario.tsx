@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { peekTracker } from "./peek.example.tsx";
+import { peekTracker } from "./peek.scenario.tsx";
 import { Peek } from "./peek.tsx";
 
 /** The panel of the open issue. */

@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { colorPickerAccent } from "./color-picker.example.tsx";
+import { colorPickerAccent } from "./color-picker.scenario.tsx";
 import { ColorPicker } from "./color-picker.tsx";
 
 /** The text of the color. */

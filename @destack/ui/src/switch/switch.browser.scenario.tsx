@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { Switch } from "./switch.tsx";
-import { switchNotifications } from "./switch.example.tsx";
+import { switchNotifications } from "./switch.scenario.tsx";
 
 /** The switch of the notifications example. */
 const notifications = { role: "switch", name: "Notifications" };

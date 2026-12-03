@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { dataTableTasks } from "./data-table.example.tsx";
+import { dataTableTasks } from "./data-table.scenario.tsx";
 import { DataTable } from "./data-table.tsx";
 
 /** The table's body rows. */

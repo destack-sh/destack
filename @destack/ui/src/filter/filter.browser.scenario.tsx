@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { filterTasks } from "./filter.example.tsx";
+import { filterTasks } from "./filter.scenario.tsx";
 import { Filter } from "./filter.tsx";
 
 /** The buttons of what conditions compare with. */

@@ -10,7 +10,7 @@ import {
     TreeItemToggle,
 } from "./index.ts";
 import { render, stubPopovers, wait } from "@destack/view/test";
-import { treeWorkExpanded } from "./tree.example.tsx";
+import { treeWorkExpanded } from "./tree.scenario.tsx";
 
 /** Render the selected Porto under Portugal under Trips, reading the items with the tab stop. */
 function drawTabStops(isTripsExpanded: boolean, isPortugalExpanded: boolean): (string | null)[] {

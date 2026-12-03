@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { tabsFiles } from "./tabs.example.tsx";
+import { tabsFiles } from "./tabs.scenario.tsx";
 import { Tabs } from "./tabs.tsx";
 
 /** Select a tab that drags by pressing it, and go on by the keys. */

@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { feedConversation } from "./feed.example.tsx";
+import { feedConversation } from "./feed.scenario.tsx";
 import { Feed } from "./feed.tsx";
 
 /** The conversation. */

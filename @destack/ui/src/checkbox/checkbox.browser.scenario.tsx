@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { Checkbox } from "./checkbox.tsx";
-import { checkboxDefault } from "./checkbox.example.tsx";
+import { checkboxDefault } from "./checkbox.scenario.tsx";
 
 /** The checkbox of the terms example. */
 const terms = { role: "checkbox", name: "Accept the terms" };

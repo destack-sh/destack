@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { resizablePanelGroupInboxSplit } from "./resizable.example.tsx";
+import { resizablePanelGroupInboxSplit } from "./resizable.scenario.tsx";
 import { ResizablePanelGroup } from "./resizable.tsx";
 
 /** The splitter after the inbox. */

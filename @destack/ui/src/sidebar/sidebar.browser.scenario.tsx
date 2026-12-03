@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { sidebarNotebooks } from "./sidebar.example.tsx";
+import { sidebarNotebooks } from "./sidebar.scenario.tsx";
 import { Sidebar } from "./sidebar.tsx";
 
 /** The sidebar's rail along its page-facing edge. */

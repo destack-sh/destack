@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { otpFieldSignInCode } from "./otp-field.example.tsx";
+import { otpFieldSignInCode } from "./otp-field.scenario.tsx";
 import { OtpField } from "./otp-field.tsx";
 
 /** Type a code after a click between the slots. */

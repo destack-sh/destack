@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { gridListReading } from "./grid-list.example.tsx";
+import { gridListReading } from "./grid-list.scenario.tsx";
 import { GridList } from "./grid-list.tsx";
 
 /** The rows of the reading list. */

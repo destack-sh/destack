@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { commandPaletteLaunch } from "./palette.example.tsx";
+import { commandPaletteLaunch } from "./palette.scenario.tsx";
 import { CommandPalette } from "./palette.tsx";
 
 /** The palette's dialog. */

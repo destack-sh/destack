@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { markup, render } from "@destack/view/test";
-import { visuallyHiddenIconButton } from "./visually-hidden.example.tsx";
+import { visuallyHiddenIconButton } from "./visually-hidden.scenario.tsx";
 import { VisuallyHidden } from "./index.ts";
 
 test("render a span", () => {

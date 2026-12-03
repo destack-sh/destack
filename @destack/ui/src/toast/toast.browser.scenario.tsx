@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { toasterDefault, toasterInDialog } from "./toast.example.tsx";
+import { toasterDefault, toasterInDialog } from "./toast.scenario.tsx";
 import { Toaster } from "./toast.tsx";
 
 /** The one toast shown. */

@@ -10,7 +10,7 @@ import {
     DropdownMenuTrigger,
 } from "./index.ts";
 import { render, stubPopovers } from "@destack/view/test";
-import { dropdownMenuItemDisabled } from "./dropdown-menu.example.tsx";
+import { dropdownMenuItemDisabled } from "./dropdown-menu.scenario.tsx";
 
 /** Find the element of a container's first match, refusing none. */
 function find(container: Element, selector: string): HTMLElement {
