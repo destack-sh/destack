@@ -1,4 +1,4 @@
-import type { Address } from "@destack/view/declare";
+import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Profile } from "@destack/update/release";
 import { Link } from "./link.ts";
@@ -6,87 +6,30 @@ import { Link } from "./link.ts";
 /** The links of the stable desktop. */
 const links = new Link("destack");
 
-/** Read the view or object of a link, failing for neither. */
-function parse(href: string): Address {
-    const address = links.parse(href);
-    if (address === undefined) {
-        throw new TypeError(`link addresses nothing: '${href}'`);
-    }
-
-    return address;
-}
-
-/** The note of the object links. */
-const NOTE = {
-    packageId: "package-01996ab0-0000-7000-8000-000000000001",
-    type: "note",
-    scope: "space-01996ab0-0000-7000-8000-000000000002",
-    id: "note-1",
-};
-
-/** The query with the note as JSON. */
-const NOTE_QUERY = new URLSearchParams({ object: JSON.stringify(NOTE) }).toString();
-
 test("roundtrip deep links", () => {
-    const addresses = [
-        "destack://notes--personal--florian/home",
-        "destack://notes--personal--florian/home/",
-        "destack://tasks--work-2--example/board/projects/42?filter=open&sort=due",
-    ].map((href) => parse(href));
-
-    // retain the location, with its query, relative to the view
-    expect(addresses).toEqual([
-        { space: "@florian/personal", installation: "notes", view: "home", path: "/" },
-        { space: "@florian/personal", installation: "notes", view: "home", path: "/" },
-        {
-            space: "@example/work-2",
-            installation: "tasks",
-            view: "board",
-            path: "/projects/42?filter=open&sort=due",
-        },
-    ]);
-    expect(addresses.map((address) => links.format(address))).toEqual([
-        "destack://notes--personal--florian/home",
-        "destack://notes--personal--florian/home",
-        "destack://tasks--work-2--example/board/projects/42?filter=open&sort=due",
-    ]);
-});
-
-test("roundtrip object links", () => {
     const hrefs = [
-        `destack://personal--florian/.destack/open?${NOTE_QUERY}`,
-        `destack://personal--florian/.destack/open?${NOTE_QUERY}&view=editor`,
+        "destack:@florian/personal/notes/home",
+        "destack:@florian/personal/notes",
+        "destack:@example/work-2/tasks/board/projects/42?filter=open&sort=due",
+        "destack:@florian/personal/note-0199ab00-0000-7000-8000-000000000001?view=editor",
+        "destack:@florian",
     ];
-    const addresses = hrefs.map((href) => parse(href));
+    const addresses = hrefs.map((href) => links.parse(href));
 
-    // retain the object, and the view asked for
-    expect(addresses).toEqual([
-        { space: "@florian/personal", object: NOTE },
-        { space: "@florian/personal", object: NOTE, view: "editor" },
-    ]);
-    expect(addresses.map((address) => links.format(address))).toEqual(hrefs);
+    // read each address after the scheme, and write the same link
+    expect(addresses).toEqual(hrefs.map((href) => href.slice("destack:".length)));
+    expect(addresses.map((address) => links.format(present(address, "an address")))).toEqual(hrefs);
 });
 
 test("ignore foreign links", () => {
     const hrefs = [
         "not a url",
         "https://notes--personal--florian/home",
-        "destack-local://notes--personal--florian/home",
-        "destack://user:secret@notes--personal--florian/home",
-        "destack://notes--personal--florian:8080/home",
-        "destack://personal--florian/home",
-        "destack://notes--a--b--c/home",
-        "destack://notes---personal--florian/home",
-        "destack://notes--per----sonal--florian/home",
-        "destack://Notes--personal--florian/home",
-        "destack://notes--personal--florian",
-        "destack://notes--personal--florian/1home",
-        "destack://notes--personal--florian/home//evil.test",
-        `destack://notes--personal--florian/.destack/open?${NOTE_QUERY}`,
-        `destack://personal--florian/open?${NOTE_QUERY}`,
-        "destack://personal--florian/.destack/open?object=note-1",
-        "destack://personal--florian/.destack/open",
-        `destack://personal--florian/.destack/open?${NOTE_QUERY}&view=1editor`,
+        "destack-local:@florian/personal/notes",
+        "destack://notes--personal--florian/home",
+        "destack:@florian/personal/notes/home//evil.test",
+        "destack:@florian/per sonal",
+        "destack:",
     ];
 
     expect(hrefs.map((href) => links.parse(href))).toEqual(hrefs.map(() => undefined));
@@ -95,12 +38,12 @@ test("ignore foreign links", () => {
 test("route each universe by its scheme", () => {
     // read and write local links only on the local universe
     const local = Link.of(new Profile("local"));
-    const href = "destack-local://notes--personal--florian/home";
+    const href = "destack-local:@florian/personal/notes/home";
     const address = local.parse(href);
     expect({
         scheme: local.scheme,
         written: address === undefined ? undefined : local.format(address),
-        stable: local.parse("destack://notes--personal--florian/home"),
+        stable: local.parse("destack:@florian/personal/notes/home"),
     }).toEqual({ scheme: "destack-local", written: href, stable: undefined });
 });
 
@@ -111,6 +54,7 @@ test("read a location's view", () => {
     const navigations: readonly (readonly [URL, string])[] = [
         [space, "http://notes--personal--florian.localhost:7470/editor?token=code&target=x"],
         [notes, "http://tasks--personal--florian.localhost:7470/board"],
+        [notes, "http://tasks--personal--florian.localhost:7470/"],
         [notes, "https://tasks--personal--florian.localhost:7470/board"],
         [notes, "http://tasks--personal--florian.localhost:9999/board"],
         [notes, "https://example.com/"],
@@ -118,10 +62,23 @@ test("read a location's view", () => {
 
     // read a view beside either origin, without the launch token
     expect(navigations.map(([origin, href]) => Link.beside(origin, new URL(href)))).toEqual([
-        { space: "@florian/personal", installation: "notes", view: "editor", path: "/?target=x" },
-        { space: "@florian/personal", installation: "tasks", view: "board", path: "/" },
+        "@florian/personal/notes/editor?target=x",
+        "@florian/personal/tasks/board",
+        "@florian/personal/tasks",
         undefined,
         undefined,
         undefined,
+    ]);
+});
+
+test("title views by installation and other addresses by themselves", () => {
+    expect([
+        Link.title("@florian/personal/notes/home"),
+        Link.title("@florian/personal/TRK-214"),
+        Link.title("@florian/personal/note-0199ab00-0000-7000-8000-000000000001"),
+    ]).toEqual([
+        "notes",
+        "@florian/personal/TRK-214",
+        "@florian/personal/note-0199ab00-0000-7000-8000-000000000001",
     ]);
 });

@@ -21,7 +21,7 @@ People see their apps and notifications:
 
 Apps link to each other:
 
-- `Link`: a `destack://` deep link to a view or an object.
+- `Link`: a `destack:` deep link to an address, such as `destack:@example/work/tasks/board`.
 
 Start the machine and run the desktop until its shell closes, opening a link:
 
@@ -49,12 +49,12 @@ await Desktop.start(BunEnvironment.system, "https://destack.app/@ada/trips");
 
 ### Link
 
-`Link.of(universe)` writes and reads the deep links of a universe's scheme, such as `destack://`.
+`Link.of(universe)` writes and reads the deep links of a universe's scheme, such as `destack:`.
 
 | Verb                  | What it does                           |
 | --------------------- | -------------------------------------- |
-| `parse(href)`         | reads the view or object of a link     |
-| `format(address)`     | writes the link to a view or an object |
+| `parse(href)`         | reads the address of a link            |
+| `format(address)`     | writes the link of an address          |
 | `Link.title(address)` | reads the name a link shows under      |
 
 ### Shell
@@ -88,24 +88,21 @@ The shell is a Tauri process on the host's private pipes, one JSON line per comm
 
 ### Link to a view
 
-`format` writes a view's deep link under the profile's scheme, and leaves out the view's root location.
+`format` writes an address's deep link under the profile's scheme.
 
 ```ts
 import { Link } from "@destack/desktop";
 import { Profile } from "@destack/update/release";
 
 // link to the open projects on a space's task board
-export const href = Link.of(new Profile("release")).format({
-    space: "work--example",
-    installation: "tasks",
-    view: "board",
-    path: "/projects?filter=open",
-});
+export const href = Link.of(new Profile("release")).format(
+    "@example/work/tasks/board/projects?filter=open",
+);
 ```
 
 ### Read a deep link
 
-`parse` reads the view or object a link opens, and nothing for a link of another scheme.
+`parse` reads the address a link opens, and nothing for a link of another scheme.
 
 ```ts
 import { Link } from "@destack/desktop";

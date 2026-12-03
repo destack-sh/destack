@@ -48,10 +48,10 @@ test("fill menu sections", async () => {
 test("offer conditional actions", async () => {
     // open a view's window and a palette, and declare an action focusing views
     const objects = await desktopObjects(testSimulation().environment("desktop"));
-    const view = await objects.window.open({ link: "destack://notes--personal--florian/home" })
+    const view = await objects.window.open({ link: "destack:@florian/personal/notes/home" })
         .predicted;
     const palette = await objects.window.open({
-        link: "destack://home--personal--florian/command",
+        link: "destack:@florian/personal/home/command",
         kind: "palette",
     }).predicted;
     const focus = defineAction(

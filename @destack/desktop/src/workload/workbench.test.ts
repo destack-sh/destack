@@ -14,7 +14,8 @@ import { setting } from "@destack/setting/object";
 import { startSilentTelemetry } from "@destack/telemetry/test";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { expect, test } from "@destack/test";
-import type { Address } from "@destack/view/declare";
+import type { Address } from "@destack/object";
+import { ViewAddress } from "@destack/view/declare";
 import { Link } from "../link/index.ts";
 import { BannerCapabilities, Menu, PERSON_PROFILE } from "../server/index.ts";
 import { desktopObjects, localObjects, recordShell } from "../test/index.ts";
@@ -24,14 +25,14 @@ import { Workbench } from "./workbench.ts";
 const links = new Link("destack");
 
 /** The view the windows open. */
-const NOTES = "destack://notes--personal--florian/home";
+const NOTES = "destack:@florian/personal/notes/home";
 
 /** The board the windows open. */
-const TASKS = "destack://tasks--personal--florian/board";
+const TASKS = "destack:@florian/personal/tasks/board";
 
 /** Read the installation a view address opens. */
 function name(address: Address): string {
-    return "installation" in address ? address.installation : "space";
+    return ViewAddress.parts(address)?.installation ?? "space";
 }
 
 /** The space the launched views run in. */

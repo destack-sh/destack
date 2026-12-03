@@ -1,6 +1,6 @@
 import type { DeviceReplica } from "@destack/object/device";
 import { type Decision, Status } from "@destack/object";
-import type { Address } from "@destack/view/declare";
+import type { Address } from "@destack/object";
 import { Link } from "../link/index.ts";
 import { type DESKTOP_OBJECTS, type WindowBounds, type WindowRow } from "../object/index.ts";
 import type { Shell } from "../shell/index.ts";

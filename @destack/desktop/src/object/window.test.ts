@@ -7,7 +7,7 @@ test("open count and place windows", async () => {
     const windows = objects.window;
 
     // open a view's window, ask it into focus twice without the clock moving, and place it
-    const link = "destack://notes--personal--florian/home";
+    const link = "destack:@florian/personal/notes/home";
     const opened = await windows.open({ link }).predicted;
     await windows.focus({ id: opened.id });
     await windows.focus({ id: opened.id });
