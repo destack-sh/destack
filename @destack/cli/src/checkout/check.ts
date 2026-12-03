@@ -64,6 +64,17 @@ export const testCommand: CommandBody = {
             argument: "pattern",
         },
         list: { type: "boolean", description: "List the tests instead of running them" },
+        watch: { type: "boolean", description: "Run the tests again on each change" },
+        show: {
+            type: "boolean",
+            description: "Show the scenarios' pages in a headed browser, which stay open",
+        },
+        observe: {
+            type: "string",
+            description:
+                "Read observations after each step, by file name, comma separated: markup.html, screenshot.png, focused",
+            argument: "observations",
+        },
         update: {
             type: "boolean",
             description: "Write the snapshots the tests compare against anew",
@@ -79,6 +90,11 @@ export const testCommand: CommandBody = {
             isListing: options["list"] === true,
             isUpdating: options["update"] === true,
             ...(typeof options["grep"] === "string" ? { grep: options["grep"] } : {}),
+            isWatching: options["watch"] === true,
+            isShowing: options["show"] === true,
+            ...(typeof options["observe"] === "string"
+                ? { observe: options["observe"].split(",") }
+                : {}),
         });
 
         // refuse a run with failures
