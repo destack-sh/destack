@@ -64,7 +64,7 @@ import type { DnsResolver } from "../server/dns-resolver.ts";
 import { freshHandle, TestPerson, type TestSignIn } from "./person.ts";
 import { authenticatorCode, Enrollment } from "./authenticator.ts";
 import { sudo } from "../authentication/sudo.ts";
-import { Outbox } from "@destack/mail/outbox";
+import { LocalTransport } from "@destack/mail/local";
 import { Simulation, type SimulatedClock } from "@destack/environment/simulation";
 import { Pkce } from "@destack/access/token";
 import { testSimulationOptions } from "@destack/test/world";
@@ -356,7 +356,7 @@ interface Served {
     /** The published releases declaring settings, by package and version. */
     readonly releases: Map<string, Promise<BuildReader>>;
     /** The email sign-in mailed. */
-    readonly mail: Outbox;
+    readonly mail: LocalTransport;
     /** The accounts' plans the universe decides tenancies and domains by. */
     readonly entitlement: TestEntitlement;
     /** The issuer as native clients call it. */
@@ -402,7 +402,7 @@ export class TestAccount implements AsyncDisposable {
     /** Who serves the platform's homes. */
     readonly homes: HomeServer;
     /** The email sign-in mailed. */
-    readonly #mail: Outbox;
+    readonly #mail: LocalTransport;
     /** The authenticator enrollments of the people who step up, by user. */
     readonly #authenticators: Map<Identifier<"user">, string>;
     /** The sessions of the people with an authenticator, by email, refreshed at each sign-in. */
@@ -724,12 +724,12 @@ export class TestAccount implements AsyncDisposable {
     }
 
     /** Read the sign-in links mailed so far, oldest first. */
-    links(): ReturnType<Outbox["links"]> {
+    links(): ReturnType<LocalTransport["links"]> {
         return this.#mail.links();
     }
 
     /** Read the one-use codes mailed so far with what each is for, oldest first. */
-    codes(): ReturnType<Outbox["codes"]> {
+    codes(): ReturnType<LocalTransport["codes"]> {
         return this.#mail.codes();
     }
 
@@ -1140,7 +1140,7 @@ export class TestAccount implements AsyncDisposable {
         }
 
         // sign in with the universe's identity, mailing links and codes to the test mail
-        const mail = Outbox.memory();
+        const mail = LocalTransport.memory();
         const authenticate = async (keyring: Keyring) =>
             BetterAuthAuthenticator.create({
                 keystore: await IdentityKeystore.universe(

@@ -18,7 +18,7 @@ const CODE_LINE = /Your Destack (.+) code is (\S+)\./u;
 const LINK = /https?:\/\/\S+/u;
 
 /** Mail printed instead of sent, kept in memory or a file, which sign-ins read their codes from. */
-export class Outbox implements MailTransport {
+export class LocalTransport implements MailTransport {
     /** Keep printed text after the text before it. */
     readonly #append: (text: string) => Promise<void>;
     /** Read all printed text, empty before the first. */
@@ -26,17 +26,17 @@ export class Outbox implements MailTransport {
     /** The last write, which the next one follows, keeping the text in order. */
     #written: Promise<void> = Promise.resolve();
 
-    /** Create an outbox that keeps its text through two functions. */
+    /** Create a transport that keeps its text through two functions. */
     private constructor(append: (text: string) => Promise<void>, read: () => Promise<string>) {
         this.#append = append;
         this.#read = read;
     }
 
     /** Keep printed mail in memory, as a test's universe does. */
-    static memory(): Outbox {
+    static memory(): LocalTransport {
         let printed = "";
 
-        return new Outbox(
+        return new LocalTransport(
             async (text) => {
                 printed += text;
             },
@@ -45,14 +45,14 @@ export class Outbox implements MailTransport {
     }
 
     /** Keep printed mail in a file, as a local universe does. */
-    static file(path: string, files: FileSystem): Outbox {
-        return new Outbox(
+    static file(path: string, files: FileSystem): LocalTransport {
+        return new LocalTransport(
             async (text) => files.writeTextFile(path, text, { append: true }),
             async () => ((await files.exists(path)) ? await files.readTextFile(path) : ""),
         );
     }
 
-    /** Print an email into the outbox. */
+    /** Print an email and keep it. */
     async send(mail: Mail): Promise<void> {
         await this.push(PrintTransport.print(mail));
     }
@@ -104,7 +104,7 @@ export class Outbox implements MailTransport {
             }
             // refuse once the time is up, else look again
             else if (clock.now() >= deadline) {
-                throw new Error(`the outbox got no code for '${email}'`);
+                throw new Error(`no code for '${email}' arrived`);
             } else {
                 await clock.sleep(CODE_INTERVAL);
             }

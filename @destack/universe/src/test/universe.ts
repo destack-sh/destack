@@ -8,7 +8,7 @@ import { Bookmark } from "@destack/object/client";
 import { DEVICE_SCOPES, Issuer, MachineKey } from "@destack/account/client";
 import { MemoryBlobStorage } from "@destack/resource";
 import accountPackage from "@destack/account/package";
-import { Outbox } from "@destack/mail/outbox";
+import { LocalTransport } from "@destack/mail/local";
 import { sudo } from "@destack/account/authentication";
 import {
     authenticatorCode,
@@ -173,7 +173,7 @@ export class TestUniverse implements AsyncDisposable {
     /** The test database. */
     readonly storage: TestDatabase;
     /** The mail the universe sends. */
-    readonly mail: Outbox;
+    readonly mail: LocalTransport;
     /** The clock, network and randomness it runs in. */
     readonly environment: Environment;
     /** The origin the universe answers at on its simulation's network. */
@@ -206,7 +206,7 @@ export class TestUniverse implements AsyncDisposable {
     private constructor(
         universe: Universe,
         storage: TestDatabase,
-        mail: Outbox,
+        mail: LocalTransport,
         environment: Environment,
         machines: ReadonlyMap<RegionCode, DeclaredMachine>,
         disposables: AsyncDisposableStack,
@@ -270,7 +270,7 @@ export class TestUniverse implements AsyncDisposable {
         const secret = options.world?.keyring ?? LocalKeyring.generate(environment);
         const keyring = await LocalKeyring.read(secret, environment);
         const key = CallKey.of(keyring, environment.crypto);
-        const mail = Outbox.memory();
+        const mail = LocalTransport.memory();
 
         // declare one managed machine per region, keeping its keychain to serve as it, the world's keys when restored
         const regions = options.regions ?? [

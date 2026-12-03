@@ -3,7 +3,7 @@ import type { Environment, HostCapability } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { CHECKOUT, developDistribution } from "@platform/distribution";
 import { LocalUniverse, OPERATOR } from "./local.ts";
-import { Outbox } from "@destack/mail/outbox";
+import { LocalTransport } from "@destack/mail/local";
 
 /** The invitations the cli's `invited --json` lists, as the operator's login reads them. */
 const Invited = schema.array(
@@ -92,7 +92,7 @@ export async function loginLocal(
     const local = await LocalUniverse.of(arguments_, environment);
     const { process, clock } = environment;
     const { email, handle, name, region } = OPERATOR;
-    const mail = Outbox.file(local.outbox, environment.files);
+    const mail = LocalTransport.file(local.mail, environment.files);
     const before = (await mail.codes()).filter((code) => code.email === email).length;
     const login = [
         "login",
