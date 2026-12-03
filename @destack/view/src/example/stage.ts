@@ -1,7 +1,8 @@
 import type { ObjectType } from "@destack/object";
 import { InstallationOrigin } from "@destack/account/address";
 import type { BrowserEnvironment } from "@destack/environment/browser";
-import type { Scheduler } from "@destack/environment";
+import { type Clock, Environment, type Scheduler } from "@destack/environment";
+import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { Operation, Reference, Scenario, SetStep } from "@destack/package/declare";
 import { SimulationStep } from "@destack/environment/simulation/step";
 import { type JsonObject, type JsonValue, present, schema } from "@destack/schema";
@@ -21,6 +22,9 @@ import type { PageDeclarations } from "../page/view.ts";
 import { Matrix } from "./matrix.ts";
 import { type CheckResult, ExampleRequest, MatrixAxes, ExampleEvent } from "../page/message.ts";
 
+/** The parameter of a page's address naming the lowest level its console logs, such as `debug`. */
+export const LOG_PARAMETER = "log";
+
 /** The global a page exposes its stage as. */
 export const STAGE = "destackStage";
 
@@ -29,6 +33,12 @@ const BIDI_CONTROLS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
 
 /** A popover the test DOM marks as shown. */
 const SHOWN_POPOVER = "[data-popover-open]";
+
+/** How long a step waits for its target to show, Playwright's default expect timeout. */
+const REACH_TIMEOUT = 5000;
+
+/** How often a waiting step looks for its target again, one frame at 60 Hz. */
+const REACH_INTERVAL = 16;
 
 /** A scenario's declaration as a page renders it, with the properties a set step changes. */
 interface Rendered {
@@ -54,6 +64,8 @@ export class Stage {
     readonly #tasks: ReadonlySet<Promise<unknown>>;
     /** The page's scheduler, which yields to its event loop. */
     readonly #scheduler: Scheduler;
+    /** The page's clock, which bounds how long a step waits for its target. */
+    readonly #clock: Clock;
 
     /** Create a stage of a rendered declaration. */
     private constructor(
@@ -63,6 +75,7 @@ export class Stage {
         pointer: Pointer,
         tasks: ReadonlySet<Promise<unknown>>,
         scheduler: Scheduler,
+        clock: Clock,
     ) {
         // store the container, the declaration, its unmounting, the pointer, the keyboard and the tasks
         this.container = container;
@@ -72,6 +85,7 @@ export class Stage {
         this.#keyboard = new Keyboard(container.ownerDocument);
         this.#tasks = tasks;
         this.#scheduler = scheduler;
+        this.#clock = clock;
     }
 
     /** Wait until the world has no task in flight, including those the finished ones started. */
@@ -124,7 +138,9 @@ export class Stage {
         const counted: BrowserEnvironment = {
             ...environment,
             scheduler: {
-                ...environment.scheduler,
+                yield: async () => environment.scheduler.yield(),
+                run: async (start, options) => environment.scheduler.run(start, options),
+                waitUntil: async (settled) => environment.scheduler.waitUntil(settled),
                 task: async (start) => {
                     const running = environment.scheduler.task(start);
                     tasks.add(running);
@@ -172,6 +188,7 @@ export class Stage {
             new Pointer(globals?.pointer ?? "mouse"),
             tasks,
             environment.scheduler,
+            environment.clock,
         );
     }
 
@@ -182,14 +199,23 @@ export class Stage {
         objects: readonly ObjectType[],
         declared: PageDeclarations,
         owner: PackageId,
-        environment: BrowserEnvironment,
+        system: BrowserEnvironment,
     ): Promise<void> {
+        // log the homes' records to the page's console from the level its address asks, failures as errors
+        const url = new URL(system.navigation.currentEntry.url);
+        const level = url.searchParams.get(LOG_PARAMETER) ?? undefined;
+        const exporter = new LineExporter(
+            (line, severity) => LineExporter.console(line, severity),
+            LineExporter.options({ [LOG_LEVEL_VARIABLE]: level }),
+        );
+        const telemetry = exporter.telemetry(system.clock, system.telemetry.context);
+        const environment = Environment.instrument(system, telemetry);
+
         // fetch every catalog the page's builds serve, as its context lists them
         const catalogs = await fetchCatalogs(owner, environment);
 
         // show what the address gives, talking to its host: another installation of the space, else the page's own origin
         // NOTE #Security: only an installation of the page's own space may host it and read its scenarios
-        const url = new URL(environment.navigation.currentEntry.url);
         const asked = URL.parse(url.searchParams.get(HOST_PARAMETER) ?? "");
         const origin =
             asked !== null && InstallationOrigin.isSameSpace(url, asked)
@@ -290,13 +316,13 @@ export class Stage {
     ): Promise<void> {
         // focus, point, click, scroll or press as a person
         if ("focus" in step) {
-            this.locate(step.focus).focus();
+            (await this.reach(step.focus)).focus();
         } else if ("click" in step) {
-            this.#pointer.move(this.locate(step.click), step.position);
+            this.#pointer.move(await this.reach(step.click), step.position);
             this.#pointer.press(step.button);
             this.#pointer.release();
         } else if ("pointerMove" in step) {
-            this.#pointer.move(this.locate(step.pointerMove), step.position);
+            this.#pointer.move(await this.reach(step.pointerMove), step.position);
         } else if ("pointerDown" in step) {
             this.#pointer.press(step.pointerDown.button);
         } else if ("pointerUp" in step) {
@@ -307,12 +333,12 @@ export class Stage {
         // type into the focus, or the target focused first as a browser does before the key
         else if ("press" in step) {
             if (step.target !== undefined) {
-                this.locate(step.target).focus();
+                (await this.reach(step.target)).focus();
                 flush();
             }
             this.#keyboard.press(step.press);
         } else if ("fill" in step) {
-            this.#keyboard.fill(this.locate(step.fill), step.value);
+            this.#keyboard.fill(await this.reach(step.fill), step.value);
         }
         // change the declaration's properties
         else if ("set" in step) {
@@ -350,11 +376,11 @@ export class Stage {
     }
 
     /** Read the viewport point on the element a locator matches. */
-    point(
+    async point(
         locator: Locator,
         position?: { readonly x: number; readonly y: number },
-    ): { readonly x: number; readonly y: number } {
-        const box = this.locate(locator).getBoundingClientRect();
+    ): Promise<{ readonly x: number; readonly y: number }> {
+        const box = (await this.reach(locator)).getBoundingClientRect();
 
         return {
             x: box.left + (position?.x ?? box.width / 2),
@@ -363,9 +389,9 @@ export class Stage {
     }
 
     /** Move the focus to the element a locator matches. */
-    focus(locator: Locator, isSelecting: boolean): void {
+    async focus(locator: Locator, isSelecting: boolean): Promise<void> {
         // focus the element and select a field's text
-        const element = this.locate(locator);
+        const element = await this.reach(locator);
         element.focus();
         const isField =
             element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
@@ -408,6 +434,26 @@ export class Stage {
         } else {
             throw new TypeError("a page's stage takes no screenshot: a browser driver takes it");
         }
+    }
+
+    /** Find the one element a locator matches, waiting as a person would until it shows. */
+    async reach(locator: Locator): Promise<HTMLElement> {
+        // look again once the page settles, until one element matches or the time runs out
+        const deadline = this.#clock.now() + REACH_TIMEOUT;
+        await this.idle();
+        while (this.#count(locator) !== 1 && this.#clock.now() < deadline) {
+            await this.#clock.sleep(REACH_INTERVAL);
+            await this.idle();
+        }
+
+        return this.locate(locator);
+    }
+
+    /** Count the elements a locator matches, none when its scope does not match one. */
+    #count(locator: Locator): number {
+        const scopes = locator.within === undefined ? 1 : this.#count(locator.within);
+
+        return scopes === 1 ? this.locateAll(locator).length : 0;
     }
 
     /** Find the one element a locator matches. */

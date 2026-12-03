@@ -12,7 +12,8 @@ import { testHost } from "@destack/test/host";
 import { SHOW_VARIABLE } from "@destack/test/plan";
 import type { JSX } from "@solidjs/web";
 import { type Browser, chromium, type Page, type Response } from "playwright";
-import { STAGE } from "../example/stage.ts";
+import { LOG_PARAMETER, STAGE } from "../example/stage.ts";
+import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import {
     type Globals,
     type Locator,
@@ -104,7 +105,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         simulation: Simulation,
     ): Promise<BrowserViewDriver> {
         // open a page in the run's Chromium
-        const { clock } = testHost();
+        const { clock, process } = testHost();
         const opened = clock.now();
         const { endpoint, origin } = inject("chromium");
         const browser = await chromium.connect(endpoint);
@@ -115,12 +116,15 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         });
         const page = await context.newPage();
 
-        // collect the errors the page throws or logs from its start
+        // collect the errors the page throws or logs from its start, printing its log at the run's level
         const errors: string[] = [];
+        const level = process.variables[LOG_LEVEL_VARIABLE];
         page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
         page.on("console", (message) => {
             if (message.type() === "error") {
                 errors.push(message.text());
+            } else if (level !== undefined) {
+                process.stderr.writeSync(`${scenario.name}: ${message.text()}\n`);
             }
         });
 
@@ -143,7 +147,10 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         );
 
         // render the scenario it plays, which may be the start of the running test's
-        const query = new URLSearchParams({ name: scenario.name });
+        const query = new URLSearchParams({
+            name: scenario.name,
+            ...(level === undefined ? {} : { [LOG_PARAMETER]: level }),
+        });
         const now = simulation.clock.now();
         await page.clock.install({ time: now });
 
