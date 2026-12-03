@@ -20,6 +20,7 @@ import { For } from "../solid/flow.ts";
 import { renderScenario } from "./frame.ts";
 import { changed } from "../test/dom.ts";
 import { argument, plural, t } from "@destack/locale";
+import { Scope } from "@destack/sync";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
 const RENDER_MILLISECONDS = 2000;
@@ -91,6 +92,41 @@ test("render over a scenario's calls", async () => {
 
     // list the cards in the view's order
     await changed(element, () => element.textContent === "ApplesBread", RENDER_MILLISECONDS);
+});
+
+/** Count the cards the universe holds. */
+function UniverseCards() {
+    const objects = useClient({ card }, { scope: () => Scope.universe.id });
+    const found = useQuery(() => objects.card.findMany({ scopes: "every" }));
+
+    return <p>{`${found().length} cards`}</p>;
+}
+
+/** The cards of the universe. */
+const universeCards = defineView({
+    name: "universeCards",
+    title: t`Universe cards`,
+    objects: [card],
+    component: async () => ({ default: UniverseCards }),
+});
+
+/** The universe without cards. */
+export const universeCardsEmpty = defineScenario({
+    of: universeCards,
+    interaction: viewInteraction,
+    name: "empty",
+    description: t`The universe without cards.`,
+    when: [],
+});
+
+test("read the universe at its home", async () => {
+    // render a view reading the universe, which opens outside the view's context
+    const element = document.createElement("main");
+    const frame = { scenario: universeCardsEmpty, objects: [card] };
+    onTestFinished(renderScenario(element, frame, testBrowser()));
+
+    // count its cards once its replica is ready
+    await changed(element, () => element.textContent === "0 cards", RENDER_MILLISECONDS);
 });
 
 /** A numbered time box in a space, titled by its number. */

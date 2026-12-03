@@ -122,7 +122,7 @@ async function openSample(
 
     // home the universe with the person's scope and settings, which the view's components read and write
     const lifetime = disposedOn(signal);
-    const home = await openUniverse(context.user, environment, lifetime);
+    const home = await openUniverse(context.user, properties.objects, environment, lifetime);
     const clients = new Map<string, DeviceReplica>([
         [
             context.user.id,
@@ -190,10 +190,13 @@ async function openSample(
             clients: () => clients,
             signal,
             open: async (scope, closing) => {
-                // open a scope the view reaches later, its home and the person's replica of it
+                // open a scope the view reaches later: the universe at its home, another space at a new home
                 const opened = properties.objects.filter((object) => object.livesInType(space));
                 const reached = disposedOn(closing);
-                const store = await openScope(scope, space, opened, home, context.user, reached);
+                const store =
+                    scope === Scope.universe.id
+                        ? home
+                        : await openScope(scope, space, opened, home, context.user, reached);
 
                 return await openReplica(store, scope, opened, context.user, reached);
             },
@@ -264,12 +267,14 @@ function packagesOf(objects: readonly ObjectType[]): ObjectPackage[] {
 /** Open the universe's home in memory, homing the person's scope with their settings. */
 async function openUniverse(
     person: ViewContext["user"],
+    objects: readonly ObjectType[],
     environment: Environment,
     lifetime: AsyncDisposableStack,
 ): Promise<ObjectStore> {
-    // decide on the scope types the sample creates beside the served settings and the names it claims
+    // serve the settings, the names the sample claims and the view's types, as the universe serves every published type
+    const served = objects.filter((object) => object.package.id !== settingPackage.id);
     const memory = await openMemory(
-        [settingPackage, ...packagesOf([claim])],
+        [settingPackage, ...packagesOf([claim, ...served])],
         environment,
         lifetime,
     );
