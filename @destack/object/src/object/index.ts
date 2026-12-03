@@ -29,6 +29,8 @@ export {
     type UniqueKey,
     type ObjectScope,
     type ObjectStorage,
+    type EventStorage,
+    type ObjectAccess,
 } from "./object.ts";
 export { ObjectConstraint } from "./constraint.ts";
 export {
