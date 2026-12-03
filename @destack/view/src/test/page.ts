@@ -258,6 +258,9 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         const level = testHost().process.variables[LOG_LEVEL_VARIABLE];
         const query = new URLSearchParams({
             name: scenario.name,
+            ...(scenario.globals === undefined
+                ? {}
+                : { globals: JSON.stringify(scenario.globals) }),
             ...(level === undefined ? {} : { [LOG_PARAMETER]: level }),
         });
         const now = simulation.clock.now();
