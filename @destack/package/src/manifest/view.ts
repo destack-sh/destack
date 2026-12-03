@@ -5,6 +5,9 @@ import { PackagePath } from "../file/file.ts";
 import { Sandbox } from "../definition/sandbox.ts";
 import { PackageError } from "../error/index.ts";
 
+/** The directory of a package's files published unchanged at its origin's root, as Vite's. */
+export const PUBLIC_DIRECTORY = "public";
+
 /** The roles a client opens a view in: the main view, a start view, or a command palette. */
 const VIEW_CATEGORIES = ["main", "home", "command"] as const;
 
@@ -199,7 +202,14 @@ export const ViewDescription = Object.assign(viewDescription, {
             >
         >,
         view: string | undefined,
-    ): { readonly name: string; readonly pages: string; readonly assets: string } | undefined {
+    ):
+        | {
+              readonly name: string;
+              readonly pages: string;
+              readonly assets: string;
+              readonly public: string;
+          }
+        | undefined {
         // list each static view with the directory of its pages
         const sites = Object.values(outputs).flatMap((output) =>
             Object.entries(output.views)
@@ -208,6 +218,7 @@ export const ViewDescription = Object.assign(viewDescription, {
                     name,
                     pages: ViewDescription.pages(output, name),
                     assets: ViewDescription.assets(output),
+                    public: ViewDescription.public(output),
                 })),
         );
 
@@ -225,6 +236,11 @@ export const ViewDescription = Object.assign(viewDescription, {
     /** Read the directory of a static view's pages in the browser output describing it. */
     pages(output: { readonly directory: string }, view: string): string {
         return `${output.directory}/view/${view}`;
+    },
+
+    /** Read the directory of a browser output's public files, which origins serve at their root. */
+    public(output: { readonly directory: string }): string {
+        return `${output.directory}/${PUBLIC_DIRECTORY}`;
     },
 
     /** Read the directory of a browser output's assets. */
