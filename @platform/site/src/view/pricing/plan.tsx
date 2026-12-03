@@ -124,11 +124,7 @@ export function PlansLabel(properties: {
                         aria-label="Currency"
                         title={`Prices in ${currencyNames[properties.currency]}`}
                         value={properties.currency}
-                        onValueChange={(value) => {
-                            if (value !== undefined) {
-                                properties.onCurrency(currencyIn(value));
-                            }
-                        }}
+                        onValueChange={(value) => properties.onCurrency(currencyIn(value))}
                     >
                         <SelectTrigger>
                             <SelectValue />
