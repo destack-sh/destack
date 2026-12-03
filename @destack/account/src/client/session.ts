@@ -319,22 +319,22 @@ export class Session<Principal extends Credential = Credential> {
         return { id: created.id, scope, permissions: merged };
     }
 
-    /** Read the person's personal account, which they signed up with. */
-    async personal(this: Session<UserIdentity>): Promise<{
+    /** Read a person's personal account, which they signed up with and anyone finding it reads. */
+    async personal(userId: Identifier<"user">): Promise<{
         readonly id: Identifier<"account">;
         readonly name: string;
         readonly handle: string;
     }> {
         // list the person's accounts of kind personal
         const items = await this.client(accountPackage).account.findMany({
-            scope: this.credential.userId,
+            scope: userId,
             where: { kind: "personal" },
         });
         const [personal] = items;
         if (personal === undefined) {
             throw AccountError.of(
                 "PERSONAL_ACCOUNT_NOT_FOUND",
-                "personal account of the person not found",
+                `personal account of person '${userId}' not found`,
             );
         }
 
@@ -363,24 +363,6 @@ export class Session<Principal extends Credential = Credential> {
         const shared = items.map((address) => SpaceAddress.parse(address));
 
         return [...new Set([...spaces.flat(), ...shared])].toSorted();
-    }
-
-    /** Read the handle a person's personal account claims, which anyone finding it reads. */
-    async handle(userId: Identifier<"user">): Promise<string> {
-        // list the person's personal account, whose handle its guard shows to anyone
-        const items = await this.client(accountPackage).account.findMany({
-            scope: userId,
-            where: { kind: "personal" },
-        });
-        const [personal] = items;
-        if (personal === undefined) {
-            throw AccountError.of(
-                "PERSONAL_ACCOUNT_NOT_FOUND",
-                `personal account of person '${userId}' not found`,
-            );
-        }
-
-        return personal.handle;
     }
 
     /** Read the address of a placed space: its name and its account's handle. */
