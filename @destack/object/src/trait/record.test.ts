@@ -27,6 +27,7 @@ import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { defineDatabase, Change, Table } from "@destack/db";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
+import { ObjectStore } from "../server/store.ts";
 
 /** The public space containing the handles. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
@@ -1154,7 +1155,7 @@ test("update many by permission", async () => {
     });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

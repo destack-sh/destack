@@ -1,3 +1,5 @@
+import type { JsonCondition } from "@destack/db";
+import type { JsonValue } from "@destack/schema";
 import type { ActionInput } from "../declare/input.ts";
 import { Comparison } from "./comparison.ts";
 
@@ -15,5 +17,13 @@ export class ObjectFilter {
     ) {
         this.input = input;
         this.comparisons = comparisons;
+    }
+
+    /** Write the condition matching some values by the default comparison, absent for none. */
+    where(values: readonly JsonValue[]): JsonCondition | undefined {
+        const [comparison] = this.comparisons;
+        const written = comparison?.write(values);
+
+        return written === undefined ? undefined : { [this.input.name]: written };
     }
 }

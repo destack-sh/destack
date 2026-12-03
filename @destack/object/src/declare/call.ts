@@ -156,7 +156,13 @@ export class ActionCall {
             name: TARGET_INPUT,
             label: undefined,
             presence: "required",
-            value: { kind: "object", types: [object], source: "selected", where: undefined },
+            value: {
+                kind: "object",
+                types: [object],
+                source: "selected",
+                where: undefined,
+                within: undefined,
+            },
         });
         const isTargeted = object.method(method).target !== "scope";
         const input = Object.fromEntries(inputs.map(({ name }) => [name, new Variable(name)]));
@@ -178,7 +184,13 @@ export class ActionCall {
             name: TARGET_INPUT,
             label: undefined,
             presence: "required",
-            value: { kind: "object", types: [object], source: "selected", where: undefined },
+            value: {
+                kind: "object",
+                types: [object],
+                source: "selected",
+                where: undefined,
+                within: undefined,
+            },
         });
         const input = present(
             object.inputs(method).find(({ name }) => name === field),

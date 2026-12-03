@@ -1,6 +1,5 @@
 import { worldTelemetry } from "../test/world.ts";
 import {
-    TestObjectStore,
     testSimulation,
     testEvents,
     serversOf,
@@ -21,6 +20,7 @@ import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
 
 /** The space with the reminders. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000003");
@@ -248,7 +248,7 @@ test("reconcile due objects by key", async () => {
     onTestFinished(() => storage.close());
     const database = storage.database;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -338,7 +338,7 @@ test("reconcile on gate change", async () => {
     onTestFinished(() => storage.close());
     const database = storage.database;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -385,7 +385,7 @@ test("run controller calls as the space", async () => {
     onTestFinished(() => storage.close());
     const database = storage.database;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -449,7 +449,7 @@ test("record lasting reconcile failures", async () => {
     onTestFinished(() => storage.close());
     const database = storage.database;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -541,7 +541,7 @@ test("reconcile changes during a pass", async () => {
     onTestFinished(() => storage.close());
     const database = storage.database;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -624,7 +624,7 @@ test("record lasting projection failures", async () => {
     onTestFinished(() => storage.close());
     const database = storage.database;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -707,7 +707,7 @@ test("report projections on the object", async () => {
     onTestFinished(() => storage.close());
     const database = storage.database;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -838,7 +838,7 @@ test("project on start and change", async () => {
         origin: { package: reminder.package },
     };
     const scope = space.reference(Scope.universe.id, spaceId);
-    const store = await TestObjectStore.receive(scope, options);
+    const store = await ObjectStore.memory(scope, options);
     const access = userContext(users.frank, spaceId, { environment: world }).access();
     const later = world.clock.now() + 86_400_000;
     const mutate = (calls: Parameters<typeof store.mutate>[1]["calls"]) =>
@@ -860,7 +860,7 @@ test("project on start and change", async () => {
     const unchanged = projected.splice(0);
 
     // project every reminder again in a process configured otherwise
-    const configured = await TestObjectStore.receive(scope, { ...options, configuration: "other" });
+    const configured = await ObjectStore.memory(scope, { ...options, configuration: "other" });
     await settleControl(configured);
     const reconfigured = projected.splice(0).toSorted();
     expect({ first, created, watched, unchanged, reconfigured }).toEqual({

@@ -81,6 +81,7 @@ export const ObjectError = defineErrorFamily({
         QUORUM_INVALID: {},
         READABLE_INVALID: {},
         READ_INVALID: {},
+        REFERENCE_INVALID: {},
         RELATION_ACROSS_STORAGE_INVALID: {},
         RELATION_BY_KEY_INVALID: {},
         RELEASE_INVALID: {},

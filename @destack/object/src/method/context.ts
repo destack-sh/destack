@@ -930,11 +930,12 @@ export class MethodContext<
         const target = RecordedRow.parse(this.target);
         const { transaction } = this.#store;
         const current = await this.#current(transaction);
-        await transaction.write({
-            table,
-            before: current,
-            after: Row.parse({ ...current, ...stamped }),
-        });
+        const change = await this.object.constrain(
+            { table, before: current, after: Row.parse({ ...current, ...stamped }) },
+            transaction.view(),
+            this.#store.isPredicted ? "keep" : "refuse",
+        );
+        await transaction.write(change);
 
         return present(
             await transaction.read(table).findFirst({ where: { id: target.id } }),

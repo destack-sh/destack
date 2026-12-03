@@ -1,10 +1,4 @@
-import {
-    TestObjectStore,
-    testSimulation,
-    auditedActions,
-    testEvents,
-    serversOf,
-} from "../test/index.ts";
+import { testSimulation, auditedActions, testEvents, serversOf } from "../test/index.ts";
 import { Environment } from "@destack/environment";
 import { type CallableName, defineObject, field, tablesOf } from "../index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
@@ -21,6 +15,7 @@ import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { createRouterClient } from "@destack/object/server";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
 
 /** The space containing the shelves. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000011");
@@ -189,7 +184,7 @@ test("invoke as the caller", async () => {
     });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -256,7 +251,7 @@ test("invoke as the space", async () => {
     });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -363,7 +358,7 @@ test("validate invoked input", async () => {
     });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

@@ -155,7 +155,7 @@ test("color by first condition", () => {
 });
 
 test("title every type", () => {
-    // declare a type titled by name, one titled by a message, and one with neither, none presentable
+    // declare types titled by name, by a message, by a prefixed or plain number, or by none
     const base = {
         scope: space,
         access: {
@@ -191,6 +191,14 @@ test("title every type", () => {
         fields: { at: field.number() },
         numbered: { prefix: "INV-" },
     });
+    const cycled = defineObject({
+        ...base,
+        name: "cycle",
+        plural: "cycles",
+        title: t`${plural(argument("count"), { one: "Cycle", other: "Cycles" })}`,
+        fields: { at: field.number() },
+        numbered: true,
+    });
     const row = { id: "x1", scope: "space-1" };
 
     // read each title, and no decoration fields without the trait
@@ -200,6 +208,7 @@ test("title every type", () => {
             .title,
         bare: ObjectAppearance.of(bare, { ...row, at: 1 }, MOMENT, SOURCE, undefined).title,
         counted: ObjectAppearance.title(counted, { ...row, at: 1, number: 7 }, SOURCE, undefined),
+        cycled: ObjectAppearance.title(cycled, { ...row, at: 1, number: 3 }, SOURCE, undefined),
         fields: [named, labelled, bare].map((type) => type.presentation.title),
         decorated: Object.hasOwn(named.fields, "icon") || Object.hasOwn(named.fields, "color"),
     }).toEqual({
@@ -207,6 +216,7 @@ test("title every type", () => {
         labelled: "Pro",
         bare: "x1",
         counted: "INV-7",
+        cycled: "Cycle 3",
         fields: ["name", "name", undefined],
         decorated: false,
     });

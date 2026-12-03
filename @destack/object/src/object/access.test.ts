@@ -47,6 +47,7 @@ import { installation } from "../test/installed.ts";
 import { argument, plural, t } from "@destack/locale";
 import { claim } from "../../tests/fixture/claim.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
+import { ObjectStore } from "../server/store.ts";
 
 /** The package the space installs beside its own. */
 const DEPLOY_PACKAGE_ID = schema
@@ -366,7 +367,7 @@ test("authorize repeated types", async () => {
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => storage.close());
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, SPACE_ID), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, SPACE_ID), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(SPACE_ID),
@@ -406,7 +407,7 @@ test("delete grants on uninstall", async () => {
     const owner = principal.user.reference("universe", users.owner);
 
     // bear the space at its home, its owner bound in the universe and replicated here
-    const store = await TestObjectStore.receive(principal.space.reference("universe", SPACE_ID), {
+    const store = await ObjectStore.memory(principal.space.reference("universe", SPACE_ID), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(SPACE_ID),
@@ -751,7 +752,7 @@ test("let owner roles create", async () => {
                 ),
         );
     }
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, homeId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, homeId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(homeId),
@@ -851,7 +852,7 @@ test("allow owners into private homes", async () => {
                 ),
         );
     }
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, homeId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, homeId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(homeId),

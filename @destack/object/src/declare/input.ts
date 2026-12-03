@@ -84,6 +84,8 @@ export type ActionValue =
           readonly source: ActionSource;
           /** The condition they meet for the action to apply, absent for any. */
           readonly where: JsonCondition | undefined;
+          /** The field they share with the objects the action is on, absent for none. */
+          readonly within: string | undefined;
       };
 
 /** One input of an action, as people and programs give it: its name, its label, what it takes. */
@@ -190,6 +192,7 @@ export class ActionInput {
                     types: [type],
                     source,
                     where: where === undefined ? undefined : type.condition(where),
+                    within: undefined,
                 },
             });
         } else if (definition instanceof ContextVariable) {
@@ -335,6 +338,7 @@ export class ActionInput {
                     value.types === "any" ? "any" : value.types.map((type) => type.typeReference),
                 source: value.source,
                 ...(value.where === undefined ? {} : { where: value.where }),
+                ...(value.within === undefined ? {} : { within: value.within }),
             };
         }
 
@@ -360,6 +364,7 @@ export class ActionInput {
                         ),
                         source: present(description.source, `the source of input '${name}'`),
                         where: description.where,
+                        within: description.within,
                     }
                   : kind === "number"
                     ? { kind, ...description.numbers }
@@ -432,6 +437,8 @@ export const ActionInputDescription = schema.object({
     source: schema.enum(["selected", "current", "picked"]).exactOptional(),
     /** The condition an object meets. */
     where: Condition.schema.exactOptional(),
+    /** The field an object shares with the objects the action is on. */
+    within: schema.string().exactOptional(),
     /** The icon beside its name. */
     icon: IconName.exactOptional(),
     /** One sentence on what it takes and when to change it. */

@@ -1,5 +1,5 @@
 import type { Environment } from "@destack/environment";
-import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { principal, relation } from "@destack/access";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -12,6 +12,7 @@ import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
 
 /** The space with the items and cards. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000d1");
@@ -83,7 +84,7 @@ async function serve(world: Environment) {
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
 
-    return await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    return await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

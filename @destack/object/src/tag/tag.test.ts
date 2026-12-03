@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { principal, through } from "@destack/access";
 import { PackageId } from "@destack/package";
 import { argument, plural, t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
@@ -204,5 +204,34 @@ test("offer tag actions", async () => {
         added: ["Post", "Run"],
         taggings: 2,
         removed: [],
+    });
+});
+
+test("bind a key to adding tags", () => {
+    // key the tags of a type whose writers tag it
+    const keyed = defineObject(
+        {
+            name: "issue",
+            plural: "issues",
+            title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
+            scope: [principal.space],
+            fields: { title: field.string(schema.string().min(1)) },
+            access: {
+                permissions: { read: through("scope", "read"), write: through("scope", "write") },
+            },
+            attachments: [
+                tagging.attach({ by: "write", label: t.context("label")`Tags`, keybinding: "l" }),
+            ],
+        },
+        (method) => ({ create: method.create("write") }),
+    );
+
+    // expect the key on adding a tag alone, and no keyed action on the unkeyed type
+    expect({
+        keyed: keyed.shortcuts().map((action) => [action.name, action.describe().keybinding]),
+        unkeyed: task.shortcuts().map((action) => action.name),
+    }).toEqual({
+        keyed: [["tagging.create", { key: ["l"], mac: ["l"] }]],
+        unkeyed: [],
     });
 });

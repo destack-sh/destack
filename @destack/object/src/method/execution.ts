@@ -65,14 +65,29 @@ export const Execution = {
         context: Pick<MethodContext, "objects" | "now">,
         ...changes: readonly RowChange[]
     ): Promise<void> {
-        // write through the transaction, leaving removed access to the home a prediction's changes reach
+        // keep each row's references within their shared fields, then write through the transaction
         const { transaction } = execution;
-        await transaction.write(...changes);
+        const constrained = await Promise.all(
+            changes.map(async (change) => {
+                const type = context.objects.find((object) => object.table === change.table);
+
+                return type === undefined
+                    ? change
+                    : type.constrain(
+                          change,
+                          transaction.view(),
+                          execution.isPredicted ? "keep" : "refuse",
+                      );
+            }),
+        );
+        await transaction.write(...constrained);
+
+        // leave removed access to the home a prediction's changes reach
         if (execution.isPredicted) {
             return;
         }
         const { authorization } = execution;
-        for (const change of changes) {
+        for (const change of constrained) {
             const type = context.objects.find((object) => object.table === change.table);
 
             // delete a removed scope's access and a removed principal's standing

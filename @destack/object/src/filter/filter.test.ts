@@ -142,6 +142,29 @@ test("compare attachments", () => {
     ]);
 });
 
+test("write a filter's condition by its default comparison", () => {
+    // match a list, several lists, another list or none, a tag through its taggings, and nothing
+    const lists = task.filter("list");
+    const tags = task.filter("taggings");
+    const [, isNot] = lists?.comparisons ?? [];
+
+    expect([
+        lists?.where(["work"]),
+        isNot?.write(["work"]),
+        lists?.where(["work", "home"]),
+        tags?.where(["q4"]),
+        lists?.where([]),
+        task.filter("code"),
+    ]).toEqual([
+        { list: { id: "work" } },
+        { id: { OR: [{ ne: "work" }, { isNull: true }] } },
+        { list: { id: { in: ["work", "home"] } } },
+        { taggings: { tag: { id: "q4" } } },
+        undefined,
+        undefined,
+    ]);
+});
+
 test("derive sorts from fields", () => {
     const sorts = task.sorts().map(({ name, value }) => [name, value.kind]);
 

@@ -1,4 +1,4 @@
-import { principal, through } from "@destack/access";
+import { none, principal, through } from "@destack/access";
 import { connectBunSqlite } from "@destack/db/bun";
 import { argument, plural, t } from "@destack/locale";
 import { Identifier, present, schema } from "@destack/schema";
@@ -35,6 +35,7 @@ const task = defineObject(
                         complete: { from: ["open"], to: "done", permission: "update" },
                         cancel: { from: ["open"], to: "canceled", permission: "update" },
                         reopen: { from: ["done"], to: "open", permission: "update" },
+                        archive: { from: ["done"], to: "archived", permission: "update" },
                     },
                 })
                 .labeled(t`Status`),
@@ -48,7 +49,7 @@ const task = defineObject(
         },
     },
     (method) => ({
-        create: method.create("create", { fields: ["title"] }),
+        create: method.create("create", { fields: ["title", "status"] }),
         update: method.update("update"),
     }),
 );
@@ -85,6 +86,23 @@ test("refuse unreachable states", async () => {
     await expect(canceled).rejects.toMatchObject({
         reason: "TRANSITION_BLOCKED",
         message: "cannot move task 'status' from 'done' to 'canceled': missing transition",
+    });
+});
+
+test("create in a state one transition reaches", async () => {
+    // create a task done, which completing an open one reaches, and refuse one archived, which nothing reaches at once
+    const tasks = await openTasks();
+    const created = await tasks.task.create({ title: "Write", status: "done" }).predicted;
+    const done = await tasks.task.findFirst({ where: { id: created.id } });
+    const archived = refusal(tasks.task.create({ title: "Old", status: "archived" }).predicted);
+
+    expect({ done: done?.status, archived: await archived }).toEqual({
+        done: "done",
+        archived: [
+            "PRECONDITION_FAILED",
+            "TRANSITION_BLOCKED",
+            "cannot create task with 'status' 'archived': missing transition from 'open'",
+        ],
     });
 });
 
@@ -159,9 +177,9 @@ test("change state by transitions", () => {
         },
     });
 
-    // leave the state out of what creation writes, update it, and add its transition through the modifier
+    // write the state at creation and after, and add its transition through the modifier
     expect([article.created, article.updated, Object.keys(article.methods).toSorted()]).toEqual([
-        ["title"],
+        ["title", "review"],
         ["title", "review"],
         ["approve", "attach", "create", "delete", "detach", "get", "list", "update"],
     ]);
@@ -267,5 +285,75 @@ test("record transition fields", async () => {
         ],
         stored: ["rejected", "off topic"],
         created: ["rejected", "spam"],
+    });
+});
+
+test("require a created state's transition permission", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve articles any reader of the space writes, and nobody but its owner approves
+    const article = defineObject(
+        {
+            name: "article",
+            plural: "articles",
+            title: t`${plural(argument("count"), { one: "Article", other: "Articles" })}`,
+            scope: space,
+            fields: { title: field.string(), review: field.state(review) },
+            access: {
+                permissions: { write: through("scope", "read"), review: none() },
+            },
+        },
+        (method) => ({ create: method.create("write") }),
+    );
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { article }, tables: [] }],
+                follows: [],
+                tables: [space.table],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(SPACE_ID),
+        servers: serversOf([article]),
+        policies: [space],
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: article.package },
+    });
+    await openSpace(database, world, SPACE_ID);
+
+    // create as a reader: a pending article, and an approved one, which takes the approval's permission
+    const reader = principal.user.reference(Scope.universe.id, Identifier.create("user", world));
+    const caller = subjectContext(reader, SPACE_ID, { environment: world }).access();
+    const create = (id: string, state: "pending" | "approved") =>
+        store.mutate(caller, {
+            id: RequestId.create(world),
+            calls: [
+                article.call("create", { spaceId: SPACE_ID, id, title: "Draft", review: state }),
+            ],
+        });
+    await create(Identifier.create("article", world), "pending");
+    const id = Identifier.create("article", world);
+    const approved = await refusal(create(id, "approved"));
+    const rows = await database.select().from(article.table);
+
+    // expect the approved one refused and rolled back
+    expect({ approved, stored: rows.map((row) => row.review) }).toEqual({
+        approved: [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'article.review' is forbidden: user '${reader.scope}/${reader.id}' cannot review article '${SPACE_ID}/${id}'`,
+        ],
+        stored: ["pending"],
     });
 });

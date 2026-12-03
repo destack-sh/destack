@@ -181,6 +181,23 @@ function negating(operator: Comparison): Comparison {
     };
 }
 
+/** Compare a part of a value, such as a reference's identifier, by another comparison. */
+function nested(part: string, operator: Comparison): Comparison {
+    return {
+        ...operator,
+        write: (values) => {
+            const comparison = operator.write(values);
+
+            return comparison === undefined ? undefined : { [part]: comparison };
+        },
+        read: (comparison) => {
+            const inner = only(comparison, part);
+
+            return isScalar(inner) || isEntry(inner) ? operator.read(inner) : undefined;
+        },
+    };
+}
+
 /** Report whether a value is the comparisons of a field. */
 function isEntry(value: unknown): value is JsonCondition {
     return Condition.is(value);
@@ -347,7 +364,7 @@ const COMPARISONS: Readonly<Record<ActionValue["kind"], readonly Comparison[]>> 
     boolean: [comparing("is", (locale) => locale.render(t.context("option")`is`), "eq")],
     choice: [IS, IS_NOT, IS_EMPTY, IS_PRESENT],
     person: [IS, IS_NOT, IS_EMPTY, IS_PRESENT],
-    object: [IS, IS_NOT, IS_EMPTY, IS_PRESENT],
+    object: [nested("id", IS), nested("id", IS_NOT), IS_EMPTY, IS_PRESENT],
     json: [IS_EMPTY, IS_PRESENT],
 };
 
@@ -361,21 +378,10 @@ export const Comparison = {
     /** Match an object with a related row whose reference refers to one of some objects. */
     through(reference: string): Comparison {
         return {
-            ...IS,
+            ...nested(reference, nested("id", IS)),
             name: "has",
             title: (locale, count) =>
                 count > 1 ? locale.render(t`has any of`) : locale.render(t.context("option")`has`),
-            write: (values) => {
-                const comparison = IS.write(values);
-
-                return comparison === undefined ? undefined : { [reference]: { id: comparison } };
-            },
-            read: (comparison) => {
-                const nested = only(comparison, reference);
-                const id = isEntry(nested) ? only(nested, "id") : undefined;
-
-                return isScalar(id) || isEntry(id) ? IS.read(id) : undefined;
-            },
         };
     },
 };

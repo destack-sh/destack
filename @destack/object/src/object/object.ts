@@ -49,7 +49,7 @@ import {
     type TableCondition,
     JsonKey,
 } from "@destack/db";
-import type { Cursor, Snapshot } from "@destack/db/database";
+import type { Cursor, RowChange, Snapshot } from "@destack/db/database";
 import {
     type DigestCrypto,
     Duration,
@@ -72,6 +72,7 @@ import type { AuditAction } from "../audit/action.ts";
 import { Action } from "../declare/action.ts";
 import { ActionCall, type ActionCallDescription } from "../declare/call.ts";
 import { ActionInput } from "../declare/input.ts";
+import { ActionKeybinding, type ActionKeybindingDefinition } from "../declare/keybinding.ts";
 import { Comparison } from "../filter/comparison.ts";
 import { ObjectFilter } from "../filter/filter.ts";
 import { Template } from "../declare/template.ts";
@@ -256,6 +257,8 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     declaredFields?: ReadonlySet<string>;
     /** The object types of plain reference relations, read by the type's permissions. */
     related?: readonly ObjectType[];
+    /** The references held within a field their row shares with their target, by reference. */
+    withinFields?: ReadonlyMap<string, string>;
 }
 
 /** The caches of object types. */
@@ -440,12 +443,6 @@ export const REPLICATE = "replicate";
 
 /** The permission to follow replicas on a principal's behalf, decided for the principal. */
 export const FOLLOW = "follow";
-
-/** Create an empty object inheriting from a prototype. */
-const inherit: (prototype: object | null) => object = Object.create;
-
-/** Read the prototype an object inherits from. */
-const readPrototype: (value: object) => object | null = Object.getPrototypeOf;
 
 /** A trait an object type takes, with the options its definition gives it. */
 export interface TraitInstance {
@@ -1034,6 +1031,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** The scope types the objects live in, none for universe objects and objects in any scope. */
     get scopes(): readonly ObjectType[] {
         return this.derived.scopes();
+    }
+
+    /** Whether the objects live in the universe, outside every scope. */
+    get isGlobal(): boolean {
+        return this.scope === Scope.universe.id;
     }
 
     /** Report whether the objects live in scopes of a type: in any scope, or in that type's. */
@@ -1717,6 +1719,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.fields[name] ?? properties[name];
     }
 
+    /** Find a filter by name, as `filters` lists it. */
+    filter(
+        this: ObjectType,
+        name: string,
+        properties: Readonly<Record<string, Field>> = {},
+    ): ObjectFilter | undefined {
+        return this.filters(properties).find((each) => each.input.name === name);
+    }
+
     /** List the fields people filter the objects by, named by the columns conditions compare. */
     filters(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): ObjectFilter[] {
         // take each labeled field and property, leaving text in chunks to search
@@ -1744,6 +1755,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     types: [reference.target],
                     source: "picked",
                     where: undefined,
+                    within: undefined,
                 },
             });
 
@@ -2088,19 +2100,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
 
         // derive an action per titled method attachments take under each selected object
-        const attached = this.attachments.flatMap(({ object }) =>
-            Object.keys(object.methods).flatMap((name) => {
-                const action = this.#attaching(object, name);
-
-                return action === undefined || named.has(action.name) ? [] : [action];
-            }),
-        );
+        const attached = this.#attached().filter((action) => !named.has(action.name));
 
         return [...own, ...derived, ...set, ...attached];
     }
 
     /** Build the action calling an attachment's titled method under each selected object. */
-    #attaching(this: ObjectType, attachment: ObjectType, name: string): Action | undefined {
+    #attaching(
+        this: ObjectType,
+        { object: attachment, keybinding }: Attachment,
+        name: string,
+    ): Action | undefined {
         // take a titled method clients call under a parent: a creation, or one its parent finds
         const method = attachment.method(name);
         const isUnder = method.kind === "create" || method.key?.includes("parent") === true;
@@ -2114,7 +2124,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             name: this.plural,
             label: undefined,
             presence: "required",
-            value: { kind: "object", types: [this], source: "selected", where: undefined },
+            value: {
+                kind: "object",
+                types: [this],
+                source: "selected",
+                where: undefined,
+                within: undefined,
+            },
         });
         const inputs = attachment.inputs(name).filter((input) => input.name !== "parent");
         const template = Template.of(
@@ -2129,9 +2145,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             parent: this.plural,
         });
 
+        // bind the attachment's key to its creation
+        const isBound = keybinding !== undefined && method.kind === "create";
+
         return new Action(
             attachment.package,
-            { name: Action.nameOf(attachment, name), title: method.title },
+            {
+                name: Action.nameOf(attachment, name),
+                title: method.title,
+                ...(isBound ? { keybinding } : {}),
+            },
             call,
         );
     }
@@ -2145,6 +2168,29 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         return this.#setter(input, method);
+    }
+
+    /** List the action setting each input people set one value of. */
+    setters(this: ObjectType): Action[] {
+        return [...this.#settable()].map(([input, method]) => this.#setter(input, method));
+    }
+
+    /** List the actions with a keybinding: the setters, and the creations of attachments. */
+    shortcuts(this: ObjectType): Action[] {
+        return [...this.setters(), ...this.#attached()].filter(
+            (action) => action.keybinding !== undefined,
+        );
+    }
+
+    /** List the actions calling the attachments' titled methods under each selected object. */
+    #attached(this: ObjectType): Action[] {
+        return this.attachments.flatMap((attachment) =>
+            Object.keys(attachment.object.methods).flatMap((name) => {
+                const action = this.#attaching(attachment, name);
+
+                return action === undefined ? [] : [action];
+            }),
+        );
     }
 
     /** List each input people set one value of, with the first update clients call taking it. */
@@ -2188,7 +2234,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         return new Action(
             this.package,
-            { name, title: { ...title, values: { field: label } } },
+            {
+                name,
+                title: { ...title, values: { field: label } },
+                ...(field?.keybinding === undefined ? {} : { keybinding: field.keybinding }),
+            },
             ActionCall.field(this, method, input),
         );
     }
@@ -2624,6 +2674,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     attach(options: {
         readonly by: string;
         readonly label?: Message | string;
+        readonly keybinding?: ActionKeybindingDefinition;
     }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host has once, which extends it instead
         if (this.parent?.object !== "any") {
@@ -2632,13 +2683,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw new TypeError(`object '${this.name}' is once per parent: extend with it`);
         }
 
-        return { object: this, by: options.by, label: options.label };
+        return {
+            object: this,
+            by: options.by,
+            label: options.label,
+            keybinding:
+                options.keybinding === undefined
+                    ? undefined
+                    : ActionKeybinding.of(options.keybinding),
+        };
     }
 
     /** Take one of these objects as an extension of a host, which it then also is. */
     extend(options: {
         readonly by: string;
         readonly label?: Message | string;
+        readonly keybinding?: ActionKeybindingDefinition;
     }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host may have many of, which attaches to it instead
         if (this.parent?.object !== "any") {
@@ -2647,7 +2707,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw new TypeError(`object '${this.name}' is not once per parent: attach it`);
         }
 
-        return { object: this, by: options.by, label: options.label };
+        return {
+            object: this,
+            by: options.by,
+            label: options.label,
+            keybinding:
+                options.keybinding === undefined
+                    ? undefined
+                    : ActionKeybinding.of(options.keybinding),
+        };
     }
 
     /** The object types of plain reference relations, read by the type's permissions. */
@@ -2660,6 +2728,89 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
 
         return this.cache.related;
+    }
+
+    /** The references held within a field their row shares with their target, by reference. */
+    get withinFields(): ReadonlyMap<string, string> {
+        this.cache.withinFields ??= new Map(
+            Object.entries(this.fields).flatMap(([name, field]): [string, string][] => {
+                // require a reference to one type under the shared name on the row and its target
+                const shared = field.within;
+                if (shared === undefined) {
+                    return [];
+                }
+                const target = field.target?.();
+                const own = this.fields[shared];
+                const theirs = target?.fields[shared];
+                const isShared =
+                    own?.type === "reference" &&
+                    theirs?.type === "reference" &&
+                    own.target?.() === theirs.target?.();
+                if (target === undefined || !isShared) {
+                    throw new TypeError(
+                        `reference '${name}' of '${this.name}' is invalid: '${this.name}' and its target must both reference one type as '${shared}'`,
+                    );
+                }
+
+                return [[name, shared]];
+            }),
+        );
+
+        return this.cache.withinFields;
+    }
+
+    /**
+     * Keep a written row's references within their shared fields, clearing those it moves off.
+     *
+     * A home refuses a reference to a row it lacks.
+     * A prediction keeps it for the home to decide, as a replica holds only the rows it follows.
+     */
+    async constrain(
+        change: RowChange,
+        view: Pick<Snapshot, "read">,
+        absent: "refuse" | "keep",
+    ): Promise<RowChange> {
+        // check each reference the written row holds against its target's shared field
+        const { before } = change;
+        let { after } = change;
+        for (const [name, shared] of this.withinFields) {
+            const id = ObjectType.#idOf(after?.[name]);
+            if (after === null || id === undefined) {
+                continue;
+            }
+            const target = present(this.fields[name]?.target, `the target of '${name}'`)();
+            const row = await view.read(target.table).findFirst({ where: { id } });
+            if (row === undefined && absent === "keep") {
+                continue;
+            } else if (row === undefined) {
+                throw ObjectError.of("REFERENCE_NOT_FOUND", `${target.name} '${id}' not found`);
+            }
+            const theirs = ObjectType.#idOf(row[shared]);
+            const ours = ObjectType.#idOf(after[shared]);
+
+            // keep a match, clear a reference the shared field moved off, refuse any other
+            const isMoved =
+                before !== null &&
+                ObjectType.#idOf(before[name]) === id &&
+                ObjectType.#idOf(before[shared]) !== ours;
+            if (theirs === ours) {
+                continue;
+            } else if (isMoved) {
+                after = { ...after, [name]: null };
+            } else {
+                throw ObjectError.of(
+                    "REFERENCE_INVALID",
+                    `${name} '${id}' is invalid: it is in ${shared} '${theirs ?? "none"}', not '${ours ?? "none"}'`,
+                );
+            }
+        }
+
+        return { ...change, after };
+    }
+
+    /** Read the identifier a reference's value holds, absent for none. */
+    static #idOf(value: unknown): string | undefined {
+        return REFERENCE_KEY.safeParse(value).data?.id;
     }
 
     /** Replace the keys a method's input references give with their targets' identifiers. */
@@ -2700,7 +2851,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 const composite = this.table[TABLE].composites[name];
                 const isCompleted = composite?.completed.includes("scope") === true;
                 if (isCompleted && given["scope"] === undefined) {
-                    const row = await view.read(target.table).findFirst({ where: { id } });
+                    const row = await view
+                        .read(target.table)
+                        .findFirst({ where: { id: schema.string().parse(id) } });
                     if (row === undefined) {
                         throw ObjectError.of(
                             "REFERENCE_NOT_FOUND",
@@ -2807,8 +2960,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const policies = ObjectScope.policies(this.scope);
 
         return (
-            this.scope !== Scope.universe.id &&
-            (policies.length === 0 || policies.some((policy) => policy.is(scope)))
+            !this.isGlobal && (policies.length === 0 || policies.some((policy) => policy.is(scope)))
         );
     }
 
@@ -3374,9 +3526,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         >,
         members: "share" | "derive",
     ): Type {
-        // share the type's derived members and cache, or derive both afresh, the changed members given
+        // construct the copy, so its private members work, then take the type's members and the changed ones
         const { methods, definition, controllers, cursors } = changes;
-        const copy: Type = Object.assign(inherit(readPrototype(type)), type, {
+        const constructed = new ObjectType(type.package, type.declared, type.assembler);
+        const copy: Type = Object.assign(constructed, type, {
             ...(controllers === undefined ? {} : { controllers }),
             ...(cursors === undefined ? {} : { cursors }),
             cache: members === "share" ? type.cache : ObjectCache.empty(),
@@ -3428,10 +3581,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             .filter(([, declared]) => declared.written !== false)
             .map(([name]) => name);
         const updated = fields
-            .filter(([, declared]) => declared.written === true || declared.written === "update")
+            .filter(([, declared]) => declared.written === true)
             .map(([name]) => name);
         const states = fields
-            .filter(([, declared]) => declared.written === "update")
+            .filter(([, declared]) => declared.machine !== undefined)
             .map(([name]) => name);
 
         // refuse an update of a field written only at creation
@@ -4331,6 +4484,8 @@ export interface Attachment<Object extends ObjectType = ObjectType> {
     readonly by: string;
     /** What people call the attachments on a host, absent where they show as no property. */
     readonly label: Message | string | undefined;
+    /** The key combinations that add an attachment to the selected hosts, absent for none. */
+    readonly keybinding: ActionKeybinding | undefined;
 }
 
 /** The builder of a definition's declared methods, typed by its table, fields and permissions. */

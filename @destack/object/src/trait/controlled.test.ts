@@ -1,4 +1,4 @@
-import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
@@ -15,6 +15,7 @@ import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
 
 /** The space with the machines. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000031");
@@ -76,7 +77,7 @@ test("observe and finalize", async () => {
     });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         principal: spacePrincipal(spaceId),
         servers: serversOf([machine]),
@@ -234,7 +235,7 @@ test("refuse prepared work whose spec changed", async () => {
             },
         },
     });
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         principal: spacePrincipal(spaceId),
         servers: serversOf([served]),
@@ -288,7 +289,7 @@ test("keep newer conditions", async () => {
     });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         principal: spacePrincipal(spaceId),
         servers: serversOf([machine]),
@@ -349,7 +350,7 @@ test("refuse unknown observed fields", async () => {
     });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         principal: spacePrincipal(spaceId),
         servers: serversOf([machine]),
@@ -406,7 +407,7 @@ test("replay system requests", async () => {
     });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         principal: spacePrincipal(spaceId),
         servers: serversOf([machine]),
@@ -487,7 +488,7 @@ test("control one's own row", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         principal: spacePrincipal(spaceId),
         servers: serversOf([agent]),

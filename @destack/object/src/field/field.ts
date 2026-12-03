@@ -7,6 +7,7 @@ import {
     type ActionValue,
     type VALUE_KINDS,
 } from "../declare/input.ts";
+import { ActionKeybinding, type ActionKeybindingDefinition } from "../declare/keybinding.ts";
 import { NumberInput } from "../declare/number.ts";
 import { PackageId } from "@destack/package";
 import {
@@ -337,8 +338,8 @@ export interface FieldConfiguration {
     readonly default: boolean;
     /** Whether reading the value requires a separate permission. */
     readonly guarded: boolean;
-    /** Whether callers write the value: always, only at creation, only after it, or never. */
-    readonly written: boolean | "create" | "update";
+    /** Whether callers write the value: always, only at creation, or never. */
+    readonly written: boolean | "create";
     /** Whether the value is sensitive. */
     readonly sensitive: boolean;
     /** Whether creation fills the value with the caller, outside server-only creations. */
@@ -614,6 +615,8 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly icon?: IconName;
     /** One sentence on what the field stores and when to change it. */
     readonly description?: Message;
+    /** The key combinations that change the field's value, such as `s` for a status. */
+    readonly keybinding?: ActionKeybinding;
     /** How people read a number field's values. */
     readonly format?: NumberFormat;
     /** The values an integer field takes, with how each looks. */
@@ -660,6 +663,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly icon: IconName | undefined;
     /** One sentence on what the field stores and when to change it, absent for none. */
     readonly description: Message | undefined;
+    /** The key combinations that change the field's value, none by default. */
+    readonly keybinding: ActionKeybinding | undefined;
     /** How people read a number field's values, absent for plain numbers and other fields. */
     readonly format: NumberFormat | undefined;
     /** The values an integer field takes, with how each looks, absent for any whole number. */
@@ -694,6 +699,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         this.label = definition.label;
         this.icon = definition.icon;
         this.description = definition.description;
+        this.keybinding = definition.keybinding;
         this.format = definition.format;
         this.#choices = definition.choices;
         this.isOpen = definition.isOpen ?? false;
@@ -726,6 +732,13 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return this.#target;
     }
 
+    /** The field a reference's target shares with the row, absent for none. */
+    get within(): string | undefined {
+        const { source } = this;
+
+        return source.builder === "reference" ? source.arguments[1]?.within : undefined;
+    }
+
     /** The principal kinds a principal reference or subject field accepts. */
     get principals(): readonly Policy[] | undefined {
         // accept a subject field's kinds, or a principal reference's kind
@@ -746,13 +759,20 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         const { source } = this;
         const value: ActionValue =
             type !== undefined
-                ? { kind: "object", types: [type], source: "picked", where: undefined }
+                ? {
+                      kind: "object",
+                      types: [type],
+                      source: "picked",
+                      where: undefined,
+                      within: this.within,
+                  }
                 : source.builder === "object"
                   ? {
                         kind: "object",
                         types: Field.#objectTypes(source.arguments),
                         source: "picked",
                         where: undefined,
+                        within: undefined,
                     }
                   : this.choices !== undefined
                     ? { kind: "choice", choices: this.choices }
@@ -954,6 +974,17 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...this.#flags,
             label,
             ...(icon === undefined ? {} : { icon }),
+        });
+    }
+
+    /** Bind key combinations that change the field's value, as an action declares its own. */
+    bind<const Keys extends string, const Mac extends string = Keys>(
+        keybinding: ActionKeybindingDefinition<Keys, Mac>,
+    ): Field<Configuration> {
+        return new Field<Configuration>({
+            ...this.#options,
+            ...this.#flags,
+            keybinding: ActionKeybinding.of(keybinding),
         });
     }
 
@@ -1432,6 +1463,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...(this.label === undefined ? {} : { label: this.label }),
             ...(this.icon === undefined ? {} : { icon: this.icon }),
             ...(this.description === undefined ? {} : { description: this.description }),
+            ...(this.keybinding === undefined ? {} : { keybinding: this.keybinding }),
             ...(this.format === undefined ? {} : { format: this.format }),
             ...(this.#choices === undefined ? {} : { choices: this.#choices }),
             isOpen: this.isOpen,
@@ -1589,6 +1621,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 interface ReferenceOptions {
     /** What deleting the referenced object does to this one, or nothing for a replicated target. */
     readonly delete?: "restrict" | "cascade" | "null" | "keep";
+    /** The field the target shares with the row, such as a milestone's project, absent for none. */
+    readonly within?: string;
 }
 
 /** The identifier of an object type's objects. */
@@ -1714,7 +1748,7 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
     FieldConfigurationOf<{
         value: StateOf<Machine>;
         default: true;
-        written: "update";
+        written: true;
         machine: Machine;
     }>
 > {
@@ -1733,14 +1767,14 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
             throw new TypeError(`final state '${unreached}' is invalid: no transition reaches it`);
         }
 
-        // start in the initial state, which updates change through the transitions
+        // start in the initial state, or one a transition reaches from it, and move through the transitions
         super({
             source: { builder: "state", arguments: [machine] },
             initial: { value: machine.initial },
             build: (name) => textEnum(name, names),
             ...WRITTEN,
             isDefault: true,
-            written: "update",
+            written: true,
         });
     }
 }

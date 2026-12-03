@@ -14,7 +14,8 @@ import type { Environment } from "@destack/environment";
 import { type Identifier, present, schema } from "@destack/schema";
 import { type Call, type Page, Scope, RequestId, type Subscription } from "@destack/sync";
 import { defineObject, field, published, QUERIES_PUBLICATION } from "../index.ts";
-import type { ObjectStore } from "../server/index.ts";
+import { Published } from "./published.ts";
+import { ObjectStore } from "../server/index.ts";
 import { Package } from "../declare/package.ts";
 import type { ObjectType } from "../object/object.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -387,6 +388,16 @@ test("refuse publishing guarded fields or reads resting on relationships", () =>
     ]);
 });
 
+test("leave a replicated scope to its own store", async () => {
+    // push the notes of a scope outside the store's chain, as a store replicating it would
+    const { world, owner, universe } = await openPublishing();
+    await openSpace(owner.database, world, otherSpaceId);
+    await Published.push(owner, [note], otherSpaceId);
+
+    // expect nothing pushed and nothing refused
+    expect(await universe.database.select({ id: note.table.id }).from(note.table)).toEqual([]);
+});
+
 test("refuse pages outside the published chain", async () => {
     // apply pages directly at the universe, as the space unless another signs
     const { owner, universe } = await openPublishing();
@@ -399,7 +410,7 @@ test("refuse pages outside the published chain", async () => {
         revision: await owner.database.log.position(),
     };
     const apply = (changed: Partial<Subscription>, signer = spacePrincipal(spaceId)) =>
-        universe.remote.apply({ ...subscription, ...changed }, [], Caller.of(signer));
+        universe.asRemote(Caller.of(signer)).apply({ ...subscription, ...changed }, []);
 
     // expect the position-less replica, then each refusal
     expect({
@@ -468,11 +479,9 @@ test("refuse rows outside the publishing scope", async () => {
     const sent = present(page, "the published page");
     const apply = (changes: Page["changes"]) =>
         refusal(
-            universe.remote.apply(
-                subscription,
-                [{ ...sent, changes }],
-                Caller.of(spacePrincipal(spaceId)),
-            ),
+            universe
+                .asRemote(Caller.of(spacePrincipal(spaceId)))
+                .apply(subscription, [{ ...sent, changes }]),
         );
     const [change] = sent.changes;
     const written = present(change, "the published note");
@@ -595,12 +604,12 @@ async function openPublishing(): Promise<{
         events: await testEvents(followed.database, world),
         origin: { package: space.package },
     });
-    const owner = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const owner = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([note, scribble, excerpt, star]),
-        remote: universe.remote,
+        remote: universe.asRemote(Caller.of(spacePrincipal(spaceId))),
         database: owned.database,
         callKey: testCallKey,
         events: await testEvents(owned.database, world),

@@ -173,7 +173,7 @@ export class RelationGraph {
                     return [name, { ...this.compile(object, options), scopes }];
                 }
                 // refuse a type of another scope level
-                else if ((object.scope === Scope.universe.id) !== isGlobal) {
+                else if (object.isGlobal !== isGlobal) {
                     throw ObjectError.of(
                         "SCOPE_INVALID",
                         `object '${objectName}' is invalid: not in scope '${scope}'`,
@@ -211,6 +211,21 @@ export class RelationGraph {
             ...QueryDerivation.compileOptions(object, found, this, true),
             ...(permission === undefined ? {} : { permission }),
         };
+    }
+
+    /** Find the first rollup counting over a relation the related types lack, absent for none. */
+    missingRollup():
+        | { readonly object: ObjectType; readonly rollup: string; readonly relation: string }
+        | undefined {
+        return this.objects
+            .flatMap((object) =>
+                Object.entries(object.rollups).flatMap(([rollup, expression]) =>
+                    Expression.rollups(expression)
+                        .filter(({ via }) => this.relations.of(object.table)[via] === undefined)
+                        .map(({ via }) => ({ object, rollup, relation: via })),
+                ),
+            )
+            .at(0);
     }
 
     /** List the declarations installed types resolve against: served types, scopes and policies. */
@@ -403,8 +418,7 @@ const QueryDerivation = {
         isGlobal: boolean,
     ): Record<string, ObjectQueryInput> {
         const listed = objects.filter(
-            (object) =>
-                object.listing !== undefined && (object.scope === Scope.universe.id) === isGlobal,
+            (object) => object.listing !== undefined && object.isGlobal === isGlobal,
         );
 
         // name each query by its type, and by its package too where several packages' types share the name

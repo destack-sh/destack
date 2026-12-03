@@ -33,6 +33,7 @@ import { userContext, users } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
 
 /** The space containing the credentials. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
@@ -101,7 +102,7 @@ test("purge and restore records", async () => {
     });
     const events = await testEvents(database, world);
     const serve = (object: ObjectType) =>
-        TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             chain: async () => undefined,
             principal: spacePrincipal(spaceId),
             servers: serversOf([object]),
@@ -295,7 +296,7 @@ test("discard after purge", async () => {
     onTestFinished(() => storage.close());
     const database = storage.database;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         principal: spacePrincipal(spaceId),
         servers: serversOf([drawer, purging]),

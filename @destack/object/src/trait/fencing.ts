@@ -61,7 +61,7 @@ const fencingTrait: TraitBehavior<TraitPermission> = {
     }),
     validate: (_options, object, definition) => {
         // require a type living in a scope it can fence
-        if (definition.isScope === true || object.scope === Scope.universe.id) {
+        if (definition.isScope === true || object.isGlobal) {
             throw new TypeError(`object ${object.name} has no enclosing scope to fence`);
         }
     },

@@ -554,7 +554,8 @@ const issue = defineObject(
             status: field
                 .enum(["todo", "doing", "done"])
                 .default("todo")
-                .labeled(t`Status`),
+                .labeled(t`Status`)
+                .bind("s"),
             assignee: field
                 .subject(principal.user)
                 .optional()
@@ -895,6 +896,34 @@ test("offer field setters", () => {
         ],
         method: "edit",
     });
+});
+
+test("bind field setters as declared actions", () => {
+    // bind s to the status setter, and to a declared action that sets the status alike
+    const declared = defineAction(
+        {
+            name: "issue.start",
+            title: t`Start`,
+            keybinding: "s",
+            input: { issues: selected(issue) },
+            call: ({ issues }) => issues.prepare("edit", { status: "doing" }),
+        },
+        { package: notes },
+    );
+    const bound = issue.setter("status").describe().keybinding;
+
+    expect([bound, declared.describe().keybinding, issue.setter("project").keybinding]).toEqual([
+        { key: ["s"], mac: ["s"] },
+        { key: ["s"], mac: ["s"] },
+        undefined,
+    ]);
+});
+
+test("offer setters of a replicated type", () => {
+    // replicate the type, whose setters read the same private members as the original's
+    const names = (type: typeof issue) => type.setters().map(({ name }) => name);
+
+    expect(names(issue.with({}))).toEqual(names(issue));
 });
 
 test("offer input setters", () => {

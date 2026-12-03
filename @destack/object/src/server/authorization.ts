@@ -560,9 +560,7 @@ export class Authorization extends access.Authorization {
 
     /** Decide whether the authorized scope has every row of a type its replicas read. */
     isHomeOf(object: ObjectType): boolean {
-        return this.access.scope === Scope.universe.id
-            ? object.scope === Scope.universe.id
-            : this.#livesHere(object);
+        return this.access.scope === Scope.universe.id ? object.isGlobal : this.#livesHere(object);
     }
 
     /** Decide whether an object type's rows live in scopes of the authorized scope's type. */

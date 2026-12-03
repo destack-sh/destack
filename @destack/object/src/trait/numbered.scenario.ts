@@ -41,5 +41,5 @@ export const numberIssues = defineScenario({
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 13 }],
         },
     ],
-    then: [{ count: "issue", is: "{calls + warmup}" }],
+    then: [{ total: "issue", is: "{calls + warmup}" }],
 });

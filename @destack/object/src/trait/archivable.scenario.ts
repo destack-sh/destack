@@ -57,5 +57,5 @@ export const archiveIssues = defineScenario({
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 9 }],
         },
     ],
-    then: [{ count: "issue", is: "{calls + warmup}" }],
+    then: [{ total: "issue", is: "{calls + warmup}" }],
 });

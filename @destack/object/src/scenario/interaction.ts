@@ -1,5 +1,6 @@
 import { defineInteraction, Reference } from "@destack/package/declare";
-import { type JsonObject, type JsonValue, present, schema } from "@destack/schema";
+import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import type { ObjectType } from "../object/object.ts";
 
 /** A person by name, such as `alice`, `owner` or `member0`. */
 export const Actor = schema.string().regex(/^[a-z][a-zA-Z0-9]*$/u);
@@ -46,6 +47,19 @@ export const CallStep = Object.assign(
         ): JsonObject {
             return schema.jsonObject().parse(Reference.bind(input, bound, principal));
         },
+
+        /** Read a call's output to bind, with the reference an attachment's parent takes. */
+        output(object: Pick<ObjectType, "package" | "name">, answer: unknown): JsonValue {
+            // keep an answer that is no object with an id
+            const output = schema.json().parse(answer);
+            const row = JsonValue.isObject(output) ? output : undefined;
+            const id = row?.["id"];
+            if (row === undefined || typeof id !== "string") {
+                return output;
+            }
+
+            return { ...row, reference: { packageId: object.package.id, type: object.name, id } };
+        },
     },
 );
 /** A call of an object's method as a person. */
@@ -61,11 +75,11 @@ export const QueryStep = schema.object({
 /** A query of a person's client. */
 export type QueryStep = schema.Infer<typeof QueryStep>;
 
-/** An observation of an object world: a count, the rows of a type, or a query method's answer. */
+/** An observation of an object world: a total, the rows of a type, or a query method's answer. */
 export const ObjectObservation = schema.union([
     schema.object({
-        /** Count the objects of a type, such as `notebook`. */
-        count: schema.string().min(1),
+        /** The number of objects of a type, such as `notebook`. */
+        total: schema.string().min(1),
     }),
     schema.object({
         /** Read the rows of a type, such as `instance`, each as some fields' values. */
