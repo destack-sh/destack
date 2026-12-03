@@ -29,7 +29,6 @@ import {
     DistributionManifest,
     DistributionPlatform,
     PackageName,
-    type PackageVersion,
 } from "@destack/package";
 import { type BuildReader, LAYER_INDEX, BuildManifest } from "@destack/package/manifest";
 import { Runtime } from "@destack/package/runtime";
@@ -75,9 +74,6 @@ const SERVE_MILLISECONDS = 90_000;
 /** The status a machine answers to move a request to the machine serving its space, RFC 9110. */
 const PLACED_STATUS = 307;
 
-/** The package whose version every build records as the toolchain that built it. */
-const TOOLCHAIN = "@destack/build";
-
 /** The checkout's store of first-party releases, which every universe and target shares. */
 export const RELEASES_DIRECTORY = "target/releases";
 
@@ -95,20 +91,10 @@ const ReleasedManifest = schema.looseObject({
     exports: schema.unknown().exactOptional(),
 });
 
-/** How a platform build builds: its changed releases' version, and the releases it retains. */
+/** How a platform build builds: the version every release takes. */
 export interface PlatformBuildOptions {
-    /** The version every changed release takes, dev for unreleased builds. */
+    /** The version every release takes, dev for unreleased builds. */
     readonly version: string;
-    /** Find a package's latest release, which the build retains while its content is the same. */
-    readonly latest?: (release: PackageVersion) => Promise<PlatformRelease | undefined>;
-}
-
-/** A package's latest release: its version and its image. */
-export interface PlatformRelease {
-    /** The release's version. */
-    readonly version: Version;
-    /** The release's image. */
-    readonly image: Digest;
 }
 
 /** The first-party releases a universe's homes run and its forge publishes. */
@@ -119,7 +105,7 @@ export class PlatformBuild implements AsyncDisposable {
     readonly releases: ReadonlyMap<string, BuildReader>;
     /** The image of each release: its build and every build it runs with, by package name. */
     readonly images: ReadonlyMap<string, Digest>;
-    /** The version every changed release takes. */
+    /** The version every release takes. */
     readonly version: string;
 
     /** Keep built releases and their images. */
@@ -171,46 +157,7 @@ export class PlatformBuild implements AsyncDisposable {
         const packages = await PlatformBuild.#packages(workspace, root, host.files);
 
         // build an image of each member once at the version, linking apps
-        const stamped = await PlatformBuild.#image(store, packages, shared);
-
-        // retain each package's latest release holding the same content, restamping the others at the retained versions
-        const retained = await PlatformBuild.#retained(store, stamped, options.latest);
-        const versions = Object.fromEntries(
-            [...retained].map(([name, release]) => [name, release.version]),
-        );
-        const changed = packages.filter((each) =>
-            each.members.some(({ name }) => !retained.has(name)),
-        );
-        const restamped = await PlatformBuild.#image(store, changed, { ...shared, versions });
-
-        // refuse a retained release its restamped build differs from
-        const drifted = [...restamped.images].filter(
-            ([name, image]) => retained.has(name) && found(retained, name).image !== image,
-        );
-        if (drifted.length > 0) {
-            const names = drifted.map(([name]) => name).join("', '");
-            throw new Error(
-                `releases '${names}' are broken: their restamped images differ from their releases`,
-            );
-        }
-
-        // take each retained release's image as it is released, and every other's as restamped
-        const releases = new Map<string, BuildReader>();
-        const images = new Map<string, Digest>();
-        for (const name of stamped.images.keys()) {
-            const release = retained.get(name);
-            // take a retained release's image and root build
-            if (release !== undefined) {
-                const read = await store.image(release.image);
-                images.set(name, release.image);
-                releases.set(name, await store.contents(read.root));
-            }
-            // take a changed one's as restamped
-            else {
-                images.set(name, found(restamped.images, name));
-                releases.set(name, found(restamped.releases, name));
-            }
-        }
+        const { releases, images } = await PlatformBuild.#image(store, packages, shared);
 
         // hand the store to the build, which closes it
         opened.move();
@@ -228,61 +175,12 @@ export class PlatformBuild implements AsyncDisposable {
         const releases = new Map<string, BuildReader>();
         const images = new Map<string, Digest>();
         const imaged = await Promise.all(packages.map((each) => each.images(shared)));
-        for (const [name, { build, image }] of imaged.flatMap((made) => [...made])) {
-            releases.set(name, await store.contents(build.manifest));
+        for (const [name, { image }] of imaged.flatMap((made) => [...made])) {
+            releases.set(name, await store.root(image));
             images.set(name, image);
         }
 
         return { releases, images };
-    }
-
-    /** Select the latest releases whose images hold the same content as the built ones, by name. */
-    static async #retained(
-        store: LocalBuildStore,
-        built: { releases: ReadonlyMap<string, BuildReader>; images: ReadonlyMap<string, Digest> },
-        latest: PlatformBuildOptions["latest"],
-    ): Promise<ReadonlyMap<string, PlatformRelease>> {
-        // retain none without releases to compare with
-        if (latest === undefined) {
-            return new Map();
-        }
-
-        // compare each image with its package's latest release, unknown while this store lacks it
-        const scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
-        const compared = await Promise.all(
-            [...built.images].map(async ([name, image]) => {
-                // read the latest release, if stored here
-                const { manifest } = found(built.releases, name);
-                const release = await latest(BuildManifest.package(manifest));
-                const [isStored] =
-                    release === undefined ? [false] : await store.complete([release.image]);
-                if (release === undefined || isStored !== true) {
-                    const reason = release === undefined ? "unreleased" : "unstored";
-                    scope.log.info("platform.release.changed", {
-                        "destack.package.name": name,
-                        "platform.release.reason": reason,
-                    });
-
-                    return [];
-                }
-
-                // retain it while its content is the same
-                const held = await store.identify(release.image);
-                const current = await store.identify(image);
-                if (held !== current) {
-                    scope.log.info("platform.release.changed", {
-                        "destack.package.name": name,
-                        "platform.release.reason": "content",
-                    });
-                }
-
-                return held === current ? [[name, release] as const] : [];
-            }),
-        );
-        const retained = new Map(compared.flat());
-
-        // retain none once the toolchain changed, as every build records the toolchain's version
-        return retained.has(TOOLCHAIN) ? retained : new Map();
     }
 
     /** Read the packages a workspace releases: its roots' closures and what apps build on. */
@@ -340,6 +238,13 @@ export class PlatformBuild implements AsyncDisposable {
             "platform.release.publish",
             {},
             async (span) => {
+                // leave the forges as they are while every package's latest release holds its content
+                if (await this.#isReleased(session, universe)) {
+                    span.setAttribute("platform.release.unchanged", true);
+
+                    return false;
+                }
+
                 // publish each handle's images into its account's forge, after the handles they require
                 let isPublished = false;
                 for (const { handle, names } of PlatformBuild.#runs(this.releases)) {
@@ -388,37 +293,55 @@ export class PlatformBuild implements AsyncDisposable {
         );
     }
 
-    /** Find each package's latest release in its account's forge, as the session. */
-    static latest(
-        session: Session,
-        universe: string,
-        environment: Environment,
-    ): (release: PackageVersion) => Promise<PlatformRelease | undefined> {
-        // open each handle's forge once
-        const connect = (handle: string) =>
-            PlatformBuild.#registry(session, universe, handle, environment);
-        const registries = new Map<string, ReturnType<typeof connect>>();
-        const open = (handle: string) => {
-            const opened = registries.get(handle) ?? connect(handle);
-            registries.set(handle, opened);
-
-            return opened;
-        };
-
-        return async (release) => {
-            // read the release the package's latest channel points at, none before its first release
-            const { registry, home } = await open(PackageName.split(release.name).handle);
-            const [followed] = await registry.channel.findMany({
+    /** Report whether every package's latest release holds its built content, as stored here. */
+    async #isReleased(session: Session, universe: string): Promise<boolean> {
+        const { environment } = this.store;
+        for (const { handle, names } of PlatformBuild.#runs(this.releases)) {
+            // read the release each package's latest channel follows, in two queries
+            const { registry, home } = await PlatformBuild.#registry(
+                session,
+                universe,
+                handle,
+                environment,
+            );
+            const packages = names.map((name) => ({
+                name,
+                id: BuildManifest.package(found(this.releases, name).manifest).id,
+            }));
+            const ids = packages.map((each) => each.id);
+            const channels = await registry.channel.findMany({
                 scope: home,
-                where: { parent: { id: release.id }, name: LATEST_CHANNEL },
+                where: { parent: { id: { in: ids } }, name: LATEST_CHANNEL },
+                limit: ids.length,
             });
-            if (followed === undefined) {
-                return undefined;
-            }
-            const latest = await registry.release.get({ scope: home, id: followed.release.id });
+            const latest = await registry.release.findMany({
+                scope: home,
+                where: { id: { in: channels.map((channel) => channel.release.id) } },
+                limit: ids.length,
+            });
 
-            return { version: latest.version, image: latest.image };
-        };
+            // refuse a package without a latest release stored here
+            const released = new Map(latest.map((release) => [release.parent.id, release.image]));
+            const isStored = (await this.store.complete([...released.values()])).every(Boolean);
+            if (released.size !== names.length || !isStored) {
+                return false;
+            }
+
+            // compare each package's released content with its built content
+            const compared = await Promise.all(
+                packages.map(async ({ name, id }) => {
+                    const held = await this.store.identify(found(released, id));
+                    const current = await this.store.identify(found(this.images, name));
+
+                    return held === current;
+                }),
+            );
+            if (!compared.every(Boolean)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Ask the forges for the version every released package may take next, the highest. */
