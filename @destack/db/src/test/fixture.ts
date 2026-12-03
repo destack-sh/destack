@@ -6,7 +6,7 @@ import {
 import { type JsonValue, present, schema } from "@destack/schema";
 import { testImageStore } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation, testSimulationOptions } from "@destack/test/world";
 import { join } from "node:path";
 import type * as declaration from "../declare/database.ts";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -124,10 +124,7 @@ export const FixtureWorld = {
         });
 
         // restore the world at the build's end, copying its databases and volumes
-        const simulation = Simulation.restore(image, "copy", {
-            ...testSimulationOptions(),
-            ...(options.isBridged === undefined ? {} : { isBridged: options.isBridged }),
-        });
+        const simulation = testSimulation({ image, ...options });
         const record = WorldRecord.parse(simulation.restored("world"));
         const { databases, open } = await openAll(world, simulation, undefined);
         const volumes = new Map<string, TestDatabase>();
