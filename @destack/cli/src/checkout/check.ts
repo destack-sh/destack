@@ -3,7 +3,7 @@ import { TEST_TIERS, type TestTier } from "@destack/test/config";
 import { PackageName } from "@destack/package";
 import { present } from "@destack/schema";
 import { ScenarioSpace } from "@destack/view/scenario";
-import type { CommandBody } from "../command/command.ts";
+import { type CommandBody, CommandOption } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
 
@@ -74,6 +74,12 @@ export const testCommand: CommandBody = {
                 "Read observations after each step, by file name, comma separated: markup.html, screenshot.png, focused",
             argument: "observations",
         },
+        matrix: {
+            type: "strings",
+            description:
+                "Play each scenario across a global's values, every combination a cell: theme.name=destack,enceladus",
+            argument: "axis",
+        },
         update: {
             type: "boolean",
             description: "Write the snapshots the tests compare against anew",
@@ -111,6 +117,7 @@ export const testCommand: CommandBody = {
             ...(typeof options["observe"] === "string"
                 ? { observe: options["observe"].split(",") }
                 : {}),
+            matrix: CommandOption.strings(options["matrix"], "matrix"),
             ...testSpace({ ...options, space: context.spaceOption }, project.manifest.name),
         });
 

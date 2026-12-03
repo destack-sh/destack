@@ -25,7 +25,12 @@ import {
     WEEK_DAYS,
 } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
-import { GLOBAL_OPTIONS, CommandOption, type CommandCall } from "../command/command.ts";
+import {
+    GLOBAL_OPTIONS,
+    CommandOption,
+    type CommandCall,
+    type CommandOptionValue,
+} from "../command/command.ts";
 
 import { CliError } from "../error/index.ts";
 
@@ -444,7 +449,7 @@ export class FlagSet {
         options: CommandCall["options"],
         find: (identity: string, name: string) => Promise<string>,
     ): Promise<CommandCall["options"]> {
-        const identified: Record<string, string | boolean | undefined> = { ...options };
+        const identified: Record<string, CommandOptionValue> = { ...options };
         for (const flag of this.flags) {
             // find each key of a given flag of identifiers, passing identifiers and @ values through
             const { identity } = flag;
@@ -548,7 +553,13 @@ export class FlagSet {
             const given = options[flag.name];
             const isApart = flag instanceof FileFlag || flag instanceof SubjectFlag;
             if (given !== undefined && !isApart) {
-                const value = typeof given === "boolean" ? given : flag.value(given, filter);
+                const value =
+                    typeof given === "boolean"
+                        ? given
+                        : flag.value(
+                              present(CommandOption.string(given, flag.name), flag.name),
+                              filter,
+                          );
                 input = FlagSet.#assign(input, flag.path, value);
             }
         }

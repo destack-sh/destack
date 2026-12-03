@@ -26,6 +26,9 @@ export const SEPARATOR = "--";
 /** The prefix negating an option that declares itself negatable, as in `--no-parent`. */
 const NEGATION = "no-";
 
+/** An option as Node's `parseArgs` takes it. */
+type ParsedOption = { readonly type: "boolean" | "string"; readonly multiple?: boolean };
+
 /** The word help lists a group's subcommands of no journey under: the space's own nouns. */
 const OTHER_JOURNEY = "objects";
 
@@ -121,10 +124,13 @@ export interface CommandArgument {
     readonly isDirectory?: boolean;
 }
 
+/** An option's parsed value: a flag, a string, the strings of a repeated option, or absent. */
+export type CommandOptionValue = string | boolean | readonly string[] | undefined;
+
 /** One named option of a command. */
 export interface CommandOption {
-    /** The option's value type. */
-    readonly type: "boolean" | "string";
+    /** The option's value type: a flag, a string, or a string given any number of times. */
+    readonly type: "boolean" | "string" | "strings";
     /** The option's line in help. */
     readonly description: string;
     /** The value's name in help. */
@@ -144,7 +150,7 @@ export interface CommandCall {
     /** The words after the positional arguments, for a command with a rest argument. */
     readonly rest: readonly string[];
     /** The options given, by name. */
-    readonly options: Readonly<Record<string, string | boolean | undefined>>;
+    readonly options: Readonly<Record<string, CommandOptionValue>>;
     /** Whether the command prints JSON. */
     readonly isJson: boolean;
 }
@@ -314,18 +320,31 @@ export class CommandTree {
         path: readonly string[],
     ): Omit<CommandCall, "isJson"> {
         // parse the options the command declares, passing on positional arguments
-        const declaredOptions: Record<string, { readonly type: CommandOption["type"] }> =
-            Object.fromEntries(
-                Object.entries(command.options ?? {}).flatMap(([name, option]) => [
-                    [name, { type: option.type }],
+        const declaredOptions: Record<string, ParsedOption> = Object.fromEntries(
+            Object.entries(command.options ?? {}).flatMap(
+                ([name, option]): [string, ParsedOption][] => [
+                    [
+                        name,
+                        option.type === "strings"
+                            ? { type: "string", multiple: true }
+                            : { type: option.type },
+                    ],
                     ...(option.isNegatable === true
-                        ? [[`${NEGATION}${name}`, { type: "boolean" as const }] as const]
+                        ? [
+                              [`${NEGATION}${name}`, { type: "boolean" }] satisfies [
+                                  string,
+                                  ParsedOption,
+                              ],
+                          ]
                         : []),
-                ]),
-            );
+                ],
+            ),
+        );
         CommandTree.requireOptions(declaredOptions, words, path);
         let parsed: {
-            readonly values: CommandCall["options"];
+            readonly values: Readonly<
+                Record<string, string | boolean | (string | boolean)[] | undefined>
+            >;
             readonly positionals: readonly string[];
         };
         try {
@@ -366,13 +385,28 @@ export class CommandTree {
         return {
             arguments: values,
             rest: parsed.positionals.slice(declared.length),
-            options: CommandTree.#negated(command, parsed.values),
+            options: CommandTree.#negated(command, CommandTree.#repeated(parsed.values)),
         };
+    }
+
+    /** Read each repeated option as its strings, which only string options repeat. */
+    static #repeated(
+        values: Readonly<Record<string, string | boolean | (string | boolean)[] | undefined>>,
+    ): CommandCall["options"] {
+        const read: Record<string, CommandOptionValue> = {};
+        for (const [name, value] of Object.entries(values)) {
+            // keep a single value, and the strings of a repeated one
+            read[name] = Array.isArray(value)
+                ? value.filter((each): each is string => typeof each === "string")
+                : value;
+        }
+
+        return read;
     }
 
     /** Read each negated option as false, refusing one also given a value. */
     static #negated(command: Command, values: CommandCall["options"]): CommandCall["options"] {
-        const read: Record<string, string | boolean | undefined> = { ...values };
+        const read: Record<string, CommandOptionValue> = { ...values };
         for (const [name, option] of Object.entries(command.options ?? {})) {
             // take `--no-<name>` as the option's false, once the option has no value besides
             const negated = `${NEGATION}${name}`;
@@ -497,7 +531,14 @@ export class CommandTree {
         const shown = Object.entries(command.options ?? {})
             .filter(([, option]) => option.isHidden !== true)
             .map(([name, option]): [string, string] => {
-                const value = option.type === "string" ? ` <${option.argument ?? "value"}>` : "";
+                // write a valued option's argument, a repeated one's with an ellipsis
+                const argument = `<${option.argument ?? "value"}>`;
+                const value =
+                    option.type === "string"
+                        ? ` ${argument}`
+                        : option.type === "strings"
+                          ? ` ${argument}...`
+                          : "";
                 const negation = option.isNegatable === true ? "[no-]" : "";
 
                 return [`    --${negation}${name}${value}`, option.description];
@@ -564,7 +605,7 @@ function wrap(names: readonly string[], width: number): string[] {
 export const CommandOption = {
     /** Read an option's JSON object inline, from stdin or from a file, none when absent. */
     async json(
-        value: string | boolean | undefined,
+        value: CommandOptionValue,
         option: string,
         environment: Environment<"files">,
         terminal: Terminal,
@@ -614,7 +655,7 @@ export const CommandOption = {
     },
 
     /** Read an option's text as a positive whole number, absent when not given. */
-    count(value: string | boolean | undefined, option: string): number | undefined {
+    count(value: CommandOptionValue, option: string): number | undefined {
         // read the number, refusing other text
         const text = CommandOption.string(value, option);
         if (text === undefined) {
@@ -632,9 +673,26 @@ export const CommandOption = {
     },
 
     /** Read a string option, absent when not given, refusing a flag without its value. */
-    string(value: string | boolean | undefined, option: string): string | undefined {
+    string(value: CommandOptionValue, option: string): string | undefined {
+        // refuse a flag without its value, and a value given more than once
         if (typeof value === "boolean") {
             throw CliError.of("USAGE_INVALID", `--'${option}' is invalid: takes a value`);
+        }
+        if (typeof value === "object") {
+            throw CliError.of("USAGE_INVALID", `--'${option}' is invalid: takes one value`);
+        }
+
+        return value;
+    },
+
+    /** Read a repeated string option's values, none when not given. */
+    strings(value: CommandOptionValue, option: string): readonly string[] {
+        // refuse anything but the strings of a repeated option
+        if (value === undefined) {
+            return [];
+        }
+        if (typeof value !== "object") {
+            throw CliError.of("USAGE_INVALID", `--'${option}' is invalid: takes values`);
         }
 
         return value;

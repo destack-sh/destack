@@ -98,6 +98,7 @@ destack new @example/notebooks
 destack dev ./notebooks
 destack check ./notebooks
 destack test ./notebooks --tier unit
+destack test ./notebooks --matrix theme.name=destack,enceladus --matrix theme.appearance=light,dark
 destack publish ./notebooks
 ```
 

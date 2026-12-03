@@ -71,7 +71,8 @@ export const Completion = {
             const options = command.options ?? {};
             if (word.startsWith("-")) {
                 const option = options[word.slice(2)];
-                const isValued = option?.type === "string" && !word.includes("=");
+                const isValued =
+                    option !== undefined && option.type !== "boolean" && !word.includes("=");
                 pending = isValued && index === typed.length - 1 ? option : undefined;
                 index += isValued ? 1 : 0;
             }
