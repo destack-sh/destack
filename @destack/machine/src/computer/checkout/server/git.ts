@@ -12,6 +12,9 @@ import { MachineError } from "../../../error/index.ts";
 /** How long a Git command reading a working tree may take, in milliseconds. */
 const GIT_TIMEOUT_MILLISECONDS = 3000;
 
+/** The exit code Git ends a fatal error with, such as a directory outside every repository. */
+const GIT_FATAL_CODE = 128;
+
 /** How long a Git command calling a remote may take: 10 minutes, six 1 GB clones at 10 MB/s. */
 const REMOTE_GIT_MILLISECONDS = 10 * 60_000;
 
@@ -122,8 +125,20 @@ export class Git {
             throw MachineError.of("DIRECTORY_NOT_FOUND", `directory '${directory}' not found`);
         });
 
-        // ask Git for the working tree's root and the remote of the name, which Git leaves unset with exit code 1
-        const root = await this.#git(canonical, "rev-parse", "--show-toplevel");
+        // ask Git for the working tree's root, which it refuses with exit code 128 outside a repository
+        const toplevel = await this.#run(canonical, ["rev-parse", "--show-toplevel"], {
+            timeout: GIT_TIMEOUT_MILLISECONDS,
+            accepted: [GIT_FATAL_CODE],
+        });
+        if (toplevel.code === GIT_FATAL_CODE) {
+            throw MachineError.of(
+                "REPOSITORY_NOT_FOUND",
+                `repository of directory '${directory}' not found`,
+            );
+        }
+        const root = toplevel.output.trim();
+
+        // ask Git for the remote of the name, which Git leaves unset with exit code 1
         const { code, output } = await Command.run(
             this.host,
             ["git", "-C", canonical, "config", "--get", `remote.${name}.url`],

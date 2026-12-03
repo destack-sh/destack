@@ -14,6 +14,7 @@ const machineError = defineErrorFamily({
         HEAD_NOT_FOUND: {},
         CLIENT_PATH_NOT_FOUND: {},
         DIRECTORY_NOT_FOUND: {},
+        REPOSITORY_NOT_FOUND: {},
         EGRESS_ADDRESS_NOT_FOUND: {},
         SCOPE_PATH_NOT_FOUND: {},
         INSTALLATION_NOT_FOUND: {},

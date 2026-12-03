@@ -195,6 +195,17 @@ test("snapshot a working tree", async () => {
     ]);
 });
 
+test("refuse a directory outside every repository", async () => {
+    // ask for the working tree of a temporary directory Git never initialized
+    const directory = await files.realPath(await files.makeTemporaryDirectory("destack-plain-"));
+    onTestFinished(() => files.remove(directory, { recursive: true }));
+    const refused = await new Git(host).root(directory, REMOTE).catch((error: unknown) => error);
+
+    expect(refused).toEqual(
+        MachineError.of("REPOSITORY_NOT_FOUND", `repository of directory '${directory}' not found`),
+    );
+});
+
 test("mirror snapshots", async () => {
     // commit a file and a lockfile into a new working tree, and mirror its HEAD
     const repository = await files.realPath(
