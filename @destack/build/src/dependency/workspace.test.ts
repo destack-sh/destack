@@ -91,6 +91,59 @@ test("resolve scopes from the registry", async () => {
     });
 });
 
+test("install a workspace by its lock, linking its own members", async () => {
+    // serve a registry that records what Bun asks it for and has nothing
+    const asked: string[] = [];
+    const server = testHost().server.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: (request) => {
+            asked.push(decodeURIComponent(new URL(request.url).pathname));
+
+            return new Response("{}", { status: 404 });
+        },
+    });
+    onTestFinished(() => server.stop(true));
+
+    // lock a workspace whose root holds settings alone and depends on its own @destack member
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-registry-"));
+    const dependencies = { "@destack/view": "workspace:*" };
+    await files.writeTextFile(
+        join(root, "package.json"),
+        JSON.stringify({ name: "workspace", workspaces: ["view"], dependencies }),
+    );
+    await files.writeTextFile(
+        join(root, "destack.json"),
+        JSON.stringify({ $schema: "https://destack.app/schemas/destack.json", workspace: {} }),
+    );
+    await files.mkdir(join(root, "view"), { recursive: true });
+    await files.writeTextFile(
+        join(root, "view/package.json"),
+        JSON.stringify({ name: "@destack/view", version: "1.0.0" }),
+    );
+    await environment.process.run([environment.process.executable, "install"], {
+        workingDirectory: root,
+    });
+
+    const locked = await files.readTextFile(join(root, "bun.lock"));
+
+    // install it with the machine's registry of the builtins' scope
+    const registry = { url: `${server.url.origin}/.npm/`, scopes: ["@destack"], token: "token" };
+    const signal = new AbortController().signal;
+    await Workspace.install(join(root, "view"), environment, { isFrozen: false, signal, registry });
+
+    // expect the member linked, the lock kept, and nothing asked of the registry
+    const link = await files.realPath(join(root, "node_modules/@destack/view"));
+    expect({
+        asked,
+        link,
+        isLockKept: (await files.readTextFile(join(root, "bun.lock"))) === locked,
+    }).toEqual({ asked: [], link: join(root, "view"), isLockKept: true });
+});
+
 /** The version of an installed package, as its package.json records it. */
 const InstalledPackage = schema.looseObject({ version: schema.string() });
 

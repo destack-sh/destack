@@ -8,7 +8,7 @@ import {
     type DeclarationDescription,
     type DependencyRelease,
     type PackageVersion,
-    PackageDefinition,
+    Definition,
     PackageJson,
     PackageName,
     type graph,
@@ -260,14 +260,18 @@ export class Workspace {
             return undefined;
         }
         const root = lockfile === undefined ? directory : await Workspace.#locate(lockfile, files);
+        const { name } = DeclaredPackage.parse(
+            JSON.parse(await files.readTextFile(join(root, "package.json"))),
+        );
 
         // resolve the Destack scopes in the registry's universe, which pins them by image
         const { registry } = options;
-        const scopes = registry === undefined ? [] : await Workspace.#scopes(root, registry, files);
+        const scopes =
+            registry === undefined ? [] : await Workspace.#scopes(root, name, registry, files);
         const dependencies =
             lockfile === undefined ? [] : await Workspace.#dependencies(lockfile, files);
-        const scoped = dependencies.filter((name) =>
-            scopes.some((scope) => name.startsWith(`${scope}/`)),
+        const scoped = dependencies.filter((dependency) =>
+            scopes.some((scope) => dependency.startsWith(`${scope}/`)),
         );
         if (options.isFrozen && lockfile !== undefined && scoped.length > 0) {
             Workspace.#requireLocked(lockfile, dependencies, scoped);
@@ -292,8 +296,11 @@ export class Workspace {
                       ...(options.isFrozen ? ["--frozen-lockfile"] : []),
                       ...offline,
                   ];
+
+        // send resolutions to the registry, else install by the lock, which keeps its own sources
+        const isResolving = lockfile === undefined || scoped.length > 0;
         const configuration =
-            registry === undefined
+            registry === undefined || !isResolving
                 ? undefined
                 : await Workspace.#configure(registry, scopes, files);
         const variables = {
@@ -318,7 +325,6 @@ export class Workspace {
         // fail with Bun's message
         options.signal.throwIfAborted();
         if (code !== 0) {
-            const { name } = (await readPackageJson(root, files)).package;
             const message = new TextDecoder().decode(stderr).trim();
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
@@ -335,15 +341,15 @@ export class Workspace {
     /** Read the Destack scopes a workspace resolves from a registry. */
     static async #scopes(
         root: string,
+        name: string,
         registry: WorkspaceRegistry,
         files: FileSystem,
     ): Promise<string[]> {
         // collect the builtins', own and declared scopes
-        const { name } = (await readPackageJson(root, files)).package;
         const definition = join(root, "destack.json");
         const declared = (await files.exists(definition))
-            ? (PackageDefinition.read(await files.readTextFile(definition), definition).scopes ??
-              [])
+            ? (Definition.package(Definition.read(await files.readTextFile(definition), definition))
+                  ?.scopes ?? [])
             : [];
         const own = PackageName.safeParse(name).success
             ? [`@${PackageName.split(name).handle}`]
@@ -376,7 +382,7 @@ export class Workspace {
         return directory;
     }
 
-    /** Read the names each member of a locked workspace declares in its package.json. */
+    /** Read the names each member of a locked workspace declares, less the members themselves. */
     static async #dependencies(lockfile: BunLockfile, files: FileSystem): Promise<string[]> {
         const declared = await Promise.all(
             Object.keys(lockfile.workspaces).map(async (member) => {
@@ -391,7 +397,10 @@ export class Workspace {
             }),
         );
 
-        return [...new Set(declared.flat())].toSorted();
+        // skip the workspace's own members, which the install links
+        const members = new Set(Object.values(lockfile.workspaces).map((member) => member.name));
+
+        return [...new Set(declared.flat())].filter((name) => !members.has(name)).toSorted();
     }
 
     /** Refuse a lock missing an npm dependency, as a frozen install promises. */
