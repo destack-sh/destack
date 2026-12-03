@@ -8,19 +8,25 @@ import { SpaceAddress, SpaceName } from "@destack/account/address";
 import { RequestedPermission } from "@destack/account/authentication";
 import type { Session, UserIdentity } from "@destack/account/client";
 import { Account, account, type PlacementEndpoint, space, user } from "@destack/account/object";
-import { Address, CallError, Claim, type Location } from "@destack/object";
-import { ObjectStoreDescription, ObjectCollection } from "@destack/object/client";
+import { Address, type AddressParts, CallError, Claim, type Location } from "@destack/object";
+import { ObjectStoreDescription } from "@destack/object/client";
 import { PackageId } from "@destack/package";
-import { type ViewCategory, ViewPresentationPriority } from "@destack/package/manifest";
+import {
+    type ViewCategory,
+    ViewDescription,
+    ViewPresentationPriority,
+} from "@destack/package/manifest";
 import { type Identifier, present, schema, Text } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import {
-    type ObjectAddress,
     TARGET_PARAMETER,
     TOKEN_PARAMETER,
     VIEW_KIND,
+    VIEW_PARAMETER,
+    PATH_PARAMETER,
     type ViewDeclaration,
     ViewAddress,
+    ViewPath,
 } from "@destack/view/declare";
 import { StackError } from "../error/index.ts";
 import { type Installation, installation, InstallationView } from "../object/index.ts";
@@ -28,9 +34,6 @@ import registryPackage from "@destack/registry/package";
 import { packageObject } from "@destack/registry/object";
 import stackPackage from "../package.ts";
 import accountPackage from "@destack/account/package";
-
-/** The origin of a client before the machine it calls, never resolving (RFC 2606). */
-const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
 
 /** A person's lookup of the universe: what addresses resolve to, and the pages they open. */
 export class Lookup {
@@ -100,27 +103,32 @@ export class Lookup {
 
         // locate an installation of the space by its name, which only an address naming the space reaches
         const place = await this.#locate(spaceId);
-        const stack = ObjectCollection.http(
-            stackPackage,
-            {
-                url: UNRESOLVED_ORIGIN,
-                fetch: (request: Request) => this.session.send(request, stackPackage.id, place),
-            },
-            this.session.environment,
-        );
+        const stack = this.session.client(stackPackage, place);
         const [installed] = SpaceName.safeParse(segment).success
             ? await stack.installation.findMany({ scope: spaceId, where: { name: segment } })
             : [];
 
-        // take the installation, else the space's one object the segment identifies or keys
-        if (deeper.length > 0) {
+        // take the installation at the view and the location below it
+        if (installed !== undefined) {
+            const [view, ...rest] = deeper;
+            const query = new URLSearchParams(state).toString();
+            const location = `/${rest.join("/")}${query === "" ? "" : `?${query}`}`;
+            const located = {
+                ...(view === undefined ? {} : { [VIEW_PARAMETER]: view }),
+                ...(location === "/" ? {} : { [PATH_PARAMETER]: location }),
+            };
+
+            return { object: installation.reference(spaceId, installed.id), state: located };
+        }
+        // refuse segments below any other object
+        else if (deeper.length > 0) {
             throw StackError.of(
                 "ADDRESS_NOT_FOUND",
                 `address '${address}' is not found: nothing lies below '${segment}'`,
             );
-        } else if (installed !== undefined) {
-            return { object: installation.reference(spaceId, installed.id), state };
-        } else {
+        }
+        // take the space's one object the segment identifies or keys
+        else {
             return { object: await this.#object(place, segment, address), state };
         }
     }
@@ -138,11 +146,7 @@ export class Lookup {
 
         // read it at the home's registry as the caller, refusing a missing or hidden one
         const place = await this.#locate(home);
-        const registry = ObjectCollection.http(
-            registryPackage,
-            this.session.endpoint(registryPackage.id, place),
-            this.session.environment,
-        );
+        const registry = this.session.client(registryPackage, place);
         const found =
             claimed === null
                 ? undefined
@@ -266,30 +270,48 @@ export class Lookup {
         const isHome = spaceId === Account.home(place.placement.scope);
         const spaced = isHome && object.type !== installation.name ? [] : [origin.space];
 
-        // name the installation, else write the object's identifier, relative within its space
+        // name the installation with its view and location, else write the object's identifier
         // TODO #Incomplete: write an object by its key or numbered identifier where its type has one
-        const below =
+        const written =
             object.type === space.name
-                ? []
+                ? { path: [], state }
                 : object.type === installation.name
-                  ? [await this.#installationName(place, object.id)]
-                  : [object.id];
+                  ? await this.#installationPath(place, object.id, state)
+                  : { path: [object.id], state };
 
-        return within === spaceId && below.length > 0
-            ? Address.of({ account: undefined, path: below, state })
-            : Address.of({ account: origin.handle, path: [...spaced, ...below], state });
+        // write it relative within its space
+        return within === spaceId && written.path.length > 0
+            ? Address.of({ account: undefined, ...written })
+            : Address.of({
+                  account: origin.handle,
+                  ...written,
+                  path: [...spaced, ...written.path],
+              });
+    }
+
+    /** Write the path below a space of an installation, its view and location, with their query. */
+    async #installationPath(
+        place: PlacementEndpoint,
+        id: string,
+        state: Location["state"],
+    ): Promise<Pick<AddressParts, "path" | "state">> {
+        // write the view's address in any space, then keep what lies below the space
+        const name = await this.#installationName(place, id);
+        const view = state[VIEW_PARAMETER];
+        const written = ViewAddress.of({
+            space: await this.session.address(place),
+            installation: name,
+            ...(view === undefined ? {} : { view }),
+            path: ViewPath.parse(state[PATH_PARAMETER] ?? "/"),
+        });
+        const { path, state: query } = Address.parts(written);
+
+        return { path: path.slice(1), state: query };
     }
 
     /** Read the name of an installation of a placed space. */
     async #installationName(place: PlacementEndpoint, id: string): Promise<string> {
-        const stack = ObjectCollection.http(
-            stackPackage,
-            {
-                url: UNRESOLVED_ORIGIN,
-                fetch: (request: Request) => this.session.send(request, stackPackage.id, place),
-            },
-            this.session.environment,
-        );
+        const stack = this.session.client(stackPackage, place);
         const items = await stack.installation.findMany({
             scope: place.placement.space,
             where: { id: installation.identifier(id) },
@@ -301,9 +323,9 @@ export class Lookup {
         );
     }
 
-    /** Open a view under the person's grant, with what its page's calls further request. */
+    /** Open a location's view under the person's grant, with what its calls further request. */
     async open(
-        address: ViewAddress | ObjectAddress,
+        location: Location,
         further: readonly PermissionReference[] = [],
     ): Promise<{
         readonly url: string;
@@ -311,9 +333,9 @@ export class Lookup {
         readonly space: Identifier<"space">;
     }> {
         // use the person's grant including what the view asks, growing it once they decided already
-        const place = await this.#locate(address.space);
+        const place = await this.#locate(Lookup.#space(location));
         const spaceId = place.placement.space;
-        const requested = await this.#request(address, further, place);
+        const requested = await this.#request(location, further, place);
         const { view, installation: found, delegate, permissions, granted } = requested;
         let grant: GrantClaim;
         if (granted !== undefined && GrantPermission.includes(granted.permissions, permissions)) {
@@ -350,13 +372,16 @@ export class Lookup {
         return { url: url.href, target: found.id, space: spaceId };
     }
 
-    /** Address the page of a view, or of the view presenting an object, at its origin. */
-    async url(address: ViewAddress | ObjectAddress): Promise<string> {
-        // find where the space runs, then the view the address opens there
-        const place = await this.#locate(address.space);
-        const view = await this.#view(address, place);
+    /** Address the page of the view a location opens at its origin, in the space it opens in. */
+    async url(
+        location: Location,
+    ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
+        // find where the space runs, then the view the location opens there
+        const place = await this.#locate(Lookup.#space(location));
+        const view = await this.#view(location, place);
+        const origin = await this.origin(view.space, view.installation, place);
 
-        return ViewAddress.url(view, await this.origin(view.space, view.installation, place));
+        return { url: ViewAddress.url(view, origin), space: place.placement.space };
     }
 
     /** Write the origin an installation of the space answers at, where the space serves. */
@@ -367,7 +392,7 @@ export class Lookup {
     }
 
     /** Find the view of a category the space serves at a path, the first by installation. */
-    async view(address: SpaceAddress, category: ViewCategory, path = "/"): Promise<ViewAddress> {
+    async view(address: SpaceAddress, category: ViewCategory, path = "/"): Promise<Address> {
         // take the view of the category among the views the space's installations declare
         const [found] = (await this.views(await this.#locate(address)))
             .filter(({ description }) => description.categories.includes(category))
@@ -380,7 +405,12 @@ export class Lookup {
             throw StackError.of("VIEW_NOT_FOUND", `'${category}' view of '${address}' not found`);
         }
 
-        return { space: address, installation: found.installation, view: found.view, path };
+        return ViewAddress.of({
+            space: address,
+            installation: found.installation,
+            view: found.view,
+            path: ViewPath.parse(path),
+        });
     }
 
     /** Read the views the space's named installations serve, as its store describes them. */
@@ -410,21 +440,14 @@ export class Lookup {
 
     /** Resolve a view, or the view presenting an object, and what it asks the person to lend. */
     async #request(
-        address: ViewAddress | ObjectAddress,
+        location: Location,
         further: readonly PermissionReference[],
         place: PlacementEndpoint,
     ) {
-        // find the view the address opens, then the installation by its name
+        // find the view the location opens, then the installation by its name
         const spaceId = place.placement.space;
-        const view = await this.#view(address, place);
-        const stack = ObjectCollection.http(
-            stackPackage,
-            {
-                url: UNRESOLVED_ORIGIN,
-                fetch: (request: Request) => this.session.send(request, stackPackage.id, place),
-            },
-            this.session.environment,
-        );
+        const view = await this.#view(location, place);
+        const stack = this.session.client(stackPackage, place);
         const items = await stack.installation.findMany({
             scope: spaceId,
             where: { name: view.installation },
@@ -470,21 +493,41 @@ export class Lookup {
         };
     }
 
-    /** Read the view an address opens: the one it asks for, else the one presenting its object. */
-    async #view(
-        address: ViewAddress | ObjectAddress,
-        place: PlacementEndpoint,
-    ): Promise<ViewAddress> {
-        // take the addressed view
-        if (!("object" in address)) {
-            return address;
+    /** Read the view a location opens: an installation's, else the one presenting its object. */
+    async #view(location: Location, place: PlacementEndpoint): Promise<Page> {
+        // open an installation at the view its state asks for, else its main view
+        const { object, state } = location;
+        const address = await this.session.address(place);
+        if (
+            object.packageId === installation.typeReference.packageId &&
+            object.type === installation.name
+        ) {
+            const name = await this.#installationName(place, object.id);
+            const declared = (await this.views(place)).filter((each) => each.installation === name);
+            const main = ViewDescription.main(
+                Object.fromEntries(declared.map((each) => [each.view, each.description])),
+            );
+            const view = state[VIEW_PARAMETER] ?? main;
+            if (view === undefined) {
+                throw StackError.of("VIEW_NOT_FOUND", `main view of '${name}' not found`);
+            }
+            const path = ViewPath.parse(state[PATH_PARAMETER] ?? "/");
+
+            return { space: address, installation: name, view, path };
         }
 
         // choose the view presenting the object among the views the space serves
-        const presented = Lookup.#present(await this.views(place), address.object, address.view);
-        const query = new URLSearchParams({ [TARGET_PARAMETER]: JSON.stringify(address.object) });
+        const presented = Lookup.#present(await this.views(place), object, state[VIEW_PARAMETER]);
+        const query = new URLSearchParams({ [TARGET_PARAMETER]: JSON.stringify(object) });
 
-        return { space: address.space, ...presented, path: `/?${query.toString()}` };
+        return { space: address, ...presented, path: `/?${query.toString()}` };
+    }
+
+    /** Read the space a location opens in: a space itself, else the space holding the object. */
+    static #space(location: Location): Identifier<"space"> {
+        const { object } = location;
+
+        return space.identifier(object.type === space.name ? object.id : object.scope);
     }
 
     /** Report whether a person decided a view's grant already. */
@@ -547,6 +590,18 @@ export class Lookup {
 
         return { installation: chosen.installation, view: chosen.view };
     }
+}
+
+/** The page of a view a location opens: its space, installation, view and location within it. */
+interface Page {
+    /** The space's address. */
+    readonly space: SpaceAddress;
+    /** The installation's name. */
+    readonly installation: string;
+    /** The view's name. */
+    readonly view: string;
+    /** The location within the view. */
+    readonly path: ViewPath;
 }
 
 /** A view a space's named installation serves, as its store describes it. */
