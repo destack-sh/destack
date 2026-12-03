@@ -30,7 +30,7 @@ import { destackTheme } from "@destack/theme/declare";
 import { Presentation, type Page, PRESENTED_SETTINGS } from "./presentation.ts";
 import type { View } from "../declare/view.ts";
 import type { ViewMount } from "../page/context.ts";
-import { ViewPage } from "../static/page.ts";
+import { HYDRATED_MARK, ViewPage } from "../static/page.ts";
 import { appendFaces } from "../document/font.tsx";
 import { destackFonts } from "../document/typeface.ts";
 import { recordVisits } from "./visit.ts";
@@ -206,8 +206,9 @@ export async function mount(
                     document,
                 ),
             );
+            performance.mark(HYDRATED_MARK);
 
-            // act on the object the view opened for, and offer the package's actions on the types it opens
+            // act on the object the view opened for, and offer the package's actions and the keyed actions on the types it opens
             const { target } = context;
             if (target !== undefined) {
                 actions.provide(() => Place.current(target));

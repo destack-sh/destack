@@ -16,7 +16,7 @@ import { ViewError } from "../error/error.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { type IslandProperties, IslandSlot } from "./island.tsx";
-import { ViewPage, TELEMETRY_META } from "./page.ts";
+import { HYDRATED_MARK, ViewPage, TELEMETRY_META } from "./page.ts";
 
 /** The telemetry a page starts, exporting to the origin serving it. */
 type PageTelemetry = Awaited<ReturnType<typeof startTelemetry>>;
@@ -35,6 +35,7 @@ export async function hydrateStatic(
     const page = await ViewPage.open(view, declared);
     const rendered = Environment.instrument(environment, telemetry);
     const dispose = hydrate(() => page.render(null, page.root(rendered)), document);
+    performance.mark(HYDRATED_MARK);
 
     // run the keys of its actions, and follow the page until it goes
     const closing = new AbortController();
@@ -69,6 +70,7 @@ export async function hydrateIslands(
             localization,
         }),
     );
+    performance.mark(HYDRATED_MARK);
 
     // follow the page until it goes
     followPage(view, telemetry, environment, [...disposals, () => closing.abort()]);
