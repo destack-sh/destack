@@ -5,7 +5,7 @@ import { Failure, HTTP_DOMAIN } from "@destack/error";
 import { OriginPath, PackageId, PackageVersion, Sandbox } from "@destack/package";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
-import { Issuer, Session, UserIdentity } from "@destack/account/client";
+import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
 import type { GrantRequest } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
 import { Lookup } from "@destack/stack/client";
@@ -47,12 +47,7 @@ import {
     ViewDescription,
 } from "@destack/package/manifest";
 import type { PackageFile } from "@destack/package/file";
-import {
-    Bookmark,
-    type ObjectClient,
-    type ObjectsOf,
-    ObjectCollection,
-} from "@destack/object/client";
+import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import {
     BUILD_PARAMETER,
     HOST_PARAMETER,
@@ -980,7 +975,7 @@ export class InstallationOriginServer {
                 "client registration is forbidden: only a person can register a client",
             );
         }
-        const accounts = this.#accounts(page, visitor);
+        const accounts = this.#session(page, visitor).client(accountPackage);
         const userId = schema.identifier("user").parse(visitor.subject.id);
 
         // bind the page's session to a client by a proof of its key, which has no body
@@ -1662,28 +1657,31 @@ export class InstallationOriginServer {
         );
     }
 
-    /** Connect to the account package as a page's person under their grant to the installation. */
-    #accounts(page: Page, person: PagePerson): ObjectClient<ObjectsOf<typeof accountPackage>> {
-        // address the account package at the universe
-        const target = { audience: PackageId.parse(accountPackage.id) };
-        const { machine } = this.#space;
-        const { universe } = this.#space;
+    /** Open a session of a page's person, acting through the installation under their grant. */
+    #session(page: Page, person: PagePerson): Session {
+        // exchange the person's token for each package called, bound to the space called
+        const actor = this.#actor(page);
+        const credential: Credential = {
+            authorize: async (request, audience, { partition }) => {
+                const scope =
+                    partition === undefined
+                        ? {}
+                        : { scope: schema.identifier("space").parse(partition) };
+                const token = await this.#gateway.exchange(actor, person, { audience, ...scope });
 
-        return ObjectCollection.http(
-            accountPackage,
-            {
-                url: PackageMount.url(universe.origin, accountPackage.id),
-                fetch: async (request) => {
-                    // exchange the person's token for the account package
-                    const token = await this.#gateway.exchange(this.#actor(page), person, target);
-                    const headers = new Headers(request.headers);
-                    headers.set("authorization", `Bearer ${token}`);
-
-                    return machine.send(new Request(request, { headers }));
-                },
+                return bearer(request, token);
             },
-            machine.environment,
-        );
+        };
+
+        // send through this machine
+        const { machine, universe } = this.#space;
+
+        return new Session(credential, {
+            universe: universe.origin,
+            send: (request) => machine.send(request),
+            bookmark: new Bookmark(),
+            environment: machine.environment,
+        });
     }
 
     /** The installation a page acts as for its person. */
