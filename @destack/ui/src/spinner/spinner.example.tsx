@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import { Stack } from "../stack/index.ts";
 import { Spinner } from "./spinner.tsx";

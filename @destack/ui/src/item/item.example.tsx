@@ -1,6 +1,6 @@
 import notebookIcon from "@destack/icon/phosphor/notebook";
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { Icon } from "@destack/ui/icon";

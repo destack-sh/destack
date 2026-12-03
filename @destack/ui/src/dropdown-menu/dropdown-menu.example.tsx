@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import { createSignal, type JSX, omit } from "@destack/view";
 import {

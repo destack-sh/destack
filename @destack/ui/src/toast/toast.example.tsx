@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, For, type JSX, onSettled } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Cluster } from "../cluster/index.ts";

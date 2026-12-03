@@ -3,7 +3,7 @@ import boldIcon from "@destack/icon/phosphor/text-b";
 import italicIcon from "@destack/icon/phosphor/text-italic";
 import undoIcon from "@destack/icon/phosphor/arrow-counter-clockwise";
 import redoIcon from "@destack/icon/phosphor/arrow-clockwise";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Icon } from "../icon/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Input } from "../input/index.ts";

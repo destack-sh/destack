@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { messageScrollerAssistant, messageScrollerOutline } from "./message-scroller.example.tsx";
 import { MessageScroller } from "./message-scroller.tsx";

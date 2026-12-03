@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { HUES } from "@destack/style";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";

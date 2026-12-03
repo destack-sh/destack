@@ -3,7 +3,7 @@ import { testSimulation } from "@destack/test/world";
 import { afterAll, expect, test, vi } from "@destack/test";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { ActionRegistry, type JSX, PageRoot, renderToString } from "@destack/view";
-import { Scenario } from "@destack/package/declare";
+import { Scenario } from "@destack/scenario";
 import { CodeBlockContent } from "@destack/ui/code-block";
 import { Diff } from "@destack/ui/diff";
 import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@destack/ui/sidebar";

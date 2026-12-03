@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { device } from "@destack/object";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
 
 /** Sync a team's fifty issues onto a member's new device. */

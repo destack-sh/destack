@@ -1,7 +1,7 @@
 import archiveIcon from "@destack/icon/phosphor/archive";
 import { t } from "@destack/locale";
 import { Button } from "../button/index.ts";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.tsx";
 

@@ -1,6 +1,6 @@
 import { type Condition, eq, Expression, type Table, type LogPosition } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import type { Scenario, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/scenario";
 import { Simulation, type SimulatedTelemetry } from "@destack/environment/simulation";
 import { type JsonValue, present } from "@destack/schema";
 import type { Driver } from "@destack/test";

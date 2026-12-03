@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { For, useEnvironment } from "@destack/view";
 import { Stack } from "../stack/index.ts";
 import { RelativeTime } from "./relative-time.tsx";

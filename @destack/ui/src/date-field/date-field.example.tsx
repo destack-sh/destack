@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import type { PlainDate } from "@destack/schema";
 import { createSignal } from "@destack/view";
 import { Field, FieldDescription, FieldLabel } from "../field/index.ts";

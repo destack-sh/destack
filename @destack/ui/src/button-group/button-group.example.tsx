@@ -1,6 +1,6 @@
 import caretDownIcon from "@destack/icon/phosphor/caret-down";
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Button } from "../button/index.ts";
 import { ButtonGroup, ButtonGroupSeparator } from "./button-group.tsx";

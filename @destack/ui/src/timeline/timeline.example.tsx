@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import warningCircleIcon from "@destack/icon/phosphor/warning-circle";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Duration, Schedule, ScheduleLink, ScheduleLinkType, TimeZone } from "@destack/schema";
 import { createMemo, createSignal, Show, useLocale } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Field, FieldError, FieldLabel } from "../field/index.ts";
 import { PasswordField } from "./password-field.tsx";
 

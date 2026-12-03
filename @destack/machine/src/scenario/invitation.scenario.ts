@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { invitation } from "@destack/object";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
 
 /** Invite a person to own a new space. */

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import type { TimingFunction } from "@destack/style";
 import { createSignal } from "@destack/view";
 import { TimingField } from "./timing-field.tsx";

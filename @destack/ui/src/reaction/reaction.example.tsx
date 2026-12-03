@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { EmojiButton } from "../example/emoji.tsx";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import { Reaction, ReactionGroup } from "./reaction.tsx";
 

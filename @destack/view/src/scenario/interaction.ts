@@ -1,4 +1,4 @@
-import { defineInteraction, Interaction } from "@destack/package/declare";
+import { defineInteraction, Interaction } from "@destack/scenario";
 import { simulationInteraction } from "@destack/environment/simulation/step";
 import { objectInteraction } from "@destack/object";
 import { schema } from "@destack/schema";

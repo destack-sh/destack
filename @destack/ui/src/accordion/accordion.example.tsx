@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./accordion.tsx";
 
 /** A help page's questions, one answer open at a time. */

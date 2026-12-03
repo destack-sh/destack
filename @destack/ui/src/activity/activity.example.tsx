@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import checkCircleIcon from "@destack/icon/phosphor/check-circle";
 import tagIcon from "@destack/icon/phosphor/tag";
 import userPlusIcon from "@destack/icon/phosphor/user-plus";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { useEnvironment } from "@destack/view";
 import { Avatar, AvatarFallback, AvatarImage } from "../avatar/index.ts";
 import { Badge } from "../badge/index.ts";

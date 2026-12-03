@@ -6,7 +6,7 @@ import {
     type Interaction,
     Scenario,
     type SetStep,
-} from "@destack/package/declare";
+} from "@destack/scenario";
 import { Clock } from "@destack/environment";
 import {
     type SimulatedTelemetry,

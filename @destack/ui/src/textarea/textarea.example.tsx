@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Textarea } from "./textarea.tsx";
 
 /** A comment box that grows with what the person writes. */

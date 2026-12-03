@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { user } from "@destack/account/object";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
 
 /** Join a member on their first device. */

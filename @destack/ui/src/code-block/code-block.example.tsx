@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import type { LineRange } from "@destack/code";
 import tsx from "@destack/code/grammar/tsx";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { CopyButton } from "../copy-button/index.ts";
 import { createSignal } from "@destack/view";
 import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "./code-block.tsx";

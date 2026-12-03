@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { AlignmentField } from "./alignment-field.tsx";
 
 /** A grid that places a box's children at its top start. */

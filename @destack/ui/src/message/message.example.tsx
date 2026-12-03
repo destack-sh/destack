@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import arrowBendUpLeftIcon from "@destack/icon/phosphor/arrow-bend-up-left";
 import dotsThreeIcon from "@destack/icon/phosphor/dots-three";
 import smileyIcon from "@destack/icon/phosphor/smiley";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { useEnvironment } from "@destack/view";
 import { Avatar, AvatarFallback, AvatarImage } from "../avatar/index.ts";
 import { Bubble, BubbleContent, BubbleGroup } from "../bubble/index.ts";

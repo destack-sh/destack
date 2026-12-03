@@ -7,7 +7,7 @@ import { BuildError, type BuildReason } from "../error/index.ts";
 import { children, qualifiedName } from "./node.ts";
 
 /** The module declaring the scenario constructor. */
-const DECLARE_MODULE = "@destack/package/declare";
+const SCENARIO_MODULE = "@destack/scenario";
 
 /** The declaration kinds a module defines through constructor calls. */
 type DefinitionKind = "scenario";
@@ -51,7 +51,7 @@ export function collectDefinitions(
     const constructors = new Map<string, DefinitionKind>();
     const namespaces = new Set<string>();
     for (const statement of program.body) {
-        if (statement.type === "ImportDeclaration" && statement.source.value === DECLARE_MODULE) {
+        if (statement.type === "ImportDeclaration" && statement.source.value === SCENARIO_MODULE) {
             for (const specifier of statement.specifiers) {
                 const kind =
                     specifier.type === "ImportSpecifier" && specifier.imported.type === "Identifier"

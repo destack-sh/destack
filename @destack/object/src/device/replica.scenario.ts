@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { clientInteraction } from "../scenario/interaction.ts";
 import { notesExample } from "../test/note.ts";
 import { DeviceReplica } from "./replica.ts";

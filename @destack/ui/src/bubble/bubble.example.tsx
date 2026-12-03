@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Stack } from "../stack/index.ts";
 import { Bubble, BubbleContent, BubbleGroup, BubbleOverlay } from "./bubble.tsx";
 

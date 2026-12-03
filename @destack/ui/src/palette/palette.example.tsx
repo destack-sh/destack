@@ -7,7 +7,7 @@ import gear from "@destack/icon/phosphor/gear";
 import kanban from "@destack/icon/phosphor/kanban";
 import link from "@destack/icon/phosphor/link";
 import userPlus from "@destack/icon/phosphor/user-plus";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";

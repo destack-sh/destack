@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { DataList, DataListItem, DataListLabel, DataListValue } from "./data-list.tsx";
 
 /** An error's details beside their labels, to read out to support. */

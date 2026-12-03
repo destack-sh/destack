@@ -3,7 +3,7 @@ import type { Choice } from "@destack/object";
 import { Button } from "../button/index.ts";
 import plusIcon from "@destack/icon/phosphor/plus";
 import arrowElbowUpLeftIcon from "@destack/icon/phosphor/arrow-elbow-up-left";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, For, Show, useEnvironment } from "@destack/view";
 import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
 import { FileItem, FileItemGroup } from "../file-item/index.ts";

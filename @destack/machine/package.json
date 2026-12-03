@@ -43,6 +43,7 @@
         "@destack/relay": "workspace:*",
         "@destack/resource": "workspace:*",
         "@destack/sandbox": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
         "@destack/stack": "workspace:*",

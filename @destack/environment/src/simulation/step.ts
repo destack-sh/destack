@@ -1,4 +1,4 @@
-import type { Interaction } from "@destack/package/declare";
+import type { Interaction } from "@destack/scenario";
 import { schema } from "@destack/schema";
 
 /** A node's name in a world. */

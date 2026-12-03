@@ -1,5 +1,5 @@
 import { ActionInput } from "@destack/object";
-import { Scenario } from "@destack/package/declare";
+import { Scenario } from "@destack/scenario";
 import type { JsonObject, JsonValue } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { flush, type JSX } from "@destack/view";

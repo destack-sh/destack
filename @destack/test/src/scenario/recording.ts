@@ -1,7 +1,7 @@
 import { present } from "@destack/schema";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { SpanPath } from "@destack/environment";
-import type { Check, Selector, TelemetryCheck } from "@destack/package/declare";
+import type { Check, Selector, TelemetryCheck } from "@destack/scenario";
 
 /** The span attribute counting the statements run inside a span, nested ones included. */
 const STATEMENTS = "db.client.operation.count";

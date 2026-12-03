@@ -18,6 +18,7 @@
     "dependencies": {
         "@destack/db": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*"
     },
     "peerDependencies": {

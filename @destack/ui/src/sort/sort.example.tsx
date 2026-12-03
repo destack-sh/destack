@@ -1,7 +1,7 @@
 import { type Message, t } from "@destack/locale";
 import { ActionInput, type ActionValue } from "@destack/object";
 import type { OrderBy } from "@destack/db";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";

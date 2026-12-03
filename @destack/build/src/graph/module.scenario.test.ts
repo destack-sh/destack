@@ -33,7 +33,7 @@ export function NoteCard(properties: CardProperties): Note {
 `;
 
 /** An interaction of cards, marking one done and reading its state. */
-const CARD_INTERACTION = `import type { Interaction } from "@destack/package/declare";
+const CARD_INTERACTION = `import type { Interaction } from "@destack/scenario";
 import { schema } from "@destack/schema";
 
 /** A card's step: marking it done. */
@@ -62,7 +62,7 @@ function local(moniker: string): string {
 
 /** A module declaring a loud card and a scenario completing it. */
 const CARD_EXAMPLES = `import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { NoteCard } from "./card.ts";
 import { cardInteraction } from "./card.interaction.ts";
 import { LOUD_LOOK } from "./card.look.ts";

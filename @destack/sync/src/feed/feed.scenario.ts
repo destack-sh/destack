@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Feed } from "./feed.ts";
 import { feedInteraction } from "../scenario/interaction.ts";
 

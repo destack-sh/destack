@@ -108,6 +108,7 @@
       "dependencies": {
         "@destack/db": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
       },
       "devDependencies": {
@@ -227,6 +228,7 @@
         "@destack/registry": "workspace:*",
         "@destack/resource": "workspace:*",
         "@destack/sandbox": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
         "@destack/stack": "workspace:*",
@@ -289,6 +291,7 @@
       "dependencies": {
         "@codemirror/legacy-modes": "6.5.5",
         "@codemirror/streamparser": "6.0.0",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@lezer/common": "1.5.6",
         "@lezer/cpp": "1.1.6",
@@ -362,6 +365,7 @@
         "@destack/error": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/resource": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/telemetry": "workspace:*",
         "@noble/ciphers": "2.4.0",
@@ -402,6 +406,7 @@
         "@destack/object": "workspace:*",
         "@destack/observability": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
         "@destack/social": "workspace:*",
@@ -434,6 +439,7 @@
       },
       "devDependencies": {
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/test": "workspace:*",
         "@types/bun": "1.4.4",
         "miniflare": "4.20260730.0",
@@ -540,6 +546,7 @@
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/registry": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/vault": "workspace:*",
       },
@@ -659,6 +666,7 @@
         "@destack/relay": "workspace:*",
         "@destack/resource": "workspace:*",
         "@destack/sandbox": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
         "@destack/stack": "workspace:*",
@@ -898,6 +906,7 @@
         "@destack/locale": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/resource": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/sync": "workspace:*",
@@ -1084,6 +1093,20 @@
         "@types/bun": "1.4.4",
       },
     },
+    "@destack/scenario": {
+      "name": "@destack/scenario",
+      "dependencies": {
+        "@destack/error": "workspace:*",
+        "@destack/package": "workspace:*",
+        "@destack/schema": "workspace:*",
+      },
+      "devDependencies": {
+        "@destack/check": "workspace:*",
+        "@destack/locale": "workspace:*",
+        "@destack/test": "workspace:*",
+        "@types/bun": "1.4.4",
+      },
+    },
     "@destack/schema": {
       "name": "@destack/schema",
       "dependencies": {
@@ -1131,6 +1154,7 @@
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/view": "workspace:*",
@@ -1270,6 +1294,7 @@
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/telemetry": "workspace:*",
       },
@@ -1322,12 +1347,14 @@
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/theme": "workspace:*",
         "@destack/view": "workspace:*",
       },
       "devDependencies": {
         "@destack/check": "workspace:*",
+        "@destack/test": "workspace:*",
       },
     },
     "@destack/test": {
@@ -1336,6 +1363,7 @@
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/telemetry": "workspace:*",
         "vite": "8.4.0-beta.1",
@@ -1392,6 +1420,7 @@
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/sync": "workspace:*",
@@ -1545,6 +1574,7 @@
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
         "@destack/style": "workspace:*",
@@ -1804,6 +1834,7 @@
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/telemetry": "workspace:*",
@@ -1823,6 +1854,7 @@
       "devDependencies": {
         "@destack/build": "workspace:*",
         "@destack/check": "workspace:*",
+        "@destack/test": "workspace:*",
         "@fontsource/ibm-plex-sans": "5.3.0",
         "@platform/pricing": "workspace:*",
         "fontkitten": "1.0.3",
@@ -2041,6 +2073,8 @@
     "@destack/resource": ["@destack/resource@workspace:@destack/resource"],
 
     "@destack/sandbox": ["@destack/sandbox@workspace:@destack/sandbox"],
+
+    "@destack/scenario": ["@destack/scenario@workspace:@destack/scenario"],
 
     "@destack/schema": ["@destack/schema@workspace:@destack/schema"],
 

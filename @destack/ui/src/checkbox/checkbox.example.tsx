@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Label } from "../label/index.ts";
 import { Checkbox } from "./checkbox.tsx";
 import { CheckboxGroup } from "./group.tsx";

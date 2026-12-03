@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { RowLayout } from "../gallery/layout.ts";
 import * as style from "@destack/style";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { color, radius, shadow, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { createSignal, omit } from "@destack/view";

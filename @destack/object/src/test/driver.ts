@@ -1,4 +1,4 @@
-import type { Scenario, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/scenario";
 import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry, Simulation } from "@destack/environment/simulation";
 import { Identifier, type JsonObject, type JsonValue, present, schema } from "@destack/schema";

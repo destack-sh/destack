@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { space } from "@destack/account/object";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
 
 /** Create a space until the home computer serves it. */

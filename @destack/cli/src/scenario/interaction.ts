@@ -1,4 +1,4 @@
-import { defineInteraction } from "@destack/package/declare";
+import { defineInteraction } from "@destack/scenario";
 import { schema } from "@destack/schema";
 
 /** A step of a terminal world: a command line run on the owner's home computer. */

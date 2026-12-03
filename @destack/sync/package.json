@@ -16,6 +16,7 @@
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/telemetry": "workspace:*"
     },

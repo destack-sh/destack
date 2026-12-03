@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../input-group/index.ts";
 import { Stack } from "../stack/index.ts";
 import { CopyButton } from "./copy-button.tsx";

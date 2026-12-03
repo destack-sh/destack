@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import paperclip from "@destack/icon/phosphor/paperclip";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Cluster } from "../cluster/index.ts";

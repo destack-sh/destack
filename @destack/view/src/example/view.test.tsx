@@ -3,7 +3,7 @@ import { principal, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { archivable, defineObject, field, numbered } from "@destack/object";
 import { worldTelemetry } from "@destack/object/test";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "../scenario/interaction.ts";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";

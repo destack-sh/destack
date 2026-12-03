@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import type { Root } from "hast";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Badge } from "../badge/index.ts";
 import { Prose } from "../prose/index.ts";
 import { Content, type ContentElementProperties } from "./content.tsx";

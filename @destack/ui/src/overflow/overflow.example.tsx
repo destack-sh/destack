@@ -7,7 +7,7 @@ import listNumbers from "@destack/icon/phosphor/list-numbers";
 import link from "@destack/icon/phosphor/link";
 import image from "@destack/icon/phosphor/image";
 import code from "@destack/icon/phosphor/code";
-import { defineScenario, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { For, type JSX } from "@destack/view";
 import {
     Breadcrumb,

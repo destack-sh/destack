@@ -4,7 +4,7 @@ import type {
     Simulation,
     SimulationStep,
 } from "@destack/environment/simulation";
-import { Reference, type Scenario, type SetStep } from "@destack/package/declare";
+import { Reference, type Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
 import { JsonValue, schema } from "@destack/schema";
 import { Driver, inject } from "@destack/test";

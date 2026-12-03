@@ -55,7 +55,7 @@ onPostgresql("locks", () => {});
 `;
 
 /** A module defining an example outside a module-level constant. */
-const STRAY = `import { defineScenario } from "@destack/package/declare";
+const STRAY = `import { defineScenario } from "@destack/scenario";
 export default defineScenario({ name: "stray" });
 `;
 

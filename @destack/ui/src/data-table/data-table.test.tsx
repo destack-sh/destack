@@ -1,4 +1,4 @@
-import { Scenario } from "@destack/package/declare";
+import { Scenario } from "@destack/scenario";
 import { Locale, Localization } from "@destack/locale";
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";

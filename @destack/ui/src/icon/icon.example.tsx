@@ -2,7 +2,7 @@ import copySimpleIcon from "@destack/icon/phosphor/copy-simple";
 import pencilSimpleIcon from "@destack/icon/phosphor/pencil-simple";
 import trashIcon from "@destack/icon/phosphor/trash";
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Cluster } from "../cluster/index.ts";
 

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { type JSX, omit } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Field, FieldLabel } from "../field/index.ts";

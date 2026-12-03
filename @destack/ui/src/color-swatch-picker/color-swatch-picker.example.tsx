@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { ColorSwatchPicker, ColorSwatchPickerItem } from "./color-swatch-picker.tsx";
 
 /** A project's color chosen from every swatch, cyan checked. */

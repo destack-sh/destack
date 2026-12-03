@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { PlainDate } from "@destack/schema";
 import { createSignal, omit } from "@destack/view";
 import { Calendar } from "./calendar.tsx";

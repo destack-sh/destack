@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import typescript from "@destack/code/grammar/typescript";
 import { Markdown } from "@destack/object/markdown";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, For, type JSX, onCleanup, onSettled, useEnvironment } from "@destack/view";
 import * as style from "@destack/style";
 import { Bubble, BubbleContent } from "../bubble/index.ts";

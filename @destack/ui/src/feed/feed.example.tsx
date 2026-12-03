@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, useEnvironment } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Spinner } from "../spinner/index.ts";

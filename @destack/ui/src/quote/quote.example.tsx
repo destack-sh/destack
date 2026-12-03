@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import arrowElbowUpLeftIcon from "@destack/icon/phosphor/arrow-elbow-up-left";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, Show } from "@destack/view";
 import { Bubble, BubbleContent } from "../bubble/index.ts";
 import {

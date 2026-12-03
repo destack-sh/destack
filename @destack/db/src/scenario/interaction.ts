@@ -1,4 +1,4 @@
-import { defineInteraction } from "@destack/package/declare";
+import { defineInteraction } from "@destack/scenario";
 import { schema } from "@destack/schema";
 
 /** A step of a database world: writes and reads of notes, log transactions and blobs. */

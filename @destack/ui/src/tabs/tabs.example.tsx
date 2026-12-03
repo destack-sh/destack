@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import fileIcon from "@destack/icon/phosphor/file";
-import { defineScenario, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import * as style from "@destack/style";
 import { width } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, omit } from "@destack/view";

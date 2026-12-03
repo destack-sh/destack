@@ -2,11 +2,8 @@ import { GrantDeclaration } from "@destack/access";
 import { account, space, user } from "@destack/account/object";
 import { setting } from "@destack/setting/object";
 import { DeclarationName, defineKind, ModuleMetadata, type PackageVersion } from "@destack/package";
-import {
-    type DeclarationKey,
-    DeclarationReference,
-    type ScenarioLayout,
-} from "@destack/package/declare";
+import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
+import { type ScenarioLayout } from "@destack/scenario";
 import {
     type ViewAudience,
     type ViewCategory,

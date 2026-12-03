@@ -2,7 +2,7 @@ import checkSquare from "@destack/icon/phosphor/check-square";
 import house from "@destack/icon/phosphor/house";
 import notebook from "@destack/icon/phosphor/notebook";
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Icon } from "../icon/index.ts";
 import {
     Sidebar,

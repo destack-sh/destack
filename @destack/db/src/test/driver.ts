@@ -1,7 +1,7 @@
 import { blobTable, BLOB_TABLES } from "../blob/table.ts";
 import type { Clock } from "@destack/environment";
 import type { Simulation, SimulatedTelemetry } from "@destack/environment/simulation";
-import type { Scenario, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/scenario";
 import { MemoryBlobStorage } from "@destack/resource";
 import { type Digest, type JsonValue, present } from "@destack/schema";
 import type { Driver } from "@destack/test";

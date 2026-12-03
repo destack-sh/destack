@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import type { Choice } from "@destack/object";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Mention } from "./mention.tsx";
 
 /** A person, an at sign before their name. */

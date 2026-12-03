@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { ActionMenu } from "../action/index.ts";
 import * as style from "@destack/style";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, For, omit } from "@destack/view";
 import { present } from "@destack/schema";
 import { SortableMove } from "../sortable/index.ts";

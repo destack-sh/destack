@@ -1,4 +1,4 @@
-import { ScenarioDescription } from "@destack/package/declare";
+import { ScenarioDescription } from "@destack/scenario";
 import { graph, type PackageVersion } from "@destack/package";
 import type { Registration } from "./module.ts";
 import { present } from "@destack/schema";

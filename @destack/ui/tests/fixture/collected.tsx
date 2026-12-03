@@ -1,4 +1,4 @@
-import { Scenario } from "@destack/package/declare";
+import { Scenario } from "@destack/scenario";
 import { carouselTripPhotos } from "../../src/carousel/carousel.example.tsx";
 import { dialogDefault } from "../../src/dialog/dialog.example.tsx";
 import { eventCalendarLaunch } from "../../src/event-calendar/event-calendar.example.tsx";

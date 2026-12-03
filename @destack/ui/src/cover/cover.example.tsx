@@ -5,7 +5,7 @@ import house from "@destack/icon/phosphor/house";
 import lockSimple from "@destack/icon/phosphor/lock-simple";
 import warningCircle from "@destack/icon/phosphor/warning-circle";
 import wifiSlash from "@destack/icon/phosphor/wifi-slash";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, font, space, weight } from "@destack/theme/tokens.stylex";

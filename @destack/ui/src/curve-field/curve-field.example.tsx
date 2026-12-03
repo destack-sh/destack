@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { CurveField } from "./curve-field.tsx";
 
 /** CSS's ease out, its control points to drag or move by arrows. */

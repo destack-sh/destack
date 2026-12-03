@@ -1,7 +1,7 @@
 import magnifyingGlassIcon from "@destack/icon/phosphor/magnifying-glass";
 import xIcon from "@destack/icon/phosphor/x";
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Kbd } from "../kbd/index.ts";
 import {

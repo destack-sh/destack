@@ -6,7 +6,7 @@ import {
 } from "@destack/environment/simulation";
 import type { Driver } from "@destack/test";
 import type { Clock } from "@destack/environment";
-import { Reference, Scenario, type SetStep } from "@destack/package/declare";
+import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import type { Globals } from "../scenario/interaction.ts";
 import type { JsonValue } from "@destack/schema";
 import type { JSX } from "@solidjs/web";

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Card, CardDescription, CardHeader, CardTitle } from "../card/index.ts";
 import { Grid } from "./grid.tsx";
 

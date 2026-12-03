@@ -1,7 +1,7 @@
 import magnifyingGlassIcon from "@destack/icon/phosphor/magnifying-glass";
 import notebookIcon from "@destack/icon/phosphor/notebook";
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Button } from "../button/index.ts";
 import {

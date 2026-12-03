@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { ObjectChip } from "./object.tsx";
 
 /** A task as a chip in a sentence, linking to its page. */

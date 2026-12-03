@@ -1,6 +1,6 @@
 import textBIcon from "@destack/icon/phosphor/text-b";
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Toggle } from "./toggle.tsx";
 

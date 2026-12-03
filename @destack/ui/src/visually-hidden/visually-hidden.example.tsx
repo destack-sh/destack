@@ -1,6 +1,6 @@
 import trashIcon from "@destack/icon/phosphor/trash";
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";

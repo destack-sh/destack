@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { defineAction, field } from "@destack/object";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";

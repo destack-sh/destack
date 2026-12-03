@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createMemo, createSignal, For, type JSX, Show, useEnvironment } from "@destack/view";
 import { Bubble, BubbleContent } from "../bubble/index.ts";
 import { Button } from "../button/index.ts";

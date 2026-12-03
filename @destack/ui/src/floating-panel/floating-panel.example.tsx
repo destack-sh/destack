@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import xIcon from "@destack/icon/phosphor/x";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import {

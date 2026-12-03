@@ -1,7 +1,7 @@
 import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { Worktree } from "@destack/git/test";
-import type { Scenario, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/scenario";
 import { type Identifier, type JsonValue, present } from "@destack/schema";
 import type { Driver } from "@destack/test";
 import {

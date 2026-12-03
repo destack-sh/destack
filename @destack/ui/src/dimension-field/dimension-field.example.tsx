@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { DimensionField } from "./dimension-field.tsx";
 
 /** A sidebar's width, in the root's font size. */

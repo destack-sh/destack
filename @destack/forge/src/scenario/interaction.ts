@@ -1,4 +1,4 @@
-import { defineInteraction } from "@destack/package/declare";
+import { defineInteraction } from "@destack/scenario";
 import { schema } from "@destack/schema";
 
 /** A step of a forge world: the publishing account's owner working on a platform repository. */

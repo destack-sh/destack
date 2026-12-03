@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { role } from "@destack/object";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
 
 /** Create roles in a settled home followed by three computers. */

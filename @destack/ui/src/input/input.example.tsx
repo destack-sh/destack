@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Input } from "./input.tsx";
 
 /** A search box that names itself for assistive technology. */

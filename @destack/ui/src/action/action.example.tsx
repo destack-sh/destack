@@ -3,7 +3,7 @@ import starIcon from "@destack/icon/phosphor/star";
 import trash from "@destack/icon/phosphor/trash";
 import { argument, plural, t } from "@destack/locale";
 import { defineAction, field, ObjectError } from "@destack/object";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
 import { createSignal, handleOnPage, type JSX } from "@destack/view";
 import { Button } from "../button/index.ts";

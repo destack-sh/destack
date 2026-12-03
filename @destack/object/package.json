@@ -34,6 +34,7 @@
         "@destack/locale": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/resource": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/sync": "workspace:*",

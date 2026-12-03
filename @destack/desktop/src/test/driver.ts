@@ -1,7 +1,7 @@
 import { TestComputer } from "@destack/machine/computer/test";
 import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
-import type { Scenario, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/scenario";
 import { type JsonValue, schema } from "@destack/schema";
 import type { Driver } from "@destack/test";
 import { Profile } from "@destack/update/release";

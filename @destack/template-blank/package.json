@@ -14,6 +14,7 @@
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/theme": "workspace:*",
         "@destack/view": "workspace:*"

@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { PlainDate } from "@destack/schema";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, omit } from "@destack/view";
 import { Field, FieldError, FieldLabel } from "../field/index.ts";
 import { DatePicker } from "./date-picker.tsx";

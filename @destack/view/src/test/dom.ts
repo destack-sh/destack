@@ -8,7 +8,7 @@ import { PageRoot } from "../page/root.ts";
 import { onTestFinished } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import * as web from "@solidjs/web";
-import type { Scenario } from "@destack/package/declare";
+import type { Scenario } from "@destack/scenario";
 import { present } from "@destack/schema";
 import { renderScenario } from "../example/frame.ts";
 import { testBrowser, testWorld } from "./browser.ts";

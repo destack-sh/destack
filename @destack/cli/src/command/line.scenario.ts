@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { terminalInteraction } from "../scenario/interaction.ts";
 import { CommandLine } from "./line.ts";
 

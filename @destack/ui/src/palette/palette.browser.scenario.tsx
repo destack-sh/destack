@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { commandPaletteLaunch } from "./palette.example.tsx";
 import { CommandPalette } from "./palette.tsx";

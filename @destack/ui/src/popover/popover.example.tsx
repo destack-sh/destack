@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import linkIcon from "@destack/icon/phosphor/link";
 import textBIcon from "@destack/icon/phosphor/text-b";
 import textItalicIcon from "@destack/icon/phosphor/text-italic";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Field, FieldLabel } from "../field/index.ts";

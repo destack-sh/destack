@@ -21,6 +21,7 @@
     },
     "devDependencies": {
         "@destack/package": "workspace:*",
+        "@destack/scenario": "workspace:*",
         "@destack/test": "workspace:*",
         "@types/bun": "1.4.4",
         "miniflare": "4.20260730.0",

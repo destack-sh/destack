@@ -3,7 +3,7 @@ import { testBrowser } from "../test/browser.ts";
 import { expect, onTestFinished, test } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import { useLocale } from "../page/locale.ts";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { type ScenarioFrame, renderScenario } from "./frame.ts";
 
 /** The properties of a greeting. */

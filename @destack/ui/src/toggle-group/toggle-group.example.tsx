@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group.tsx";
 
 /** The alignment of a paragraph as a single toggle group. */

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { dateFieldArchived, dateFieldBirthday } from "./date-field.example.tsx";
 import { DateField } from "./date-field.tsx";

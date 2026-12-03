@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import downloadSimple from "@destack/icon/phosphor/download-simple";
 import play from "@destack/icon/phosphor/play";
 import waveform from "@destack/icon/phosphor/waveform";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import * as style from "@destack/style";
 import { PICTURES } from "../example/picture.ts";

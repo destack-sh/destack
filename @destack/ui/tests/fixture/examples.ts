@@ -1,4 +1,4 @@
-import { Scenario } from "@destack/package/declare";
+import { Scenario } from "@destack/scenario";
 import { Component } from "@destack/view/declare";
 import type { JSX } from "@destack/view";
 import { DIRECTORIES } from "./components.ts";

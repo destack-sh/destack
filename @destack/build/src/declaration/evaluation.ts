@@ -25,7 +25,7 @@ import {
 import { DECLARED_MODULE } from "@destack/package/transform";
 import type { FunctionExport } from "./declaration.ts";
 import type { ScenarioDeclaration, ScenarioOutline } from "../graph/scenario.ts";
-import { ScenarioDescription } from "@destack/package/declare";
+import { ScenarioDescription } from "@destack/scenario";
 import type { ConstructorCatalog, ConstructorKind } from "./catalog.ts";
 import type { Project } from "../source/index.ts";
 import { modulePlugin } from "@destack/package/vite";

@@ -1,4 +1,4 @@
-import { defineInteraction } from "@destack/package/declare";
+import { defineInteraction } from "@destack/scenario";
 import { schema } from "@destack/schema";
 
 /** A step of a code world: one operation on its source. */

@@ -1,5 +1,5 @@
 import { Message } from "@destack/package";
-import { SetStep } from "@destack/package/declare";
+import { SetStep } from "@destack/scenario";
 import { Step } from "../scenario/step.ts";
 import { ActionInputDescription, CallStep } from "@destack/object";
 import { SimulationStep } from "@destack/environment/simulation/step";

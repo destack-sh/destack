@@ -1,4 +1,4 @@
-import { Scenario } from "@destack/package/declare";
+import { Scenario } from "@destack/scenario";
 import { expect, test, vi } from "@destack/test";
 import { flush } from "@destack/view";
 import { accessibleName, render, stubPopovers } from "@destack/view/test";

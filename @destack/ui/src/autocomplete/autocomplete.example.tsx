@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal } from "@destack/view";
 import { ListBox, ListBoxEmpty, ListBoxItem } from "../list-box/index.ts";
 import { Autocomplete, AutocompleteInput } from "./autocomplete.tsx";

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { ConstraintField } from "./constraint-field.tsx";
 
 /** A layer pinned to its container's top left, as design tools start one. */

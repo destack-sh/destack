@@ -1,7 +1,7 @@
 import { testIdentity } from "./index.ts";
 import { schema } from "@destack/schema";
 import { defineDatabase } from "@destack/db";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { PackageVersion } from "@destack/package";
 import {
     archivable,

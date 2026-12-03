@@ -9,7 +9,7 @@ import magnifyingGlassIcon from "@destack/icon/phosphor/magnifying-glass";
 import robotIcon from "@destack/icon/phosphor/robot";
 import terminalWindowIcon from "@destack/icon/phosphor/terminal-window";
 import warningCircleIcon from "@destack/icon/phosphor/warning-circle";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { motion, space } from "@destack/theme/tokens.stylex";
 import {

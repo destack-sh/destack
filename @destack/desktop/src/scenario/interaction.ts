@@ -1,4 +1,4 @@
-import { defineInteraction } from "@destack/package/declare";
+import { defineInteraction } from "@destack/scenario";
 import { schema } from "@destack/schema";
 
 /** A step of a desktop world: the desktop starting on a person's laptop, and quitting. */

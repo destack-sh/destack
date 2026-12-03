@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, Show } from "@destack/view";
 import { Field, FieldLabel } from "../field/index.ts";
 import { OtpField, OtpFieldGroup, OtpFieldSeparator, OtpFieldSlot } from "./otp-field.tsx";

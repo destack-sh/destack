@@ -1,4 +1,4 @@
-import { defineInteraction, Reference } from "@destack/package/declare";
+import { defineInteraction, Reference } from "@destack/scenario";
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 

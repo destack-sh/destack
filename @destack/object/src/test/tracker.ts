@@ -1,6 +1,6 @@
 import { testIdentity } from "./index.ts";
 import { schema } from "@destack/schema";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { PackageVersion } from "@destack/package";
 import { archivable, defineObject, definePackage, field, numbered, shareable } from "../index.ts";
 import { space } from "./space.ts";

@@ -1,4 +1,4 @@
-import type { Selector } from "@destack/package/declare";
+import type { Selector } from "@destack/scenario";
 import { basename, join } from "node:path";
 import postgres from "postgres";
 import { testHost } from "@destack/test/host";

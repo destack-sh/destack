@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { Patch } from "@destack/code";
 import tsx from "@destack/code/grammar/tsx";
 import typescript from "@destack/code/grammar/typescript";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, Show } from "@destack/view";
 import { Stack } from "../stack/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";

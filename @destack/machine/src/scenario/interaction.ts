@@ -1,5 +1,5 @@
 import { type SimulationStep, simulationInteraction } from "@destack/environment/simulation";
-import { defineInteraction, Interaction } from "@destack/package/declare";
+import { defineInteraction, Interaction } from "@destack/scenario";
 import { CallStep } from "@destack/object";
 import { schema } from "@destack/schema";
 

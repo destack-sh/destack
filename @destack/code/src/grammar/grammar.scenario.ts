@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { codeInteraction } from "../scenario/code.ts";
 import { LezerGrammar } from "./lezer.ts";
 

@@ -25,8 +25,8 @@ const DECLARE = "__destackDeclare";
 /** The source of each static import or re-export: one line after a `from` outside a string. */
 const IMPORT_SOURCE = /(?<!["'])\bfrom\s*["']([^"'\n]+)["']/gu;
 
-/** The package declaring the example and scenario constructors. */
-const PACKAGE_NAME = "@destack/package";
+/** The package declaring the scenario constructor. */
+const SCENARIO_PACKAGE = "@destack/scenario";
 
 /** The constructors whose names the transform qualifies by what their definitions show. */
 const QUALIFIED = new Set(["defineScenario"]);
@@ -412,7 +412,7 @@ function qualifyName(
     const stamped = findStamp(node.callee, bindings);
     const [definition] = node.arguments;
     if (
-        stamped?.owner !== PACKAGE_NAME ||
+        stamped?.owner !== SCENARIO_PACKAGE ||
         !QUALIFIED.has(stamped.name) ||
         definition?.type !== "ObjectExpression"
     ) {

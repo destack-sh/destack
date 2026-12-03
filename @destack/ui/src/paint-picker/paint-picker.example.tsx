@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import type { GradientJson, Paint } from "@destack/style";
 import { GradientPicker, PaintPicker, PaintSwatch } from "./paint-picker.tsx";
 

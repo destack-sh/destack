@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import warningCircle from "@destack/icon/phosphor/warning-circle";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { createSignal, Show } from "@destack/view";
 import { Button } from "../button/index.ts";

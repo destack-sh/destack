@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import fileIcon from "@destack/icon/phosphor/file";
 import plusIcon from "@destack/icon/phosphor/plus";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";

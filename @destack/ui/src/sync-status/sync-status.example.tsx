@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { SyncStatus } from "./sync-status.tsx";
 
 /** A page whose changes wait while the device is offline. */

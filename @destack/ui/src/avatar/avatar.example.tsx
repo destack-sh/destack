@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineScenario, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import type { JSX } from "@destack/view";
 import {
     Avatar,

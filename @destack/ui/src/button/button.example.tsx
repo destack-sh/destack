@@ -1,6 +1,6 @@
 import trashIcon from "@destack/icon/phosphor/trash";
 import { t } from "@destack/locale";
-import { defineScenario, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import type { JSX } from "@destack/view";
 import { Button } from "./button.tsx";

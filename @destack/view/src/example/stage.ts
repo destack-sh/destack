@@ -3,7 +3,7 @@ import { InstallationOrigin } from "@destack/account/address";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { type Clock, Environment, type Scheduler } from "@destack/environment";
 import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
-import { Operation, Reference, Scenario, SetStep } from "@destack/package/declare";
+import { Operation, Reference, Scenario, SetStep } from "@destack/scenario";
 import { SimulationStep } from "@destack/environment/simulation/step";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { ActionInput, type ActionInputDescription, CallStep } from "@destack/object";

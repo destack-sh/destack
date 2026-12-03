@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineInteraction, defineScenario, Scenario, SetStep } from "@destack/package/declare";
+import { defineInteraction, defineScenario, Scenario, SetStep } from "@destack/scenario";
 import {
     SimulatedClock,
     SimulatedRandom,

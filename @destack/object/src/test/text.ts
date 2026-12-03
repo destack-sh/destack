@@ -1,9 +1,9 @@
 import type { Clock } from "@destack/environment";
 import type { Simulation, SimulatedTelemetry } from "@destack/environment/simulation";
-import type { SetStep } from "@destack/package/declare";
+import type { SetStep } from "@destack/scenario";
 import { type JsonValue, nth } from "@destack/schema";
 import type { Driver } from "@destack/test";
-import type { Scenario } from "@destack/package/declare";
+import type { Scenario } from "@destack/scenario";
 import { type TextObservation, type TextStep, textInteraction } from "../scenario/text.ts";
 import {
     RICH_TEXT,

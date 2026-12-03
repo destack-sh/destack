@@ -1,6 +1,6 @@
 import { type Message, t } from "@destack/locale";
 import { ActionInput, type ActionValue } from "@destack/object";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { type JsonObject, JsonValue, type schema, toJsonSchema } from "@destack/schema";
 import {
     BoxSides,

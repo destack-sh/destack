@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { Search } from "@destack/db";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import { SearchField } from "../search-field/index.ts";
 import { Stack } from "../stack/index.ts";

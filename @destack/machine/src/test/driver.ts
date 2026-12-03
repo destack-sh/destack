@@ -10,7 +10,7 @@ import type { Clock, Environment } from "@destack/environment";
 import { ObjectType, PackageMount, role, SpaceMount } from "@destack/object";
 import { BuildManifest } from "@destack/package/manifest";
 import type { PackageId } from "@destack/package";
-import type { Scenario, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/scenario";
 import {
     type Identifier,
     type JsonObject,
