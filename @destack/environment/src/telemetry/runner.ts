@@ -42,6 +42,9 @@ export const SPAN_OUTERMOST_ATTRIBUTE = "destack.span.outermost";
 /** The attribute with a span's real seconds, on a span timed by another clock than the host's. */
 export const SPAN_ELAPSED_ATTRIBUTE = "destack.span.elapsed";
 
+/** The attribute with the message of a failed span's cause, which a wrapping refusal hides. */
+export const SPAN_CAUSE_ATTRIBUTE = "destack.error.cause";
+
 /** The attribute marking a span's level, which local logs print at info and above. */
 export const SPAN_LEVEL_ATTRIBUTE = "destack.span.level";
 
@@ -163,6 +166,12 @@ export const SpanRunner = {
                         code: SpanStatusCode.ERROR,
                         message: Failure.of(failure).message,
                     });
+
+                    // record the cause a wrapping refusal keeps behind its message, on the span alone
+                    const cause = failure instanceof Error ? failure.cause : undefined;
+                    if (cause !== undefined) {
+                        span.setAttribute(SPAN_CAUSE_ATTRIBUTE, Failure.of(cause).message);
+                    }
                 }
                 const totals = SpanPath.totals(entered);
                 SpanPath.end(entered);
