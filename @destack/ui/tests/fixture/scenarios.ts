@@ -9,8 +9,8 @@ const CANVAS = "chart";
 /** The component directories the package exports, canvases left out. */
 const DRAWN = DIRECTORIES.filter((name) => !name.startsWith(CANVAS));
 
-/** The examples of every component the package exports. */
-export const EXAMPLES: readonly (readonly [
+/** The scenarios of every component the package exports. */
+export const SCENARIOS: readonly (readonly [
     string,
     Scenario<unknown, unknown, unknown, unknown, JSX.Element>,
 ])[] = (
@@ -26,9 +26,9 @@ export const EXAMPLES: readonly (readonly [
                     ): entry is [
                         string,
                         Scenario<unknown, unknown, unknown, unknown, JSX.Element>,
-                    ] => isExample(entry[1]),
+                    ] => isRendering(entry[1]),
                 )
-                .map(([exported, example]) => [exported, example] as const);
+                .map(([exported, scenario]) => [exported, scenario] as const);
         }),
     )
 ).flat();
@@ -47,8 +47,8 @@ export const COMPONENTS: readonly (readonly [string, Component])[] = (
     )
 ).flat();
 
-/** Report whether an export is an example. */
-function isExample(
+/** Report whether an export is a scenario. */
+function isRendering(
     value: unknown,
 ): value is Scenario<unknown, unknown, unknown, unknown, JSX.Element> {
     return (

@@ -6,7 +6,7 @@ import { flush, type JSX } from "@destack/view";
 import type { Component } from "@destack/view/declare";
 import { markup, render, stubPopovers } from "@destack/view/test";
 import { layOutElements } from "../src/virtualizer/test/layout.ts";
-import { COMPONENTS, EXAMPLES } from "./fixture/examples.ts";
+import { COMPONENTS, SCENARIOS } from "./fixture/scenarios.ts";
 import { preloadNamedInputs } from "@destack/ui/value-field";
 
 // load the kit's named inputs, so every field of a named schema renders at once
@@ -24,8 +24,8 @@ const DECLARING = COMPONENTS.filter(
 );
 
 test("show every component", () => {
-    // list each declaring component no example is of
-    const shown = new Set(EXAMPLES.map(([, example]) => example.of));
+    // list each declaring component no scenario is of
+    const shown = new Set(SCENARIOS.map(([, scenario]) => scenario.of));
     const missing = DECLARING.filter(([, component]) => !shown.has(component)).map(
         ([name]) => name,
     );
@@ -60,27 +60,27 @@ test("label every property", () => {
 });
 
 test("change every property", () => {
-    // render each example of a declaring component with each property changed, noting what responds
+    // render each scenario of a declaring component with each property changed, noting what responds
     stubPopovers();
     loadImages();
     layOutElements({ client: SCREEN, scroll: SCREEN });
     const responsive = new Set<string>();
     const ignoring: string[] = [];
-    for (const [exported, example] of EXAMPLES) {
-        const component = DECLARING.find(([, each]) => each === example.of);
+    for (const [exported, scenario] of SCENARIOS) {
+        const component = DECLARING.find(([, each]) => each === scenario.of);
         if (component === undefined) {
             continue;
         }
         const [name, declared] = component;
-        const base = { ...declared.defaults, ...Scenario.properties(example) };
-        const before = drawn(example, base);
+        const base = { ...declared.defaults, ...Scenario.properties(scenario) };
+        const before = drawn(scenario, base);
         const changed = Object.keys(declared.properties).filter((key) =>
             otherValuesOf(declared, key, base[key]).some(
-                (value) => drawn(example, { ...base, [key]: value }) !== before,
+                (value) => drawn(scenario, { ...base, [key]: value }) !== before,
             ),
         );
 
-        // note an example no property changes, and each property that changed this one
+        // note a scenario no property changes, and each property that changed this one
         if (changed.length === 0) {
             ignoring.push(`${exported}: pass its properties to ${name}`);
         }
@@ -89,26 +89,26 @@ test("change every property", () => {
         }
     }
 
-    // list each declared property no example responds to
+    // list each declared property no scenario responds to
     const unused = DECLARING.flatMap(([name, component]) =>
         Object.keys(component.properties)
             .map((key) => `${name}.${key}`)
             .filter((property) => !responsive.has(property))
-            .map((property) => `${property}: change an example or stop declaring it`),
+            .map((property) => `${property}: change a scenario or stop declaring it`),
     );
 
     expect({ ignoring, unused }).toEqual({ ignoring: [], unused: [] });
 });
 
-/** Render an example with some properties, reading its markup and classes, popovers included. */
+/** Render a scenario with some properties, reading its markup and classes, popovers included. */
 function drawn(
-    example: Scenario<unknown, unknown, unknown, unknown, JSX.Element>,
+    scenario: Scenario<unknown, unknown, unknown, unknown, JSX.Element>,
     properties: Record<string, unknown>,
 ): string {
-    // render the example, then read the whole document, where popovers and dialogs portal to
+    // render the scenario, then read the whole document, where popovers and dialogs portal to
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a component takes its declared properties, some of them not JSON
     const given = properties as JsonObject;
-    const { container, unmount } = render(() => example.render?.(given));
+    const { container, unmount } = render(() => scenario.render?.(given));
     flush();
     const page = container.ownerDocument.body;
     const styled = [...page.querySelectorAll("*")].map((element) => element.getAttribute("class"));

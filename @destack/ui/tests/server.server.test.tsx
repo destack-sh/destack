@@ -16,8 +16,8 @@ const CLASS_ATTRIBUTE = / class="[^"]*"/gu;
 /** The bodies of inline icons. */
 const ICON_BODY = /(<svg[^>]*>).*?(<\/svg>)/gu;
 
-/** The examples module of each component, loaded once before the tests run. */
-const EXAMPLES: readonly (readonly [string, object])[] = await Promise.all(
+/** The scenarios module of each component, loaded once before the tests run. */
+const SCENARIOS: readonly (readonly [string, object])[] = await Promise.all(
     DIRECTORIES.map(
         async (name) => [name, await import(`../src/${name}/${name}.scenario.tsx`)] as const,
     ),
@@ -91,8 +91,8 @@ test("render sidebar and toaster", async () => {
     );
 });
 
-test("render every example to strings", async () => {
-    // render the examples of each component the package exports on a server's environment
+test("render every scenario to strings", async () => {
+    // render the scenarios of each component the package exports on a server's environment
     await using simulation = testSimulation();
     const server = BrowserEnvironment.server(
         simulation.environment("server"),
@@ -100,18 +100,18 @@ test("render every example to strings", async () => {
     );
     const rendered = new Set<string>();
     const failures: string[] = [];
-    for (const [name, examples] of EXAMPLES) {
-        for (const [exported, example] of Object.entries(examples)) {
+    for (const [name, scenarios] of SCENARIOS) {
+        for (const [exported, scenario] of Object.entries(scenarios)) {
             // skip the module URL the server compile adds to component modules
-            if (!isExample(example) || example.render === undefined) {
+            if (!isRendering(scenario) || scenario.render === undefined) {
                 continue;
             }
 
-            // render the example, recording an empty result or an error by its export
+            // render the scenario, recording an empty result or an error by its export
             try {
                 const html = renderToString(() => (
                     <PageRoot environment={server} actions={new ActionRegistry()}>
-                        {example.render?.(Scenario.properties(example))}
+                        {scenario.render?.(Scenario.properties(scenario))}
                     </PageRoot>
                 ));
                 if (html === "") {
@@ -124,12 +124,12 @@ test("render every example to strings", async () => {
         }
     }
 
-    // render every example without a write, which Solid warns of, and at least one of each component
+    // render every scenario without a write, which Solid warns of, and at least one of each component
     expect([failures, warn.mock.calls, [...rendered]]).toEqual([[], [], DIRECTORIES]);
 });
 
-/** Report whether an export is an example, which renders an element. */
-function isExample(
+/** Report whether an export is a scenario, which renders an element. */
+function isRendering(
     value: unknown,
 ): value is Scenario<unknown, unknown, unknown, unknown, JSX.Element> {
     return (

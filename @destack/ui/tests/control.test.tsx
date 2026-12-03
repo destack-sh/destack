@@ -2,7 +2,7 @@ import { Scenario } from "@destack/scenario";
 import { expect, test, vi } from "@destack/test";
 import { flush } from "@destack/view";
 import { accessibleName, render, stubPopovers } from "@destack/view/test";
-import { EXAMPLES } from "./fixture/examples.ts";
+import { SCENARIOS } from "./fixture/scenarios.ts";
 import { preloadNamedInputs } from "@destack/ui/value-field";
 
 // load the kit's named inputs, so every field of a named schema renders at once
@@ -15,10 +15,10 @@ const CONTROLS =
 /** The attributes that list the ids of other elements on the page. */
 const REFERENCES = ["aria-labelledby", "aria-describedby", "for"];
 
-test.each(EXAMPLES)(
+test.each(SCENARIOS)(
     "render %s quietly, its controls named, typed and referring to elements there are",
-    (_name, example) => {
-        // listen to the console while the example renders alone
+    (_name, scenario) => {
+        // listen to the console while the scenario renders alone
         stubPopovers();
         const said: string[] = [];
         const listen =
@@ -27,7 +27,9 @@ test.each(EXAMPLES)(
                 void said.push(`${kind}: ${String(values[0]).split("\n")[0] ?? ""}`);
         const warn = vi.spyOn(console, "warn").mockImplementation(listen("warning"));
         const error = vi.spyOn(console, "error").mockImplementation(listen("error"));
-        const { container, unmount } = render(() => example.render?.(Scenario.properties(example)));
+        const { container, unmount } = render(() =>
+            scenario.render?.(Scenario.properties(scenario)),
+        );
         flush();
 
         // check its controls, then let it go and stop listening
