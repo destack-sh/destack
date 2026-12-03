@@ -234,13 +234,27 @@ class PreviewPage {
 
             return new Response(body, { headers: { "content-type": type } });
         }
-        // answer a file of the package, else a file of its static site, as its origin does
+        // answer a file of the package, else its public file, else a file of its static site
         else {
-            const site = ViewDescription.site(build.reader.manifest.outputs, undefined);
             const path = pathname.slice(1);
-            const isSite = site !== undefined && !(await build.reader.has(path));
+            const outputs = Object.values(build.reader.manifest.outputs);
+            const published = outputs
+                .filter((output) => output.runtime === "browser")
+                .map((output) => `${ViewDescription.public(output)}${pathname}`);
+            const site = ViewDescription.site(build.reader.manifest.outputs, undefined);
 
-            return await serve(build.reader, isSite ? `${site.pages}${pathname}` : path);
+            // take the first candidate the build has, as the package's origin does
+            const candidates = [
+                path,
+                ...published,
+                ...(site === undefined ? [] : [`${site.pages}${pathname}`]),
+            ];
+            const found = await Promise.all(
+                candidates.map(async (each) => ((await build.reader.has(each)) ? [each] : [])),
+            );
+            const [first] = found.flat();
+
+            return await serve(build.reader, first ?? path);
         }
     }
 

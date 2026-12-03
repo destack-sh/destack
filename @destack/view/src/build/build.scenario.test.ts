@@ -587,7 +587,7 @@ test("prerender static pages", async () => {
         carrying,
         pages,
         sitemap: await read("sitemap.xml"),
-        favicon: await read("favicon.svg"),
+        favicon: new TextDecoder().decode(await build.load("output/browser/public/favicon.svg")),
         logo: (await read("index.html"))
             .match(/<img[^>]* src="([^"]+)"/u)?.[1]
             ?.replace(/-[\w-]+\.png$/u, ".png"),
@@ -620,6 +620,20 @@ test("prerender static pages", async () => {
         // address the view library's fonts where the origin publishes assets, as the package's own
         fonts: ["/.destack/asset"],
     });
+});
+
+test("refuse a page and a public file on one path", async () => {
+    // copy the site, adding a public file where its about page renders
+    await using copy = await PackageCopy.open(SITE, compilers);
+    const { files } = simulation.environment("test");
+    await files.mkdir(join(copy.source, "public", "about"), { recursive: true });
+    await files.writeTextFile(join(copy.source, "public", "about", "index.html"), "<p/>\n");
+
+    expect(await refusal(async () => copy.build({ outputs: OUTPUTS }))).toEqual([
+        "BAD_REQUEST",
+        "PAGE_INVALID",
+        "path '/about/index.html' is invalid: published by a page and a public file",
+    ]);
 });
 
 /** The islands fixture, a static view whose counter alone hydrates. */

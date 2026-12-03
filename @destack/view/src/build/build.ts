@@ -61,9 +61,6 @@ const PREVIEW_ENTRYPOINT = "./preview";
 /** The directory of the assets an output emits, as the build names them. */
 const ASSET_DIRECTORY = "asset/";
 
-/** The directory of a package's files published as they are beside its pages, as Vite's. */
-const PUBLIC_DIRECTORY = "public";
-
 /** The package's own island modules an islands page loads, as Vite globs them. */
 const ISLAND_MODULES = ["/**/islands/*.{tsx,jsx}", "!**/node_modules/**"];
 
@@ -198,11 +195,11 @@ export const viewExtension: BuildExtension = {
     },
 };
 
-/** Render each static view's pages and endpoints, beside the package's public files. */
+/** Render each static view's pages and endpoints. */
 async function prerenderViews(
     context: PrerenderContext,
 ): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
-    // render each static view's pages and endpoints, beside the package's public files
+    // render each static view's pages and endpoints
     const files = new Map<string, Uint8Array<ArrayBuffer>>();
     for (const declaration of context.declarations) {
         // select static views
@@ -238,8 +235,24 @@ async function prerenderViews(
             publish(files, `${directory}/${path}`, bytes);
         }
 
-        // add the assets its pages load to the browser output's assets, then publish the public files
+        // refuse a page on the path of a public file, as both answer the same address
         const { files: system } = context.environment;
+        const published = await system
+            .readDirectory(join(context.build, ViewDescription.public(output)), {
+                recursive: true,
+            })
+            .catch(FileSystemError.absent);
+        for (const entry of (published ?? []).filter((each) => each.kind === "file")) {
+            const path = entry.name.split(sep).join("/");
+            if (rendered.has(path)) {
+                throw ViewError.of(
+                    "PAGE_INVALID",
+                    `path '/${path}' is invalid: published by a page and a public file`,
+                );
+            }
+        }
+
+        // add the assets its pages load to the browser output's assets
         const assets = join(
             context.build,
             present(server, "the view's bun output").directory,
@@ -248,18 +261,12 @@ async function prerenderViews(
         for (const [path, bytes] of await filesBelow(assets, system)) {
             files.set(`${ViewDescription.assets(output)}/${path}`, bytes);
         }
-        for (const [path, bytes] of await filesBelow(
-            join(context.directory, PUBLIC_DIRECTORY),
-            system,
-        )) {
-            publish(files, `${directory}/${path}`, bytes);
-        }
     }
 
     return files;
 }
 
-/** Publish a file beside a static view's pages, refusing a path another file took. */
+/** Publish a static view's file, refusing a path another file took. */
 function publish(
     files: Map<string, Uint8Array<ArrayBuffer>>,
     path: string,
