@@ -897,7 +897,7 @@ export class WorkspacePackage {
             ),
         ]);
 
-        return await this.#image(this.root, root, members);
+        return await this.#image(this.root, root, members, shared);
     }
 
     /** Link an app's image with its builtins inlined, leaving other roles' images as they are. */
@@ -934,7 +934,7 @@ export class WorkspacePackage {
                 this.#attachMemberGraph(member, build, built),
             );
             const image = await this.workspace.image(member, shared, closure, () =>
-                this.#image(member, build.manifest, built),
+                this.#image(member, build.manifest, built, shared),
             );
 
             return [member.name, { build, image }] as const;
@@ -1020,20 +1020,34 @@ export class WorkspacePackage {
         member: WorkspaceMember,
         root: Digest,
         members: ReadonlyMap<string, DependencyBuild>,
+        shared: WorkspaceMemberOptions,
     ): Promise<Digest> {
         const attributes = { "destack.package.name": member.name };
 
         return this.#scope.span("destack.workspace.image", attributes, () =>
-            this.#storeImage(member, root, members),
+            this.#storeImage(member, root, members, shared),
         );
     }
 
     /** Store a member's image, linking each build to its requirements' builds. */
     async #storeImage(
         member: WorkspaceMember,
-        root: Digest,
-        built: ReadonlyMap<string, DependencyBuild>,
+        build: Digest,
+        stored: ReadonlyMap<string, DependencyBuild>,
+        shared: WorkspaceMemberOptions,
     ): Promise<Digest> {
+        // release the member's build and every member build it runs with
+        const root = await this.#release(member, build, shared);
+        const releases = await Promise.all(
+            [...stored].map(async ([name, each]) => {
+                const owner = found(this.#named, name);
+                const manifest = await this.#release(owner, each.manifest, shared);
+
+                return [name, { ...each, manifest }] as const;
+            }),
+        );
+        const built = new Map(releases);
+
         // index the member's Destack builds apart from builtins
         const destack = new Map<string, Digest>();
         const builtins = new Set<string>();
@@ -1355,9 +1369,15 @@ export class WorkspacePackage {
         // read the member's current sources
         const checkout = await this.workspace.checkoutOf(member.directory);
         const sources = await checkout.identify(member.directory, UNREAD_FILES);
-        const given = WorkspacePackage.#versionsOf(options);
+
+        // build workspace members without versions, which releases stamp
+        const names = new Set([member, ...this.#closureOf(member)].map((each) => each.name));
+        const given = Object.entries(WorkspacePackage.#versionsOf(options)).filter(
+            ([name]) => !names.has(name),
+        );
         const source = import.meta.destack.package.version;
-        const versions = isUnreleased ? { ...given, [member.name]: source } : given;
+        const unversioned = Object.fromEntries(given);
+        const versions = isUnreleased ? { ...unversioned, [member.name]: source } : unversioned;
         const stamped = { ...options, versions };
 
         // read the declarations evaluated before, else evaluate them
@@ -1373,20 +1393,38 @@ export class WorkspacePackage {
 
         // take the build of those declarations and interfaces, compiling it when missing
         const key = await this.#key(member, options, sources, isUnreleased, declarations);
-        const built = await cache.build(key, () =>
-            this.#compile(member, stamped, sources, declarations),
-        );
 
-        // release the content at the versions asked, with the toolchain's version in its closure, else the running one's
+        return await cache.build(key, () => this.#compile(member, stamped, sources, declarations));
+    }
+
+    /** Release a member's build at its version, with the toolchain's version in its closure. */
+    async #release(
+        member: WorkspaceMember,
+        build: Digest,
+        shared: WorkspaceMemberOptions,
+    ): Promise<Digest> {
+        // take the version asked, the workspace's, or the toolchain's for unreleased source
+        const toolchain = import.meta.destack.package;
+        const { version: workspace } = this.workspace;
+        const versionOf = (name: string) =>
+            shared.isUnreleased === true
+                ? toolchain.version
+                : (shared.versions?.[name] ?? workspace);
+        const asked = versionOf(member.name);
+        const versions = asked === undefined ? {} : { [member.name]: asked };
         const { files } = this.#store.environment;
         const { version } = (await readPackageJson(member.directory, files, versions)).package;
-        const toolchain = import.meta.destack.package;
-        const isToolchained =
-            member.name === toolchain.name || options.dependencies[toolchain.name] !== undefined;
-        const destack = (isToolchained ? versions[toolchain.name] : undefined) ?? toolchain.version;
-        const manifest = await this.#store.release(built.manifest, { version, destack });
 
-        return { ...built, manifest };
+        // record the toolchain's version when the closure builds it, else the running one's
+        const owners = [member, ...this.#closureOf(member)];
+        const released = owners
+            .flatMap((owner) => owner.releases)
+            .find((release) => release.name === toolchain.name);
+        const isMember = owners.some((owner) => owner.name === toolchain.name);
+        const destack =
+            (isMember ? versionOf(toolchain.name) : released?.version) ?? toolchain.version;
+
+        return await this.#store.release(build, { version, destack });
     }
 
     /** Evaluate a member's declarations and keep them, refusing sources that changed. */

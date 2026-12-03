@@ -290,16 +290,19 @@ test("stamp the toolchain's version only within its closure", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const versions = { "@destack/build": "2026.12.1", "@fixture/library": "2026.10.0" };
     const build = await workspacePackage.build({
         outputs: { bun: { kind: "module", runtime: "bun" } },
-        versions: { "@destack/build": "2026.12.1", "@fixture/library": "2026.10.0" },
+        versions,
     });
+    const image = await workspacePackage.image(await build.digest(), { versions });
+    const { manifest } = await store.root(image);
 
     // record the running toolchain's version, as the package builds on none of the toolchain's
-    expect({
-        version: build.manifest.package.version,
-        destack: build.manifest.destack,
-    }).toEqual({ version: "2026.10.0", destack: import.meta.destack.package.version });
+    expect({ version: manifest.package.version, destack: manifest.destack }).toEqual({
+        version: "2026.10.0",
+        destack: import.meta.destack.package.version,
+    });
 });
 
 test("refuse star export cycles", async () => {
