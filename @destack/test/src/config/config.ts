@@ -16,6 +16,9 @@ import { Digest, present, schema, Version } from "@destack/schema";
 import type { TestMatrix } from "../project/index.ts";
 import type { Reporter, TestCase, TestModule } from "vitest/node";
 
+/** The modules whose exported scenarios a run plays as tests. */
+const SCENARIO_MODULE = /\.(?:scenario|example)\.tsx?$/u;
+
 /** The shared test options: one module graph per worker, cached modules, and quick polls. */
 const TEST = { isolate: false, fsModuleCache: true } as const;
 
@@ -273,8 +276,14 @@ export function defineConfiguration(
 export function scenarioPlugin(modules: readonly string[]): Plugin {
     return {
         name: "destack-scenarios",
+        configureVitest({ defineCacheKeyGenerator }) {
+            // key a cached scenario module by the drivers it imports, which a run may switch
+            defineCacheKeyGenerator(({ id }) =>
+                SCENARIO_MODULE.test(id) ? modules.join(" ") : undefined,
+            );
+        },
         transform: {
-            filter: { id: /\.scenario\.tsx?$/u },
+            filter: { id: SCENARIO_MODULE },
             handler(code, id) {
                 // import the module itself, the runner and the drivers' modules, then play its exports
                 const self = JSON.stringify(`./${basename(id)}`);
@@ -289,7 +298,7 @@ export function scenarioPlugin(modules: readonly string[]): Plugin {
                     `import { driversOf as __destackDriversOf, testModule as __destackTestModule } from "@destack/test";`,
                     `import * as __destackScenarios from ${self};`,
                     ...imported,
-                    `__destackTestModule(__destackScenarios, [${types}]);`,
+                    `__destackTestModule(__destackScenarios, [${types}], ${JSON.stringify(id)});`,
                 ];
 
                 return { code: `${code}\n${played.join("\n")}\n`, map: null };
