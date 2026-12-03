@@ -12,7 +12,8 @@ import { testHost } from "@destack/test/host";
 import { SHOW_VARIABLE } from "@destack/test/plan";
 import type { JSX } from "@solidjs/web";
 import { type Browser, chromium, type Page, type Response } from "playwright";
-import { LOG_PARAMETER, REACH_INTERVAL, STAGE } from "../example/stage.ts";
+import { REACH_INTERVAL, SCREEN } from "../example/screen.ts";
+import { LOG_PARAMETER, STAGE } from "../example/stage.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import {
     type Globals,
@@ -181,7 +182,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // wait for the stage, failing at once on an error while it loads
         const load = async () => {
             await page.goto(`${origin}${OriginPath.example}?${query.toString()}`);
-            await page.waitForFunction((exposed) => exposed in globalThis, STAGE);
+            await page.waitForFunction((exposed) => exposed in globalThis, SCREEN);
         };
         try {
             await Promise.race([load(), failed]);
@@ -237,7 +238,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         const { keyboard } = this.#page;
         this.#hasActed ||= !("set" in step) && !("call" in step);
         if ("focus" in step) {
-            await this.#call("focus", step.focus, false);
+            await this.#call(SCREEN, "focus", step.focus, false);
         } else if ("click" in step) {
             await this.#pointerMove(step.click, step.position);
             await this.#pointerDown(step.button);
@@ -254,13 +255,13 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // press a key, focusing its target first, or type a field's value
         else if ("press" in step) {
             if (step.target !== undefined) {
-                await this.#call("focus", step.target, false);
+                await this.#call(SCREEN, "focus", step.target, false);
             }
             await keyboard.press(
                 step.press.endsWith(" ") ? `${step.press.slice(0, -1)}Space` : step.press,
             );
         } else if ("fill" in step) {
-            await this.#call("focus", step.fill, true);
+            await this.#call(SCREEN, "focus", step.fill, true);
             await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));
         }
         // refuse a call after other steps, as the view makes its calls as it opens
@@ -271,7 +272,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         }
         // change the properties, or let the page's time pass
         else if ("set" in step) {
-            await this.#call("set", step.set);
+            await this.#call(STAGE, "set", step.set);
         } else if ("wait" in step) {
             await this.#page.clock.runFor(step.wait);
         } else {
@@ -299,7 +300,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             return `data:image/png;base64,${png.toBase64()}`;
         }
 
-        return await this.#call("observe", observation);
+        return await this.#call(SCREEN, "observe", observation);
     }
 
     /** Read the fingerprint of the world. */
@@ -330,7 +331,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
     /** Wait for the world's tasks on the page, then its transitions and animations, to end. */
     async #settle(): Promise<void> {
-        await this.#call("idle");
+        await this.#call(SCREEN, "idle");
         await this.#page.evaluate(async () => {
             // wait for every animation that ends
             const ending = document
@@ -347,7 +348,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     ): Promise<void> {
         // read the point on the element and move there
         const from = this.#point;
-        this.#point = Point.parse(await this.#call("point", target, position));
+        this.#point = Point.parse(await this.#call(SCREEN, "point", target, position));
         await this.#pointer.move(from, this.#point);
     }
 
@@ -361,25 +362,29 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         await this.#pointer.up(this.#point);
     }
 
-    /** Call a verb of the page's stage. */
-    async #call(verb: string, ...values: unknown[]): Promise<JsonValue> {
-        // call the verb on the page's stage
+    /** Call a verb of what the page exposes: its screen, or its stage. */
+    async #call(
+        exposed: typeof SCREEN | typeof STAGE,
+        verb: string,
+        ...values: unknown[]
+    ): Promise<JsonValue> {
+        // call the verb on what the page exposes
         const answer = this.#page.evaluate(
-            async ([exposed, called, given]) => {
-                // find the verb on the stage the page exposes
-                const stage: unknown = Reflect.get(globalThis, exposed);
+            async ([name, called, given]) => {
+                // find the verb on the exposed noun
+                const noun: unknown = Reflect.get(globalThis, name);
                 const found: unknown =
-                    typeof stage === "object" && stage !== null
-                        ? Reflect.get(stage, called)
+                    typeof noun === "object" && noun !== null
+                        ? Reflect.get(noun, called)
                         : undefined;
                 if (typeof found !== "function") {
-                    throw new TypeError(`the page has no stage with a verb '${called}'`);
+                    throw new TypeError(`the page exposes no '${name}' with a verb '${called}'`);
                 }
-                const answered: unknown = await Reflect.apply(found, stage, given);
+                const answered: unknown = await Reflect.apply(found, noun, given);
 
                 return answered ?? null;
             },
-            [STAGE, verb, values] as const,
+            [exposed, verb, values] as const,
         );
 
         // pass the paused page's time while the verb waits for its target, as it passes for a waiting person

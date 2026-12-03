@@ -113,11 +113,11 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
 
     /** Read one observation. */
     observe(observation: Observation): JsonValue {
-        return this.#stage.observe(observation);
+        return this.#stage.screen.observe(observation);
     }
 
     /** Find the one element a locator matches. */
     locate(locator: Locator): HTMLElement {
-        return this.#stage.locate(locator);
+        return this.#stage.screen.locate(locator);
     }
 }
