@@ -1,6 +1,6 @@
 import { type Environment, MemoryWebSocket } from "@destack/environment";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
-import { account, space, User } from "@destack/account/object";
+import { account, claim, space, User } from "@destack/account/object";
 import { MemoryBucket } from "@destack/bucket";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalKeyring } from "@destack/identity";
@@ -11,6 +11,7 @@ import {
     type ObjectPackage,
     ObjectStore,
     type PackageImplementation,
+    RemoteStore,
 } from "@destack/object/server";
 import { PackageVersion } from "@destack/package";
 import settingPackage from "@destack/setting/package";
@@ -235,6 +236,7 @@ async function openScope(
         policies: [account, space],
         chain: async () => ({ kind: "home", parent: Scope.universe.id }),
         publisher: () => home.source.publisher(principalOf),
+        directory: { claim, home: RemoteStore.served(home, principalOf) },
         origin: { package: PackageVersion.of(objectPackage) },
         principal: principalOf,
         environment,
@@ -263,10 +265,15 @@ async function openUniverse(
     environment: Environment,
     lifetime: AsyncDisposableStack,
 ): Promise<ObjectStore> {
-    // decide on the scope types the sample creates beside the served settings
-    const memory = await openMemory([settingPackage], environment, lifetime);
+    // decide on the scope types the sample creates beside the served settings and the names it claims
+    const memory = await openMemory(
+        [settingPackage, ...packagesOf([claim])],
+        environment,
+        lifetime,
+    );
     const home = await ObjectStore.memory(Scope.universe, {
         ...memory,
+        directory: { claim },
         policies: [account, space],
         chain: async () => undefined,
         origin: { package: PackageVersion.of(objectPackage) },
