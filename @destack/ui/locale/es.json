@@ -687,7 +687,7 @@
         "1b9cfbitpzsls": {
             "source": "Circle",
             "context": "option",
-            "locations": ["src/cropper/cropper.tsx"],
+            "locations": ["src/avatar/avatar.tsx", "src/cropper/cropper.tsx"],
             "translation": "Círculo"
         },
         "1bifdb17pvipm": {
@@ -1551,6 +1551,7 @@
             "source": "Shape",
             "context": "label",
             "locations": [
+                "src/avatar/avatar.tsx",
                 "src/button/button.tsx",
                 "src/cropper/cropper.tsx",
                 "src/paint-picker/paint-picker.tsx"
@@ -2762,6 +2763,12 @@
             "locations": ["src/time-field/time-field.example.tsx"],
             "translation": "Un selector de fecha junto a un campo de hora que programan el recordatorio de una nota."
         },
+        "232rqoij36ly3": {
+            "source": "Square",
+            "context": "option",
+            "locations": ["src/avatar/avatar.tsx"],
+            "translation": "Cuadrado"
+        },
         "233o8jlamdag": {
             "source": "Full screen",
             "context": "action",
@@ -2901,6 +2908,11 @@
             "source": "Collapse a collapsible panel with Enter on its splitter and restore it to its smallest share.",
             "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Plegar un panel plegable con Entrar en su divisor y restaurarlo a su parte más pequeña."
+        },
+        "25ie6uera3ott": {
+            "source": "A space by its initial, square and in its color.",
+            "locations": ["src/avatar/avatar.example.tsx"],
+            "translation": "Un espacio con su inicial, cuadrado y en su color."
         },
         "25smcovn00swn": {
             "source": "Medium skin tone",
@@ -8543,6 +8555,11 @@
             "source": "The files an editor has open, which close, reorder and end in a menu.",
             "locations": ["src/tabs/tabs.example.tsx"],
             "translation": "Los archivos que un editor tiene abiertos, que se cierran, reordenan y acaban en un menú."
+        },
+        "p44u48oe6aeg": {
+            "source": "The outline: round for a person, square for a space or organization.",
+            "locations": ["src/avatar/avatar.tsx"],
+            "translation": "El contorno: redondo para una persona, cuadrado para un espacio o una organización."
         },
         "p4qreg0cj4tr": {
             "source": "A cropped picture.",

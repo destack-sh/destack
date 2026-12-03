@@ -687,7 +687,7 @@
         "1b9cfbitpzsls": {
             "source": "Circle",
             "context": "option",
-            "locations": ["src/cropper/cropper.tsx"],
+            "locations": ["src/avatar/avatar.tsx", "src/cropper/cropper.tsx"],
             "translation": "Cirkel"
         },
         "1bifdb17pvipm": {
@@ -1551,6 +1551,7 @@
             "source": "Shape",
             "context": "label",
             "locations": [
+                "src/avatar/avatar.tsx",
                 "src/button/button.tsx",
                 "src/cropper/cropper.tsx",
                 "src/paint-picker/paint-picker.tsx"
@@ -2762,6 +2763,12 @@
             "locations": ["src/time-field/time-field.example.tsx"],
             "translation": "Een datumkiezer naast een tijdveld die de herinnering van een notitie op een dag en tijd zetten."
         },
+        "232rqoij36ly3": {
+            "source": "Square",
+            "context": "option",
+            "locations": ["src/avatar/avatar.tsx"],
+            "translation": "Vierkant"
+        },
         "233o8jlamdag": {
             "source": "Full screen",
             "context": "action",
@@ -2901,6 +2908,11 @@
             "source": "Collapse a collapsible panel with Enter on its splitter and restore it to its smallest share.",
             "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Een inklapbaar paneel inklappen met Enter op de splitser en het herstellen tot het kleinste deel."
+        },
+        "25ie6uera3ott": {
+            "source": "A space by its initial, square and in its color.",
+            "locations": ["src/avatar/avatar.example.tsx"],
+            "translation": "Een space met zijn beginletter, vierkant en in zijn kleur."
         },
         "25smcovn00swn": {
             "source": "Medium skin tone",
@@ -8543,6 +8555,11 @@
             "source": "The files an editor has open, which close, reorder and end in a menu.",
             "locations": ["src/tabs/tabs.example.tsx"],
             "translation": "De bestanden die een editor open heeft, die sluiten, herordenen en eindigen in een menu."
+        },
+        "p44u48oe6aeg": {
+            "source": "The outline: round for a person, square for a space or organization.",
+            "locations": ["src/avatar/avatar.tsx"],
+            "translation": "De omtrek: rond voor een persoon, vierkant voor een space of organisatie."
         },
         "p4qreg0cj4tr": {
             "source": "A cropped picture.",
