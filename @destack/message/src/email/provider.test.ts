@@ -82,7 +82,7 @@ function send(
 test("read transport refusals as outcomes", async () => {
     // send one email message per answer through one transport, in turn
     const transport = new TestMailTransport(ANSWERS);
-    const store = TestMessage.store(testSimulation(NOW).environment("email"));
+    const store = TestMessage.store(testSimulation({ start: NOW }).environment("email"));
     const outcomes: Outcome[] = [];
     for (let index = 0; index < ANSWERS.length; index++) {
         outcomes.push(await send(transport, store));

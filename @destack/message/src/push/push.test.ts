@@ -13,7 +13,7 @@ import { testSimulation } from "@destack/object/test";
 const NOW = 1_790_000_000_000;
 
 /** The world every push is sent in, at the signing time. */
-const world = testSimulation(NOW).environment("push");
+const world = testSimulation({ start: NOW }).environment("push");
 
 /** RFC 8291's example: its keys, salt, message and the body it encrypts to. */
 const EXAMPLE = {
