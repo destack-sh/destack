@@ -1,3 +1,4 @@
+import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { QUERY_TTL, Shape } from "../replica/shape.ts";
 import {
@@ -73,6 +74,8 @@ interface ScopeEvents {
 export class ObjectSource {
     /** The store whose objects the replicas copy. */
     readonly store: ObjectStore;
+    /** The spans of the store's publications. */
+    readonly #instruments: TelemetryScope;
 
     /** The publication of a scope's durable objects: named queries, or every type of its level. */
     readonly queriesPublication = sync.definePublication({
@@ -195,6 +198,10 @@ export class ObjectSource {
     /** Stream the replicas of a store's objects. */
     constructor(store: ObjectStore) {
         this.store = store;
+        this.#instruments = TelemetryScope.of(
+            import.meta.destack.package,
+            store.environment.telemetry,
+        );
     }
 
     /** List the tables of the store's served or replicated types some named queries read. */
@@ -644,6 +651,8 @@ export class ObjectSource {
         // read the asked queries the store follows on demand at their home
         const asked = Object.values(QueriesParameters.parse(parameters).queries ?? {});
 
+        // NOTE #Suspicious: one on-demand query relays the whole subscription,
+        //  which drops the store's own types beside it
         return asked.some((query) =>
             this.store.onDemand.some(
                 (type) =>
@@ -1307,9 +1316,33 @@ export class ObjectSource {
                   : undefined;
         await demand?.take(subscription.parameters);
 
-        // relay a replica the store follows from elsewhere once it has a position, else stream the store's own rows
+        // trace whether the store relays the follow or serves it, and from which position
         const isDemanded = demand !== undefined;
-        const pages = (await this.#isRelayed(subscription, publication, isDemanded, signal))
+        const attributes = {
+            "destack.replica.name": subscription.name,
+            "destack.replica.scope": subscription.scope,
+            "destack.replica.queries": Object.keys(replica.queries),
+            "destack.replica.after": JSON.stringify(subscription.after ?? null),
+            "destack.replica.previous": subscription.previous !== undefined,
+        };
+        const isRelayed = await this.#instruments.span(
+            "destack.replica.publish",
+            attributes,
+            async (span) => {
+                const relayed = await this.#isRelayed(
+                    subscription,
+                    publication,
+                    isDemanded,
+                    signal,
+                );
+                span.setAttribute("destack.replica.relayed", relayed);
+
+                return relayed;
+            },
+        );
+
+        // relay a replica the store follows from elsewhere once it has a position, else stream the store's own rows
+        const pages = isRelayed
             ? this.#replicateAs(subscription, signal, demand?.take)
             : this.#own(subscription, replica, signal, demand?.take);
 
@@ -1435,12 +1468,17 @@ export class ObjectSource {
             (parameters) => this.buildReplica({ ...subscription, parameters }).queries,
             reshaped,
         );
-        yield* this.store.feed.subscribe(
-            replica.queries,
-            subscription.after,
-            signal,
-            request === undefined ? {} : { request },
-        );
+
+        // stream from the queries the follower's position reflects, snapshotting those it adds
+        const { previous } = subscription;
+        const reflected =
+            previous === undefined
+                ? undefined
+                : this.buildReplica({ ...subscription, parameters: previous }).queries;
+        yield* this.store.feed.subscribe(replica.queries, subscription.after, signal, {
+            ...(request === undefined ? {} : { request }),
+            ...(reflected === undefined ? {} : { previous: reflected }),
+        });
     }
 
     /** Read the scopes the store's replica of a scope reads, none for an unfollowed scope. */

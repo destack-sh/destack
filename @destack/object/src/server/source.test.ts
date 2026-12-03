@@ -69,7 +69,8 @@ import { ResourceContext } from "@destack/resource/context";
 import { spaceId } from "../../tests/fixture/device.ts";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { call } from "@orpc/server";
-import type { ObjectRemote } from "../client/index.ts";
+import { ObjectRemote } from "../client/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import type { Environment } from "@destack/environment";
 import {
     comment,
@@ -1794,7 +1795,52 @@ test("follow a scope's chain in process", async () => {
     }).toEqual({ owners: [{ subject: users.ada, role: Role.OWNER }], titles: ["Bread"] });
 });
 
-/** Home a space below the universe's home in process, with notes, owned by ada. */
+test("follow a type after another at a chained home", async () => {
+    // home a space below the universe, and write a note there as ada
+    const { world, ada, note, notebook, scope, store } = await openChained();
+    const context = AccessContext.of(Caller.of(ada), world.clock.now());
+    await store.mutate(context, {
+        id: RequestId.create(world),
+        calls: [note.call("create", { spaceId: scope.id, title: "Bread" })],
+    });
+
+    // follow the notebooks from a device of ada's, then the notes
+    const objects = { note, notebook };
+    const storage = await TestDatabase.create(DeviceReplica.tables(objects), {
+        environment: world,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    const device = await DeviceReplica.open({
+        environment: world,
+        database: storage.database,
+        objects,
+        scope: scope.id,
+        caller: ada,
+        remote: ObjectRemote.signed(store.remote, { subject: ada, actors: [], grants: [] }),
+    });
+    const stop = new AbortController();
+    const running = device.$run(stop.signal);
+    onTestFinished(async () => {
+        stop.abort();
+        await running;
+        await device.$close();
+    });
+    const notebooks = device.$collection(notebook).findMany().subscribe();
+    onTestFinished(() => notebooks.close());
+    await notebooks.ready;
+    const notes = device.$collection(note).findMany().subscribe();
+    onTestFinished(() => notes.close());
+    await notes.ready;
+
+    // expect the notes written before they were followed
+    expect({
+        notebooks: (await notebooks.read()).map((row) => row.title),
+        notes: (await notes.read()).map((row) => row.title),
+    }).toEqual({ notebooks: [], notes: ["Bread"] });
+});
+
+/** Home a space below the universe's home in process, with notes and notebooks, owned by ada. */
 async function openChained() {
     // run in a world of its own
     const world = testSimulation().environment("test");
@@ -1804,6 +1850,22 @@ async function openChained() {
             name: "note",
             plural: "notes",
             title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            scope: space,
+            fields: { title: field.string() },
+            access: {
+                permissions: {
+                    read: through("scope", "read"),
+                    write: through("scope", "manage"),
+                },
+            },
+        },
+        (method) => ({ list: method.list("read"), create: method.create("write") }),
+    );
+    const notebook = defineObject(
+        {
+            name: "notebook",
+            plural: "notebooks",
+            title: t`${plural(argument("count"), { one: "Notebook", other: "Notebooks" })}`,
             scope: space,
             fields: { title: field.string() },
             access: {
@@ -1845,7 +1907,7 @@ async function openChained() {
     });
 
     // receive the space at its home, following its chain from the universe's home in process
-    const servers = serversOf([note]);
+    const servers = serversOf([note, notebook]);
     const storage = await TestDatabase.create(ObjectStore.declare(servers, []), {
         isMigrated: true,
         environment: world,
@@ -1876,5 +1938,5 @@ async function openChained() {
     const head = await homing.database.log.position();
     await new ReplicaSet(storage.database).wait(Scope.universe.id, head, controller.signal);
 
-    return { world, ada, note, scope, store, storage };
+    return { world, ada, note, notebook, scope, store, storage };
 }
