@@ -200,17 +200,31 @@ export class Runner {
                     if (signal.aborted || CallError.of(error)?.code === "SERVICE_UNAVAILABLE") {
                         throw error;
                     }
+                    // read the failure and the attributes its record carries
+                    const failure = Failure.of(error);
+                    const scope = TelemetryScope.of(
+                        import.meta.destack.package,
+                        this.#context.environment.telemetry,
+                    );
+                    const attributes = { "destack.step.id": row.id, "destack.space.id": spaceId };
+
                     // record an undeclared failure, a fault in the step's code, with its stack
                     if (!Failure.isDeclared(error)) {
-                        TelemetryScope.of(
-                            import.meta.destack.package,
-                            this.#context.environment.telemetry,
-                        ).captureException(error, {
+                        scope.captureException(error, {
                             tags: { "destack.step.function": String(row.function) },
-                            attributes: { "destack.step.id": row.id, "destack.space.id": spaceId },
+                            attributes,
                         });
                     }
-                    await run("fail", { failure: Failure.of(error) });
+                    // log a declared failure, which the step's record alone would keep out of sight
+                    else {
+                        scope.log.warn("destack.step.failed", {
+                            ...attributes,
+                            "destack.step.function": String(row.function),
+                            "error.type": failure.code,
+                            "error.message": failure.message,
+                        });
+                    }
+                    await run("fail", { failure });
                 } finally {
                     await this.#context.environment.files.remove(directory, {
                         recursive: true,

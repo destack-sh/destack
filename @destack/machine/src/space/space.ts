@@ -1689,11 +1689,17 @@ export class Space {
                 this.#activate(row, revisionId, isLent, AbortSignal.any([signal, stopped]));
 
             // render its views in the store's process too, on the store's memory databases
-            const workload = await this.machine.views(image);
-            const views =
-                workload === undefined
-                    ? undefined
-                    : (await workload.start({ ...run.context, server: context })).view;
+            const views = await this.machine.scope.span(
+                "destack.space.serve.views",
+                {},
+                async () => {
+                    const workload = await this.machine.views(image);
+
+                    return workload === undefined
+                        ? undefined
+                        : (await workload.start({ ...run.context, server: context })).view;
+                },
+            );
 
             return { kind: "server", server: stored.at({ ...context, activation }), views };
         }
