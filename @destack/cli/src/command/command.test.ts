@@ -98,7 +98,7 @@ test("print version and usage errors", async () => {
             arguments: ["open"],
             code: 2,
             output: [],
-            error: ["error  usage is invalid: use 'destack open <link|id>'"],
+            error: ["error  usage is invalid: use 'destack open <link|address>'"],
         },
     ];
 
