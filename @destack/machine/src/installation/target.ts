@@ -40,8 +40,8 @@ import {
     Version,
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { callRegistry } from "../machine/registry.ts";
 import { channel, release } from "@destack/registry/object";
+import registryPackage from "@destack/registry/package";
 import type { Binder } from "../resource/binding.ts";
 import { space } from "@destack/account/object";
 import { StackError } from "@destack/stack/error";
@@ -810,5 +810,9 @@ async function readVersion(
     const home = schema.identifier("space").parse(resolved.scope);
     const id = schema.identifier("release").parse(resolved.id);
 
-    return (await callRegistry(machine, home).release.get({ scope: home, id })).version;
+    // read the release there as the machine
+    const session = await machine.session();
+    const registry = session.client(registryPackage, { directory: machine.directory, space: home });
+
+    return (await registry.release.get({ scope: home, id })).version;
 }

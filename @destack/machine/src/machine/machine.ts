@@ -111,7 +111,7 @@ import type { Runtime } from "../runtime/runtime.ts";
 import { Handoff } from "../transfer/handoff.ts";
 import { computer, MachineEnrollment } from "../computer/device/object/index.ts";
 import { Space, type SpaceStorage, SpaceRequest } from "../space/index.ts";
-import { callRegistry, findOwnerHome } from "./registry.ts";
+import { findOwnerHome } from "./registry.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
 
@@ -506,7 +506,11 @@ export class Machine {
     async #resolveAtForge(packageId: PackageId, named: string): Promise<Digest> {
         // find the release at the forge in the home of the package's publisher
         const home = await findOwnerHome(this, packageObject, packageId);
-        const registry = callRegistry(this, home);
+        const session = await this.session();
+        const registry = session.client(registryPackage, {
+            directory: this.directory,
+            space: home,
+        });
         const found = await Release.find(registry, home, packageId, ReleaseSelection.of(named));
 
         return found.image;
@@ -693,7 +697,11 @@ export class Machine {
         const home = Account.home(publisher);
 
         // find the selected release at the home, none before it is published
-        const registry = callRegistry(this, home);
+        const session = await this.session();
+        const registry = session.client(registryPackage, {
+            directory: this.directory,
+            space: home,
+        });
         const found = await Release.find(registry, home, packageId, selection).catch(
             (error: unknown) => {
                 // answer none for a release not published yet, and fail otherwise

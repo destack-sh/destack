@@ -58,6 +58,7 @@ import { AccessContext, type Authentication, Caller, principal } from "@destack/
 import { Account, type StackRelease } from "@destack/account/object";
 import { OPERATOR_EMAIL, PLATFORM_STACK, STACKS, type TestPerson } from "@destack/account/test";
 import accountPackage from "@destack/account/package";
+import { Session } from "@destack/account/client";
 import {
     AWAITING_APPROVAL,
     InstallationVersion,
@@ -66,7 +67,6 @@ import {
     PackageMount,
     SpaceMount,
     SYNCED,
-    type Fetch,
     Status,
 } from "@destack/object";
 import { ObjectStore, type PackageImplementation } from "@destack/object/server";
@@ -104,12 +104,11 @@ import {
     UniverseWorld,
     UNIVERSE_NODE,
 } from "@destack/universe/test";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import stackPackage, { PUSH_PATH } from "@destack/stack/package";
 import { fixtureBuild, FIXTURE_VERSIONS, fixtureOutputs, imageBuild, imageOf } from "./build.ts";
 import { FORGE_HOME_OPTIONS, FORGE_HOME_STACK, FORGE_HOME_TYPES } from "./home.ts";
-import { callRegistry } from "../machine/registry.ts";
 import { reference } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { TestSpaceStorage } from "./storage.ts";
@@ -1484,7 +1483,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     ): Promise<void> {
         // update the package at its current revision as its owner
         const home = await this.#openedHome();
-        const registry = callRegistry(home.machine, home.id, TestSpace.#fetchAs(home));
+        const registry = TestSpace.#client(home, registryPackage);
         const current = await registry.package.get({ scope: home.id, id: packageId });
         await registry.package.update({
             spaceId: home.id,
@@ -1498,10 +1497,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async homeClient<Handle extends Package>(
         handle: Handle,
     ): Promise<ObjectClient<ObjectsOf<Handle>>> {
-        const home = await this.#openedHome();
-        const fetch = TestSpace.#fetchAs(home, handle.id);
-
-        return home.machine.directory.client(handle, home.id, fetch, home.machine.environment);
+        return TestSpace.#client(await this.#openedHome(), handle);
     }
 
     /** Report whether the region's forge stores an object below the fixtures' handle. */
@@ -1511,7 +1507,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const builds = `${await TestSpace.#forgeUrl(home)}${registryPackage.mounts.builds.path}`;
         const uploads = new RemoteBuildStore(
             `${builds}/${FIXTURE_ACCOUNT.handle}/`,
-            TestSpace.#fetchAs(home),
+            TestSpace.#session(home).fetch(registryPackage.id, { partition: home.id }),
         );
         const [isStored] = await uploads.has([digest]);
 
@@ -1661,8 +1657,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const image = await store.putImage(hoisted);
 
         // leave a release the forge published already from this image
-        const fetch = TestSpace.#fetchAs(home);
-        const registry = callRegistry(machine, home.id, fetch);
+        const registry = TestSpace.#client(home, registryPackage);
         const released = BuildManifest.package(build.manifest);
         const items = await registry.release.findMany({
             scope: home.id,
@@ -1674,7 +1669,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
         }
 
         // push it below the account's handle, then publish the account's packages in it
-        await machine.push(store, image, FIXTURE_ACCOUNT.id, fetch);
+        const session = TestSpace.#session(home);
+        await machine.push(
+            store,
+            image,
+            FIXTURE_ACCOUNT.id,
+            session.fetch(registryPackage.id, { partition: home.id }),
+        );
         await registry.package.publish({
             spaceId: home.id,
             account: accountObject.account.reference(
@@ -1714,19 +1715,26 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return machine.directory.package(id, registryPackage.id, machine.clock.now());
     }
 
-    /** Send requests to the region's forge as the fixtures' owner, with a token each. */
-    static #fetchAs(home: TestSpace, packageId: PackageId = registryPackage.id): Fetch {
-        return async (request) => {
-            // exchange the fixtures' owner's token for the home's package, and send it as the bearer
-            const owner = home.universe.person(OWNER_EMAIL);
-            const { accessToken } = await owner.exchange(packageId, {
-                partition: home.id,
-            });
-            const headers = new Headers(request.headers);
-            headers.set("authorization", `Bearer ${accessToken}`);
+    /** Open the session of the fixtures' owner, sending over the home machine's network. */
+    static #session(home: TestSpace): Session {
+        const { environment } = home.machine;
 
-            return await home.machine.environment.network.fetch(new Request(request, { headers }));
-        };
+        return new Session(home.universe.person(OWNER_EMAIL), {
+            universe: home.universe.origin,
+            send: (request) => environment.network.fetch(request),
+            bookmark: new Bookmark(),
+            environment,
+        });
+    }
+
+    /** Call a package of a home as the fixtures' owner, located by the home's machine. */
+    static #client<Handle extends Package>(
+        home: TestSpace,
+        handle: Handle,
+    ): ObjectClient<ObjectsOf<Handle>> {
+        const { directory } = home.machine;
+
+        return TestSpace.#session(home).client(handle, { directory, space: home.id });
     }
 
     /** Take a world's options with the region's forge every world serves beside them. */

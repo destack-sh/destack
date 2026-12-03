@@ -1,7 +1,5 @@
-import type { ObjectType, Fetch } from "@destack/object";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { ObjectType } from "@destack/object";
 import { RegistryError } from "@destack/registry/error";
-import registryPackage from "@destack/registry/package";
 import type { Identifier } from "@destack/schema";
 import type { Machine } from "./machine.ts";
 import { Account } from "@destack/account/object";
@@ -19,13 +17,4 @@ export async function findOwnerHome(
     }
 
     return Account.home(account);
-}
-
-/** Call the registry in a home as a machine bound to the home, or through a caller's fetch. */
-export function callRegistry(
-    machine: Pick<Machine, "directory" | "fetch" | "environment">,
-    home: Identifier<"space">,
-    fetch: Fetch = machine.fetch(registryPackage.id, { partition: home }),
-): ObjectClient<ObjectsOf<typeof registryPackage>> {
-    return machine.directory.client(registryPackage, home, fetch, machine.environment);
 }
