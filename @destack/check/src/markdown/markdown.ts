@@ -2,6 +2,9 @@ import { present } from "@destack/schema";
 import type { Manifest } from "../check/manifest.ts";
 import type { Diagnostic } from "../diagnostic/diagnostic.ts";
 
+/** The sections of a package README, in order, the first two required. */
+const README_SECTIONS = ["Overview", "Reference", "Examples", "Conventions", "Comparison"];
+
 /** Words whose trailing period does not end a sentence. */
 const ABBREVIATIONS = /(?:^|[\s(])(?:e\.g|i\.e|etc|vs|cf|approx|incl|Mr|Ms|Dr|St|No)\.$/u;
 
@@ -20,10 +23,10 @@ interface Finding {
 }
 
 /** The region of a Markdown file a line belongs to. */
-type Region = "prose" | "front matter" | "fence" | "comment";
+export type Region = "prose" | "front matter" | "fence" | "comment";
 
 /** A Markdown source line and the region containing it. */
-interface SourceLine {
+export interface SourceLine {
     /** The line text. */
     readonly text: string;
     /** The character offset where the line starts. */
@@ -45,6 +48,7 @@ export function checkMarkdown(
         ...checkHeadings(lines, /^---\n(?:.*\n)*?title:/u.test(text)),
         ...checkFences(lines),
         ...(manifest === undefined ? [] : checkReadme(lines, manifest)),
+        ...(manifest === undefined ? [] : checkReadmeStructure(lines)),
     ];
 
     // convert character positions to UTF-8 byte offsets
@@ -107,7 +111,7 @@ export function fixMarkdown(text: string): string {
 }
 
 /** Mark front matter, fenced code and HTML comment lines as verbatim. */
-function classifyLines(text: string): SourceLine[] {
+export function classifyLines(text: string): SourceLine[] {
     // start outside any region, or inside front matter when the file opens with it
     const lines: SourceLine[] = [];
     let fence: string | undefined;
@@ -274,6 +278,150 @@ function checkReadme(lines: readonly SourceLine[], manifest: Manifest): Finding[
     }
 
     return findings;
+}
+
+/** Report a README that leaves the standard: its sections, its Overview list and its parts. */
+function checkReadmeStructure(lines: readonly SourceLine[]): Finding[] {
+    // read the sections, the Reference subsections and the Overview list
+    const findings: Finding[] = [];
+    const sections: { readonly title: string; readonly line: number }[] = [];
+    const subsections: string[] = [];
+    const listed: { readonly title: string; readonly line: number }[] = [];
+    for (const [index, line] of lines.entries()) {
+        // skip code, front matter and comments
+        if (line.region !== "prose") {
+            continue;
+        }
+
+        // collect headings and the bold names of the Overview's numbered list
+        const section = /^## (.+)$/u.exec(line.text)?.[1];
+        const subsection = /^### (.+)$/u.exec(line.text)?.[1];
+        const item = /^\d+\. \*\*(.+?)\*\*: /u.exec(line.text)?.[1];
+        const current = sections.at(-1)?.title;
+        if (section !== undefined) {
+            sections.push({ title: section, line: index });
+        } else if (subsection !== undefined && current === "Reference") {
+            subsections.push(subsection);
+        } else if (item !== undefined && current === "Overview") {
+            listed.push({ title: item, line: index });
+        }
+    }
+
+    // leave a new package's README alone until it has its first section
+    if (sections.length === 0) {
+        return findings;
+    }
+
+    // require the sections in the standard's order, Overview and Reference first
+    const titles = sections.map((section) => section.title);
+    const expected = README_SECTIONS.filter((title, index) => index < 2 || titles.includes(title));
+    const misplaced = sections.find((section, index) => section.title !== expected[index]);
+    if (misplaced !== undefined || titles.length !== expected.length) {
+        const line = misplaced?.line ?? 0;
+        findings.push({
+            code: "readme-structure",
+            message: `order the sections as ${README_SECTIONS.join(", ")}, the last three when needed`,
+            line,
+            column: 0,
+            offset: lines[line]?.start ?? 0,
+        });
+    }
+
+    // require the Overview to list the Reference subsections in order
+    const names = listed.map((item) => item.title);
+    if (names.join("\n") !== subsections.join("\n")) {
+        const overview = sections.find((section) => section.title === "Overview")?.line ?? 0;
+        findings.push({
+            code: "readme-structure",
+            message: `list the Reference subsections in the Overview as '1. **Name**: …', in order: ${subsections.join(", ")}`,
+            line: overview,
+            column: 0,
+            offset: lines[overview]?.start ?? 0,
+        });
+    }
+
+    // require each part to be one or two sentences, then a listing
+    let previous: Block = "heading";
+    let sentences: number[] = [];
+    let isSectioned = false;
+    for (const [index, line] of lines.entries()) {
+        // take the kind of block the line starts or continues
+        const block = blockOf(line, lines[index - 1]);
+        if (block === undefined) {
+            continue;
+        }
+
+        // report a listing that follows a heading, another listing, or more than two sentences
+        if (block.isStart && block.kind === "listing" && previous !== "prose") {
+            findings.push(partFinding("lead the listing with a sentence", index, lines));
+        } else if (block.isStart && block.kind === "listing" && sentences.length > 2) {
+            const third = sentences[2] ?? index;
+            findings.push(partFinding("lead the listing with one or two sentences", third, lines));
+        }
+
+        // report sentences that a heading ends before any listing
+        if (block.kind === "heading" && isSectioned && sentences.length > 0) {
+            const first = sentences[0] ?? index;
+            findings.push(partFinding("follow the sentences with a listing", first, lines));
+        }
+
+        // count the sentences of the part, from the first section on
+        if (block.kind === "prose") {
+            sentences.push(index);
+        } else {
+            sentences = [];
+        }
+        isSectioned ||= line.text.startsWith("## ");
+        previous = block.kind;
+    }
+
+    // report sentences that end the file before any listing
+    const last = sentences[0];
+    if (last !== undefined && isSectioned) {
+        findings.push(partFinding("follow the sentences with a listing", last, lines));
+    }
+
+    return findings;
+}
+
+/** Report a part of a README at a line. */
+function partFinding(message: string, line: number, lines: readonly SourceLine[]): Finding {
+    return { code: "readme-structure", message, line, column: 0, offset: lines[line]?.start ?? 0 };
+}
+
+/** The kinds of block a README part is made of. */
+type Block = "heading" | "prose" | "listing";
+
+/** Read the kind of block a line belongs to and whether it starts it, none for a blank line. */
+function blockOf(
+    line: SourceLine,
+    before: SourceLine | undefined,
+): { readonly kind: Block; readonly isStart: boolean } | undefined {
+    // continue a code block to its closing fence, blank lines included
+    if (line.region === "fence") {
+        return { kind: "listing", isStart: before?.region !== "fence" };
+    }
+
+    // skip blank lines and comments
+    const trimmed = line.text.trim();
+    if (trimmed === "" || line.region === "comment" || line.region === "front matter") {
+        return undefined;
+    }
+
+    // a table or a list is a listing, started where the line before is not one
+    const isListing = trimmed.startsWith("|") || /^([-*+]|\d+\.)\s/u.test(trimmed);
+    if (isListing) {
+        const isContinued =
+            before !== undefined &&
+            before.text.trim() !== "" &&
+            (before.text.trim().startsWith("|") ||
+                /^([-*+]|\d+\.)\s/u.test(before.text.trim()) ||
+                /^\s/u.test(line.text));
+
+        return { kind: "listing", isStart: !isContinued };
+    }
+
+    return { kind: trimmed.startsWith("#") ? "heading" : "prose", isStart: true };
 }
 
 /** Report fenced code blocks without a language. */

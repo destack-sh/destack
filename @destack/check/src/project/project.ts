@@ -106,7 +106,7 @@ export class Project {
         return new Project(absolute, manifest, toolchain, environment);
     }
 
-    /** Check formatting, types, README listings and lints, then run the package's own check. */
+    /** Check formatting, types, the README and lints, then run the package's own check. */
     async check(options: { readonly since?: string } = {}): Promise<CheckResult> {
         // check formatting, types and the README
         const started = this.environment.clock.now();
@@ -116,6 +116,7 @@ export class Project {
             await Readme.check(this.directory, this.toolchain, this.environment),
             this.directory,
         );
+        const named = await Readme.resolve(this.directory, this.environment);
 
         // lint every module or the changed ones
         const files =
@@ -136,7 +137,7 @@ export class Project {
             await store.check(member, this.environment.clock.now() - started);
         }
 
-        return this.#relative([...formatted, ...typed, ...listed, ...linted, ...own]);
+        return this.#relative([...formatted, ...typed, ...listed, ...named, ...linted, ...own]);
     }
 
     /** Write the generated settings, format and fix lints, then run the package's own fix. */

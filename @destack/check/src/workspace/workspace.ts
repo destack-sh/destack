@@ -3,6 +3,7 @@ import { MODULE_EXTENSIONS } from "../check/sources.ts";
 import type { FileSystem } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { BunLockfile } from "../bun/lockfile.ts";
+import { readManifest } from "../check/manifest.ts";
 
 /** The name a package's manifest gives it. */
 const PackageName = schema.looseObject({ name: schema.string().min(1) });
@@ -126,6 +127,31 @@ export class Workspace {
         }
 
         return modules;
+    }
+
+    /** List the absolute path of each member's TypeScript export module. */
+    async exports(system: FileSystem): Promise<string[]> {
+        const listed = await Promise.all(
+            this.members.map(async (member) => {
+                // read the member's manifest, refusing a member without one
+                const directory = join(this.root, member.directory);
+                const manifest = await readManifest(directory, system);
+                if (manifest === undefined) {
+                    throw new TypeError(`member '${member.name}' is invalid: missing package.json`);
+                }
+
+                // take each module export, past patterns and type declarations
+                return Object.entries(manifest.exports ?? {}).flatMap(([path, target]) =>
+                    typeof target === "string" &&
+                    !path.includes("*") &&
+                    /(?<!\.d)\.tsx?$/u.test(target)
+                        ? [join(directory, target)]
+                        : [],
+                );
+            }),
+        );
+
+        return listed.flat();
     }
 
     /** List the members changed files affect, absent when a file lies outside every member. */

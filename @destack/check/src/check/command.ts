@@ -86,15 +86,28 @@ export async function main(environment: Environment<"files" | "process" | "host"
 
     // select the operation without exposing rule overrides
     let result;
+    // lint
     if (command === "check") {
         result = await checkPackage(options);
-    } else if (command === "fix") {
+    }
+    // fix lints
+    else if (command === "fix") {
         result = await fixPackage(options);
-    } else if (command === "format" || command === "format-check") {
+    }
+    // format, or check the formatting
+    else if (command === "format" || command === "format-check") {
         result = await formatPackage(options, command === "format");
-    } else if (command === "readme") {
-        result = await Readme.check(options.directory, options.toolchain, environment);
-    } else {
+    }
+    // resolve the README's names first, then compile its listings
+    else if (command === "readme") {
+        const named = await Readme.resolve(options.directory, environment);
+        result =
+            named.length > 0
+                ? { diagnostics: named }
+                : await Readme.check(options.directory, options.toolchain, environment);
+    }
+    // refuse any other command
+    else {
         throw CheckError.of(
             "CONFIGURATION_INVALID",
             `command '${command}' is invalid: must be check, fix, format, format-check, configure, readme, affected or schedule`,

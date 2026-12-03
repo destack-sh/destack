@@ -45,11 +45,85 @@ test("allow front matter titles", () => {
 });
 
 test("title package READMEs", () => {
-    const readme = "# @destack/mail\n\nSend email over SMTP.\n\n## Overview\n";
+    const readme =
+        "# @destack/mail\n\nSend email over SMTP.\n\n## Overview\n\nMail.\n\n1. **Mail**: send it.\n\n## Reference\n\n### Mail\n";
     const mail = { name: "@destack/mail", description: "Send email over SMTP." };
     expect([
         codes(readme, mail),
         codes(readme, { ...mail, description: "Send email over SMTP, SES or a printer." }),
         codes(readme, { ...mail, name: "@destack/post" }),
     ]).toEqual([[], ["markdown(readme-description)"], ["markdown(readme-title)"]]);
+});
+
+test("accept a new package's README of its title and description", () => {
+    const readme = "# @destack/mail\n\nSend email over SMTP.\n";
+
+    expect(codes(readme, { name: "@destack/mail", description: "Send email over SMTP." })).toEqual(
+        [],
+    );
+});
+
+test("refuse READMEs that leave the standard", () => {
+    // refuse a missing Overview item, unled and overlong parts, and a misplaced section
+    const mail = { name: "@destack/mail", description: "Send email." };
+    const readme = [
+        "# @destack/mail",
+        "",
+        "Send email.",
+        "",
+        "## Overview",
+        "",
+        "Mail over SMTP.",
+        "",
+        "1. **Mail**: `send` sends an email.",
+        "",
+        "## Reference",
+        "",
+        "### Mail",
+        "",
+        "Send one email.",
+        "",
+        "```ts",
+        "send(email);",
+        "",
+        "```",
+        "",
+        "### Outbox",
+        "",
+        "| Field | What it is |",
+        "| ----- | ---------- |",
+        "",
+        "An outbox holds mail.",
+        "It sends in order.",
+        "It retries.",
+        "",
+        "- `send`",
+        "",
+        "It never drops mail.",
+        "",
+        "## Comparison",
+        "",
+        "## Examples",
+        "",
+    ].join("\n");
+    const messages = checkMarkdown("README.md", readme, mail).map((diagnostic) => [
+        diagnostic.code,
+        diagnostic.message,
+        diagnostic.labels[0]?.span.line,
+    ]);
+    expect(messages).toEqual([
+        [
+            "markdown(readme-structure)",
+            "list the Reference subsections in the Overview as '1. **Name**: …', in order: Mail, Outbox",
+            5,
+        ],
+        ["markdown(readme-structure)", "lead the listing with a sentence", 24],
+        ["markdown(readme-structure)", "lead the listing with one or two sentences", 29],
+        ["markdown(readme-structure)", "follow the sentences with a listing", 33],
+        [
+            "markdown(readme-structure)",
+            "order the sections as Overview, Reference, Examples, Conventions, Comparison, the last three when needed",
+            35,
+        ],
+    ]);
 });
