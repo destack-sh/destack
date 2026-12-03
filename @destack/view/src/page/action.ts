@@ -31,11 +31,9 @@ import {
 } from "@destack/object";
 import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError } from "@destack/error";
-import type { TelemetryScope } from "@destack/telemetry";
-import type { Display } from "@destack/environment/browser";
 import { type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
 import type { Moment } from "@destack/db";
-import { ActionRegistryContext } from "./context.ts";
+import { ActionRegistryContext, type PageInstruments } from "./context.ts";
 import { isModifier, type ShortcutBinding, ShortcutSequence } from "./sequence.ts";
 
 /** The roles of widgets whose keys type text, after ARIA. */
@@ -196,15 +194,7 @@ export interface ActionRegistryOptions {
     /** The keys the view binds to actions, by declaration key. */
     readonly keys?: Readonly<Record<DeclarationKey, ActionKeybinding>>;
     /** What spans each run to the frame painting its result, absent without telemetry. */
-    readonly instruments?: ActionInstruments;
-}
-
-/** What a page spans its actions with: its telemetry and the display painting it. */
-export interface ActionInstruments {
-    /** The page's telemetry. */
-    readonly scope: TelemetryScope;
-    /** The display painting the page. */
-    readonly display: Display;
+    readonly instruments?: PageInstruments;
 }
 
 /** The actions a running page's components handle, and the objects the person selects in it. */
@@ -238,7 +228,7 @@ export class ActionRegistry {
     /** The keys the view binds to actions, by action name, over the actions' own. */
     readonly #keys: Readonly<Record<DeclarationKey, ActionKeybinding>>;
     /** What spans each run, absent on a page exporting no telemetry. */
-    readonly #instruments: ActionInstruments | undefined;
+    readonly #instruments: PageInstruments | undefined;
     /** The strokes a person types of shortcuts pressed after one another. */
     readonly sequence = new ShortcutSequence<DeclarationReference>();
     /** Count the changes to the handlers, which readers of the actions follow. */

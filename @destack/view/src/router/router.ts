@@ -1,7 +1,8 @@
 import { isServer } from "@solidjs/web";
 import * as solid from "@solidjs/router";
 import type { Navigation } from "@destack/environment/browser";
-import { useEnvironment } from "../page/context.ts";
+import { useContext } from "solid-js";
+import { PageInstrumentsContext, useEnvironment } from "../page/context.ts";
 import { navigationHistory } from "./history.ts";
 
 export {
@@ -78,9 +79,13 @@ export function createRouter<const Routes extends readonly solid.RouteDefinition
             return plain(properties);
         }
         const { navigation } = useEnvironment();
+        const instruments = useContext(PageInstrumentsContext) ?? undefined;
         const tab =
             routers.get(navigation) ??
-            solid.createRouter({ ...configuration, history: navigationHistory(navigation) });
+            solid.createRouter({
+                ...configuration,
+                history: navigationHistory(navigation, instruments),
+            });
         routers.set(navigation, tab);
 
         return tab(properties);

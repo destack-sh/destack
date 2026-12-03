@@ -1,5 +1,5 @@
 import { type Accessor, createContext, NotReadyError, useContext } from "solid-js";
-import type { BrowserEnvironment } from "@destack/environment/browser";
+import type { BrowserEnvironment, Display } from "@destack/environment/browser";
 import type { TelemetryScope } from "@destack/telemetry";
 import type {
     ClientOptions,
@@ -48,6 +48,17 @@ export const ActionRegistryContext = createContext<ActionRegistry>();
 export function useEnvironment(): BrowserEnvironment {
     return useContext(EnvironmentContext);
 }
+
+/** What a page spans its runs and moves with: its telemetry and the display painting it. */
+export interface PageInstruments {
+    /** The page's telemetry. */
+    readonly scope: TelemetryScope;
+    /** The display painting the page. */
+    readonly display: Display;
+}
+
+/** What the mounted page spans with, null where a test renders without a page. */
+export const PageInstrumentsContext = createContext<PageInstruments | null>(null);
 
 /** The telemetry of the package rendering, on the server and in the browser alike. */
 export const TelemetryContext = createContext<TelemetryScope>();
