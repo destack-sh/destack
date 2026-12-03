@@ -1317,7 +1317,7 @@ export class ObjectSource {
         // follow a scope's ephemeral or external objects as the follow's principal
         const publication = this.publication(subscription);
         if (publication === this.ephemeralPublication || publication === this.externalPublication) {
-            yield* this.#separate(publication, subscription, signal);
+            yield* this.#followSeparate(publication, subscription, signal);
             return;
         }
 
@@ -1457,7 +1457,7 @@ export class ObjectSource {
     }
 
     /** Follow a scope's ephemeral or external objects in this process, as its signing principal. */
-    async *#separate(
+    async *#followSeparate(
         publication: sync.Publication,
         subscription: sync.Subscription,
         signal: AbortSignal,
@@ -1473,6 +1473,7 @@ export class ObjectSource {
             : this.#external(subscription, follower, lifetime, requested);
     }
 
+    // TODO #Incomplete: decide durable rows for an in-process follow's signing subject, as separate storages do
     /** Relay a replica the store follows to an in-process follower as the store's own principal. */
     #replicateAs(
         subscription: sync.Subscription,
