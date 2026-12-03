@@ -49,6 +49,9 @@ const SAMPLE_BUILD = Digest.parse(
 /** The account of the sample space. */
 const SAMPLE_ACCOUNT = "account-01996ab0-0000-7000-8000-00000000e003";
 
+/** The address of the sample space, the account's home under the fixtures' handle. */
+const SAMPLE_ADDRESS = "@example";
+
 /** The sample person. */
 const SAMPLE_USER = "user-01996ab0-0000-7000-8000-00000000e004";
 
@@ -110,6 +113,7 @@ async function openSample(
         installation: SAMPLE_INSTALLATION,
         space: SAMPLE_SPACE,
         account: SAMPLE_ACCOUNT,
+        address: SAMPLE_ADDRESS,
         home: SAMPLE_HOME,
         view: view.name,
         build: SAMPLE_BUILD,

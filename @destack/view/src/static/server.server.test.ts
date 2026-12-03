@@ -40,6 +40,7 @@ const CONTEXT: ViewContext = {
     installation: "installation-tasks",
     space: "space-home",
     account: "account-ada",
+    address: "@example",
     view: "tasks",
     build: Digest.parse("a".repeat(64)),
     base: "",

@@ -184,6 +184,7 @@ class ExamplePage {
             installation: EXAMPLE_VIEW,
             space: SPACE,
             account: SPACE,
+            address: "@example",
             view: EXAMPLE_VIEW,
             build: image.root,
             base: "",

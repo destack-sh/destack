@@ -1506,15 +1506,15 @@ export class InstallationOriginServer {
 
         // mount it in its context, for the person in their home or for an anonymous visitor
         const { visitor } = page;
-        const space = await accountObject.Space.read(
-            this.#space.database.snapshot(),
-            this.#space.id,
-        );
+        const snapshot = this.#space.database.snapshot();
+        const space = await accountObject.Space.read(snapshot, this.#space.id);
+        const owner = await accountObject.Account.of(snapshot, space.scope);
         const entry = resolution.url(resolution.root, shown.entrypoint);
         const context: ViewContext = {
             installation: found.id,
             space: this.#space.id,
             account: space.scope,
+            address: SpaceAddress.of({ space: space.name, handle: owner.handle }),
             view: name,
             build: page.image,
             base,
