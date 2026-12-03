@@ -121,8 +121,14 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         const level = process.variables[LOG_LEVEL_VARIABLE];
         page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
         page.on("console", (message) => {
+            // name where a logged error comes from, such as the address of a resource that failed
             if (message.type() === "error") {
-                errors.push(message.text());
+                const { url } = message.location();
+                errors.push(
+                    url === undefined || url === ""
+                        ? message.text()
+                        : `${message.text()} at ${url}`,
+                );
             } else if (level !== undefined) {
                 process.stderr.writeSync(`${scenario.name}: ${message.text()}\n`);
             }
