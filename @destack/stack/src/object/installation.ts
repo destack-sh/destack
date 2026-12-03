@@ -434,21 +434,27 @@ export interface InstallationPresentation {
 
 /** How an installation's package presents itself. */
 export const InstallationPresentation = {
-    /** Read how a build's package presents itself, none for a build declaring no package. */
-    async of(build: BuildReader): Promise<InstallationPresentation | null> {
-        // read the package's own declaration, which a platform service's build may lack
-        const declared = await PackageDescription.of(build);
-        if (declared === undefined) {
-            return null;
-        }
-
+    /** Present a package by its description and its views, by name. */
+    from(
+        description: Pick<PackageDescription, "title" | "icon" | "color">,
+        views: Readonly<Record<string, Pick<ViewDescription, "categories" | "links">>>,
+    ): InstallationPresentation {
         // take its main view and its places, none for a service
-        const { title, icon, color } = declared;
-        const views = ViewDescription.list(build.manifest);
+        const { title, icon, color } = description;
         const view = ViewDescription.main(views) ?? null;
         const links = view === null ? [] : present(views[view], `view '${view}'`).links;
 
         return { title, icon: { icon }, color, view, links };
+    },
+
+    /** Read how a build's package presents itself, none for a build declaring no package. */
+    async of(build: BuildReader): Promise<InstallationPresentation | null> {
+        // read the package's own declaration, which a platform service's build may lack
+        const declared = await PackageDescription.of(build);
+
+        return declared === undefined
+            ? null
+            : InstallationPresentation.from(declared, ViewDescription.list(build.manifest));
     },
 };
 
