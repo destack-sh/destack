@@ -11,8 +11,8 @@ import {
     type WorkspacePackage,
 } from "@destack/build";
 import type { PackageVersion } from "@destack/package";
-import type { BuildReader, BuildImage } from "@destack/package/manifest";
-import { Digest, type Identifier, Version } from "@destack/schema";
+import type { BuildImage } from "@destack/package/manifest";
+import { Digest, type Identifier } from "@destack/schema";
 import stackPackage, { PUSH_PATH } from "@destack/stack/package";
 import { RemoteBuildStore } from "@destack/build/store";
 import { build, type CompileOutput } from "@destack/stack/object";
@@ -67,17 +67,21 @@ export class Builder {
         const implied = outputsOf(workspacePackage.root.packageJson);
         const outputs = input.outputs ?? Object.keys(implied);
 
-        // compile the outputs with a warm compiler
-        const compiled = await this.#compile(
-            workspacePackage,
-            opened,
-            { outputs, version: input.version },
+        // compile the outputs with a warm compiler, stamping the package at the build's version
+        const { name } = workspacePackage.root;
+        const stamping =
+            input.version === null
+                ? { isUnreleased: true }
+                : { versions: { [name]: input.version }, isUnreleased: false };
+        const compiled = await workspacePackage.build({
+            outputs: outputsOf(workspacePackage.root.packageJson, outputs),
+            ...stamping,
             signal,
-        );
+        });
         const root = await compiled.digest();
 
-        // make and link its image
-        const built = await workspacePackage.image(root);
+        // make and link its image, released at the same version
+        const built = await workspacePackage.image(root, stamping);
         const image = await workspacePackage.link(built, await workspacePackage.hosted());
 
         // push the image and its graphs to the space
@@ -267,24 +271,5 @@ export class Builder {
             directory: WorkingTree.package(root, source.directory).path,
             [Symbol.asyncDispose]: release,
         };
-    }
-
-    /** Compile a package directory's outputs into the machine's store. */
-    async #compile(
-        workspacePackage: WorkspacePackage,
-        opened: SourceDirectory,
-        built: { readonly outputs: readonly string[]; readonly version: Version | null },
-        signal: AbortSignal,
-    ): Promise<BuildReader> {
-        // stamp the package at the build's version
-        const { name, packageJson } = workspacePackage.root;
-        const request = {
-            outputs: outputsOf(packageJson, built.outputs),
-            ...(built.version === null ? {} : { versions: { [name]: built.version } }),
-            isUnreleased: built.version === null,
-            signal,
-        };
-
-        return workspacePackage.build(request);
     }
 }
