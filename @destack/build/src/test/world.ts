@@ -7,5 +7,5 @@ const START = Date.UTC(2026, 9, 24);
 
 /** Make a fresh world on this machine's platform. */
 export function testSimulation(): Simulation {
-    return world.testSimulation(START, { host: testHost().host });
+    return world.testSimulation({ start: START, host: testHost().host });
 }
