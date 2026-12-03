@@ -2087,19 +2087,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
 
         // derive an action per titled method attachments take under each selected object
-        const attached = this.attachments.flatMap(({ object }) =>
-            Object.keys(object.methods).flatMap((name) => {
-                const action = this.#attaching(object, name);
-
-                return action === undefined || named.has(action.name) ? [] : [action];
-            }),
-        );
+        const attached = this.#attached().filter((action) => !named.has(action.name));
 
         return [...own, ...derived, ...set, ...attached];
     }
 
     /** Build the action calling an attachment's titled method under each selected object. */
-    #attaching(this: ObjectType, attachment: ObjectType, name: string): Action | undefined {
+    #attaching(
+        this: ObjectType,
+        { object: attachment, keybinding }: Attachment,
+        name: string,
+    ): Action | undefined {
         // take a titled method clients call under a parent: a creation, or one its parent finds
         const method = attachment.method(name);
         const isUnder = method.kind === "create" || method.key?.includes("parent") === true;
@@ -2128,9 +2126,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             parent: this.plural,
         });
 
+        // bind the attachment's key to its creation
+        const isBound = keybinding !== undefined && method.kind === "create";
+
         return new Action(
             attachment.package,
-            { name: Action.nameOf(attachment, name), title: method.title },
+            {
+                name: Action.nameOf(attachment, name),
+                title: method.title,
+                ...(isBound ? { keybinding } : {}),
+            },
             call,
         );
     }
@@ -2149,6 +2154,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** List the action setting each input people set one value of. */
     setters(this: ObjectType): Action[] {
         return [...this.#settable()].map(([input, method]) => this.#setter(input, method));
+    }
+
+    /** List the actions a key binds: the keyed setters, and the keyed creations of attachments. */
+    bound(this: ObjectType): Action[] {
+        return [...this.setters(), ...this.#attached()].filter(
+            (action) => action.keybinding !== undefined,
+        );
+    }
+
+    /** List the actions calling the attachments' titled methods under each selected object. */
+    #attached(this: ObjectType): Action[] {
+        return this.attachments.flatMap((attachment) =>
+            Object.keys(attachment.object.methods).flatMap((name) => {
+                const action = this.#attaching(attachment, name);
+
+                return action === undefined ? [] : [action];
+            }),
+        );
     }
 
     /** List each input people set one value of, with the first update clients call taking it. */
@@ -2632,6 +2655,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     attach(options: {
         readonly by: string;
         readonly label?: Message | string;
+        readonly keybinding?: string;
     }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host has once, which extends it instead
         if (this.parent?.object !== "any") {
@@ -2640,13 +2664,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw new TypeError(`object '${this.name}' is once per parent: extend with it`);
         }
 
-        return { object: this, by: options.by, label: options.label };
+        return {
+            object: this,
+            by: options.by,
+            label: options.label,
+            keybinding: options.keybinding,
+        };
     }
 
     /** Take one of these objects as an extension of a host, which it then also is. */
     extend(options: {
         readonly by: string;
         readonly label?: Message | string;
+        readonly keybinding?: string;
     }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host may have many of, which attaches to it instead
         if (this.parent?.object !== "any") {
@@ -2655,7 +2685,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw new TypeError(`object '${this.name}' is not once per parent: attach it`);
         }
 
-        return { object: this, by: options.by, label: options.label };
+        return {
+            object: this,
+            by: options.by,
+            label: options.label,
+            keybinding: options.keybinding,
+        };
     }
 
     /** The object types of plain reference relations, read by the type's permissions. */
@@ -4339,6 +4374,8 @@ export interface Attachment<Object extends ObjectType = ObjectType> {
     readonly by: string;
     /** What people call the attachments on a host, absent where they show as no property. */
     readonly label: Message | string | undefined;
+    /** The key that adds an attachment to the selected hosts, absent for none. */
+    readonly keybinding: string | undefined;
 }
 
 /** The builder of a definition's declared methods, typed by its table, fields and permissions. */

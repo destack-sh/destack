@@ -143,13 +143,14 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
             const input = CallStep.input(step.input, this.#bound, (name) =>
                 principal.user.reference(Scope.universe.id, this.#user(name)),
             );
-            const mutation = person.client.$call(this.#type(type), method, input);
+            const object = this.#type(type);
+            const mutation = person.client.$call(object, method, input);
             const output = step.until === "predicted" ? await mutation.predicted : await mutation;
 
             // bind the output it returns
             if (step.bind !== undefined) {
                 const bound = this.#bound.get(step.bind) ?? [];
-                this.#bound.set(step.bind, [...bound, schema.json().parse(output)]);
+                this.#bound.set(step.bind, [...bound, CallStep.output(object, output)]);
             }
         }
     }

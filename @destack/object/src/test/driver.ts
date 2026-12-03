@@ -184,7 +184,10 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
             principal.user.reference(Scope.universe.id, this.#person(person)),
         );
 
-        return schema.json().parse(await remote.run(this.#type(type), method, input));
+        // call the type's method, binding its object's reference too
+        const object = this.#type(type);
+
+        return CallStep.output(object, await remote.run(object, method, input));
     }
 
     /** Read the fingerprint of everything the world did so far. */
