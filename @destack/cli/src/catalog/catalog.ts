@@ -4,8 +4,6 @@ import machinePackage from "@destack/machine/package";
 import updatePackage from "@destack/update/package";
 import settingPackage from "@destack/setting/package";
 import objectPackage from "@destack/object/package";
-import type { ObjectAddress } from "@destack/view/declare";
-import type { SpaceAddress } from "@destack/account/address";
 import {
     ACTION_KIND,
     type PackageImplementationDescription,
@@ -18,7 +16,7 @@ import {
 } from "@destack/object";
 import registryPackage from "@destack/registry/package";
 import { ObjectStoreDescription, ObjectConnection } from "@destack/object/client";
-import { nth, schema } from "@destack/schema";
+import { nth } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import stackPackage from "@destack/stack/package";
 import { Setting, SETTING_KIND } from "@destack/setting";
@@ -242,7 +240,7 @@ export class CatalogEntry {
         else if (store === "registry") {
             const home = Account.home(await context.account());
 
-            return session.connection(handle, home, async () => device.place({ space: home }), {
+            return session.connection(handle, home, async () => device.host({ space: home }), {
                 elevate,
             });
         }
@@ -251,7 +249,7 @@ export class CatalogEntry {
         const space = await context.requireSpace();
         const location = name === undefined ? { space } : { space, installation: name };
 
-        return session.connection(handle, space, async () => device.place(location), { elevate });
+        return session.connection(handle, space, async () => device.host(location), { elevate });
     }
 }
 
@@ -351,37 +349,6 @@ export class Catalog {
             known,
             kinds: [ACTION_KIND, SETTING_KIND],
         });
-    }
-
-    /** Select an object by its identifier, in a space and a view. */
-    async select(
-        id: string,
-        space: SpaceAddress,
-        view: string | undefined,
-        context: CommandContext,
-    ): Promise<ObjectAddress> {
-        // find the noun by the identifier's prefix, and open it
-        const listed = this.owner(id);
-        if (listed === undefined) {
-            throw CliError.of("NOUN_NOT_FOUND", `noun listing objects like '${id}' not found`);
-        }
-        const noun = await listed.open(context);
-
-        // read the object's scope through its type's get method
-        const remote = await noun.client(context);
-        const got = await remote.run(noun.type, noun.method("get"), { id });
-        const row = schema.looseObject({ scope: schema.string() }).parse(got);
-
-        return {
-            space,
-            object: {
-                packageId: noun.type.policy.definition.packageId,
-                type: noun.type.policy.name,
-                scope: row.scope,
-                id,
-            },
-            ...(view === undefined ? {} : { view }),
-        };
     }
 
     /** Build the command of a word naming a noun: its plural lists, its singular gets and calls. */

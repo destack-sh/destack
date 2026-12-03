@@ -7,11 +7,13 @@ import { CommandOption, type CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 import { Application } from "@destack/desktop/workload";
 import { CliError } from "../error/index.ts";
-import type { Address } from "@destack/view/declare";
+import { SpaceAddress } from "@destack/account/address";
+import { Address } from "@destack/object";
+import { VIEW_PARAMETER } from "@destack/view/declare";
 
-/** Open a link, or an object by its identifier, in a desktop window or the browser. */
+/** Open a link or an address in a desktop window or the browser. */
 export const openCommand: CommandBody = {
-    arguments: [{ name: "target", usage: "link|id" }],
+    arguments: [{ name: "target", usage: "link|address" }],
     isJson: true,
     options: {
         view: {
@@ -22,19 +24,12 @@ export const openCommand: CommandBody = {
         browser: { type: "boolean", description: "Open in the browser" },
     },
     async run({ arguments: { target: given }, options, isJson: json }, context) {
-        // read the link of this profile's desktop, or the object of an identifier in the space
+        // read the link of this profile's desktop, else an address
         const target = present(given, "the target argument");
         const links = Link.of(Profile.current(context.environment));
         const view = CommandOption.string(options["view"], "view");
-        const address = URL.canParse(target)
-            ? links.parse(target)
-            : await objectAddress(target, view, context);
-        if (address === undefined) {
-            throw CliError.of(
-                "USAGE_INVALID",
-                `'${target}' is invalid: not a view or object link under '${links.scheme}'://`,
-            );
-        }
+        const linked = links.parse(target);
+        const address = linked ?? (await addressOf(target, view, context));
 
         // open its page on its origin in the browser, which signs the person in at the universe
         if (options["browser"] === true) {
@@ -67,14 +62,30 @@ export const openCommand: CommandBody = {
     },
 };
 
-/** Read the address of an object of the space by its identifier, in a view or the strongest. */
-async function objectAddress(
-    id: string,
+/** Read an address, absolute within the space for a relative one, in the view asked for. */
+async function addressOf(
+    target: string,
     view: string | undefined,
     context: CommandContext,
 ): Promise<Address> {
-    const catalog = await context.catalog();
-    const space = await context.address(await context.requireSpace());
+    // refuse text that is no address
+    const parsed = Address.safeParse(target);
+    if (!parsed.success) {
+        throw CliError.of(
+            "USAGE_INVALID",
+            `'${target}' is invalid: must be a link or an address, such as @handle/space/TRK-214`,
+        );
+    }
 
-    return catalog.select(id, space, view, context);
+    // read a relative address within the space, then ask for the view
+    const { account, path, state } = Address.parts(parsed.data);
+    const asked = { ...state, ...(view === undefined ? {} : { [VIEW_PARAMETER]: view }) };
+    if (account !== undefined) {
+        return Address.of({ account, path, state: asked });
+    }
+    const { handle, space } = SpaceAddress.origin(
+        await context.address(await context.requireSpace()),
+    );
+
+    return Address.of({ account: handle, path: [space, ...path], state: asked });
 }
