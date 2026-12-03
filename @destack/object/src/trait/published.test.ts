@@ -14,6 +14,7 @@ import type { Environment } from "@destack/environment";
 import { type Identifier, present, schema } from "@destack/schema";
 import { type Call, type Page, Scope, RequestId, type Subscription } from "@destack/sync";
 import { defineObject, field, published, QUERIES_PUBLICATION } from "../index.ts";
+import { Published } from "./published.ts";
 import { ObjectStore } from "../server/index.ts";
 import { Package } from "../declare/package.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -385,6 +386,16 @@ test("refuse publishing guarded fields or reads resting on relationships", () =>
         "published object 'memo' is invalid: field 'body' is guarded",
         "published object 'sketch' is invalid: permission 'read' reads relationships",
     ]);
+});
+
+test("leave a replicated scope to its own store", async () => {
+    // push the notes of a scope outside the store's chain, as a store replicating it would
+    const { world, owner, universe } = await openPublishing();
+    await openSpace(owner.database, world, otherSpaceId);
+    await Published.push(owner, [note], otherSpaceId);
+
+    // expect nothing pushed and nothing refused
+    expect(await universe.database.select({ id: note.table.id }).from(note.table)).toEqual([]);
 });
 
 test("refuse pages outside the published chain", async () => {

@@ -324,8 +324,14 @@ export const Published = {
         };
     },
 
-    /** Push a scope's rows of a stream's types past the target's position, in one subscription. */
+    /** Push an owned scope's rows of a stream's types past the target's position. */
     async push(store: ObjectStore, types: readonly ObjectType[], scope: string): Promise<void> {
+        // leave a scope the store only replicates to its own store, as a target takes rows from their chain alone
+        const chain = await Scope.chain(store.database.snapshot(), scope);
+        if (!chain.some((link) => link.object.id === store.principal.id)) {
+            return;
+        }
+
         // subscribe the target to the scope's published rows, one query a type
         const remote = present(store.subscriber?.remote, "the remote of a publishing store");
         const queries = types.map((type) => {
