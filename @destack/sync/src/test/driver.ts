@@ -66,6 +66,8 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
     static readonly from = "image";
     /** Leave examples to a rendering driver. */
     static readonly isRendering = false;
+    /** Play one scenario at a time. */
+    static readonly isConcurrent = false;
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = {};
 
