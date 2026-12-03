@@ -23,6 +23,7 @@ import {
     type TableMapping,
     Manager,
 } from "@destack/access";
+// NOTE #Cleanup: fold object's Authorization into access's, or name it for what it adds, to drop this import
 import * as accessControl from "@destack/access";
 import { Authorizer, type Reader, Access, type ChainOptions } from "@destack/access/authorizer";
 import {
