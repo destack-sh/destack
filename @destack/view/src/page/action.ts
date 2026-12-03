@@ -1319,7 +1319,9 @@ export function provide(place: (element: Element | null) => Place): (element: El
 
 /** Give a place to the actions of the running page while the calling component is mounted. */
 export function provideOnPage(place: () => Place): void {
-    onCleanup(useContext(ActionRegistryContext).provide(place));
+    // give each settled place, the last until it changes or the component goes
+    const actions = useContext(ActionRegistryContext);
+    createEffect(place, (settled) => untrack(() => actions.provide(() => settled)));
 }
 
 /** Read the actions the running page's components handle. */
