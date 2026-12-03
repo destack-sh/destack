@@ -2,6 +2,7 @@ import type { Clock } from "@destack/environment";
 import * as style from "@destack/style";
 import { type Accessor, createSignal, type Setter } from "@destack/view";
 import type { Side } from "../position/index.ts";
+import { INTERACTIVE } from "./interaction.ts";
 import { Move, type MoveEvent } from "./move.ts";
 
 /** The share of its own extent an element is swiped past to dismiss on release. */
@@ -15,9 +16,6 @@ const FLICK_SPEED = 0.11;
 
 /** The distance a flick travels at least before its speed counts, in pixels. */
 const FLICK_DISTANCE = 16;
-
-/** The elements a swipe starting on them leaves to their own handling. */
-const INTERACTIVE = "a, button, input, select, textarea, [contenteditable], [role=slider]";
 
 /** The styles of an element following a swipe. */
 const styles = style.create({

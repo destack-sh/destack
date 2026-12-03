@@ -1,3 +1,6 @@
+/** The elements that handle their own presses, which an element around them leaves to them. */
+export const INTERACTIVE = "a, button, input, select, textarea, [contenteditable], [role=slider]";
+
 /** What interacts with an element. */
 export type PointerType = "mouse" | "pen" | "touch" | "keyboard" | "virtual";
 
