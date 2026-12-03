@@ -128,12 +128,13 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
         container.style.width = `${given.width}px`;
     }
 
-    // centre a centred declaration as one group, and give a padded one room, as Storybook's layouts do
+    // lay out a centred or padded frame
     const layout = frame.layout ?? frame.scenario.layout;
     if (layout === "centered") {
         container.style.display = "grid";
+        container.style.gridTemplateColumns = "minmax(0, 1fr)";
         container.style.placeItems = "center";
-        container.style.placeContent = "center";
+        container.style.alignContent = "center";
         container.style.minHeight = "100dvh";
         container.style.padding = Reference.css("{space.6}");
         container.style.boxSizing = "border-box";
