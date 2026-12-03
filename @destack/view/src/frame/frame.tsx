@@ -1,6 +1,7 @@
 import * as style from "@destack/style";
 import type { JSX } from "../solid/component.ts";
-import { OpenRequest, type ViewAddress } from "../declare/address.ts";
+import type { Address } from "@destack/object";
+import { OpenPath } from "../declare/address.ts";
 import { createEffect } from "../solid/reactive.ts";
 
 /** The styles of a framed view: it fills its box, without the frame's own border. */
@@ -15,8 +16,8 @@ const styles = style.create({
 
 /** Frame an installation's view on its own origin, opened through the page's open path. */
 export function Frame(properties: {
-    /** The view to open. */
-    readonly address: ViewAddress;
+    /** The address of the view to open. */
+    readonly address: Address;
     /** The revision the installation serves, whose change opens the view again. */
     readonly revision?: string | undefined;
     /** The frame's accessible name, such as the installation's title. */
@@ -32,7 +33,7 @@ export function Frame(properties: {
         (revision) => {
             if (frame !== undefined && revision !== opened) {
                 opened = revision;
-                frame.src = OpenRequest.path({ kind: "view", address: properties.address });
+                frame.src = OpenPath.of(properties.address);
             }
         },
     );
@@ -40,7 +41,7 @@ export function Frame(properties: {
     return (
         <iframe
             ref={frame}
-            src={OpenRequest.path({ kind: "view", address: properties.address })}
+            src={OpenPath.of(properties.address)}
             title={properties.title}
             allow="clipboard-read; clipboard-write; fullscreen"
             {...style.attrs([styles.frame, properties.xstyle])}

@@ -1,7 +1,9 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import type { ObjectReference } from "@destack/sync";
-import { ObjectAddress } from "../declare/address.ts";
+import { Address } from "@destack/object";
+import { OpenPath } from "../declare/address.ts";
+import { VIEW_PARAMETER } from "../declare/context.ts";
 import { omit } from "../solid/reactive.ts";
 import { useEnvironment } from "../page/context.ts";
 
@@ -30,10 +32,16 @@ export function Link(properties: LinkProperties): JSX.Element {
     const href = () =>
         typeof properties.href === "string"
             ? properties.href
-            : ObjectAddress.openPath({
-                  object: properties.href,
-                  ...(properties.view === undefined ? {} : { view: properties.view }),
-              });
+            : OpenPath.of(
+                  Address.of({
+                      account: undefined,
+                      path: [properties.href.id],
+                      state:
+                          properties.view === undefined
+                              ? {}
+                              : { [VIEW_PARAMETER]: properties.view },
+                  }),
+              );
     const rest = omit(
         properties,
         "href",

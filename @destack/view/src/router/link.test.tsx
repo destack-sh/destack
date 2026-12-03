@@ -53,7 +53,8 @@ test("link to paths and objects", () => {
         replace: anchor.hasAttribute("replace"),
         preload: anchor.getAttribute("preload"),
     }));
-    const opened = new URLSearchParams({ object: JSON.stringify(note) });
+    const opened = new URLSearchParams({ address: note.id });
+    const editor = new URLSearchParams({ address: `${note.id}?view=editor` });
 
     // keep the path for the router, and open objects outside it in the presenting view
     expect(anchors).toEqual([
@@ -65,7 +66,7 @@ test("link to paths and objects", () => {
             preload: null,
         },
         {
-            href: `/.destack/open?${opened.toString()}&view=editor`,
+            href: `/.destack/open?${editor.toString()}`,
             rel: "external",
             replace: false,
             preload: null,
