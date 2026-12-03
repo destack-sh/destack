@@ -101,8 +101,7 @@ export async function openNotes(loginId: Identifier<"login">) {
     // call as the person, and open the view at its origin
     const device = await Device.current(BunEnvironment.system);
     const session = await device.session(loginId);
-    const address = { space: "home--example", installation: "notes", view: "home", path: "/" };
-    const { url } = await device.launch(session, address);
+    const { url } = await device.launch(session, "@example/home/notes/home");
 
     return url;
 }
