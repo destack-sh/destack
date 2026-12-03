@@ -164,6 +164,11 @@ export const ObjectRemote = {
     signed(remote: ObjectRemote, signer: Signer): ObjectRemote {
         return {
             ...remote,
+            stream: (subscription, signal) =>
+                remote.stream(
+                    { ...subscription, subject: subscription.subject ?? signer.subject },
+                    signal,
+                ),
             push: (home, push, signal) =>
                 remote.push(home, { ...push, signer: push.signer ?? signer }, signal),
             apply: (subscription, pages, given) =>

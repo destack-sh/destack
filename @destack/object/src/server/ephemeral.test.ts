@@ -328,6 +328,31 @@ test("follow presence across clients", async () => {
     })();
 });
 
+test("search presence beside stored objects", async () => {
+    // run in a world of its own, moving its time while the work waits
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    await (async () => {
+        const { east } = await serveBoards(world);
+        const plans = await east.call(users.alice, board, "create", {});
+        const alice = await openClient(world, east, users.alice);
+        await alice.client.presence.create({
+            parent: { packageId: board.policy.definition.packageId, type: "board", id: plans.id },
+            activity: "editing",
+        });
+
+        // search the board and her presence on it together
+        const searched = alice.client.$search("", { types: [board, presence], limit: 5 });
+        onTestFinished(() => searched.close());
+        await simulation.wait(searched.ready);
+
+        expect((await searched.read()).hits.map((hit) => hit.type.name)).toEqual([
+            "board",
+            "presence",
+        ]);
+    })();
+});
+
 test("leave presence out of undo", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("test");

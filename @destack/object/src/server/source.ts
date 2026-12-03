@@ -294,15 +294,15 @@ export class ObjectSource {
         }
         // follow a scope's ephemeral objects
         else if (publication === this.ephemeralPublication) {
-            yield* this.#ephemeral(subscription, follower, context, requested);
+            yield* this.#ephemeral(subscription, follower, StreamLifetime.of(context), requested);
         }
         // follow a scope's external objects
         else if (publication === this.externalPublication) {
-            yield* this.#external(subscription, follower, context, requested);
+            yield* this.#external(subscription, follower, StreamLifetime.of(context), requested);
         }
         // follow the access rows of a scope's chain
         else if (publication === this.accessPublication) {
-            yield* this.#access(subscription, follower, context, requested);
+            yield* this.#access(subscription, follower, StreamLifetime.of(context), requested);
         }
         // relay any other replica to the follower it is for
         else {
@@ -943,7 +943,7 @@ export class ObjectSource {
     async *#ephemeral(
         subscription: sync.Subscription,
         follower: ReplicaFollower,
-        context: RequestContext,
+        lifetime: StreamLifetime,
         requested: Recorded | undefined,
     ): AsyncGenerator<sync.Page> {
         // track the writer's rows
@@ -951,7 +951,9 @@ export class ObjectSource {
         const { queries, writerId } = EphemeralParameters.parse(subscription.parameters);
         const store = this.store.requireEphemeral();
         await store.ready();
-        const release = store.track(EphemeralStorage.writerKey(context.access(scope), writerId));
+        const release = store.track(
+            EphemeralStorage.writerKey(this.#reader(follower, scope), writerId),
+        );
         const graph = new RelationGraph(store.objects);
         const compiled = graph.queries(queries, [scope]);
         const compile = (parameters: JsonObject) =>
@@ -971,14 +973,14 @@ export class ObjectSource {
             yield* this.#decided(
                 subscription,
                 follower,
-                context,
+                lifetime,
                 "ephemeral",
                 (audience, signal, isResumed) => {
                     const options = this.#feedOptions(
                         subscription,
                         audience,
                         audience.chain,
-                        context,
+                        lifetime,
                         {
                             requested,
                             compile,
@@ -1005,7 +1007,7 @@ export class ObjectSource {
     async *#external(
         subscription: sync.Subscription,
         follower: ReplicaFollower,
-        context: RequestContext,
+        lifetime: StreamLifetime,
         requested: Recorded | undefined,
     ): AsyncGenerator<sync.Page> {
         // open the scope's files
@@ -1032,14 +1034,20 @@ export class ObjectSource {
         yield* this.#decided(
             subscription,
             follower,
-            context,
+            lifetime,
             "external",
             (audience, signal, isResumed) => {
-                const options = this.#feedOptions(subscription, audience, audience.chain, context, {
-                    requested,
-                    compile,
-                    previous: isResumed ? reflected : undefined,
-                });
+                const options = this.#feedOptions(
+                    subscription,
+                    audience,
+                    audience.chain,
+                    lifetime,
+                    {
+                        requested,
+                        compile,
+                        previous: isResumed ? reflected : undefined,
+                    },
+                );
 
                 return feed.subscribe(compiled, isResumed ? after : undefined, signal, options);
             },
@@ -1050,7 +1058,7 @@ export class ObjectSource {
     async *#access(
         subscription: sync.Subscription,
         follower: ReplicaFollower,
-        context: RequestContext,
+        lifetime: StreamLifetime,
         requested: Recorded | undefined,
     ): AsyncGenerator<sync.Page> {
         // follow until access changes
@@ -1058,7 +1066,7 @@ export class ObjectSource {
         yield* this.#decided(
             subscription,
             follower,
-            context,
+            lifetime,
             "durable",
             (audience, signal, isResumed) => {
                 // replicate the chain's scopes and roles, and the caller's subjects' relationships
@@ -1078,7 +1086,7 @@ export class ObjectSource {
                     subscription,
                     syncDataflow.EVERYONE,
                     chain,
-                    context,
+                    lifetime,
                     {
                         requested,
                         compile: () => queries,
@@ -1104,7 +1112,7 @@ export class ObjectSource {
     async *#decided(
         subscription: Pick<sync.Subscription, "scope" | "access">,
         follower: ReplicaFollower,
-        context: RequestContext,
+        lifetime: StreamLifetime,
         storage: ObjectStorage,
         follow: (
             audience: Follower,
@@ -1114,10 +1122,10 @@ export class ObjectSource {
     ): AsyncGenerator<sync.Page> {
         const { scope } = subscription;
         let isFirst = true;
-        while (!context.closing.aborted) {
+        while (!lifetime.closing.aborted) {
             // open the audience and watch access rows until the request closes or access changes
             const revised = new AbortController();
-            const signal = AbortSignal.any([context.request.signal, revised.signal]);
+            const signal = AbortSignal.any([lifetime.signal, revised.signal]);
             const since = (await this.store.database.log.position()).sequence;
             const audience = await Follower.of(this.store, scope, this.#reader(follower, scope), {
                 storage,
@@ -1306,8 +1314,14 @@ export class ObjectSource {
             await replica.requireAcyclic(this.store.database, origin);
         }
 
-        // follow what the stream asks of rows homed elsewhere at their homes for as long as it lasts
+        // follow a scope's ephemeral or external objects as the follow's principal
         const publication = this.publication(subscription);
+        if (publication === this.ephemeralPublication || publication === this.externalPublication) {
+            yield* this.#separate(publication, subscription, signal);
+            return;
+        }
+
+        // follow what the stream asks of rows homed elsewhere at their homes for as long as it lasts
         const demand =
             publication === this.queriesPublication
                 ? this.#followQueries(subscription.scope, signal)
@@ -1440,6 +1454,23 @@ export class ObjectSource {
         await database.log.waitUntil(has, signal);
 
         return true;
+    }
+
+    /** Follow a scope's ephemeral or external objects in this process, as its signing principal. */
+    async *#separate(
+        publication: sync.Publication,
+        subscription: sync.Subscription,
+        signal: AbortSignal,
+    ): AsyncGenerator<sync.Page> {
+        // decide the rows for the signing principal, recording its request as the store's own
+        const follower = { subject: subscription.subject ?? this.store.principal };
+        const requested = await this.#record(subscription, this.#inProcessOf(subscription));
+        const lifetime = { signal, closing: signal };
+
+        // follow the publication's storage
+        yield* publication === this.ephemeralPublication
+            ? this.#ephemeral(subscription, follower, lifetime, requested)
+            : this.#external(subscription, follower, lifetime, requested);
     }
 
     /** Relay a replica the store follows to an in-process follower as the store's own principal. */
@@ -2007,7 +2038,7 @@ export class ObjectSource {
         subscription: sync.Subscription,
         audience: syncDataflow.Audience,
         scopes: readonly string[],
-        context: RequestContext,
+        lifetime: StreamLifetime,
         serving: {
             readonly requested: Recorded | undefined;
             readonly compile: (parameters: JsonObject) => Record<string, sync.Query>;
@@ -2022,7 +2053,7 @@ export class ObjectSource {
         return {
             audience,
             scopes,
-            drain: context.closing,
+            drain: lifetime.closing,
             ...(request === undefined ? {} : { request }),
             ...(previous === undefined ? {} : { previous }),
             ...(refresh === undefined ? {} : { every: Duration.milliseconds(refresh.every) }),
@@ -2135,6 +2166,22 @@ export type ReplicaFollower =
           readonly parent?: string;
       }
     | { readonly context: RequestContext };
+
+/** How long a stream follows: until its signal aborts, draining once its caller closes. */
+interface StreamLifetime {
+    /** The signal ending the stream at once. */
+    readonly signal: AbortSignal;
+    /** The signal ending the stream at its next completed page. */
+    readonly closing: AbortSignal;
+}
+
+/** How long a stream follows. */
+const StreamLifetime = {
+    /** Follow for as long as a request lasts. */
+    of(context: RequestContext): StreamLifetime {
+        return { signal: context.request.signal, closing: context.closing };
+    },
+};
 
 /** A stream's follow of rows homed elsewhere, as long as the stream lasts. */
 interface StreamFollow {
