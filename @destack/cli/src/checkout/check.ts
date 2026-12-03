@@ -1,6 +1,8 @@
 import type { CheckResult } from "@destack/check/diagnostic";
 import type { TestTier } from "@destack/check/project";
+import { PackageName } from "@destack/package";
 import { present } from "@destack/schema";
+import { Reality } from "@destack/view/scenario";
 import type { CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
@@ -79,6 +81,28 @@ export const testCommand: CommandBody = {
             type: "boolean",
             description: "Write the snapshots the tests compare against anew",
         },
+        universe: {
+            type: "string",
+            description:
+                "Play the view scenarios in a universe by its origin, signed in by --as with a code from --outbox, in --space",
+            argument: "origin",
+        },
+        space: {
+            type: "string",
+            description: "The space a universe's scenarios open their views in, such as @ada",
+            argument: "address",
+        },
+        as: {
+            type: "string",
+            description: "The email of the person a universe's scenarios sign in as",
+            argument: "email",
+        },
+        outbox: {
+            type: "string",
+            description:
+                "The file a local universe keeps its printed mail in, for the sign-in code",
+            argument: "file",
+        },
     },
     async run({ arguments: { package: directory }, rest, options }, context) {
         // run the package's tests with the toolchain it pins, as the options select
@@ -95,6 +119,7 @@ export const testCommand: CommandBody = {
             ...(typeof options["observe"] === "string"
                 ? { observe: options["observe"].split(",") }
                 : {}),
+            ...testReality(options, project.manifest.name),
         });
 
         // refuse a run with failures
@@ -103,6 +128,38 @@ export const testCommand: CommandBody = {
         }
     },
 };
+
+/** Read the universe a test run plays its view scenarios in, the laboratory without one. */
+function testReality(
+    options: Readonly<Record<string, unknown>>,
+    name: string | undefined,
+): { readonly reality?: string } {
+    // play in the laboratory without a universe
+    if (options["universe"] === undefined) {
+        return {};
+    }
+
+    // refuse a universe without the space, the person and their outbox
+    const missing = ["space", "as", "outbox"].filter((flag) => options[flag] === undefined);
+    if (missing.length > 0) {
+        const flags = missing.map((flag) => `--${flag}`).join("', '");
+        throw CliError.of("TEST_INVALID", `test is invalid: --universe needs '${flags}'`);
+    }
+
+    // name the space, the person, their outbox and the package's installation
+    const parsed = Reality.safeParse({
+        universe: options["universe"],
+        space: options["space"],
+        installation: PackageName.split(present(name, "the package's name")).local,
+        email: options["as"],
+        outbox: options["outbox"],
+    });
+    if (!parsed.success) {
+        throw CliError.of("TEST_INVALID", `test is invalid: ${parsed.error.message}`);
+    }
+
+    return { reality: JSON.stringify(parsed.data) };
+}
 
 /** Read the tiers a test run selects, refusing an unknown tier. */
 function testTiers(value: unknown): { readonly tiers?: readonly TestTier[] } {

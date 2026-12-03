@@ -57,6 +57,8 @@ export interface TestOptions {
     readonly isShowing?: boolean;
     /** The observations to read after each step, by file name such as `markup.html`. */
     readonly observe?: readonly string[];
+    /** The universe the view scenarios play in, as `@destack/view/scenario`'s Reality in JSON. */
+    readonly reality?: string;
 }
 
 /** A plain TypeScript diagnostic line. */
@@ -409,7 +411,7 @@ export class Project {
     ): Promise<number> {
         // run the selected targets on up to four workers, naming the results file the configuration writes
         const { process } = this.environment;
-        const { OBSERVE_VARIABLE, RESULTS_VARIABLE, SHOW_VARIABLE } =
+        const { OBSERVE_VARIABLE, REALITY_VARIABLE, RESULTS_VARIABLE, SHOW_VARIABLE } =
             await import("@destack/test/plan");
         const halved = Math.floor(process.availableParallelism() / 2);
         const workers = Math.max(1, Math.min(MOST_WORKERS, halved));
@@ -449,6 +451,9 @@ export class Project {
                     ...(options.observe === undefined
                         ? {}
                         : { [OBSERVE_VARIABLE]: options.observe.join(",") }),
+                    ...(options.reality === undefined
+                        ? {}
+                        : { [REALITY_VARIABLE]: options.reality }),
                 },
                 stdout: "inherit",
                 stderr: "inherit",
