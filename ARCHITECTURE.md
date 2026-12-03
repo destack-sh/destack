@@ -22,7 +22,7 @@ Where packages run: machines, the spaces they serve, and the relays reaching the
 |---|---|---|
 | [`@destack/machine`](@destack/machine) | Run a machine: serve the spaces placed on it with their modules (buckets, vaults, connections, messages, observability, audit), route their installations' calls and keep their builds. | — |
 | [`@destack/relay`](@destack/relay) | Relay HTTP requests for Destack names to the machines serving them. | Cloudflare Tunnel, ngrok |
-| [`@destack/tunnel`](@destack/tunnel) | Carry HTTP requests over one WebSocket session between a machine and a relay, as a tunnel. | Cloudflare Tunnel |
+| [`@destack/tunnel`](@destack/tunnel) | Tunnel HTTP requests over one WebSocket session between a machine and a relay. | Cloudflare Tunnel |
 | [`@destack/universe`](@destack/universe) | Run a universe: the account, object, setting and universe packages over one store at one origin. | Kubernetes control plane |
 
 ## 03 Service
@@ -74,7 +74,7 @@ What apps model, share and sync, and the accounts people sign in with.
 | Package | What it does | Prior art |
 |---|---|---|
 | [`@destack/object`](@destack/object) | Declare object types with access, methods and sync, and call them from anywhere. | Convex, oRPC, OpenAPI |
-| [`@destack/sync`](@destack/sync) | Synchronize database rows to subscribers and local replicas, as each commit lands. | PostgreSQL logical replication, Replicache |
+| [`@destack/sync`](@destack/sync) | Synchronize database rows to subscribers and local replicas on each commit. | PostgreSQL logical replication, Replicache |
 | [`@destack/access`](@destack/access) | Decide who may do what to each object, and share, delegate and revoke that access. | Zanzibar, SpiceDB |
 | [`@destack/event`](@destack/event) | Keep the append-only events of scopes, hot in their database and sealed into their bucket, and query, fold and follow them. | ClickHouse |
 | [`@destack/setting`](@destack/setting) | Declare, place and resolve scoped settings. | — |
