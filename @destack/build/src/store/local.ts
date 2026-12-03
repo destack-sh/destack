@@ -800,6 +800,14 @@ export class LocalBuildStore
         }
     }
 
+    /** Pool a whole build once among the store's layered builds, returning its directory. */
+    async pool(reader: BuildReader): Promise<string> {
+        const pooled = join(this.#pool, await reader.digest());
+        await this.#writePooled(reader, pooled);
+
+        return pooled;
+    }
+
     /** Forget deleted directories' roots, collect, then delete deleted builds' trees. */
     async #collectIdle(): Promise<void> {
         // forget each root of a directory that no longer exists

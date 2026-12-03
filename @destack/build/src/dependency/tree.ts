@@ -408,12 +408,7 @@ export class BuildTree {
         }
         // place a Destack build's files
         else {
-            const built = await BuildTree.#placed(reader, scope);
-            await store.place(
-                built
-                    .filter((file) => file.path !== "package.json")
-                    .map((file) => ({ file, destination: join(target, file.path) })),
-            );
+            await BuildTree.#placeFiles(store, reader, scope, target);
             await files.writeFile(
                 join(target, MANIFEST_PATH),
                 BuildManifest.serialize(reader.manifest),
@@ -445,6 +440,30 @@ export class BuildTree {
 
         // move it into place
         await BuildTree.#move(staged, root, files);
+    }
+
+    /** Place a Destack build's files: all of them to compile, those a run loads to run. */
+    static async #placeFiles(
+        store: LocalBuildStore,
+        reader: BuildReader,
+        scope: TreeScope,
+        target: string,
+    ): Promise<void> {
+        // clone the store's pooled copy of a compiled build
+        const { files } = store.environment;
+        if (scope.kind === "compile") {
+            await files.mkdir(dirname(target), { recursive: true });
+            await files.copy(await store.pool(reader), target);
+        }
+        // place the files a run loads
+        else {
+            const built = await BuildTree.#placed(reader, scope);
+            await store.place(
+                built
+                    .filter((file) => file.path !== "package.json")
+                    .map((file) => ({ file, destination: join(target, file.path) })),
+            );
+        }
     }
 
     /** Find the npm packages a member declares as the workspace installed them. */
