@@ -176,13 +176,7 @@ test("serve once bound", async () => {
         version: "2026.9.0",
         image: Digest.parse("d".repeat(64)),
     };
-    const pulled = await insertRelease(
-        connection,
-        ids.space,
-        release,
-        [],
-        fixture.machine.environment,
-    );
+    const pulled = await insertRelease(connection, ids.space, release, [], fixture.machine);
     const state = await space.blobs.writeJson(STATE);
     const declarations = await space.blobs.writeJson([]);
     await connection.transaction(

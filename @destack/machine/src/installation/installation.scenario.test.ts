@@ -253,13 +253,7 @@ test("list enabled installations", async () => {
             version: "2026.9.0",
             image: Digest.parse("e".repeat(64)),
         };
-        const pulled = await insertRelease(
-            database,
-            ids.space,
-            release,
-            [],
-            fixture.machine.environment,
-        );
+        const pulled = await insertRelease(database, ids.space, release, [], fixture.machine);
         await database.transaction(
             async (transaction) =>
                 await transaction.insert(installationRevision.table).values({

@@ -24,6 +24,7 @@ import { space } from "@destack/account/object";
 import { ids, spaceDatabase } from "./space.ts";
 import { onTestFinished } from "@destack/test";
 import { workload } from "./build.ts";
+import type { Machine } from "../machine/machine.ts";
 
 /** Open a migrated space database with the space's scope and row, in a world of its own. */
 export async function openSpaceDatabase(declared: Database = spaceDatabase): Promise<{
@@ -173,7 +174,7 @@ export async function insertRelease(
     scope: Identifier<"space">,
     released: { readonly package: PackageId; readonly version: string; readonly image: Digest },
     outputs: readonly string[],
-    environment: Environment,
+    machine: Machine,
 ): Promise<{ readonly id: Identifier<"build">; readonly image: Digest }> {
     // answer the space's live build of the release, as creating one does
     const { image } = released;
@@ -182,15 +183,15 @@ export async function insertRelease(
         source,
         outputs: null,
         version: null,
-        destack: import.meta.destack.package.version,
+        ...machine.toolchain,
     });
     if (live !== undefined) {
         return { id: live.id, image };
     }
 
     // else record the build succeeded at the release's image
-    const now = environment.clock.now();
-    const id = Identifier.create("build", environment);
+    const now = machine.clock.now();
+    const id = Identifier.create("build", machine.environment);
     await database.transaction(
         async (transaction) =>
             await transaction.insert(build.table).values({
@@ -201,7 +202,7 @@ export async function insertRelease(
                     source,
                     outputs: null,
                     version: null,
-                    destack: import.meta.destack.package.version,
+                    ...machine.toolchain,
                 }),
                 outputs: [...outputs],
                 state: "succeeded",

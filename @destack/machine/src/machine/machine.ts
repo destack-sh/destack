@@ -741,6 +741,11 @@ export class Machine {
         return this.environment.clock;
     }
 
+    /** The toolchain the space's builds here rely on: the newest Destack release and its layer. */
+    get toolchain(): Pick<BuildKey, "destack" | "layer"> {
+        return { destack: this.destack.newest, layer: this.builds.layer.digest ?? null };
+    }
+
     // standing at the universe
 
     /** Wait until this machine's own job read an enrollment, or until aborted. */

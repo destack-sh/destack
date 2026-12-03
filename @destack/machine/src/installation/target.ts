@@ -178,13 +178,12 @@ export class InstallationTarget {
 
     /** Find the latest build of the checkout source its machine asks for, absent before one. */
     async latest(reader: Pick<Snapshot, "read">): Promise<Build | undefined> {
-        // key the source as a development build by the newest toolchain
+        // key the source as a development build by the newest toolchain and the mounted layer
         const { source } = this;
         if (source === undefined) {
             return undefined;
         }
-        const destack = this.space.machine.destack.newest;
-        const keyed = { source, outputs: null, version: null, destack };
+        const keyed = { source, outputs: null, version: null, ...this.space.machine.toolchain };
 
         return await Build.latest(reader, space.identifier(this.row.scope), keyed);
     }
