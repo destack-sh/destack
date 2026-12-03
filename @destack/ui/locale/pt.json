@@ -135,6 +135,11 @@
             "locations": ["src/composer/composer.example.tsx"],
             "translation": "Uma mensagem para uma equipa, cujo @ encontra pessoas e páginas para mencionar."
         },
+        "123d1c81lnq0b": {
+            "source": "Take the typed digits from the first slot after a click between the slots.",
+            "locations": ["src/otp-field/otp-field.browser.scenario.tsx"],
+            "translation": "Receber os dígitos digitados a partir da primeira casa após um clique entre as casas."
+        },
         "128a0lror2wds": {
             "source": "The shape of the frame, a circle as of a profile picture.",
             "locations": ["src/cropper/cropper.tsx"],
