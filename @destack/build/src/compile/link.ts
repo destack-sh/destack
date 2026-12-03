@@ -195,9 +195,13 @@ export class BuildLink {
             { level: "info" },
         );
 
-        // copy the source root's graph to the linked root
+        // give the linked root the source root's graph, unless it has one
         const bundled = (await store.image(linked)).root;
-        if (bundled !== value.root && (await store.isIndexed(value.root))) {
+        const isCopied =
+            bundled !== value.root &&
+            !(await store.isIndexed(bundled)) &&
+            (await store.isIndexed(value.root));
+        if (isCopied) {
             await store.copyGraph(value.root, bundled);
         }
 
@@ -663,6 +667,11 @@ export class BuildLink {
         url: string,
         emit: (url: string) => Promise<string | undefined>,
     ): Promise<{ readonly code: string; readonly map: SourceMap } | null> {
+        // leave a module without `import.meta`, which holds no file URL
+        if (!code.includes("import.meta")) {
+            return null;
+        }
+
         // find each `new URL("…", import.meta.url)`
         const parsed = parseSync(url, code, { lang: "js", sourceType: "module" });
         const named: { readonly start: number; readonly end: number; readonly target: string }[] =
