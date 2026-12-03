@@ -171,6 +171,7 @@ function browserOutputs(
                       presents: [],
                       opens: [],
                       categories: [],
+                      links: [],
                       audience: "person" as const,
                       packages: [],
                       render: { mode: "client" as const },

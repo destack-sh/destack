@@ -9,6 +9,7 @@ const VIEW: ViewDescription = {
     presents: [],
     opens: [],
     categories: [],
+    links: [],
     audience: "person",
     packages: [],
     render: { mode: "client" },
