@@ -3,5 +3,14 @@
     "id": "package-01a1075a-34ee-7343-832f-9faf3e1c456c",
     "role": "library",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"]
+    "runtimes": ["browser", "bun", "workerd"],
+    "check": {
+        "expect": [
+            {
+                "files": ["src/progress/progress.tsx"],
+                "rules": ["eslint/id-length"],
+                "reason": "r is the SVG circle's radius attribute, which the circle parts keep"
+            }
+        ]
+    }
 }

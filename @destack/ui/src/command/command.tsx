@@ -42,6 +42,7 @@ import {
     ListBoxControl,
     ListBoxEmpty,
     ListBoxItem,
+    ListBoxItemDescription,
     type ListBoxItemAttributes,
     ListBoxLoading,
     ListBoxSection,
@@ -161,6 +162,10 @@ const styles = style.create({
         textOverflow: "ellipsis",
         unicodeBidi: "plaintext",
     },
+    item: {
+        // keep each option on one line
+        whiteSpace: "nowrap",
+    },
     meta: {
         display: "flex",
         flexShrink: 0,
@@ -263,7 +268,6 @@ const dialogStyles = style.create({
         minHeight: `calc(${size[2]} + ${space[1]})`,
         paddingInline: space[3],
         borderRadius: radius[3],
-        whiteSpace: "nowrap",
     },
     separator: {
         marginBlock: `${space[2]} 0`,
@@ -634,7 +638,7 @@ export const CommandItem = defineComponent({
             <ListBoxItem
                 data-slot="command-item"
                 {...rest}
-                xstyle={[isDialog && dialogStyles.item, properties.xstyle]}
+                xstyle={[styles.item, isDialog && dialogStyles.item, properties.xstyle]}
             >
                 {/* The icon, below the search's in a dialog, where every title starts on one edge */}
                 <Show when={isDialog || properties.icon !== undefined}>
@@ -768,7 +772,13 @@ export function CommandItemDescription(
 export function CommandItemMeta(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderPart("span", "command-item-meta", properties, [typography.text.xs, styles.meta]);
+    return (
+        <ListBoxItemDescription
+            data-slot="command-item-meta"
+            {...properties}
+            xstyle={[typography.text.xs, styles.meta, properties.xstyle]}
+        />
+    );
 }
 
 /** Render the bar under a command's options that lists the keys of what they do. */

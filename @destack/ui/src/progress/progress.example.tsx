@@ -1,12 +1,24 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/package/declare";
+import * as style from "@destack/style";
+import { space } from "@destack/theme/tokens.stylex";
 import {
     Progress,
-    ProgressIndicator,
+    ProgressCircle,
+    ProgressRange,
     ProgressLabel,
     ProgressTrack,
     ProgressValue,
 } from "./progress.tsx";
+
+/** The styles of the examples: a circle at an icon's size. */
+const styles = style.create({
+    circle: {
+        display: "block",
+        width: space[4],
+        height: space[4],
+    },
+});
 
 /** An upload two thirds of the way through. */
 export const progressUpload = defineScenario({
@@ -33,7 +45,7 @@ export const progressSync = defineScenario({
     render: (properties) => (
         <Progress {...properties}>
             <ProgressTrack>
-                <ProgressIndicator />
+                <ProgressRange />
             </ProgressTrack>
         </Progress>
     ),
@@ -74,6 +86,19 @@ export const progressImport = defineScenario({
             <ProgressLabel>Importing contacts</ProgressLabel>
             <ProgressValue>{(written) => `${written ?? ""} of 5,200`}</ProgressValue>
             <ProgressTrack />
+        </Progress>
+    ),
+});
+
+/** A project three quarters done, as a circle beside its name. */
+export const progressCircle = defineScenario({
+    of: ProgressCircle,
+    name: "circle",
+    description: t`A project three quarters done, as a circle beside its name.`,
+    layout: "padded",
+    render: () => (
+        <Progress value={3} max={4} aria-label="Launch" xstyle={styles.circle}>
+            <ProgressCircle />
         </Progress>
     ),
 });

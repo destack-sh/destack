@@ -96,7 +96,7 @@
         },
         "1t0jrs66wytol": {
             "source": "Ten thousand readings drawn as dots on a canvas, as large datasets draw.",
-            "locations": ["src/chart/chart.example.tsx"],
+            "locations": ["src/chart/chart.browser.scenario.tsx"],
             "translation": "Zehntausend Messwerte als Punkte auf einer Zeichenfläche, wie grosse Datensätze gezeichnet werden."
         },
         "1y4365m6p0a02": {

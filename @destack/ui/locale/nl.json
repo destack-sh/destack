@@ -135,6 +135,11 @@
             "locations": ["src/composer/composer.example.tsx"],
             "translation": "Een bericht aan een team, waarvan de @ personen en pagina's vindt om te vermelden."
         },
+        "123d1c81lnq0b": {
+            "source": "Take the typed digits from the first slot after a click between the slots.",
+            "locations": ["src/otp-field/otp-field.browser.scenario.tsx"],
+            "translation": "De getypte cijfers vanaf het eerste vak nemen na een klik tussen de vakken."
+        },
         "128a0lror2wds": {
             "source": "The shape of the frame, a circle as of a profile picture.",
             "locations": ["src/cropper/cropper.tsx"],
@@ -687,7 +692,7 @@
         "1b9cfbitpzsls": {
             "source": "Circle",
             "context": "option",
-            "locations": ["src/cropper/cropper.tsx"],
+            "locations": ["src/avatar/avatar.tsx", "src/cropper/cropper.tsx"],
             "translation": "Cirkel"
         },
         "1bifdb17pvipm": {
@@ -1551,6 +1556,7 @@
             "source": "Shape",
             "context": "label",
             "locations": [
+                "src/avatar/avatar.tsx",
                 "src/button/button.tsx",
                 "src/cropper/cropper.tsx",
                 "src/paint-picker/paint-picker.tsx"
@@ -2019,7 +2025,7 @@
         },
         "1t0jrs66wytol": {
             "source": "Ten thousand readings drawn as dots on a canvas, as large datasets draw.",
-            "locations": ["src/chart/chart.example.tsx"],
+            "locations": ["src/chart/chart.browser.scenario.tsx"],
             "translation": "Tienduizend meetwaarden als punten op een canvas, zoals grote datasets getekend worden."
         },
         "1t5ie7s7tv588": {
@@ -2762,6 +2768,12 @@
             "locations": ["src/time-field/time-field.example.tsx"],
             "translation": "Een datumkiezer naast een tijdveld die de herinnering van een notitie op een dag en tijd zetten."
         },
+        "232rqoij36ly3": {
+            "source": "Square",
+            "context": "option",
+            "locations": ["src/avatar/avatar.tsx"],
+            "translation": "Vierkant"
+        },
         "233o8jlamdag": {
             "source": "Full screen",
             "context": "action",
@@ -2901,6 +2913,11 @@
             "source": "Collapse a collapsible panel with Enter on its splitter and restore it to its smallest share.",
             "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Een inklapbaar paneel inklappen met Enter op de splitser en het herstellen tot het kleinste deel."
+        },
+        "25ie6uera3ott": {
+            "source": "A space by its initial, square and in its color.",
+            "locations": ["src/avatar/avatar.example.tsx"],
+            "translation": "Een space met zijn beginletter, vierkant en in zijn kleur."
         },
         "25smcovn00swn": {
             "source": "Medium skin tone",
@@ -3279,6 +3296,11 @@
             "context": "label",
             "locations": ["src/date-segment/format.ts"],
             "translation": "Minuut"
+        },
+        "2akemt4mv8h6e": {
+            "source": "Hover an app on the rail to read its name in a hint.",
+            "locations": ["src/rail/rail.browser.scenario.tsx"],
+            "translation": "Beweeg over een app in de balk om de naam in een hint te lezen."
         },
         "2ang82a1l7rxy": {
             "source": "How much room the card leaves around its content.",
@@ -3888,6 +3910,11 @@
             "source": "A list row's avatar and title while the row loads.",
             "locations": ["src/skeleton/skeleton.example.tsx"],
             "translation": "De avatar en titel van een lijstrij terwijl de rij laadt."
+        },
+        "2icg545xn0t6g": {
+            "source": "A project three quarters done, as a circle beside its name.",
+            "locations": ["src/progress/progress.example.tsx"],
+            "translation": "Een project dat voor driekwart klaar is, als cirkel naast zijn naam."
         },
         "2ii5w705ch6pp": {
             "source": "Link from the start of {$p0}",
@@ -7523,6 +7550,11 @@
             "locations": ["src/popover/popover.tsx", "src/tabs/tabs.tsx"],
             "translation": "Vast"
         },
+        "90udce4zyq0q": {
+            "source": "A space's apps down a rail, its tasks shown.",
+            "locations": ["src/rail/rail.example.tsx"],
+            "translation": "De apps van een ruimte onder elkaar in een balk, met de taken getoond."
+        },
         "92udouqbbyal": {
             "source": "Layout",
             "context": "label",
@@ -8529,6 +8561,11 @@
             "locations": ["src/tabs/tabs.example.tsx"],
             "translation": "De bestanden die een editor open heeft, die sluiten, herordenen en eindigen in een menu."
         },
+        "p44u48oe6aeg": {
+            "source": "The outline: round for a person, square for a space or organization.",
+            "locations": ["src/avatar/avatar.tsx"],
+            "translation": "De omtrek: rond voor een persoon, vierkant voor een space of organisatie."
+        },
         "p4qreg0cj4tr": {
             "source": "A cropped picture.",
             "locations": ["src/item/item.tsx"],
@@ -9067,6 +9104,11 @@
             "source": "A picker whose search finds no emoji, showing its note.",
             "locations": ["src/emoji-picker/emoji-picker.example.tsx"],
             "translation": "Een kiezer waarvan het zoeken geen emoji vindt, met de melding."
+        },
+        "x09dtd2jjxd4": {
+            "source": "A space's apps down a rail, beside the shown app's places in a sidebar.",
+            "locations": ["src/rail/rail.example.tsx"],
+            "translation": "De apps van een ruimte in een balk, naast de plekken van de getoonde app in een zijbalk."
         },
         "x0rchx5dph32": {
             "source": "Sending",

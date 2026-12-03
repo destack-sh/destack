@@ -17,16 +17,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import {
-    color,
-    motion,
-    radius,
-    size,
-    space,
-    stroke,
-    swatch,
-    weight,
-} from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { Icon, type IconProperties } from "@destack/ui/icon";
 import {
     createContext,
@@ -42,6 +33,7 @@ import {
 import { openItem, provideItems, removeItems, retryItem } from "../action/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { ListState } from "../focus/index.ts";
+import { Progress, ProgressCircle } from "../progress/index.ts";
 import {
     contentOr,
     type ElementPartProperties,
@@ -102,15 +94,6 @@ const FILE_ITEM_PROPERTIES = {
         .described(t`The size of its row or card.`)
         .default("default"),
 };
-
-/** The share a ring shows as it turns. */
-const STARTING_SHARE = 0.25;
-
-/** The turn a ring repeats until the first part arrived. */
-const turn = style.keyframes({
-    from: { transform: "rotate(-90deg)" },
-    to: { transform: "rotate(270deg)" },
-});
 
 /** The styles of a file and its elements. */
 const styles = style.create({
@@ -208,6 +191,7 @@ const styles = style.create({
         opacity: 0.5,
     },
     ring: {
+        display: "block",
         position: "absolute",
         inset: 0,
         margin: "auto",
@@ -215,22 +199,10 @@ const styles = style.create({
         height: `min(${space[6]}, 60%)`,
         borderRadius: radius.full,
         color: color.foreground,
-        transform: "rotate(-90deg)",
-        fill: "none",
-        stroke: "currentColor",
     },
     ringCard: {
         width: space[8],
         height: space[8],
-    },
-    turning: {
-        animationName: { default: turn, [media.motionReduce]: "none" },
-        animationDuration: `calc(2 * ${motion.durationLong})`,
-        animationTimingFunction: "linear",
-        animationIterationCount: "infinite",
-    },
-    track: {
-        opacity: 0.2,
     },
     content: {
         display: "flex",
@@ -283,11 +255,6 @@ const styles = style.create({
         borderColor: color.border,
         backgroundColor: color.card,
     },
-});
-
-/** How far a ring is drawn. */
-const arcs = style.create({
-    arc: (share: number) => ({ strokeDashoffset: `calc(1 - ${share})` }),
 });
 
 /** The files of a group and the one of them with its Tab stop, null outside a group. */
@@ -566,33 +533,14 @@ export function FileItemProgress(properties: {
 
     return (
         <Show when={item.isWaiting}>
-            <svg
-                viewBox="0 0 20 20"
-                role="progressbar"
+            <Progress
                 data-slot="file-item-progress"
                 aria-label={properties["aria-label"] ?? locale.render(t`Sending ${item.file.name}`)}
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow={isStarting() ? undefined : Math.round(item.share * 100)}
-                {...style.attributes([
-                    styles.ring,
-                    item.layout === "card" && styles.ringCard,
-                    isStarting() && styles.turning,
-                    properties.xstyle,
-                ])}
+                value={isStarting() ? undefined : Math.round(item.share * 100)}
+                xstyle={[styles.ring, item.layout === "card" && styles.ringCard, properties.xstyle]}
             >
-                <circle cx="10" cy="10" r="8" stroke-width="2" {...style.attrs(styles.track)} />
-                <circle
-                    cx="10"
-                    cy="10"
-                    r="8"
-                    stroke-width="2"
-                    pathLength="1"
-                    stroke-dasharray="1"
-                    stroke-linecap="round"
-                    {...style.attrs(arcs.arc(isStarting() ? STARTING_SHARE : item.share))}
-                />
-            </svg>
+                <ProgressCircle />
+            </Progress>
         </Show>
     );
 }

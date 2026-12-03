@@ -4,7 +4,8 @@ import { expect, test } from "@destack/test";
 import { markup, render } from "@destack/view/test";
 import {
     Progress,
-    ProgressIndicator,
+    ProgressCircle,
+    ProgressRange,
     ProgressLabel,
     ProgressTrack,
     ProgressValue,
@@ -15,7 +16,7 @@ test("report value and state", () => {
         <>
             <Progress value={30} aria-label="Upload">
                 <ProgressTrack>
-                    <ProgressIndicator />
+                    <ProgressRange />
                 </ProgressTrack>
             </Progress>
             <Progress value={140} max={140} aria-label="Import" />
@@ -24,10 +25,31 @@ test("report value and state", () => {
     ));
 
     expect(markup(container)).toBe(
-        '<div data-slot="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="30" aria-valuetext="30%" data-progressing="" data-value="30" data-max="100" aria-label="Upload"><div data-slot="progress-track"><div data-slot="progress-indicator" style="--x-transform: translateX(-70%);" data-progressing="" data-value="30" data-max="100"></div></div></div>' +
-            '<div data-slot="progress" role="progressbar" aria-valuemin="0" aria-valuemax="140" aria-valuenow="140" aria-valuetext="100%" data-complete="" data-value="140" data-max="140" aria-label="Import"><div data-slot="progress-track"><div data-slot="progress-indicator" style="--x-transform: translateX(-0%);" data-complete="" data-value="140" data-max="140"></div></div></div>' +
-            '<div data-slot="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" data-indeterminate="" data-max="100" aria-label="Sync"><div data-slot="progress-track"><div data-slot="progress-indicator" data-indeterminate="" data-max="100"></div></div></div>',
+        '<div data-slot="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="30" aria-valuetext="30%" data-progressing="" data-value="30" data-max="100" aria-label="Upload"><div data-slot="progress-track"><div data-slot="progress-range" style="--x-transform: translateX(-70%);" data-progressing="" data-value="30" data-max="100"></div></div></div>' +
+            '<div data-slot="progress" role="progressbar" aria-valuemin="0" aria-valuemax="140" aria-valuenow="140" aria-valuetext="100%" data-complete="" data-value="140" data-max="140" aria-label="Import"><div data-slot="progress-track"><div data-slot="progress-range" style="--x-transform: translateX(-0%);" data-complete="" data-value="140" data-max="140"></div></div></div>' +
+            '<div data-slot="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" data-indeterminate="" data-max="100" aria-label="Sync"><div data-slot="progress-track"><div data-slot="progress-range" data-indeterminate="" data-max="100"></div></div></div>',
     );
+});
+
+test("draw a circle's arc, a quarter while indeterminate", () => {
+    const { container } = render(() => (
+        <>
+            <Progress value={3} max={4} aria-label="Launch">
+                <ProgressCircle />
+            </Progress>
+            <Progress aria-label="Sync">
+                <ProgressCircle />
+            </Progress>
+        </>
+    ));
+    const arcs = [...container.querySelectorAll("[data-slot=progress-circle-range]")].map((arc) =>
+        arc.getAttribute("style"),
+    );
+
+    expect(arcs).toEqual([
+        "--x-strokeDashoffset: calc(1 - 0.75);",
+        "--x-strokeDashoffset: calc(1 - 0.25);",
+    ]);
 });
 
 test("refuse a non-positive maximum", () => {

@@ -19,13 +19,25 @@ import { contentOr, type ElementPartProperties, renderPart, type Render } from "
 /** The maximum of a progress bar that sets none. */
 const MAXIMUM = 100;
 
-/** The sweep an indeterminate indicator repeats while the work has no known length. */
+/** The ring of a progress circle in its 20 by 20 view box. */
+const RING = { cx: "10", cy: "10", r: "8", "stroke-width": "2" } as const;
+
+/** The share an indeterminate circle shows as it turns. */
+const TURNING_SHARE = 0.25;
+
+/** The sweep an indeterminate range repeats while the work has no known length. */
 const sweep = style.keyframes({
     "0%": { transform: "translateX(-100%)" },
     "100%": { transform: "translateX(250%)" },
 });
 
-/** The styles of a progress bar and its indicator. */
+/** The turn an indeterminate circle repeats while the work has no known length. */
+const turn = style.keyframes({
+    from: { transform: "rotate(-90deg)" },
+    to: { transform: "rotate(270deg)" },
+});
+
+/** The styles of a progress bar and its range. */
 const styles = style.create({
     progress: {
         display: "grid",
@@ -53,7 +65,7 @@ const styles = style.create({
         borderRadius: radius.full,
         backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 20%, transparent)`,
     },
-    indicator: {
+    range: {
         display: "block",
         width: "100%",
         height: "100%",
@@ -68,6 +80,28 @@ const styles = style.create({
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
     },
+    circle: {
+        display: "block",
+        width: "100%",
+        height: "100%",
+        fill: "none",
+        stroke: { default: "currentColor", [media.forcedColors]: "CanvasText" },
+        transform: "rotate(-90deg)",
+    },
+    turning: {
+        animationName: { default: turn, [media.motionReduce]: "none" },
+        animationDuration: `calc(2 * ${motion.durationLong})`,
+        animationTimingFunction: "linear",
+        animationIterationCount: "infinite",
+    },
+    circleTrack: {
+        opacity: 0.2,
+    },
+    circleRange: {
+        transitionProperty: "stroke-dashoffset",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
+    },
     indeterminate: {
         width: "40%",
         animationName: sweep,
@@ -77,15 +111,16 @@ const styles = style.create({
     },
 });
 
-/** The share of a progress bar's indicator that is filled. */
+/** The share of a progress bar's range that is filled. */
 const fills = style.create({
     fill: (share: number) => ({ transform: `translateX(-${String(100 - share)}%)` }),
+    arc: (share: number) => ({ strokeDashoffset: `calc(1 - ${String(share)})` }),
 });
 
 /** The state of a progress bar: running without a known value, running, or done. */
 export type ProgressState = "indeterminate" | "loading" | "complete";
 
-/** The value and maximum of the nearest progress bar, which its indicator reads. */
+/** The value and maximum of the nearest progress bar, which its range reads. */
 interface ProgressControl {
     /** The value, undefined while indeterminate. */
     readonly value: Accessor<number | undefined>;
@@ -122,8 +157,8 @@ export interface ProgressProperties extends Omit<JSX.HTMLAttributes<HTMLDivEleme
     readonly render?: Render;
 }
 
-/** The properties of a progress bar's indicator, the native element's attributes included. */
-export type ProgressIndicatorProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
+/** The properties of a progress bar's range, the native element's attributes included. */
+export type ProgressRangeProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
     ElementPartProperties;
 
 /** Render progress as a bar, with the label and the value composed in it. */
@@ -235,7 +270,7 @@ export function ProgressLabel(
     return renderPart("span", "progress-label", properties, [text.sm, styles.label], { id });
 }
 
-/** Render the track of the nearest progress bar around its indicator. */
+/** Render the track of the nearest progress bar around its range. */
 export function ProgressTrack(
     properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> & ElementPartProperties,
 ): JSX.Element {
@@ -243,20 +278,20 @@ export function ProgressTrack(
 
     return renderPart("div", "progress-track", rest, styles.track, {
         get children() {
-            return contentOr(properties, () => <ProgressIndicator />);
+            return contentOr(properties, () => <ProgressRange />);
         },
     });
 }
 
 /** Render the filled part of the nearest progress bar, sweeping across it while indeterminate. */
-export function ProgressIndicator(properties: ProgressIndicatorProperties): JSX.Element {
+export function ProgressRange(properties: ProgressRangeProperties): JSX.Element {
     const progress = useProgress();
     return renderPart(
         "div",
-        "progress-indicator",
+        "progress-range",
         properties,
         () => [
-            styles.indicator,
+            styles.range,
             progress.share() === undefined
                 ? styles.indeterminate
                 : fills.fill((progress.share() ?? 0) * 100),
@@ -277,6 +312,61 @@ export function ProgressIndicator(properties: ProgressIndicatorProperties): JSX.
             get "data-max"() {
                 return progress.max();
             },
+        },
+    );
+}
+
+/** The properties of a progress circle's element, the native element's attributes included. */
+export type ProgressCircleProperties<Tag extends "svg" | "circle"> = Omit<
+    JSX.IntrinsicElements[Tag],
+    "class"
+> &
+    ElementPartProperties;
+
+/** Render the nearest progress bar as a circle, turning while indeterminate. */
+export function ProgressCircle(properties: ProgressCircleProperties<"svg">): JSX.Element {
+    const progress = useProgress();
+    const rest = omit(properties, "children");
+
+    return renderPart(
+        "svg",
+        "progress-circle",
+        rest,
+        () => [styles.circle, progress.state() === "indeterminate" && styles.turning],
+        {
+            viewBox: "0 0 20 20",
+            "aria-hidden": "true" as const,
+            get children() {
+                return contentOr(properties, () => (
+                    <>
+                        <ProgressCircleTrack />
+                        <ProgressCircleRange />
+                    </>
+                ));
+            },
+        },
+    );
+}
+
+/** Render the full ring of the nearest progress circle, under its range. */
+export function ProgressCircleTrack(properties: ProgressCircleProperties<"circle">): JSX.Element {
+    return renderPart("circle", "progress-circle-track", properties, styles.circleTrack, RING);
+}
+
+/** Render the share done of a progress circle as an arc, a quarter while indeterminate. */
+export function ProgressCircleRange(properties: ProgressCircleProperties<"circle">): JSX.Element {
+    const progress = useProgress();
+
+    return renderPart(
+        "circle",
+        "progress-circle-range",
+        properties,
+        () => [styles.circleRange, fills.arc(progress.share() ?? TURNING_SHARE)],
+        {
+            ...RING,
+            pathLength: "1",
+            "stroke-dasharray": "1",
+            "stroke-linecap": "round",
         },
     );
 }
