@@ -10,6 +10,7 @@ import {
     ImportMap,
     MODULE_TYPE,
     ModuleResolution,
+    ViewDescription,
 } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
@@ -233,9 +234,13 @@ class PreviewPage {
 
             return new Response(body, { headers: { "content-type": type } });
         }
-        // answer a file of the package
+        // answer a file of the package, else a file of its static site, as its origin does
         else {
-            return await serve(build.reader, pathname.slice(1));
+            const site = ViewDescription.site(build.reader.manifest.outputs, undefined);
+            const path = pathname.slice(1);
+            const isSite = site !== undefined && !(await build.reader.has(path));
+
+            return await serve(build.reader, isSite ? `${site.pages}${pathname}` : path);
         }
     }
 
