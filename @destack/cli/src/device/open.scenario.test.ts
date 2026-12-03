@@ -1,8 +1,8 @@
 import { window } from "@destack/desktop/object";
-import { card } from "@example/board/object";
 import { DesktopLock } from "@destack/desktop/workload";
 import { schema } from "@destack/schema";
-import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
+import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
+import { ViewAddress } from "@destack/view/declare";
 import { expect, onTestFinished, test } from "@destack/test";
 import { TerminalFixture } from "../test/terminal.ts";
 
@@ -17,7 +17,7 @@ async function output(terminal: TerminalFixture, words: readonly string[]): Prom
 test("open a link", async () => {
     const terminal = await TerminalFixture.open({ DESTACK_PROFILE: "local" });
     const { device } = terminal;
-    const link = "destack-local://example/home/inbox";
+    const link = "destack-local:@example/home/home/inbox";
 
     // open the link while a desktop runs
     await using desktop = await new DesktopLock(
@@ -63,14 +63,12 @@ test("open an object", async () => {
     ).acquire();
     const answered = await output(terminal, ["--space", "home", "open", id]);
 
-    // read the windows the desktop shows, and the card's link: its space's address opening the object
+    // read the windows the desktop shows, and the card's link: its address in the home
     const windows = await terminal.device.objects({ window });
     onTestFinished(() => windows.$close());
     const rows = await windows.window.findMany();
-    const { home } = terminal.computer.world.owner;
-    const object = { packageId: card.policy.definition.packageId, type: "card", scope: home, id };
-    const label = SpaceOrigin.format(SpaceAddress.origin(terminal.address("home")));
-    const link = `destack-local://${label}/.destack/open?object=${encodeURIComponent(JSON.stringify(object))}`;
+    const { handle } = SpaceAddress.origin(terminal.address("home"));
+    const link = `destack-local:@${handle}/home/${id}`;
 
     // store one view window of the card's link, which no desktop observed yet
     expect({
@@ -91,7 +89,13 @@ test("open a view", async () => {
         ...SpaceAddress.origin(terminal.address("work")),
         name: "start",
     });
-    const link = `destack-local://${start}/start`;
+    const address = ViewAddress.of({
+        space: terminal.address("work"),
+        installation: "start",
+        view: "start",
+        path: "/",
+    });
+    const link = `destack-local:${address}`;
 
     // open it in the browser
     const printed = await terminal.printed(["open", link, "--browser", "--json"]);

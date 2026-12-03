@@ -8,6 +8,7 @@ import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 import greeterPackage from "../../tests/fixture/greeter/src/package.ts";
 import { ObjectCollection } from "@destack/object/client";
 import accountPackage from "@destack/account/package";
+import { ViewAddress } from "@destack/view/declare";
 
 /** The world of every scenario: the example organization publishing the starter template. */
 const FIXTURES = { organizations: [PUBLISHER], published: ["starter", "viewer", "greeter"] };
@@ -200,9 +201,14 @@ test("serve views live", async () => {
     const listener = terminal.computer.computer;
     const session = await terminal.device.session(terminal.login.id);
     const address = await session.address(await terminal.device.locate(space));
-    const launched = await terminal.device
-        .lookup(session)
-        .open({ space: address, installation: installed, view: "page", path: "/" });
+    const lookup = terminal.device.lookup(session);
+    const opened = ViewAddress.of({
+        space: address,
+        installation: installed,
+        view: "page",
+        path: "/",
+    });
+    const launched = await lookup.open(await lookup.resolve(opened, undefined));
     const traded = await listener.fetch(new Request(launched.url));
     const cookie = present(traded.headers.get("set-cookie"), "the origin's cookie").split(";")[0];
     const fetch = (path: string) =>
