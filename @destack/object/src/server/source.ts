@@ -358,7 +358,7 @@ export class ObjectSource {
     /** Decide who a relayed replica is for: a served object's principal, or the caller. */
     async #follower(
         request: Omit<sync.Subscription, "after">,
-        context: RequestContext,
+        context: FollowContext,
     ): Promise<ReplicaFollower> {
         // find the served object standing for the scope
         const standing = await this.#standing(request.target);
@@ -414,7 +414,7 @@ export class ObjectSource {
     }
 
     /** Read the principal following, refusing an anonymous follower as unauthenticated. */
-    static #principal(context: RequestContext): Subject {
+    static #principal(context: FollowContext): Subject {
         const caller = context.caller();
         if (Caller.isAnonymous(caller)) {
             throw ObjectError.of(
@@ -427,7 +427,7 @@ export class ObjectSource {
     }
 
     /** Require the caller to have `follow` on a principal's object. */
-    async #requireFollow(subject: Subject, context: RequestContext): Promise<void> {
+    async #requireFollow(subject: Subject, context: FollowContext): Promise<void> {
         // require a principal type its followers declare
         const policy = this.store.authorizer.schema.policy(subject);
         if (!Object.hasOwn(policy.definition.permissions, FOLLOW)) {
@@ -453,7 +453,7 @@ export class ObjectSource {
     }
 
     /** Decide whether a caller outside a scope has `replicate` on it, as a relation grants it. */
-    async #mayReplicate(target: string, context: RequestContext): Promise<boolean> {
+    async #mayReplicate(target: string, context: FollowContext): Promise<boolean> {
         // decide the scope's permission, none for a scope type without replicas of its chain
         const scope = await Scope.object(this.store.database.snapshot(), target);
         const policy = this.store.authorizer.schema.policy(scope);
@@ -474,7 +474,7 @@ export class ObjectSource {
     async #requireReplicate(
         target: string,
         resident: readonly Subject[],
-        context: RequestContext,
+        context: FollowContext,
     ): Promise<void> {
         // list the permissions on the caller's objects, at the rows standing for them here
         const authorization = await this.store.authorize(
@@ -1355,10 +1355,24 @@ export class ObjectSource {
             },
         );
 
-        // relay a replica the store follows from elsewhere once it has a position, else stream the store's own rows
-        const pages = isRelayed
-            ? this.#replicateAs(subscription, signal, demand?.take)
-            : this.#own(subscription, replica, signal, demand?.take);
+        // decide the rows for the caller signing the follow as for a caller following itself, else for the store
+        const { after, subject, ...request } = subscription;
+        const follower =
+            subject === undefined
+                ? { subject: this.store.principal }
+                : await this.#signed(publication, request, subject);
+
+        // follow a signer's access rows as a connection does, relay or decide other rows, else stream the store's own rows whole
+        const isAccess = subject !== undefined && publication === this.accessPublication;
+        const pages = isAccess
+            ? this.#signedAccess(
+                  { ...request, ...(after === undefined ? {} : { after }) },
+                  follower,
+                  signal,
+              )
+            : subject !== undefined || isRelayed
+              ? this.replicate(request, after, follower, signal, demand?.take)
+              : this.#own(subscription, replica, signal, demand?.take);
 
         // relay the events the store's followed replicas bring, and the outcomes of the follower's queued mutations, between the pages
         const arrivals: sync.Broadcast[] = [];
@@ -1456,6 +1470,34 @@ export class ObjectSource {
         return true;
     }
 
+    /** Decide who a signed in-process follow is for, as over a connection. */
+    async #signed(
+        publication: sync.Publication,
+        request: Omit<sync.Subscription, "after">,
+        subject: Subject,
+    ): Promise<ReplicaFollower> {
+        // decide as the signer at the store's time, which carries no credential
+        const { clock } = this.store;
+        const context: FollowContext = {
+            caller: () => Caller.of(subject),
+            access: () => AccessContext.of(Caller.of(subject), clock.now()),
+        };
+
+        return publication.audience === "caller"
+            ? { context }
+            : await this.#follower(request, context);
+    }
+
+    /** Follow the access rows a signer's checks read in a scope's chain, recording its request. */
+    async *#signedAccess(
+        subscription: sync.Subscription,
+        follower: ReplicaFollower,
+        signal: AbortSignal,
+    ): AsyncGenerator<sync.Page> {
+        const requested = await this.#record(subscription, this.#inProcessOf(subscription));
+        yield* this.#access(subscription, follower, { signal, closing: signal }, requested);
+    }
+
     /** Follow a scope's ephemeral or external objects in this process, as its signing principal. */
     async *#followSeparate(
         publication: sync.Publication,
@@ -1471,18 +1513,6 @@ export class ObjectSource {
         yield* publication === this.ephemeralPublication
             ? this.#ephemeral(subscription, follower, lifetime, requested)
             : this.#external(subscription, follower, lifetime, requested);
-    }
-
-    // TODO #Incomplete: decide durable rows for an in-process follow's signing subject, as separate storages do
-    /** Relay a replica the store follows to an in-process follower as the store's own principal. */
-    #replicateAs(
-        subscription: sync.Subscription,
-        signal: AbortSignal,
-        reshaped: ((parameters: JsonObject) => Promise<void>) | undefined,
-    ): AsyncGenerator<sync.Page> {
-        const { after, ...request } = subscription;
-
-        return this.replicate(request, after, { subject: this.store.principal }, signal, reshaped);
     }
 
     /** Stream the store's own rows to an in-process follower, following its request. */
@@ -2166,7 +2196,10 @@ export type ReplicaFollower =
           /** The scope containing the follower's scope, when this database has no replica of it. */
           readonly parent?: string;
       }
-    | { readonly context: RequestContext };
+    | { readonly context: FollowContext };
+
+/** What deciding a follower reads of its request: the caller, and its access in a scope. */
+type FollowContext = Pick<RequestContext, "caller" | "access">;
 
 /** How long a stream follows: until its signal aborts, draining once its caller closes. */
 interface StreamLifetime {

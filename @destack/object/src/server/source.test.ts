@@ -1805,27 +1805,7 @@ test("follow a type after another at a chained home", async () => {
     });
 
     // follow the notebooks from a device of ada's, then the notes
-    const objects = { note, notebook };
-    const storage = await TestDatabase.create(DeviceReplica.tables(objects), {
-        environment: world,
-        dialect: "sqlite",
-    });
-    onTestFinished(() => storage.close());
-    const device = await DeviceReplica.open({
-        environment: world,
-        database: storage.database,
-        objects,
-        scope: scope.id,
-        caller: ada,
-        remote: ObjectRemote.signed(store.remote, { subject: ada, actors: [], grants: [] }),
-    });
-    const stop = new AbortController();
-    const running = device.$run(stop.signal);
-    onTestFinished(async () => {
-        stop.abort();
-        await running;
-        await device.$close();
-    });
+    const device = await openDevice({ world, note, notebook, scope, store }, ada);
     const notebooks = device.$collection(notebook).findMany().subscribe();
     onTestFinished(() => notebooks.close());
     await notebooks.ready;
@@ -1839,6 +1819,71 @@ test("follow a type after another at a chained home", async () => {
         notes: (await notes.read()).map((row) => row.title),
     }).toEqual({ notebooks: [], notes: ["Bread"] });
 });
+
+test("decide a chained home's notes for its in-process signer", async () => {
+    // home a space below the universe, and write a note there as ada
+    const chained = await openChained();
+    const { world, ada, note, store } = chained;
+    const context = AccessContext.of(Caller.of(ada), world.clock.now());
+    await store.mutate(context, {
+        id: RequestId.create(world),
+        calls: [note.call("create", { spaceId: chained.scope.id, title: "Bread" })],
+    });
+
+    // follow the notes from a device of ada's and one of another person's, signed in process
+    const other = principal.user.reference(Scope.universe.id, users.other);
+    const follow = async (caller: typeof ada) => {
+        const device = await openDevice(chained, caller);
+        const notes = device.$collection(note).findMany().subscribe();
+        onTestFinished(() => notes.close());
+        await notes.ready;
+
+        return (await notes.read()).map((row) => row.title);
+    };
+
+    // expect only ada's device to receive her note, as the other person cannot read the space
+    expect({ ada: await follow(ada), other: await follow(other) }).toEqual({
+        ada: ["Bread"],
+        other: [],
+    });
+});
+
+/** Open a device of a chained space's notes and notebooks, signed in process as a caller. */
+async function openDevice(
+    chained: Pick<
+        Awaited<ReturnType<typeof openChained>>,
+        "world" | "note" | "notebook" | "scope" | "store"
+    >,
+    caller: Awaited<ReturnType<typeof openChained>>["ada"],
+) {
+    // store the device's rows in a local database
+    const { world, note, notebook, scope, store } = chained;
+    const objects = { note, notebook };
+    const storage = await TestDatabase.create(DeviceReplica.tables(objects), {
+        environment: world,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+
+    // follow the space through the store's in-process remote, signed as the caller
+    const device = await DeviceReplica.open({
+        environment: world,
+        database: storage.database,
+        objects,
+        scope: scope.id,
+        caller,
+        remote: ObjectRemote.signed(store.remote, { subject: caller, actors: [], grants: [] }),
+    });
+    const stop = new AbortController();
+    const running = device.$run(stop.signal);
+    onTestFinished(async () => {
+        stop.abort();
+        await running;
+        await device.$close();
+    });
+
+    return device;
+}
 
 /** Home a space below the universe's home in process, with notes and notebooks, owned by ada. */
 async function openChained() {
