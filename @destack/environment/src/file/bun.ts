@@ -400,18 +400,13 @@ export class BunFileSystem implements FileSystem {
     }
 
     /** Watch a path until the signal aborts, as the host's watcher reports its changes. */
-    async watch(path: string, options: WatchOptions = {}): Promise<AsyncIterable<FileEvent>> {
-        // start the host's watcher, then list the names whose later changes it reports
+    watch(path: string, options: WatchOptions = {}): Promise<AsyncIterable<FileEvent>> {
+        // start the host's watcher, taking the wall time it started at
         const recursive = options.recursive ?? false;
+        const started = Date.now();
         const watcher = BunFileSystem.#listen(path, recursive, options.signal);
-        try {
-            const entries = await this.readDirectory(path, { recursive });
 
-            return this.#watched(path, entries, watcher.names, watcher.close);
-        } catch (error) {
-            watcher.close();
-            throw error;
-        }
+        return Promise.resolve(this.#watched(path, started, watcher.names, watcher.close));
     }
 
     /** Start the host's watcher of a path at once, buffering its changes until read. */
@@ -476,28 +471,29 @@ export class BunFileSystem implements FileSystem {
         return { names, close };
     }
 
-    /** Read a watch's changes, closing its watcher however the reading ends. */
+    /** Classify a watch's changes until it ends, closing the host's watcher after. */
     async *#watched(
         path: string,
-        entries: readonly DirectoryEntry[],
+        started: number,
         names: AsyncIterable<string | null>,
         close: () => void,
     ): AsyncIterable<FileEvent> {
         try {
-            yield* this.#classified(path, entries, names);
+            yield* BunFileSystem.#classified(path, started, names);
         } finally {
             close();
         }
     }
 
-    /** Classify a watch's changed names as created, modified or removed by the names it knows. */
-    async *#classified(
+    /** Classify a watch's changes by each path's birth, since the watch started or before. */
+    static async *#classified(
         path: string,
-        entries: readonly DirectoryEntry[],
+        started: number,
         names: AsyncIterable<string | null>,
     ): AsyncIterable<FileEvent> {
-        // know the names present at the start
-        const known = new Set(entries.map((entry) => entry.name));
+        // remember the paths created and removed while watching, as a host may report each twice
+        const created = new Set<string>();
+        const removed = new Set<string>();
 
         // read each change until the watcher closes
         for await (const name of names) {
@@ -506,17 +502,32 @@ export class BunFileSystem implements FileSystem {
                 throw new TypeError(`the host reported a change under '${path}' without its path`);
             }
 
-            // classify the change by the names known, a removal once, as a host may report it twice
-            const isPresent = await this.exists(join(path, name));
-            if (!isPresent) {
-                if (known.delete(name)) {
+            // read the path's birth, absent once removed
+            const status = await stat(join(path, name)).catch((error: unknown) => {
+                const refusal = BunFileSystem.refusal(error, `read ${join(path, name)}`);
+                if (FileSystemError.is(refusal, "FILE_NOT_FOUND")) {
+                    return undefined;
+                }
+                throw refusal;
+            });
+
+            // remove a missing path once
+            if (status === undefined) {
+                created.delete(name);
+                if (!removed.has(name)) {
+                    removed.add(name);
                     yield { kind: "remove", path: name };
                 }
-            } else if (known.has(name)) {
-                yield { kind: "modify", path: name };
-            } else {
-                known.add(name);
+            }
+            // create a path born since the start or removed before, once
+            else if ((status.birthtimeMs >= started || removed.has(name)) && !created.has(name)) {
+                removed.delete(name);
+                created.add(name);
                 yield { kind: "create", path: name };
+            }
+            // modify a known path
+            else {
+                yield { kind: "modify", path: name };
             }
         }
     }
