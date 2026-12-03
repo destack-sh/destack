@@ -214,6 +214,7 @@ async function openSample(
                         ),
                     environment,
                 }),
+            instruments: null,
         },
     };
 }

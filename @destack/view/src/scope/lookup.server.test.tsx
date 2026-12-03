@@ -110,6 +110,7 @@ test("show a mention in a server render", async () => {
             packages: new Map(),
             origin: unreachable,
             connect: unreachable,
+            instruments: null,
         }),
     );
     const html = await response.text();

@@ -180,10 +180,11 @@ export async function mount(
             const [keybindings, setKeybindings] = createSignal(first.keybindings, {
                 ownedWrite: true,
             });
+            const spanning = { scope: instruments, display: environment.display };
             const actions = new ActionRegistry({
                 keybindings,
                 keys: view.keys,
-                instruments: { scope: instruments, display: environment.display },
+                instruments: spanning,
             });
             const mounted: ViewMount = {
                 context,
@@ -198,6 +199,7 @@ export async function mount(
                 origin: call,
                 connect,
                 signal: stopping.signal,
+                instruments: spanning,
             };
             const dispose = await instruments.span("destack.page.hydrate", {}, () =>
                 hydrate(

@@ -10,7 +10,6 @@ import { PageRoot } from "./root.ts";
 import { ObjectLookup } from "../scope/lookup.ts";
 import {
     ObjectLookupContext,
-    PageInstrumentsContext,
     TelemetryContext,
     type ViewMount,
     ViewMountContext,
@@ -34,7 +33,7 @@ export interface ViewRootProperties {
 
 /** Render a view's components under its environment, telemetry, localization and mount. */
 export function ViewRoot(properties: ViewRootProperties): JSX.Element {
-    // provide the environment, the package's telemetry and the instruments spanning the page
+    // provide the environment and the package's telemetry
     const telemetry = TelemetryScope.of(properties.package, properties.environment.telemetry);
     const localized = () =>
         createComponent(LocaleContext, {
@@ -52,24 +51,19 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
             return createComponent(TelemetryContext, {
                 value: telemetry,
                 get children() {
-                    return createComponent(PageInstrumentsContext, {
-                        value: { scope: telemetry, display: properties.environment.display },
-                        get children() {
-                            return mount === undefined
-                                ? localized()
-                                : createComponent(ViewMountContext, {
-                                      value: mount,
+                    return mount === undefined
+                        ? localized()
+                        : createComponent(ViewMountContext, {
+                              value: mount,
+                              get children() {
+                                  return createComponent(ObjectLookupContext, {
+                                      value: new ObjectLookup(mount),
                                       get children() {
-                                          return createComponent(ObjectLookupContext, {
-                                              value: new ObjectLookup(mount),
-                                              get children() {
-                                                  return localized();
-                                              },
-                                          });
+                                          return localized();
                                       },
                                   });
-                        },
-                    });
+                              },
+                          });
                 },
             });
         },

@@ -87,6 +87,7 @@ test("keep a draft after a pause", async () => {
                 open: refuse,
                 origin: refuse,
                 connect: refuse,
+                instruments: null,
             },
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,

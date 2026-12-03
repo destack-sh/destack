@@ -27,6 +27,8 @@ export interface ViewMount {
     readonly connect: (path: string, scope: string) => ObjectConnection;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */
     readonly signal: AbortSignal;
+    /** What spans the page's runs and moves, null where nothing exports telemetry. */
+    readonly instruments: PageInstruments | null;
 }
 
 /** What an unmounted view's reads wait on: a mount that never comes, as at build. */
@@ -56,9 +58,6 @@ export interface PageInstruments {
     /** The display painting the page. */
     readonly display: Display;
 }
-
-/** What the mounted page spans with, null where a test renders without a page. */
-export const PageInstrumentsContext = createContext<PageInstruments | null>(null);
 
 /** The telemetry of the package rendering, on the server and in the browser alike. */
 export const TelemetryContext = createContext<TelemetryScope>();

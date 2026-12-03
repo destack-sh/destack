@@ -183,6 +183,7 @@ async function renderCards(
         packages: new Map(),
         origin: unreachable,
         connect: unreachable,
+        instruments: null,
     });
 
     return await server.respond(
