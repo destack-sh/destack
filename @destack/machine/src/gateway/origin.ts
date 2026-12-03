@@ -45,6 +45,7 @@ import {
     ModuleResolution,
     BuildManifest,
     ViewDescription,
+    ViewPath,
 } from "@destack/package/manifest";
 import type { PackageFile } from "@destack/package/file";
 import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
@@ -64,7 +65,6 @@ import {
     EXAMPLE_VIEW,
     ViewContext,
     ViewEntry,
-    ViewPath,
     ViewState,
 } from "@destack/view/declare";
 import { LINK_SECRET_HEADER } from "@destack/object/server";
