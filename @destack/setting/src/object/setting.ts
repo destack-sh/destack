@@ -284,7 +284,7 @@ export const SettingValue = {
             return {
                 ready: Promise.all(followed.map((live) => live.ready)).then(() => {}),
                 read,
-                watch: (signal) => watchChain(followed, read, signal),
+                watch: (signal) => watchChain(followed, node.$ready, read, signal),
                 close: async () => {
                     await Promise.all(followed.map((live) => live.close()));
                 },
@@ -309,15 +309,24 @@ export const SettingValue = {
     },
 };
 
-/** Yield a chain's values at each change of its queries, each that differs from the last. */
+/** Yield at once, then again as the caller's access rows arrive or the replica closes. */
+async function* arrival(ready: Promise<void>): AsyncGenerator<readonly unknown[]> {
+    yield [];
+    await ready;
+    yield [];
+}
+
+/** Yield a chain's values at each change and as access arrives, each that differs from the last. */
 async function* watchChain(
     followed: readonly Subscription<readonly unknown[]>[],
+    ready: Promise<void>,
     read: () => Promise<SettingChain>,
     signal: AbortSignal,
 ): AsyncGenerator<SettingChain> {
-    // read again at each change of any query, offline too
+    // read again at each change of any query, offline too, and once the caller's access rows place the chain
+    // TODO #Incomplete: follow a chain that changes later, such as a scope moving, once replicas signal access changes
     const changes = Observable.latest(
-        followed.map((live) => live.watch(signal)),
+        [...followed.map((live) => live.watch(signal)), arrival(ready)],
         () => undefined,
     );
     let last: string | undefined;
