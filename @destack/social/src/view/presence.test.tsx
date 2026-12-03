@@ -136,6 +136,7 @@ test("show and leave a presence", async () => {
                 open: refuse,
                 origin: refuse,
                 connect: refuse,
+                instruments: null,
             },
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,
