@@ -135,7 +135,6 @@ import {
     createClient,
     ObjectRemote,
     ObjectConnection,
-    ObjectCollection,
 } from "@destack/object/client";
 import { type Credential, Session } from "@destack/account/client";
 import { graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
@@ -1160,21 +1159,6 @@ export class Space {
             bookmark: new Bookmark(),
             environment: this.machine.environment,
         });
-    }
-
-    /** Call the account package as the machine, or as a principal of the space. */
-    accounts(subject?: Subject): ObjectClient<ObjectsOf<typeof accountPackage>> {
-        return ObjectCollection.http(
-            accountPackage,
-            {
-                url: PackageMount.url(this.universe.origin, accountPackage.id),
-                fetch:
-                    subject === undefined
-                        ? this.machine.fetch(accountPackage.id)
-                        : this.session(this.identityOf(subject).granted).fetch(accountPackage.id),
-            },
-            this.machine.environment,
-        );
     }
 
     /** Replicate account rows: the machine's own as the machine, the rest as the space. */
@@ -2979,7 +2963,7 @@ export class Space {
             return;
         }
 
-        await this.accounts().placement.report({
+        await this.session(this.machine.credential).client(accountPackage).placement.report({
             accountId: placement.scope,
             id: this.id,
             epoch: placement.epoch,
@@ -3367,10 +3351,12 @@ export class Space {
         const { directory, environment } = this.machine;
         for (const use of await Reading.uses(page, environment.crypto)) {
             // record the usage at the payer's home, whose seller reads it under the payer's grant
-            const payer = await this.accounts().placement.payer({
-                accountId: use.accountId,
-                id: this.id,
-            });
+            const payer = await this.session(this.machine.credential)
+                .client(accountPackage)
+                .placement.payer({
+                    accountId: use.accountId,
+                    id: this.id,
+                });
             const home = Account.home(payer);
             const fetch = this.machine.fetch(stackPackage.id);
             const stack = directory.client(stackPackage, home, fetch, environment);

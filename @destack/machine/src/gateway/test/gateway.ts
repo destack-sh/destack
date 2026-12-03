@@ -112,7 +112,7 @@ export function openGateway(
             },
             machine: {
                 directory,
-                accounts: () => space.machine.accounts(),
+                session: () => space.machine.session(),
                 fetch: (audience, binding) => space.machine.fetch(audience, binding),
                 authorize: (audience, binding) => space.machine.authorize(audience, binding),
                 traffic: options.traffic ?? new Traffic(),

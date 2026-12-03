@@ -12,6 +12,7 @@ import {
     Directory,
     type Enrollment,
     Issuer,
+    type Credential,
     type MachineKey,
     Session,
     type TokenBinding,
@@ -230,6 +231,8 @@ export class Machine {
     readonly scope: TelemetryScope;
     /** The identity the machine proves with the key the universe enrolled. */
     readonly identity: MachineKey;
+    /** This machine's credential, which reads its enrollment at each call. */
+    readonly credential: Credential;
     /** The machine's root keys, wrapping vault and space keys. */
     readonly keyring: Keyring;
     /** The machine's own database, with its replicas. */
@@ -334,6 +337,10 @@ export class Machine {
         this.keyring = options.keyring;
         this.database = options.database;
         this.directory = new Directory(options.database.snapshot());
+        this.credential = {
+            authorize: async (request, audience, binding) =>
+                await this.authorize(audience, binding)(request),
+        };
         const { snapshot } = this.directory;
         this.verifier = new TokenVerifier({
             issuers: async (issuer) =>
@@ -808,32 +815,19 @@ export class Machine {
         );
     }
 
-    /** Connect to the account package of this machine's enrollment as this machine. */
-    async accounts(): Promise<ObjectClient<ObjectsOf<typeof accountPackage>>> {
-        const enrollment = await this.enrolled("serving spaces");
-
-        return ObjectCollection.http(
-            accountPackage,
-            {
-                url: PackageMount.url(enrollment.universe.origin, accountPackage.id),
-                fetch: this.#fetchAs(enrollment, accountPackage.id),
-            },
-            this.environment,
-        );
+    /** Open this machine's session at the universe of its enrollment. */
+    async session(): Promise<Session> {
+        return this.#session(await this.enrolled("calling packages"));
     }
 
     /** Open the registry of this machine's spaces' identities at the universe. */
     async identities(): Promise<IdentityRegistry> {
-        return IdentityRegistry.client(await this.accounts());
+        return IdentityRegistry.client((await this.session()).client(accountPackage));
     }
 
     /** Create a fetch calling a package as this machine, in a space when given. */
     fetch(audience: PackageId, binding: Pick<TokenBinding, "partition"> = {}): Fetch {
-        return async (request) => {
-            const enrollment = await this.enrolled("calling packages");
-
-            return this.#fetchAs(enrollment, audience, binding)(request);
-        };
+        return async (request) => (await this.session()).fetch(audience, binding)(request);
     }
 
     /** Add this machine's token for a package to a request, such as a connection's upgrade. */
@@ -918,17 +912,17 @@ export class Machine {
     /** Announce what this machine runs to its account: its version, runtimes and host. */
     async announce(): Promise<void> {
         const enrollment = await this.enrolled("reporting telemetry");
-        await (
-            await this.accounts()
-        ).machine.report({
-            accountId: enrollment.accountId,
-            id: this.id,
-            version: this.destack.newest,
-            runtimes: this.runtimes.flatMap((runtime) =>
-                runtime.name === PROCESS_RUNTIME ? [] : [runtime.name],
-            ),
-            ...(await this.#describe()),
-        });
+        await this.#session(enrollment)
+            .client(accountPackage)
+            .machine.report({
+                accountId: enrollment.accountId,
+                id: this.id,
+                version: this.destack.newest,
+                runtimes: this.runtimes.flatMap((runtime) =>
+                    runtime.name === PROCESS_RUNTIME ? [] : [runtime.name],
+                ),
+                ...(await this.#describe()),
+            });
     }
 
     /** Enroll this machine under an account as a self-hosted machine with a new key. */
@@ -976,14 +970,7 @@ export class Machine {
         this.#closeConnections();
 
         // delete the machine at its universe, then forget its key
-        const accounts = ObjectCollection.http(
-            accountPackage,
-            {
-                url: PackageMount.url(enrollment.universe.origin, accountPackage.id),
-                fetch: this.#fetchAs(enrollment, accountPackage.id),
-            },
-            this.environment,
-        );
+        const accounts = this.#session(enrollment).client(accountPackage);
         await accounts.machine.delete({
             accountId: enrollment.accountId,
             id: this.id,
@@ -1858,9 +1845,9 @@ export class Machine {
         const universe = UniverseOrigin.of(enrollment.universe);
         const { issuer } = universe;
         const account = enrollment.accountId;
+        const accounts = this.#session(enrollment).client(accountPackage);
         const relay =
-            relayed.url ??
-            (await (await this.accounts()).machine.tunnel({ accountId: account, id: this.id })).url;
+            relayed.url ?? (await accounts.machine.tunnel({ accountId: account, id: this.id })).url;
         const url = relayed.url ?? `${relay}${TUNNEL_PATH}`;
         const binding = { lifetime: TUNNEL_TOKEN_LIFETIME_MILLISECONDS };
         const tunnel = TunnelClient.open({
@@ -1891,9 +1878,7 @@ export class Machine {
 
     /** Publish the machine's tunnel at its relay until it lapses. */
     async #publish(enrollment: MachineEnrollment, relay: string, lapsesAt: number): Promise<void> {
-        await (
-            await this.accounts()
-        ).machine.relay({
+        await this.#session(enrollment).client(accountPackage).machine.relay({
             accountId: enrollment.accountId,
             id: this.id,
             url: relay,
@@ -1901,21 +1886,16 @@ export class Machine {
         });
     }
 
-    /** Wrap the machine's network to call a package as the machine. */
-    #fetchAs(
-        enrollment: MachineEnrollment,
-        audience: PackageId,
-        binding: Pick<TokenBinding, "partition"> = {},
-    ): Fetch {
+    /** Open this machine's session at the universe of an enrollment. */
+    #session(enrollment: MachineEnrollment): Session {
         const send: Fetch = (request) => this.send(request);
-        const session = new Session(this.identity.at(Machine.#issuer(enrollment), send), {
+
+        return new Session(this.identity.at(Machine.#issuer(enrollment), send), {
             universe: enrollment.universe.origin,
             send,
             bookmark: new Bookmark(),
             environment: this.environment,
         });
-
-        return session.fetch(audience, binding);
     }
 
     /** Read the issuer of this machine's tokens: its universe's. */
