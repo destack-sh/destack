@@ -180,7 +180,11 @@ export async function mount(
             const [keybindings, setKeybindings] = createSignal(first.keybindings, {
                 ownedWrite: true,
             });
-            const actions = new ActionRegistry({ keybindings, keys: view.keys });
+            const actions = new ActionRegistry({
+                keybindings,
+                keys: view.keys,
+                instruments: { scope: instruments, display: environment.display },
+            });
             const mounted: ViewMount = {
                 context,
                 clients,
