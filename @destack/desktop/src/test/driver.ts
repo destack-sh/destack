@@ -35,6 +35,10 @@ export class DesktopDriver implements Driver<DesktopStep, DesktopObservation> {
     static readonly interaction = desktopInteraction;
     /** The settings its worlds run with: SQLite in WAL, synchronous NORMAL, as in production. */
     static readonly configuration = { durability: "normal" };
+    /** Reach a scenario's start by restoring its `from`'s world image. */
+    static readonly from = "image";
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = {};
 
     /** The laptop the desktop runs on. */
     readonly #laptop: TestComputer;

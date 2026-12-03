@@ -42,6 +42,10 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
     static readonly interaction = textInteraction;
     /** The settings of the worlds: none change a text's numbers. */
     static readonly configuration = {};
+    /** Reach a scenario's start by restoring its `from`'s world image. */
+    static readonly from = "image";
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = {};
 
     /** The world whose clock and telemetry the scenario reads. */
     readonly #simulation: Simulation;

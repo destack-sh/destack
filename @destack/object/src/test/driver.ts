@@ -44,6 +44,10 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
     static readonly interaction = objectInteraction;
     /** The settings its worlds run with: the test database's. */
     static readonly configuration = {};
+    /** Reach a scenario's start by restoring its `from`'s world image. */
+    static readonly from = "image";
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = {};
 
     /** The world. */
     readonly #simulation: Simulation;

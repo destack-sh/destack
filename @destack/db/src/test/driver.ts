@@ -42,6 +42,10 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
     static readonly interaction = databaseInteraction;
     /** The settings of the worlds: test databases commit without flushing to disk. */
     static readonly configuration = { durability: "off" };
+    /** Reach a scenario's start by restoring its `from`'s world image. */
+    static readonly from = "image";
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = {};
 
     /** The world the database runs in. */
     readonly #simulation: Simulation;
