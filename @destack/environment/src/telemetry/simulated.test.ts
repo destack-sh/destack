@@ -95,7 +95,9 @@ test("count overlapping spans once as busy", () => {
     );
     const expected =
         (durations.get("outer") ?? Number.NaN) + (durations.get("after") ?? Number.NaN);
-    expect(telemetry.busy).toBeCloseTo(expected, 6);
+
+    // allow the four ends' rounding to whole nanoseconds in the spans' durations, 2 ns at most
+    expect(telemetry.busy).toBeCloseTo(expected, 5);
 });
 
 test("name each host on its signals", async () => {
