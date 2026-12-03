@@ -483,11 +483,22 @@ export class Universe implements AsyncDisposable {
                     environment: options.environment,
                     health: new Health(implementation.package.name),
                     resources: new ResourceContext(),
-                    authenticate: (request) =>
-                        AccountAuthentication.bearer(request, verifier, {
-                            audience: implementation.package.id,
+                    authenticate: async (request) => {
+                        // take a bearer token, else the session of the universe's own pages at the issuer's package
+                        const audience = implementation.package.id;
+                        const bearer = await AccountAuthentication.bearer(request, verifier, {
+                            audience,
                             now: clock.now(),
-                        }),
+                        });
+                        const isIssuer = audience === accountPackage.id;
+
+                        return (
+                            bearer ??
+                            (isIssuer
+                                ? await (await signIn.promise).authenticate(request, audience)
+                                : undefined)
+                        );
+                    },
                     authorizeMachine: async () => {},
                     drainTimeout: DRAIN_MILLISECONDS,
                     ready,
