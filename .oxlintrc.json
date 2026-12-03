@@ -469,7 +469,7 @@
                 {
                     "directory": "@destack/sync",
                     "name": "@destack/sync",
-                    "description": "Synchronize database rows to subscribers and local replicas, as each commit lands."
+                    "description": "Synchronize database rows to subscribers and local replicas on each commit."
                 },
                 {
                     "directory": "@destack/telemetry",
@@ -494,7 +494,7 @@
                 {
                     "directory": "@destack/tunnel",
                     "name": "@destack/tunnel",
-                    "description": "Carry HTTP requests over one WebSocket session between a machine and a relay, as a tunnel."
+                    "description": "Tunnel HTTP requests over one WebSocket session between a machine and a relay."
                 },
                 {
                     "directory": "@destack/ui",
