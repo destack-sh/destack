@@ -12,6 +12,11 @@ export class PrintTransport implements MailTransport {
 
     /** Print one email's address, subject and plain text body. */
     async send(mail: Mail): Promise<void> {
-        await this.#print(`email to ${mail.to}: ${mail.subject}\n\n${mail.text}\n`);
+        await this.#print(PrintTransport.print(mail));
+    }
+
+    /** Write an email as printed: a line with its address and subject, then its plain text body. */
+    static print(mail: Mail): string {
+        return `email to ${mail.to}: ${mail.subject}\n\n${mail.text}\n`;
     }
 }
