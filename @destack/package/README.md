@@ -326,7 +326,7 @@ Name each file after the one thing it holds, in one singular word.
 Write every part file in the same order: constants, actions, styles, properties, then the part.
 A view's `root.tsx` exports its part as `Root`.
 
-```tsx
+```text
 /** The most tasks a lane shows before it scrolls. */
 const ROWS = 50;
 
@@ -350,7 +350,7 @@ export function Lane(properties: LaneProperties): JSX.Element {
 
 Import a ui kit as a module where a part shares its name.
 
-```tsx
+```text
 import * as board from "@destack/ui/board";
 
 export function Board(properties: BoardProperties): JSX.Element {
