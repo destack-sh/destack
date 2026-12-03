@@ -255,7 +255,8 @@ export class Project {
             await files.readFile(join(workspace.root, "bun.lock")),
             crypto,
         );
-        const digests = [...packages, ["bun.lock", lockfile]];
+        const linked = await this.#linked(workspace.root);
+        const digests = [...packages, ...linked, ["bun.lock", lockfile]];
 
         // key the run by its tiers, database and test variables, never by its files
         const selection = { tiers: options.tiers ?? DEFAULT_TIERS, database: options.database };
@@ -267,6 +268,50 @@ export class Project {
             { digests, runtime: process.runtime.revision, selection, variables },
             crypto,
         );
+    }
+
+    /** Key each package linked in from outside the workspace, by name. */
+    async #linked(root: string): Promise<(readonly [string, Digest | string])[]> {
+        // list the installed packages, scoped ones below their scope
+        const { files } = this.environment;
+        const modules = join(root, "node_modules");
+        const entries = (await files.exists(modules)) ? await files.readDirectory(modules) : [];
+        const scoped = await Promise.all(
+            entries.map(async (entry) =>
+                entry.name.startsWith("@") && entry.kind === "directory"
+                    ? (await files.readDirectory(join(modules, entry.name))).map((each) => ({
+                          ...each,
+                          name: `${entry.name}/${each.name}`,
+                      }))
+                    : [entry],
+            ),
+        );
+
+        // key the links leading outside the workspace, which its lockfile does not pin
+        const keyed = await Promise.all(
+            scoped
+                .flat()
+                .filter((entry) => entry.kind === "symlink")
+                .toSorted((left, right) => left.name.localeCompare(right.name))
+                .map(async ({ name }) => {
+                    // follow the link, keying only a target outside the workspace
+                    const target = await files.realPath(join(modules, name));
+                    if (!relative(root, target).startsWith("..")) {
+                        return [];
+                    }
+
+                    // key an installed one by its versioned path, and a checked out one by its blobs
+                    if (target.includes("/node_modules/")) {
+                        return [[name, target] as const];
+                    } else {
+                        const checkout = await Checkout.list(target, this.environment, "directory");
+
+                        return [[name, await checkout.identify(target)] as const];
+                    }
+                }),
+        );
+
+        return keyed.flat();
     }
 
     /** Run the Bun targets, then the Node targets, writing results into a directory if given. */
