@@ -7,7 +7,7 @@ import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/l
 import { LocaleContext } from "../page/locale.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { PageRoot } from "../page/root.ts";
-import { Operation, type PropertiesOf, Scenario } from "@destack/package/declare";
+import { Operation, type PropertiesOf, Scenario } from "@destack/scenario";
 import { CallStep } from "@destack/object";
 import type { Globals } from "../scenario/interaction.ts";
 import { View } from "../declare/view.ts";

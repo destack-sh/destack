@@ -1,7 +1,7 @@
 import { type Message, t } from "@destack/locale";
 import { ActionInput, type ActionValue, ObjectFilter } from "@destack/object";
 import { Condition, type JsonCondition, now } from "@destack/db";
-import { defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For, useEnvironment } from "@destack/view";
