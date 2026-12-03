@@ -873,7 +873,7 @@ export class Device<
         } else if (alias !== undefined) {
             return (await this.locate(alias)).placement.space;
         } else if (name === HOME_SPACE) {
-            return Account.home((await session.personal()).id);
+            return Account.home((await session.personal(session.credential.userId)).id);
         }
 
         // find the person's one space of that name among every account's
@@ -991,7 +991,7 @@ export class Device<
         // enroll a machine that is not enrolled, as the person
         const recorded = await this.loopback.computer();
         const session = await this.session(signedIn.id);
-        const personal = await session.personal();
+        const personal = await session.personal(session.credential.userId);
         if (recorded.enrollment?.status !== "enrolled") {
             await this.machine().computer.enroll({
                 deviceId: recorded.scope,

@@ -314,7 +314,8 @@ test("record each start", async () => {
 test("send desktop telemetry", async () => {
     const { home: computer, login } = await TestComputer.home();
     const { device, machine } = computer;
-    const home = accountObject.Account.home((await (await device.session(login)).personal()).id);
+    const session = await device.session(login);
+    const home = accountObject.Account.home((await session.personal(session.credential.userId)).id);
 
     // export a desktop's failure log to the home's observability as its person
     const now = computer.clock.now();
