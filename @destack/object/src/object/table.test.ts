@@ -1,7 +1,7 @@
 import { Expression } from "@destack/db";
 import { expect, test, onTestFinished, refusal } from "@destack/test";
 import { ObjectTable } from "./table.ts";
-import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { type Call, RequestId, Scope } from "@destack/sync";
 import { AccessContext, Caller, none, accessRole, Role, Manager } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
@@ -11,6 +11,7 @@ import { defineObject, field, ObjectPolicy, role, tablesOf } from "../index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
 
 test("read removed fields by column", () => {
     // convert a label from a removed task kind and the kept title, and rename the old summary
@@ -92,7 +93,7 @@ test("store predefined rows", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

@@ -1237,6 +1237,15 @@ export class ObjectSource {
         return publication;
     }
 
+    /** Open a publisher for a follower below in this process, such as a home of a space. */
+    publisher(follower: Subject): sync.Publisher {
+        return {
+            stream: (subscription, signal) =>
+                this.replicate(subscription, subscription.after, { subject: follower }, signal),
+            request: async (subscription) => await this.request(subscription),
+        };
+    }
+
     /** Record a caller's request here, which the stream serving it follows on any instance. */
     async request(
         subscription: sync.Subscription,

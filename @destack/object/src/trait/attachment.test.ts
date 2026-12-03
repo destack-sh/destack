@@ -33,6 +33,7 @@ import { testCallKey } from "@destack/object/test";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
 
 /** The space containing the objects. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000003");
@@ -248,7 +249,7 @@ test("map attached types", async () => {
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => storage.close());
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -503,7 +504,7 @@ async function serveObjects(objects: Readonly<Record<string, ObjectType>>) {
     await openSpace(storage.database, world, spaceId);
 
     // decide every call as the current user
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

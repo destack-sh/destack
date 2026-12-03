@@ -1,4 +1,4 @@
-import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { principal, relation } from "@destack/access";
 import { defineDatabase, type JsonCondition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -20,6 +20,7 @@ import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import type { Environment } from "@destack/environment";
+import { ObjectStore } from "../server/store.ts";
 
 /** The space with the notes. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000d2");
@@ -65,7 +66,7 @@ test("search searchable fields", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -160,7 +161,7 @@ test("search text across chunks", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

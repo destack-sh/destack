@@ -2,12 +2,13 @@ import { none, universe } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { testCallKey } from "@destack/object/test";
-import { testEvents, serversOf, TestObjectStore } from "../../src/test/index.ts";
+import { testEvents, serversOf } from "../../src/test/index.ts";
 import { Scope } from "@destack/sync";
 import { type UniverseDirectory, RemoteStore } from "../../src/server/index.ts";
 import { claimMethods, claimTable, defineObject } from "../../src/index.ts";
 import type { Environment } from "@destack/environment";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../../src/server/store.ts";
 
 /** The universe's claimed names, which only its principal changes in these tests. */
 export const claim = defineObject(
@@ -40,7 +41,7 @@ export async function serveClaims(
     await new TestAccess(database, environment).replicateOwner(Scope.universe, owner);
 
     // serve the claims, claiming the names of nothing it writes itself
-    const store = await TestObjectStore.receive(Scope.universe, {
+    const store = await ObjectStore.memory(Scope.universe, {
         chain: async () => undefined,
         environment,
         principal: owner,

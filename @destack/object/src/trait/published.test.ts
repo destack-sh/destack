@@ -14,7 +14,7 @@ import type { Environment } from "@destack/environment";
 import { type Identifier, present, schema } from "@destack/schema";
 import { type Call, type Page, Scope, RequestId, type Subscription } from "@destack/sync";
 import { defineObject, field, published, QUERIES_PUBLICATION } from "../index.ts";
-import type { ObjectStore } from "../server/index.ts";
+import { ObjectStore } from "../server/index.ts";
 import { Package } from "../declare/package.ts";
 import type { ObjectType } from "../object/object.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -595,7 +595,7 @@ async function openPublishing(): Promise<{
         events: await testEvents(followed.database, world),
         origin: { package: space.package },
     });
-    const owner = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const owner = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

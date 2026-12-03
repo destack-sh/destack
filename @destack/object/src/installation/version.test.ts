@@ -1,6 +1,6 @@
 import { Table } from "@destack/db";
 import { principal } from "@destack/access";
-import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import type { CallableName, MethodOutput } from "../index.ts";
 import { expect, onTestFinished, test } from "@destack/test";
 import { TestDatabase } from "@destack/db/test";
@@ -11,6 +11,7 @@ import { openSpace, spacePrincipal, space } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
+import { ObjectStore } from "../server/store.ts";
 
 /** The space containing the objects. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
@@ -45,7 +46,7 @@ test("number versions per parent", async () => {
     );
 
     // create versions numbered from one, taking the number the runtime assigns
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

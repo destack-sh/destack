@@ -1,4 +1,4 @@
-import { testSimulation, serversOf, testEvents, TestObjectStore } from "../test/index.ts";
+import { testSimulation, serversOf, testEvents } from "../test/index.ts";
 import { expect, onTestFinished, refusal, test, single } from "@destack/test";
 import { TestDatabase } from "@destack/db/test";
 import { defineDatabase, eq } from "@destack/db";
@@ -180,7 +180,7 @@ test("declare records in reference order", async () => {
                 updatedAt: 0,
             }),
     );
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -340,7 +340,7 @@ async function serve(
     database: DatabaseConnection,
     release?: ObjectStore["release"],
 ): Promise<ObjectStore> {
-    return await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    return await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         ...(release === undefined ? {} : { release }),
         chain: async () => undefined,
         environment: world,
@@ -772,7 +772,7 @@ test("adopt and release records", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -1139,7 +1139,7 @@ test("restore declared records", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -1394,7 +1394,7 @@ test("retire a controlled object first", async () => {
                 updatedAt: 0,
             }),
     );
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

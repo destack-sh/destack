@@ -198,7 +198,7 @@ async function serveHomes(world: Environment, options: { readonly isFollowing?: 
     );
 
     // serve the preferences at home
-    const home = await TestObjectStore.receive(space.reference(Scope.universe.id, personId), {
+    const home = await ObjectStore.memory(space.reference(Scope.universe.id, personId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(personId),
@@ -971,7 +971,7 @@ test("allow only moving calls when fenced", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

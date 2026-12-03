@@ -4,7 +4,7 @@ import type { Health } from "./health.ts";
 import { Casing } from "../object/name.ts";
 import { RelationGraph } from "../query/query.ts";
 import { CLIENT_HEAD_HEADER, ROUTE_HEADER } from "../workload/start.ts";
-import type { BlobStorage } from "@destack/resource";
+import { type BlobStorage, MemoryBlobStorage } from "@destack/resource";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { CallError } from "../error/call.ts";
 import { PackageVersion, type PackageId } from "@destack/package";
@@ -23,6 +23,7 @@ import {
     type TableMapping,
     Manager,
 } from "@destack/access";
+import * as accessControl from "@destack/access";
 import { Authorizer, type Reader, Access, type ChainOptions } from "@destack/access/authorizer";
 import {
     type ObjectReference,
@@ -45,7 +46,10 @@ import {
     type Table,
     Change,
     LogPosition,
+    defineDatabase,
 } from "@destack/db";
+import { tablesOf } from "../stack/db.ts";
+import objectPackage from "../package.ts";
 import {
     type Alarm,
     BlobStore,
@@ -393,6 +397,13 @@ export type ObjectStoreOptions = Omit<
           }
     );
 
+/** The options of a store in memory: a store's, its blobs in memory and its principal given. */
+export type MemoryStoreOptions = (ObjectStoreOptions extends infer Options
+    ? Options extends unknown
+        ? Omit<Options, "blobs">
+        : never
+    : never) & { readonly principal: Subject };
+
 /** How a store records calls: journaled in its event log when serving methods, else not at all. */
 export type CallLog =
     | {
@@ -595,6 +606,59 @@ export class ObjectStore {
             committing,
         );
     };
+
+    /** Declare the database a store of some packages migrates, with some more tables. */
+    static declare(servers: readonly PackageImplementation[], tables: readonly Table[]) {
+        return defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, ...servers.map((each) => each.package)],
+                follows: servers.flatMap((each) => each.package.follows),
+                tables,
+            }),
+        });
+    }
+
+    /** Open a store homing a scope with its blobs in memory, its scope's row written. */
+    static async memory(scope: ObjectReference, options: MemoryStoreOptions): Promise<ObjectStore> {
+        // serve the packages as the scope's own, homing a partition scope's partition
+        const types = options.servers.flatMap((server) => Object.values(server.package.objects));
+        const policies = [
+            principal.space,
+            ...(options.policies ?? []).map((each) => ("policy" in each ? each.policy : each)),
+            ...types.flatMap((type) => [type.policy, ...type.scopes.map((each) => each.policy)]),
+        ];
+        const isPartition =
+            scope.id !== Scope.universe.id &&
+            policies.some((policy) => policy.is(scope) && policy.definition.partition === true);
+        const store = new ObjectStore({
+            ...(isPartition ? { partitions: [scope.id] } : {}),
+            ...options,
+            blobs: new MemoryBlobStorage(options.environment.crypto),
+        });
+
+        // write the scope's row below its parent once, which the universe has without storing it
+        const { environment } = store;
+        const ancestors = scope.scope === Scope.universe.id ? [] : [scope.scope];
+        await store.database.commit(async (transaction) => {
+            // leave a scope received already, and the universe
+            const [received] = await Scope.read(transaction.view(), [scope.id]);
+            if (received !== undefined || scope.id === Scope.universe.id) {
+                return;
+            }
+
+            // receive it as the store's principal
+            const authorization = new accessControl.Authorization(
+                store.authorizer,
+                transaction,
+                () => AccessContext.of(Caller.of(store.principal), environment.clock.now()),
+                environment,
+            );
+            await authorization.receive(scope, ancestors);
+        });
+
+        return store;
+    }
 
     /** Serve object types over one database. */
     constructor(given: ObjectStoreOptions) {

@@ -12,6 +12,7 @@ import type { MethodInput } from "../index.ts";
 import { principal } from "@destack/access";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
+import { ObjectStore } from "./store.ts";
 
 /** The space with the projects. */
 const spaceId = schema.identifier("space").parse(`space-01996ab0-0000-7000-8000-00000000a00a`);
@@ -30,7 +31,7 @@ test("plan a project", async () => {
 
     // serve the space's tasks to users identified by their bearer credential
     const served = TestObjectStore.serve(
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [implementPackage(tasksPackage, {})],
             chain: async () => undefined,
             environment: world,
@@ -205,7 +206,7 @@ test("serve a handled type", async () => {
         },
     });
     const served = TestObjectStore.serve(
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [implementPackage(tasksPackage, { objects: [frozen] })],
             chain: async () => undefined,
             environment: world,

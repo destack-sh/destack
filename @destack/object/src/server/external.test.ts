@@ -24,6 +24,7 @@ import { note, notebook, notesPackage } from "../test/note.ts";
 import objectPackage from "../package.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "./store.ts";
 
 /** An entry's natural key: the notebook's term, as a moniker identifies a symbol. */
 const Term = schema.string().regex(/^term:[A-Za-z]+$/u);
@@ -117,7 +118,7 @@ test("read external objects", async () => {
     );
     onTestFinished(() => files.close());
     const opened: string[] = [];
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -187,7 +188,7 @@ test("read external objects", async () => {
         { package: notebook.package },
     );
     const served = TestObjectStore.serve(
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [
                 implementPackage(notebooks, {
                     external: { objects: [entry], open: async () => files.database },

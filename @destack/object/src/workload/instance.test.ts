@@ -17,7 +17,7 @@ import { tablesOf } from "../index.ts";
 import { testSimulation } from "../test/world.ts";
 import { TestRemote } from "../test/publisher.ts";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import { testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testEvents, serversOf } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
 import { principal } from "@destack/access";
 import { subjectContext } from "@destack/object/test";
@@ -26,6 +26,7 @@ import type { RequestContext } from "@destack/object/server";
 import { notebook, note, notesDatabase } from "../test/note.ts";
 import { openSpace, spacePrincipal, space } from "../test/space.ts";
 import { spaceId } from "../../tests/fixture/device.ts";
+import { ObjectStore } from "../server/store.ts";
 
 /** The first fixture package. */
 const first = Package.of(
@@ -602,7 +603,7 @@ test("follow writes across instances", async () => {
 
 /** Serve the notes over one connection as alice. */
 async function serve(world: Environment, database: DatabaseConnection) {
-    return await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    return await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

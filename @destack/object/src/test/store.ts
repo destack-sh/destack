@@ -1,16 +1,8 @@
 import { testSimulation, worldTelemetry } from "./world.ts";
 import { MemoryBlobStorage } from "@destack/resource";
-import { defineDatabase, type Table } from "@destack/db";
+import type { Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import {
-    AccessContext,
-    anyone,
-    type Authentication,
-    Caller,
-    principal,
-    universe,
-    Authorization,
-} from "@destack/access";
+import { anyone, type Authentication, Caller, principal, universe } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { TestAccess } from "@destack/access/test";
 import { connectBunSqlite } from "@destack/db/bun";
@@ -38,8 +30,7 @@ import {
 } from "../server/implementation.ts";
 import { EphemeralStorage } from "../server/ephemeral.ts";
 import type { TestTelemetry } from "@destack/telemetry/test";
-import { ObjectStore, type ObjectStoreOptions } from "../server/store.ts";
-import { tablesOf } from "../stack/db.ts";
+import { type MemoryStoreOptions, ObjectStore } from "../server/store.ts";
 import objectPackage from "../package.ts";
 import { TestBearer } from "./bearer.ts";
 import { TestCaller, type TestScope } from "./caller.ts";
@@ -76,13 +67,6 @@ export interface TestCredential {
     /** Authenticate a request to a served package, absent for no one. */
     readonly authenticate: TestAuthenticate;
 }
-
-/** A test store's options: a store's, its principal given and its blobs in memory. */
-export type TestStoreOptions = (ObjectStoreOptions extends infer Options
-    ? Options extends unknown
-        ? Omit<Options, "blobs">
-        : never
-    : never) & { readonly principal: Subject };
 
 /** What a test store serves: its packages, its host's tables, its world and its space. */
 export interface TestObjectStoreOptions {
@@ -252,56 +236,10 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
     }
 
     /** Open a store of packages, its blobs in memory. */
-    static of(options: TestStoreOptions): ObjectStore {
+    static of(options: MemoryStoreOptions): ObjectStore {
         return new ObjectStore({
             ...options,
             blobs: new MemoryBlobStorage(options.environment.crypto),
-        });
-    }
-
-    /** Open a store of a scope's own packages, the scope's row written. */
-    static async receive(scope: ObjectReference, options: TestStoreOptions): Promise<ObjectStore> {
-        // serve the packages as the scope's own, homing a partition scope's partition
-        const types = options.servers.flatMap((server) => Object.values(server.package.objects));
-        const policies = [
-            principal.space,
-            ...(options.policies ?? []).map((each) => ("policy" in each ? each.policy : each)),
-            ...types.flatMap((type) => [type.policy, ...type.scopes.map((each) => each.policy)]),
-        ];
-        const isPartition =
-            scope.id !== Scope.universe.id &&
-            policies.some((policy) => policy.is(scope) && policy.definition.partition === true);
-        const store = TestObjectStore.of({
-            ...(isPartition ? { partitions: [scope.id] } : {}),
-            ...options,
-        });
-
-        // write the scope's row below its parent
-        await TestObjectStore.#receiveScope(store, scope);
-
-        return store;
-    }
-
-    /** Write the row of the scope a store serves, below its parent, unless it has it already. */
-    static async #receiveScope(store: ObjectStore, scope: ObjectReference): Promise<void> {
-        // write the scope's row once, which the universe has without storing it
-        const { environment } = store;
-        const ancestors = scope.scope === Scope.universe.id ? [] : [scope.scope];
-        await store.database.commit(async (transaction) => {
-            // leave a scope received already, and the universe
-            const [received] = await Scope.read(transaction.view(), [scope.id]);
-            if (received !== undefined || scope.id === Scope.universe.id) {
-                return;
-            }
-
-            // receive it as the store's principal
-            const authorization = new Authorization(
-                store.authorizer,
-                transaction,
-                () => AccessContext.of(Caller.of(store.principal), environment.clock.now()),
-                environment,
-            );
-            await authorization.receive(scope, ancestors);
         });
     }
 
@@ -332,15 +270,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         );
 
         // derive and migrate the database from the core and served packages and their follows, in the store's world
-        const follows = implementations.flatMap((each) => each.package.follows);
-        const declared = defineDatabase({
-            name: "main",
-            ...tablesOf({
-                packages: [objectPackage, ...implementations.map((each) => each.package)],
-                follows,
-                tables: options.tables ?? [],
-            }),
-        });
+        const declared = ObjectStore.declare(implementations, options.tables ?? []);
         const storage =
             options.mount === undefined
                 ? await TestDatabase.create(declared, { isMigrated: true, environment })
@@ -363,7 +293,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         );
 
         // serve the packages through one store as the scope, or as the universe a user's scope lives at, the scope's row written
-        const store = await TestObjectStore.receive(scope, {
+        const store = await ObjectStore.memory(scope, {
             servers: implementations,
             chain: async () => undefined,
             origin: { package: PackageVersion.of(objectPackage) },

@@ -8,9 +8,13 @@ import {
     testIdentity,
 } from "../test/index.ts";
 import {
+    accessRelationship,
+    Authorization,
     CONTAINED,
+    Role,
     none,
     principal,
+    universe,
     through,
     AccessContext,
     AccessError,
@@ -59,6 +63,7 @@ import { TestRemote } from "../test/publisher.ts";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { users, userContext } from "../../tests/fixture/user.ts";
 import { TestAccess } from "@destack/access/test";
+import { PackageVersion } from "@destack/package";
 import { RequestContext } from "@destack/object/server";
 import { ResourceContext } from "@destack/resource/context";
 import { spaceId } from "../../tests/fixture/device.ts";
@@ -167,7 +172,7 @@ async function openStores(): Promise<{
                 updatedAt: 1,
             }),
     );
-    const home = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const home = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -1558,7 +1563,7 @@ async function serveTasks(world: Environment) {
     const second = await insert("Second");
 
     // serve methods as each user and follow the tasks the second user sees
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -1766,4 +1771,110 @@ async function nextPage(pages: AsyncGenerator<Page>): Promise<Page> {
     }
 
     return read.value;
+}
+
+test("follow a scope's chain in process", async () => {
+    // home a space below the universe, then create a note as ada, owning the space through its chain
+    const { world, ada, note, scope, store, storage } = await openChained();
+    const owners = await storage.database
+        .select({ subject: accessRelationship.subjectId, role: accessRelationship.roleId })
+        .from(accessRelationship)
+        .where(eq(accessRelationship.objectId, scope.id));
+    const context = AccessContext.of(Caller.of(ada), world.clock.now());
+    await store.mutate(context, {
+        id: RequestId.create(world),
+        calls: [note.call("create", { spaceId: scope.id, title: "Bread" })],
+    });
+    const notes = await store.query(context, note.call("list", { spaceId: scope.id }));
+
+    // own the space at its home as the universe's ownership arrives, and list ada's note
+    expect({
+        owners,
+        titles: notes.items.map((entry) => entry.title),
+    }).toEqual({ owners: [{ subject: users.ada, role: Role.OWNER }], titles: ["Bread"] });
+});
+
+/** Home a space below the universe's home in process, with notes, owned by ada. */
+async function openChained() {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+    const ada = principal.user.reference(Scope.universe.id, users.ada);
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            scope: space,
+            fields: { title: field.string() },
+            access: {
+                permissions: {
+                    read: through("scope", "read"),
+                    write: through("scope", "manage"),
+                },
+            },
+        },
+        (method) => ({ list: method.list("read"), create: method.create("write") }),
+    );
+
+    // home the universe, and create a space there owned by ada
+    const homing = await TestDatabase.create(ObjectStore.declare([], []), {
+        isMigrated: true,
+        environment: world,
+    });
+    const home = await ObjectStore.memory(
+        universe.reference(Scope.universe.id, Scope.universe.id),
+        {
+            servers: [],
+            policies: [space],
+            chain: async () => undefined,
+            principal: Scope.universe,
+            database: homing.database,
+            origin: { package: PackageVersion.of(objectPackage) },
+            environment: world,
+        },
+    );
+    const scope = space.reference(Scope.universe.id, Identifier.create("space", world));
+    await home.database.commit(async (transaction) => {
+        const authorization = new Authorization(
+            home.authorizer,
+            transaction,
+            () => AccessContext.of(Caller.of(home.principal), world.clock.now()),
+            world,
+        );
+        await authorization.create(scope, { owner: ada });
+    });
+
+    // receive the space at its home, following its chain from the universe's home in process
+    const servers = serversOf([note]);
+    const storage = await TestDatabase.create(ObjectStore.declare(servers, []), {
+        isMigrated: true,
+        environment: world,
+    });
+    onTestFinished(async () => {
+        await Promise.all([homing.close(), storage.close()]);
+    });
+    const subject = Subject.parse(scope);
+    const store = await ObjectStore.memory(scope, {
+        servers,
+        chain: async () => ({ kind: "home", parent: Scope.universe.id }),
+        publisher: () => home.source.publisher(subject),
+        principal: subject,
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: note.package },
+        environment: world,
+    });
+    const controller = new AbortController();
+    const running = store.run(controller.signal);
+    onTestFinished(async () => {
+        controller.abort();
+        await running;
+    });
+
+    // wait for the space's chain
+    const head = await homing.database.log.position();
+    await new ReplicaSet(storage.database).wait(Scope.universe.id, head, controller.signal);
+
+    return { world, ada, note, scope, store, storage };
 }

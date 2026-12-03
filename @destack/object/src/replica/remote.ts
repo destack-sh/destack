@@ -160,6 +160,20 @@ export const ObjectRemote = {
         };
     },
 
+    /** A remote signing each unsigned verb as a signer, such as a person in this process. */
+    signed(remote: ObjectRemote, signer: Signer): ObjectRemote {
+        return {
+            ...remote,
+            push: (home, push, signal) =>
+                remote.push(home, { ...push, signer: push.signer ?? signer }, signal),
+            apply: (subscription, pages, given) =>
+                remote.apply(subscription, pages, given ?? signer),
+            call: (scope, call, given) => remote.call(scope, call, given ?? signer),
+            broadcast: (scope, object, event, given) =>
+                remote.broadcast(scope, object, event, given ?? signer),
+        };
+    },
+
     /** Run a routed method by name with JSON input in a scope: read a query, push a change. */
     async run(
         remote: ObjectRemote,

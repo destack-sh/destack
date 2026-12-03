@@ -223,7 +223,7 @@ async function serveCards(
     hooks.isolate = isolate;
 
     // serve the cards as the build describes them, their routed hooks run in the isolate
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         servers: [],
         chain: async () => undefined,
         environment: world,
@@ -865,7 +865,7 @@ test("serve platform and package cards", async () => {
     });
 
     // serve the platform's cards and the installation's from one store
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         servers: [implementPackage(cards, {})],
         chain: async () => undefined,
         environment: world,
@@ -920,7 +920,7 @@ test("describe both packages", async () => {
         declarations: declarationsOf(cards).map((entry) => moved(entry, installed)),
         send: () => Promise.reject(new TypeError("the cards have no hooks")),
     });
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         servers: [implementPackage(photos, {})],
         chain: async () => undefined,
         environment: world,
@@ -1356,7 +1356,7 @@ async function servePages(
     const events = await testEvents(storage.database, world);
 
     return async () =>
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [implementPackage(handle, { mounts })],
             chain: async () => undefined,
             environment: world,
@@ -1558,7 +1558,7 @@ async function serveBookmarks(world: Environment) {
 
     // authenticate each request as the user its bearer credential identifies
     const served = TestObjectStore.serve(
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [implementPackage(bookmarksPackage, {})],
             chain: async () => undefined,
             environment: world,

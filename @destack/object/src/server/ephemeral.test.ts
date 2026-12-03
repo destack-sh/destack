@@ -32,6 +32,7 @@ import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { Environment } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "./store.ts";
 
 /** The space with the boards. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000009");
@@ -505,7 +506,7 @@ async function serveBoards(world: Environment) {
             "the ephemeral storage",
         );
         onTestFinished(() => ephemeral[Symbol.asyncDispose]());
-        const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             chain: async () => undefined,
             environment: world,
             principal: spacePrincipal(spaceId),

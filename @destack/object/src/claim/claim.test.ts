@@ -43,6 +43,7 @@ import { testCallKey } from "@destack/object/test";
 import { claim, serveClaims } from "../../tests/fixture/claim.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
 
 /** Profiles as first released, before their type declared the handle index. */
 const unindexed = defineObject(
@@ -553,7 +554,7 @@ async function storeUnindexed(world: Environment, handles: readonly string[]) {
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
     const served = TestObjectStore.serve(
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [implementPackage(unindexedPackage, {})],
             chain: async () => undefined,
             environment: world,
@@ -589,7 +590,7 @@ async function receiveProfiles(
     }
 
     // receive the space's store, whose controllers the test runs
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         servers: [implementPackage(profilesPackage, {})],
         chain: async () => undefined,
         environment: world,

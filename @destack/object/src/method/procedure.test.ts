@@ -5,7 +5,7 @@ import { ListPage } from "./page.ts";
 import { type MethodInput, scopeRoute } from "./procedure.ts";
 import { field } from "../field/index.ts";
 import { argument, plural, t } from "@destack/locale";
-import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { defineDatabase, Expression } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema } from "@destack/schema";
@@ -16,6 +16,7 @@ import { spaceId } from "../../tests/fixture/device.ts";
 import { testCallKey } from "@destack/object/test";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
+import { ObjectStore } from "../server/store.ts";
 
 test("read every page", async () => {
     // answer three pages of a list, recording the cursors asked
@@ -132,7 +133,7 @@ test("convert earlier edition calls", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
