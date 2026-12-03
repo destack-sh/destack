@@ -37,7 +37,7 @@ export const Schedule = schema.discriminatedUnion("kind", [
 /** Where a space's tenancy places it. */
 export type Schedule = schema.Infer<typeof Schedule>;
 
-/** Whether a placed space's machine serves it yet, as the machine reports. */
+/** Whether a placed space's machine serves it and its installations yet, as the machine reports. */
 export const PLACEMENT_STATUSES = ["starting", "serving"] as const;
 
 /** Whether a placed space's machine serves it yet. */
