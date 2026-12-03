@@ -290,7 +290,15 @@ export class CheckoutServer {
         try {
             // sync once, then again after each batch of changes
             const { directory: root, debounce } = row;
-            for await (const changed of WorkingTree.watch(root, debounce, this.host, signal)) {
+            const git = new Git(this.host);
+            const ignored = () => git.ignored(root);
+            for await (const changed of WorkingTree.watch(
+                root,
+                debounce,
+                ignored,
+                this.host,
+                signal,
+            )) {
                 // sync, recording the outcome
                 try {
                     const synced = await this.#sync(

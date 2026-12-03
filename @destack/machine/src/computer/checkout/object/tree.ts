@@ -90,6 +90,7 @@ export const WorkingTree = Object.assign(shape, {
     async *watch(
         root: string,
         debounce: number,
+        ignored: () => Promise<readonly string[]>,
         host: { readonly files: Pick<FileSystem, "watch">; readonly clock: Clock },
         signal: AbortSignal,
     ): AsyncGenerator<ReadonlySet<string>> {
@@ -98,20 +99,20 @@ export const WorkingTree = Object.assign(shape, {
         const changes = events[Symbol.asyncIterator]();
         let next = changes.next();
         let changed = new Set<string>();
+        let quiet: Promise<undefined> | undefined;
+        let skipped = await ignored();
         try {
             yield changed;
             while (!signal.aborted) {
-                // wait for a change, or for a quiet window once changes wait, as an abort ends the watch
-                const quiet =
-                    changed.size === 0
-                        ? new Promise<never>(() => {})
-                        : host.clock.sleep(debounce).then(() => undefined);
-                const step = await Promise.race([next, quiet]);
+                // wait for a change, or for a quiet window after the last kept one, as an abort ends the watch
+                const step = await Promise.race(quiet === undefined ? [next] : [next, quiet]);
 
-                // yield the burst once the window passed quietly
+                // yield the burst once the window passed quietly, then read what Git ignores again
                 if (step === undefined) {
                     yield changed;
                     changed = new Set();
+                    quiet = undefined;
+                    skipped = await ignored();
                 }
                 // refuse a watch that ended unasked
                 else if (step.done === true) {
@@ -122,11 +123,12 @@ export const WorkingTree = Object.assign(shape, {
                         );
                     }
                 }
-                // keep a change outside the ignored directories
+                // keep a change outside the ignored paths, restarting the quiet window
                 else {
-                    const { path } = step.value;
-                    if (!path.split(sep).some((segment) => IGNORED_DIRECTORIES.has(segment))) {
+                    const path = step.value.path.split(sep).join("/");
+                    if (!WorkingTree.isIgnored(path, skipped)) {
                         changed.add(join(root, path));
+                        quiet = host.clock.sleep(debounce).then(() => undefined);
                     }
                     next = changes.next();
                 }
@@ -134,6 +136,19 @@ export const WorkingTree = Object.assign(shape, {
         } finally {
             await changes.return?.();
         }
+    },
+
+    /** Check whether Git's files or an ignored path, or a directory with a slash, cover a path. */
+    isIgnored(path: string, ignored: readonly string[]): boolean {
+        // skip Git's own files and installed dependencies
+        const segments = path.split("/");
+        if (segments.some((segment) => IGNORED_DIRECTORIES.has(segment))) {
+            return true;
+        }
+
+        return ignored.some((each) =>
+            each.endsWith("/") ? `${path}/`.startsWith(each) : path === each,
+        );
     },
 
     /** Normalize an absolute path below a working tree's root as installations record it. */

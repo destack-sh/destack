@@ -120,6 +120,29 @@ test("find members declaring a package", async () => {
     }).toEqual({ members: ["site"], member: join(root, "site") });
 });
 
+test("skip what Git ignores", async () => {
+    // ignore a build directory and a log file in a new working tree
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-checkout-"));
+    onTestFinished(() => files.remove(root, { recursive: true }));
+    await git(root, "init", "--quiet", "--initial-branch=main");
+    await files.writeTextFile(join(root, ".gitignore"), "target/\n*.log\n");
+    await files.mkdir(join(root, "target/releases"), { recursive: true });
+    await files.writeTextFile(join(root, "target/releases/store.db"), "");
+    await files.writeTextFile(join(root, "serve.log"), "");
+    await files.writeTextFile(join(root, "main.ts"), "export {};\n");
+
+    // list the ignored paths, then check sources, builds and Git's own files against them
+    const ignored = await new Git(host).ignored(root);
+    const paths = ["main.ts", "target/releases/store.db", "target", "serve.log", ".git/index"];
+    expect({
+        ignored,
+        skipped: paths.filter((path) => WorkingTree.isIgnored(path, ignored)),
+    }).toEqual({
+        ignored: ["serve.log", "target/"],
+        skipped: ["target/releases/store.db", "target", "serve.log", ".git/index"],
+    });
+});
+
 test("snapshot a working tree", async () => {
     // commit one file into a new working tree
     const repository = await files.realPath(

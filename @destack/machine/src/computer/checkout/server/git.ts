@@ -96,6 +96,21 @@ export class Git {
         return packages.flat().toSorted((left, right) => (left.member < right.member ? -1 : 1));
     }
 
+    /** List the untracked paths Git ignores below a root, with a slash after directories. */
+    async ignored(root: string): Promise<string[]> {
+        const output = await this.#git(
+            root,
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+            "-z",
+        );
+
+        return output.split("\0").filter((path) => path !== "");
+    }
+
     /** Resolve a directory to its canonical path, its Git root and its universe's remote. */
     async root(directory: string, name: string): Promise<WorkingTree> {
         // require an absolute path before asking Git
