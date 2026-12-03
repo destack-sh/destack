@@ -116,3 +116,9 @@ test("size a group's avatars alike", () => {
         ["avatar-group-count", "lg"],
     ]);
 });
+
+test("read the initials of first and last words", () => {
+    const names = ["Ada Lovelace", "grace brewster hopper", "Émile", "👩🏽‍💻 Ada", ""];
+
+    expect(names.map((name) => Avatar.initials(name))).toEqual(["AL", "GH", "É", "👩🏽‍💻A", ""]);
+});

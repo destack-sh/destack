@@ -27,6 +27,9 @@ import {
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
 
+/** The splitter of text into the characters a person sees, such as an emoji with its modifiers. */
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 /** The sizes of an avatar. */
 const AVATAR_SIZES = {
     sm: { title: t.context("option")`Small` },
@@ -181,48 +184,65 @@ const AVATAR_PROPERTIES = {
 };
 
 /** Render a picture of a person, round, or of a space or organization, square. */
-export const Avatar = defineComponent({
-    name: "avatar",
-    properties: AVATAR_PROPERTIES,
-    render(properties: RenderProperties<AvatarAttributes, typeof AVATAR_PROPERTIES>): JSX.Element {
-        // overlap the avatar in a group at the group's size, and start with its image loading
-        const group = useContext(AvatarGroupContext);
-        const avatar = merge(group ?? {}, properties);
-        const shown = (): AvatarSize => avatar.size ?? "default";
-        const rest = omit(avatar, "size", "shape", "color");
-        const isGrouped = group !== null;
-        const [status, setStatus] = createSignal<AvatarImageStatus>("loading", {
-            ownedWrite: true,
-        });
+export const Avatar = Object.assign(
+    defineComponent({
+        name: "avatar",
+        properties: AVATAR_PROPERTIES,
+        render(
+            properties: RenderProperties<AvatarAttributes, typeof AVATAR_PROPERTIES>,
+        ): JSX.Element {
+            // overlap the avatar in a group at the group's size, and start with its image loading
+            const group = useContext(AvatarGroupContext);
+            const avatar = merge(group ?? {}, properties);
+            const shown = (): AvatarSize => avatar.size ?? "default";
+            const rest = omit(avatar, "size", "shape", "color");
+            const isGrouped = group !== null;
+            const [status, setStatus] = createSignal<AvatarImageStatus>("loading", {
+                ownedWrite: true,
+            });
 
-        return (
-            <AvatarContext value={{ status, setStatus, color: () => avatar.color }}>
-                {renderElement(
-                    "span",
-                    "avatar",
-                    rest,
-                    () => [
-                        styles.avatar,
-                        avatar.shape === "square" && styles.square,
-                        sizes[shown()],
-                        isGrouped && styles.grouped,
-                    ],
-                    {
-                        get "data-size"() {
-                            return shown();
+            return (
+                <AvatarContext value={{ status, setStatus, color: () => avatar.color }}>
+                    {renderElement(
+                        "span",
+                        "avatar",
+                        rest,
+                        () => [
+                            styles.avatar,
+                            avatar.shape === "square" && styles.square,
+                            sizes[shown()],
+                            isGrouped && styles.grouped,
+                        ],
+                        {
+                            get "data-size"() {
+                                return shown();
+                            },
+                            get "data-shape"() {
+                                return avatar.shape;
+                            },
+                            get "data-color"() {
+                                return avatar.color;
+                            },
                         },
-                        get "data-shape"() {
-                            return avatar.shape;
-                        },
-                        get "data-color"() {
-                            return avatar.color;
-                        },
-                    },
-                )}
-            </AvatarContext>
-        );
+                    )}
+                </AvatarContext>
+            );
+        },
+    }),
+    {
+        /** Read the initials of a name: the first characters of its first and last words. */
+        initials(name: string): string {
+            // take the first character a person sees of the first word, and of the last where there are several
+            const words = name.split(/\s+/u).filter((word) => word.length > 0);
+            const ends = words.length > 1 ? [words[0], words.at(-1)] : words;
+            const letters = ends.map(
+                (word) => Array.from(GRAPHEMES.segment(word ?? ""))[0]?.segment ?? "",
+            );
+
+            return letters.join("").toLocaleUpperCase();
+        },
     },
-});
+);
 
 /** Render an avatar's image, hidden until it loads. */
 export function AvatarImage(properties: AvatarImageProperties): JSX.Element {
