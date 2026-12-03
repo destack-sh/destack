@@ -1,7 +1,11 @@
 import { OtlpExporter } from "@destack/telemetry/otlp";
-import { Simulation, SimulationOptions } from "@destack/environment/simulation";
+import {
+    type SimulatedTelemetry,
+    Simulation,
+    SimulationOptions,
+} from "@destack/environment/simulation";
 import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
-import { afterAll, inject, onTestFinished, type TestContext, TestRunner } from "vitest";
+import { afterAll, inject, onTestFinished, TestRunner } from "vitest";
 import { present } from "@destack/schema";
 import { TEST_TIERS } from "../config/tier.ts";
 import { testHost } from "../host/index.ts";
@@ -11,9 +15,6 @@ export const SEED = 1;
 
 /** The moment a test's own world starts at unless it names another: 2026-10-01T00:00:00Z. */
 export const TEST_START = Date.UTC(2026, 9, 1);
-
-/** The milliseconds in a second, as db records statement durations in seconds. */
-const MILLISECONDS_PER_SECOND = 1000;
 
 /** The worlds a slow or failed test ran, each summarised for the run's report. */
 declare module "vitest" {
@@ -26,12 +27,12 @@ declare module "vitest" {
 
 /** What a test's world spent, which a slow or failed test reports. */
 export interface WorldSummary {
+    /** The host milliseconds the test ran until it finished. */
+    readonly duration: number;
     /** The host milliseconds in which some span of the world ran. */
     readonly busy: number;
     /** The statements the world's databases ran. */
     readonly statements: number;
-    /** The milliseconds the statements took. */
-    readonly statementMilliseconds: number;
     /** The world's spans as a tree, then its failures and histograms, for a failed test only. */
     readonly description: string | undefined;
 }
@@ -39,15 +40,24 @@ export interface WorldSummary {
 /** The runtime of every world in this test process, pruning ended processes' roots once. */
 const RUNTIME = new BunSimulationRuntime();
 
-/** Read the options the test run gives every world: Bun, jitter, and the readback it asks for. */
+/** Read the options the test run gives every world: Bun, jitter, its logs and its report. */
 export function testSimulationOptions(): ReturnType<typeof SimulationOptions.of> {
+    // read the process's options and its span exporter, if any
     const host = testHost();
-
-    return SimulationOptions.of(
-        host.process,
-        RUNTIME,
-        OtlpExporter.spans(host.process.variables, (request) => host.network.fetch(request)),
+    const options = SimulationOptions.of(host.process, RUNTIME);
+    const exported = OtlpExporter.spans(host.process.variables, (request) =>
+        host.network.fetch(request),
     );
+
+    return {
+        ...options,
+        report: async (telemetry) => {
+            // report as the run asks, export the world's host spans, then summarise it for its test
+            await options.report?.(telemetry);
+            await exported?.(telemetry.hostSpans);
+            await summarize(telemetry);
+        },
+    };
 }
 
 /** Open a test's own running world at a start, which its stores and nodes share, until it ends. */
@@ -69,20 +79,22 @@ export function testSimulation(
     }
     // leave a concurrent test's world to its own disposal, as Vitest's current test may be a neighbour
     else if (current.concurrent !== true) {
-        onTestFinished(async (context) => {
-            await summarize(simulation, context);
-            await dispose();
-        });
+        onTestFinished(dispose);
     }
 
     return simulation;
 }
 
-/** Summarise a world in its test's report once the test failed or ran slow for its tier. */
-async function summarize(simulation: Simulation, context: TestContext): Promise<void> {
+/** Summarise an ended world in its test's report once the test failed or ran slow for its tier. */
+async function summarize(telemetry: SimulatedTelemetry): Promise<void> {
+    // leave a world outside a test, or in a concurrent one whose neighbour Vitest may name
+    const current = TestRunner.getCurrentTest();
+    if (current === undefined || current.concurrent === true) {
+        return;
+    }
+
     // measure the test so far against its tier
-    const { meta } = context.task;
-    const result = present(context.task.result, "a test result");
+    const result = present(current.result, "a test result");
     const tier = present(inject("tier"), "a test tier");
     const started = present(result.startTime, "the start of a running test");
     const elapsed = testHost().clock.now() - started;
@@ -92,13 +104,12 @@ async function summarize(simulation: Simulation, context: TestContext): Promise<
     }
 
     // read the world's busy time and statements, and describe it when the test failed
-    const { telemetry } = simulation;
+    const { meta } = current;
     const counts = await telemetry.counts();
-    const seconds = counts["db.client.operation.duration.seconds"] ?? 0;
     const summary: WorldSummary = {
+        duration: elapsed,
         busy: telemetry.busy,
         statements: counts["db.client.operation.duration.count"] ?? 0,
-        statementMilliseconds: seconds * MILLISECONDS_PER_SECOND,
         description: isFailed ? await telemetry.describe() : undefined,
     };
     meta.worlds = [...(meta.worlds ?? []), summary];

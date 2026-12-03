@@ -15,6 +15,7 @@ import { BunFileSystem } from "@destack/environment/bun";
 import { Digest, present, schema, Version } from "@destack/schema";
 import type { TestMatrix } from "../project/index.ts";
 import { TEST_TIERS, type TestTier } from "./tier.ts";
+import type { WorldSummary } from "../world/world.ts";
 import type { Reporter, TestCase, TestModule } from "vitest/node";
 
 /** The modules whose exported scenarios a run plays as tests. */
@@ -152,15 +153,14 @@ function worldReporter(environment: Environment<"process">): Reporter {
     return {
         onTestCaseResult: (test: TestCase) => {
             // read the worlds the test summarised, none when it passed in time
-            const worlds = test.meta().worlds ?? [];
-            const { duration } = present(test.diagnostic(), "the diagnostic of a finished test");
+            const worlds: readonly WorldSummary[] = test.meta().worlds ?? [];
 
-            // print each world's time and statements, then its description if the test failed
+            // print each world's busy time and statements, then its description if the test failed
             for (const world of worlds) {
+                const duration = world.duration.toFixed(0);
                 const busy = world.busy.toFixed(0);
-                const statements = world.statementMilliseconds.toFixed(0);
                 stderr.writeSync(
-                    `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration.toFixed(0)} ms: its world was busy ${busy} ms, with ${world.statements} statements in ${statements} ms\n`,
+                    `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration} ms: its world was busy ${busy} ms and ran ${world.statements} statements\n`,
                 );
                 if (world.description !== undefined) {
                     stderr.writeSync(`${world.description}\n`);
