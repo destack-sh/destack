@@ -1300,7 +1300,10 @@ test("pull one output", async () => {
             await pulled.store.isPulled(root, "all"),
         ],
         // hold the manifest's bytes, yet answer an upload that it is incomplete, so a push sends it again
-        uploaded: [await pulled.store.has([digest]), await pulled.store.complete([digest])],
+        uploaded: [
+            await pulled.store.has([digest]),
+            await pulled.store.complete([{ kind: "manifest", digest }]),
+        ],
         arrived: files.filter((_, index) => stored[index] === true).map((file) => file.path),
     }).toEqual({
         requested: ["read", "read", "read"],

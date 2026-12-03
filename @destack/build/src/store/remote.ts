@@ -51,17 +51,18 @@ export class RemoteBuildStore {
         );
     }
 
-    /** Tell which of some blobs the store has, one flag per digest. */
-    async has(digests: readonly Digest[]): Promise<boolean[]> {
+    /** Tell which objects the store has complete, one flag per object. */
+    async complete(objects: readonly Pick<BuildObject, "kind" | "digest">[]): Promise<boolean[]> {
         // ask nothing of none
-        if (digests.length === 0) {
+        if (objects.length === 0) {
             return [];
         }
+        const asked = objects.map(({ kind, digest }) => ({ kind, digest }));
         const response = await this.#send(
             new Request(`${this.url}has`, {
                 method: "POST",
                 headers: { "content-type": "application/json" },
-                body: JSON.stringify(digests),
+                body: JSON.stringify(asked),
             }),
         );
 
@@ -199,7 +200,7 @@ export class RemoteBuildStore {
         signal: AbortSignal | undefined,
     ): Promise<void> {
         // ask which objects the server has, sending each build with attachments, which a layer may hold alone
-        const stored = await this.has(objects.map((object) => object.digest));
+        const stored = await this.complete(objects);
         const lacking = objects.filter(
             (object, index) =>
                 stored[index] !== true ||

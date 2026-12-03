@@ -323,7 +323,11 @@ export class PlatformBuild implements AsyncDisposable {
 
             // refuse a package without a latest release stored here
             const released = new Map(latest.map((release) => [release.parent.id, release.image]));
-            const isStored = (await this.store.complete([...released.values()])).every(Boolean);
+            const images = [...released.values()].map((digest) => ({
+                kind: "image" as const,
+                digest,
+            }));
+            const isStored = (await this.store.complete(images)).every(Boolean);
             if (released.size !== names.length || !isStored) {
                 return false;
             }

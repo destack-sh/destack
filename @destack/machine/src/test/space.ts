@@ -118,7 +118,7 @@ import { ProcessRuntime, type Runtime } from "../runtime/index.ts";
 import { insertBuildScope, insertRelease } from "./install.ts";
 import { BunGraphStorage } from "../computer/graph.ts";
 import { MemoryBuild } from "@destack/package/test";
-import { RemoteBuildStore, BuildStore } from "@destack/build/store";
+import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store";
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { InstallationTarget } from "../installation/target.ts";
@@ -1954,9 +1954,10 @@ export class TestSpace implements AsyncDisposable, TestScope {
             const asked = request.clone();
             const answer = await fetch(request);
             if (new URL(request.url).pathname.endsWith("/has")) {
-                const digests = schema.array(Digest).parse(await asked.json());
+                const objects = schema.array(BuildObject.reference).parse(await asked.json());
                 const stored = schema.array(schema.boolean()).parse(await answer.clone().json());
-                uploaded.push(...digests.filter((_digest, index) => stored[index] !== true));
+                const lacking = objects.filter((_object, index) => stored[index] !== true);
+                uploaded.push(...lacking.map((each) => each.digest));
             }
 
             return answer;
