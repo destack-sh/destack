@@ -14,7 +14,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { CollectionBuilder } from "../collection/index.ts";
-import { contentOr, type ElementPartProperties, renderPart, type Render } from "../part/index.ts";
+import { contentOr, type ElementProperties, renderElement, type Render } from "../render/index.ts";
 
 /** The maximum of a progress bar that sets none. */
 const MAXIMUM = 100;
@@ -159,7 +159,7 @@ export interface ProgressProperties extends Omit<JSX.HTMLAttributes<HTMLDivEleme
 
 /** The properties of a progress bar's range, the native element's attributes included. */
 export type ProgressRangeProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render progress as a bar, with the label and the value composed in it. */
 export function Progress(properties: ProgressProperties): JSX.Element {
@@ -207,7 +207,7 @@ export function Progress(properties: ProgressProperties): JSX.Element {
         <ProgressContext
             value={{ value, max, share, written, state, addLabel: (id) => void labels.add(id) }}
         >
-            {renderPart("div", "progress", rest, styles.progress, {
+            {renderElement("div", "progress", rest, styles.progress, {
                 role: "progressbar" as const,
                 get "aria-valuemin"() {
                     return min();
@@ -259,7 +259,7 @@ function useProgress(): ProgressControl {
 
 /** Render the label of the nearest progress bar, which names it. */
 export function ProgressLabel(
-    properties: Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> & ElementPartProperties,
+    properties: Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> & ElementProperties,
 ): JSX.Element {
     // label the bar until it unmounts
     const progress = useProgress();
@@ -267,16 +267,16 @@ export function ProgressLabel(
     const id = typeof given === "string" ? given : createUniqueId();
     progress.addLabel(id);
 
-    return renderPart("span", "progress-label", properties, [text.sm, styles.label], { id });
+    return renderElement("span", "progress-label", properties, [text.sm, styles.label], { id });
 }
 
 /** Render the track of the nearest progress bar around its range. */
 export function ProgressTrack(
-    properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> & ElementPartProperties,
+    properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> & ElementProperties,
 ): JSX.Element {
     const rest = omit(properties, "children");
 
-    return renderPart("div", "progress-track", rest, styles.track, {
+    return renderElement("div", "progress-track", rest, styles.track, {
         get children() {
             return contentOr(properties, () => <ProgressRange />);
         },
@@ -286,7 +286,7 @@ export function ProgressTrack(
 /** Render the filled part of the nearest progress bar, sweeping across it while indeterminate. */
 export function ProgressRange(properties: ProgressRangeProperties): JSX.Element {
     const progress = useProgress();
-    return renderPart(
+    return renderElement(
         "div",
         "progress-range",
         properties,
@@ -321,14 +321,14 @@ export type ProgressCircleProperties<Tag extends "svg" | "circle"> = Omit<
     JSX.IntrinsicElements[Tag],
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render the nearest progress bar as a circle, turning while indeterminate. */
 export function ProgressCircle(properties: ProgressCircleProperties<"svg">): JSX.Element {
     const progress = useProgress();
     const rest = omit(properties, "children");
 
-    return renderPart(
+    return renderElement(
         "svg",
         "progress-circle",
         rest,
@@ -350,14 +350,14 @@ export function ProgressCircle(properties: ProgressCircleProperties<"svg">): JSX
 
 /** Render the full ring of the nearest progress circle, under its range. */
 export function ProgressCircleTrack(properties: ProgressCircleProperties<"circle">): JSX.Element {
-    return renderPart("circle", "progress-circle-track", properties, styles.circleTrack, RING);
+    return renderElement("circle", "progress-circle-track", properties, styles.circleTrack, RING);
 }
 
 /** Render the share done of a progress circle as an arc, a quarter while indeterminate. */
 export function ProgressCircleRange(properties: ProgressCircleProperties<"circle">): JSX.Element {
     const progress = useProgress();
 
-    return renderPart(
+    return renderElement(
         "circle",
         "progress-circle-range",
         properties,
@@ -376,7 +376,7 @@ export type ProgressValueProperties = Omit<
     JSX.HTMLAttributes<HTMLSpanElement>,
     "class" | "children"
 > &
-    ElementPartProperties & {
+    ElementProperties & {
         /** Render the value as written, undefined while indeterminate. */
         readonly children?: (written: string | undefined, value: number | undefined) => JSX.Element;
     };
@@ -387,7 +387,7 @@ export function ProgressValue(properties: ProgressValueProperties): JSX.Element 
     const progress = useProgress();
     const rest = omit(properties, "children");
 
-    return renderPart("span", "progress-value", rest, [text.sm, styles.value], {
+    return renderElement("span", "progress-value", rest, [text.sm, styles.value], {
         "aria-hidden": "true" as const,
         get children() {
             const { children } = properties;

@@ -10,7 +10,7 @@ import { color, motion, size, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, omit, useContext, useLocale } from "@destack/view";
 import { OverflowContext, OverflowEntryContext, useOverflowEntry } from "../overflow/index.ts";
-import { contentOr, type Render, renderPart } from "../part/index.ts";
+import { contentOr, type Render, renderElement } from "../render/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 
 /** The styles of a breadcrumb and its elements. */
@@ -65,7 +65,7 @@ export function Breadcrumb(
 ): JSX.Element {
     const locale = useLocale();
 
-    return renderPart("nav", "breadcrumb", properties, null, {
+    return renderElement("nav", "breadcrumb", properties, null, {
         get "aria-label"() {
             return locale.render(t.context("title")`Breadcrumb`);
         },
@@ -79,7 +79,7 @@ export function BreadcrumbList(
     // stand on one line in an overflow
     const isLine = useContext(OverflowContext) !== null;
 
-    return renderPart("ol", "breadcrumb-list", properties, [
+    return renderElement("ol", "breadcrumb-list", properties, [
         text.sm,
         styles.list,
         isLine && styles.line,
@@ -97,7 +97,7 @@ export function BreadcrumbItem(
 
     return (
         <OverflowEntryContext value={entry ?? around}>
-            {renderPart("li", "breadcrumb-item", properties, styles.item, {
+            {renderElement("li", "breadcrumb-item", properties, styles.item, {
                 ref: (created) => {
                     element = created;
                 },
@@ -116,14 +116,14 @@ export type BreadcrumbLinkProperties = BreadcrumbElementProperties<
 
 /** Render the link to a page of the trail. */
 export function BreadcrumbLink(properties: BreadcrumbLinkProperties): JSX.Element {
-    return renderPart("a", "breadcrumb-link", properties, [state.focus, styles.link]);
+    return renderElement("a", "breadcrumb-link", properties, [state.focus, styles.link]);
 }
 
 /** Render the current page at the end of the trail. */
 export function BreadcrumbPage(
     properties: BreadcrumbElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderPart("span", "breadcrumb-page", properties, styles.page, {
+    return renderElement("span", "breadcrumb-page", properties, styles.page, {
         "aria-current": "page",
     });
 }
@@ -140,7 +140,7 @@ export function BreadcrumbSeparator(
     let element: HTMLElement | undefined;
     useOverflowEntry({ kind: "separator", element: () => element });
 
-    return renderPart("li", "breadcrumb-separator", rest, styles.item, {
+    return renderElement("li", "breadcrumb-separator", rest, styles.item, {
         role: "presentation" as const,
         "aria-hidden": "true" as const,
         ref: [rest.ref, (created: HTMLElement) => (element = created)],
@@ -158,7 +158,7 @@ export function BreadcrumbEllipsis(
 ): JSX.Element {
     const locale = useLocale();
 
-    return renderPart("span", "breadcrumb-ellipsis", properties, styles.ellipsis, {
+    return renderElement("span", "breadcrumb-ellipsis", properties, styles.ellipsis, {
         get children() {
             return (
                 <>

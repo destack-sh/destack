@@ -1,7 +1,7 @@
 import * as style from "@destack/style";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { createContext, type JSX, omit, useContext, useLocale } from "@destack/view";
-import { type Render, renderPart } from "../part/index.ts";
+import { type Render, renderElement } from "../render/index.ts";
 import { SELECTION_OPTIONS, Selection, type SelectionProperties } from "../selection/index.ts";
 import { ListState } from "../focus/index.ts";
 import { Toggle } from "../toggle/index.ts";
@@ -132,7 +132,7 @@ export const ToggleGroup = defineComponent({
 
         return (
             <ToggleGroupContext value={control}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "toggle-group",
                     rest,
@@ -190,7 +190,7 @@ export function ToggleGroupItem(properties: ToggleGroupItemProperties): JSX.Elem
     const isSingle = (): boolean => control.properties.multiple !== true;
     const state = (): "true" | "false" => (isPressed() ? "true" : "false");
 
-    return renderPart(
+    return renderElement(
         "button",
         "toggle-group-item",
         rest,

@@ -14,7 +14,7 @@ import {
     onSettled,
 } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { mergeProperties } from "../part/index.ts";
+import { mergeProperties } from "../render/index.ts";
 import { ChoiceIcon } from "./choice-icon.tsx";
 
 /** The styles of an action's select. */

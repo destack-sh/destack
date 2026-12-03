@@ -11,7 +11,7 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { useFieldControl } from "../field/control.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** How a box follows its container across and down. */
 export interface Constraints {
@@ -144,7 +144,7 @@ export type ConstraintFieldAttributes = Omit<
     JSX.HTMLAttributes<HTMLDivElement>,
     "class" | "onChange"
 > &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The constraints, which make it controlled. */
         readonly value?: Constraints;
         /** The constraints at first while uncontrolled, the top left by default. */
@@ -204,7 +204,7 @@ export const ConstraintField = defineComponent({
             </button>
         );
 
-        return renderPart(
+        return renderElement(
             "div",
             "constraint-field",
             rest,

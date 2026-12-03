@@ -37,7 +37,7 @@ import {
     GridListProvider,
     GridListViewport,
 } from "../grid-list/index.ts";
-import { contentOr, renderPart } from "../part/index.ts";
+import { contentOr, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -186,7 +186,7 @@ export const IconPicker = defineComponent({
             <IconPickerContext value={control}>
                 <AutocompleteContext value={autocomplete}>
                     <GridListProvider control={grid}>
-                        {renderPart(
+                        {renderElement(
                             "div",
                             "icon-picker",
                             omit(rest, "children"),
@@ -273,7 +273,7 @@ export function IconPickerFooter(
     const picker = useIconPicker();
     const rest = omit(properties, "children");
 
-    return renderPart("div", "icon-picker-footer", rest, styles.footer, {
+    return renderElement("div", "icon-picker-footer", rest, styles.footer, {
         get children() {
             return (
                 <>

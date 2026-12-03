@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { swatch, weight } from "@destack/theme/tokens.stylex";
 import { createMemo, For, type JSX, omit, Show, useContext } from "@destack/view";
 import { AutocompleteContext } from "../autocomplete/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a highlighted text. */
 const styles = style.create({
@@ -20,7 +20,7 @@ export type HighlightProperties = Omit<
     JSX.HTMLAttributes<HTMLSpanElement>,
     "class" | "style" | "children"
 > &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The text. */
         readonly text: string;
         /** The search it marks, the nearest list's by default. */
@@ -46,7 +46,7 @@ export function Highlight(properties: HighlightProperties): JSX.Element {
         return runsOf(properties.text, search.ranges(properties.text));
     });
 
-    return renderPart("span", "highlight", rest, null, {
+    return renderElement("span", "highlight", rest, null, {
         get children() {
             return (
                 <For each={runs()} keyed={false}>

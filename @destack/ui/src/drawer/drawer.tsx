@@ -37,7 +37,7 @@ import {
 } from "../sheet/index.ts";
 import { Swipe, type SwipeEvent } from "../interaction/index.ts";
 import type { Side } from "../position/index.ts";
-import { mergeProperties, renderPart } from "../part/index.ts";
+import { mergeProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -334,7 +334,9 @@ export type DrawerContentProperties = ComponentProperties<typeof DrawerContent>;
 
 /** Render the bar a drawer shows at its top edge as the place to drag it by. */
 export function DrawerHandle(properties: DialogElementProperties<HTMLDivElement>): JSX.Element {
-    return renderPart("div", "drawer-handle", properties, styles.handle, { "aria-hidden": "true" });
+    return renderElement("div", "drawer-handle", properties, styles.handle, {
+        "aria-hidden": "true",
+    });
 }
 
 /** Render the top of a drawer with its title and description. */

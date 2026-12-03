@@ -1,5 +1,5 @@
 import { swatches } from "@destack/theme/swatch";
-import { renderPart } from "../part/index.ts";
+import { renderElement } from "../render/index.ts";
 import * as style from "@destack/style";
 import { radius, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
@@ -39,7 +39,7 @@ export function EventCalendarSourceList(properties: EventCalendarPartProperties)
     const control = useEventCalendar();
     const rest = omit(properties, "children");
 
-    return renderPart("div", "event-calendar-source-list", rest, styles.list, {
+    return renderElement("div", "event-calendar-source-list", rest, styles.list, {
         role: "list" as const,
         get children() {
             return (

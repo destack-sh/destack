@@ -10,7 +10,7 @@ import {
 } from "@destack/view";
 import { CollectionBuilder } from "../collection/index.ts";
 import { useFieldValue } from "../field/control.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import type { Checkbox, CheckboxAttributes } from "./checkbox.tsx";
 import {
     type ComponentProperties,
@@ -32,7 +32,7 @@ const styles = style.create({
 
 /** The properties of a group of checkboxes, the native element's attributes included. */
 export type CheckboxGroupAttributes = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The values of the checked boxes, which makes the group controlled. */
         readonly value?: readonly string[] | undefined;
         /** The values checked at first while uncontrolled. */
@@ -205,7 +205,7 @@ export const CheckboxGroup = defineComponent({
 
         return (
             <CheckboxGroupContext value={control}>
-                {renderPart("div", "checkbox-group", rest, styles.group, {
+                {renderElement("div", "checkbox-group", rest, styles.group, {
                     role: "group" as const,
                     get "data-disabled"() {
                         return properties.disabled ? "" : undefined;

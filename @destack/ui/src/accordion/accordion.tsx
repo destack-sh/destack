@@ -20,7 +20,7 @@ import {
 import { SELECTION_OPTIONS, Selection, type SelectionProperties } from "../selection/index.ts";
 import { disclosure, DisclosurePanel, followToggle, refuseDisabled } from "../disclosure/index.ts";
 import { ListState } from "../focus/index.ts";
-import { renderPart, type Render } from "../part/index.ts";
+import { renderElement, type Render } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -211,7 +211,7 @@ export const Accordion = defineComponent({
 
         return (
             <AccordionContext value={control}>
-                {renderPart("div", "accordion", rest, null, {
+                {renderElement("div", "accordion", rest, null, {
                     get "data-orientation"() {
                         return properties.orientation;
                     },
@@ -254,7 +254,7 @@ export const AccordionItem = defineComponent({
                     isOpen: () => accordion.isOpen(properties.value),
                 }}
             >
-                {renderPart("details", "accordion-item", rest, [disclosure.root, styles.item], {
+                {renderElement("details", "accordion-item", rest, [disclosure.root, styles.item], {
                     get name() {
                         return accordion.name;
                     },
@@ -306,7 +306,7 @@ export function AccordionTrigger(
         element: () => element,
     });
 
-    return renderPart(
+    return renderElement(
         "summary",
         "accordion-trigger",
         rest,
@@ -347,7 +347,7 @@ export function AccordionContent(
 
     return (
         <DisclosurePanel isOpen={() => item.isOpen()}>
-            {renderPart("div", "accordion-content", properties, [text.sm, styles.content], {
+            {renderElement("div", "accordion-content", properties, [text.sm, styles.content], {
                 get "data-open"() {
                     return item.isOpen() ? "" : undefined;
                 },

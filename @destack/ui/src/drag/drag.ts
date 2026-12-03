@@ -12,7 +12,7 @@ import {
     type Setter,
 } from "@destack/view";
 import { Move, type PointerType } from "../interaction/index.ts";
-import { mergeProperties } from "../part/index.ts";
+import { mergeProperties } from "../render/index.ts";
 import { Scroll } from "../position/index.ts";
 import { inDocumentOrder } from "../collection/index.ts";
 import type { DragItem } from "./item.ts";

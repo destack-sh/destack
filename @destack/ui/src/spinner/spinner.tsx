@@ -4,7 +4,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { motion } from "@destack/theme/tokens.stylex";
 import { type JSX, useLocale } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The full turn a spinner repeats. */
 const spin = style.keyframes({
@@ -29,13 +29,13 @@ const styles = style.create({
 
 /** The properties of a spinner, the native element's attributes included. */
 export type SpinnerProperties = Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render a turning indicator that announces a loading state. */
 export function Spinner(properties: SpinnerProperties): JSX.Element {
     const locale = useLocale();
 
-    return renderPart("span", "spinner", properties, styles.spinner, {
+    return renderElement("span", "spinner", properties, styles.spinner, {
         role: "status",
         get "aria-label"() {
             return locale.render(t.context("option")`Loading`);

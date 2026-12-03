@@ -1,6 +1,6 @@
 import { type JSX, omit, onCleanup, untrack } from "@destack/view";
 import { controlOf, OpenChange, type TriggerProperties } from "../layer/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     Menu,
     MenuCheckboxItem,
@@ -33,7 +33,7 @@ import {
 } from "@destack/view/declare";
 
 /** The properties of a dropdown menu's trigger, a native button's attributes included. */
-export type DropdownMenuTriggerProperties<Payload = unknown> = ElementPartProperties &
+export type DropdownMenuTriggerProperties<Payload = unknown> = ElementProperties &
     Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class" | "style" | "ref"> &
     TriggerProperties<Payload, MenuControl<Payload>> & {
         /** Whether the up and down arrows open the menu, as they do outside a grid's cells. */
@@ -65,7 +65,7 @@ export function DropdownMenuTrigger<Payload = unknown>(
     onCleanup(() => given?.drop(element));
     const rest = omit(properties, "control", "payload", "isOpenedByArrows");
 
-    return renderPart("button", "dropdown-menu-trigger", rest, [], {
+    return renderElement("button", "dropdown-menu-trigger", rest, [], {
         type: "button",
         id,
         "aria-haspopup": "menu",

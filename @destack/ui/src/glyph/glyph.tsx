@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
-import { renderPart, type Render } from "../part/index.ts";
+import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
 import type { IconName } from "@destack/icon";
 import { LazyIcon } from "@destack/ui/icon";
@@ -97,7 +97,7 @@ export const Glyph = defineComponent({
             }
         };
 
-        return renderPart("span", "glyph", rest, () => [styles.glyph, sizes[properties.size]], {
+        return renderElement("span", "glyph", rest, () => [styles.glyph, sizes[properties.size]], {
             get "data-size"() {
                 return properties.size;
             },

@@ -19,7 +19,7 @@ import {
     refuseDisabled,
 } from "../disclosure/index.ts";
 import { OpenChange, type OpenProperties, OpenState } from "../layer/index.ts";
-import { contentOr, type ElementPartProperties, renderPart } from "../part/index.ts";
+import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -68,7 +68,7 @@ const styles = style.create({
 
 /** The properties of an element of a collapsible, the native element's attributes included. */
 export type CollapsibleElementProperties<Attributes> = Omit<Attributes, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties people change in a collapsible's controls and inspector. */
 const COLLAPSIBLE_PROPERTIES = {
@@ -99,7 +99,7 @@ export const Collapsible = defineComponent({
 
         return (
             <CollapsibleContext value={{ isOpen, isDisabled: () => properties.disabled }}>
-                {renderPart("details", "collapsible", rest, disclosure.root, {
+                {renderElement("details", "collapsible", rest, disclosure.root, {
                     get "data-open"() {
                         return isOpen() ? "" : undefined;
                     },
@@ -137,7 +137,7 @@ export function CollapsibleTrigger(
     const control = useCollapsible();
     const isDisabled = (): boolean => control.isDisabled();
 
-    return renderPart("summary", "collapsible-trigger", properties, styles.trigger, {
+    return renderElement("summary", "collapsible-trigger", properties, styles.trigger, {
         get "data-panel-open"() {
             return control.isOpen() ? "" : undefined;
         },
@@ -159,7 +159,7 @@ export function CollapsibleIndicator(
     const control = useCollapsible();
     const rest = omit(properties, "children");
 
-    return renderPart(
+    return renderElement(
         "span",
         "collapsible-indicator",
         rest,
@@ -210,7 +210,7 @@ export const CollapsibleContent = defineComponent({
 
         return (
             <DisclosurePanel isOpen={() => control.isOpen()}>
-                {renderPart("div", "collapsible-content", rest, layout, {
+                {renderElement("div", "collapsible-content", rest, layout, {
                     get "data-open"() {
                         return control.isOpen() ? "" : undefined;
                     },

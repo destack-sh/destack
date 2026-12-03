@@ -53,10 +53,10 @@ import {
 import { Icon } from "../icon/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { Slider, SliderIndicator, SliderThumb, SliderTrack } from "../slider/index.ts";
 import { Spinner } from "../spinner/index.ts";
 import {
@@ -368,7 +368,7 @@ function spokenTime(seconds: number, locale: Localization): string {
 
 /** The properties of an element of a player, with its own attributes. */
 export type PlayerElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "title"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of a button of a player, which runs an action there. */
 export type PlayerButtonProperties = Omit<
@@ -440,7 +440,7 @@ export function PlayerSeekBar(properties: PlayerElementProperties): JSX.Element 
         setPreview(event.pointerType === "touch" ? undefined : at * length());
     };
 
-    return renderPart("div", "player-seek-bar", properties, styles.seek, {
+    return renderElement("div", "player-seek-bar", properties, styles.seek, {
         // run time from left to right in every language, as players do
         dir: "ltr",
         onPointerMove: move,
@@ -502,7 +502,7 @@ export function PlayerTime(properties: PlayerElementProperties): JSX.Element {
     const control = usePlayer();
     const locale = useLocale();
 
-    return renderPart("div", "player-time", properties, [text.xs, styles.time], {
+    return renderElement("div", "player-time", properties, [text.xs, styles.time], {
         dir: "ltr",
         get children() {
             return (
@@ -531,7 +531,7 @@ export function PlayerVolume(properties: PlayerElementProperties): JSX.Element {
     const icon = () =>
         volume() === 0 ? speakerOffIcon : volume() < 0.5 ? speakerLowIcon : speakerHighIcon;
 
-    return renderPart("div", "player-volume", properties, styles.volume, {
+    return renderElement("div", "player-volume", properties, styles.volume, {
         get children() {
             return (
                 <>
@@ -804,7 +804,7 @@ export function Player(properties: PlayerProperties): JSX.Element {
     return (
         <PlayerContext value={control}>
             <OptionsContext value={properties}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "player",
                     rest,
@@ -988,7 +988,7 @@ export function PlayerFrame(properties: PlayerFrameProperties): JSX.Element {
     };
     const rest = omit(properties, "ratio", "children");
 
-    return renderPart(
+    return renderElement(
         "div",
         "player-frame",
         rest,
@@ -1048,7 +1048,7 @@ function isStarted(control: PlayerControl): boolean {
 export function PlayerBar(properties: PlayerElementProperties): JSX.Element {
     const isHidden = useContext(HiddenContext);
 
-    return renderPart(
+    return renderElement(
         "div",
         "player-bar",
         properties,
@@ -1062,7 +1062,7 @@ export function PlayerCaptions(properties: PlayerElementProperties): JSX.Element
     const control = usePlayer();
     const isHidden = useContext(HiddenContext);
 
-    return renderPart(
+    return renderElement(
         "div",
         "player-captions",
         properties,
@@ -1129,7 +1129,7 @@ export function PlayerError(properties: PlayerElementProperties): JSX.Element {
 
     return (
         <Show when={control.failure()}>
-            {renderPart("div", "player-error", properties, [text.sm, styles.failure], {
+            {renderElement("div", "player-error", properties, [text.sm, styles.failure], {
                 role: "alert",
                 get children() {
                     return contentOr(properties, () => (
@@ -1214,7 +1214,7 @@ export function PlayerTitle(properties: PlayerElementProperties): JSX.Element {
     return (
         <Show when={options.title}>
             {(title) =>
-                renderPart("div", "player-title", properties, [text.sm, styles.line], {
+                renderElement("div", "player-title", properties, [text.sm, styles.line], {
                     get children() {
                         return (
                             <>

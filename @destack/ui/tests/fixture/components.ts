@@ -1,6 +1,6 @@
 import manifest from "../../package.json" with { type: "json" };
 
-/** The state units and part builders the package exports, which show no examples. */
+/** The state units and element builders the package exports, which show no examples. */
 const STATE = new Set([
     "action",
     "build",
@@ -9,8 +9,8 @@ const STATE = new Set([
     "focus",
     "interaction",
     "markdown",
-    "part",
     "position",
+    "render",
     "selection",
     "toggle-state",
     "virtualizer",

@@ -17,7 +17,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { CodeSyntax, CodeTokens, isRenderedAtOnce, onNear } from "../code/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -116,28 +116,27 @@ const styles = style.create({
 });
 
 /** The properties of an element of a code block, the native element's attributes included. */
-export type CodeBlockElementProperties<Attributes> = Omit<Attributes, "class"> &
-    ElementPartProperties;
+export type CodeBlockElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** Render a block of code with an optional header, as a figure its title captions. */
 export function CodeBlock(
     properties: CodeBlockElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
-    return renderPart("figure", "code-block", properties, styles.block);
+    return renderElement("figure", "code-block", properties, styles.block);
 }
 
 /** Render the bar above the code with its title and actions, such as a copy button. */
 export function CodeBlockHeader(
     properties: CodeBlockElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "code-block-header", properties, [text.xs, styles.header]);
+    return renderElement("div", "code-block-header", properties, [text.xs, styles.header]);
 }
 
 /** Render the code's title, such as its file name, captioning the figure. */
 export function CodeBlockTitle(
     properties: CodeBlockElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
-    return renderPart("figcaption", "code-block-title", properties, styles.title);
+    return renderElement("figcaption", "code-block-title", properties, styles.title);
 }
 
 /** The properties people change in a code block's controls and inspector. */
@@ -201,7 +200,7 @@ export const CodeBlockContent = defineComponent({
             "onSelectionChange",
         );
 
-        return renderPart(
+        return renderElement(
             "pre",
             "code-block-content",
             rest,

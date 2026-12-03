@@ -24,7 +24,7 @@ import { useCommandPlatform } from "../kbd/index.ts";
 import { Collection, CollectionBuilder } from "../collection/index.ts";
 import { DisclosureCaret, indent, indicator } from "../disclosure/index.ts";
 import { Focus, ListDelegate } from "../focus/index.ts";
-import { contentOr, type ElementPartProperties, renderPart, type Render } from "../part/index.ts";
+import { contentOr, type ElementProperties, renderElement, type Render } from "../render/index.ts";
 import { Selection, type SingleSelection } from "../selection/index.ts";
 
 /** The tree of the nearest tree, null outside one. */
@@ -268,7 +268,7 @@ export function Tree(properties: TreeProperties): JSX.Element {
 
     return (
         <TreeContext value={control}>
-            {renderPart("ul", "tree", rest, [text.sm, styles.tree], {
+            {renderElement("ul", "tree", rest, [text.sm, styles.tree], {
                 role: "tree" as const,
                 ref: provideItems({
                     targets: (element) => control.targets(element),
@@ -343,7 +343,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
         addGroup: (group) => void groups.add(group),
     };
 
-    return renderPart("li", "tree-item", rest, styles.item, {
+    return renderElement("li", "tree-item", rest, styles.item, {
         role: "treeitem" as const,
         "aria-labelledby": rowId,
         "aria-level": level,
@@ -450,13 +450,13 @@ export type TreeItemElementProperties<Target extends HTMLElement = HTMLSpanEleme
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render the row of an item: its guide, toggle, and what it stands for. */
 export function TreeItemRow(properties: TreeItemElementProperties<HTMLDivElement>): JSX.Element {
     const { rowId, level, isFocused, isSelected } = useTreeItem();
 
-    return renderPart(
+    return renderElement(
         "div",
         "tree-item-row",
         properties,
@@ -481,7 +481,7 @@ export function TreeItemGroup(
     let element: HTMLElement | undefined;
     addGroup(() => element);
 
-    return renderPart("ul", "tree-group", rest, null, {
+    return renderElement("ul", "tree-group", rest, null, {
         ref: (created: HTMLElement) => void (element = created),
         role: "group" as const,
         get hidden() {
@@ -503,7 +503,7 @@ export function TreeItemToggle(properties: TreeItemElementProperties): JSX.Eleme
     const { isParent, isExpanded } = useTreeItem();
     const rest = omit(properties, "children");
 
-    return renderPart(
+    return renderElement(
         "span",
         "tree-item-toggle",
         rest,
@@ -529,7 +529,7 @@ export function TreeItemGuide(properties: TreeItemElementProperties): JSX.Elemen
 
     return (
         <Show when={level > 1}>
-            {renderPart(
+            {renderElement(
                 "span",
                 "tree-item-guide",
                 properties,

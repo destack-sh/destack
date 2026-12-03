@@ -16,7 +16,7 @@ import {
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { OpenChange, type OpenProperties, OpenState } from "../layer/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     ResizableHandle,
     ResizablePanel,
@@ -100,7 +100,7 @@ const styles = style.create({
 });
 
 /** The properties of an element of a peek, the native element's attributes included. */
-export type PeekElementProperties<Attributes> = Omit<Attributes, "class"> & ElementPartProperties;
+export type PeekElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** The properties of a peek: its open state, its layout, and attributes. */
 export type PeekProperties = PeekElementProperties<JSX.HTMLAttributes<HTMLDivElement>> &
@@ -170,7 +170,7 @@ export function PeekPanel(
                 minSize={PANEL_MINIMUM}
                 maxSize={PANEL_MAXIMUM}
             >
-                {renderPart("aside", "peek-panel", rest, styles.panel, {
+                {renderElement("aside", "peek-panel", rest, styles.panel, {
                     "aria-labelledby": control.titleId,
                     onKeyDown: (event: KeyboardEvent) => {
                         // close it with Escape from inside it
@@ -195,7 +195,7 @@ export function PeekHeader(
     const locale = useLocale();
     const rest = omit(properties, "children");
 
-    return renderPart("div", "peek-header", rest, styles.header, {
+    return renderElement("div", "peek-header", rest, styles.header, {
         children: (
             <>
                 {properties.children}
@@ -220,12 +220,12 @@ export function PeekTitle(
 ): JSX.Element {
     const control = usePeek();
 
-    return renderPart("h2", "peek-title", properties, styles.title, { id: control.titleId });
+    return renderElement("h2", "peek-title", properties, styles.title, { id: control.titleId });
 }
 
 /** Render the body of a peek's panel below its header. */
 export function PeekBody(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "peek-body", properties, styles.body);
+    return renderElement("div", "peek-body", properties, styles.body);
 }

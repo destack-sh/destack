@@ -16,7 +16,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { Move, Sweep } from "../interaction/index.ts";
-import { contentOr, mergeProperties, renderPart } from "../part/index.ts";
+import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { TimelineBar } from "./bar.tsx";
 import {
     type TimelineBarControl,
@@ -148,7 +148,7 @@ export function TimelineTrack(properties: TimelinePartProperties): JSX.Element {
     return (
         <TimelineTrackContext value={true}>
             <Show when={!isEmpty()} fallback={<UndatedTrack xstyle={properties.xstyle} />}>
-                {renderPart("div", "timeline-track", rest, styles.track, {
+                {renderElement("div", "timeline-track", rest, styles.track, {
                     role: "gridcell" as const,
                     get children() {
                         return contentOr(properties, () => <TimelineBarList />);

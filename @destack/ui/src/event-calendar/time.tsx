@@ -41,7 +41,7 @@ import { createElementSize, createResizeObserver } from "@destack/view/primitive
 import { Length } from "../virtualizer/index.ts";
 import { Draggable, type DragStep, type DragTarget, Droppable } from "../drag/index.ts";
 import { Sweep } from "../interaction/index.ts";
-import { contentOr, mergeProperties, renderPart } from "../part/index.ts";
+import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { EventCalendarBackground, EventCalendarEvent, placement } from "./chip.tsx";
 import {
     COLUMNS,
@@ -465,7 +465,7 @@ function TimeView(properties: EventCalendarPartProperties): JSX.Element {
         },
     );
 
-    return renderPart(
+    return renderElement(
         "div",
         "event-calendar-time",
         rest,
@@ -501,7 +501,7 @@ export function EventCalendarResourceHeader(properties: EventCalendarPartPropert
 
     return (
         <Show when={(control.options.resources ?? []).length > 0}>
-            {renderPart(
+            {renderElement(
                 "div",
                 "event-calendar-resource-header",
                 rest,
@@ -548,7 +548,7 @@ export function EventCalendarDayHeader(
     const locale = useLocale();
     const rest = omit(properties, "children");
 
-    return renderPart(
+    return renderElement(
         "div",
         "event-calendar-day-header",
         rest,
@@ -625,7 +625,7 @@ export function EventCalendarDayHeading(
     const rest = omit(properties, "children");
     const isToday = () => PlainDate.equals(day, control.today());
 
-    return renderPart(
+    return renderElement(
         "button",
         "event-calendar-heading",
         rest,
@@ -742,7 +742,7 @@ export function EventCalendarAllDay(properties: EventCalendarPartProperties): JS
         control.manager,
     );
 
-    return renderPart(
+    return renderElement(
         "div",
         "event-calendar-all-day",
         rest,
@@ -817,7 +817,7 @@ export function EventCalendarTimeGrid(properties: EventCalendarPartProperties): 
         element.scrollTop = (element.scrollHeight * minutes) / (DAY_HOURS * HOUR_MINUTES);
     });
 
-    return renderPart(
+    return renderElement(
         "div",
         "event-calendar-time-grid",
         rest,
@@ -891,7 +891,7 @@ export function EventCalendarTimeAxis(properties: EventCalendarPartProperties): 
         return current !== undefined && Math.abs(shareOf(current) - shareOfTick(at)) < reach;
     };
 
-    return renderPart("div", "event-calendar-time-axis", rest, styles.zones, {
+    return renderElement("div", "event-calendar-time-axis", rest, styles.zones, {
         "aria-hidden": "true" as const,
         get children() {
             return (
@@ -963,7 +963,7 @@ export function EventCalendarHoverLine(properties: EventCalendarPartProperties):
     return (
         <Show when={at()}>
             {(current) =>
-                renderPart(
+                renderElement(
                     "div",
                     "event-calendar-hover-line",
                     rest,
@@ -1112,7 +1112,7 @@ export function EventCalendarColumn(properties: EventCalendarPartProperties): JS
 
     return (
         <EventCalendarColumnContext value={column}>
-            {renderPart(
+            {renderElement(
                 "div",
                 "event-calendar-column",
                 rest,
@@ -1191,7 +1191,7 @@ export function EventCalendarNonWorking(properties: EventCalendarPartProperties)
     return (
         <For each={spans()} keyed={(span) => span.start}>
             {(span) =>
-                renderPart(
+                renderElement(
                     "div",
                     "event-calendar-non-working",
                     rest,
@@ -1297,7 +1297,7 @@ export function EventCalendarAvailability(properties: EventCalendarPartPropertie
                         timeZone: control.timeZone(),
                     });
 
-                return renderPart(
+                return renderElement(
                     "div",
                     "event-calendar-availability",
                     rest,
@@ -1342,7 +1342,7 @@ export function EventCalendarSweep(properties: EventCalendarPartProperties): JSX
     return (
         <Show when={column.sweep()}>
             {(swept) =>
-                renderPart(
+                renderElement(
                     "div",
                     "event-calendar-sweep",
                     rest,
@@ -1378,7 +1378,7 @@ export function EventCalendarLanding(properties: EventCalendarPartProperties): J
     return (
         <Show when={column.landing()}>
             {(landed) =>
-                renderPart(
+                renderElement(
                     "div",
                     "event-calendar-landing",
                     rest,
@@ -1418,7 +1418,7 @@ export function EventCalendarNow(properties: EventCalendarPartProperties): JSX.E
     return (
         <Show when={PlainDate.equals(column.day, control.today()) ? control.now() : undefined}>
             {(now) =>
-                renderPart(
+                renderElement(
                     "div",
                     "event-calendar-now",
                     rest,

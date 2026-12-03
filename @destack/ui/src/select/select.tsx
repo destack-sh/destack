@@ -13,7 +13,7 @@ import {
 import { readChoices, useFieldControl, useFieldValue } from "../field/control.ts";
 import { inputStyle } from "../input/index.ts";
 import { useJoin } from "../join/index.ts";
-import { type ElementPartProperties, mergeProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     type RenderProperties,
@@ -127,7 +127,7 @@ export type SelectAttributes = Omit<
 } & SelectionProperties;
 
 /** The properties of an element of a select, the native element's attributes included. */
-export type SelectElementProperties<Attributes> = Omit<Attributes, "class"> & ElementPartProperties;
+export type SelectElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** The selection of the nearest select, which its options follow, null outside one. */
 const SelectContext = createContext<Selection | null>(null);
@@ -268,14 +268,14 @@ export type SelectTriggerProperties = Omit<
 
 /** Render the button a select shows its chosen option in. */
 export function SelectTrigger(properties: SelectTriggerProperties): JSX.Element {
-    return renderPart("button", "select-trigger", properties, styles.trigger);
+    return renderElement("button", "select-trigger", properties, styles.trigger);
 }
 
 /** Render a copy of the chosen option inside a select's button. */
 export function SelectValue(
     properties: SelectElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
-    return renderPart("selectedcontent", "select-value", properties, null);
+    return renderElement("selectedcontent", "select-value", properties, null);
 }
 
 /** Group the options a select's picker lists. */
@@ -299,7 +299,7 @@ export function SelectItem(
         },
     );
 
-    return renderPart("option", "select-item", properties, [state.disabled, styles.item], {
+    return renderElement("option", "select-item", properties, [state.disabled, styles.item], {
         ref: (created: HTMLOptionElement) => {
             option = created;
         },
@@ -310,21 +310,21 @@ export function SelectItem(
 export function SelectGroup(
     properties: SelectElementProperties<JSX.OptgroupHTMLAttributes<HTMLOptGroupElement>>,
 ): JSX.Element {
-    return renderPart("optgroup", "select-group", properties, null);
+    return renderElement("optgroup", "select-group", properties, null);
 }
 
 /** Render the label of a group of a select's options. */
 export function SelectLabel(
     properties: SelectElementProperties<JSX.HTMLAttributes<HTMLLegendElement>>,
 ): JSX.Element {
-    return renderPart("legend", "select-label", properties, [text.xs, styles.label]);
+    return renderElement("legend", "select-label", properties, [text.xs, styles.label]);
 }
 
 /** Render a line between a select's options. */
 export function SelectSeparator(
     properties: SelectElementProperties<JSX.HTMLAttributes<HTMLHRElement>>,
 ): JSX.Element {
-    return renderPart("hr", "select-separator", properties, styles.separator);
+    return renderElement("hr", "select-separator", properties, styles.separator);
 }
 
 /** The properties of a select, its native attributes included. */

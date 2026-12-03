@@ -6,7 +6,7 @@ import { text } from "@destack/theme/text";
 import { type JSX, merge, omit, untrack } from "@destack/view";
 import { DivideContext, JoinContext, useJoin } from "../join/index.ts";
 import { Separator, type SeparatorProperties } from "../separator/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -51,7 +51,7 @@ const orientations = style.create({
 
 /** The properties of an element of a button group, the native element's attributes included. */
 export type ButtonGroupElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties people change in a button group's controls and inspector. */
 const BUTTON_GROUP_PROPERTIES = {
@@ -78,7 +78,7 @@ export const ButtonGroup = defineComponent({
         return (
             <JoinContext value={() => properties.orientation}>
                 <DivideContext value={untrack(() => properties.divided === true)}>
-                    {renderPart(
+                    {renderElement(
                         "div",
                         "button-group",
                         rest,
@@ -103,7 +103,11 @@ export type ButtonGroupProperties = ComponentProperties<typeof ButtonGroup>;
 export function ButtonGroupText(properties: ButtonGroupElementProperties): JSX.Element {
     const join = useJoin();
 
-    return renderPart("div", "button-group-text", properties, () => [text.sm, styles.text, join()]);
+    return renderElement("div", "button-group-text", properties, () => [
+        text.sm,
+        styles.text,
+        join(),
+    ]);
 }
 
 /** Render a line between a group's buttons, vertical by default. */

@@ -18,7 +18,7 @@ import { Input, type InputProperties } from "../input/index.ts";
 import { JoinContext, useJoin } from "../join/index.ts";
 import { Textarea, type TextareaProperties } from "../textarea/index.ts";
 import { addonMarker, controlMarker, groupMarker, multilineMarker } from "./marker.stylex.ts";
-import { renderPart, type Render } from "../part/index.ts";
+import { renderElement, type Render } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -202,7 +202,7 @@ export function InputGroup(properties: InputGroupElementProperties): JSX.Element
     const join = useJoin();
     const rest = omit(properties, "children");
 
-    return renderPart("div", "input-group", rest, () => [styles.group, groupMarker, join()], {
+    return renderElement("div", "input-group", rest, () => [styles.group, groupMarker, join()], {
         role: "group" as const,
         get children() {
             return <JoinContext value={() => undefined}>{properties.children}</JoinContext>;
@@ -222,7 +222,7 @@ export const InputGroupAddon = defineComponent({
     ): JSX.Element {
         const rest = omit(properties, "align", "onClick");
 
-        return renderPart(
+        return renderElement(
             "div",
             "input-group-addon",
             rest,
@@ -267,7 +267,7 @@ export function InputGroupButton(properties: InputGroupButtonProperties): JSX.El
 export function InputGroupText(
     properties: InputGroupElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderPart("span", "input-group-text", properties, [text.sm, styles.text]);
+    return renderElement("span", "input-group-text", properties, [text.sm, styles.text]);
 }
 
 /** The properties of a group's input besides its declared ones: its input's other attributes. */

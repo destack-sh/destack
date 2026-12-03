@@ -19,7 +19,7 @@ import {
 } from "@destack/view";
 import { type FieldControl, useFieldControl, useFieldValue } from "../field/control.ts";
 import { ListState } from "../focus/index.ts";
-import { mergeProperties } from "../part/index.ts";
+import { mergeProperties } from "../render/index.ts";
 import { FormInput, type FormInputProperties, isFormControl } from "../form-input/index.ts";
 import { HOUR_CYCLES, isDateSegment } from "./format.ts";
 import { field } from "@destack/object";

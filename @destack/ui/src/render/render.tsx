@@ -3,17 +3,17 @@ import { createMemo, dynamic, type JSX, merge, omit, untrack } from "@destack/vi
 import { access, type MaybeAccessor } from "@destack/view/primitives/utils";
 
 /** The key a part's styles stand under for a kit part its caller renders, which composes them. */
-export const PART_STYLES = Symbol("part styles");
+export const RENDER_STYLES = Symbol("render styles");
 
 /** The attributes a part gives the element it renders, and the reference that takes the element. */
-export interface PartAttributes
+export interface RenderAttributes
     extends Partial<Record<"ref", (element: HTMLElement) => void>>, JSX.AriaAttributes {
     /** The atomic class names of the part's styles. */
     readonly class?: string | undefined;
     /** The inline style: the part's dynamic values, then the caller's. */
     readonly style?: string | undefined;
     /** The part's StyleX styles, which a kit part composes with the kit's in place of the class. */
-    readonly [PART_STYLES]?: style.Styles;
+    readonly [RENDER_STYLES]?: style.Styles;
     /** The element's id, such as the one a label or `aria-controls` names. */
     readonly id?: string | undefined;
     /** The address a link part points at. */
@@ -25,17 +25,17 @@ export interface PartAttributes
     /** The element's place in the tab order. */
     readonly tabindex?: number | undefined;
     /** Handle a click on the element. */
-    readonly onClick?: (event: PartEvent<MouseEvent>) => void;
+    readonly onClick?: (event: RenderEvent<MouseEvent>) => void;
     /** Handle the element taking the focus. */
-    readonly onFocus?: (event: PartEvent<FocusEvent>) => void;
+    readonly onFocus?: (event: RenderEvent<FocusEvent>) => void;
     /** Handle a key the element receives. */
-    readonly onKeyDown?: (event: PartEvent<KeyboardEvent>) => void;
+    readonly onKeyDown?: (event: RenderEvent<KeyboardEvent>) => void;
     /** Handle a pointer moving onto the element. */
-    readonly onPointerEnter?: (event: PartEvent<PointerEvent>) => void;
+    readonly onPointerEnter?: (event: RenderEvent<PointerEvent>) => void;
     /** Handle a pointer leaving the element. */
-    readonly onPointerLeave?: (event: PartEvent<PointerEvent>) => void;
+    readonly onPointerLeave?: (event: RenderEvent<PointerEvent>) => void;
     /** Handle the element losing the focus. */
-    readonly onBlur?: (event: PartEvent<FocusEvent>) => void;
+    readonly onBlur?: (event: RenderEvent<FocusEvent>) => void;
     /** The part's content. */
     readonly children?: JSX.Element;
     /** The part's name and state for styling, such as `data-slot` and `data-open`. */
@@ -43,10 +43,10 @@ export interface PartAttributes
 }
 
 /** An event on the element a part renders, whichever element its caller chose. */
-export type PartEvent<Base extends Event> = Base & { readonly currentTarget: HTMLElement };
+export type RenderEvent<Base extends Event> = Base & { readonly currentTarget: HTMLElement };
 
 /** Render another element with a part's attributes, such as a link in place of a button. */
-export type Render = (attributes: PartAttributes) => JSX.Element;
+export type Render = (attributes: RenderAttributes) => JSX.Element;
 
 /** The events a person raises on any element, whose handlers a part forwards. */
 const EVENTS = [
@@ -101,8 +101,8 @@ function isForwarded(key: string | symbol): key is string {
 }
 
 /** Read the attributes of a part's properties that any element takes. */
-function forwarded(source: object): PartAttributes {
-    return new Proxy<PartAttributes>(
+function forwarded(source: object): RenderAttributes {
+    return new Proxy<RenderAttributes>(
         {},
         {
             get: (_target, key): unknown =>
@@ -160,17 +160,17 @@ export interface UseRenderOptions {
 }
 
 /** The properties every element part takes besides its element's attributes. */
-export interface ElementPartProperties {
+export interface ElementProperties {
     /** The StyleX styles applied after the part's styles. */
     readonly xstyle?: style.Styles;
     /** The inline style applied after the part's dynamic values. */
     readonly style?: JSX.HTMLAttributes<HTMLElement>["style"];
     /** Render another element with the part's attributes, the part's own element by default. */
     readonly render?: Render;
-    /** An outer part's class, which its styles under `PART_STYLES` stand in for. */
+    /** An outer part's class, which its styles under `RENDER_STYLES` stand in for. */
     readonly class?: string | undefined;
     /** An outer part's styles, composed between the part's styles and the caller's. */
-    readonly [PART_STYLES]?: style.Styles;
+    readonly [RENDER_STYLES]?: style.Styles;
 }
 
 /** Read what a caller puts in a part, null for nothing, else the part's own content. */
@@ -195,23 +195,23 @@ export function useRender(options: UseRenderOptions): JSX.Element {
 }
 
 /** Render an element part on its own tag or the element its caller renders. */
-export function renderPart<Tag extends keyof JSX.IntrinsicElements>(
+export function renderElement<Tag extends keyof JSX.IntrinsicElements>(
     tag: MaybeAccessor<Tag>,
     slot: string,
-    properties: ElementPartProperties & Omit<JSX.IntrinsicElements[Tag], "class">,
+    properties: ElementProperties & Omit<JSX.IntrinsicElements[Tag], "class">,
     styles: MaybeAccessor<style.Styles>,
     attributes?: ElementAttributes<Tag>,
 ): JSX.Element {
     // mark the part and give it its styles, then an outer part's it renders for, then the caller's
-    const rest = omit(properties, "xstyle", "style", "render", "class", PART_STYLES);
+    const rest = omit(properties, "xstyle", "style", "render", "class", RENDER_STYLES);
     const composed = (): style.Styles => [
         access(styles),
-        properties[PART_STYLES],
+        properties[RENDER_STYLES],
         properties.xstyle,
     ];
     const styled = createMemo(() => {
         // refuse a class that comes without an outer part's styles, which it stands for
-        if (properties.class !== undefined && properties[PART_STYLES] === undefined) {
+        if (properties.class !== undefined && properties[RENDER_STYLES] === undefined) {
             throw new TypeError(
                 `part '${slot}' is invalid: a class comes only with an outer part's styles`,
             );
@@ -230,7 +230,7 @@ export function renderPart<Tag extends keyof JSX.IntrinsicElements>(
             get style() {
                 return styled().style;
             },
-            get [PART_STYLES]() {
+            get [RENDER_STYLES]() {
                 return composed();
             },
         },

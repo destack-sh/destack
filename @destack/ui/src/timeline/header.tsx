@@ -7,7 +7,7 @@ import { text } from "@destack/theme/text";
 import { createSignal, For, type JSX, omit, Show, useEnvironment, useLocale } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { Move, Sweep } from "../interaction/index.ts";
-import { contentOr, mergeProperties, renderPart } from "../part/index.ts";
+import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { ToggleGroup, ToggleGroupItem, type ToggleGroupProperties } from "../toggle-group/index.ts";
 import {
@@ -185,7 +185,7 @@ export function TimelineHeader(
         useEnvironment().clock,
     );
 
-    return renderPart(
+    return renderElement(
         "div",
         "timeline-header",
         rest,
@@ -241,7 +241,7 @@ export function TimelineToolbar(properties: TimelinePartProperties): JSX.Element
     const locale = useLocale();
     const rest = properties;
 
-    return renderPart("div", "timeline-toolbar", rest, styles.toolbar, {
+    return renderElement("div", "timeline-toolbar", rest, styles.toolbar, {
         role: "toolbar" as const,
         get "aria-label"() {
             return locale.render(t.context("title")`Timeline`);
@@ -343,7 +343,7 @@ export function TimelineAxis(properties: TimelinePartProperties): JSX.Element {
         useEnvironment().clock,
     );
 
-    return renderPart(
+    return renderElement(
         "div",
         "timeline-axis",
         rest,
@@ -469,7 +469,7 @@ export function TimelineColumn(properties: TimelineColumnProperties): JSX.Elemen
     control.addColumn({ element, width: () => properties.width });
     const rest = omit(properties, "width", "ref");
 
-    return renderPart("div", "timeline-column", rest, [text.xs, styles.column], {
+    return renderElement("div", "timeline-column", rest, [text.xs, styles.column], {
         ref: [properties.ref, setElement],
         role: "columnheader" as const,
     });

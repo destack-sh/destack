@@ -6,7 +6,7 @@ import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
 import { color, motion, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { type Accessor, createContext, type JSX, omit, useContext } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -150,7 +150,7 @@ const MARKER_PROPERTIES = {
 
 /** The properties of a marker besides its declared ones: its native attributes. */
 export type MarkerAttributes = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties & {};
+    ElementProperties & {};
 
 /** Render a note in a stream, such as a status, a day or someone joining. */
 export const Marker = defineComponent({
@@ -161,7 +161,7 @@ export const Marker = defineComponent({
 
         return (
             <StatusContext value={() => properties.status}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "marker",
                     rest,
@@ -191,11 +191,11 @@ export type MarkerProperties = ComponentProperties<typeof Marker>;
 
 /** The properties of a part of a marker, the native element's attributes included. */
 export type MarkerElementProperties = Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render the icon of a marker, which its words say alone. */
 export function MarkerIcon(properties: MarkerElementProperties): JSX.Element {
-    return renderPart("span", "marker-icon", properties, styles.icon, {
+    return renderElement("span", "marker-icon", properties, styles.icon, {
         "aria-hidden": "true" as const,
     });
 }
@@ -204,7 +204,7 @@ export function MarkerIcon(properties: MarkerElementProperties): JSX.Element {
 export function MarkerContent(properties: MarkerElementProperties): JSX.Element {
     const status = useContext(StatusContext);
 
-    return renderPart("span", "marker-content", properties, () => [
+    return renderElement("span", "marker-content", properties, () => [
         styles.content,
         status() === "running" && styles.running,
     ]);
@@ -212,5 +212,5 @@ export function MarkerContent(properties: MarkerElementProperties): JSX.Element 
 
 /** Render a detail after the words of a marker, such as a count or how long it took. */
 export function MarkerDescription(properties: MarkerElementProperties): JSX.Element {
-    return renderPart("span", "marker-description", properties, styles.description);
+    return renderElement("span", "marker-description", properties, styles.description);
 }

@@ -10,7 +10,7 @@ import { type JSX, omit, onSettled, Show, useContext, useLocale } from "@destack
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { messageMarker } from "../message/marker.stylex.ts";
-import { type ElementPartProperties, mergeProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import {
     MESSAGE_ID,
     MessageScrollerContext,
@@ -147,7 +147,7 @@ export function MessageScrollerProvider(
 
 /** The properties of an element of a conversation, the native element's attributes included. */
 export type MessageScrollerElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of a conversation. */
 export type MessageScrollerProperties = MessageScrollerElementProperties & MessageScrollerOptions;
@@ -168,7 +168,7 @@ export function MessageScroller(properties: MessageScrollerProperties): JSX.Elem
 
     return (
         <MessageScrollerContext value={control}>
-            {renderPart("div", "message-scroller", rest, styles.frame, attributesOf(control))}
+            {renderElement("div", "message-scroller", rest, styles.frame, attributesOf(control))}
         </MessageScrollerContext>
     );
 }
@@ -179,7 +179,7 @@ export function MessageScrollerViewport(properties: MessageScrollerElementProper
     const control = useMessageScroller();
     const locale = useLocale();
 
-    return renderPart(
+    return renderElement(
         "div",
         "message-scroller-viewport",
         properties,
@@ -211,7 +211,7 @@ export function MessageScrollerContent(properties: MessageScrollerElementPropert
 
     return (
         <>
-            {renderPart(
+            {renderElement(
                 "div",
                 "message-scroller-content",
                 properties,
@@ -247,7 +247,7 @@ export type MessageScrollerItemProperties = MessageScrollerElementProperties & {
 export function MessageScrollerItem(properties: MessageScrollerItemProperties): JSX.Element {
     const rest = omit(properties, "messageId", "scrollAnchor");
 
-    return renderPart(
+    return renderElement(
         "div",
         "message-scroller-item",
         rest,

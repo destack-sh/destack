@@ -18,7 +18,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { Draggable, Droppable } from "../drag/index.ts";
-import { contentOr, mergeProperties, renderPart } from "../part/index.ts";
+import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { EventCalendarBackground, EventCalendarEvent, placement } from "./chip.tsx";
 import {
     EVENT_TYPE,
@@ -324,7 +324,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
 
     return (
         <EventCalendarMonthContext value={month}>
-            {renderPart(
+            {renderElement(
                 "div",
                 "event-calendar-month",
                 rest,
@@ -364,7 +364,7 @@ export function EventCalendarWeekdayHeader(properties: EventCalendarPartProperti
     const month = useEventCalendarMonth();
     const rest = omit(properties, "children");
 
-    return renderPart(
+    return renderElement(
         "div",
         "event-calendar-weekday-header",
         rest,
@@ -434,7 +434,7 @@ export function EventCalendarWeek(
     const { days } = useEventCalendarWeek();
     const rest = omit(properties, "children");
 
-    return renderPart(
+    return renderElement(
         "div",
         "event-calendar-week",
         rest,
@@ -511,7 +511,7 @@ export function EventCalendarMonthDay(properties: EventCalendarPartProperties): 
             {...style.attrs(styles.cell)}
         >
             {/* Background */}
-            {renderPart(
+            {renderElement(
                 "div",
                 "event-calendar-day",
                 rest,
@@ -569,7 +569,7 @@ export function EventCalendarDate(
         () => date,
     );
 
-    return renderPart(
+    return renderElement(
         "button",
         "event-calendar-date",
         rest,
@@ -642,7 +642,7 @@ export function EventCalendarMore(
 
     return (
         <Show when={hidden() > 0}>
-            {renderPart(
+            {renderElement(
                 "button",
                 "event-calendar-more",
                 rest,

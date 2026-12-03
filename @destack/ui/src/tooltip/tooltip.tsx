@@ -18,12 +18,12 @@ import {
 } from "@destack/view";
 import { Hover } from "../interaction/index.ts";
 import {
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    type PartAttributes,
+    type RenderAttributes,
     type Render,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { HoverPopover } from "../popover/index.ts";
 import { type Anchor, Position, PositionAnchor, ANCHOR_PROPERTIES } from "../position/index.ts";
 import {
@@ -224,7 +224,7 @@ export interface TooltipProperties<Payload = unknown> extends TooltipOptions {
 }
 
 /** The properties of a tooltip's trigger, a native button's attributes included. */
-export type TooltipTriggerProperties<Payload = unknown> = ElementPartProperties &
+export type TooltipTriggerProperties<Payload = unknown> = ElementProperties &
     Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class" | "style"> &
     TriggerProperties<Payload, TooltipControl<Payload>>;
 
@@ -286,7 +286,7 @@ export function TooltipTrigger<Payload = unknown>(
         },
     });
 
-    return renderPart(
+    return renderElement(
         "button",
         "tooltip-trigger",
         rest,
@@ -376,7 +376,7 @@ function TooltipBody(
                 anchor={properties.anchor}
                 onAnchor={(element) => tooltip.setAnchor(element)}
             />
-            {renderPart(
+            {renderElement(
                 "div",
                 "tooltip-content",
                 rest,
@@ -431,7 +431,7 @@ export function Hint(properties: {
     /** What the hint says, none for a control without one. */
     readonly text: JSX.Element;
     /** Render the control with the trigger's attributes, none where it has no hint. */
-    readonly children: (attributes: PartAttributes) => JSX.Element;
+    readonly children: (attributes: RenderAttributes) => JSX.Element;
 }): JSX.Element {
     // leave a control without text, or one a tooltip around already triggers, as it is
     const isTriggering = useContext(TooltipContext) !== null;

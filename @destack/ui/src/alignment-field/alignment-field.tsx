@@ -11,7 +11,7 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { useFieldControl } from "../field/control.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** A place along one side of a box: its start, its center or its end. */
 export const AlignmentPlace = schema.enum(["start", "center", "end"]);
@@ -110,7 +110,7 @@ export type AlignmentFieldAttributes = Omit<
     JSX.HTMLAttributes<HTMLDivElement>,
     "class" | "onChange"
 > &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The place, which makes it controlled, none while none of the nine is chosen. */
         readonly value?: Alignment | undefined;
         /** The place at first while uncontrolled, none by default. */
@@ -168,7 +168,7 @@ function AlignmentGrid(
         grid?.querySelector<HTMLElement>(`[data-x="${next.x}"][data-y="${next.y}"]`)?.focus();
     };
 
-    return renderPart(
+    return renderElement(
         "div",
         "alignment-field",
         rest,

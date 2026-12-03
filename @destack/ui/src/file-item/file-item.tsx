@@ -36,10 +36,10 @@ import { ListState } from "../focus/index.ts";
 import { Progress, ProgressCircle } from "../progress/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import {
     FileItemContext,
     FileItemControl,
@@ -268,7 +268,7 @@ export type FileItemElementProperties<Element extends HTMLElement = HTMLDivEleme
     JSX.HTMLAttributes<Element>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of a file besides its declared ones: its file, handlers and attributes. */
 export interface FileItemAttributes
@@ -337,7 +337,7 @@ export const FileItem = defineComponent({
         const isSmall = (): boolean => control.size === "sm";
         const isSmallRow = (): boolean => isSmall() && !isCard();
 
-        return renderPart(
+        return renderElement(
             "div",
             "file-item",
             rest,
@@ -447,7 +447,7 @@ export function FileItemMedia(properties: FileItemElementProperties): JSX.Elemen
     const isCard = (): boolean => item.layout === "card";
     const isSmallRow = (): boolean => item.size === "sm" && !isCard();
 
-    return renderPart(
+    return renderElement(
         "div",
         "file-item-media",
         properties,
@@ -549,7 +549,7 @@ export function FileItemProgress(properties: {
 export function FileItemContent(properties: FileItemElementProperties): JSX.Element {
     const item = useFileItem();
 
-    return renderPart("div", "file-item-content", properties, () => [
+    return renderElement("div", "file-item-content", properties, () => [
         styles.content,
         item.layout === "card" && styles.contentCard,
     ]);
@@ -559,7 +559,7 @@ export function FileItemContent(properties: FileItemElementProperties): JSX.Elem
 export function FileItemTitle(properties: FileItemElementProperties<HTMLSpanElement>): JSX.Element {
     const item = useFileItem();
 
-    return renderPart("span", "file-item-title", properties, styles.title, {
+    return renderElement("span", "file-item-title", properties, styles.title, {
         get title() {
             return item.file.name;
         },
@@ -577,7 +577,7 @@ export function FileItemDescription(
     const item = useFileItem();
     const locale = useLocale();
 
-    return renderPart(
+    return renderElement(
         "span",
         "file-item-description",
         properties,
@@ -597,7 +597,7 @@ export function FileItemDescription(
 export function FileItemActions(properties: FileItemElementProperties): JSX.Element {
     const item = useFileItem();
 
-    return renderPart(
+    return renderElement(
         "div",
         "file-item-actions",
         properties,
@@ -715,7 +715,7 @@ export const FileItemGroup = defineComponent({
         return (
             <FileItemGroupContext value={list}>
                 <FileItemLayoutContext value={() => properties.layout}>
-                    {renderPart(
+                    {renderElement(
                         "div",
                         "file-item-group",
                         omit(properties, "layout"),

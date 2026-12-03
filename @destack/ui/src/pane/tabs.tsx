@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color } from "@destack/theme/tokens.stylex";
 import { For, type JSX, omit, untrack } from "@destack/view";
-import { contentOr, mergeProperties, type PartAttributes } from "../part/index.ts";
+import { contentOr, mergeProperties, type RenderAttributes } from "../render/index.ts";
 import { Overflow, OverflowMenu } from "../overflow/index.ts";
 import { SortableContainer, SortableItem } from "../sortable/index.ts";
 import {
@@ -155,7 +155,7 @@ export function PaneTab(properties: PaneTabProperties): JSX.Element {
         group.layout().active !== pane().id &&
         PaneLayout.panes(group.layout()).length > 1 &&
         PaneLayout.selected(pane())?.id === id;
-    const item = (part: PartAttributes): JSX.Element => (
+    const item = (part: RenderAttributes): JSX.Element => (
         <TabsItem
             {...part}
             {...rest}
@@ -197,7 +197,7 @@ function PaneLink(properties: {
     // leave a press with a modifier to the browser, which opens the address elsewhere
     const { group } = usePane();
     const hasAddress = untrack(() => group.options.href !== undefined);
-    const link = (part: PartAttributes): JSX.Element => (
+    const link = (part: RenderAttributes): JSX.Element => (
         <a
             {...mergeProperties(part, {
                 get href() {

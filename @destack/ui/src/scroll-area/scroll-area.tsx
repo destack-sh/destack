@@ -18,11 +18,11 @@ import { Timeout } from "@destack/view/primitives/timer";
 import { Move } from "../interaction/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
+    renderElement,
     type Render,
-} from "../part/index.ts";
+} from "../render/index.ts";
 import { type Axis, Scroll, scrollFade, AXES, ORIENTATION } from "../position/index.ts";
 import { areaMarker } from "./scroll-area.stylex.ts";
 import {
@@ -190,7 +190,7 @@ export const ScrollArea = defineComponent({
                         properties.style,
                     )}
                 >
-                    {renderPart(
+                    {renderElement(
                         "div",
                         "scroll-area-viewport",
                         rest,
@@ -247,7 +247,7 @@ const SCROLL_AREA_BAR_PROPERTIES = {
 
 /** The properties of a scroll bar besides its declared ones: its attributes. */
 export type ScrollAreaBarAttributes = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> &
-    ElementPartProperties & {};
+    ElementProperties & {};
 
 /** Render a bar that scrolls its area along an axis, hidden where everything fits. */
 export const ScrollAreaBar = defineComponent({
@@ -376,7 +376,7 @@ export const ScrollAreaBar = defineComponent({
 
         return (
             <BarContext value={{ axis, setThumb: (element) => (thumbElement = element) }}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "scroll-area-bar",
                     omit(properties, "orientation", "children"),
@@ -413,14 +413,14 @@ export type ScrollAreaBarProperties = ComponentProperties<typeof ScrollAreaBar>;
 
 /** Render the part of a bar that stands for what is in view. */
 export function ScrollAreaThumb(
-    properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> & ElementPartProperties,
+    properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> & ElementProperties,
 ): JSX.Element {
     const bar = useContext(BarContext);
     if (bar === null) {
         throw new TypeError("a scroll area's thumb needs a bar around it");
     }
 
-    return renderPart("div", "scroll-area-thumb", properties, [styles.thumb, thumbs[bar.axis]], {
+    return renderElement("div", "scroll-area-thumb", properties, [styles.thumb, thumbs[bar.axis]], {
         ref: (element) => bar.setThumb(element),
     });
 }

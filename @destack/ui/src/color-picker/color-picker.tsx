@@ -30,10 +30,10 @@ import {
 } from "../number-field/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { Slider, type SliderProperties, SliderThumb, SliderTrack } from "../slider/index.ts";
 import {
     CHANNEL_NAMES,
@@ -243,7 +243,7 @@ export type ColorElementProperties<Target extends HTMLElement = HTMLDivElement> 
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of a color picker besides its declared ones: its color, form and parts. */
 export type ColorPickerAttributes = ColorElementProperties &
@@ -283,7 +283,7 @@ export const ColorPicker = defineComponent({
 
         return (
             <ColorPickerContext value={control}>
-                {renderPart("div", "color-picker", rest, styles.picker, {
+                {renderElement("div", "color-picker", rest, styles.picker, {
                     role: "group" as const,
                     get "data-disabled"() {
                         return control.isDisabled() ? "" : undefined;
@@ -489,7 +489,7 @@ export const ColorArea = defineComponent({
 
         return (
             <ColorAreaContext value={thumb}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "color-area",
                     rest,
@@ -548,7 +548,7 @@ export function ColorThumb(properties: ColorElementProperties): JSX.Element {
     }
     const rest = omit(properties, "children");
 
-    return renderPart(
+    return renderElement(
         "div",
         "color-thumb",
         rest,
@@ -866,7 +866,7 @@ export const ColorSwatch = defineComponent({
         const rest = omit(properties, "color");
         const shown = (): string | undefined => properties.color ?? picker?.value();
 
-        return renderPart("span", "color-swatch", rest, styles.swatch, {
+        return renderElement("span", "color-swatch", rest, styles.swatch, {
             role: "img" as const,
             get "aria-label"() {
                 const read = Color.read(shown() ?? "");

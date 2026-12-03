@@ -15,7 +15,7 @@ import {
 } from "@destack/view";
 import { useOverflowEntry } from "../overflow/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { type ElementPartProperties, mergeProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { Separator, type SeparatorProperties } from "../separator/index.ts";
 import {
     type ComponentProperties,
@@ -70,7 +70,7 @@ const styles = style.create({
 
 /** The properties of an element of a toolbar, with its own attributes. */
 export type ToolbarElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The axis the nearest toolbar runs along, horizontal outside one. */
 const ToolbarContext = createContext<Accessor<Axis>>(() => "horizontal");
@@ -195,7 +195,7 @@ export const Toolbar = defineComponent({
             isTabbing = isInside && isTabbing;
         };
 
-        return renderPart(
+        return renderElement(
             "div",
             "toolbar",
             rest,
@@ -254,7 +254,9 @@ export type ToolbarProperties = ComponentProperties<typeof Toolbar>;
 
 /** Render controls of a toolbar that belong together. */
 export function ToolbarGroup(properties: ToolbarElementProperties): JSX.Element {
-    return renderPart("div", "toolbar-group", properties, styles.group, { role: "group" as const });
+    return renderElement("div", "toolbar-group", properties, styles.group, {
+        role: "group" as const,
+    });
 }
 
 /** Render a line between controls of a toolbar, across the way it runs. */

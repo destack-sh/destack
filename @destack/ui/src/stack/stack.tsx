@@ -4,7 +4,7 @@ import { field } from "@destack/object";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -35,7 +35,7 @@ const STACK_PROPERTIES = {
 
 /** The properties of a stack besides its declared ones: its native attributes. */
 export interface StackAttributes
-    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementPartProperties {
+    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementProperties {
     /** The number of elements after which the rest move to the end of the stack. */
     readonly splitAfter?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 }
@@ -45,7 +45,7 @@ export const Stack = defineComponent({
     name: "stack",
     properties: STACK_PROPERTIES,
     render(properties: RenderProperties<StackAttributes, typeof STACK_PROPERTIES>): JSX.Element {
-        return renderPart(
+        return renderElement(
             "div",
             "stack",
             omit(properties, "space", "recursive", "splitAfter"),

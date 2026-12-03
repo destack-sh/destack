@@ -1,7 +1,7 @@
 import { type Accessor, type JSX, omit, untrack } from "@destack/view";
 import { tabbablesIn } from "../focus/index.ts";
 import { LoadMore } from "../load-more/index.ts";
-import { mergeProperties } from "../part/index.ts";
+import { mergeProperties } from "../render/index.ts";
 import { VirtualList, type VirtualListProperties } from "../virtual-list/index.ts";
 
 /** The properties of a feed, the native element's attributes included. */

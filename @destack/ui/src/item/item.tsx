@@ -13,7 +13,7 @@ import {
 import { field } from "@destack/object";
 import { t } from "@destack/locale";
 import { Separator, type SeparatorProperties } from "../separator/index.ts";
-import { renderPart, type Render } from "../part/index.ts";
+import { renderElement, type Render } from "../render/index.ts";
 
 /** The looks of an item. */
 const ITEM_VARIANTS = {
@@ -245,7 +245,7 @@ export const Item = Object.assign(
             const isGrouped = useContext(ItemGroupContext);
             const rest = omit(properties, "variant", "size");
 
-            return renderPart(
+            return renderElement(
                 "div",
                 "item",
                 rest,
@@ -284,7 +284,7 @@ export type ItemProperties = ComponentProperties<typeof Item>;
 export function ItemGroup(properties: ItemElementProperties): JSX.Element {
     return (
         <ItemGroupContext value={true}>
-            {renderPart("div", "item-group", properties, styles.group, { role: "list" })}
+            {renderElement("div", "item-group", properties, styles.group, { role: "list" })}
         </ItemGroupContext>
     );
 }
@@ -310,7 +310,7 @@ export const ItemMedia = defineComponent({
     ): JSX.Element {
         const rest = omit(properties, "variant");
 
-        return renderPart(
+        return renderElement(
             "div",
             "item-media",
             rest,
@@ -329,32 +329,32 @@ export type ItemMediaProperties = ComponentProperties<typeof ItemMedia>;
 
 /** Render the title and description of an item, taking the row's free width. */
 export function ItemContent(properties: ItemElementProperties): JSX.Element {
-    return renderPart("div", "item-content", properties, styles.content);
+    return renderElement("div", "item-content", properties, styles.content);
 }
 
 /** Render the title of an item. */
 export function ItemTitle(properties: ItemElementProperties): JSX.Element {
-    return renderPart("div", "item-title", properties, styles.title);
+    return renderElement("div", "item-title", properties, styles.title);
 }
 
 /** Render the description under an item's title, cut to two lines. */
 export function ItemDescription(
     properties: ItemElementProperties<JSX.HTMLAttributes<HTMLParagraphElement>>,
 ): JSX.Element {
-    return renderPart("p", "item-description", properties, styles.description);
+    return renderElement("p", "item-description", properties, styles.description);
 }
 
 /** Render the buttons at the end of an item. */
 export function ItemActions(properties: ItemElementProperties): JSX.Element {
-    return renderPart("div", "item-actions", properties, styles.actions);
+    return renderElement("div", "item-actions", properties, styles.actions);
 }
 
 /** Render a full-width row above an item's media and content. */
 export function ItemHeader(properties: ItemElementProperties): JSX.Element {
-    return renderPart("div", "item-header", properties, styles.edge);
+    return renderElement("div", "item-header", properties, styles.edge);
 }
 
 /** Render a full-width row below an item's media and content. */
 export function ItemFooter(properties: ItemElementProperties): JSX.Element {
-    return renderPart("div", "item-footer", properties, styles.edge);
+    return renderElement("div", "item-footer", properties, styles.edge);
 }

@@ -29,10 +29,10 @@ import { Move } from "../interaction/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import {
     NumberFieldContext,
     NumberFieldControl,
@@ -151,7 +151,7 @@ const ATTRIBUTES = [
 /** The properties of a number field besides its declared ones: its options and attributes. */
 export type NumberFieldAttributes = NumberFieldOptions &
     Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | keyof NumberFieldOptions> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render a field of a number, written and read as people of the language write it. */
 export const NumberField = defineComponent({
@@ -174,7 +174,7 @@ export const NumberField = defineComponent({
 
         return (
             <NumberFieldContext value={control}>
-                {renderPart("div", "number-field", rest, styles.field, {
+                {renderElement("div", "number-field", rest, styles.field, {
                     ref: (created: HTMLElement) => (element = created),
                     get "data-disabled"() {
                         return control.isDisabled() ? "" : undefined;
@@ -402,7 +402,7 @@ function NumberFieldStepButton(
 
 /** Render what a pointer drags sideways to step a number, such as its label. */
 export function NumberFieldScrubArea(
-    properties: Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> & ElementPartProperties,
+    properties: Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> & ElementProperties,
 ): JSX.Element {
     // step for each few pixels
     const control = useNumberField();
@@ -429,7 +429,7 @@ export function NumberFieldScrubArea(
         clock,
     );
 
-    return renderPart(
+    return renderElement(
         "span",
         "number-field-scrub-area",
         properties,

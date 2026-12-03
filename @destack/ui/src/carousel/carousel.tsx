@@ -30,11 +30,11 @@ import {
 import { Hover } from "../interaction/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import {
-    type ElementPartProperties,
-    renderPart,
+    type ElementProperties,
+    renderElement,
     mergeProperties,
     type Render,
-} from "../part/index.ts";
+} from "../render/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import {
     type ComponentProperties,
@@ -301,8 +301,7 @@ export interface CarouselAttributes extends Omit<JSX.HTMLAttributes<HTMLDivEleme
 }
 
 /** The properties of an element of a carousel, the native element's attributes included. */
-export type CarouselElementProperties<Attributes> = Omit<Attributes, "class"> &
-    ElementPartProperties;
+export type CarouselElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** Read the carousel around an element, refusing elements outside one. */
 export function useCarousel(): CarouselControl {
@@ -354,7 +353,7 @@ export const Carousel = defineComponent({
 
         return (
             <CarouselContext value={control}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "carousel",
                     rest,
@@ -401,7 +400,7 @@ export function CarouselContent(
 ): JSX.Element {
     const control = useCarousel();
 
-    return renderPart(
+    return renderElement(
         "div",
         "carousel-content",
         properties,
@@ -427,7 +426,7 @@ export function CarouselItem(
     let element: HTMLElement | undefined;
     const index = control.addSlide(() => element);
 
-    return renderPart("div", "carousel-item", properties, styles.item, {
+    return renderElement("div", "carousel-item", properties, styles.item, {
         role: "group",
         ref: (created: HTMLElement) => (element = created),
         get "aria-roledescription"() {
@@ -529,7 +528,7 @@ export function CarouselDots(
     const control = useCarousel();
     const locale = useLocale();
 
-    return renderPart("div", "carousel-dots", properties, styles.dots, {
+    return renderElement("div", "carousel-dots", properties, styles.dots, {
         role: "group",
         get "aria-label"() {
             return locale.render(t.context("title")`Slides`);

@@ -18,7 +18,7 @@ import {
     useContext,
     useEnvironment,
 } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     type RenderProperties,
@@ -148,7 +148,7 @@ export interface AvatarControl {
 export type AvatarSize = keyof typeof AVATAR_SIZES;
 
 /** The properties of an element of an avatar, the native element's attributes included. */
-export type AvatarElementProperties<Attributes> = Omit<Attributes, "class"> & ElementPartProperties;
+export type AvatarElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** The properties of an avatar, the native element's attributes included. */
 export type AvatarAttributes = AvatarElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>;
@@ -197,7 +197,7 @@ export const Avatar = defineComponent({
 
         return (
             <AvatarContext value={{ status, setStatus, color: () => avatar.color }}>
-                {renderPart(
+                {renderElement(
                     "span",
                     "avatar",
                     rest,
@@ -238,7 +238,7 @@ export function AvatarImage(properties: AvatarImageProperties): JSX.Element {
 
     return (
         <Show when={avatar.status() !== "error"}>
-            {renderPart(
+            {renderElement(
                 "img",
                 "avatar-image",
                 rest,
@@ -277,7 +277,7 @@ export function AvatarFallback(properties: AvatarFallbackProperties): JSX.Elemen
 
     return (
         <Show when={avatar.status() === "error" || (avatar.status() === "loading" && isDue())}>
-            {renderPart("span", "avatar-fallback", rest, () => {
+            {renderElement("span", "avatar-fallback", rest, () => {
                 // tint the fallback in its color, as a badge tints itself
                 const tint = avatar.color();
 
@@ -296,7 +296,7 @@ export function AvatarFallback(properties: AvatarFallbackProperties): JSX.Elemen
 export function AvatarBadge(
     properties: AvatarElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderPart("span", "avatar-badge", properties, styles.badge);
+    return renderElement("span", "avatar-badge", properties, styles.badge);
 }
 
 /** The properties of an avatar group, the native element's attributes included. */
@@ -326,7 +326,7 @@ export const AvatarGroup = defineComponent({
                     },
                 }}
             >
-                {renderPart("div", "avatar-group", omit(properties, "size"), styles.group)}
+                {renderElement("div", "avatar-group", omit(properties, "size"), styles.group)}
             </AvatarGroupContext>
         );
     },
@@ -339,7 +339,7 @@ export function AvatarGroupCount(
     // size the count as the group's avatars
     const group = useAvatarGroup();
 
-    return renderPart(
+    return renderElement(
         "div",
         "avatar-group-count",
         properties,

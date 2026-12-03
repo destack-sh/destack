@@ -29,7 +29,7 @@ import {
     ToggleState,
 } from "../toggle-state/index.ts";
 import { useFieldControl, useFieldValue } from "../field/control.ts";
-import { contentOr, type ElementPartProperties, type Render, renderPart } from "../part/index.ts";
+import { contentOr, type ElementProperties, type Render, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -166,7 +166,7 @@ export interface SwitchAttributes
 
 /** The properties of a switch's thumb, the native element's attributes included. */
 export type SwitchThumbProperties = Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render a button exposed as an on and off switch around its thumb. */
 export const Switch = defineComponent({
@@ -211,7 +211,7 @@ export const Switch = defineComponent({
                     isSmall: () => properties.size === "sm",
                 }}
             >
-                {renderPart(
+                {renderElement(
                     "button",
                     "switch",
                     rest,
@@ -291,7 +291,7 @@ export function SwitchThumb(properties: SwitchThumbProperties): JSX.Element {
     }
     const locale = useLocale();
 
-    return renderPart(
+    return renderElement(
         "span",
         "switch-thumb",
         properties,

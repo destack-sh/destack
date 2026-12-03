@@ -1,4 +1,4 @@
-import { renderPart, type Render } from "../part/index.ts";
+import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
 import { stroke } from "@destack/theme/tokens.stylex";
 import { createEffect, createSignal, type JSX, omit, Show, untrack } from "@destack/view";
@@ -63,7 +63,7 @@ export function LoadMore(properties: LoadMoreProperties): JSX.Element {
         },
     );
 
-    return renderPart("div", "load-more", rest, styles.more, {
+    return renderElement("div", "load-more", rest, styles.more, {
         get "data-loading"() {
             return properties.isLoading === true ? "" : undefined;
         },

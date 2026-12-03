@@ -5,7 +5,7 @@ import { state } from "@destack/theme/state";
 import { radius, space } from "@destack/theme/tokens.stylex";
 import { For, type JSX, untrack, useLocale } from "@destack/view";
 import { type Frame, FRAME_SIDES, type FrameSide } from "../interaction/index.ts";
-import { mergeProperties } from "../part/index.ts";
+import { mergeProperties } from "../render/index.ts";
 
 /** How far past its side a side takes the pointer, more for a finger. */
 const REACH = {

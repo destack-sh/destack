@@ -41,10 +41,10 @@ import { Icon } from "../icon/index.ts";
 import { useJoin } from "../join/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import {
     Sortable,
@@ -118,7 +118,7 @@ const ItemContext = createContext<string | null>(null);
 
 /** The properties of an element of a sort, with its own attributes. */
 export type SortElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of a sort, with its element's attributes. */
 export type SortProperties = SortOptions & Omit<SortElementProperties, keyof SortOptions>;
@@ -132,7 +132,7 @@ export function Sort(properties: SortProperties): JSX.Element {
 
     return (
         <SortContext value={control}>
-            {renderPart("div", "sort", rest, styles.sort, {
+            {renderElement("div", "sort", rest, styles.sort, {
                 role: "group" as const,
                 "aria-label": locale.render(t.context("title")`Sort`),
                 get children() {

@@ -24,7 +24,7 @@ import {
     AlertDialogTitle,
 } from "../alert-dialog/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { contentOr, type ElementPartProperties, renderPart } from "../part/index.ts";
+import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 
 /** What a form asks of its draft. */
 type Draft = Pick<FormControl<never>, "status" | "error" | "isEdited" | "submit" | "reset">;
@@ -44,7 +44,7 @@ const styles = style.create({
 
 /** The properties of a form, the native element's attributes included. */
 export type FormProperties = Omit<JSX.FormHTMLAttributes<HTMLFormElement>, "class"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** What it edits, from `useForm`. */
         readonly form: Draft;
     };
@@ -73,7 +73,7 @@ export function Form(properties: FormProperties): JSX.Element {
 
     return (
         <FormContext value={properties.form}>
-            {renderPart("form", "form", rest, [], {
+            {renderElement("form", "form", rest, [], {
                 novalidate: true,
                 get "data-status"() {
                     return properties.form.status();
@@ -87,7 +87,7 @@ export function Form(properties: FormProperties): JSX.Element {
 
 /** The properties of the error of a form, the native element's attributes included. */
 export type FormErrorProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "children"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** Tell why a submission failed, in general by default. */
         readonly children?: (error: unknown) => JSX.Element;
     };
@@ -101,7 +101,7 @@ export function FormError(properties: FormErrorProperties): JSX.Element {
 
     return (
         <Show when={form.status() === "failed"}>
-            {renderPart("div", "form-error", rest, [text.sm, styles.error], {
+            {renderElement("div", "form-error", rest, [text.sm, styles.error], {
                 role: "alert" as const,
                 get children() {
                     return (
@@ -145,7 +145,7 @@ export function FormReset(properties: ButtonProperties): JSX.Element {
 
 /** The properties of what a form says of its draft, the native element's attributes included. */
 export type FormStatusProperties = Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class" | "children"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** Say where the draft stands, in words by default. */
         readonly children?: (standing: FormStanding) => JSX.Element;
     };
@@ -185,7 +185,7 @@ export function FormStatus(properties: FormStatusProperties): JSX.Element {
         }
     };
 
-    return renderPart("span", "form-status", rest, [text.sm, styles.status], {
+    return renderElement("span", "form-status", rest, [text.sm, styles.status], {
         role: "status" as const,
         get "data-standing"() {
             return standing();

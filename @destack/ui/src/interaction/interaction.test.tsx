@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test } from "@destack/test";
 import { createRoot, createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
-import { mergeProperties } from "../part/index.ts";
+import { mergeProperties } from "../render/index.ts";
 import {
     Hover,
     LongPress,

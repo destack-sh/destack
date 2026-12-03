@@ -8,7 +8,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, size, space } from "@destack/theme/tokens.stylex";
 import { createControllableSignal, For, type JSX, omit, useLocale } from "@destack/view";
-import { type ElementPartProperties, type Render, renderPart } from "../part/index.ts";
+import { type ElementProperties, type Render, renderElement } from "../render/index.ts";
 import { Button } from "../button/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import {
@@ -57,8 +57,7 @@ const styles = style.create({
 });
 
 /** The properties of an element of a pagination, the native element's attributes included. */
-export type PaginationElementProperties<Attributes> = Omit<Attributes, "class"> &
-    ElementPartProperties;
+export type PaginationElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** The properties people change in a page link's controls and inspector. */
 const PAGINATION_LINK_PROPERTIES = {
@@ -84,7 +83,7 @@ export function Pagination(
 ): JSX.Element {
     const locale = useLocale();
 
-    return renderPart("nav", "pagination", properties, styles.pagination, {
+    return renderElement("nav", "pagination", properties, styles.pagination, {
         get "aria-label"() {
             return locale.render(t.context("title")`Pagination`);
         },
@@ -95,14 +94,14 @@ export function Pagination(
 export function PaginationContent(
     properties: PaginationElementProperties<JSX.HTMLAttributes<HTMLUListElement>>,
 ): JSX.Element {
-    return renderPart("ul", "pagination-content", properties, styles.content);
+    return renderElement("ul", "pagination-content", properties, styles.content);
 }
 
 /** Render one entry of a pagination's list. */
 export function PaginationItem(
     properties: PaginationElementProperties<JSX.LiHTMLAttributes<HTMLLIElement>>,
 ): JSX.Element {
-    return renderPart("li", "pagination-item", properties, null);
+    return renderElement("li", "pagination-item", properties, null);
 }
 
 /** Render a link to a page, marked as the current page when active. */
@@ -114,7 +113,7 @@ export const PaginationLink = defineComponent({
     ): JSX.Element {
         const rest = omit(properties, "active", "size");
 
-        return renderPart(
+        return renderElement(
             "a",
             "pagination-link",
             rest,
@@ -191,7 +190,7 @@ export function PaginationEllipsis(
 ): JSX.Element {
     const locale = useLocale();
 
-    return renderPart("span", "pagination-ellipsis", properties, styles.ellipsis, {
+    return renderElement("span", "pagination-ellipsis", properties, styles.ellipsis, {
         get children() {
             return (
                 <>

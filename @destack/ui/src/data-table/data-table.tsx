@@ -69,7 +69,7 @@ import type {
 import { Button } from "../button/index.ts";
 import { Checkbox } from "../checkbox/index.ts";
 import { DisclosureCaret, indent, indicator } from "../disclosure/index.ts";
-import { mergeProperties, renderPart, type Render } from "../part/index.ts";
+import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
@@ -619,7 +619,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
         { equals: isSamePins },
     );
 
-    return renderPart(
+    return renderElement(
         "div",
         "data-table",
         rest,

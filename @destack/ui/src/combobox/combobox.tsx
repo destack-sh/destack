@@ -1,6 +1,6 @@
 import checkIcon from "@destack/icon/phosphor/check";
 import xIcon from "@destack/icon/phosphor/x";
-import { contentOr, renderPart, type Render } from "../part/index.ts";
+import { contentOr, renderElement, type Render } from "../render/index.ts";
 import { Icon } from "@destack/ui/icon";
 import caretDown from "@destack/icon/phosphor/caret-down";
 import { type Direction, t } from "@destack/locale";
@@ -534,7 +534,7 @@ export function ComboboxItemIndicator(properties: ComboboxItemIndicatorPropertie
 
     return (
         <Show when={properties.keepMounted === true || isChosen()}>
-            {renderPart("span", "combobox-item-indicator", rest, styles.indicator, {
+            {renderElement("span", "combobox-item-indicator", rest, styles.indicator, {
                 get "data-selected"() {
                     return isChosen() ? "" : undefined;
                 },
@@ -611,7 +611,7 @@ export function ComboboxChips(
     const control = useCombobox();
     const rest = omit(properties, "children");
 
-    return renderPart("div", "combobox-chips", rest, styles.chips, {
+    return renderElement("div", "combobox-chips", rest, styles.chips, {
         get children() {
             return contentOr(properties, () => (
                 <For each={control.selection.values()}>
@@ -639,7 +639,7 @@ export function ComboboxChip(properties: ComboboxChipProperties): JSX.Element {
 
     return (
         <ComboboxChipContext value={properties.value}>
-            {renderPart(
+            {renderElement(
                 "span",
                 "combobox-chip",
                 rest,
@@ -674,7 +674,7 @@ export function ComboboxChipRemove(
     }
     const rest = omit(properties, "children");
 
-    return renderPart("button", "combobox-chip-remove", rest, [state.touch, styles.remove], {
+    return renderElement("button", "combobox-chip-remove", rest, [state.touch, styles.remove], {
         type: "button" as const,
         tabindex: -1,
         get "aria-label"() {

@@ -11,7 +11,7 @@ import { createContext, type JSX, omit, useContext } from "@destack/view";
 import { MESSAGE_ALIGNS, type MessageAlign, useMessageAlign } from "../message/index.ts";
 import { messageMarker } from "../message/marker.stylex.ts";
 import { Fill } from "../fill/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import { bubbleMarker } from "./marker.stylex.ts";
 import {
     type ComponentProperties,
@@ -134,7 +134,7 @@ export type BubbleVariant = Fill | "ghost";
 
 /** The properties of an element of a bubble, the native element's attributes included. */
 export type BubbleElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties people change in a bubble's controls and inspector. */
 const BUBBLE_PROPERTIES = {
@@ -195,7 +195,7 @@ export const Bubble = defineComponent({
 
         return (
             <BubbleContext value={bubble}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "bubble",
                     rest,
@@ -230,7 +230,7 @@ export function BubbleContent(properties: BubbleElementProperties): JSX.Element 
     const bubble = useContext(BubbleContext);
     const isGrouped = useContext(BubbleGroupContext);
 
-    return renderPart("div", "bubble-content", properties, () => [
+    return renderElement("div", "bubble-content", properties, () => [
         text.sm,
         styles.content,
         isGrouped && (bubble.align === "end" ? styles.endCorners : styles.startCorners),
@@ -267,7 +267,7 @@ export const BubbleOverlay = defineComponent({
     ): JSX.Element {
         const rest = omit(properties, "side", "align");
 
-        return renderPart(
+        return renderElement(
             "div",
             "bubble-overlay",
             rest,
@@ -291,7 +291,7 @@ export type BubbleOverlayProperties = ComponentProperties<typeof BubbleOverlay>;
 export function BubbleGroup(properties: BubbleElementProperties): JSX.Element {
     return (
         <BubbleGroupContext value={true}>
-            {renderPart("div", "bubble-group", properties, styles.group)}
+            {renderElement("div", "bubble-group", properties, styles.group)}
         </BubbleGroupContext>
     );
 }

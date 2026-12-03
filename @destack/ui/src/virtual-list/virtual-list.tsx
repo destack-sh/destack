@@ -17,7 +17,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
-import { mergeProperties, renderPart, type Render } from "../part/index.ts";
+import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import type { Axis } from "../position/index.ts";
 import {
     Length,
@@ -156,7 +156,7 @@ export function VirtualItems<Item>(properties: VirtualItemsProperties<Item>): JS
         "children",
     );
 
-    return renderPart(
+    return renderElement(
         "div",
         "virtual-items",
         rest,
@@ -445,7 +445,7 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
 
     return (
         <VirtualizerContext value={virtualizer}>
-            {renderPart(
+            {renderElement(
                 "div",
                 "virtual-list",
                 rest,

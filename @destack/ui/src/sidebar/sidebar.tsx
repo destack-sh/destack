@@ -37,12 +37,12 @@ import {
 } from "@destack/view";
 import { Hover, Move } from "../interaction/index.ts";
 import {
-    type ElementPartProperties,
-    type PartEvent,
+    type ElementProperties,
+    type RenderEvent,
     mergeProperties,
     type Render,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { toggleSidebar } from "./actions.ts";
 import { Input, type InputProperties } from "../input/index.ts";
@@ -552,8 +552,7 @@ export interface SidebarAttributes extends Omit<
 }
 
 /** The properties of an element of a sidebar, the native element's attributes included. */
-export type SidebarElementProperties<Attributes> = Omit<Attributes, "class"> &
-    ElementPartProperties;
+export type SidebarElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** The properties people change in a sidebar entry's controls and inspector. */
 const SIDEBAR_MENU_BUTTON_PROPERTIES = {
@@ -634,7 +633,7 @@ export function SidebarProvider(properties: SidebarProviderProperties): JSX.Elem
 
     return (
         <SidebarContext value={control}>
-            {renderPart("div", "sidebar-wrapper", rest, () => [
+            {renderElement("div", "sidebar-wrapper", rest, () => [
                 styles.wrapper,
                 properties.scroll === "inset" && styles.contained,
             ])}
@@ -669,7 +668,7 @@ export const Sidebar = defineComponent({
         return (
             <>
                 {/* The sidebar beside the page, which CSS hides on narrow screens */}
-                {renderPart(
+                {renderElement(
                     "div",
                     "sidebar",
                     rest,
@@ -818,7 +817,7 @@ export function SidebarRail(
         },
     };
 
-    return renderPart(
+    return renderElement(
         "button",
         "sidebar-rail",
         properties,
@@ -840,28 +839,28 @@ export function SidebarRail(
 export function SidebarInset(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
-    return renderPart("main", "sidebar-inset", properties, styles.inset);
+    return renderElement("main", "sidebar-inset", properties, styles.inset);
 }
 
 /** Render the top of the sidebar. */
 export function SidebarHeader(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "sidebar-header", properties, styles.header);
+    return renderElement("div", "sidebar-header", properties, styles.header);
 }
 
 /** Render the bottom of the sidebar. */
 export function SidebarFooter(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "sidebar-footer", properties, styles.footer);
+    return renderElement("div", "sidebar-footer", properties, styles.footer);
 }
 
 /** Render the scrolling middle of the sidebar with its groups. */
 export function SidebarContent(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "sidebar-content", properties, styles.content);
+    return renderElement("div", "sidebar-content", properties, styles.content);
 }
 
 /** Render a search or filter field of the sidebar, an input sized to it. */
@@ -879,7 +878,7 @@ export function SidebarInput(properties: InputProperties): JSX.Element {
 export function SidebarSeparator(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "sidebar-separator", properties, styles.separator, {
+    return renderElement("div", "sidebar-separator", properties, styles.separator, {
         role: "separator",
     });
 }
@@ -888,7 +887,7 @@ export function SidebarSeparator(
 export function SidebarGroup(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "sidebar-group", properties, styles.group, { role: "group" });
+    return renderElement("div", "sidebar-group", properties, styles.group, { role: "group" });
 }
 
 /** Render the label of a group, faded while the sidebar shows only icons. */
@@ -897,7 +896,7 @@ export function SidebarGroupLabel(
 ): JSX.Element {
     const control = useSidebar();
 
-    return renderPart("div", "sidebar-group-label", properties, () => [
+    return renderElement("div", "sidebar-group-label", properties, () => [
         text.xs,
         styles.groupLabel,
         !control.isOpen() && !control.isMobile() && styles.fade,
@@ -925,21 +924,21 @@ export function SidebarGroupAction(properties: ButtonProperties): JSX.Element {
 export function SidebarGroupContent(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "sidebar-group-content", properties, null);
+    return renderElement("div", "sidebar-group-content", properties, null);
 }
 
 /** Render a list of menu entries. */
 export function SidebarMenu(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLUListElement>>,
 ): JSX.Element {
-    return renderPart("ul", "sidebar-menu", properties, styles.menu);
+    return renderElement("ul", "sidebar-menu", properties, styles.menu);
 }
 
 /** Render one entry of a menu. */
 export function SidebarMenuItem(
     properties: SidebarElementProperties<JSX.LiHTMLAttributes<HTMLLIElement>>,
 ): JSX.Element {
-    return renderPart("li", "sidebar-menu-item", properties, [entryMarker, styles.menuItem]);
+    return renderElement("li", "sidebar-menu-item", properties, [entryMarker, styles.menuItem]);
 }
 
 /** Render an entry's button, or its link with `href`. */
@@ -972,7 +971,7 @@ export const SidebarMenuButton = defineComponent({
         onCleanup(() => tooltip.drop(element));
 
         // render a link for an address, else a button
-        return renderPart(
+        return renderElement(
             () => (properties.href === undefined ? "button" : "a"),
             "sidebar-menu-button",
             rest,
@@ -997,7 +996,7 @@ export const SidebarMenuButton = defineComponent({
                     return isHinting() && tooltip.state.isFrom(element) ? tooltip.id : undefined;
                 },
                 ref: (target: HTMLElement) => (element = target),
-                onFocus: (event: PartEvent<Event>) => hint("trigger-focus", event.currentTarget),
+                onFocus: (event: RenderEvent<Event>) => hint("trigger-focus", event.currentTarget),
                 onBlur: (event: FocusEvent) => tooltip.close(new OpenChange("focus-out", event)),
             }),
         );
@@ -1018,7 +1017,7 @@ export function SidebarMenuSkeleton(
     const rest = omit(properties, "showIcon", "children");
     const textWidth = `${50 + (hashOf(createUniqueId()) % 40)}%`;
 
-    return renderPart("div", "sidebar-menu-skeleton", rest, styles.skeleton, {
+    return renderElement("div", "sidebar-menu-skeleton", rest, styles.skeleton, {
         get children() {
             return (
                 <>
@@ -1054,21 +1053,21 @@ export function SidebarMenuAction(properties: ButtonProperties): JSX.Element {
 export function SidebarMenuBadge(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "sidebar-menu-badge", properties, [text.xs, styles.menuBadge]);
+    return renderElement("div", "sidebar-menu-badge", properties, [text.xs, styles.menuBadge]);
 }
 
 /** Render a nested list of an entry's sub-entries. */
 export function SidebarMenuSub(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLUListElement>>,
 ): JSX.Element {
-    return renderPart("ul", "sidebar-menu-sub", properties, styles.menuSub);
+    return renderElement("ul", "sidebar-menu-sub", properties, styles.menuSub);
 }
 
 /** Render one sub-entry. */
 export function SidebarMenuSubItem(
     properties: SidebarElementProperties<JSX.LiHTMLAttributes<HTMLLIElement>>,
 ): JSX.Element {
-    return renderPart("li", "sidebar-menu-sub-item", properties, styles.menuItem);
+    return renderElement("li", "sidebar-menu-sub-item", properties, styles.menuItem);
 }
 
 /** Render a sub-entry's link, marked as the current page when active. */
@@ -1083,7 +1082,7 @@ export const SidebarMenuSubButton = defineComponent({
     ): JSX.Element {
         const rest = omit(properties, "active");
 
-        return renderPart(
+        return renderElement(
             "a",
             "sidebar-menu-sub-button",
             rest,

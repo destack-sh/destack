@@ -25,7 +25,7 @@ import { AutocompleteContext, type AutocompleteControl } from "../autocomplete/i
 import { Collection, CollectionBuilder, type CollectionSection } from "../collection/index.ts";
 import { Focus, GridDelegate, ListDelegate, type Orientation } from "../focus/index.ts";
 import { Selection, type SelectionProperties } from "../selection/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -304,8 +304,7 @@ interface ListBoxSectionControl {
 }
 
 /** The properties of an element of a list box, the native element's attributes included. */
-export type ListBoxElementProperties<Attributes> = Omit<Attributes, "class"> &
-    ElementPartProperties;
+export type ListBoxElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** The layouts of a list box's options. */
 const LIST_BOX_LAYOUTS = {
@@ -422,7 +421,7 @@ export const ListBox = defineComponent({
 
         return (
             <ListBoxContext value={control}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "list-box",
                     rest,
@@ -469,7 +468,7 @@ export function ListBoxSection(properties: ListBoxSectionProperties): JSX.Elemen
 
     return (
         <ListBoxSectionContext value={section}>
-            {renderPart("div", "list-box-section", rest, null, {
+            {renderElement("div", "list-box-section", rest, null, {
                 role: "group" as const,
                 get "aria-labelledby"() {
                     return section.isLabelled() ? `${section.key}-heading` : undefined;
@@ -503,7 +502,7 @@ export function ListBoxSectionHeading(
     }
     section.label(`${section.key}-heading`);
 
-    return renderPart("div", "list-box-section-heading", properties, [text.xs, styles.heading], {
+    return renderElement("div", "list-box-section-heading", properties, [text.xs, styles.heading], {
         get id() {
             return `${section.key}-heading`;
         },
@@ -557,7 +556,7 @@ export const ListBoxItem = defineComponent({
             control.selection !== undefined && !isVirtual && control.isSelected(option);
         const isFilled = control.isGrid || control.isFollowing;
 
-        return renderPart(
+        return renderElement(
             "div",
             "list-box-item",
             rest,
@@ -643,7 +642,7 @@ export function ListBoxItemDescription(
     const id = typeof given === "string" ? given : createUniqueId();
     describe(id);
 
-    return renderPart("span", "list-box-item-description", properties, null, {
+    return renderElement("span", "list-box-item-description", properties, null, {
         id,
         "aria-hidden": "true" as const,
     });
@@ -657,7 +656,7 @@ export function ListBoxEmpty(
 
     return (
         <Show when={control.collection.size() === 0}>
-            {renderPart("div", "list-box-empty", properties, styles.note, NOTE)}
+            {renderElement("div", "list-box-empty", properties, styles.note, NOTE)}
         </Show>
     );
 }
@@ -666,7 +665,7 @@ export function ListBoxEmpty(
 export function ListBoxLoading(
     properties: ListBoxElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "list-box-loading", properties, styles.note, {
+    return renderElement("div", "list-box-loading", properties, styles.note, {
         ...NOTE,
         "aria-live": "polite",
     });
@@ -680,7 +679,7 @@ export function ListBoxSeparator(
 
     return (
         <Show when={!control.isSearching()}>
-            {renderPart("div", "list-box-separator", properties, styles.separator, {
+            {renderElement("div", "list-box-separator", properties, styles.separator, {
                 role: "presentation",
             })}
         </Show>

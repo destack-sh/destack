@@ -21,7 +21,7 @@ import {
 } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { Move } from "../interaction/index.ts";
-import { mergeProperties, renderPart, type Render } from "../part/index.ts";
+import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import {
     type ComponentProperties,
@@ -422,7 +422,7 @@ export const ResizablePanelGroup = defineComponent({
 
         return (
             <ResizableContext value={control}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "resizable-panel-group",
                     rest,
@@ -475,7 +475,7 @@ export function ResizablePanel(properties: ResizablePanelProperties): JSX.Elemen
         isCollapsible() && control.sizeOf(panel) <= control.share(panel.collapsedSize);
 
     // keep the content as its share changes
-    return renderPart(
+    return renderElement(
         "div",
         "resizable-panel",
         rest,
@@ -561,7 +561,7 @@ export const ResizableHandle = defineComponent({
             },
         };
 
-        return renderPart(
+        return renderElement(
             "div",
             "resizable-handle",
             rest,

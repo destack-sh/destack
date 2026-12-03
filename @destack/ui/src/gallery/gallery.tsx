@@ -21,7 +21,7 @@ import {
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { openItem, provideItems } from "../action/index.ts";
 import { ListState } from "../focus/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import { type Box, CollageLayout, type Flow, type Layout } from "./layout.ts";
 
 /** The most of a gallery's width a row is high, in percent, so a phone shows a few beside it. */
@@ -135,7 +135,7 @@ const GalleryItemContext = createContext<GalleryItemState | null>(null);
 export interface GalleryProperties<Item>
     extends
         Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style" | "children">,
-        ElementPartProperties {
+        ElementProperties {
     /** The items. */
     readonly each: readonly Item[];
     /** Read an item's ratio of width to height, square by default. */
@@ -174,7 +174,7 @@ export function Gallery<Item>(properties: GalleryProperties<Item>): JSX.Element 
     );
     const gap = (): string => `${String(properties.layout.gap)}px`;
 
-    return renderPart("div", "gallery", rest, styles.frame, {
+    return renderElement("div", "gallery", rest, styles.frame, {
         ref: (element: HTMLElement) => setFrame(element),
         get children() {
             return (
@@ -236,7 +236,7 @@ type GalleryItemOpen =
 
 /** The properties of a gallery's item, with its element's attributes. */
 export type GalleryItemProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> &
-    ElementPartProperties &
+    ElementProperties &
     GalleryItemOpen & {
         /** The object it stands for, which actions on its type take, absent for none. */
         readonly reference?: ObjectReference | undefined;
@@ -262,7 +262,7 @@ export function GalleryItem(properties: GalleryItemProperties): JSX.Element {
         element: () => button,
     });
 
-    return renderPart("div", "gallery-item", rest, () => [styles.item, item.place()], {
+    return renderElement("div", "gallery-item", rest, () => [styles.item, item.place()], {
         role: "listitem",
         get children() {
             return (

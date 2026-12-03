@@ -3,7 +3,7 @@ import { t } from "@destack/locale";
 import { Duration } from "@destack/schema";
 import * as style from "@destack/style";
 import { type JSX, omit, untrack, useEnvironment, useLocale, useNow } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -64,7 +64,7 @@ export type RelativeTimeAttributes = Omit<
     JSX.TimeHTMLAttributes<HTMLTimeElement>,
     "class" | "datetime" | "children"
 > &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The moment, in milliseconds. */
         readonly value: number;
         /** The time before or after now past which the date is written, 30 days by default. */
@@ -117,7 +117,7 @@ export const RelativeTime = defineComponent({
             "children",
         );
 
-        return renderPart("time", "relative-time", rest, styles.time, {
+        return renderElement("time", "relative-time", rest, styles.time, {
             get datetime() {
                 return new Date(properties.value).toISOString();
             },

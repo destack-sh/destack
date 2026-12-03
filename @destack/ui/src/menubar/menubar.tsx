@@ -34,7 +34,7 @@ import {
     type MenuRadioItemAttributes,
     type MenuContentAttributes,
 } from "../menu/index.ts";
-import { renderPart } from "../part/index.ts";
+import { renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -155,7 +155,7 @@ export function Menubar(properties: MenuElementProperties<HTMLDivElement>): JSX.
 
     return (
         <MenubarContext value={control}>
-            {renderPart("div", "menubar", properties, styles.menubar, {
+            {renderElement("div", "menubar", properties, styles.menubar, {
                 role: "menubar",
                 onKeyDown: (event) => {
                     // move between the triggers, leaving keys from inside a menu to the menu
@@ -216,7 +216,7 @@ export function MenubarTrigger(
         },
     }).attributes();
 
-    return renderPart(
+    return renderElement(
         "button",
         "menubar-trigger",
         properties,

@@ -12,7 +12,7 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { useFieldControl } from "../field/control.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The room the plot shows around the curve's square on every side, for a curve that overshoots. */
 const ROOM = 0.25;
@@ -124,7 +124,7 @@ const CURVE_FIELD_PROPERTIES = {
 
 /** The properties of a curve field besides its declared ones: its curve. */
 export type CurveFieldAttributes = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "onChange"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The curve, which makes it controlled. */
         readonly value?: CubicBezier | undefined;
         /** The curve at first while uncontrolled, CSS's ease by default. */
@@ -201,7 +201,7 @@ function CurvePlot(
         }
     };
 
-    return renderPart(
+    return renderElement(
         "div",
         "curve-field",
         rest,

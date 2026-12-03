@@ -25,10 +25,10 @@ import { Icon } from "../icon/index.ts";
 import { type MenuContentProperties, useMenu } from "../menu/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { type Axis, ORIENTATION } from "../position/index.ts";
 import {
     OverflowContext,
@@ -93,7 +93,7 @@ const OVERFLOW_PROPERTIES = {
 
 /** The properties of an overflow besides its declared ones: its native attributes. */
 export type OverflowAttributes = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render items along an axis, hiding those that do not fit. */
 export const Overflow = defineComponent({
@@ -109,7 +109,7 @@ export const Overflow = defineComponent({
         return (
             <OverflowContext value={control}>
                 <OverflowEntryContext value={null}>
-                    {renderPart(
+                    {renderElement(
                         "div",
                         "overflow",
                         omit(properties, "orientation", "children"),
@@ -144,7 +144,7 @@ export type OverflowProperties = ComponentProperties<typeof Overflow>;
 
 /** The properties of an overflow's item, the native element's attributes included. */
 export type OverflowItemProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The order in which it hides, the lowest first, zero by default and never at infinity. */
         readonly priority?: number;
         /** What the menu calls it, its own words by default. */
@@ -164,7 +164,7 @@ export function OverflowItem(properties: OverflowItemProperties): JSX.Element {
 
     return (
         <OverflowEntryContext value={entry}>
-            {renderPart("div", "overflow-item", omit(properties, "priority", "label"), null, {
+            {renderElement("div", "overflow-item", omit(properties, "priority", "label"), null, {
                 ref: (created) => {
                     element = created;
                 },

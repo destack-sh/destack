@@ -19,7 +19,7 @@ import {
 import { ToggleInput, isSubmitted } from "../toggle-state/index.ts";
 import { ListState } from "../focus/index.ts";
 import { Selection, type SingleSelection, valuesOf } from "../selection/index.ts";
-import { contentOr, type Render, renderPart } from "../part/index.ts";
+import { contentOr, type Render, renderElement } from "../render/index.ts";
 import { useFieldValue, readChoice } from "../field/control.ts";
 import {
     type ComponentProperties,
@@ -267,7 +267,7 @@ export const RadioGroup = defineComponent({
 
         return (
             <RadioGroupContext value={control}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "radio-group",
                     rest,
@@ -339,7 +339,7 @@ export const RadioGroupItem = defineComponent({
         // mark the part, report its state and check it on a click or Space
         return (
             <RadioGroupItemContext value={{ isChecked, isDisabled }}>
-                {renderPart(
+                {renderElement(
                     "button",
                     "radio-group-item",
                     rest,
@@ -416,7 +416,7 @@ export function RadioGroupIndicator(properties: RadioGroupIndicatorProperties): 
 
     return (
         <Show when={properties.keepMounted === true || item.isChecked()}>
-            {renderPart("span", "radio-group-indicator", rest, styles.indicator, {
+            {renderElement("span", "radio-group-indicator", rest, styles.indicator, {
                 get "data-checked"() {
                     return item.isChecked() ? "" : undefined;
                 },

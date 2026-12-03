@@ -3,7 +3,7 @@ import { ORIENTATION } from "../position/index.ts";
 import * as style from "@destack/style";
 import { color, stroke } from "@destack/theme/tokens.stylex";
 import { type JSX, merge, omit } from "@destack/view";
-import { type Render, renderPart } from "../part/index.ts";
+import { type Render, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -56,7 +56,7 @@ export const Separator = defineComponent({
         const separator = merge({ decorative: true }, properties);
         const rest = omit(separator, "orientation", "decorative");
 
-        return renderPart("div", "separator", rest, () => orientations[separator.orientation], {
+        return renderElement("div", "separator", rest, () => orientations[separator.orientation], {
             get "data-orientation"() {
                 return separator.orientation;
             },

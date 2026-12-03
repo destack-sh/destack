@@ -1,5 +1,5 @@
 import { field } from "@destack/object";
-import { renderPart } from "../part/index.ts";
+import { renderElement } from "../render/index.ts";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import caretLeft from "@destack/icon/phosphor/caret-left";
@@ -457,7 +457,7 @@ function CalendarMonths(properties: {
         }
     });
 
-    return renderPart(
+    return renderElement(
         "div",
         "calendar",
         omit(calendar, ...CALENDAR_OPTIONS),

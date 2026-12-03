@@ -53,10 +53,10 @@ import { Move, Zoom } from "../interaction/index.ts";
 import { OpenChange } from "../layer/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { useViewer, ViewerContext, type ViewerControl, type ViewerState } from "./control.ts";
 import { FIT, type Frame, type Place, type Point } from "./scale.ts";
 
@@ -424,7 +424,7 @@ export function Viewer<Item>(properties: ViewerProperties<Item>): JSX.Element {
 export function ViewerHeader(properties: DialogElementProperties<HTMLDivElement>): JSX.Element {
     const viewer = useViewer();
 
-    return renderPart("div", "viewer-header", properties, () => [
+    return renderElement("div", "viewer-header", properties, () => [
         text.sm,
         styles.header,
         styles.chrome,
@@ -434,7 +434,7 @@ export function ViewerHeader(properties: DialogElementProperties<HTMLDivElement>
 
 /** Render the buttons of a viewer's header, at its end. */
 export function ViewerActions(properties: DialogElementProperties<HTMLDivElement>): JSX.Element {
-    return renderPart("div", "viewer-actions", properties, styles.actions);
+    return renderElement("div", "viewer-actions", properties, styles.actions);
 }
 
 /** Render the title of a viewer's item, which labels it. */
@@ -453,7 +453,7 @@ export function ViewerCount(properties: DialogElementProperties<HTMLSpanElement>
     const viewer = useViewer();
     const locale = useLocale();
 
-    return renderPart("span", "viewer-count", properties, styles.count, {
+    return renderElement("span", "viewer-count", properties, styles.count, {
         role: "status",
         get children() {
             return contentOr(properties, () =>
@@ -608,7 +608,7 @@ function ViewerStep(
 
 /** The properties of an element of a viewer, with its own attributes. */
 export type ViewerElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of a viewer's stage, with its element's attributes. */
 export type ViewerStageProperties<Item> = Omit<ViewerElementProperties, "children"> & {
@@ -751,7 +751,7 @@ export function ViewerStage<Item>(properties: ViewerStageProperties<Item>): JSX.
         },
     );
 
-    return renderPart(
+    return renderElement(
         "div",
         "viewer-stage",
         rest,
@@ -842,7 +842,7 @@ export function ViewerZoom(properties: ViewerZoomProperties): JSX.Element {
     });
     const place = (): Place => (isShown() ? viewer.scale.place() : FIT);
 
-    return renderPart(
+    return renderElement(
         "div",
         "viewer-zoom",
         rest,
@@ -898,7 +898,7 @@ function Thumbnails<Item>(properties: ViewerStripProperties<Item>): JSX.Element 
         },
     );
 
-    return renderPart(
+    return renderElement(
         "div",
         "viewer-strip",
         rest,

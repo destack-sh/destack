@@ -3,7 +3,7 @@ import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { color, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, Show, untrack, useLocale } from "@destack/view";
-import { mergeProperties, renderPart } from "../part/index.ts";
+import { mergeProperties, renderElement } from "../render/index.ts";
 import { leave, type TimelineElementProperties, useTimeline, useTimelineBar } from "./control.ts";
 import type { TimelineBarDrags } from "./drag.ts";
 import { rowMarker } from "./marker.stylex.ts";
@@ -161,7 +161,7 @@ function EdgeHandle(
         return null;
     }
 
-    return renderPart(
+    return renderElement(
         "span",
         slot,
         rest,
@@ -193,7 +193,7 @@ function ProgressHandle(properties: TimelineBarHandleProperties): JSX.Element {
         }
     };
 
-    return renderPart(
+    return renderElement(
         "span",
         "timeline-bar-progress-grip",
         rest,

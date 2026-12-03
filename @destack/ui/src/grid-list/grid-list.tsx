@@ -60,10 +60,10 @@ import { type VirtualHost, VirtualHostContext } from "../virtual-list/index.ts";
 import { type VirtualRange, Virtualizer } from "../virtualizer/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 
 /** The height a row is estimated at before it is measured, in pixels. */
 const ROW_HEIGHT = 36;
@@ -878,8 +878,7 @@ export interface GridListOptions<Item> extends CollectionOptions<Item> {
 }
 
 /** The properties of an element of a grid list, the native element's attributes included. */
-export type GridListElementProperties<Attributes> = Omit<Attributes, "class"> &
-    ElementPartProperties;
+export type GridListElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** The properties of a section heading of a grid list, the native element's attributes included. */
 export interface GridListSectionHeaderProperties extends GridListElementProperties<
@@ -1036,7 +1035,7 @@ export function GridList<Item>(properties: GridListProperties<Item>): JSX.Elemen
         },
     };
 
-    return renderPart("div", "grid-list", rest, styles.list, merge(attributes, rows));
+    return renderElement("div", "grid-list", rest, styles.list, merge(attributes, rows));
 }
 
 /** Render the element that scrolls the nearest grid list. */
@@ -1048,7 +1047,7 @@ export function GridListViewport(
     let element: HTMLDivElement | undefined;
     control.observe(() => element);
 
-    return renderPart("div", "grid-list-viewport", properties, styles.viewport, {
+    return renderElement("div", "grid-list-viewport", properties, styles.viewport, {
         ref: (viewport) => (element = viewport),
     });
 }
@@ -1062,7 +1061,7 @@ export function GridListSectionHeader(properties: GridListSectionHeaderPropertie
         properties.isSticky && styles.covering,
     ];
 
-    return renderPart("div", "grid-list-section-header", rest, look, {
+    return renderElement("div", "grid-list-section-header", rest, look, {
         get children() {
             return contentOr(properties, () => <span role="columnheader">{properties.label}</span>);
         },
@@ -1071,7 +1070,7 @@ export function GridListSectionHeader(properties: GridListSectionHeaderPropertie
 
 /** Render a row of a grid list. */
 export function GridListRow(properties: GridListRowProperties): JSX.Element {
-    return renderPart("div", "grid-list-row", properties, styles.row);
+    return renderElement("div", "grid-list-row", properties, styles.row);
 }
 
 /** Render a cell's element of a grid list, marked while focused. */
@@ -1082,7 +1081,7 @@ export function GridListCell(properties: GridListCellFrameProperties): JSX.Eleme
     const isFilled = !isFitted || focus.mode === "virtual";
     const rest = omit(properties, "isActive", "isSelected");
 
-    return renderPart(
+    return renderElement(
         "div",
         "grid-list-cell",
         rest,
@@ -1116,7 +1115,7 @@ export function GridListCell(properties: GridListCellFrameProperties): JSX.Eleme
 export function GridListLoading(
     properties: GridListElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "grid-list-loading", properties, styles.note, { role: "status" });
+    return renderElement("div", "grid-list-loading", properties, styles.note, { role: "status" });
 }
 
 /** Render what the nearest grid list shows when it has no items. */
@@ -1127,7 +1126,7 @@ export function GridListEmpty(
 
     return (
         <Show when={control.isEmpty()}>
-            {renderPart("div", "grid-list-empty", properties, styles.note)}
+            {renderElement("div", "grid-list-empty", properties, styles.note)}
         </Show>
     );
 }

@@ -12,7 +12,7 @@ import {
 } from "./control.ts";
 import { CalendarEvent } from "./event.ts";
 import { OfferedView } from "./view.tsx";
-import { mergeProperties, renderPart } from "../part/index.ts";
+import { mergeProperties, renderElement } from "../render/index.ts";
 
 /** The views the part shows. */
 const YEAR_VIEWS: readonly EventCalendarView[] = ["year"];
@@ -126,7 +126,7 @@ function YearView(properties: EventCalendarPartProperties): JSX.Element {
     };
     const weekdays = () => months()[0]?.weeks[0] ?? [];
 
-    return renderPart(
+    return renderElement(
         "div",
         "event-calendar-year",
         rest,

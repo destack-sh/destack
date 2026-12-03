@@ -1,7 +1,7 @@
 import * as style from "@destack/style";
 import { stroke } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of an element out of sight but read by assistive technology. */
 const styles = style.create({
@@ -17,7 +17,7 @@ const styles = style.create({
 
 /** The properties of a visually hidden element, the native span's attributes included. */
 export type VisuallyHiddenProperties = Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Return the StyleX styles that take an element out of sight. */
 export function visuallyHiddenStyle(): style.Styles {
@@ -26,5 +26,5 @@ export function visuallyHiddenStyle(): style.Styles {
 
 /** Render content out of sight that assistive technology still reads. */
 export function VisuallyHidden(properties: VisuallyHiddenProperties): JSX.Element {
-    return renderPart("span", "visually-hidden", properties, styles.hidden);
+    return renderElement("span", "visually-hidden", properties, styles.hidden);
 }

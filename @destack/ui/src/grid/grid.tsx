@@ -3,7 +3,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type JSX, merge, omit } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -31,7 +31,7 @@ const GRID_PROPERTIES = {
 
 /** The properties of a grid besides its declared ones: its cell width and attributes. */
 export interface GridAttributes
-    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementPartProperties {
+    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementProperties {
     /** The narrowest a column gets before the grid drops one, any CSS length. */
     readonly min?: string;
 }
@@ -43,7 +43,7 @@ export const Grid = defineComponent({
     render(properties: RenderProperties<GridAttributes, typeof GRID_PROPERTIES>): JSX.Element {
         const grid = merge(DEFAULTS, properties);
 
-        return renderPart("div", "grid", omit(grid, "min", "space"), () => [
+        return renderElement("div", "grid", omit(grid, "min", "space"), () => [
             styles.grid,
             styles.layout(grid.min, space[grid.space]),
         ]);

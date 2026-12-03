@@ -1,9 +1,9 @@
 import {
-    type ElementPartProperties,
-    renderPart,
+    type ElementProperties,
+    renderElement,
     mergeProperties,
     type Render,
-} from "../part/index.ts";
+} from "../render/index.ts";
 import * as style from "@destack/style";
 import { color, radius, shadow, space, stroke, width } from "@destack/theme/tokens.stylex";
 import {
@@ -95,7 +95,7 @@ export interface HoverCardProperties<Payload = unknown> extends HoverCardOptions
 }
 
 /** The properties of a hover card's trigger, the native link's attributes included. */
-export type HoverCardTriggerProperties<Payload = unknown> = ElementPartProperties &
+export type HoverCardTriggerProperties<Payload = unknown> = ElementProperties &
     Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, "class" | "style"> &
     TriggerProperties<Payload, HoverCardControl<Payload>>;
 
@@ -153,7 +153,7 @@ export function HoverCardTrigger<Payload = unknown>(
     });
     onCleanup(() => given?.drop(element));
 
-    return renderPart(
+    return renderElement(
         "a",
         "hover-card-trigger",
         rest,
@@ -204,7 +204,7 @@ export const HoverCardContent = defineComponent({
                     anchor={properties.anchor}
                     onAnchor={(element) => card.setAnchor(element)}
                 />
-                {renderPart(
+                {renderElement(
                     "div",
                     "hover-card-content",
                     rest,

@@ -19,7 +19,7 @@ import {
 } from "@destack/view/declare";
 import { InputGroup, InputGroupAddon } from "../input-group/index.ts";
 import { NumberField, NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import { Select, SelectItem } from "../select/index.ts";
 
 /** The units a dimension field offers by default: pixels, the root's font size and a share. */
@@ -52,7 +52,7 @@ export type DimensionFieldAttributes = Omit<
     JSX.HTMLAttributes<HTMLDivElement>,
     "class" | "children" | "onChange"
 > &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The length, which makes it controlled. */
         readonly value?: Dimension | undefined;
         /** The length at first while uncontrolled, none by default. */
@@ -102,7 +102,7 @@ export const DimensionField = defineComponent({
 
         // type the number and its unit in one input, as design tools do
 
-        return renderPart("div", "dimension-field", rest, styles.dimension, {
+        return renderElement("div", "dimension-field", rest, styles.dimension, {
             get children() {
                 return (
                     <NumberField

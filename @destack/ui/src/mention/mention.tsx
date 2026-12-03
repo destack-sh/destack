@@ -4,7 +4,7 @@ import { swatches } from "@destack/theme/swatch";
 import { radius, space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, Show } from "@destack/view";
 import { ChoiceIcon } from "../action/choice-icon.tsx";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a mention. */
 const styles = style.create({
@@ -28,7 +28,7 @@ const styles = style.create({
 
 /** The properties of a mention, the native element's attributes included. */
 export type MentionProperties = Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class" | "children"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The person or object mentioned, as it looks now. */
         readonly choice: Choice;
     };
@@ -39,7 +39,7 @@ export function Mention(properties: MentionProperties): JSX.Element {
     const rest = omit(properties, "choice");
     const swatch = () => swatches[properties.choice.color ?? "accent"];
 
-    return renderPart(
+    return renderElement(
         "span",
         "mention",
         rest,

@@ -13,7 +13,7 @@ import {
     InputGroupInput,
 } from "../input-group/index.ts";
 import type { InputProperties } from "../input/index.ts";
-import { mergeProperties } from "../part/index.ts";
+import { mergeProperties } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,

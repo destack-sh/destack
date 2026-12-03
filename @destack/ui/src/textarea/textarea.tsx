@@ -4,7 +4,7 @@ import { space } from "@destack/theme/tokens.stylex";
 import { type JSX, merge, omit } from "@destack/view";
 import { readText, takeText, useFieldControl, useFieldValue } from "../field/control.ts";
 import { Input, inputStyle } from "../input/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -33,7 +33,7 @@ export type TextareaAttributes = Omit<
     JSX.TextareaHTMLAttributes<HTMLTextAreaElement>,
     "class" | keyof typeof Input.properties
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render a native textarea that grows with its content, tied to its field. */
 export const Textarea = defineComponent({
@@ -53,7 +53,7 @@ export const Textarea = defineComponent({
         const isInvalid = (): boolean =>
             fieldControl?.isInvalid() === true || properties["aria-invalid"] === "true";
 
-        return renderPart(
+        return renderElement(
             "textarea",
             "textarea",
             omit(properties, "variant"),

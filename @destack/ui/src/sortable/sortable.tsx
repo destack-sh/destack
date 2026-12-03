@@ -37,10 +37,10 @@ import { startViewTransition } from "@destack/view/motion";
 import { present } from "@destack/schema";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { type VirtualHost, VirtualHostContext, type VirtualWindow } from "../virtual-list/index.ts";
 import { CollectionBuilder, inDocumentOrder } from "../collection/index.ts";
 import {
@@ -798,7 +798,7 @@ interface SortableItemControl {
 
 /** The properties of an element of a sortable, the native element's attributes included. */
 export type SortableElementProperties<Attributes> = Omit<Attributes, "class" | "style"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** How a drag shows where it lands: a line, or a gap the others make. */
 export type SortableIndicator = "line" | "gap";
@@ -894,7 +894,7 @@ export function Sortable(properties: SortableProperties): JSX.Element {
 
     return (
         <SortableContext value={control}>
-            {renderPart("div", "sortable", rest, null, {
+            {renderElement("div", "sortable", rest, null, {
                 ref: (element: HTMLElement) => control.setElement(element),
                 get "data-dragging"() {
                     return manager.operation() === undefined ? undefined : "";
@@ -1024,7 +1024,7 @@ export const SortableContainer = defineComponent({
         return (
             <SortableContainerContext value={{ id, orientation: () => properties.orientation }}>
                 <VirtualHostContext value={host}>
-                    {renderPart(
+                    {renderElement(
                         "div",
                         "sortable-container",
                         rest,
@@ -1154,7 +1154,7 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
             }}
         >
             <VirtualHostContext value={null}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "sortable-item",
                     rest,

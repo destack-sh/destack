@@ -40,7 +40,7 @@ import {
     TopLayer,
     type TriggerProperties,
 } from "../layer/index.ts";
-import { type ElementPartProperties, renderPart, type Render } from "../part/index.ts";
+import { type ElementProperties, renderElement, type Render } from "../render/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import { scrim } from "./scrim.stylex.ts";
 import {
@@ -242,7 +242,7 @@ export interface DialogProperties<Payload = unknown> extends DialogOptions {
 }
 
 /** The properties of a dialog's buttons, a button's properties included. */
-export type DialogButtonProperties = ElementPartProperties &
+export type DialogButtonProperties = ElementProperties &
     Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class" | "style">;
 
 /** The properties of a dialog's trigger, a button's properties included. */
@@ -265,7 +265,7 @@ export type DialogElementProperties<Target extends HTMLElement> = Omit<
     JSX.HTMLAttributes<Target>,
     "class" | "style"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Read the dialog of the nearest dialog root, refusing elements outside one. */
 export function useDialog(): DialogControl {
@@ -300,7 +300,7 @@ export function DialogTrigger<Payload = unknown>(
     const rest = omit(properties, "control", "payload");
     let element: HTMLElement | undefined;
 
-    return renderPart("button", "dialog-trigger", rest, [], {
+    return renderElement("button", "dialog-trigger", rest, [], {
         type: "button",
         "aria-haspopup": "dialog",
         get "aria-expanded"() {
@@ -319,7 +319,7 @@ export function DialogTrigger<Payload = unknown>(
 export function DialogClose(properties: DialogButtonProperties): JSX.Element {
     const control = useDialog();
 
-    return renderPart("button", "dialog-close", properties, [], {
+    return renderElement("button", "dialog-close", properties, [], {
         type: "button",
         onClick: (event: MouseEvent) => control.close(new OpenChange("close-press", event)),
     });
@@ -366,52 +366,58 @@ export const DialogContent = defineComponent({
 
         return (
             <Overlay>
-                {renderPart("dialog", "dialog-content", rest, [styles.content, transition.dialog], {
-                    id: control.id,
-                    get "data-open"() {
-                        return control.isOpen() ? "" : undefined;
-                    },
-                    get "data-closed"() {
-                        return control.isOpen() ? undefined : "";
-                    },
-                    closedby: "any" as const,
-                    get "aria-labelledby"() {
-                        return control.isTitled() ? control.titleId : undefined;
-                    },
-                    get "aria-describedby"() {
-                        return control.isDescribed() ? control.descriptionId : undefined;
-                    },
-                    ref: (dialog) => (element = dialog),
-                    onCancel: (event) => control.request(event),
-                    onClose: (event) => {
-                        // follow the platform, then leave the page once closed
-                        control.follow(event.currentTarget);
-                        control.state.unmount(event.currentTarget);
-                    },
-                    get children() {
-                        // mount the parts only while on the page, as most dialogs stay closed
-                        return (
-                            <Show when={control.state.isPresent()}>
-                                {properties.children}
-                                <Show when={properties.showCloseButton}>
-                                    <Button
-                                        isIconOnly
-                                        variant="ghost"
+                {renderElement(
+                    "dialog",
+                    "dialog-content",
+                    rest,
+                    [styles.content, transition.dialog],
+                    {
+                        id: control.id,
+                        get "data-open"() {
+                            return control.isOpen() ? "" : undefined;
+                        },
+                        get "data-closed"() {
+                            return control.isOpen() ? undefined : "";
+                        },
+                        closedby: "any" as const,
+                        get "aria-labelledby"() {
+                            return control.isTitled() ? control.titleId : undefined;
+                        },
+                        get "aria-describedby"() {
+                            return control.isDescribed() ? control.descriptionId : undefined;
+                        },
+                        ref: (dialog) => (element = dialog),
+                        onCancel: (event) => control.request(event),
+                        onClose: (event) => {
+                            // follow the platform, then leave the page once closed
+                            control.follow(event.currentTarget);
+                            control.state.unmount(event.currentTarget);
+                        },
+                        get children() {
+                            // mount the parts only while on the page, as most dialogs stay closed
+                            return (
+                                <Show when={control.state.isPresent()}>
+                                    {properties.children}
+                                    <Show when={properties.showCloseButton}>
+                                        <Button
+                                            isIconOnly
+                                            variant="ghost"
 
-                                        data-slot="dialog-close"
-                                        aria-label={locale.render(t.context("action")`Close`)}
-                                        onClick={(event) =>
-                                            control.close(new OpenChange("close-press", event))
-                                        }
-                                        xstyle={styles.close}
-                                    >
-                                        <Icon icon={xIcon} />
-                                    </Button>
+                                            data-slot="dialog-close"
+                                            aria-label={locale.render(t.context("action")`Close`)}
+                                            onClick={(event) =>
+                                                control.close(new OpenChange("close-press", event))
+                                            }
+                                            xstyle={styles.close}
+                                        >
+                                            <Icon icon={xIcon} />
+                                        </Button>
+                                    </Show>
                                 </Show>
-                            </Show>
-                        );
+                            );
+                        },
                     },
-                })}
+                )}
             </Overlay>
         );
     },
@@ -419,12 +425,12 @@ export const DialogContent = defineComponent({
 
 /** Render the top of a dialog with its title and description. */
 export function DialogHeader(properties: DialogElementProperties<HTMLDivElement>): JSX.Element {
-    return renderPart("div", "dialog-header", properties, styles.header);
+    return renderElement("div", "dialog-header", properties, styles.header);
 }
 
 /** Render the bottom row of a dialog with its actions. */
 export function DialogFooter(properties: DialogElementProperties<HTMLDivElement>): JSX.Element {
-    return renderPart("div", "dialog-footer", properties, styles.footer);
+    return renderElement("div", "dialog-footer", properties, styles.footer);
 }
 
 /** Render the title that names its dialog. */
@@ -432,7 +438,7 @@ export function DialogTitle(properties: DialogElementProperties<HTMLHeadingEleme
     const control = useDialog();
     control.title();
 
-    return renderPart("h2", "dialog-title", properties, [text.lg, styles.title], {
+    return renderElement("h2", "dialog-title", properties, [text.lg, styles.title], {
         id: control.titleId,
     });
 }
@@ -445,7 +451,7 @@ export function DialogDescription(
     const control = useDialog();
     control.describe();
 
-    return renderPart("p", "dialog-description", properties, [text.sm, styles.description], {
+    return renderElement("p", "dialog-description", properties, [text.sm, styles.description], {
         id: control.descriptionId,
     });
 }

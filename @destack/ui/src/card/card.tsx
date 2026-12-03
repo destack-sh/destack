@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { color, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type Accessor, createContext, type JSX, omit, useContext } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -86,7 +86,7 @@ export type CardSize = keyof typeof CARD_SIZES;
 
 /** The properties of a card's element, the native element's attributes included. */
 export type CardElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The sizes of a card. */
 const CARD_SIZES = {
@@ -119,7 +119,7 @@ export const Card = defineComponent({
 
         return (
             <CardContext value={{ size }}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "card",
                     omit(properties, "size"),
@@ -142,34 +142,34 @@ export type CardProperties = ComponentProperties<typeof Card>;
 export function CardHeader(properties: CardElementProperties): JSX.Element {
     const { size } = useCard();
 
-    return renderPart("div", "card-header", properties, () => [styles.header, insets[size()]]);
+    return renderElement("div", "card-header", properties, () => [styles.header, insets[size()]]);
 }
 
 /** Render the title of a card. */
 export function CardTitle(properties: CardElementProperties): JSX.Element {
-    return renderPart("div", "card-title", properties, [text.base, styles.title]);
+    return renderElement("div", "card-title", properties, [text.base, styles.title]);
 }
 
 /** Render the description under a card's title. */
 export function CardDescription(properties: CardElementProperties): JSX.Element {
-    return renderPart("div", "card-description", properties, [text.xs, styles.description]);
+    return renderElement("div", "card-description", properties, [text.xs, styles.description]);
 }
 
 /** Render an action in the top corner of a card's header. */
 export function CardAction(properties: CardElementProperties): JSX.Element {
-    return renderPart("div", "card-action", properties, styles.action);
+    return renderElement("div", "card-action", properties, styles.action);
 }
 
 /** Render the main content of a card. */
 export function CardContent(properties: CardElementProperties): JSX.Element {
     const { size } = useCard();
 
-    return renderPart("div", "card-content", properties, () => insets[size()]);
+    return renderElement("div", "card-content", properties, () => insets[size()]);
 }
 
 /** Render the bottom row of a card, usually its actions. */
 export function CardFooter(properties: CardElementProperties): JSX.Element {
     const { size } = useCard();
 
-    return renderPart("div", "card-footer", properties, () => [styles.footer, insets[size()]]);
+    return renderElement("div", "card-footer", properties, () => [styles.footer, insets[size()]]);
 }

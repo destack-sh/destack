@@ -16,7 +16,7 @@ import {
 } from "@destack/view";
 import { CheckboxGroupContext } from "./group.tsx";
 import { useFieldControl, useFieldValue } from "../field/control.ts";
-import { contentOr, type Render, renderPart } from "../part/index.ts";
+import { contentOr, type Render, renderElement } from "../render/index.ts";
 import {
     ToggleInput,
     type ToggleFormProperties,
@@ -197,7 +197,7 @@ export const Checkbox = defineComponent({
         // mark the part, report its state and check it on a click or Space but not Enter
         return (
             <CheckboxContext value={{ state: value, isDisabled }}>
-                {renderPart(
+                {renderElement(
                     "button",
                     "checkbox",
                     rest,
@@ -288,7 +288,7 @@ export function CheckboxIndicator(properties: CheckboxIndicatorProperties): JSX.
 
     return (
         <Show when={properties.keepMounted === true || control.state() !== "unchecked"}>
-            {renderPart("span", "checkbox-indicator", rest, styles.indicator, {
+            {renderElement("span", "checkbox-indicator", rest, styles.indicator, {
                 get "data-checked"() {
                     return control.state() === "checked" ? "" : undefined;
                 },

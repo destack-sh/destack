@@ -5,7 +5,7 @@ import { schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type JSX, merge, omit } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -39,7 +39,7 @@ const SWITCHER_PROPERTIES = {
 
 /** The properties of a switcher besides its declared ones: its threshold and attributes. */
 export interface SwitcherAttributes
-    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementPartProperties {
+    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementProperties {
     /** The container width below which the elements stack, any CSS length. */
     readonly threshold?: string;
 }
@@ -53,7 +53,7 @@ export const Switcher = defineComponent({
     ): JSX.Element {
         const switcher = merge(DEFAULTS, properties);
 
-        return renderPart(
+        return renderElement(
             "div",
             "switcher",
             omit(switcher, "threshold", "space", "limit"),

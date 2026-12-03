@@ -28,7 +28,7 @@ import {
     type MenuCheckboxItemAttributes,
     type MenuRadioItemAttributes,
 } from "../menu/index.ts";
-import { contentOr, renderPart } from "../part/index.ts";
+import { contentOr, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -81,7 +81,7 @@ export function ContextMenuTrigger<Payload = unknown>(
             payload: properties.payload,
         });
 
-    return renderPart("div", "context-menu-trigger", rest, styles.trigger, {
+    return renderElement("div", "context-menu-trigger", rest, styles.trigger, {
         ref: (target) => {
             element = target;
             if (given === undefined) {

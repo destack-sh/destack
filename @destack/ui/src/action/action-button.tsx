@@ -14,7 +14,7 @@ import {
     useActions,
     useLocale,
 } from "@destack/view";
-import { contentOr, type PartAttributes } from "../part/index.ts";
+import { contentOr, type RenderAttributes } from "../render/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { useCommandPlatform } from "../kbd/index.ts";
 
@@ -112,7 +112,7 @@ export function ActionButton<Inputs extends ActionInputs>(
     };
 
     // keep the page where a browser opens what it does not save, as it does of another origin
-    const link = (attributes: PartAttributes): JSX.Element => (
+    const link = (attributes: RenderAttributes): JSX.Element => (
         <a
             {...attributes}
             href={properties.href}

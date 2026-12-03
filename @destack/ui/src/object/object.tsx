@@ -1,5 +1,5 @@
 import { swatches } from "@destack/theme/swatch";
-import { renderPart, type Render } from "../part/index.ts";
+import { renderElement, type Render } from "../render/index.ts";
 import type { Hue } from "@destack/style";
 import * as style from "@destack/style";
 import { color, radius, space } from "@destack/theme/tokens.stylex";
@@ -76,14 +76,14 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
     return (
         <Show
             when={properties.href}
-            fallback={renderPart("span", "object-chip", rest, styles.chip, {
+            fallback={renderElement("span", "object-chip", rest, styles.chip, {
                 get children() {
                     return body;
                 },
             })}
         >
             {(href) =>
-                renderPart("a", "object-chip", rest, styles.chip, {
+                renderElement("a", "object-chip", rest, styles.chip, {
                     get href() {
                         return href();
                     },

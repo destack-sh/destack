@@ -7,7 +7,7 @@ import { radius, size, space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, useLocale } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
-import { contentOr, type ElementPartProperties, renderPart } from "../part/index.ts";
+import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The lines of a quote before it is cut. */
 const LINES = 3;
@@ -56,18 +56,18 @@ export type QuoteElementProperties<Target extends HTMLElement = HTMLDivElement> 
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render what something answers, over it, such as over a message or its composer's text. */
 export function Quote(properties: QuoteElementProperties): JSX.Element {
-    return renderPart("div", "quote", properties, [text.sm, styles.quote]);
+    return renderElement("div", "quote", properties, [text.sm, styles.quote]);
 }
 
 /** Render what marks a quote, a quotation mark by default. */
 export function QuoteIcon(properties: QuoteElementProperties<HTMLSpanElement>): JSX.Element {
     const rest = omit(properties, "children");
 
-    return renderPart("span", "quote-icon", rest, styles.icon, {
+    return renderElement("span", "quote-icon", rest, styles.icon, {
         "aria-hidden": "true" as const,
         get children() {
             return contentOr(properties, () => <Icon icon={quotesIcon} />);
@@ -77,7 +77,7 @@ export function QuoteIcon(properties: QuoteElementProperties<HTMLSpanElement>): 
 
 /** Render the words of a quote, cut after some lines. */
 export function QuoteContent(properties: QuoteElementProperties): JSX.Element {
-    return renderPart("div", "quote-content", properties, styles.content);
+    return renderElement("div", "quote-content", properties, styles.content);
 }
 
 /** Render the button that takes a quote back. */

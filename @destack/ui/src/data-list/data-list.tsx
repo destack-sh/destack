@@ -5,7 +5,7 @@ import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, omit } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -67,7 +67,7 @@ export type DataListElementProperties<Target extends HTMLElement = HTMLElement> 
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties people change in a data list's controls and inspector. */
 const DATA_LIST_PROPERTIES = {
@@ -88,7 +88,7 @@ export const DataList = defineComponent({
     ): JSX.Element {
         const rest = omit(properties, "orientation");
 
-        return renderPart(
+        return renderElement(
             "dl",
             "data-list",
             rest,
@@ -130,7 +130,7 @@ export const DataListItem = defineComponent({
     render(
         properties: RenderProperties<DataListItemAttributes, typeof DATA_LIST_ITEM_PROPERTIES>,
     ): JSX.Element {
-        return renderPart("div", "data-list-item", omit(properties, "align"), () => [
+        return renderElement("div", "data-list-item", omit(properties, "align"), () => [
             styles.item,
             alignments[properties.align],
         ]);
@@ -142,10 +142,10 @@ export type DataListItemProperties = ComponentProperties<typeof DataListItem>;
 
 /** Render the label of a data list's item. */
 export function DataListLabel(properties: DataListElementProperties): JSX.Element {
-    return renderPart("dt", "data-list-label", properties, styles.label);
+    return renderElement("dt", "data-list-label", properties, styles.label);
 }
 
 /** Render the value of a data list's item. */
 export function DataListValue(properties: DataListElementProperties): JSX.Element {
-    return renderPart("dd", "data-list-value", properties, styles.value);
+    return renderElement("dd", "data-list-value", properties, styles.value);
 }

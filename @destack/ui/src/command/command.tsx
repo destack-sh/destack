@@ -53,7 +53,7 @@ import {
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { OpenContext } from "../layer/index.ts";
-import { mergeProperties, renderPart, type Render } from "../part/index.ts";
+import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -483,7 +483,7 @@ export function Command(properties: CommandProperties): JSX.Element {
         <CommandContext value={command}>
             <AutocompleteContext value={autocomplete}>
                 <ListBoxContext value={list}>
-                    {renderPart("div", "command", rest, () => [
+                    {renderElement("div", "command", rest, () => [
                         typography.text.sm,
                         styles.command,
                         isDialog && dialogStyles.command,
@@ -540,7 +540,7 @@ export function CommandInput(
                     </span>
                 )}
             </For>
-            {renderPart(
+            {renderElement(
                 "input",
                 "command-input",
                 omit(properties, "onKeyDown", "value", "defaultValue", "onValueChange"),
@@ -699,7 +699,7 @@ export function CommandShortcut(properties: CommandShortcutProperties): JSX.Elem
     // draw the keys as the footer's hints do, else the caller's own text
     const rest = omit(properties, "keys", "children");
 
-    return renderPart("span", "command-shortcut", rest, [typography.text.xs, styles.shortcut], {
+    return renderElement("span", "command-shortcut", rest, [typography.text.xs, styles.shortcut], {
         get children() {
             return (
                 <Show when={properties.keys} fallback={properties.children}>
@@ -762,7 +762,7 @@ export type CommandDialogProperties = ComponentProperties<typeof CommandDialog>;
 export function CommandItemDescription(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderPart("span", "command-item-description", properties, [
+    return renderElement("span", "command-item-description", properties, [
         typography.text.xs,
         styles.description,
     ]);
@@ -787,7 +787,7 @@ export function CommandFooter(
 ): JSX.Element {
     const isDialog = useContext(CommandDialogContext);
 
-    return renderPart("div", "command-footer", properties, [
+    return renderElement("div", "command-footer", properties, [
         typography.text.xs,
         styles.footer,
         isDialog && dialogStyles.footer,
@@ -806,7 +806,7 @@ export type CommandHintProperties = CommandElementProperties<
 export function CommandHint(properties: CommandHintProperties): JSX.Element {
     const rest = omit(properties, "keys", "children");
 
-    return renderPart("span", "command-hint", rest, styles.hint, {
+    return renderElement("span", "command-hint", rest, styles.hint, {
         get children() {
             return (
                 <>
@@ -824,7 +824,7 @@ export function CommandBody(
 ): JSX.Element {
     const isDialog = useContext(CommandDialogContext);
 
-    return renderPart("div", "command-body", properties, [
+    return renderElement("div", "command-body", properties, [
         styles.body,
         isDialog && dialogStyles.body,
     ]);
@@ -857,7 +857,7 @@ export function CommandDetail(properties: CommandDetailProperties): JSX.Element 
 export function CommandDetailMetadata(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLDListElement>>,
 ): JSX.Element {
-    return renderPart("dl", "command-detail-metadata", properties, [
+    return renderElement("dl", "command-detail-metadata", properties, [
         typography.text.xs,
         styles.fields,
     ]);
@@ -880,7 +880,7 @@ export function CommandDetailField(properties: CommandDetailFieldProperties): JS
             <dt data-slot="command-detail-label" {...style.attrs(styles.label)}>
                 {properties.label}
             </dt>
-            {renderPart("dd", "command-detail-value", rest, styles.value)}
+            {renderElement("dd", "command-detail-value", rest, styles.value)}
         </>
     );
 }
@@ -889,5 +889,5 @@ export function CommandDetailField(properties: CommandDetailFieldProperties): JS
 export function CommandFooterLocation(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderPart("span", "command-footer-location", properties, styles.location);
+    return renderElement("span", "command-footer-location", properties, styles.location);
 }

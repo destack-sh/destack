@@ -4,16 +4,16 @@ import { createMemo, createSignal, flush, type JSX } from "@destack/view";
 import { markup, render } from "@destack/view/test";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    type PartAttributes,
+    type RenderAttributes,
     type Render,
-    renderPart,
+    renderElement,
     useRender,
 } from "./index.ts";
 
 /** The properties of the parts of these tests. */
-type PartProperties = ElementPartProperties &
+type PartProperties = ElementProperties &
     Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">;
 
 /** The properties of a test part: attributes any element takes, and options only the part reads. */
@@ -34,11 +34,11 @@ const styles = style.create({
 });
 
 /** The attributes a test part gives its element. */
-const PART: PartAttributes = { "data-slot": "button", role: "link", tabindex: 0 };
+const PART: RenderAttributes = { "data-slot": "button", role: "link", tabindex: 0 };
 
 /** Render a plain part. */
 function Plain(properties: PartProperties): JSX.Element {
-    return renderPart("div", "plain", properties, null, { role: "note" });
+    return renderElement("div", "plain", properties, null, { role: "note" });
 }
 
 /** Render a plain part drawn by another. */
@@ -84,10 +84,16 @@ test("run both handlers", () => {
 test("render an element part", () => {
     const { container } = render(() => (
         <>
-            {renderPart("div", "card-header", { id: "header", title: "Header" }, null)}
-            {renderPart("div", "card-header", { render: (part) => <section {...part} /> }, null, {
-                id: "own",
-            })}
+            {renderElement("div", "card-header", { id: "header", title: "Header" }, null)}
+            {renderElement(
+                "div",
+                "card-header",
+                { render: (part) => <section {...part} /> },
+                null,
+                {
+                    id: "own",
+                },
+            )}
         </>
     ));
 
@@ -115,12 +121,12 @@ test("merge caller attributes", () => {
 
 test("compose part styles", () => {
     const { container } = render(() =>
-        renderPart(
+        renderElement(
             "div",
             "outer",
             {
                 render: (attributes) =>
-                    renderPart(
+                    renderElement(
                         "span",
                         "inner",
                         { ...attributes, xstyle: styles.caller },
@@ -140,12 +146,12 @@ test("compose part styles", () => {
 test("run outer handlers inside", () => {
     const ran: string[] = [];
     const { container } = render(() =>
-        renderPart(
+        renderElement(
             "div",
             "outer",
             {
                 render: (attributes) =>
-                    renderPart(
+                    renderElement(
                         "div",
                         "inner",
                         { ...attributes, render: (inner) => <li {...inner} /> },
@@ -184,7 +190,7 @@ test("run every reference of lists", () => {
 test("run caller references", () => {
     const elements: Element[] = [];
     const { container } = render(() =>
-        renderPart(
+        renderElement(
             "button",
             "button",
             {
@@ -201,7 +207,7 @@ test("run caller references", () => {
 test("retain content on style change", () => {
     const [isSticky, setSticky] = createSignal(false, { ownedWrite: true });
     const { container } = render(() =>
-        renderPart("div", "card", {}, () => [isSticky() && styles.caller], {
+        renderElement("div", "card", {}, () => [isSticky() && styles.caller], {
             get children() {
                 return <b>Note</b>;
             },
@@ -236,7 +242,7 @@ test("build content once", () => {
                     write();
                 }
 
-                return renderPart("div", "outer", properties, () => [isOdd() && styles.caller]);
+                return renderElement("div", "outer", properties, () => [isOdd() && styles.caller]);
             };
             const Content = (): JSX.Element => {
                 built += 1;

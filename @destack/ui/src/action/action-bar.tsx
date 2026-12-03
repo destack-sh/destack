@@ -10,7 +10,7 @@ import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { Icon } from "../icon/index.ts";
 import { MenuActionList } from "./action-menu.tsx";
-import { contentOr, type ElementPartProperties, renderPart } from "../part/index.ts";
+import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of an action bar and its parts. */
 const styles = style.create({
@@ -72,7 +72,7 @@ export type ActionBarPlacement = "floating" | "inline";
 
 /** The properties of an action bar, the native element's attributes included. */
 export interface ActionBarProperties
-    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementPartProperties {
+    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementProperties {
     /** The selected items, the bar showing while any are, which the actions in it act on. */
     readonly items: readonly string[];
     /** Read the object an item stands for, which actions on its type take, absent for none. */
@@ -88,7 +88,7 @@ export type ActionBarElementProperties = Omit<
     JSX.HTMLAttributes<HTMLSpanElement>,
     "class" | "style"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render the actions on selected items while any are, after React Spectrum's action bar. */
 export function ActionBar(properties: ActionBarProperties): JSX.Element {
@@ -102,7 +102,7 @@ export function ActionBar(properties: ActionBarProperties): JSX.Element {
             value={{ count: () => properties.items.length, clear: () => properties.onClear }}
         >
             <Show when={properties.items.length > 0}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "action-bar",
                     rest,
@@ -140,7 +140,7 @@ export function ActionBarCount(properties: ActionBarElementProperties): JSX.Elem
     const locale = useLocale();
     const { count } = useActionBar();
 
-    return renderPart("span", "action-bar-count", properties, styles.count, {
+    return renderElement("span", "action-bar-count", properties, styles.count, {
         "aria-live": "polite",
         get children() {
             return contentOr(properties, () =>

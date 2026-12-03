@@ -10,10 +10,10 @@ import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { Textarea, type TextareaProperties } from "../textarea/index.ts";
 import type { ComposerMentionControl } from "./mention.tsx";
 import {
@@ -248,7 +248,7 @@ const ComposerContext = createContext<ComposerControl | null>(null);
 
 /** The properties of an element of a composer, the native element's attributes included. */
 export type ComposerElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties people change in a composer's controls and inspector. */
 const COMPOSER_PROPERTIES = {
@@ -264,7 +264,7 @@ export type ComposerAttributes = Omit<
     JSX.FormHTMLAttributes<HTMLFormElement>,
     "class" | "onSubmit"
 > &
-    ElementPartProperties & {
+    ElementProperties & {
         /** Send what is written. */
         readonly onSubmit?: (event: SubmitEvent) => void;
         /** How the keys send it, by Enter alone by default. */
@@ -288,7 +288,7 @@ export const Composer = defineComponent({
 
         return (
             <ComposerContext value={control}>
-                {renderPart("form", "composer", rest, styles.composer, {
+                {renderElement("form", "composer", rest, styles.composer, {
                     ref: (form: HTMLFormElement) => (control.form = form),
                     get "data-busy"() {
                         return properties.busy === true ? "" : undefined;
@@ -343,7 +343,7 @@ export const ComposerFrame = defineComponent({
         const composer = useComposer();
         const rest = omit(properties, "variant", "size");
 
-        return renderPart(
+        return renderElement(
             "div",
             "composer-frame",
             rest,
@@ -417,12 +417,12 @@ export function ComposerInput(properties: TextareaProperties): JSX.Element {
 
 /** Render what stands over the text of a composer, such as what it answers and its files. */
 export function ComposerHeader(properties: ComposerElementProperties): JSX.Element {
-    return renderPart("div", "composer-header", properties, styles.header);
+    return renderElement("div", "composer-header", properties, styles.header);
 }
 
 /** Render what stands below the text of a composer, such as its buttons. */
 export function ComposerFooter(properties: ComposerElementProperties): JSX.Element {
-    return renderPart("div", "composer-footer", properties, styles.footer);
+    return renderElement("div", "composer-footer", properties, styles.footer);
 }
 
 /** The properties people change in a composer addon's controls and inspector. */
@@ -447,7 +447,7 @@ export const ComposerAddon = defineComponent({
         const rest = omit(properties, "align");
         const isStart = (): boolean => properties.align === "inline-start";
 
-        return renderPart(
+        return renderElement(
             "div",
             "composer-addon",
             rest,

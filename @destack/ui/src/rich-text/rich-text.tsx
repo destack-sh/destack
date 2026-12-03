@@ -35,7 +35,7 @@ import {
 } from "../code-block/index.ts";
 import { CopyButton } from "../copy-button/index.ts";
 import { Mention } from "../mention/index.ts";
-import type { ElementPartProperties } from "../part/index.ts";
+import type { ElementProperties } from "../render/index.ts";
 import { Prose } from "../prose/index.ts";
 import "../prose/prose.css";
 import { createReveal, type Reveal, type RichTextReveal } from "./reveal.ts";
@@ -151,7 +151,7 @@ export interface RichTextComponents {
 
 /** The properties of rich text, the native element's attributes included. */
 export type RichTextProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "children"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The blocks, of a field, of objects or of Markdown. */
         readonly blocks: readonly Block[];
         /** Whether the text is still being written. */

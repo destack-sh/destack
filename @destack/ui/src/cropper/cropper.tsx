@@ -12,11 +12,11 @@ import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
+    renderElement,
     type Render,
-} from "../part/index.ts";
+} from "../render/index.ts";
 import { Slider, type SliderProperties } from "../slider/index.ts";
 import {
     CropperContext,
@@ -193,7 +193,7 @@ export type CropperElementProperties<Target extends HTMLElement = HTMLDivElement
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of a cropper. */
 export type CropperProperties = CropperElementProperties & CropperOptions;
@@ -224,7 +224,7 @@ export function Cropper(properties: CropperProperties): JSX.Element {
 
     return (
         <CropperContext value={control}>
-            {renderPart("div", "cropper", rest, styles.cropper, {
+            {renderElement("div", "cropper", rest, styles.cropper, {
                 role: "group" as const,
                 get "data-disabled"() {
                     return properties.disabled === true ? "" : undefined;
@@ -263,7 +263,7 @@ export function CropperViewport(properties: CropperElementProperties): JSX.Eleme
         };
     });
 
-    return renderPart(
+    return renderElement(
         "div",
         "cropper-viewport",
         properties,
@@ -324,7 +324,7 @@ export function CropperImage(properties: CropperImageProperties): JSX.Element {
         }
     };
 
-    return renderPart(
+    return renderElement(
         "img",
         "cropper-image",
         properties,
@@ -383,7 +383,7 @@ export const CropperSelection = defineComponent({
 
         return (
             <Show when={control.image()}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "cropper-selection",
                     rest,
@@ -455,7 +455,7 @@ export const CropperGrid = defineComponent({
         const control = useCropper();
         const rest = omit(properties, "keepShown");
 
-        return renderPart("div", "cropper-grid", rest, styles.grid, {
+        return renderElement("div", "cropper-grid", rest, styles.grid, {
             "aria-hidden": "true" as const,
             get "data-shown"() {
                 return control.isMoving() || properties.keepShown ? "" : undefined;
@@ -478,7 +478,7 @@ export function CropperHandle(properties: CropperHandleProperties): JSX.Element 
     const control = useCropper();
     const rest = omit(properties, "position");
 
-    return renderPart(
+    return renderElement(
         "div",
         "cropper-handle",
         rest,

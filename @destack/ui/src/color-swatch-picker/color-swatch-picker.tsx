@@ -2,7 +2,7 @@ import { swatches } from "@destack/theme/swatch";
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import { schema } from "@destack/schema";
-import { contentOr } from "../part/index.ts";
+import { contentOr } from "../render/index.ts";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { Color, DEFAULT_HUES, HUES, type Hue } from "@destack/style";

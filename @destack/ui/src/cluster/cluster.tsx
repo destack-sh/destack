@@ -4,7 +4,7 @@ import { field } from "@destack/object";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -69,7 +69,7 @@ const CLUSTER_PROPERTIES = {
 
 /** The properties of a cluster besides its declared ones: its native attributes. */
 export interface ClusterAttributes
-    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementPartProperties {}
+    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementProperties {}
 
 /** Lay elements out in a row that wraps onto more rows, with one space between each. */
 export const Cluster = defineComponent({
@@ -78,14 +78,19 @@ export const Cluster = defineComponent({
     render(
         properties: RenderProperties<ClusterAttributes, typeof CLUSTER_PROPERTIES>,
     ): JSX.Element {
-        return renderPart("div", "cluster", omit(properties, "space", "justify", "align"), () => [
-            styles.cluster,
-            styles.layout(
-                space[properties.space],
-                JUSTIFY[properties.justify],
-                ALIGN[properties.align],
-            ),
-        ]);
+        return renderElement(
+            "div",
+            "cluster",
+            omit(properties, "space", "justify", "align"),
+            () => [
+                styles.cluster,
+                styles.layout(
+                    space[properties.space],
+                    JUSTIFY[properties.justify],
+                    ALIGN[properties.align],
+                ),
+            ],
+        );
     },
 });
 

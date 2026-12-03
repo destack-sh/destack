@@ -1,4 +1,4 @@
-import { contentOr } from "../part/index.ts";
+import { contentOr } from "../render/index.ts";
 import { plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";

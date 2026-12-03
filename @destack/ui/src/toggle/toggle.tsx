@@ -1,6 +1,11 @@
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
-import { mergeProperties, type PartAttributes, type Render, renderPart } from "../part/index.ts";
+import {
+    mergeProperties,
+    type RenderAttributes,
+    type Render,
+    renderElement,
+} from "../render/index.ts";
 import { Hint } from "../tooltip/index.ts";
 import {
     color,
@@ -210,8 +215,8 @@ export const Toggle = Object.assign(
             });
 
             // mark the part, report its state and flip it, an icon named by its label in a hint
-            const toggle = (attributes: PartAttributes): JSX.Element =>
-                renderPart(
+            const toggle = (attributes: RenderAttributes): JSX.Element =>
+                renderElement(
                     "button",
                     "toggle",
                     mergeProperties(attributes, rest),

@@ -4,7 +4,7 @@ import { field } from "@destack/object";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type JSX, merge, omit } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -53,7 +53,7 @@ const CENTER_PROPERTIES = {
 
 /** The properties of a center besides its declared ones: its width and attributes. */
 export interface CenterAttributes
-    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementPartProperties {
+    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementProperties {
     /** The widest the column grows, any CSS length. */
     readonly max?: string;
 }
@@ -65,7 +65,7 @@ export const Center = defineComponent({
     render(properties: RenderProperties<CenterAttributes, typeof CENTER_PROPERTIES>): JSX.Element {
         const center = merge(DEFAULTS, properties);
 
-        return renderPart(
+        return renderElement(
             "div",
             "center",
             omit(center, "max", "gutters", "intrinsic", "andText"),

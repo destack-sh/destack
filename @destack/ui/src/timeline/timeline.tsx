@@ -27,7 +27,7 @@ import {
     zoomToFit,
 } from "../action/index.ts";
 import { Move, Zoom } from "../interaction/index.ts";
-import { contentOr, mergeProperties, renderPart } from "../part/index.ts";
+import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import {
     type TimelineOptions,
     TimelineControl,
@@ -255,7 +255,7 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
 
     return (
         <TimelineContext value={control}>
-            {renderPart(
+            {renderElement(
                 "div",
                 "timeline",
                 rest,
@@ -345,7 +345,7 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
         useEnvironment().clock,
     );
 
-    return renderPart(
+    return renderElement(
         "div",
         "timeline-body",
         rest,

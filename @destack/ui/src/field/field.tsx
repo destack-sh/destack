@@ -24,7 +24,7 @@ import { Button } from "../button/index.ts";
 import { Label, type LabelProperties } from "../label/index.ts";
 import { FieldContext, FieldControl, useFieldControl } from "./control.ts";
 import { Separator } from "../separator/index.ts";
-import { mergeProperties, renderPart, type Render } from "../part/index.ts";
+import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -402,7 +402,7 @@ export const Field = defineComponent({
 
         return (
             <FieldContext value={control}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "field",
                     rest,
@@ -480,7 +480,7 @@ export function FieldDescription(
     const id = createUniqueId();
     useFieldControl()?.describe(id, () => true);
 
-    return renderPart("p", "field-description", properties, [text.xs, styles.description], {
+    return renderElement("p", "field-description", properties, [text.xs, styles.description], {
         id,
     });
 }
@@ -503,7 +503,7 @@ export function FieldError(properties: FieldErrorProperties): JSX.Element {
 
     return (
         <Show when={isShown()}>
-            {renderPart(
+            {renderElement(
                 "div",
                 "field-error",
                 rest,
@@ -558,7 +558,7 @@ export function FieldConflict(properties: FieldConflictProperties): JSX.Element 
     return (
         <Show when={value?.conflict()}>
             {(conflict) =>
-                renderPart("div", "field-conflict", rest, [text.xs, styles.conflict], {
+                renderElement("div", "field-conflict", rest, [text.xs, styles.conflict], {
                     id: id,
                     role: "status" as const,
                     get children() {
@@ -609,7 +609,7 @@ export function FieldSet(properties: FieldSetProperties): JSX.Element {
     return (
         <FieldSizeContext value={fieldSize}>
             <FieldSetContext value={true}>
-                {renderPart(
+                {renderElement(
                     "fieldset",
                     "field-set",
                     omit(properties, "size"),
@@ -631,7 +631,7 @@ export const FieldLegend = defineComponent({
         const rest = omit(properties, "variant");
         const fieldSize = useFieldSize();
 
-        return renderPart(
+        return renderElement(
             "legend",
             "field-legend",
             rest,
@@ -650,7 +650,7 @@ export type FieldLegendProperties = ComponentProperties<typeof FieldLegend>;
 
 /** Render an action at the end of a legend's or header's line, such as a button that resets. */
 export function FieldAction(properties: FieldElementProperties<HTMLSpanElement>): JSX.Element {
-    return renderPart("span", "field-action", properties, styles.action);
+    return renderElement("span", "field-action", properties, styles.action);
 }
 
 /** Render a field's label line: its label, then its actions at the end. */
@@ -661,7 +661,7 @@ export function FieldHeader(properties: FieldElementProperties<HTMLDivElement>):
 
     return (
         <FieldHeaderContext value={true}>
-            {renderPart("div", "field-header", properties, [
+            {renderElement("div", "field-header", properties, [
                 styles.header,
                 control?.isAcross === true && fieldSize === "default" && styles.across,
             ])}
@@ -679,7 +679,7 @@ export interface FieldGroupProperties extends FieldElementProperties<HTMLDivElem
 export function FieldGroup(properties: FieldGroupProperties): JSX.Element {
     const fieldSize = useFieldSize();
 
-    return renderPart("div", "field-group", omit(properties, "columns"), () => {
+    return renderElement("div", "field-group", omit(properties, "columns"), () => {
         const count = properties.columns;
 
         return [
@@ -692,14 +692,14 @@ export function FieldGroup(properties: FieldGroupProperties): JSX.Element {
 
 /** Render a column beside a control with its label and description. */
 export function FieldContent(properties: FieldElementProperties<HTMLDivElement>): JSX.Element {
-    return renderPart("div", "field-content", properties, styles.content);
+    return renderElement("div", "field-content", properties, styles.content);
 }
 
 /** Render the title of a field as text instead of a label. */
 export function FieldTitle(properties: FieldElementProperties<HTMLDivElement>): JSX.Element {
     const control = useFieldControl();
 
-    return renderPart("div", "field-label", properties, () => [
+    return renderElement("div", "field-label", properties, () => [
         text.sm,
         styles.title,
         control?.isDisabled() === true && state.inert,
@@ -711,7 +711,7 @@ export function FieldSeparator(properties: FieldElementProperties<HTMLDivElement
     const rest = omit(properties, "children");
     const content = children(() => properties.children);
 
-    return renderPart("div", "field-separator", rest, [text.xs, styles.separator], {
+    return renderElement("div", "field-separator", rest, [text.xs, styles.separator], {
         get "data-content"() {
             return content.toArray().length > 0 ? "" : undefined;
         },

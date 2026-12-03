@@ -13,7 +13,7 @@ import {
     Show,
     useLocale,
 } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of keys and key groups. */
 const styles = style.create({
@@ -46,16 +46,16 @@ const styles = style.create({
 });
 
 /** The properties of a key or key group, the native element's attributes included. */
-export type KbdProperties = Omit<JSX.HTMLAttributes<HTMLElement>, "class"> & ElementPartProperties;
+export type KbdProperties = Omit<JSX.HTMLAttributes<HTMLElement>, "class"> & ElementProperties;
 
 /** Render a key of a keyboard shortcut. */
 export function Kbd(properties: KbdProperties): JSX.Element {
-    return renderPart("kbd", "kbd", properties, [text.xs, state.framed, styles.kbd]);
+    return renderElement("kbd", "kbd", properties, [text.xs, state.framed, styles.kbd]);
 }
 
 /** Render the keys of one shortcut side by side. */
 export function KbdGroup(properties: KbdProperties): JSX.Element {
-    return renderPart("kbd", "kbd-group", properties, styles.group);
+    return renderElement("kbd", "kbd-group", properties, styles.group);
 }
 
 /** Read whether the viewer's platform labels `mod` as Command, false until the page settles. */

@@ -41,7 +41,7 @@ import {
     GridListProvider,
     GridListViewport,
 } from "../grid-list/index.ts";
-import { contentOr, renderPart } from "../part/index.ts";
+import { contentOr, renderElement } from "../render/index.ts";
 import { RadioGroup, RadioGroupItem } from "../radio-group/index.ts";
 import {
     type ComponentProperties,
@@ -329,7 +329,7 @@ export const EmojiPicker = defineComponent({
             <EmojiPickerContext value={control}>
                 <AutocompleteContext value={autocomplete}>
                     <GridListProvider control={grid}>
-                        {renderPart(
+                        {renderElement(
                             "div",
                             "emoji-picker",
                             omit(rest, "children"),
@@ -416,7 +416,7 @@ export function EmojiPickerFooter(
     const picker = useEmojiPicker();
     const rest = omit(properties, "children");
 
-    return renderPart("div", "emoji-picker-footer", rest, layout.footer, {
+    return renderElement("div", "emoji-picker-footer", rest, layout.footer, {
         get children() {
             return (
                 <>
@@ -490,7 +490,7 @@ export function EmojiPickerSkinToneSelector(
     const locale = useLocale();
     const rest = omit(properties, "children");
 
-    return renderPart(
+    return renderElement(
         "button",
         "emoji-picker-skin-tone-selector",
         rest,

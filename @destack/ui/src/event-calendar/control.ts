@@ -69,7 +69,7 @@ import { CalendarAvailability, type CalendarAvailabilityOptions } from "./availa
 import type { CalendarResource, CalendarSource } from "./source.ts";
 import type { Hue } from "@destack/style";
 import { Focus, type KeyboardDelegate } from "../focus/index.ts";
-import type { Render } from "../part/index.ts";
+import type { Render } from "../render/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 
 /** The kind of item a calendar's draggable events are. */

@@ -25,7 +25,7 @@ import {
 import type { DragManager } from "../drag/index.ts";
 import { Focus } from "../focus/index.ts";
 import type { InteractionEvent, Move } from "../interaction/index.ts";
-import type { ElementPartProperties } from "../part/index.ts";
+import type { ElementProperties } from "../render/index.ts";
 import { type MultipleSelection, Selection } from "../selection/index.ts";
 import { Length, Virtualizer } from "../virtualizer/index.ts";
 import { type TimelineBarDrags, type TimelineBarPart, TimelineDrag } from "./drag.ts";
@@ -39,7 +39,7 @@ import {
 } from "./tree.ts";
 import type { TimelineAxisMode } from "./scale.ts";
 import { TimelineWindow } from "./window.ts";
-import type { Render } from "../part/index.ts";
+import type { Render } from "../render/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 
 /** The height of a row in pixels until it is measured, about Jaeger's. */
@@ -523,4 +523,4 @@ export type TimelineElementProperties<Target extends HTMLElement = HTMLSpanEleme
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;

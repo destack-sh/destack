@@ -7,7 +7,7 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { createContext, type JSX, omit, useContext } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -127,7 +127,7 @@ export type ActivityElementProperties<Target extends HTMLElement> = Omit<
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of an activity. */
 export type ActivityProperties = ActivityElementProperties<HTMLOListElement> & {
@@ -141,7 +141,7 @@ export function Activity(properties: ActivityProperties): JSX.Element {
 
     return (
         <ClipContext value={() => properties.clip ?? true}>
-            {renderPart("ol", "activity", rest, styles.activity)}
+            {renderElement("ol", "activity", rest, styles.activity)}
         </ClipContext>
     );
 }
@@ -173,7 +173,7 @@ export const ActivityItem = defineComponent({
 
         return (
             <CondensedContext value={() => properties.condensed}>
-                {renderPart(
+                {renderElement(
                     "li",
                     "activity-item",
                     rest,
@@ -208,7 +208,7 @@ export function ActivityBadge(properties: ActivityBadgeProperties): JSX.Element 
     const isCondensed = useContext(CondensedContext);
     const rest = omit(properties, "color");
 
-    return renderPart("div", "activity-badge", rest, () => [
+    return renderElement("div", "activity-badge", rest, () => [
         styles.badge,
         isCondensed() && styles.condensedBadge,
         properties.color !== undefined &&
@@ -220,7 +220,7 @@ export function ActivityBadge(properties: ActivityBadgeProperties): JSX.Element 
 export function ActivityBody(properties: ActivityElementProperties<HTMLDivElement>): JSX.Element {
     const isCondensed = useContext(CondensedContext);
 
-    return renderPart("div", "activity-body", properties, () => [
+    return renderElement("div", "activity-body", properties, () => [
         text.sm,
         styles.body,
         isCondensed() && styles.condensedRow,
@@ -231,7 +231,7 @@ export function ActivityBody(properties: ActivityElementProperties<HTMLDivElemen
 export function ActivityAddon(properties: ActivityElementProperties<HTMLDivElement>): JSX.Element {
     const isCondensed = useContext(CondensedContext);
 
-    return renderPart("div", "activity-addon", properties, () => [
+    return renderElement("div", "activity-addon", properties, () => [
         styles.actions,
         isCondensed() && styles.condensedRow,
     ]);
@@ -239,7 +239,7 @@ export function ActivityAddon(properties: ActivityElementProperties<HTMLDivEleme
 
 /** Render a break in the line, such as before the box to comment in. */
 export function ActivityBreak(properties: ActivityElementProperties<HTMLLIElement>): JSX.Element {
-    return renderPart("li", "activity-break", properties, styles.break, {
+    return renderElement("li", "activity-break", properties, styles.break, {
         role: "presentation" as const,
     });
 }

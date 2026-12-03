@@ -19,7 +19,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { Move } from "../interaction/index.ts";
-import { mergeProperties, renderPart } from "../part/index.ts";
+import { mergeProperties, renderElement } from "../render/index.ts";
 import {
     leave,
     TimelineTrackContext,
@@ -103,7 +103,7 @@ export function TimelineGrid(properties: TimelinePartProperties): JSX.Element {
     const share = (at: number) => control.window.share(at);
     const rest = omit(properties, "children");
 
-    return renderPart("div", "timeline-grid", rest, styles.grid, {
+    return renderElement("div", "timeline-grid", rest, styles.grid, {
         "aria-hidden": "true" as const,
         get children() {
             return (
@@ -292,7 +292,7 @@ export function TimelineMarker(properties: TimelineMarkerProperties): JSX.Elemen
 
     return (
         <Show when={isShown() || slide?.isMoving() === true}>
-            {renderPart(
+            {renderElement(
                 "span",
                 "timeline-marker",
                 rest,
@@ -401,7 +401,7 @@ export function TimelineRange(properties: TimelineRangeProperties): JSX.Element 
 
     return (
         <Show when={to() > from() || slide?.isMoving() === true}>
-            {renderPart(
+            {renderElement(
                 "span",
                 "timeline-range",
                 rest,

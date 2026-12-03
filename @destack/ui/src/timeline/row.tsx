@@ -10,7 +10,7 @@ import { type Accessor, For, type JSX, omit, Show, untrack, useLocale } from "@d
 import { Draggable } from "../drag/index.ts";
 import { DisclosureCaret, indent, indicator } from "../disclosure/index.ts";
 import { Press } from "../interaction/index.ts";
-import { contentOr, mergeProperties, renderPart } from "../part/index.ts";
+import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import {
     TimelineRowContext,
     useTimeline,
@@ -170,7 +170,7 @@ export function TimelineRow(properties: TimelinePartProperties): JSX.Element {
         onFocus: () => control.focus.focusIn(key),
     };
 
-    return renderPart(
+    return renderElement(
         "div",
         "timeline-row",
         rest,
@@ -243,7 +243,7 @@ export function TimelineRowLabel(properties: TimelinePartProperties): JSX.Elemen
         shouldCancelOnMove: true,
     });
 
-    return renderPart(
+    return renderElement(
         "div",
         "timeline-row-label",
         rest,
@@ -301,7 +301,7 @@ export function TimelineRowGrip(properties: TimelineElementProperties): JSX.Elem
         control.drag.manager,
     ).attributes([" "]);
 
-    return renderPart(
+    return renderElement(
         "span",
         "timeline-row-grip",
         properties,
@@ -330,7 +330,7 @@ export function TimelineRowGuide(properties: TimelineElementProperties): JSX.Ele
 
     return (
         <Show when={node().depth > 0}>
-            {renderPart(
+            {renderElement(
                 "span",
                 "timeline-row-guide",
                 properties,
@@ -355,7 +355,7 @@ export function TimelineRowToggle(
     return (
         <Show when={control.tree.isNested()}>
             <Show when={node().hasChildren} fallback={<span {...style.attrs(styles.toggle)} />}>
-                {renderPart(
+                {renderElement(
                     "button",
                     "timeline-row-toggle",
                     properties,
@@ -385,7 +385,7 @@ export function TimelineRowToggle(
 export function TimelineCell(properties: TimelinePartProperties): JSX.Element {
     const rest = properties;
 
-    return renderPart("div", "timeline-cell", rest, [text.xs, styles.cell], {
+    return renderElement("div", "timeline-cell", rest, [text.xs, styles.cell], {
         role: "gridcell" as const,
     });
 }

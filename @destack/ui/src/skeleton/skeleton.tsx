@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, motion, radius } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The fade a skeleton repeats while its content loads. */
 const pulse = style.keyframes({
@@ -26,9 +26,9 @@ const styles = style.create({
 
 /** The properties of a skeleton, the native element's attributes included. */
 export type SkeletonProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render a pulsing placeholder in the shape of content that is still loading. */
 export function Skeleton(properties: SkeletonProperties): JSX.Element {
-    return renderPart("div", "skeleton", properties, styles.skeleton);
+    return renderElement("div", "skeleton", properties, styles.skeleton);
 }

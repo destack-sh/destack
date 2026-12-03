@@ -28,7 +28,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { CollectionBuilder } from "../collection/index.ts";
-import { type ElementPartProperties, mergeProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { Toolbar, type ToolbarAttributes } from "../toolbar/index.ts";
 import { messageMarker } from "./marker.stylex.ts";
 import {
@@ -420,7 +420,7 @@ export type MessageElementProperties<Target extends HTMLElement = HTMLDivElement
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties people change in a message's controls and inspector. */
 const MESSAGE_PROPERTIES = {
@@ -458,7 +458,7 @@ export const Message = defineComponent({
 
         return (
             <MessageContext value={control}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "message",
                     rest,
@@ -512,7 +512,7 @@ export const MessageAvatar = defineComponent({
     ): JSX.Element {
         const rest = omit(properties, "position");
 
-        return renderPart("div", "message-avatar", rest, () => [
+        return renderElement("div", "message-avatar", rest, () => [
             text.xs,
             styles.avatar,
             styles[properties.position],
@@ -527,7 +527,7 @@ export type MessageAvatarProperties = ComponentProperties<typeof MessageAvatar>;
 export function MessageContent(properties: MessageElementProperties): JSX.Element {
     const align = useMessageAlign();
 
-    return renderPart("div", "message-content", properties, () => [
+    return renderElement("div", "message-content", properties, () => [
         styles.content,
         align() === "end" && styles.contentEnd,
     ]);
@@ -535,7 +535,7 @@ export function MessageContent(properties: MessageElementProperties): JSX.Elemen
 
 /** Render what stands above a message, such as who wrote it and when. */
 export function MessageHeader(properties: MessageElementProperties): JSX.Element {
-    return renderPart("div", "message-header", properties, [
+    return renderElement("div", "message-header", properties, [
         text.xs,
         styles.header,
         styles.besideBubble,
@@ -544,14 +544,14 @@ export function MessageHeader(properties: MessageElementProperties): JSX.Element
 
 /** Render the name of who wrote a message, in its header. */
 export function MessageAuthor(properties: MessageElementProperties<HTMLSpanElement>): JSX.Element {
-    return renderPart("span", "message-author", properties, [text.sm, styles.author]);
+    return renderElement("span", "message-author", properties, [text.sm, styles.author]);
 }
 
 /** Render what stands below a message, such as whether it was read, or its actions. */
 export function MessageFooter(properties: MessageElementProperties): JSX.Element {
     const align = useMessageAlign();
 
-    return renderPart("div", "message-footer", properties, () => [
+    return renderElement("div", "message-footer", properties, () => [
         text.xs,
         styles.footer,
         styles.besideBubble,
@@ -621,5 +621,5 @@ export function useMessageAlign(): () => MessageAlign {
 
 /** Render the messages of one person in a row. */
 export function MessageGroup(properties: MessageElementProperties): JSX.Element {
-    return renderPart("div", "message-group", properties, styles.group);
+    return renderElement("div", "message-group", properties, styles.group);
 }

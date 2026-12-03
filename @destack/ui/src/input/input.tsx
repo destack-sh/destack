@@ -14,7 +14,7 @@ import { text } from "@destack/theme/text";
 import { type JSX, omit } from "@destack/view";
 import { readText, takeText, useFieldControl, useFieldValue } from "../field/control.ts";
 import { useJoin } from "../join/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     type RenderProperties,
@@ -101,7 +101,7 @@ export type InputAttributes = Omit<
     JSX.InputHTMLAttributes<HTMLInputElement>,
     "class" | "placeholder" | "disabled" | "readonly" | "required"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties people change in an input's controls and inspector. */
 const INPUT_PROPERTIES = {
@@ -153,7 +153,7 @@ export const Input = defineComponent({
         const isInvalid = (): boolean =>
             fieldControl?.isInvalid() === true || properties["aria-invalid"] === "true";
 
-        return renderPart(
+        return renderElement(
             "input",
             "input",
             omit(properties, "variant"),

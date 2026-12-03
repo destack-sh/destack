@@ -29,7 +29,7 @@ import { ActionButton, duplicateItems, openItem, removeItems } from "../action/i
 import { HoverCardContent, type HoverCardContentProperties } from "../hover-card/index.ts";
 import { OpenChange } from "../layer/index.ts";
 import { Hover, Press } from "../interaction/index.ts";
-import { mergeProperties, renderPart, type Render } from "../part/index.ts";
+import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import { useEventCalendar } from "./control.ts";
 import { CalendarEvent, type TimedCalendarEvent } from "./event.ts";
 
@@ -317,7 +317,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
         properties.layout === "block" ||
         (properties.layout === "inline" && (timed() === undefined || isDayLong()));
 
-    return renderPart(
+    return renderElement(
         "button",
         "event-calendar-event",
         rest,
@@ -588,7 +588,7 @@ export function EventCalendarBackground(
     const hue = (): Hue => control.colorOf(properties.event);
     const rest = omit(properties, "event", "children");
 
-    return renderPart(
+    return renderElement(
         "div",
         "event-calendar-background",
         rest,

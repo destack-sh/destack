@@ -31,7 +31,12 @@ import {
 } from "@destack/view/declare";
 import { field } from "@destack/object";
 import { t } from "@destack/locale";
-import { mergeProperties, type PartAttributes, type Render, renderPart } from "../part/index.ts";
+import {
+    mergeProperties,
+    type RenderAttributes,
+    type Render,
+    renderElement,
+} from "../render/index.ts";
 import { Hint } from "../tooltip/index.ts";
 import { useJoin } from "../join/index.ts";
 import { Spinner } from "../spinner/index.ts";
@@ -360,8 +365,8 @@ export const Button = Object.assign(
             };
 
             // mark the part and give it its styles with the caller's last, a tooltip's attributes first
-            const button = (attributes: PartAttributes): JSX.Element =>
-                renderPart(
+            const button = (attributes: RenderAttributes): JSX.Element =>
+                renderElement(
                     "button",
                     "button",
                     merge(

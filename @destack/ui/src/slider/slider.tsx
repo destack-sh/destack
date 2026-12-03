@@ -32,10 +32,10 @@ import {
 import { type FieldControl, useFieldControl, useFieldValue } from "../field/control.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import {
     type ComponentProperties,
@@ -512,7 +512,7 @@ export interface SliderAttributes extends Omit<
 }
 
 /** The properties of an element of a slider, the native element's attributes included. */
-export type SliderElementProperties<Attributes> = Omit<Attributes, "class"> & ElementPartProperties;
+export type SliderElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** The properties of a slider's thumb, the native range input's attributes included. */
 export interface SliderThumbProperties extends SliderElementProperties<
@@ -567,7 +567,7 @@ export const Slider = defineComponent({
 
         return (
             <SliderContext value={control}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "slider",
                     rest,
@@ -628,7 +628,7 @@ export function SliderValue(
     const written = (): string[] => control.values().map((value) => control.write(value));
     const rest = omit(properties, "children");
 
-    return renderPart("output", "slider-value", rest, [text.sm, styles.value], {
+    return renderElement("output", "slider-value", rest, [text.sm, styles.value], {
         "aria-live": "off" as const,
         get children() {
             return properties.children?.(written(), control.values()) ?? written().join(" – ");
@@ -652,7 +652,7 @@ export function SliderMarks(
     return (
         <Show when={control.properties.marks}>
             {(marks) =>
-                renderPart("div", "slider-marks", rest, styles.marks, {
+                renderElement("div", "slider-marks", rest, styles.marks, {
                     get children() {
                         return (
                             <For each={marks()}>
@@ -700,7 +700,7 @@ export function SliderTrack(
 ): JSX.Element {
     const control = useSlider();
 
-    return renderPart(
+    return renderElement(
         "div",
         "slider-track",
         properties,
@@ -729,7 +729,7 @@ export function SliderIndicator(
     };
     const to = (): string => control.offset(control.values().at(-1) ?? control.min(), "end");
 
-    return renderPart(
+    return renderElement(
         "div",
         "slider-indicator",
         properties,

@@ -32,11 +32,11 @@ import { CollectionBuilder } from "../collection/index.ts";
 import { Icon } from "../icon/index.ts";
 import { OverflowContext, OverflowEntryContext, useOverflowEntry } from "../overflow/index.ts";
 import {
-    type ElementPartProperties,
-    type PartEvent,
+    type ElementProperties,
+    type RenderEvent,
     type Render,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { Scroll, scrollFade, ORIENTATION } from "../position/index.ts";
 import {
     TabsContext,
@@ -523,7 +523,7 @@ export interface TabsAttributes extends Omit<
 }
 
 /** The properties of an element of a set of tabs, the native element's attributes included. */
-export type TabsElementProperties<Attributes> = Omit<Attributes, "class"> & ElementPartProperties;
+export type TabsElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** The properties of a tab or a tab's panel. */
 export type TabsValueProperties<Attributes> = TabsElementProperties<Omit<Attributes, "value">> & {
@@ -563,7 +563,7 @@ export const Tabs = defineComponent({
 
         return (
             <TabsContext value={control}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "tabs",
                     rest,
@@ -683,7 +683,7 @@ export const TabsList = defineComponent({
 
         return (
             <TabsListContext value={{ variant, sizing }}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "tabs-list",
                     omit(properties, "variant", "sizing", "children"),
@@ -783,7 +783,7 @@ export function TabsItem(properties: TabsItemProperties): JSX.Element {
     return (
         <TabsItemContext value={item}>
             <OverflowEntryContext value={entry}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "tabs-item",
                     omit(properties, "value"),
@@ -848,7 +848,7 @@ export function TabsClose(
     item.addClose();
     const rest = omit(properties, "children");
 
-    return renderPart(
+    return renderElement(
         "button",
         "tabs-close",
         rest,
@@ -925,7 +925,7 @@ export function TabsIndicator(
         },
     );
 
-    return renderPart(
+    return renderElement(
         "span",
         "tabs-indicator",
         properties,
@@ -997,7 +997,7 @@ export const TabsTrigger = defineComponent({
 
         return (
             <TitleContext value={isCut}>
-                {renderPart(
+                {renderElement(
                     "button",
                     "tabs-trigger",
                     rest,
@@ -1057,7 +1057,7 @@ export const TabsTrigger = defineComponent({
                         },
                         onClick: () => control.select(value),
                         onFocus: () => control.list.focus.focusIn(value),
-                        onKeyDown: (event: PartEvent<KeyboardEvent>) => {
+                        onKeyDown: (event: RenderEvent<KeyboardEvent>) => {
                             if (event.key === "Delete") {
                                 control.close(value);
                             }
@@ -1075,7 +1075,7 @@ export function TabsTitle(
 ): JSX.Element {
     const isCut = useContext(TitleContext);
 
-    return renderPart(
+    return renderElement(
         "span",
         "tabs-title",
         properties,
@@ -1093,7 +1093,7 @@ export function TabsContent(
     const control = useTabs();
     const rest = omit(properties, "value");
 
-    return renderPart("div", "tabs-content", rest, [state.focus, styles.panel], {
+    return renderElement("div", "tabs-content", rest, [state.focus, styles.panel], {
         role: "tabpanel" as const,
         get id() {
             return control.panelId(properties.value);

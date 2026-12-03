@@ -6,7 +6,7 @@ import * as style from "@destack/style";
 import { Button } from "./index.ts";
 import { classes, markup, render, stubPopovers } from "@destack/view/test";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
-import { renderPart } from "../part/index.ts";
+import { renderElement } from "../render/index.ts";
 
 /** The styles of a part that draws a button. */
 const outer = style.create({ raised: { opacity: 0.5 } });
@@ -26,7 +26,12 @@ test("retain styles under a styled part", () => {
     const { container } = render(() => (
         <>
             <Button xstyle={outer.raised} />
-            {renderPart("div", "outer", { render: (part) => <Button {...part} /> }, outer.raised)}
+            {renderElement(
+                "div",
+                "outer",
+                { render: (part) => <Button {...part} /> },
+                outer.raised,
+            )}
         </>
     ));
     const [plain, drawn] = container.querySelectorAll("button");

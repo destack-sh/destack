@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { color, radius, size, space, weight, width } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, omit } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -76,7 +76,7 @@ export type EmptyMediaVariant = keyof typeof EMPTY_MEDIA_VARIANTS;
 
 /** The properties of an element of an empty state, the native element's attributes included. */
 export type EmptyElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The frames of an empty state's media. */
 const EMPTY_MEDIA_VARIANTS = {
@@ -104,12 +104,12 @@ export interface EmptyMediaAttributes extends EmptyElementProperties {}
 
 /** Render what a list, search or page shows when it has nothing yet. */
 export function Empty(properties: EmptyElementProperties): JSX.Element {
-    return renderPart("div", "empty", properties, styles.empty);
+    return renderElement("div", "empty", properties, styles.empty);
 }
 
 /** Render the top of an empty state with its media, title and description. */
 export function EmptyHeader(properties: EmptyElementProperties): JSX.Element {
-    return renderPart("div", "empty-header", properties, styles.header);
+    return renderElement("div", "empty-header", properties, styles.header);
 }
 
 /** Render an empty state's icon, avatar or picture. */
@@ -121,7 +121,7 @@ export const EmptyMedia = defineComponent({
     ): JSX.Element {
         const rest = omit(properties, "variant");
 
-        return renderPart(
+        return renderElement(
             "div",
             "empty-media",
             rest,
@@ -140,15 +140,15 @@ export type EmptyMediaProperties = ComponentProperties<typeof EmptyMedia>;
 
 /** Render the title of an empty state. */
 export function EmptyTitle(properties: EmptyElementProperties): JSX.Element {
-    return renderPart("div", "empty-title", properties, [text.lg, styles.title]);
+    return renderElement("div", "empty-title", properties, [text.lg, styles.title]);
 }
 
 /** Render the description under an empty state's title. */
 export function EmptyDescription(properties: EmptyElementProperties): JSX.Element {
-    return renderPart("div", "empty-description", properties, [text.xs, styles.description]);
+    return renderElement("div", "empty-description", properties, [text.xs, styles.description]);
 }
 
 /** Render the actions and links under an empty state's header. */
 export function EmptyContent(properties: EmptyElementProperties): JSX.Element {
-    return renderPart("div", "empty-content", properties, [text.xs, styles.content]);
+    return renderElement("div", "empty-content", properties, [text.xs, styles.content]);
 }

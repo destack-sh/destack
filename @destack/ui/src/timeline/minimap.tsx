@@ -1,5 +1,5 @@
 import { swatches } from "@destack/theme/swatch";
-import { renderPart } from "../part/index.ts";
+import { renderElement } from "../render/index.ts";
 import { TimeScale } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, radius, size, space, stroke, swatch } from "@destack/theme/tokens.stylex";
@@ -132,7 +132,7 @@ export function TimelineMinimap(properties: TimelinePartProperties): JSX.Element
             clock,
         ).attributes();
 
-    return renderPart("div", "timeline-minimap", rest, styles.minimap, {
+    return renderElement("div", "timeline-minimap", rest, styles.minimap, {
         "aria-hidden": "true" as const,
         ref: (created) => (element = created),
         get children() {

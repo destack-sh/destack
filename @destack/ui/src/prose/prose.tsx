@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The longest line of running text, in characters, the measure long-form text reads best at. */
 const MEASURE = "65ch";
@@ -21,10 +21,9 @@ const styles = style.create({
 });
 
 /** The properties of prose, the native element's attributes included. */
-export type ProseProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+export type ProseProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> & ElementProperties;
 
 /** Style rendered HTML, such as converted Markdown, by its semantic elements. */
 export function Prose(properties: ProseProperties): JSX.Element {
-    return renderPart("div", "prose", properties, [text.base, styles.prose]);
+    return renderElement("div", "prose", properties, [text.base, styles.prose]);
 }

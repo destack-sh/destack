@@ -21,7 +21,7 @@ import {
 import { CollectionBuilder } from "../collection/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Press } from "../interaction/index.ts";
-import { contentOr, mergeProperties, renderPart } from "../part/index.ts";
+import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import {
     Tooltip,
     TooltipContent,
@@ -318,7 +318,7 @@ export function TimelineBar(properties: TimelineBarProperties): JSX.Element {
             <Tooltip>
                 <TooltipTrigger
                     render={(trigger) =>
-                        renderPart(
+                        renderElement(
                             "div",
                             "timeline-bar",
                             mergeProperties(mergeProperties(trigger, rest), {
@@ -454,7 +454,7 @@ export function TimelineBarLabel(properties: TimelineElementProperties): JSX.Ele
 
     return (
         <>
-            {renderPart(
+            {renderElement(
                 "span",
                 "timeline-bar-words",
                 properties,
@@ -491,7 +491,7 @@ export function TimelineBarProgress(properties: TimelineElementProperties): JSX.
     return (
         <Show when={isMilestone() ? undefined : progress()}>
             {(done) =>
-                renderPart(
+                renderElement(
                     "span",
                     "timeline-bar-progress",
                     properties,
@@ -606,7 +606,7 @@ export const TimelineBarAddon = defineComponent({
         const rest = omit(properties, "align");
         const isStart = (): boolean => properties.align === "start";
 
-        return renderPart(
+        return renderElement(
             "span",
             "timeline-bar-addon",
             rest,

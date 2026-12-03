@@ -7,7 +7,7 @@ import { t } from "@destack/locale";
 import { type JSX, omit, useLocale } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
-import { contentOr, type ElementPartProperties, renderPart } from "../part/index.ts";
+import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -132,7 +132,7 @@ export type AlertVariant = keyof typeof ALERT_VARIANTS;
 
 /** The properties of an element of an alert, the native element's attributes included. */
 export type AlertElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The looks of an alert, from calm to urgent. */
 const ALERT_VARIANTS = {
@@ -174,7 +174,7 @@ export const Alert = defineComponent({
     render(properties: RenderProperties<AlertAttributes, typeof ALERT_PROPERTIES>): JSX.Element {
         const rest = omit(properties, "variant");
 
-        return renderPart(
+        return renderElement(
             "div",
             "alert",
             rest,
@@ -196,17 +196,17 @@ export type AlertProperties = ComponentProperties<typeof Alert>;
 
 /** Render the title of an alert. */
 export function AlertTitle(properties: AlertElementProperties): JSX.Element {
-    return renderPart("div", "alert-title", properties, styles.title);
+    return renderElement("div", "alert-title", properties, styles.title);
 }
 
 /** Render the description under an alert's title. */
 export function AlertDescription(properties: AlertElementProperties): JSX.Element {
-    return renderPart("div", "alert-description", properties, styles.description);
+    return renderElement("div", "alert-description", properties, styles.description);
 }
 
 /** Render the actions at the end of an alert, such as retry or upgrade. */
 export function AlertAction(properties: AlertElementProperties): JSX.Element {
-    return renderPart("div", "alert-action", properties, styles.action);
+    return renderElement("div", "alert-action", properties, styles.action);
 }
 
 /** Render the button that dismisses an alert, which the owner hides on its click. */

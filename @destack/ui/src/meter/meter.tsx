@@ -14,7 +14,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { CollectionBuilder } from "../collection/index.ts";
-import { contentOr, type ElementPartProperties, renderPart } from "../part/index.ts";
+import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The range a meter covers without its own minimum and maximum. */
 const RANGE = { min: 0, max: 100 };
@@ -94,7 +94,7 @@ const MeterContext = createContext<MeterControl | null>(null);
 
 /** The properties of a meter, the native element's attributes included. */
 export type MeterProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The value. */
         readonly value: number;
         /** The lowest value, 0 by default. */
@@ -149,7 +149,7 @@ export function Meter(properties: MeterProperties): JSX.Element {
         <MeterContext
             value={{ value, share, level, written, addLabel: (id) => void labels.add(id) }}
         >
-            {renderPart("div", "meter", rest, styles.meter, {
+            {renderElement("div", "meter", rest, styles.meter, {
                 role: "meter" as const,
                 get "aria-valuemin"() {
                     return min();
@@ -182,7 +182,7 @@ export type MeterElementProperties<Target extends HTMLElement> = Omit<
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render the label of the nearest meter, which names it. */
 export function MeterLabel(properties: MeterElementProperties<HTMLSpanElement>): JSX.Element {
@@ -192,7 +192,7 @@ export function MeterLabel(properties: MeterElementProperties<HTMLSpanElement>):
     const id = typeof given === "string" ? given : createUniqueId();
     meter.addLabel(id);
 
-    return renderPart("span", "meter-label", properties, [text.sm, styles.label], { id });
+    return renderElement("span", "meter-label", properties, [text.sm, styles.label], { id });
 }
 
 /** The properties of a meter's value. */
@@ -206,7 +206,7 @@ export function MeterValue(properties: MeterValueProperties): JSX.Element {
     const meter = useMeter();
     const rest = omit(properties, "children");
 
-    return renderPart("span", "meter-value", rest, [text.sm, styles.value], {
+    return renderElement("span", "meter-value", rest, [text.sm, styles.value], {
         "aria-hidden": "true" as const,
         get children() {
             return properties.children === undefined
@@ -220,7 +220,7 @@ export function MeterValue(properties: MeterValueProperties): JSX.Element {
 export function MeterTrack(properties: MeterElementProperties<HTMLDivElement>): JSX.Element {
     const rest = omit(properties, "children");
 
-    return renderPart("div", "meter-track", rest, styles.track, {
+    return renderElement("div", "meter-track", rest, styles.track, {
         get children() {
             return contentOr(properties, () => <MeterIndicator />);
         },
@@ -231,7 +231,7 @@ export function MeterTrack(properties: MeterElementProperties<HTMLDivElement>): 
 export function MeterIndicator(properties: MeterElementProperties<HTMLDivElement>): JSX.Element {
     const meter = useMeter();
 
-    return renderPart("div", "meter-indicator", properties, () => [
+    return renderElement("div", "meter-indicator", properties, () => [
         styles.indicator,
         levels[meter.level()],
         styles.fill(meter.share()),

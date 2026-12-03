@@ -45,7 +45,7 @@ import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
 import { onNear } from "../code/index.ts";
 import { CopyButton } from "../copy-button/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import {
     acceptChange,
@@ -350,7 +350,7 @@ export interface DiffAttributes
     extends
         Omit<DiffOptions, "layout" | "whitespace">,
         Omit<JSX.HTMLAttributes<HTMLElement>, "class" | "children" | "onSelectionChange">,
-        Pick<ElementPartProperties, "xstyle"> {
+        Pick<ElementProperties, "xstyle"> {
     /** The path of the file, whose header shows it. */
     readonly path?: string;
     /** The path the file was moved from. */
@@ -538,7 +538,7 @@ export const Diff = defineComponent({
 
         return (
             <DiffContext value={value}>
-                {renderPart("section", "diff", rest, [text.sm, styles.diff], {
+                {renderElement("section", "diff", rest, [text.sm, styles.diff], {
                     ref: [(element: HTMLElement) => (root = element), ...handlers],
                     get "aria-label"() {
                         return (

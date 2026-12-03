@@ -20,11 +20,11 @@ import {
 } from "@destack/view";
 import { readText, useFieldControl, useFieldValue } from "../field/control.ts";
 import {
-    type ElementPartProperties,
-    renderPart,
+    type ElementProperties,
+    renderElement,
     mergeProperties,
     type Render,
-} from "../part/index.ts";
+} from "../render/index.ts";
 
 /** The characters a code takes when its owner allows no others. */
 const DIGITS = "[0-9]";
@@ -225,7 +225,7 @@ export interface OtpFieldProperties extends Omit<
 
 /** The properties of an element of a one-time code input. */
 export type OtpFieldElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of a one-time code input's slot. */
 export interface OtpFieldSlotProperties extends OtpFieldElementProperties {
@@ -272,7 +272,7 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
                 {...style.attributes([styles.root, code.xstyle], code.style)}
             >
                 {code.children}
-                {renderPart(
+                {renderElement(
                     "input",
                     "otp-field-input",
                     rest,
@@ -305,7 +305,7 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
 
 /** Render slots side by side, joined into one box. */
 export function OtpFieldGroup(properties: OtpFieldElementProperties): JSX.Element {
-    return renderPart("div", "otp-field-group", properties, styles.group);
+    return renderElement("div", "otp-field-group", properties, styles.group);
 }
 
 /** Render one character of the code, with a blinking caret while it waits for it. */
@@ -313,7 +313,7 @@ export function OtpFieldSlot(properties: OtpFieldSlotProperties): JSX.Element {
     const control = useOtpField();
     const rest = omit(properties, "index", "children");
 
-    return renderPart(
+    return renderElement(
         "div",
         "otp-field-slot",
         rest,
@@ -349,7 +349,7 @@ export function OtpFieldSlot(properties: OtpFieldSlotProperties): JSX.Element {
 
 /** Render a mark between groups of slots. */
 export function OtpFieldSeparator(properties: OtpFieldElementProperties): JSX.Element {
-    return renderPart("div", "otp-field-separator", properties, styles.separator, {
+    return renderElement("div", "otp-field-separator", properties, styles.separator, {
         role: "separator",
         get children() {
             return <Icon icon={minusIcon} />;

@@ -4,7 +4,7 @@ import { field } from "@destack/object";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type JSX, merge, omit } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -44,7 +44,7 @@ const COVER_PROPERTIES = {
 
 /** The properties of a cover besides its declared ones: its height and attributes. */
 export interface CoverAttributes
-    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementPartProperties {
+    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementProperties {
     /** The least height of the cover, any CSS length. */
     readonly minHeight?: string;
 }
@@ -56,7 +56,7 @@ export const Cover = defineComponent({
     render(properties: RenderProperties<CoverAttributes, typeof COVER_PROPERTIES>): JSX.Element {
         const cover = merge(DEFAULTS, properties);
 
-        return renderPart("div", "cover", omit(cover, "minHeight", "space", "noPad"), () => [
+        return renderElement("div", "cover", omit(cover, "minHeight", "space", "noPad"), () => [
             styles.cover,
             styles.layout(
                 cover.minHeight,
@@ -72,9 +72,9 @@ export type CoverProperties = ComponentProperties<typeof Cover>;
 
 /** The properties of a cover's centered element, the native element's attributes included. */
 export type CoverCenterProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render the element a cover centers vertically, such as a page's heading. */
 export function CoverCenter(properties: CoverCenterProperties): JSX.Element {
-    return renderPart("div", "cover-center", properties, styles.center);
+    return renderElement("div", "cover-center", properties, styles.center);
 }

@@ -66,7 +66,7 @@ import { useCommandPlatform } from "../kbd/index.ts";
 import { Press, type InteractionEvent } from "../interaction/index.ts";
 import { MenuAction } from "../menu/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
-import { contentOr, mergeProperties, renderPart } from "../part/index.ts";
+import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { type MultipleSelection, Selection } from "../selection/index.ts";
 import {
     type VirtualHost,
@@ -1657,7 +1657,7 @@ export function Board(properties: BoardProperties): JSX.Element {
 export function BoardLoading(
     properties: SortableElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderPart("div", "board-loading", properties, styles.note, { role: "status" });
+    return renderElement("div", "board-loading", properties, styles.note, { role: "status" });
 }
 
 /** Render the row of a board's columns, which move along it by their handles. */
@@ -1702,7 +1702,7 @@ export function BoardHiddenList(
 
     return (
         <Show when={hidden().length > 0}>
-            {renderPart("div", "board-hidden-list", rest, [text.sm, styles.hiddenList], {
+            {renderElement("div", "board-hidden-list", rest, [text.sm, styles.hiddenList], {
                 role: "group" as const,
                 get "aria-label"() {
                     return locale.render(t.context("title")`Hidden columns`);
@@ -1830,7 +1830,7 @@ export function BoardColumnHeader(
 ): JSX.Element {
     const rest = properties;
 
-    return renderPart("div", "board-column-header", rest, [text.sm, styles.header]);
+    return renderElement("div", "board-column-header", rest, [text.sm, styles.header]);
 }
 
 /** Render the nearest column's count of cards, against its limit where it has one. */
@@ -1849,7 +1849,7 @@ export function BoardColumnCount(
         return limit === undefined ? cards : locale.render(t`${cards} of ${locale.number(limit)}`);
     };
 
-    return renderPart(
+    return renderElement(
         "span",
         "board-column-count",
         rest,
@@ -1922,7 +1922,7 @@ export function BoardColumnAdd(
     return (
         <Show when={composer()}>
             {(id) =>
-                renderPart(
+                renderElement(
                     "button",
                     "board-column-add",
                     rest,
@@ -1981,7 +1981,7 @@ export function BoardLane(properties: BoardLaneProperties): JSX.Element {
 
     return (
         <BoardLaneContext value={lane}>
-            {renderPart(
+            {renderElement(
                 "div",
                 "board-lane",
                 rest,
@@ -2009,7 +2009,7 @@ export function BoardLaneHeader(
 ): JSX.Element {
     const rest = properties;
 
-    return renderPart("div", "board-lane-header", rest, [text.sm, styles.laneHeader]);
+    return renderElement("div", "board-lane-header", rest, [text.sm, styles.laneHeader]);
 }
 
 /** Render the button that collapses the nearest lane to its header, or expands it. */
@@ -2024,7 +2024,7 @@ export function BoardLaneCollapse(
     const isCollapsed = () => control.isLaneCollapsed(lane.key);
     const label = () => (isCollapsed() ? t`Expand ${lane.label()}` : t`Collapse ${lane.label()}`);
 
-    return renderPart(
+    return renderElement(
         "button",
         "board-lane-collapse",
         rest,
@@ -2058,7 +2058,7 @@ export function BoardLaneRow(
     const lane = useBoardLane();
     const rest = properties;
 
-    return renderPart("div", "board-lane-row", rest, () => [
+    return renderElement("div", "board-lane-row", rest, () => [
         styles.laneCells,
         control.isLaneCollapsed(lane.key) && styles.hidden,
     ]);
@@ -2074,7 +2074,7 @@ export function BoardLaneCell(properties: BoardLaneCellProperties): JSX.Element 
 
     return (
         <BoardCellContext value={cell}>
-            {renderPart(
+            {renderElement(
                 "div",
                 "board-lane-cell",
                 rest,
@@ -2262,7 +2262,7 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
             when={!control.isHidden(cell.column) && isOpen()}
             fallback={
                 <Show when={!control.isHidden(cell.column) && position === "end"}>
-                    {renderPart(
+                    {renderElement(
                         "button",
                         "board-composer-open",
                         rest,

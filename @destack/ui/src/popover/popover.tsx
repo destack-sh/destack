@@ -42,7 +42,7 @@ import {
 import { Timeout } from "@destack/view/primitives/timer";
 import { type HoverEvent, SafePolygon } from "../interaction/index.ts";
 import { type Anchor, Position, PositionAnchor, ANCHOR_PROPERTIES } from "../position/index.ts";
-import { type ElementPartProperties, renderPart, type Render } from "../part/index.ts";
+import { type ElementProperties, renderElement, type Render } from "../render/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Viewport } from "./viewport.ts";
 import { CollectionBuilder } from "../collection/index.ts";
@@ -609,7 +609,7 @@ export interface PopoverProperties<Payload = unknown> extends PopoverOptions {
 }
 
 /** The properties of a popover's trigger, a native button's attributes included. */
-export type PopoverTriggerProperties<Payload = unknown> = ElementPartProperties &
+export type PopoverTriggerProperties<Payload = unknown> = ElementProperties &
     Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class" | "style"> &
     TriggerProperties<Payload, PopoverControl<Payload>>;
 
@@ -668,7 +668,7 @@ export function PopoverTrigger<Payload = unknown>(
     let element: HTMLElement | undefined;
     onCleanup(() => given?.drop(element));
 
-    return renderPart("button", "popover-trigger", rest, [], {
+    return renderElement("button", "popover-trigger", rest, [], {
         type: "button",
         id,
         get "data-popup-open"() {
@@ -764,7 +764,7 @@ export const PopoverContent = defineComponent({
                 />
                 <Show
                     when={popover.isModal()}
-                    fallback={renderPart(
+                    fallback={renderElement(
                         "div",
                         "popover-content",
                         rest,
@@ -867,13 +867,13 @@ export type PopoverElementProperties<Target extends HTMLElement> = Omit<
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render an element the popover is placed beside in place of its trigger. */
 export function PopoverAnchor(properties: PopoverElementProperties<HTMLDivElement>): JSX.Element {
     const popover = usePopover();
 
-    return renderPart("div", "popover-anchor", properties, null, {
+    return renderElement("div", "popover-anchor", properties, null, {
         ref: (element) => popover.setAnchor(element),
     });
 }
@@ -882,7 +882,7 @@ export function PopoverAnchor(properties: PopoverElementProperties<HTMLDivElemen
 export function PopoverViewport(properties: PopoverElementProperties<HTMLDivElement>): JSX.Element {
     const popover = usePopover();
 
-    return renderPart("div", "popover-viewport", omit(properties, "children"), styles.viewport, {
+    return renderElement("div", "popover-viewport", omit(properties, "children"), styles.viewport, {
         ref: (element) => popover.setViewport(element),
         get children() {
             return <div data-slot="popover-viewport-content">{properties.children}</div>;
@@ -894,7 +894,7 @@ export function PopoverViewport(properties: PopoverElementProperties<HTMLDivElem
 export function PopoverClose(properties: PopoverTriggerProperties): JSX.Element {
     const popover = usePopover();
 
-    return renderPart("button", "popover-close", properties, [], {
+    return renderElement("button", "popover-close", properties, [], {
         type: "button",
         onClick: (event: MouseEvent) => popover.close(new OpenChange("close-press", event)),
     });
@@ -902,7 +902,7 @@ export function PopoverClose(properties: PopoverTriggerProperties): JSX.Element 
 
 /** Render the top of a popover with its title and description. */
 export function PopoverHeader(properties: PopoverElementProperties<HTMLDivElement>): JSX.Element {
-    return renderPart("div", "popover-header", properties, styles.header);
+    return renderElement("div", "popover-header", properties, styles.header);
 }
 
 /** Render the title that labels its popover. */
@@ -913,7 +913,7 @@ export function PopoverTitle(
     const popover = usePopover();
     popover.title();
 
-    return renderPart("h2", "popover-title", properties, [text.sm, styles.title], {
+    return renderElement("h2", "popover-title", properties, [text.sm, styles.title], {
         get id() {
             return `${popover.id}-title`;
         },
@@ -928,7 +928,7 @@ export function PopoverDescription(
     const popover = usePopover();
     popover.describe();
 
-    return renderPart("p", "popover-description", properties, [text.sm, styles.description], {
+    return renderElement("p", "popover-description", properties, [text.sm, styles.description], {
         get id() {
             return `${popover.id}-description`;
         },

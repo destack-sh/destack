@@ -56,10 +56,10 @@ import {
 import { Icon } from "../icon/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
 import { ValueField, ValueIcon } from "../value-field/index.ts";
 import { addFilter, clearFilter } from "./actions.ts";
@@ -189,7 +189,7 @@ const IndexContext = createContext<(() => number) | null>(null);
 /** The properties of a filter, with its element's attributes. */
 export type FilterProperties = FilterOptions &
     Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | keyof FilterOptions> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render a condition a person edits: its parts, or those of a usual filter. */
 export function Filter(properties: FilterProperties): JSX.Element {
@@ -216,7 +216,7 @@ export function Filter(properties: FilterProperties): JSX.Element {
 
     return (
         <FilterContext value={control}>
-            {renderPart("div", "filter", rest, styles.filter, {
+            {renderElement("div", "filter", rest, styles.filter, {
                 role: "group" as const,
                 "aria-label": locale.render(t.context("title")`Filter`),
                 get children() {
@@ -312,7 +312,7 @@ export type FilterListProperties = ComponentProperties<typeof FilterList>;
 
 /** The properties of an element of a filter, with its own attributes. */
 export type FilterElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render one condition joined into one control: its parts, or the usual ones. */
 export function FilterItem(properties: FilterElementProperties): JSX.Element {
@@ -938,7 +938,7 @@ export function FilterGroup(properties: FilterGroupProperties): JSX.Element {
 
     return (
         <SetContext value={set}>
-            {renderPart("div", "filter-group", rest, [styles.group, isNested && styles.nested], {
+            {renderElement("div", "filter-group", rest, [styles.group, isNested && styles.nested], {
                 role: "group" as const,
                 get children() {
                     return contentOr(properties, () => (

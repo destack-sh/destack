@@ -30,7 +30,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { createDropzone } from "@destack/view/primitives/upload";
-import { contentOr, type ElementPartProperties, renderPart } from "../part/index.ts";
+import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 import { attachFiles } from "../action/index.ts";
 import { useFieldControl } from "../field/control.ts";
 import {
@@ -199,7 +199,7 @@ export type DropzoneElementProperties<Element extends HTMLElement = HTMLDivEleme
     JSX.HTMLAttributes<Element>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties people change in a dropzone's controls and inspector. */
 const DROPZONE_PROPERTIES = {
@@ -346,7 +346,7 @@ export const Dropzone = defineComponent({
         );
         let input: HTMLInputElement | undefined;
 
-        return renderPart(
+        return renderElement(
             "div",
             "dropzone",
             rest,
@@ -442,7 +442,7 @@ export function DropzoneOpen(
     const locale = useLocale();
     const formField = useFieldControl();
 
-    return renderPart("button", "dropzone-open", properties, [state.focus, styles.open], {
+    return renderElement("button", "dropzone-open", properties, [state.focus, styles.open], {
         type: "button",
         get id() {
             return formField?.id;
@@ -474,7 +474,7 @@ export function DropzoneTrigger(
 ): JSX.Element {
     const zone = useDropzone();
 
-    return renderPart("button", "dropzone-trigger", properties, null, {
+    return renderElement("button", "dropzone-trigger", properties, null, {
         type: "button",
         get disabled() {
             return zone.isDisabled;
@@ -487,7 +487,7 @@ export function DropzoneTrigger(
 export function DropzoneMedia(properties: DropzoneElementProperties): JSX.Element {
     const zone = useDropzone();
 
-    return renderPart("div", "dropzone-media", properties, styles.frame, {
+    return renderElement("div", "dropzone-media", properties, styles.frame, {
         get children() {
             return contentOr(properties, () => (
                 <Icon icon={zone.drag === "reject" ? prohibit : uploadSimple} />
@@ -498,7 +498,7 @@ export function DropzoneMedia(properties: DropzoneElementProperties): JSX.Elemen
 
 /** Render a zone's title, hint and refusal. */
 export function DropzoneContent(properties: DropzoneElementProperties): JSX.Element {
-    return renderPart("div", "dropzone-content", properties, styles.content);
+    return renderElement("div", "dropzone-content", properties, styles.content);
 }
 
 /** Render what a zone asks for, to drop or choose a file by default. */
@@ -506,7 +506,7 @@ export function DropzoneTitle(properties: DropzoneElementProperties<HTMLSpanElem
     const zone = useDropzone();
     const locale = useLocale();
 
-    return renderPart("span", "dropzone-title", properties, styles.title, {
+    return renderElement("span", "dropzone-title", properties, styles.title, {
         get children() {
             return contentOr(properties, () =>
                 zone.drag === "reject"
@@ -522,7 +522,7 @@ export function DropzoneHint(properties: DropzoneElementProperties<HTMLSpanEleme
     const zone = useDropzone();
     const locale = useLocale();
 
-    return renderPart("span", "dropzone-hint", properties, [text.xs, styles.hint], {
+    return renderElement("span", "dropzone-hint", properties, [text.xs, styles.hint], {
         get children() {
             return contentOr(properties, () => describeLimits(zone.limits, locale));
         },
@@ -544,7 +544,7 @@ export function DropzoneRefusal(properties: DropzoneRefusalProperties): JSX.Elem
     const zone = useDropzone();
     const locale = useLocale();
 
-    return renderPart(
+    return renderElement(
         "span",
         "dropzone-refusal",
         omit(properties, "children"),
@@ -583,7 +583,7 @@ export function DropzoneOverlay(properties: DropzoneOverlayProperties): JSX.Elem
 
     return (
         <Show when={zone.isDragging}>
-            {renderPart(
+            {renderElement(
                 "div",
                 "dropzone-overlay",
                 omit(properties, "target"),

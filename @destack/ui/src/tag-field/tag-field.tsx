@@ -26,10 +26,10 @@ import { type FieldControl, useFieldControl, useFieldValue } from "../field/cont
 import { Icon } from "../icon/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { VisuallyHidden } from "../visually-hidden/index.ts";
 import {
     type ComponentProperties,
@@ -154,7 +154,7 @@ export type TagFieldElementProperties<Target extends HTMLElement = HTMLDivElemen
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of a tag field besides its declared ones: its tags, rules and attributes. */
 export type TagFieldAttributes = TagFieldElementProperties & {
@@ -489,7 +489,7 @@ export const TagField = defineComponent({
 
         return (
             <TagFieldContext value={control}>
-                {renderPart("div", "tag-field", rest, styles.field, {
+                {renderElement("div", "tag-field", rest, styles.field, {
                     role: "group" as const,
                     ref: (element: HTMLElement) => (control.element = element),
                     get "data-disabled"() {
@@ -551,7 +551,7 @@ export function TagFieldList(
     const locale = useLocale();
     const rest = omit(properties, "children");
 
-    return renderPart("div", "tag-field-list", rest, styles.list, {
+    return renderElement("div", "tag-field-list", rest, styles.list, {
         get role() {
             return control.values().length === 0 ? undefined : ("list" as const);
         },
@@ -620,7 +620,7 @@ export function TagFieldItem(properties: TagFieldItemProperties): JSX.Element {
 
     return (
         <TagContext value={() => properties.place}>
-            {renderPart(
+            {renderElement(
                 "span",
                 "tag-field-item",
                 rest,
@@ -704,7 +704,7 @@ function TagEdit(properties: { readonly value: string; readonly place: number })
 
 /** Render the button that removes the nearest tag. */
 export function TagFieldRemove(
-    properties: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class"> & ElementPartProperties,
+    properties: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class"> & ElementProperties,
 ): JSX.Element {
     // say which tag it removes, and go on typing
     const control = useTagField();
@@ -716,7 +716,7 @@ export function TagFieldRemove(
 
     return (
         <Show when={!control.properties.readOnly}>
-            {renderPart("button", "tag-field-remove", properties, [state.touch, styles.remove], {
+            {renderElement("button", "tag-field-remove", properties, [state.touch, styles.remove], {
                 type: "button" as const,
                 tabindex: -1,
                 get disabled() {
@@ -740,7 +740,7 @@ export function TagFieldRemove(
 /** Render the text of the next tag of the nearest field. */
 export function TagFieldInput(
     properties: Omit<JSX.InputHTMLAttributes<HTMLInputElement>, "class" | "value" | "onInput"> &
-        ElementPartProperties,
+        ElementProperties,
 ): JSX.Element {
     // add by Enter and a delimiter, and go to the tags by the keys before them
     const control = useTagField();
@@ -775,7 +775,7 @@ export function TagFieldInput(
 
     return (
         <Show when={!control.properties.readOnly}>
-            {renderPart(
+            {renderElement(
                 "input",
                 "tag-field-input",
                 properties,

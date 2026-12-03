@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { color } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, omit, useLocale } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a sync status. */
 const styles = style.create({
@@ -15,7 +15,7 @@ const styles = style.create({
 
 /** The properties of a sync status, the native element's attributes included. */
 export type SyncStatusProperties = Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class" | "children"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** Whether the replicas answer. */
         readonly connection: ObjectConnectionState;
         /** How many changes wait for their homes. */
@@ -51,7 +51,7 @@ export function SyncStatus(properties: SyncStatusProperties): JSX.Element {
     // say it in a live region, which assistive technology reads on change
     const rest = omit(properties, "connection", "waiting");
 
-    return renderPart("span", "sync-status", rest, [text.sm, styles.status], {
+    return renderElement("span", "sync-status", rest, [text.sm, styles.status], {
         role: "status",
         get "data-state"() {
             return properties.connection;

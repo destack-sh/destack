@@ -22,7 +22,7 @@ import {
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { HoverCard } from "../hover-card/index.ts";
 import { useCommandPlatform } from "../kbd/index.ts";
-import { contentOr, mergeProperties, renderPart } from "../part/index.ts";
+import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { DragAnnouncer, useDragManager } from "../drag/index.ts";
 import {
     DropdownMenu,
@@ -171,7 +171,7 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
 
     return (
         <EventCalendarContext value={control}>
-            {renderPart(
+            {renderElement(
                 "div",
                 "event-calendar",
                 rest,
@@ -208,7 +208,7 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
 export function EventCalendarHeader(properties: EventCalendarPartProperties): JSX.Element {
     const rest = omit(properties, "children");
 
-    return renderPart("div", "event-calendar-header", rest, styles.header, {
+    return renderElement("div", "event-calendar-header", rest, styles.header, {
         get children() {
             return contentOr(properties, () => (
                 <>
@@ -328,7 +328,7 @@ export function EventCalendarTitle(properties: EventCalendarPartProperties): JSX
     // take the caller's attributes, and their title in place of the range
     const rest = omit(properties, "children");
 
-    return renderPart("h2", "event-calendar-title", rest, [text.lg, styles.title], {
+    return renderElement("h2", "event-calendar-title", rest, [text.lg, styles.title], {
         "aria-live": "polite" as const,
         get children() {
             return contentOr(properties, () => (

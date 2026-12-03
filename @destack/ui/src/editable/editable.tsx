@@ -26,10 +26,10 @@ import { type FieldControl, readText, useFieldControl, useFieldValue } from "../
 import { Icon } from "../icon/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -116,7 +116,7 @@ export type EditableElementProperties<Target extends HTMLElement = HTMLDivElemen
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of an editable text besides its declared ones: its text, modes and form. */
 export type EditableAttributes = EditableElementProperties & {
@@ -314,7 +314,7 @@ export const Editable = defineComponent({
 
         return (
             <EditableContext value={control}>
-                {renderPart("div", "editable", rest, styles.editable, {
+                {renderElement("div", "editable", rest, styles.editable, {
                     ref: (element: HTMLElement) => (control.element = element),
                     get "data-editing"() {
                         return control.isEdited() ? "" : undefined;
@@ -366,7 +366,7 @@ export function EditablePreview(
 
     return (
         <Show when={!control.isEdited()}>
-            {renderPart(
+            {renderElement(
                 "span",
                 "editable-preview",
                 properties,
@@ -429,7 +429,7 @@ export type EditableInputProperties = Omit<
     JSX.InputHTMLAttributes<HTMLInputElement> & JSX.TextareaHTMLAttributes<HTMLTextAreaElement>,
     "class" | "value" | "onInput" | "ref" | "onKeyDown" | "onBlur"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render the text as it is written, selected whole. */
 export function EditableInput(properties: EditableInputProperties): JSX.Element {

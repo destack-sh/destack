@@ -53,7 +53,7 @@ import {
 import { Icon } from "../icon/index.ts";
 import { Input } from "../input/index.ts";
 import { NumberField } from "../number-field/index.ts";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import { Select, SelectItem } from "../select/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { TokenProbe } from "../value-field/probe.ts";
@@ -239,7 +239,7 @@ type PickerAttributes<Value> = Omit<
     JSX.HTMLAttributes<HTMLDivElement>,
     "class" | "children" | "onChange"
 > &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The value, which makes it controlled. */
         readonly value?: Value | undefined;
         /** The value at first while uncontrolled. */
@@ -256,7 +256,7 @@ export type PaintPickerAttributes = PickerAttributes<Paint>;
 
 /** The properties of a paint swatch besides its declared ones: its native attributes. */
 export type PaintSwatchAttributes = Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render a paint, over squares that show through where it is see-through. */
 export const PaintSwatch = defineComponent({
@@ -269,7 +269,7 @@ export const PaintSwatch = defineComponent({
         const locale = useLocale();
         const rest = omit(properties, "paint");
 
-        return renderPart("span", "paint-swatch", rest, [checkers.backdrop, styles.swatch], {
+        return renderElement("span", "paint-swatch", rest, [checkers.backdrop, styles.swatch], {
             role: "img" as const,
             get "aria-label"() {
                 const { paint } = properties;
@@ -317,7 +317,7 @@ export const GradientPicker = defineComponent({
         const [isSettled, setSettled] = createSignal(false);
         onSettled(() => void setSettled(true));
 
-        return renderPart("div", "gradient-picker", rest, styles.picker, {
+        return renderElement("div", "gradient-picker", rest, styles.picker, {
             role: "group" as const,
             ref: (element: HTMLElement) => (root = element),
             get "aria-disabled"() {
@@ -395,7 +395,7 @@ export const PaintPicker = defineComponent({
         const [isSettled, setSettled] = createSignal(false);
         onSettled(() => void setSettled(true));
 
-        return renderPart("div", "paint-picker", rest, styles.picker, {
+        return renderElement("div", "paint-picker", rest, styles.picker, {
             role: "group" as const,
             ref: (element: HTMLElement) => (root = element),
             get "aria-disabled"() {

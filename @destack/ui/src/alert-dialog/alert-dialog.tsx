@@ -1,7 +1,7 @@
 import type { JSX } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { OpenChange } from "../layer/index.ts";
-import { mergeProperties } from "../part/index.ts";
+import { mergeProperties } from "../render/index.ts";
 import {
     Dialog,
     DialogContent,

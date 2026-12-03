@@ -3,7 +3,7 @@ import { text } from "@destack/theme/text";
 import { space } from "@destack/theme/tokens.stylex";
 import type { JSX } from "@destack/view";
 import { FieldSizeContext } from "../field/field.tsx";
-import { renderPart } from "../part/index.ts";
+import { renderElement } from "../render/index.ts";
 
 /** The styles of an inspector. */
 const styles = style.create({
@@ -27,7 +27,7 @@ export interface InspectorProperties extends Omit<JSX.HTMLAttributes<HTMLDivElem
 export function Inspector(properties: InspectorProperties): JSX.Element {
     return (
         <FieldSizeContext value="sm">
-            {renderPart("div", "inspector", properties, [text.sm, styles.inspector], {
+            {renderElement("div", "inspector", properties, [text.sm, styles.inspector], {
                 role: "group",
             })}
         </FieldSizeContext>

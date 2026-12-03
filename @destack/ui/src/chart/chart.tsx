@@ -1,4 +1,4 @@
-import { renderPart, type Render } from "../part/index.ts";
+import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
 import { color, radius, shadow, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { Reference } from "@destack/style";
@@ -209,7 +209,7 @@ export function Chart<
               );
     };
 
-    return renderPart("div", "chart", rest, () => [text.xs, styles.chart, size()], {
+    return renderElement("div", "chart", rest, () => [text.xs, styles.chart, size()], {
         get children() {
             return (
                 <>

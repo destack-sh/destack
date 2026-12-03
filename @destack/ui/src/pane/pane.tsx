@@ -19,10 +19,10 @@ import { tabbablesIn } from "../focus/index.ts";
 import { Move } from "../interaction/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    renderPart,
-} from "../part/index.ts";
+    renderElement,
+} from "../render/index.ts";
 import { Sortable } from "../sortable/index.ts";
 import { TabsControl } from "../tabs/index.ts";
 import {
@@ -163,7 +163,7 @@ const handles = style.create({
 /** The properties of a group of panes, the native element's attributes included. */
 export type PaneGroupProperties = PaneGroupOptions &
     Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style" | "children"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** Render what an item shows, which stays in place as the item moves. */
         readonly content?: (item: () => PaneItem) => JSX.Element;
         /** Render a pane, the standard one by default. */
@@ -195,7 +195,7 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
     return (
         <PaneGroupContext value={control}>
             <DragContext value={drags.manager}>
-                {renderPart("div", "pane-group", rest, styles.group, {
+                {renderElement("div", "pane-group", rest, styles.group, {
                     role: "group",
                     ref: [(element) => control.attach(element), ...control.handlers(locale)],
                     onKeyDown: (event) => moveFocus(event, control),
@@ -295,7 +295,7 @@ function PaneProvider(properties: {
 
 /** The properties of a pane, the native element's attributes included. */
 export type PaneProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> &
-    ElementPartProperties & {
+    ElementProperties & {
         /** The types of what it takes, tabs and panes by default. */
         readonly accepts?: readonly string[];
         /** Its least length along both axes in pixels, enough for a tab by default. */
@@ -323,7 +323,7 @@ export function Pane(properties: PaneProperties): JSX.Element {
     const placement = createMemo(() => group.placement(id));
     const isActive = (): boolean => group.layout().active === id;
 
-    return renderPart(
+    return renderElement(
         "div",
         "pane",
         rest,
@@ -394,7 +394,7 @@ export function Pane(properties: PaneProperties): JSX.Element {
 
 /** Render the place of a pane's contents. */
 export function PaneContent(
-    properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> & ElementPartProperties,
+    properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> & ElementProperties,
 ): JSX.Element {
     // measure the room around it in its pane
     const { pane, group, setBody } = usePane();
@@ -420,7 +420,7 @@ export function PaneContent(
         },
     );
 
-    return renderPart("div", "pane-content", properties, styles.body, {
+    return renderElement("div", "pane-content", properties, styles.body, {
         ref: (created) => {
             element = created;
             setBody(created);
@@ -440,7 +440,7 @@ export function PaneEmpty(properties: {
 
 /** The properties of a pane's bar, the native element's attributes included. */
 export type PaneBarProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render what a person drags a pane by, and presses twice to cover the others with it. */
 export function PaneBar(properties: PaneBarProperties): JSX.Element {
@@ -455,7 +455,7 @@ export function PaneBar(properties: PaneBarProperties): JSX.Element {
     const float = () => PaneLayout.floatOf(group.layout(), id);
     const move = frameOf(group, float).move();
 
-    return renderPart(
+    return renderElement(
         "div",
         "pane-bar",
         properties,
@@ -530,7 +530,7 @@ function PaneHost(properties: {
         }
     };
 
-    return renderPart("div", "pane-host", {}, () => [styles.content, place()], {
+    return renderElement("div", "pane-host", {}, () => [styles.content, place()], {
         id: group.contentId(id),
         ref: [
             (created: HTMLElement) => (element = created),
@@ -620,7 +620,7 @@ function PaneHandle(properties: {
         useEnvironment().clock,
     );
 
-    return renderPart(
+    return renderElement(
         "div",
         "pane-handle",
         {},

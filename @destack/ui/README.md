@@ -17,7 +17,7 @@ Pages lay them out:
 
 Components build on:
 
-- `renderPart`: builds a part from an element, its slot and styles.
+- `renderElement`: builds a part from an element, its slot and styles.
 - Collections, focus, selection and positioning: after React Aria, under lists, menus, trees and tables.
 - `Press`, `LongPress`, `Hover`, `Move`, `Zoom` and `Swipe`: gestures, after React Aria.
 - `ActionButton`, `ActionSelect`, `ActionMenu`, `ActionBar` and `ActionPalette`: the page's actions, from `@destack/ui/action`.
@@ -240,17 +240,17 @@ export const SortSelect = () => (
 
 ### Build a part
 
-`renderPart` takes an element, its slot, the caller's properties and its styles.
+`renderElement` takes an element, its slot, the caller's properties and its styles.
 
 ```ts
 import * as style from "@destack/style";
-import { renderPart } from "@destack/ui/part";
+import { renderElement } from "@destack/ui/render";
 
 // a footer's own styles
 const styles = style.create({ footer: { display: "flex", gap: "0.5rem" } });
 
 export function CardFooter(properties: { readonly children?: string }) {
-    return renderPart("div", "card-footer", properties, styles.footer);
+    return renderElement("div", "card-footer", properties, styles.footer);
 }
 ```
 
@@ -260,7 +260,7 @@ Spread a gesture's attributes on its element.
 
 ```tsx
 import { Move, Press } from "@destack/ui/interaction";
-import { mergeProperties } from "@destack/ui/part";
+import { mergeProperties } from "@destack/ui/render";
 import { useEnvironment } from "@destack/view";
 
 /** Show a pin that opens on a press and follows a pointer that stays down. */

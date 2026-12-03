@@ -25,7 +25,7 @@ import {
     type DialogTriggerProperties,
 } from "../dialog/index.ts";
 import { Frame, type FrameBounds } from "../interaction/index.ts";
-import { mergeProperties, renderPart } from "../part/index.ts";
+import { mergeProperties, renderElement } from "../render/index.ts";
 import { FrameSides } from "./sides.tsx";
 
 /** The size of a panel without bounds, in pixels: a palette's. */
@@ -195,7 +195,7 @@ export function FloatingPanelHeader(
         throw new TypeError("a floating panel's header needs its content around it");
     }
 
-    return renderPart(
+    return renderElement(
         "div",
         "floating-panel-header",
         properties,
@@ -226,7 +226,7 @@ export function FloatingPanelClose(properties: DialogButtonProperties): JSX.Elem
 export function FloatingPanelBody(
     properties: DialogElementProperties<HTMLDivElement>,
 ): JSX.Element {
-    return renderPart("div", "floating-panel-body", properties, [text.sm, styles.body]);
+    return renderElement("div", "floating-panel-body", properties, [text.sm, styles.body]);
 }
 
 /** Read the bounds in the middle of the window. */

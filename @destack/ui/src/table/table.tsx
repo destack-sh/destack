@@ -3,7 +3,7 @@ import { media } from "@destack/style/media.stylex";
 import { color, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a table and its elements. */
 const styles = style.create({
@@ -61,7 +61,7 @@ const styles = style.create({
 });
 
 /** The properties of an element of a table, the native element's attributes included. */
-export type TableElementProperties<Attributes> = Omit<Attributes, "class"> & ElementPartProperties;
+export type TableElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** Return the StyleX styles of a table, for a table inside another scroller. */
 export function tableStyle(): style.Styles {
@@ -74,7 +74,7 @@ export function Table(
 ): JSX.Element {
     return (
         <div data-slot="table-container" {...style.attrs(styles.container)}>
-            {renderPart("table", "table", properties, tableStyle())}
+            {renderElement("table", "table", properties, tableStyle())}
         </div>
     );
 }
@@ -83,47 +83,47 @@ export function Table(
 export function TableHeader(
     properties: TableElementProperties<JSX.HTMLAttributes<HTMLTableSectionElement>>,
 ): JSX.Element {
-    return renderPart("thead", "table-header", properties, null);
+    return renderElement("thead", "table-header", properties, null);
 }
 
 /** Render the body rows of a table. */
 export function TableBody(
     properties: TableElementProperties<JSX.HTMLAttributes<HTMLTableSectionElement>>,
 ): JSX.Element {
-    return renderPart("tbody", "table-body", properties, null);
+    return renderElement("tbody", "table-body", properties, null);
 }
 
 /** Render the footer rows of a table, such as totals. */
 export function TableFooter(
     properties: TableElementProperties<JSX.HTMLAttributes<HTMLTableSectionElement>>,
 ): JSX.Element {
-    return renderPart("tfoot", "table-footer", properties, styles.footer);
+    return renderElement("tfoot", "table-footer", properties, styles.footer);
 }
 
 /** Render a row of a table. */
 export function TableRow(
     properties: TableElementProperties<JSX.HTMLAttributes<HTMLTableRowElement>>,
 ): JSX.Element {
-    return renderPart("tr", "table-row", properties, styles.row);
+    return renderElement("tr", "table-row", properties, styles.row);
 }
 
 /** Render a header cell that names its column or row. */
 export function TableHead(
     properties: TableElementProperties<JSX.ThHTMLAttributes<HTMLTableCellElement>>,
 ): JSX.Element {
-    return renderPart("th", "table-head", properties, [text.xs, styles.head]);
+    return renderElement("th", "table-head", properties, [text.xs, styles.head]);
 }
 
 /** Render a data cell. */
 export function TableCell(
     properties: TableElementProperties<JSX.TdHTMLAttributes<HTMLTableCellElement>>,
 ): JSX.Element {
-    return renderPart("td", "table-cell", properties, styles.cell);
+    return renderElement("td", "table-cell", properties, styles.cell);
 }
 
 /** Render the caption that names a table. */
 export function TableCaption(
     properties: TableElementProperties<JSX.HTMLAttributes<HTMLTableCaptionElement>>,
 ): JSX.Element {
-    return renderPart("caption", "table-caption", properties, styles.caption);
+    return renderElement("caption", "table-caption", properties, styles.caption);
 }

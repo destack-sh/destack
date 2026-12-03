@@ -4,7 +4,7 @@ import { radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, omit } from "@destack/view";
 import { Fill } from "../fill/index.ts";
-import { type Render, renderPart } from "../part/index.ts";
+import { type Render, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     type DeclaredProperties,
@@ -76,7 +76,7 @@ export const Badge = Object.assign(
             // mark the part and its variant over its styles
             const rest = omit(properties, "variant", "color");
 
-            return renderPart("span", "badge", rest, () => badgeVariants(properties), {
+            return renderElement("span", "badge", rest, () => badgeVariants(properties), {
                 get "data-variant"() {
                     return properties.variant;
                 },

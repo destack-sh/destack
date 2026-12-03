@@ -44,12 +44,12 @@ import { Timeout } from "@destack/view/primitives/timer";
 import { Hover, type HoverEvent, SafePolygon } from "../interaction/index.ts";
 import {
     contentOr,
-    type ElementPartProperties,
-    type PartEvent,
+    type ElementProperties,
+    type RenderEvent,
     type Render,
-    renderPart,
+    renderElement,
     mergeProperties,
-} from "../part/index.ts";
+} from "../render/index.ts";
 import { type Direction, Shortcut, t } from "@destack/locale";
 import { type Action, type ActionInputs, field, type ValuesOf } from "@destack/object";
 import { ChoiceIcon } from "../action/choice-icon.tsx";
@@ -667,7 +667,7 @@ export type MenuElementProperties<Target extends HTMLElement> = Omit<
     JSX.HTMLAttributes<Target>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** The properties of an item's shortcut, the native element's attributes included. */
 export interface MenuShortcutProperties extends Omit<
@@ -765,7 +765,7 @@ export const MenuContent = defineComponent({
                     anchor={properties.anchor}
                     onAnchor={(element) => control.setAnchor(element)}
                 />
-                {renderPart(
+                {renderElement(
                     "div",
                     "menu-content",
                     rest,
@@ -827,7 +827,7 @@ export const MenuItem = defineComponent({
 
         return (
             <MenuItemContext value={item}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "menu-item",
                     rest,
@@ -890,7 +890,7 @@ export const MenuCheckboxItem = defineComponent({
 
         return (
             <MenuItemContext value={item}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "menu-checkbox-item",
                     rest,
@@ -926,7 +926,7 @@ export const MenuCheckboxItem = defineComponent({
                             }
                             choose(event, control, properties);
                         },
-                        onKeyDown: (event: PartEvent<KeyboardEvent>) => activate(event),
+                        onKeyDown: (event: RenderEvent<KeyboardEvent>) => activate(event),
                         get children() {
                             return (
                                 <>
@@ -962,7 +962,7 @@ export function MenuRadioGroup(properties: MenuRadioGroupProperties): JSX.Elemen
 
     return (
         <MenuRadioContext value={radio}>
-            {renderPart("div", "menu-radio-group", rest, null, { role: "group" as const })}
+            {renderElement("div", "menu-radio-group", rest, null, { role: "group" as const })}
         </MenuRadioContext>
     );
 }
@@ -989,7 +989,7 @@ export const MenuRadioItem = defineComponent({
 
         return (
             <MenuItemContext value={item}>
-                {renderPart(
+                {renderElement(
                     "div",
                     "menu-radio-item",
                     rest,
@@ -1025,7 +1025,7 @@ export const MenuRadioItem = defineComponent({
                             }
                             choose(event, control, properties);
                         },
-                        onKeyDown: (event: PartEvent<KeyboardEvent>) => activate(event),
+                        onKeyDown: (event: RenderEvent<KeyboardEvent>) => activate(event),
                         get children() {
                             return (
                                 <>
@@ -1055,17 +1055,19 @@ export type MenuRadioItemProperties = ComponentProperties<typeof MenuRadioItem>;
 export function MenuLabel(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
     const rest = properties;
 
-    return renderPart("div", "menu-label", rest, styles.label);
+    return renderElement("div", "menu-label", rest, styles.label);
 }
 
 /** Render a group of related items. */
 export function MenuGroup(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
-    return renderPart("div", "menu-group", properties, null, { role: "group" });
+    return renderElement("div", "menu-group", properties, null, { role: "group" });
 }
 
 /** Render a line between groups of items. */
 export function MenuSeparator(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
-    return renderPart("div", "menu-separator", properties, styles.separator, { role: "separator" });
+    return renderElement("div", "menu-separator", properties, styles.separator, {
+        role: "separator",
+    });
 }
 
 /** Render the keyboard shortcut of an item at its end. */
@@ -1080,7 +1082,7 @@ export function MenuShortcut(properties: MenuShortcutProperties): JSX.Element {
         },
     );
 
-    return renderPart(
+    return renderElement(
         "span",
         "menu-shortcut",
         omit(properties, "keys"),
@@ -1124,7 +1126,7 @@ export function MenuSubTrigger(
         onHoverEnd: (event) => control.leaveTrigger(event),
     });
 
-    return renderPart(
+    return renderElement(
         "div",
         "menu-sub-trigger",
         rest,
@@ -1205,7 +1207,7 @@ function navigate(
 }
 
 /** Click an item on Enter and Space, as buttons do. */
-function activate(event: PartEvent<KeyboardEvent>): void {
+function activate(event: RenderEvent<KeyboardEvent>): void {
     if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         event.currentTarget.click();

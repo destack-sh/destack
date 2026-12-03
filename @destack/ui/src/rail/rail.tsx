@@ -7,11 +7,11 @@ import { type JSX, omit, untrack } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import {
-    type ElementPartProperties,
+    type ElementProperties,
     mergeProperties,
-    type PartAttributes,
-    renderPart,
-} from "../part/index.ts";
+    type RenderAttributes,
+    renderElement,
+} from "../render/index.ts";
 
 /** The width of the bar marking the shown place. */
 const MARK_WIDTH = "3px";
@@ -69,16 +69,16 @@ export type RailElementProperties<Element extends HTMLElement> = Omit<
     JSX.HTMLAttributes<Element>,
     "class"
 > &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render a narrow column of places, such as a space's apps, beside a sidebar. */
 export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Element {
-    return renderPart("nav", "rail", properties, styles.rail);
+    return renderElement("nav", "rail", properties, styles.rail);
 }
 
 /** Render a rail's places, scrolling when they overflow. */
 export function RailContent(properties: RailElementProperties<HTMLDivElement>): JSX.Element {
-    return renderPart("div", "rail-content", properties, styles.content);
+    return renderElement("div", "rail-content", properties, styles.content);
 }
 
 /** The properties of a rail's place: a link or button named by its label, marked while shown. */
@@ -99,7 +99,7 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
         untrack(() => properties.href) === undefined
             ? {}
             : {
-                  render: (attributes: PartAttributes) => (
+                  render: (attributes: RenderAttributes) => (
                       <a {...attributes} href={properties.href} />
                   ),
               };

@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX } from "@destack/view";
-import { type ElementPartProperties, renderPart } from "../part/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a label. */
 const styles = style.create({
@@ -26,9 +26,9 @@ const styles = style.create({
 
 /** The properties of a label, the native label's attributes included. */
 export type LabelProperties = Omit<JSX.LabelHTMLAttributes<HTMLLabelElement>, "class"> &
-    ElementPartProperties;
+    ElementProperties;
 
 /** Render a native label that names its control. */
 export function Label(properties: LabelProperties): JSX.Element {
-    return renderPart("label", "label", properties, [text.sm, styles.label]);
+    return renderElement("label", "label", properties, [text.sm, styles.label]);
 }

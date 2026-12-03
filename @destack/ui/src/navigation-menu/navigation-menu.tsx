@@ -35,7 +35,7 @@ import {
 } from "@destack/view";
 import { Timeout } from "@destack/view/primitives/timer";
 import { Hover, type HoverEvent, SafePolygon } from "../interaction/index.ts";
-import { type Render, renderPart, mergeProperties } from "../part/index.ts";
+import { type Render, renderElement, mergeProperties } from "../render/index.ts";
 import { ListState, tabbablesIn } from "../focus/index.ts";
 import {
     type ComponentProperties,
@@ -374,7 +374,7 @@ export function NavigationMenu(properties: NavigationMenuProperties): JSX.Elemen
 
     return (
         <NavigationMenuContext value={control}>
-            {renderPart(
+            {renderElement(
                 "nav",
                 "navigation-menu",
                 rest,
@@ -428,7 +428,7 @@ export function NavigationMenuList(
     const control = useNavigationMenu();
     const locale = useLocale();
 
-    return renderPart("ul", "navigation-menu-list", properties, styles.list, {
+    return renderElement("ul", "navigation-menu-list", properties, styles.list, {
         onKeyDown: (event) => {
             // move between the top-level links and triggers
             if (event.target instanceof Element && event.target.matches(TOP)) {
@@ -454,7 +454,7 @@ export function NavigationMenuItem(properties: NavigationMenuItemProperties): JS
 
     return (
         <NavigationMenuItemContext value={item}>
-            {renderPart("li", "navigation-menu-item", rest, styles.item)}
+            {renderElement("li", "navigation-menu-item", rest, styles.item)}
         </NavigationMenuItemContext>
     );
 }
@@ -484,7 +484,7 @@ export function NavigationMenuTrigger(
         onHoverEnd: (event) => control.leave(item, event),
     });
 
-    return renderPart(
+    return renderElement(
         "button",
         "navigation-menu-trigger",
         rest,
@@ -557,7 +557,7 @@ export function NavigationMenuContent(
 
     // build the panel, framed on its own without a viewport
     const panel = (isFramed: boolean) =>
-        renderPart(
+        renderElement(
             "div",
             "navigation-menu-content",
             rest,
@@ -593,7 +593,7 @@ export function NavigationMenuViewport(
 ): JSX.Element {
     const control = useNavigationMenu();
 
-    return renderPart("div", "navigation-menu-viewport", properties, styles.surface, {
+    return renderElement("div", "navigation-menu-viewport", properties, styles.surface, {
         get hidden() {
             return control.open() === undefined;
         },
@@ -607,7 +607,7 @@ export function NavigationMenuIndicator(
 ): JSX.Element {
     const control = useNavigationMenu();
 
-    return renderPart("div", "navigation-menu-indicator", properties, styles.indicator, {
+    return renderElement("div", "navigation-menu-indicator", properties, styles.indicator, {
         "aria-hidden": "true",
         get hidden() {
             return control.open() === undefined;
@@ -652,24 +652,30 @@ export const NavigationMenuLink = defineComponent({
         }
         const rest = omit(properties, "active");
 
-        return renderPart("a", "navigation-menu-link", rest, [text.sm, state.focus, styles.link], {
-            get "aria-current"() {
-                return properties.active ? "page" : undefined;
+        return renderElement(
+            "a",
+            "navigation-menu-link",
+            rest,
+            [text.sm, state.focus, styles.link],
+            {
+                get "aria-current"() {
+                    return properties.active ? "page" : undefined;
+                },
+                get "data-active"() {
+                    return properties.active ? "" : undefined;
+                },
+                "data-navigation-top": isTop ? "" : undefined,
+                ref: (link: HTMLElement) => {
+                    element = link;
+                },
+                onFocus: () => {
+                    // follow the focus onto a top-level link
+                    if (isTop) {
+                        menu.list.focus.focusIn(key);
+                    }
+                },
             },
-            get "data-active"() {
-                return properties.active ? "" : undefined;
-            },
-            "data-navigation-top": isTop ? "" : undefined,
-            ref: (link: HTMLElement) => {
-                element = link;
-            },
-            onFocus: () => {
-                // follow the focus onto a top-level link
-                if (isTop) {
-                    menu.list.focus.focusIn(key);
-                }
-            },
-        });
+        );
     },
 });
 
