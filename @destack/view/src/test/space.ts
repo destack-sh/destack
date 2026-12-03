@@ -46,7 +46,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     );
     await issuer.sendCode(space.email);
     const code = await mail.code(space.email, before, host.clock);
-    await issuer.signIn({ email: space.email, code });
+    await issuer.signIn(space.email, code);
     const storage = await context.storageState();
     await connected.close();
 
