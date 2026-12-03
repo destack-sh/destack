@@ -1,11 +1,12 @@
 import { expect, test } from "@destack/test";
 import { none } from "@destack/access";
-import { ActionKeybinding, defineObject } from "@destack/object";
+import { ActionKeybinding, defineObject, field, nested, type ObjectType } from "@destack/object";
 import { PackageVersion, PackageId } from "@destack/package";
 import { account, space } from "@destack/account/object";
 import { describeView } from "../inspect/index.ts";
 import { Package } from "@destack/object";
-import { defineView } from "./view.ts";
+import { defineView, type View } from "./view.ts";
+import { Failure } from "@destack/error";
 import { argument, plural, t } from "@destack/locale";
 
 /** The declaring package. */
@@ -39,9 +40,38 @@ const budget = defineObject({
     },
 });
 
+/** The marks on a card, nested in it as attachments. */
+const mark = defineObject({
+    name: "mark",
+    plural: "marks",
+    title: t`${plural(argument("count"), { one: "Mark", other: "Marks" })}`,
+    scope: space,
+    fields: {},
+    access: {
+        permissions: { read: none() },
+    },
+    traits: [nested({ in: "any", add: "mark" })],
+});
+
+/** The cards of a space, which count their marks. */
+const card = defineObject({
+    name: "card",
+    plural: "cards",
+    title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+    scope: space,
+    fields: {
+        markCount: field.rollup("count", "marks"),
+    },
+    attachments: [mark.attach({ by: "mark" })],
+    access: {
+        permissions: { read: none(), mark: none() },
+    },
+});
+
 test("describe a view without loading it", () => {
     // declare a view of notes calling a package, whose component never loads
     const counter = Package.of(notes, {});
+    const pinned = t`Pinned`;
     const view = defineView(
         {
             name: "notes",
@@ -107,3 +137,38 @@ test("open types in their scopes", () => {
 
     expect([view.opens(space), view.opens(account)]).toEqual([[note], [budget]]);
 });
+
+test("refuse a view whose types count over objects it does not open", () => {
+    // open cards without their marks, then with them
+    const refused = thrown(() => board([card]));
+    const opened = board([card, mark]).opens(space);
+
+    expect({ refused, opened }).toEqual({
+        refused:
+            "view 'board' is invalid: card counts 'markCount' over 'marks', which none of its objects relates",
+        opened: [card, mark],
+    });
+});
+
+/** Declare a board view opening some types. */
+function board(objects: readonly ObjectType[]): View {
+    return defineView(
+        {
+            name: "board",
+            title: t`Board`,
+            objects,
+            component: () => Promise.reject(new Error("loaded")),
+        },
+        { package: notes },
+    );
+}
+
+/** Read the message a declaration throws, failing when it throws nothing. */
+function thrown(declare: () => unknown): string {
+    try {
+        declare();
+    } catch (error: unknown) {
+        return Failure.of(error).message;
+    }
+    throw new TypeError("the declaration threw nothing");
+}
