@@ -1,5 +1,5 @@
 import { ChunkReader, type Environment } from "@destack/environment";
-import { asc, eq, gt, inArray } from "../sql/operator.ts";
+import { and, asc, count, gt, inArray, lte } from "../sql/operator.ts";
 import { sql, type SQL } from "../sql/sql.ts";
 import { Column } from "../table/column.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -379,23 +379,29 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         }
     }
 
-    /** List the blobs whose lease ends first, as one write or use leased them together. */
-    async oldestLeased(): Promise<Digest[]> {
-        // read the earliest live lease end, then every blob it leases
+    /** List the blobs of the earliest share of live leases. */
+    async leases(share: number): Promise<Digest[]> {
+        // find the last lease end in the share
         const now = this.environment.clock.now();
-        const [first] = await this.database
-            .select({ until: blobTable.leasedUntil })
-            .from(blobTable)
-            .where(gt(blobTable.leasedUntil, now))
-            .orderBy(asc(blobTable.leasedUntil))
-            .limit(1);
-        if (first === undefined) {
+        const live = gt(blobTable.leasedUntil, now);
+        const counted = await this.database.select({ count: count() }).from(blobTable).where(live);
+        const taken = Math.ceil(nth(counted, 0).count * share);
+        if (taken === 0) {
             return [];
         }
+        const [last] = await this.database
+            .select({ until: blobTable.leasedUntil })
+            .from(blobTable)
+            .where(live)
+            .orderBy(asc(blobTable.leasedUntil))
+            .offset(taken - 1)
+            .limit(1);
+
+        // take every blob leased until then
         const rows = await this.database
             .select({ digest: blobTable.digest })
             .from(blobTable)
-            .where(eq(blobTable.leasedUntil, first.until));
+            .where(and(live, lte(blobTable.leasedUntil, present(last, "lease end").until)));
 
         return rows.map(({ digest }) => digest);
     }

@@ -173,16 +173,16 @@ export class BuildCache implements TransformCache {
             size > maxBytes;
             size = await this.#store.size()
         ) {
-            // take the excess share of least recently used entries, else the longest leased blobs
+            // take the excess share of least recently used entries, else of the earliest leases
+            const excess = (size - maxBytes) / size;
             const counted = await this.#store.database.select({ count: count() }).from(buildCache);
-            const total = nth(counted, 0).count;
-            const share = Math.max(1, Math.ceil((total * (size - maxBytes)) / size));
+            const share = Math.max(1, Math.ceil(nth(counted, 0).count * excess));
             const oldest = await this.#store.database
                 .select({ key: buildCache.key })
                 .from(buildCache)
                 .orderBy(asc(buildCache.usedAt))
                 .limit(share);
-            const leased = oldest.length === 0 ? await this.#store.blobs.oldestLeased() : [];
+            const leased = oldest.length === 0 ? await this.#store.blobs.leases(excess) : [];
             if (oldest.length === 0 && leased.length === 0) {
                 return;
             }
