@@ -142,7 +142,7 @@ test("develop a checkout", async () => {
     const removed = await terminal.printed(["--space", space, "uninstall", name, "--yes"]);
     const { home, account } = terminal.computer.world.owner;
     const session = await terminal.device.session(terminal.login.id);
-    const own = await session.accounts().machine.get({ scope: account, id: machine });
+    const own = await session.client(accountPackage).machine.get({ scope: account, id: machine });
     const homed = await (
         await terminal.computer.machine.space(home)
     ).database
@@ -373,7 +373,7 @@ test("run server code live", async () => {
     const session = await device.session(terminal.login.id);
     const client = ObjectCollection.http(
         greeter,
-        session.endpoint(greeter.id, await device.locate(space)),
+        session.endpoint(greeter.id, await device.host({ space })),
         device.environment,
     );
     const created = await client.greeting.create({ spaceId: space });

@@ -5,6 +5,8 @@ import { CommandOption, type CommandBody } from "../command/command.ts";
 import { CliError } from "../error/index.ts";
 import { Cell } from "../terminal/cell.ts";
 import { Grid } from "../terminal/grid.ts";
+import objectPackage from "@destack/object/package";
+import accountPackage from "@destack/account/package";
 
 /** The columns the invitations to a person list under. */
 const INVITATION_COLUMNS = ["ROLE", "OBJECT", "ID"];
@@ -43,7 +45,7 @@ export const shareCommand: CommandBody = {
 
         // invite them at the universe, which stores the space's row and its invitations
         const session = await context.session();
-        const invitation = await session.objects().invitation.create({
+        const invitation = await session.client(objectPackage).invitation.create({
             scope: accountId,
             object: space.reference(accountId, spaceId),
             relationship: { relation: role.data, subject },
@@ -66,7 +68,7 @@ export const invitedCommand: CommandBody = {
         // read the invitations to the person and their verified email
         const session = await context.session();
         const user = session.credential;
-        const { items } = await session.accounts().user.invited({ id: user.userId });
+        const { items } = await session.client(accountPackage).user.invited({ id: user.userId });
 
         // list each with its role and the title of what it shares, its identifier last
         const cells = items.map(({ id, relationship, title }) => {
@@ -96,7 +98,7 @@ export const acceptCommand: CommandBody = {
         // find the invitation among those to the person
         const session = await context.session();
         const user = session.credential;
-        const { items } = await session.accounts().user.invited({ id: user.userId });
+        const { items } = await session.client(accountPackage).user.invited({ id: user.userId });
         const found = items.find((each) => each.id === invitation);
         if (found === undefined) {
             throw CliError.of(
@@ -106,7 +108,7 @@ export const acceptCommand: CommandBody = {
         }
 
         // accept it in the scope it lives in
-        await session.objects().invitation.accept({
+        await session.client(objectPackage).invitation.accept({
             scope: found.relationship.object.scope,
             id: found.id,
         });

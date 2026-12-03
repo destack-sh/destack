@@ -7,18 +7,24 @@ import {
 import { SpaceAddress, SpaceName } from "@destack/account/address";
 import { RequestedPermission } from "@destack/account/authentication";
 import type { Session, UserIdentity } from "@destack/account/client";
-import { Account, account, type PlacementEndpoint, space, user } from "@destack/account/object";
-import { Address, CallError, Claim, type Location } from "@destack/object";
-import { ObjectStoreDescription, ObjectCollection } from "@destack/object/client";
+import { Account, account, PlacementEndpoint, space, user } from "@destack/account/object";
+import { Address, type AddressParts, CallError, Claim, type Location } from "@destack/object";
+import { ObjectStoreDescription } from "@destack/object/client";
 import { PackageId } from "@destack/package";
-import { type ViewCategory, ViewPresentationPriority } from "@destack/package/manifest";
+import {
+    type ViewCategory,
+    ViewDescription,
+    ViewPresentationPriority,
+    ViewPath,
+} from "@destack/package/manifest";
 import { type Identifier, present, schema, Text } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import {
-    type ObjectAddress,
     TARGET_PARAMETER,
     TOKEN_PARAMETER,
     VIEW_KIND,
+    VIEW_PARAMETER,
+    PATH_PARAMETER,
     type ViewDeclaration,
     ViewAddress,
 } from "@destack/view/declare";
@@ -27,9 +33,7 @@ import { type Installation, installation, InstallationView } from "../object/ind
 import registryPackage from "@destack/registry/package";
 import { packageObject } from "@destack/registry/object";
 import stackPackage from "../package.ts";
-
-/** The origin of a client before the machine it calls, never resolving (RFC 2606). */
-const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
+import accountPackage from "@destack/account/package";
 
 /** A person's lookup of the universe: what addresses resolve to, and the pages they open. */
 export class Lookup {
@@ -51,7 +55,7 @@ export class Lookup {
     async resolve(address: Address, within: Identifier<"space"> | undefined): Promise<Location> {
         // read the account: by its handle, else the account of the space the address is read in
         const { account: named, path, state } = Address.parts(address);
-        const accounts = this.session.accounts();
+        const accounts = this.session.client(accountPackage);
         let accountId: Identifier<"account">;
         let spaceId: Identifier<"space">;
         let below: readonly string[];
@@ -99,27 +103,32 @@ export class Lookup {
 
         // locate an installation of the space by its name, which only an address naming the space reaches
         const place = await this.#locate(spaceId);
-        const stack = ObjectCollection.http(
-            stackPackage,
-            {
-                url: UNRESOLVED_ORIGIN,
-                fetch: (request: Request) => this.session.send(request, stackPackage.id, place),
-            },
-            this.session.environment,
-        );
+        const stack = this.session.client(stackPackage, PlacementEndpoint.host(place));
         const [installed] = SpaceName.safeParse(segment).success
             ? await stack.installation.findMany({ scope: spaceId, where: { name: segment } })
             : [];
 
-        // take the installation, else the space's one object the segment identifies or keys
-        if (deeper.length > 0) {
+        // take the installation at the view and the location below it
+        if (installed !== undefined) {
+            const [view, ...rest] = deeper;
+            const query = new URLSearchParams(state).toString();
+            const location = `/${rest.join("/")}${query === "" ? "" : `?${query}`}`;
+            const located = {
+                ...(view === undefined ? {} : { [VIEW_PARAMETER]: view }),
+                ...(location === "/" ? {} : { [PATH_PARAMETER]: location }),
+            };
+
+            return { object: installation.reference(spaceId, installed.id), state: located };
+        }
+        // refuse segments below any other object
+        else if (deeper.length > 0) {
             throw StackError.of(
                 "ADDRESS_NOT_FOUND",
                 `address '${address}' is not found: nothing lies below '${segment}'`,
             );
-        } else if (installed !== undefined) {
-            return { object: installation.reference(spaceId, installed.id), state };
-        } else {
+        }
+        // take the space's one object the segment identifies or keys
+        else {
             return { object: await this.#object(place, segment, address), state };
         }
     }
@@ -133,15 +142,11 @@ export class Lookup {
     ): Promise<ObjectReference> {
         // find the package claiming the name within the account
         const key = Claim.key(packageObject, "name", [accountId, name]);
-        const claimed = await this.session.accounts().claim.owner(key);
+        const claimed = await this.session.client(accountPackage).claim.owner(key);
 
         // read it at the home's registry as the caller, refusing a missing or hidden one
         const place = await this.#locate(home);
-        const registry = ObjectCollection.http(
-            registryPackage,
-            this.session.endpoint(registryPackage.id, place),
-            this.session.environment,
-        );
+        const registry = this.session.client(registryPackage, PlacementEndpoint.host(place));
         const found =
             claimed === null
                 ? undefined
@@ -166,7 +171,9 @@ export class Lookup {
     ): Promise<ObjectReference> {
         // list the types the space's store serves
         const spaceId = place.placement.space;
-        const connection = this.session.connection(stackPackage, spaceId, async () => place);
+        const connection = this.session.connection(stackPackage, spaceId, async () =>
+            PlacementEndpoint.host(place),
+        );
         try {
             const description = await ObjectStoreDescription.read(connection.store);
             const entries = description.packages.flatMap((served) => served.types);
@@ -237,7 +244,7 @@ export class Lookup {
         // address a person by the handle of their personal account
         const { object, state } = location;
         if (object.packageId === user.typeReference.packageId && object.type === user.name) {
-            const handle = await this.session.handle(user.identifier(object.id));
+            const { handle } = await this.session.personal(user.identifier(object.id));
 
             return Address.of({ account: handle, path: [], state });
         }
@@ -246,7 +253,7 @@ export class Lookup {
             object.packageId === account.typeReference.packageId &&
             object.type === account.name
         ) {
-            const items = await this.session.accounts().account.findMany({
+            const items = await this.session.client(accountPackage).account.findMany({
                 scope: object.scope,
                 where: { id: account.identifier(object.id) },
             });

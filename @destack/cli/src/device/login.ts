@@ -252,7 +252,7 @@ async function switchHome(
 
     // switch to the home of the person's account
     const session = await client.session(login.id);
-    const home = Account.home((await session.personal()).id);
+    const home = Account.home((await session.personal(session.credential.userId)).id);
     await client.set(currentSpace, home);
 
     return session.address(await client.locate(home));

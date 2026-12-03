@@ -14,7 +14,7 @@ import type registryPackage from "@destack/registry/package";
 import { packageObject } from "@destack/registry/object";
 import { PackageName } from "@destack/package";
 import type { Setting } from "@destack/setting";
-import { Account, type PlacementEndpoint, AccountReference } from "@destack/account/object";
+import { Account, PlacementEndpoint, AccountReference } from "@destack/account/object";
 import type { Device, LoopbackCredential } from "@destack/machine/device";
 import type { Session, SessionConsent, UserIdentity } from "@destack/account/client";
 import { Contact, principal, type StepUp } from "@destack/access";
@@ -26,6 +26,7 @@ import type { Decision, GrantRequest } from "@destack/account/authentication";
 import type {} from "@destack/package/import-meta";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { CliError } from "../error/index.ts";
+import accountPackage from "@destack/account/package";
 
 /** The origin of a client before the machine it calls, never resolving (RFC 2606). */
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
@@ -228,7 +229,9 @@ export class CommandContext implements AsyncDisposable {
         // read the person's own account outside a space
         const space = await this.space();
         if (space === undefined) {
-            return (await (await this.session()).personal()).id;
+            const session = await this.session();
+
+            return (await session.personal(session.credential.userId)).id;
         }
 
         // read the account of the space
@@ -283,7 +286,7 @@ export class CommandContext implements AsyncDisposable {
             () => import("@destack/registry/package"),
         );
         const session = await this.session();
-        const endpoint = session.endpoint(registryPackage.id, await device.locate(home));
+        const endpoint = session.endpoint(registryPackage.id, await device.host({ space: home }));
 
         return {
             client: ObjectCollection.http(registryPackage, endpoint, device.environment),
@@ -298,7 +301,7 @@ export class CommandContext implements AsyncDisposable {
         const forge = await this.registry(name);
         const { local } = PackageName.split(name);
         const key = Claim.key(packageObject, "name", [forge.account.id, local]);
-        const claimed = await (await this.session()).accounts().claim.owner(key);
+        const claimed = await (await this.session()).client(accountPackage).claim.owner(key);
 
         // read it as the person, a hidden one as none
         const found =
@@ -340,7 +343,8 @@ export class CommandContext implements AsyncDisposable {
             handle,
             {
                 url: UNRESOLVED_ORIGIN,
-                fetch: (request: Request) => session.send(request, handle.id, location, answered),
+                fetch: (request: Request) =>
+                    session.send(request, handle.id, PlacementEndpoint.host(location), answered),
             },
             client.environment,
         );

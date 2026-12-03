@@ -73,7 +73,7 @@ export const newCommand: CommandBody = {
                 release: template.release,
                 name,
                 lease,
-                author: GitAuthor.of(await session.personal()),
+                author: GitAuthor.of(await session.personal(session.credential.userId)),
             },
         });
 

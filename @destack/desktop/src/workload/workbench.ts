@@ -195,7 +195,9 @@ export class Workbench {
     ): Promise<Workbench> {
         // close what opened before a failure
         await using opened = new AsyncDisposableStack();
-        const home = { space: Account.home((await session.personal()).id) };
+        const home = {
+            space: Account.home((await session.personal(session.credential.userId)).id),
+        };
 
         // export the desktop's telemetry to the observability of the person's home
         const exporter = OtlpExporter.http(
@@ -205,7 +207,7 @@ export class Workbench {
                     session.send(
                         request,
                         OBSERVABILITY_PACKAGE.id,
-                        await desktop.device.locate(home.space),
+                        await desktop.device.host({ space: home.space }),
                     ),
             },
             (error) => desktop.local.captureException(error, { isEscaped: true }),
