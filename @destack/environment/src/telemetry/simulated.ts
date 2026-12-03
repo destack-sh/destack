@@ -48,7 +48,7 @@ interface SpanTotals {
     world: number;
     /** Their summed host milliseconds, as the machine spent them. */
     host: number;
-    /** Their host times, whose union is the wall time they cover. */
+    /** Their host times, whose union is the time they were busy. */
     readonly times: HostTime[];
     /** The statements run inside them, nested spans included. */
     statements: number;
@@ -315,6 +315,11 @@ export class SimulatedTelemetry implements Telemetry {
         });
     }
 
+    /** The host milliseconds in which some span ran, counting overlaps once. */
+    get busy(): number {
+        return SimulatedTelemetry.#busy([...this.#hostTimes.times.values()]);
+    }
+
     /** The log records emitted so far, oldest first. */
     get logs(): readonly ReadableLogRecord[] {
         return this.#logs.getFinishedLogRecords();
@@ -379,7 +384,7 @@ export class SimulatedTelemetry implements Telemetry {
         }
 
         // write the paths, the costliest first, then each histogram's count and summed milliseconds
-        const lines = ["spans: count, world ms, host ms, covered ms, statements"];
+        const lines = ["spans: count, world ms, host ms, busy ms, statements"];
         SimulatedTelemetry.#write(root, 0, lines);
 
         // write each captured exception once with how often it was captured
@@ -468,29 +473,29 @@ export class SimulatedTelemetry implements Telemetry {
         return `${count}  ${total.toFixed(0)}  ${p50.toFixed(1)}  ${p95.toFixed(1)}`;
     }
 
-    /** Write a path's children, those covering the most wall time first, indented by depth. */
+    /** Write a path's children, the busiest first, indented by depth. */
     static #write(path: SpanTotals, depth: number, lines: string[]): void {
-        // write the paths covering the most wall time first
+        // write the busiest paths first
         const children = [...path.children]
             .map(([name, child]) => ({
                 name,
                 child,
-                covered: SimulatedTelemetry.#covered(child.times),
+                busy: SimulatedTelemetry.#busy(child.times),
             }))
-            .toSorted((left, right) => right.covered - left.covered);
-        for (const { name, child, covered } of children) {
+            .toSorted((left, right) => right.busy - left.busy);
+        for (const { name, child, busy } of children) {
             const indent = "  ".repeat(depth + 1);
             lines.push(
-                `${indent}${name}  ×${child.count}  ${child.world.toFixed(0)}  ${child.host.toFixed(0)}  ${covered.toFixed(0)}  ${child.statements}`,
+                `${indent}${name}  ×${child.count}  ${child.world.toFixed(0)}  ${child.host.toFixed(0)}  ${busy.toFixed(0)}  ${child.statements}`,
             );
             SimulatedTelemetry.#write(child, depth + 1, lines);
         }
     }
 
-    /** Measure the wall time some host times cover, counting overlaps once. */
-    static #covered(times: readonly HostTime[]): number {
+    /** Measure the time some host times were busy, counting overlaps once. */
+    static #busy(times: readonly HostTime[]): number {
         // merge the times in start order, adding each gap-free run once
-        let covered = 0;
+        let busy = 0;
         let start = Number.NEGATIVE_INFINITY;
         let end = Number.NEGATIVE_INFINITY;
         for (const time of times.toSorted((left, right) => left.start - right.start)) {
@@ -500,13 +505,13 @@ export class SimulatedTelemetry implements Telemetry {
             }
             // close the run, if any, and open the next one
             else {
-                covered += Number.isFinite(start) ? end - start : 0;
+                busy += Number.isFinite(start) ? end - start : 0;
                 start = time.start;
                 end = time.end;
             }
         }
 
-        return Number.isFinite(start) ? covered + end - start : 0;
+        return Number.isFinite(start) ? busy + end - start : 0;
     }
 
     /** Count each sum, and each histogram's records and sum, in all and by target. */

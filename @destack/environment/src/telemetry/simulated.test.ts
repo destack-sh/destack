@@ -1,4 +1,5 @@
 import { ROOT_CONTEXT, trace } from "@opentelemetry/api";
+import { hrTimeToMilliseconds } from "@opentelemetry/core";
 import { expect, test } from "@destack/test";
 import { SimulatedClock } from "../clock/simulated.ts";
 import { SimulatedRandom } from "../random/simulated.ts";
@@ -74,6 +75,27 @@ test("place linked spans", async () => {
         paths.push(open.join(" > "));
     }
     expect(paths.toSorted()).toEqual(["commit", "commit > pass", "start", "start > follow"]);
+});
+
+test("count overlapping spans once as busy", () => {
+    // end an outer span around an inner one, then a span after both
+    const telemetry = new SimulatedTelemetry({
+        clock: SimulatedClock.owned(0).clock,
+        random: new SimulatedRandom(1),
+    });
+    const tracer = telemetry.tracers.getTracer("test");
+    const outer = tracer.startSpan("outer");
+    tracer.startSpan("inner", {}, trace.setSpan(ROOT_CONTEXT, outer)).end();
+    outer.end();
+    tracer.startSpan("after").end();
+
+    // count the outer and the later span on the host's clock, the inner within the outer
+    const durations = new Map(
+        telemetry.hostSpans.map((span) => [span.name, hrTimeToMilliseconds(span.duration)]),
+    );
+    const expected =
+        (durations.get("outer") ?? Number.NaN) + (durations.get("after") ?? Number.NaN);
+    expect(telemetry.busy).toBeCloseTo(expected, 6);
 });
 
 test("name each host on its signals", async () => {
