@@ -2900,14 +2900,14 @@ export class Space {
             await this.#serveInstalled(installed);
         }
 
-        // report whether every installation serves its revision, and tell the universe a primary serves the space
+        // report whether every installation serves its revision, and tell the universe once a primary's are up
         const [status, reason] = await this.machine.scope.span(
             "destack.space.serve.readiness",
             {},
             () => this.#readiness(serving.role),
         );
         this.health.set(status, reason);
-        if (serving.role === "primary") {
+        if (serving.role === "primary" && status === "up") {
             await this.machine.scope.span("destack.space.serve.report", {}, () =>
                 this.#reportServing(),
             );
