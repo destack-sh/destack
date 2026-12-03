@@ -1,6 +1,13 @@
 import type { Environment } from "@destack/environment";
 import type { Fetch } from "@destack/object";
-import { Bookmark } from "@destack/object/client";
+import {
+    Bookmark,
+    ObjectCollection,
+    type ObjectClient,
+    type ObjectsOf,
+} from "@destack/object/client";
+import { PackageMount } from "@destack/object";
+import accountPackage from "../package.ts";
 import { present, schema } from "@destack/schema";
 import {
     AUTHORIZATION_REQUEST_PATH,
@@ -28,6 +35,8 @@ export class TestBrowser {
     readonly cookies = new Map<string, string>();
     /** The issuer as the browser's pages call it, in the browser's session. */
     readonly issuer: Issuer;
+    /** The account package's objects as the browser's pages call them, in the browser's session. */
+    readonly objects: ObjectClient<ObjectsOf<typeof accountPackage>>;
 
     /** Connect a browser asking for some languages to the pages below a URL. */
     constructor(base: string, send: Fetch, language: string, environment: Environment) {
@@ -40,6 +49,14 @@ export class TestBrowser {
             (request) => this.request(request),
             environment,
             new Bookmark(),
+        );
+        this.objects = ObjectCollection.http(
+            accountPackage,
+            {
+                url: PackageMount.url(new URL(base).origin, accountPackage.id),
+                fetch: (request) => this.request(request),
+            },
+            environment,
         );
     }
 

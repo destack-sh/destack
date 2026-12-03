@@ -105,27 +105,8 @@ export const AuthorizationRequestReview = schema.object({
         permissions: schema.array(RequestedPermission.extend({ isGranted: schema.boolean() })),
     }).nullable(),
 });
-
-/** A person's consent to a client, as their list of apps with access shows it. */
-export const Consent = schema.object({
-    /** The client the person consented to. */
-    client: RequestClient,
-    /** The scopes they approved. */
-    scopes: schema.array(schema.string()),
-    /** When they first consented. */
-    grantedAt: schema.number(),
-    /** The live grant the consent gave an installation, null for none. */
-    grant: GrantRequest.extend({
-        /** How long it lasts: until the person removes it, or until this sign-in ends. */
-        lifetime: schema.enum(["lasting", "sign-in"]),
-    }).nullable(),
-});
-
-/** The signed-in person's consents, newest first. */
-export const ConsentList = schema.object({
-    /** The consents. */
-    consents: schema.array(Consent),
-});
+/** A stored authorization request as a consent page reviews it. */
+export type AuthorizationRequestReview = schema.Infer<typeof AuthorizationRequestReview>;
 
 /** A consent view's decision of a stored authorization request. */
 export const AuthorizationRequestDecision = schema.object({
@@ -140,6 +121,8 @@ export const AuthorizationRequestOutcome = schema.object({
     /** The client's redirect with its code or error. */
     location: schema.string(),
 });
+/** Where the browser goes after a decision of an authorization request. */
+export type AuthorizationRequestOutcome = schema.Infer<typeof AuthorizationRequestOutcome>;
 
 /** A device's sign-in as a verification view reviews it. */
 export const DeviceRequestReview = schema.object({
@@ -150,6 +133,8 @@ export const DeviceRequestReview = schema.object({
     /** Whether the person decided it yet, and how. */
     status: schema.enum(["pending", "approved", "denied"]),
 });
+/** A device's sign-in as a verification page reviews it. */
+export type DeviceRequestReview = schema.Infer<typeof DeviceRequestReview>;
 
 /** A verification view's decision of a device's sign-in. */
 export const DeviceRequestDecision = schema.object({
@@ -164,6 +149,8 @@ export const DeviceRequestOutcome = schema.object({
     /** How the person decided it. */
     status: schema.enum(["approved", "denied"]),
 });
+/** A device's sign-in once decided. */
+export type DeviceRequestOutcome = schema.Infer<typeof DeviceRequestOutcome>;
 
 /** A sign-up's check of a typed handle. */
 export const HandleCheck = schema.object({
@@ -172,14 +159,8 @@ export const HandleCheck = schema.object({
     /** Whether it is free, taken, or no handle. */
     availability: HandleAvailability,
 });
-
-/** The regions a sign-up chooses from, and the one the visitor's country suggests. */
-export const RegionChoice = schema.object({
-    /** Every region, by its code and the name people read. */
-    regions: schema.array(schema.object({ code: schema.string(), name: schema.string() })),
-    /** The region listing the visitor's country, null for none. */
-    suggested: schema.string().nullable(),
-});
+/** A sign-up's check of a typed handle. */
+export type HandleCheck = schema.Infer<typeof HandleCheck>;
 
 /** Where a signed-in person's Home answers: starting while no machine serves their home yet. */
 export const HomeLocation = schema.discriminatedUnion("status", [
@@ -196,3 +177,14 @@ export const HomeLocation = schema.discriminatedUnion("status", [
 ]);
 /** Where a signed-in person's Home answers. */
 export type HomeLocation = schema.Infer<typeof HomeLocation>;
+
+/** The person a browser's session signs in, null for a signed-out browser. */
+export const SignedInPerson = schema
+    .object({
+        /** The person. */
+        user: schema.object({
+            /** The person's identifier, the scope of their own objects. */
+            id: schema.identifier("user"),
+        }),
+    })
+    .nullable();

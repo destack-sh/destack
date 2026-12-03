@@ -216,6 +216,7 @@ export class DeviceAuthorizationEndpoint {
                 objects,
                 {
                     clientId: party.clientId,
+                    name: party.name,
                     userId: session.userId,
                     scopes: row.scopes,
                     grant: undefined,

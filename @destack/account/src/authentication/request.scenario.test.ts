@@ -1,16 +1,13 @@
+import { ObjectCollection } from "@destack/object/client";
+import { PackageMount } from "@destack/object";
+import { oauthConsent } from "../object/oauth-consent.ts";
 import { accessGrant, principal } from "@destack/access";
 import { Identifier, present, schema, type JsonObject, type JsonValue } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { Subject } from "@destack/sync";
 import { and, eq, isNull } from "@destack/db";
 import { expect, single, test } from "@destack/test";
-import {
-    CONSENT_PATH,
-    ConsentList,
-    HOME_LOCATION_PATH,
-    TokenResponse,
-    verification,
-} from "./index.ts";
+import { HOME_LOCATION_PATH, TokenResponse, verification } from "./index.ts";
 import accountPackage from "../package.ts";
 import {
     Account,
@@ -172,11 +169,7 @@ test("approve a client at the issuer", async () => {
             isLoginDue: false,
             grant: null,
         },
-        forgery: [
-            403,
-            "ORIGIN_DENIED",
-            "decision is forbidden: came from 'https://elsewhere.test'",
-        ],
+        forgery: [403, "ORIGIN_DENIED", "request is forbidden: came from 'https://elsewhere.test'"],
         callback: [redirect, "state-1", true],
     });
 });
@@ -300,31 +293,23 @@ test("sign in by mailed link", async () => {
     });
 });
 
-test("check handles and offer regions", async () => {
+test("check handles and limit wrong codes", async () => {
     await using fixture = await TestAccount.open({
         signIn: { ipAddress: { ipAddressHeaders: ["x-forwarded-for"] } },
     });
     await fixture.signInBrowser("ada@example.com", "ada");
 
-    // check a free, a taken and an invalid handle, then list the regions from Germany and from Japan
+    // check a free, a taken and an invalid handle
     const browser = fixture.browser();
     const check = async (handle: string): Promise<unknown> =>
         await (await browser.fetch(`/sign-up/handle?${new URLSearchParams({ handle })}`)).json();
-    const regions = async (country: string): Promise<unknown> =>
-        await (
-            await browser.send(
-                new Request(`${ISSUER}/sign-up/region`, { headers: { "cf-ipcountry": country } }),
-            )
-        ).json();
     const handles = {
         free: await check("bea"),
         taken: await check("ada"),
         invalid: await check("-"),
-        germany: await regions("DE"),
-        elsewhere: await regions("JP"),
     };
 
-    // check a handle as it is typed and list the regions on five loads, all from one address
+    // check a handle as it is typed, all from one address
     const read = async (path: string, init: RequestInit = {}): Promise<number> => {
         const headers = { "x-forwarded-for": "192.0.2.1", "content-type": "application/json" };
         const response = await browser.send(new Request(`${ISSUER}${path}`, { ...init, headers }));
@@ -337,10 +322,6 @@ test("check handles and offer regions", async () => {
     for (const handle of typed) {
         checks.push(await read(`/sign-up/handle?${new URLSearchParams({ handle })}`));
     }
-    const loads = [];
-    for (let index = 0; index < 5; index += 1) {
-        loads.push(await read("/sign-up/region"));
-    }
 
     // try signing in with a wrong code four times from the same address, which the strict rule limits
     const attempt = {
@@ -352,19 +333,12 @@ test("check handles and offer regions", async () => {
         attempts.push(await read("/sign-in/email-otp", attempt));
     }
 
-    const offered = [
-        { code: "eu", name: "European Union" },
-        { code: "us", name: "United States" },
-    ];
-    expect({ ...handles, checks, loads, attempts }).toEqual({
+    expect({ ...handles, checks, attempts }).toEqual({
         free: { handle: "bea", availability: "available" },
         taken: { handle: "ada", availability: "taken" },
         invalid: { handle: "-", availability: "invalid" },
-        germany: { regions: offered, suggested: "eu" },
-        elsewhere: { regions: offered, suggested: null },
-        // answer handle checks and region loads freely, and limit wrong codes
+        // answer handle checks freely, and limit wrong codes
         checks: typed.map(() => 200),
-        loads: [200, 200, 200, 200, 200],
         attempts: [400, 400, 400, 429],
     });
 });
@@ -546,13 +520,24 @@ test("list and revoke consents", async () => {
     const now = fixture.environment.clock.now();
 
     // list the owner's consents, revoke notes', and list them again
-    const listed: unknown = await (await browser.fetch(CONSENT_PATH)).json();
-    const revoked = await browser.fetch(
-        `${CONSENT_PATH}?${new URLSearchParams({ client_id: origin })}`,
-        undefined,
-        "DELETE",
+    const consents = browser.objects.oauthConsent;
+    const shown = async () =>
+        (await consents.findMany({ scope: owner.id, orderBy: { clientId: "asc" } })).map(
+            ({ clientId, name, scopes, grantedAt, grant }) => ({
+                clientId,
+                name,
+                scopes,
+                grantedAt,
+                grant,
+            }),
+        );
+    const listed = await shown();
+    const granted = present(
+        (await consents.findMany({ scope: owner.id, where: { clientId: origin } }))[0],
+        "notes' consent",
     );
-    const after: unknown = await (await browser.fetch(CONSENT_PATH)).json();
+    await consents.revoke(oauthConsent.target(granted));
+    const after = await shown();
     const grants = await fixture.database
         .select()
         .from(accessGrant)
@@ -560,32 +545,31 @@ test("list and revoke consents", async () => {
 
     // keep the browser's own sign-in consent, and drop notes' with its grant
     const device = {
-        client: { id: owner.clientId, name: "Destack app" },
+        clientId: owner.clientId,
+        name: "Destack app",
         scopes: ["openid", "profile", "offline_access"],
         grantedAt: now,
         grant: null,
     };
-    expect({ listed, revoked: revoked.status, after, grants }).toEqual({
-        listed: {
-            consents: [
-                device,
-                {
-                    client: { id: origin, name: "notes" },
-                    scopes: ["openid", "profile"],
-                    grantedAt: now,
-                    grant: {
-                        delegate: notes,
-                        installation: "notes",
-                        package: "@example/notes",
-                        space: `@${owner.handle}`,
-                        permissions: [{ ...asked, within: "home", description }],
-                        lifetime: "lasting",
-                    },
-                },
-            ],
+    const lasting = {
+        clientId: origin,
+        name: "notes",
+        scopes: ["openid", "profile"],
+        grantedAt: now,
+        grant: {
+            delegate: notes,
+            installation: "notes",
+            package: "@example/notes",
+            space: `@${owner.handle}`,
+            permissions: [{ ...asked, within: "home", description }],
+            lifetime: "lasting",
         },
-        revoked: 204,
-        after: { consents: [device] },
+    };
+    expect({ listed, after, grants }).toEqual({
+        listed: [device, lasting].toSorted((first, second) =>
+            first.clientId.localeCompare(second.clientId),
+        ),
+        after: [device],
         grants: [],
     });
 });
@@ -598,22 +582,16 @@ test("remove a sign-in grant", async () => {
     await browser.fetch(AUTHORIZATION_REQUESTS, { requestUri, decision: "approve-once" });
 
     // list it, then remove it
-    const listed = ConsentList.parse(await (await browser.fetch(CONSENT_PATH)).json());
-    await browser.fetch(
-        `${CONSENT_PATH}?${new URLSearchParams({ client_id: origin })}`,
-        undefined,
-        "DELETE",
-    );
+    const consents = browser.objects.oauthConsent;
+    const [listed] = await consents.findMany({ scope: owner.id, where: { clientId: origin } });
+    await consents.revoke(oauthConsent.target(present(listed, "notes' consent")));
     const grants = await fixture.database
         .select()
         .from(accessGrant)
         .where(eq(accessGrant.delegateId, notes.id));
 
     // show its grant until the sign-in ends, and revoke the grant with the consent
-    expect({
-        listed: listed.consents.find((each) => each.client.id === origin)?.grant,
-        grants,
-    }).toEqual({
+    expect({ listed: listed?.grant, grants }).toEqual({
         listed: {
             delegate: notes,
             installation: "notes",
@@ -1614,4 +1592,44 @@ test("sign up with social providers", async () => {
             { providerId: "microsoft", providerUserId: "microsoft-subject", idToken: null },
         ],
     });
+});
+
+test("list regions to a signed-out browser", async () => {
+    // read the regions as a browser on the sign-up page, signed in nowhere
+    await using fixture = await TestAccount.open();
+    const regions = await fixture.browser().objects.region.findMany({ orderBy: { code: "asc" } });
+
+    // show each region's code, name and the countries offered it first
+    expect(regions.map(({ code, name, countries }) => ({ code, name, countries }))).toEqual([
+        { code: "eu", name: "European Union", countries: ["DE"] },
+        { code: "us", name: "United States", countries: ["US"] },
+    ]);
+});
+
+test("refuse a session from another origin", async () => {
+    // send the signed-in browser's cookies to the account's objects from a foreign page
+    await using fixture = await TestAccount.open();
+    const { person, browser } = await fixture.signInBrowser("ada@example.com", "ada");
+    const foreign = ObjectCollection.http(
+        accountPackage,
+        {
+            url: PackageMount.url(new URL(browser.base).origin, accountPackage.id),
+            fetch: async (request) => {
+                const headers = new Headers(request.headers);
+                const cookies = [...browser.cookies].map(([name, value]) => `${name}=${value}`);
+                headers.set("cookie", cookies.join("; "));
+                headers.set("origin", "https://elsewhere.example");
+
+                return await browser.send(new Request(request, { headers }));
+            },
+        },
+        fixture.environment,
+    );
+    const answer = await foreign.oauthConsent.findMany({ scope: person.id }).then(
+        () => undefined,
+        (error: unknown) => (error instanceof Error ? error.message : error),
+    );
+
+    // refuse the cookie, which any page sends along
+    expect(answer).toEqual("request is forbidden: came from 'https://elsewhere.example'");
 });

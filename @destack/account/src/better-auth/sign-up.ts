@@ -6,17 +6,10 @@ import { Locale, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { schema, TimeZone } from "@destack/schema";
 import { AccountHandle } from "../address/handle.ts";
 import { DisplayName } from "../object/display-name.ts";
-import { Region, RegionCode } from "../object/region.ts";
+import { RegionCode } from "../object/region.ts";
 import { Account } from "../object/account.ts";
-import {
-    CODE_SIGN_IN_PATH,
-    HANDLE_CHECK_PATH,
-    REGION_CHOICE_PATH,
-} from "../authentication/path.ts";
-import { HandleCheck, RegionChoice } from "../authentication/request.ts";
-
-/** The header Cloudflare's edge reads the visitor's country into, ISO 3166-1 alpha-2. */
-const COUNTRY_HEADER = "cf-ipcountry";
+import { CODE_SIGN_IN_PATH, HANDLE_CHECK_PATH } from "../authentication/path.ts";
+import { HandleCheck } from "../authentication/request.ts";
 
 /** The query of a handle's check: the handle as the person typed it. */
 const HandleQuery = schema.object({
@@ -101,27 +94,6 @@ export const SignUp = Object.assign(SignUpValues, {
                             HandleCheck.parse({
                                 handle,
                                 availability: await Account.availability(claims, handle),
-                            }),
-                        );
-                    },
-                ),
-
-                /** List the regions, and the one offered the visitor's country, if any. */
-                listRegions: createAuthEndpoint(
-                    REGION_CHOICE_PATH,
-                    { method: "GET" },
-                    async (context) => {
-                        // offer the region listing the edge's country of the visitor
-                        const regions = await Region.list(database);
-                        const country = context.request?.headers.get(COUNTRY_HEADER)?.toUpperCase();
-                        const suggested = regions.find(
-                            (each) => country !== undefined && each.countries.includes(country),
-                        );
-
-                        return context.json(
-                            RegionChoice.parse({
-                                regions: regions.map(({ code, name }) => ({ code, name })),
-                                suggested: suggested?.code ?? null,
                             }),
                         );
                     },

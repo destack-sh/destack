@@ -1195,8 +1195,19 @@ export class TestAccount implements AsyncDisposable {
 
                     return new Request(request, { headers });
                 },
-                authenticate: (request, audience) =>
-                    AccountAuthentication.bearer(request, verifier, { audience, now: clock.now() }),
+                authenticate: async (request, audience) => {
+                    // take a bearer token, else the session of the universe's own pages at the issuer's package
+                    const bearer = await AccountAuthentication.bearer(request, verifier, {
+                        audience,
+                        now: clock.now(),
+                    });
+                    const isIssuer = audience === accountPackage.id;
+
+                    return (
+                        bearer ??
+                        (isIssuer ? await authenticator.authenticate(request, audience) : undefined)
+                    );
+                },
             },
         });
         await served.ready();

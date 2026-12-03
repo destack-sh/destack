@@ -28,15 +28,10 @@ export const USER_INFO_PATH = "/oauth2/userinfo";
 /** The path of the stored authorization requests a consent view reads and decides (Ory Hydra's). */
 export const AUTHORIZATION_REQUEST_PATH = "/oauth2/requests/authorization";
 
-/** The path of the signed-in person's consents, which their list of apps reads and revokes. */
-export const CONSENT_PATH = "/oauth2/consents";
-
 /** The path of the pending device sign-ins a verification view reads and decides. */
 export const DEVICE_REQUEST_PATH = "/oauth2/requests/device";
 /** The path of a sign-up's handle check below the issuer's URL. */
 export const HANDLE_CHECK_PATH = "/sign-up/handle";
-/** The path of the regions a sign-up chooses from below the issuer's URL. */
-export const REGION_CHOICE_PATH = "/sign-up/region";
 /** The path of where a signed-in person's Home answers, below the issuer's URL. */
 export const HOME_LOCATION_PATH = "/home";
 /** The path of the providers the issuer signs people in through, below the issuer's URL. */
@@ -51,3 +46,5 @@ export const PROVIDER_SIGN_IN_PATH = "/sign-in/social";
 export const AUTHENTICATOR_PATH = "/two-factor/verify-totp";
 /** The path of a second factor's recovery code, below the issuer's URL. */
 export const RECOVERY_PATH = "/two-factor/verify-backup-code";
+/** The path of the browser's current session below the issuer's URL. */
+export const SESSION_PATH = "/get-session";

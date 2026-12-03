@@ -9,7 +9,6 @@ import {
     OAUTH_ERROR_CODES,
     OAuthError,
 } from "../authentication/token.ts";
-import { ConsentEndpoint } from "./consent.ts";
 import { CALL_ERROR_STATUSES, Failure } from "@destack/error";
 import type { JwtClaims, KeySet } from "@destack/identity";
 import { Bookmark, BOOKMARK_HEADER } from "@destack/object/client";
@@ -19,7 +18,6 @@ import type { AuthContext } from "better-auth";
 import {
     AUTHORIZATION_PATH,
     AUTHORIZATION_REQUEST_PATH,
-    CONSENT_PATH,
     DEVICE_AUTHORIZATION_PATH,
     DEVICE_REQUEST_PATH,
     INTROSPECTION_PATH,
@@ -160,7 +158,6 @@ export class AuthorizationServer {
                 DEVICE_REQUEST_PATH,
                 new DeviceRequestEndpoint(this.device, options.session, options.context),
             ],
-            [CONSENT_PATH, new ConsentEndpoint(options)],
             [REVOCATION_PATH, new RevocationEndpoint(options)],
             [INTROSPECTION_PATH, new IntrospectionEndpoint(options, this.token)],
             [USER_INFO_PATH, new UserInfoEndpoint(options, this.token)],

@@ -10,18 +10,33 @@ import { type PartitionId, Pkce } from "@destack/access/token";
 import {
     AUTHENTICATOR_PATH,
     AUTHORIZATION_PATH,
+    AUTHORIZATION_REQUEST_PATH,
     CODE_PATH,
     CODE_SIGN_IN_PATH,
     DEVICE_AUTHORIZATION_PATH,
+    DEVICE_REQUEST_PATH,
+    HANDLE_CHECK_PATH,
     HOME_LOCATION_PATH,
     METADATA_PATHS,
     PROVIDER_SIGN_IN_PATH,
     RECOVERY_PATH,
     REVOCATION_PATH,
+    SESSION_PATH,
     SIGN_IN_PROVIDERS_PATH,
     TOKEN_PATH,
 } from "../authentication/path.ts";
-import { type ProviderId, SignInProviders } from "../authentication/request.ts";
+import {
+    AuthorizationRequestOutcome,
+    AuthorizationRequestReview,
+    type Decision,
+    DeviceRequestOutcome,
+    DeviceRequestReview,
+    HandleCheck,
+    HomeLocation,
+    type ProviderId,
+    SignedInPerson,
+    SignInProviders,
+} from "../authentication/request.ts";
 import { Failure } from "@destack/error";
 import { ErrorResponse, TokenResponse, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { DEVICE_CODE, EMAIL_CODE } from "../oauth/party.ts";
@@ -532,6 +547,53 @@ export class Issuer {
     async answerFactor(code: string, kind: "authenticator" | "recovery"): Promise<void> {
         const path = kind === "authenticator" ? AUTHENTICATOR_PATH : RECOVERY_PATH;
         await this.#call(path, schema.unknown(), { code });
+    }
+
+    /** Read the person the browser's session signs in, undefined for a signed-out browser. */
+    async person(): Promise<Identifier<"user"> | undefined> {
+        return (await this.#call(SESSION_PATH, SignedInPerson))?.user.id;
+    }
+
+    /** Read an application's stored authorization request a consent page decides (RFC 9126). */
+    async reviewAuthorization(requestUri: string): Promise<AuthorizationRequestReview> {
+        const query = new URLSearchParams({ request_uri: requestUri });
+
+        return await this.#call(
+            `${AUTHORIZATION_REQUEST_PATH}?${query}`,
+            AuthorizationRequestReview,
+        );
+    }
+
+    /** Decide a stored authorization request, returning where the browser goes next. */
+    async decideAuthorization(requestUri: string, decision: Decision): Promise<string> {
+        const body = { requestUri, decision };
+
+        return (await this.#call(AUTHORIZATION_REQUEST_PATH, AuthorizationRequestOutcome, body))
+            .location;
+    }
+
+    /** Read a device's pending sign-in by the code it shows (RFC 8628). */
+    async reviewDevice(userCode: string): Promise<DeviceRequestReview> {
+        const query = new URLSearchParams({ user_code: userCode });
+
+        return await this.#call(`${DEVICE_REQUEST_PATH}?${query}`, DeviceRequestReview);
+    }
+
+    /** Decide a device's pending sign-in by the code it shows. */
+    async decideDevice(userCode: string, decision: Decision): Promise<DeviceRequestOutcome> {
+        return await this.#call(DEVICE_REQUEST_PATH, DeviceRequestOutcome, { userCode, decision });
+    }
+
+    /** Read where the signed-in person's Home answers, starting while no machine serves it. */
+    async home(): Promise<HomeLocation> {
+        return await this.#call(HOME_LOCATION_PATH, HomeLocation);
+    }
+
+    /** Check whether a typed handle is free. */
+    async checkHandle(handle: string): Promise<HandleCheck> {
+        const query = new URLSearchParams({ handle });
+
+        return await this.#call(`${HANDLE_CHECK_PATH}?${query}`, HandleCheck);
     }
 
     /** List the providers people sign in through. */
