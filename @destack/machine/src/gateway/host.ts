@@ -209,25 +209,8 @@ export class StaticHost {
         view: string | undefined,
         load: (file: PackageFile) => Promise<Uint8Array<ArrayBuffer>>,
     ): Promise<StaticHost | undefined> {
-        // list each static view with the directory of its pages
-        const sites = Object.values(manifest.outputs).flatMap((output) =>
-            Object.entries(output.views)
-                .filter(([, description]) => description.render.mode === "static")
-                .map(([name]) => ({
-                    name,
-                    pages: ViewDescription.pages(output, name),
-                    assets: ViewDescription.assets(output),
-                })),
-        );
-
-        // take the route's view, else the build's one, refusing two
-        if (view === undefined && sites.length > 1) {
-            throw MachineError.of(
-                "SITE_INVALID",
-                "static views of the build are invalid: a build serves at most one",
-            );
-        }
-        const site = view === undefined ? sites[0] : sites.find((each) => each.name === view);
+        // take the route's static view, else the build's one
+        const site = ViewDescription.site(manifest.outputs, view);
         if (site === undefined) {
             return undefined;
         }
