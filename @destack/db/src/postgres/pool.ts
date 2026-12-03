@@ -20,6 +20,9 @@ const COLLATION = "C";
 /** The SQLSTATE of creating a database that exists. */
 const DUPLICATE_DATABASE = "42P04";
 
+/** The SQLSTATE of creating a database another creator commits first, from its name index. */
+const UNIQUE_VIOLATION = "23505";
+
 /** The PostgreSQL type identifiers of json and jsonb. */
 const JSON_TYPES = [114, 3802] as const;
 
@@ -183,7 +186,8 @@ export class PostgresPool {
                     `CREATE DATABASE "${name}" TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER libc LOCALE '${COLLATION}'`,
                 );
             } catch (error) {
-                if (errorCode(error) !== DUPLICATE_DATABASE) {
+                const code = errorCode(error);
+                if (code !== DUPLICATE_DATABASE && code !== UNIQUE_VIOLATION) {
                     throw error;
                 }
             }

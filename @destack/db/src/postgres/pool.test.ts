@@ -4,6 +4,7 @@ import { testHost } from "@destack/test/host";
 import { TestDatabase } from "../test/database.ts";
 import { environmentOn } from "../test/environment.ts";
 import { PostgresPool } from "./pool.ts";
+import { Uuid } from "@destack/schema";
 
 /** Test against PostgreSQL alone, as the file tests its own connector or host. */
 const onPostgresql = testOn("postgresql");
@@ -131,3 +132,15 @@ onPostgresql(
 function kinds(pending: readonly string[]): string[] {
     return pending.map((line) => line.split(" ")[0] ?? "");
 }
+
+onPostgresql("create one database from many creators at once", async () => {
+    // create the same database from eight pools at once, each its own session
+    const environment = environmentOn(new SimulatedClock(START));
+    const name = `destack_create_${Uuid.v4(environment.random).replaceAll("-", "")}`;
+    const pools = Array.from({ length: 8 }, () => openPool());
+    onTestFinished(() => pools[0]?.drop(name, environment));
+    const created = await Promise.allSettled(pools.map((pool) => pool.create(name, environment)));
+
+    // take the losers' duplicate and unique violation alike as the database created
+    expect(created.map((each) => each.status)).toEqual(pools.map(() => "fulfilled"));
+});
