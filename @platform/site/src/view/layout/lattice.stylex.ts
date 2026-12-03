@@ -1,6 +1,6 @@
 import { measure } from "./measure.stylex";
 import { frame } from "@destack/style/frame.stylex";
-import { color, font, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { color, stroke, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { screen } from "./screen.stylex";
@@ -14,10 +14,10 @@ const RAIL_INK = `color-mix(in srgb, ${color.foreground} 12%, ${color.background
 /** A rail as a line of a star chart's graticule, solid down the page. */
 const CHAIN = `linear-gradient(${RAIL_INK}, ${RAIL_INK})`;
 
-/** The two hairlines edging a band, eight pixels apart, the band's height. */
-const BAND_EDGES = `linear-gradient(to bottom, ${RULE} 0 1px, transparent 0 7px, ${RULE} 0 8px, transparent 0)`;
+/** The hairline edging a band along its top. */
+const BAND_EDGES = `linear-gradient(to bottom, ${RULE} 0 1px, transparent 0)`;
 
-/** The ink of a star's arms where two graticule lines cross. */
+/** The ink of the section cuts beside the rails. */
 const MARK_INK = `color-mix(in srgb, ${color.foreground} 45%, ${color.background})`;
 
 /** The ink of a star's core: the signal orange. */
@@ -31,12 +31,6 @@ const EDGE = "6px";
 
 /** The sizes of the margins' three star tiles, uneven so their stars never line up. */
 const STAR_TILES = "97px 97px, 167px 113px, 389px 271px";
-
-/** The ink of a ruler's ticks along a running head's top rule. */
-const TICK_INK = `color-mix(in srgb, ${color.foreground} 22%, ${color.background})`;
-
-/** A chart's coordinate ticks across the frame, one per column. */
-const TICKS = `repeating-linear-gradient(to right, ${TICK_INK} 0 ${stroke.border}, transparent 0 calc(${measure.width} / ${frame.columns}))`;
 
 /** The blank gap that closes a section before the next one's running head. */
 const GAP = "6rem";
@@ -53,12 +47,6 @@ const STAR_FIELD = [
     `radial-gradient(circle at 131px 17px, ${STAR_FIELD_INK} 1.1px, transparent 1.6px)`,
     `radial-gradient(circle at 74px 149px, color-mix(in srgb, ${swatch.accentSolid} 70%, transparent) 1px, transparent 1.6px)`,
 ].join(", ");
-
-/** A row of crossing marks' horizontal arms, one centred on each rail. */
-const MARK_ARMS = `linear-gradient(to right, ${MARK_INK} ${MARK}, transparent 0 calc(100% - ${MARK}), ${MARK_INK} 0)`;
-
-/** A row of crossing marks' vertical arms, one on each rail. */
-const MARK_STEMS = `linear-gradient(to right, ${MARK_INK} ${stroke.border}, transparent 0 calc(100% - ${stroke.border}), ${MARK_INK} 0)`;
 
 /** A star's core where its arms cross on the left rail, with a faint halo. */
 const CORE_START = `radial-gradient(circle at calc(${MARK} / 2) 50%, ${STAR_INK} 1.5px, color-mix(in srgb, ${STAR_INK} 25%, transparent) 2.5px, transparent 5px)`;
@@ -106,18 +94,14 @@ export const surface = style.defineVars({
     cell: color.background,
 });
 
-/** The rules other site styles draw: the hairline colour, the band and the stave. */
+/** The rules other site styles draw: the hairline colour and the band. */
 export const rule = style.defineConsts({
     /** The colour of every grid rule. */
     color: "color-mix(in srgb, var(--destack-color-foreground) 10%, var(--destack-color-background))",
     /** A heavy rule as a faint strip, drawn across the band's height. */
-    band: "linear-gradient(color-mix(in srgb, var(--destack-color-foreground) 5%, transparent), color-mix(in srgb, var(--destack-color-foreground) 5%, transparent))",
+    band: "linear-gradient(color-mix(in srgb, var(--destack-color-foreground) 2.5%, transparent), color-mix(in srgb, var(--destack-color-foreground) 2.5%, transparent))",
     /** The height of a band. */
     bandHeight: "8px",
-    /** A stack of hairlines spreading apart downwards, as layers come off a stack. */
-    stave: "linear-gradient(to bottom, color-mix(in srgb, var(--destack-color-foreground) 24%, transparent) 0 1px, transparent 0 3px, color-mix(in srgb, var(--destack-color-foreground) 24%, transparent) 0 4px, transparent 0 8px, color-mix(in srgb, var(--destack-color-foreground) 24%, transparent) 0 9px, transparent 0 15px, color-mix(in srgb, var(--destack-color-foreground) 24%, transparent) 0 16px, transparent 0 24px, color-mix(in srgb, var(--destack-color-foreground) 24%, transparent) 0 25px, transparent 0)",
-    /** The height of a stave, its last hairline at the bottom. */
-    staveHeight: "25px",
 });
 
 /** The twelve-column frame and the rules drawn between its cells. */
@@ -175,25 +159,17 @@ export const lattice = style.create({
     interval: {
         backgroundImage: {
             default: [
-                // mark the rails where the closing rule and both band rules cross them
+                // star the rails where the closing rule and both band rules cross them
                 CORE_START,
                 CORE_END,
                 CORE_START,
                 CORE_END,
                 CORE_START,
                 CORE_END,
-                MARK_ARMS,
-                MARK_ARMS,
-                MARK_ARMS,
-                MARK_STEMS,
-                MARK_STEMS,
-                MARK_STEMS,
                 // rule the close and both band edges
                 `linear-gradient(${RULE}, ${RULE})`,
                 `linear-gradient(${RULE}, ${RULE})`,
                 `linear-gradient(${RULE}, ${RULE})`,
-                // tick the band's top rule at each column, as a chart marks its coordinates
-                TICKS,
             ].join(", "),
             [media.maxMd]: [
                 `linear-gradient(${RULE}, ${RULE})`,
@@ -212,13 +188,6 @@ export const lattice = style.create({
                 `center top ${EDGE}`,
                 `center top calc(${EDGE} + ${GAP})`,
                 `center bottom ${EDGE}`,
-                "center top",
-                `center top ${GAP}`,
-                "center bottom",
-                `center top ${EDGE}`,
-                `center top calc(${EDGE} + ${GAP})`,
-                `center bottom ${EDGE}`,
-                `center top calc(${EDGE} + ${GAP} + ${stroke.border})`,
             ].join(", "),
             [media.maxMd]: [
                 `center top ${EDGE}`,
@@ -235,16 +204,9 @@ export const lattice = style.create({
                 `${ARMS_WIDTH} ${MARK}`,
                 `${ARMS_WIDTH} ${MARK}`,
                 `${ARMS_WIDTH} ${MARK}`,
-                `${ARMS_WIDTH} ${stroke.border}`,
-                `${ARMS_WIDTH} ${stroke.border}`,
-                `${ARMS_WIDTH} ${stroke.border}`,
-                `${measure.width} ${MARK}`,
-                `${measure.width} ${MARK}`,
-                `${measure.width} ${MARK}`,
                 `100% ${stroke.border}`,
                 `100% ${stroke.border}`,
                 `100% ${stroke.border}`,
-                `${measure.width} 8px`,
             ].join(", "),
             [media.maxMd]: [
                 `100% ${stroke.border}`,
@@ -283,10 +245,7 @@ export const lattice = style.create({
         color: MARK_INK,
         columnGap: "0.5rem",
         display: { default: "none", "@media (min-width: 1360px)": "flex" },
-        fontFamily: font.code,
         fontSize: "0.75rem",
-        fontWeight: 600,
-        letterSpacing: "0.1em",
         pointerEvents: "none",
         position: "absolute",
         // centre the cut on the band's top rule
@@ -312,27 +271,12 @@ export const lattice = style.create({
         width: "11px",
     },
 
-    /** A stave along the top of a band, its hairlines spreading apart into the band. */
-    stave: {
-        backgroundImage: rule.stave,
-        backgroundRepeat: "no-repeat",
-        backgroundSize: `100% ${rule.staveHeight}`,
-        height: rule.staveHeight,
-        insetInline: 0,
-        pointerEvents: "none",
-        position: "absolute",
-        top: 0,
-    },
-
     /** The zone strip along a sheet's edge: its twelve columns ticked as a chart's coordinates. */
     zones: {
-        backgroundImage: {
-            default: `${TICKS}, ${rule.band}`,
-            [media.maxMd]: "none",
-        },
-        backgroundPosition: `left bottom ${rule.bandHeight}, left bottom`,
+        backgroundImage: { default: rule.band, [media.maxMd]: "none" },
+        backgroundPosition: "left bottom",
         backgroundRepeat: "no-repeat",
-        backgroundSize: `100% 8px, 100% ${rule.bandHeight}`,
+        backgroundSize: `100% ${rule.bandHeight}`,
         display: { default: "grid", [media.maxMd]: "none" },
         gridTemplateColumns: `repeat(${frame.columns}, minmax(0, 1fr))`,
         height: "1.75rem",
@@ -340,7 +284,7 @@ export const lattice = style.create({
 
     /** A zone strip under a sheet's bottom edge, its ruler hung from the top. */
     zonesBottom: {
-        backgroundPosition: `left top ${rule.bandHeight}, left top`,
+        backgroundPosition: "left top",
     },
 
     /** The running head of an interval, set on the frame's width over the dots. */
@@ -357,15 +301,12 @@ export const lattice = style.create({
         position: "absolute",
     },
 
-    /** A guide word of a running head, in small capitals over the dots. */
+    /** A guide word of a running head, over the dots. */
     guide: {
         color: color.mutedForeground,
-        fontFamily: font.code,
-        fontSize: "0.6875rem",
-        letterSpacing: "0.1em",
+        fontSize: "0.75rem",
         lineHeight: "1.5rem",
         paddingInline: "0.625rem",
-        textTransform: "uppercase",
         whiteSpace: "nowrap",
     },
 
@@ -382,10 +323,10 @@ export const lattice = style.create({
 
     /** A row of crossing marks where a full-width edge meets both rails, laid over the edge. */
     crossings: {
-        backgroundImage: `${CORE_START}, ${CORE_END}, ${MARK_ARMS}, ${MARK_STEMS}`,
+        backgroundImage: `${CORE_START}, ${CORE_END}`,
         backgroundPosition: "center",
         backgroundRepeat: "no-repeat",
-        backgroundSize: `${ARMS_WIDTH} ${MARK}, ${ARMS_WIDTH} ${MARK}, ${ARMS_WIDTH} ${stroke.border}, ${measure.width} ${MARK}`,
+        backgroundSize: `${ARMS_WIDTH} ${MARK}, ${ARMS_WIDTH} ${MARK}`,
         display: { default: "block", [media.maxMd]: "none" },
         height: MARK,
         insetInline: 0,

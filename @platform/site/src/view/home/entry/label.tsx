@@ -1,8 +1,8 @@
-import { color, font, swatch } from "@destack/theme/tokens.stylex";
+import { color, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { For, type JSX } from "@destack/view";
-import { typeScale, tracking } from "../../layout/type.stylex";
+import { typeScale } from "../../layout/type.stylex";
 
 /** Label a column of a figure in small capitals, pointing at what follows. */
 export function Label(properties: { children: JSX.Element }) {
@@ -138,13 +138,10 @@ const styles = style.create({
     },
     label: {
         color: color.mutedForeground,
-        fontFamily: font.code,
         fontSize: typeScale.label,
-        letterSpacing: tracking.label,
         margin: 0,
         overflow: "hidden",
         textOverflow: "ellipsis",
-        textTransform: "uppercase",
         whiteSpace: "nowrap",
     },
 });

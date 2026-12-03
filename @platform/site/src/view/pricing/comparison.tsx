@@ -1,12 +1,12 @@
 import { media } from "@destack/style/media.stylex";
-import { color, font, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
+import { color, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 
 import { FigureLabel } from "../home/entry/entry";
 import { Glyph } from "../home/figure/glyph";
 import { measure } from "../layout/measure.stylex";
 import { lattice, paper } from "../layout/lattice.stylex";
-import { typeScale, tracking } from "../layout/type.stylex";
+import { typeScale } from "../layout/type.stylex";
 import { plans } from "../content/generated/pricing";
 import { type Feature, features } from "./feature";
 import { FeatureHint } from "./hint";
@@ -211,14 +211,11 @@ const styles = style.create({
     group: {
         color: color.mutedForeground,
         display: "block",
-        fontFamily: font.code,
         fontSize: typeScale.label,
         fontWeight: weight.regular,
-        letterSpacing: tracking.label,
         paddingBlockEnd: "0.25rem",
         paddingBlockStart: "2rem",
         textAlign: "start",
-        textTransform: "uppercase",
     },
     feature: {
         alignItems: "center",

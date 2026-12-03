@@ -40,7 +40,7 @@ import { siteSearchEntries } from "../content/site";
 import type { PageFormats } from "../content/source";
 import { createDownloads } from "../install/download";
 import { createEventListener } from "@destack/view/primitives/event-listener";
-import { typeScale, tracking } from "./type.stylex";
+import { typeScale } from "./type.stylex";
 
 /** The most results a search shows at once. */
 const RESULT_LIMIT = 10;
@@ -460,12 +460,9 @@ const styles = style.create({
         borderWidth: 0,
         color: color.mutedForeground,
         cursor: "pointer",
-        fontFamily: font.code,
         fontSize: typeScale.label,
-        letterSpacing: tracking.label,
         paddingBlock: "0.125rem",
         paddingInline: space[2],
-        textTransform: "uppercase",
     },
     crumbOn: {
         color: color.foreground,
@@ -488,12 +485,9 @@ const styles = style.create({
     heading: {
         color: color.mutedForeground,
         display: "block",
-        fontFamily: font.code,
         fontSize: typeScale.label,
         fontWeight: weight.regular,
-        letterSpacing: tracking.label,
         paddingBlockStart: space[2],
-        textTransform: "uppercase",
     },
     row: {
         backgroundColor: { default: "transparent", ":is([data-highlighted])": color.muted },

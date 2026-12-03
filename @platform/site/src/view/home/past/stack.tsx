@@ -31,7 +31,7 @@ import { createEventListener } from "@destack/view/primitives/event-listener";
 import { makeIntersectionObserver } from "@destack/view/primitives/intersection-observer";
 import { makeResizeObserver } from "@destack/view/primitives/resize-observer";
 import { makeTimer, Timeout } from "@destack/view/primitives/timer";
-import { typeScale, tracking } from "../../layout/type.stylex";
+import { typeScale } from "../../layout/type.stylex";
 import { requestFrame } from "@destack/view/primitives/raf";
 import { flip } from "../figure/flip";
 import { Cast } from "../figure/cast";
@@ -1062,11 +1062,8 @@ const styles = style.create({
     },
     number: {
         color: color.mutedForeground,
-        fontFamily: font.code,
         fontSize: typeScale.label,
-        letterSpacing: tracking.label,
         lineHeight: "1rem",
-        textTransform: "uppercase",
         transition: `color ${motion.durationShort} ${motion.easingStandard}`,
         whiteSpace: "nowrap",
     },

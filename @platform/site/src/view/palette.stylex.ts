@@ -35,7 +35,7 @@ export const palette = style.defineConsts({
     /** The cream of owned plates and of drawings on dark fields. */
     cream: "#f1eadb",
     /** The night field behind dark drawings. */
-    night: "#0b2029",
+    night: "#0f191e",
     /** The deep space field behind illustrations. */
     space: "#081723",
     /** The green ink. */

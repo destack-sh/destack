@@ -1,7 +1,7 @@
-import { color, font } from "@destack/theme/tokens.stylex";
+import { color } from "@destack/theme/tokens.stylex";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
-import { typeScale, tracking } from "../../layout/type.stylex";
+import { typeScale } from "../../layout/type.stylex";
 
 /** The team sizes a bill can be read for. */
 export const teams = [1, 5, 25, 100] as const;
@@ -57,12 +57,9 @@ const styles = style.create({
         color: color.mutedForeground,
         display: "inline-flex",
         flexShrink: 0,
-        fontFamily: font.code,
         fontSize: typeScale.label,
         gap: "0.5rem",
-        letterSpacing: tracking.label,
         marginBlock: "-0.25rem",
-        textTransform: "uppercase",
     },
     track: {
         borderColor: color.border,

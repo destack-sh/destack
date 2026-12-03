@@ -5,7 +5,7 @@ import { DEFAULT_DISPLAY } from "@destack/theme";
 import type { ParentProps } from "@destack/view";
 import { AppearanceScript, destackFonts, Font, Viewport } from "@destack/view/document";
 import { HydrationScript } from "@destack/view/static";
-import { skyScript } from "./effect/sky";
+import { Sky } from "@destack/ui/sky";
 import { destackTheme } from "@destack/theme/declare";
 
 /** The theme root's custom properties, following the system appearance until one is picked. */
@@ -35,7 +35,7 @@ export default function Document(properties: ParentProps) {
                 <meta charset="utf-8" />
                 <Viewport colorScheme="light dark" />
                 <AppearanceScript />
-                <script innerHTML={skyScript} />
+                <script innerHTML={Sky.zurich.script()} />
                 {destackFonts.map((font) => (
                     <Font font={font} />
                 ))}

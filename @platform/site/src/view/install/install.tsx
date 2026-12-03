@@ -9,7 +9,7 @@ import { type Download, type System, systems } from "./catalog";
 import { createDownloads } from "./download";
 import { Glyph } from "../home/figure/glyph";
 import { createCopy } from "../layout/copy";
-import { tracking, typeScale } from "../layout/type.stylex";
+import { typeScale } from "../layout/type.stylex";
 import { brand } from "../brand";
 
 /** The detected system and published build the download field shows. */
@@ -185,8 +185,7 @@ const styles = style.create({
             default: color.background,
             ":hover": { default: null, [media.hover]: color.muted },
         },
-        borderColor: color.foreground,
-        borderRadius: 0,
+        borderColor: `color-mix(in srgb, ${color.foreground} 16%, transparent)`,
         borderStyle: "solid",
         borderWidth: stroke.border,
         boxSizing: "border-box",
@@ -223,12 +222,9 @@ const styles = style.create({
         transform: "none",
     },
     soon: {
-        fontFamily: font.code,
         fontSize: typeScale.label,
         fontWeight: 600,
-        letterSpacing: tracking.label,
         paddingInline: "0.625rem",
-        textTransform: "uppercase",
     },
     product: {
         alignItems: "center",

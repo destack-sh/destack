@@ -1,7 +1,7 @@
 import { present } from "@destack/schema";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
-import { color, font, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
+import { color, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 
 import { machines, units } from "../content/generated/pricing";
 import { FigureLabel } from "../home/entry/entry";
@@ -185,10 +185,7 @@ function UnitName(properties: { unit: Unit }) {
 const styles = style.create({
     caption: {
         color: color.mutedForeground,
-        fontFamily: font.code,
         fontSize: typeScale.label,
-        letterSpacing: tracking.label,
-        textTransform: "uppercase",
         whiteSpace: "nowrap",
     },
     card: {
@@ -288,13 +285,10 @@ const styles = style.create({
         borderBottomStyle: "solid",
         borderBottomWidth: stroke.border,
         color: color.mutedForeground,
-        fontFamily: font.code,
         fontSize: typeScale.label,
         fontWeight: weight.regular,
-        letterSpacing: tracking.label,
         paddingBlockEnd: "0.75rem",
         textAlign: "start",
-        textTransform: "uppercase",
         whiteSpace: "nowrap",
     },
     end: {

@@ -24,7 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { palette } from "../palette.stylex";
 import { media } from "@destack/style/media.stylex";
 import { ImageMetadata, Picture } from "@destack/view/media";
-import { typeScale, tracking } from "../layout/type.stylex";
+import { typeScale } from "../layout/type.stylex";
 
 /** The components that stand in for the elements of the site's articles. */
 export const blocks: ContentComponents = {
@@ -357,10 +357,7 @@ const styles = style.create({
     },
     abstractLabel: {
         color: color.mutedForeground,
-        fontFamily: font.code,
         fontSize: typeScale.label,
-        letterSpacing: tracking.label,
-        textTransform: "uppercase",
     },
     abstractBody: {
         color: color.foreground,
@@ -373,14 +370,11 @@ const styles = style.create({
         color: swatch.accentSolid,
         columnGap: space[1],
         display: "inline-flex",
-        fontFamily: font.code,
         fontSize: typeScale.small,
-        letterSpacing: tracking.label,
         textDecorationLine: {
             default: "none",
             ":hover": { default: null, [media.hover]: "underline" },
         },
-        textTransform: "uppercase",
         textUnderlineOffset: "0.25em",
     },
     skipIcon: {
@@ -418,11 +412,8 @@ const styles = style.create({
     label: {
         color: swatch.accentSolid,
         flexShrink: 0,
-        fontFamily: font.code,
         fontSize: typeScale.label,
         fontWeight: weight.semibold,
-        letterSpacing: tracking.label,
-        textTransform: "uppercase",
     },
     player: {
         aspectRatio: "16 / 9",

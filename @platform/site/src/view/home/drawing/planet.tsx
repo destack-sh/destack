@@ -4,7 +4,7 @@ import { color } from "@destack/theme/tokens.stylex";
 import { createEffect, createSignal, useEnvironment, untrack } from "@destack/view";
 import { loopFrames } from "@destack/view/primitives/raf";
 
-import { planet } from "../../layout/mark";
+import { planet } from "@destack/theme/mark";
 import { CANVAS, CHANGE, DrawingFrame, INK, Sketch, stageOf } from "./drawing";
 
 /** The drawing's scale: CSS pixels per unit of the mark. */
