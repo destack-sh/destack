@@ -390,7 +390,7 @@ async function createUser(
             const row = Table.record(source, Table.completeRow(source, homed));
             await transaction.write({ table: source, before: null, after: row });
 
-            // make it the owner of its scope, its public profile shown to anyone
+            // create its scope, its public profile shown to anyone
             const self = principal.user.reference(Scope.universe.id, userId);
             const caller = AccessContext.of(Caller.of(self), now);
             await new Authorization(
@@ -398,7 +398,7 @@ async function createUser(
                 transaction,
                 () => caller,
                 objects.environment,
-            ).create(self, User.creation(self));
+            ).create(self, User.creation());
 
             // create its personal account and home as the person
             await objects.mutate(

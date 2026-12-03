@@ -145,12 +145,9 @@ export type User = SelectRecord<typeof user.table>;
 
 /** Users: their access at birth, their identification and their standing. */
 export const User = {
-    /** Build a person's access at birth: their scope's owner, shown to anyone. */
-    creation(self: Subject) {
-        return {
-            owner: self,
-            relationships: [{ relation: "public", subject: anyone.reference("*", "*") }],
-        };
+    /** Build a person's access at birth: shown to anyone, owning their scope as its principal. */
+    creation() {
+        return { relationships: [{ relation: "public", subject: anyone.reference("*", "*") }] };
     },
 
     /** Read the user of a subject key, refusing another principal's key. */
