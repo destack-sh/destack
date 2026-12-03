@@ -163,12 +163,15 @@ async function openSample(
         }
     }
 
-    // offer the package's actions on the view's types until it closes
+    // offer the package's actions and keyed setters on the view's types until it closes
     for (const declaration of properties.actions) {
         const action = view.action(declaration);
         if (action !== undefined) {
             signal.addEventListener("abort", actions.offer(action), { once: true });
         }
+    }
+    for (const setter of view.setters()) {
+        signal.addEventListener("abort", actions.offer(setter), { once: true });
     }
     actions.attach({ clients, scope: SAMPLE_SPACE });
 

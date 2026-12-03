@@ -261,6 +261,13 @@ export class View {
         return this.objects.find((each) => each.package.id === packageId && each.name === type);
     }
 
+    /** List the setters of the types the view opens that a key binds. */
+    setters(): Action[] {
+        return this.objects
+            .flatMap((object) => object.setters())
+            .filter((setter) => setter.keybinding !== undefined);
+    }
+
     /** Bind a declared action to the types the view opens, absent where it calls others. */
     action({ name, description }: ActionDeclaration): Action | undefined {
         // require the type it calls and every type its inputs take

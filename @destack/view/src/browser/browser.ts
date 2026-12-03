@@ -207,7 +207,7 @@ export async function mount(
                 ),
             );
 
-            // act on the object the view opened for, and offer the package's actions on the types it opens
+            // act on the object the view opened for, and offer the package's actions and keyed setters on the types it opens
             const { target } = context;
             if (target !== undefined) {
                 actions.provide(() => Place.current(target));
@@ -217,6 +217,9 @@ export async function mount(
                 if (action !== undefined) {
                     actions.offer(action);
                 }
+            }
+            for (const setter of view.setters()) {
+                actions.offer(setter);
             }
 
             // localize the page in its person's language once its own package's catalogs arrive
