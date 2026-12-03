@@ -1003,6 +1003,11 @@
             "locations": ["src/timeline/drag.ts"],
             "translation": "Aan het einde"
         },
+        "1fkid8hxxtfdg": {
+            "source": "The sky over Zurich just after sunset, warm in the west.",
+            "locations": ["src/canvas/canvas.browser.scenario.tsx"],
+            "translation": "De hemel boven Zürich net na zonsondergang, warm in het westen."
+        },
         "1foba577lfogn": {
             "source": "Disabled",
             "context": "label",
@@ -4921,6 +4926,11 @@
             "locations": ["src/action/action.ts"],
             "translation": "Zoom"
         },
+        "2y5yxd9xynrn9": {
+            "source": "The sky over Zurich late in the evening, its stars out.",
+            "locations": ["src/canvas/canvas.browser.scenario.tsx"],
+            "translation": "De hemel boven Zürich laat op de avond, met zijn sterren."
+        },
         "2y6hvvikyrl1t": {
             "source": "The image size popover open beside its trigger.",
             "locations": ["src/popover/popover.scenario.tsx"],
@@ -5815,6 +5825,11 @@
             "source": "Widen the panel to its limit with Home on its splitter.",
             "locations": ["src/peek/peek.browser.scenario.tsx"],
             "translation": "Het paneel met Home op zijn scheiding tot de grens verbreden."
+        },
+        "3boo3czvdzm3p": {
+            "source": "The sky over Zurich at noon, a clean day's blue.",
+            "locations": ["src/canvas/canvas.browser.scenario.tsx"],
+            "translation": "De hemel boven Zürich om twaalf uur, in helder daglichtblauw."
         },
         "3bry4x69ubd8w": {
             "source": "Inner shadow",
