@@ -18,7 +18,12 @@ import {
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { schema, type JsonValue, present } from "@destack/schema";
-import { type ActionHandler, ActionRegistry, type ActionQuestion } from "./action.ts";
+import {
+    type ActionHandler,
+    ActionRegistry,
+    type ActionQuestion,
+    provideOnPage,
+} from "./action.ts";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import type { Environment } from "@destack/environment";
@@ -854,6 +859,35 @@ test("take stored types listed at a replica's level for any object", () => {
             )
             .map(({ name }) => name),
     ).toEqual(["card"]);
+});
+
+test("give the page a place that follows its component", () => {
+    // give the page the current card, then another, then nothing once the component goes
+    const actions = new ActionRegistry();
+    const [current, setCurrent] = createSignal(card.policy.reference("board-1", "card-1"));
+    const { unmount } = render(
+        () => {
+            provideOnPage(() => Place.current(current()));
+
+            return <output />;
+        },
+        { actions },
+    );
+    const shown = () => {
+        flush();
+
+        return actions.places(null).map((place) => JSON.stringify(place));
+    };
+    const first = shown();
+    setCurrent(card.policy.reference("board-1", "card-2"));
+    const second = shown();
+    unmount();
+
+    expect([first, second, shown()]).toEqual([
+        [JSON.stringify(Place.current(card.policy.reference("board-1", "card-1")))],
+        [JSON.stringify(Place.current(card.policy.reference("board-1", "card-2")))],
+        [],
+    ]);
 });
 
 test("pick from search results", async () => {
