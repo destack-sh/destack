@@ -15,6 +15,7 @@ import {
     type ViewCategory,
     ViewDescription,
     ViewPresentationPriority,
+    ViewPath,
 } from "@destack/package/manifest";
 import { type Identifier, present, schema, Text } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -26,7 +27,6 @@ import {
     PATH_PARAMETER,
     type ViewDeclaration,
     ViewAddress,
-    ViewPath,
 } from "@destack/view/declare";
 import { StackError } from "../error/index.ts";
 import { type Installation, installation, InstallationView } from "../object/index.ts";

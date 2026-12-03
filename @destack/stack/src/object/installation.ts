@@ -1,5 +1,4 @@
 import { RequestedPermission } from "@destack/account/authentication";
-import { ViewPath } from "@destack/view/declare";
 import {
     AccessContext,
     Caller,
@@ -56,7 +55,7 @@ import {
     PackageVersion,
     Sandbox,
 } from "@destack/package";
-import { type BuildReader, ViewDescription } from "@destack/package/manifest";
+import { type BuildReader, ViewDescription, ViewLink, ViewPath } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
@@ -174,6 +173,8 @@ export const installation = defineObject(
             title: field.message().optional(),
             /** The installed package's main view, absent for a service without one. */
             view: field.string(DeclarationName).optional(),
+            /** The main view's places, which a space's navigation lists under the installation. */
+            links: field.json(schema.array(ViewLink)).default([]),
             /** The digest of the objects the installation last bound as their consumer. */
             bound: field.string(Digest).optional(),
             /** The object type a waiting installation waits for, by its reference key. */
@@ -417,7 +418,7 @@ export type Serving =
     | { readonly revisionId: Identifier<"installation-revision"> }
     | { readonly reason: ServingReason; readonly message: string };
 
-/** How an installation's package presents itself: its title, icon, hue and main view. */
+/** How an installation's package presents itself: title, icon, hue, main view and places. */
 export interface InstallationPresentation {
     /** The package's title. */
     readonly title: Message;
@@ -427,6 +428,8 @@ export interface InstallationPresentation {
     readonly color: Hue;
     /** The package's main view, null for a service. */
     readonly view: string | null;
+    /** The main view's places, none for a service. */
+    readonly links: readonly ViewLink[];
 }
 
 /** How an installation's package presents itself. */
@@ -439,11 +442,13 @@ export const InstallationPresentation = {
             return null;
         }
 
-        // take its main view, none for a service
+        // take its main view and its places, none for a service
         const { title, icon, color } = declared;
-        const view = ViewDescription.main(ViewDescription.list(build.manifest)) ?? null;
+        const views = ViewDescription.list(build.manifest);
+        const view = ViewDescription.main(views) ?? null;
+        const links = view === null ? [] : present(views[view], `view '${view}'`).links;
 
-        return { title, icon: { icon }, color, view };
+        return { title, icon: { icon }, color, view, links };
     },
 };
 
