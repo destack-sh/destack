@@ -11,7 +11,7 @@ import { defineView } from "../declare/view.ts";
 import { useClient, useQuery, useSetting } from "../scope/index.ts";
 import { recents } from "../palette/setting.ts";
 import { useSearch } from "../scope/search.ts";
-import { useView } from "../page/context.ts";
+import { useTelemetry, useView } from "../page/context.ts";
 import { useActions } from "../page/action.ts";
 import { useLocale } from "../page/locale.ts";
 import { createSignal, onSettled, untrack } from "solid-js";
@@ -92,6 +92,39 @@ test("render over a scenario's calls", async () => {
 
     // list the cards in the view's order
     await changed(element, () => element.textContent === "ApplesBread", RENDER_MILLISECONDS);
+});
+
+/** Report the view's telemetry, as a page gives it. */
+function Traced() {
+    const telemetry = useTelemetry();
+
+    return <p>{typeof telemetry.track === "function" ? "Traced" : "Untraced"}</p>;
+}
+
+/** A view that reads its package's telemetry. */
+const traced = defineView({
+    name: "traced",
+    title: t`Traced`,
+    objects: [card],
+    component: async () => ({ default: Traced }),
+});
+
+/** The view reading its telemetry. */
+export const tracedOpen = defineScenario({
+    of: traced,
+    interaction: viewInteraction,
+    name: "open",
+    description: t`The view reading its telemetry.`,
+});
+
+test("mount a view under its package's telemetry", async () => {
+    // render the view as a page mounts it, which gives it its package's telemetry
+    const element = document.createElement("main");
+    onTestFinished(
+        renderScenario(element, { scenario: tracedOpen, objects: [card] }, testBrowser()),
+    );
+
+    await changed(element, () => element.textContent === "Traced", RENDER_MILLISECONDS);
 });
 
 /** Count the cards the universe holds. */

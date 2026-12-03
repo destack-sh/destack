@@ -28,7 +28,9 @@ import type { View } from "../declare/view.ts";
 import { type Component, type JSX, createComponent } from "../solid/component.ts";
 import { Loading } from "../solid/flow.ts";
 import { createMemo, onCleanup } from "../solid/reactive.ts";
-import { useEnvironment, type ViewMount, ViewMountContext } from "../page/context.ts";
+import { useEnvironment, type ViewMount } from "../page/context.ts";
+import { useLocale } from "../page/locale.ts";
+import { ViewRoot } from "../page/mount.ts";
 import { type ActionRegistry, useActions } from "../page/action.ts";
 import type { ActionDeclaration } from "../palette/keybinding.ts";
 
@@ -75,6 +77,7 @@ export function ViewPreview(properties: ViewPreviewProperties): JSX.Element {
     // open the preview and load the view's component as the world's work, closing it on unmount
     const environment = useEnvironment();
     const actions = useActions();
+    const localization = useLocale();
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     const opened = createMemo(() =>
@@ -85,10 +88,15 @@ export function ViewPreview(properties: ViewPreviewProperties): JSX.Element {
 
     return createComponent(Loading, {
         get children() {
+            // mount the view as a page does, under its package's telemetry and the frame's locale
             const { component, mount } = opened();
 
-            return createComponent(ViewMountContext, {
-                value: mount,
+            return createComponent(ViewRoot, {
+                package: properties.view.package,
+                environment,
+                actions,
+                localization,
+                mount,
                 get children() {
                     return createComponent(component, {});
                 },
