@@ -218,6 +218,9 @@ export async function mount(
                     actions.offer(action);
                 }
             }
+            for (const shortcut of view.shortcuts()) {
+                actions.offer(shortcut);
+            }
 
             // localize the page in its person's language once its own package's catalogs arrive
             const localizing = await PageLocalization.open(setLocalization, {
