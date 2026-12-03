@@ -64,7 +64,7 @@ import type { DnsResolver } from "../server/dns-resolver.ts";
 import { freshHandle, TestPerson, type TestSignIn } from "./person.ts";
 import { authenticatorCode, Enrollment } from "./authenticator.ts";
 import { sudo } from "../authentication/sudo.ts";
-import type { Mail, MailTransport } from "@destack/mail/transport";
+import { Outbox } from "@destack/mail/outbox";
 import { Simulation, type SimulatedClock } from "@destack/environment/simulation";
 import { Pkce } from "@destack/access/token";
 import { testSimulationOptions } from "@destack/test/world";
@@ -356,7 +356,7 @@ interface Served {
     /** The published releases declaring settings, by package and version. */
     readonly releases: Map<string, Promise<BuildReader>>;
     /** The email sign-in mailed. */
-    readonly mail: TestMail;
+    readonly mail: Outbox;
     /** The accounts' plans the universe decides tenancies and domains by. */
     readonly entitlement: TestEntitlement;
     /** The issuer as native clients call it. */
@@ -402,7 +402,7 @@ export class TestAccount implements AsyncDisposable {
     /** Who serves the platform's homes. */
     readonly homes: HomeServer;
     /** The email sign-in mailed. */
-    readonly #mail: TestMail;
+    readonly #mail: Outbox;
     /** The authenticator enrollments of the people who step up, by user. */
     readonly #authenticators: Map<Identifier<"user">, string>;
     /** The sessions of the people with an authenticator, by email, refreshed at each sign-in. */
@@ -616,7 +616,7 @@ export class TestAccount implements AsyncDisposable {
     ): Promise<{ readonly person: TestPerson; readonly browser: TestBrowser }> {
         // sign in by the mailed code
         const browser = this.browser();
-        await browser.signIn(email, () => this.code(), {
+        await browser.signUp(email, () => this.code(), {
             ...SIGN_UP,
             name: email,
             handle,
@@ -724,12 +724,12 @@ export class TestAccount implements AsyncDisposable {
     }
 
     /** Read the sign-in links mailed so far, oldest first. */
-    links(): ReturnType<TestMail["links"]> {
+    links(): ReturnType<Outbox["links"]> {
         return this.#mail.links();
     }
 
     /** Read the one-use codes mailed so far with what each is for, oldest first. */
-    codes(): ReturnType<TestMail["codes"]> {
+    codes(): ReturnType<Outbox["codes"]> {
         return this.#mail.codes();
     }
 
@@ -745,7 +745,7 @@ export class TestAccount implements AsyncDisposable {
         language: string = SIGN_UP.locale,
         send: Fetch = (request) => this.fetch(request),
     ): TestBrowser {
-        return new TestBrowser(ISSUER, send, language);
+        return new TestBrowser(ISSUER, send, language, this.environment);
     }
 
     /** Authorize a client with PKCE in a signed-in browser, approve it, and redeem its code. */
@@ -1140,7 +1140,7 @@ export class TestAccount implements AsyncDisposable {
         }
 
         // sign in with the universe's identity, mailing links and codes to the test mail
-        const mail = new TestMail();
+        const mail = Outbox.memory();
         const authenticate = async (keyring: Keyring) =>
             BetterAuthAuthenticator.create({
                 keystore: await IdentityKeystore.universe(
@@ -1195,8 +1195,19 @@ export class TestAccount implements AsyncDisposable {
 
                     return new Request(request, { headers });
                 },
-                authenticate: (request, audience) =>
-                    AccountAuthentication.bearer(request, verifier, { audience, now: clock.now() }),
+                authenticate: async (request, audience) => {
+                    // take a bearer token, else the session of the universe's own pages at the issuer's package
+                    const bearer = await AccountAuthentication.bearer(request, verifier, {
+                        audience,
+                        now: clock.now(),
+                    });
+                    const isIssuer = audience === accountPackage.id;
+
+                    return (
+                        bearer ??
+                        (isIssuer ? await authenticator.authenticate(request, audience) : undefined)
+                    );
+                },
             },
         });
         await served.ready();
@@ -1419,37 +1430,6 @@ export interface TestAuthorization {
     readonly state: string;
     /** The package its tokens are for as a resource, none for a registered client's own tokens. */
     readonly resource: string | null;
-}
-
-/** The email sign-in mailed, stored as the platform's account would send it. */
-export class TestMail implements MailTransport {
-    /** The mailed emails, oldest first. */
-    readonly #mail: { readonly email: string; readonly text: string }[] = [];
-
-    /** Store an email sign-in mails to an address. */
-    async send(mail: Mail): Promise<void> {
-        this.#mail.push({ email: mail.to, text: mail.text });
-    }
-
-    /** Read the sign-in links mailed so far, oldest first. */
-    async links(): Promise<{ readonly email: string; readonly url: string }[]> {
-        return this.#mail.flatMap(({ email, text }) => {
-            const [url] = /https?:\/\/\S+/u.exec(text) ?? [];
-
-            return url === undefined ? [] : [{ email, url }];
-        });
-    }
-
-    /** Read the one-use codes mailed so far with what each is for, oldest first. */
-    async codes(): Promise<
-        { readonly email: string; readonly otp: string; readonly purpose: string }[]
-    > {
-        return this.#mail.flatMap(({ email, text }) => {
-            const [, purpose, otp] = /Your Destack (.+) code is (\S+)\./u.exec(text) ?? [];
-
-            return purpose === undefined || otp === undefined ? [] : [{ email, otp, purpose }];
-        });
-    }
 }
 
 /** Declare a managed machine of the universe serving a region, storing its keychain. */

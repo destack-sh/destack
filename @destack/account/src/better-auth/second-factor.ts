@@ -1,4 +1,5 @@
 import type { BetterAuthPlugin } from "better-auth";
+import { AUTHENTICATOR_PATH, RECOVERY_PATH } from "../authentication/path.ts";
 import {
     APIError,
     createAuthEndpoint,
@@ -99,7 +100,7 @@ export function betterAuthSecondFactor(options: SecondFactorOptions): BetterAuth
 
             /** Accept a code, confirming an enrollment or answering a challenge. */
             verifyFactor: createAuthEndpoint(
-                "/two-factor/verify-totp",
+                AUTHENTICATOR_PATH,
                 { method: "POST", body: CodeBody },
                 async (context) =>
                     refusing(async () => {
@@ -136,7 +137,7 @@ export function betterAuthSecondFactor(options: SecondFactorOptions): BetterAuth
 
             /** Answer a sign-in's challenge with a recovery code, spending it. */
             recoverFactor: createAuthEndpoint(
-                "/two-factor/verify-backup-code",
+                RECOVERY_PATH,
                 { method: "POST", body: CodeBody },
                 async (context) =>
                     refusing(() =>
