@@ -32,7 +32,11 @@ const styles = style.create({
         height: VIEWPORT_HEIGHT,
         paddingBlock: space[2],
         backgroundColor: color.sidebar,
-        borderInlineEndWidth: stroke.border,
+        // sit flush on the chrome before a sidebar that insets the main content
+        borderInlineEndWidth: {
+            default: stroke.border,
+            [style.when.siblingAfter(':is([data-slot="sidebar"][data-variant="inset"])')]: 0,
+        },
         borderInlineEndStyle: "solid",
         borderInlineEndColor: color.border,
     },

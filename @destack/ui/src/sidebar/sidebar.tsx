@@ -79,6 +79,9 @@ const SidebarContext = createContext<SidebarControl | null>(null);
 /** The height of the app: its host's size container, else the small viewport. */
 const VIEWPORT_HEIGHT = "100cqh";
 
+/** The selector of a sidebar that holds the main content inset beside it. */
+const INSET_SIDEBAR = ':is([data-slot="sidebar"][data-variant="inset"])';
+
 /** The styles of a sidebar and its elements. */
 const styles = style.create({
     wrapper: {
@@ -119,6 +122,11 @@ const styles = style.create({
         borderInlineStartStyle: "solid",
         borderInlineStartWidth: stroke.border,
         borderInlineStartColor: color.border,
+    },
+    // sit flush on the chrome, the main content inset beside it as the card
+    flush: {
+        borderInlineStartWidth: 0,
+        borderInlineEndWidth: 0,
     },
     floating: {
         height: `calc(${VIEWPORT_HEIGHT} - 2 * ${space[2]})`,
@@ -169,6 +177,20 @@ const styles = style.create({
         flexDirection: "column",
         minWidth: 0,
         backgroundColor: color.background,
+    },
+    // sit as a card on the chrome beside an inset sidebar
+    card: {
+        height: {
+            default: null,
+            [style.when.siblingBefore(INSET_SIDEBAR)]: `calc(${VIEWPORT_HEIGHT} - 2 * ${space[2]})`,
+        },
+        margin: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: space[2] },
+        marginInlineStart: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: 0 },
+        overflow: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: "hidden" },
+        borderStyle: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: "solid" },
+        borderWidth: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: stroke.border },
+        borderColor: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: color.border },
+        borderRadius: { default: null, [style.when.siblingBefore(INSET_SIDEBAR)]: radius[3] },
     },
     header: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
     footer: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
@@ -678,7 +700,8 @@ export const Sidebar = defineComponent({
                         styles.sidebar,
                         properties.collapsible !== "none" && styles.collapsing,
                         styles[properties.side],
-                        properties.variant === "sidebar" ? null : styles.floating,
+                        properties.variant === "floating" && styles.floating,
+                        properties.variant === "inset" && styles.flush,
                         sizing(),
                         (control.isResizing() || control.isInstant()) && styles.resizing,
                     ],
@@ -839,7 +862,7 @@ export function SidebarRail(
 export function SidebarInset(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
-    return renderElement("main", "sidebar-inset", properties, styles.inset);
+    return renderElement("main", "sidebar-inset", properties, [styles.inset, styles.card]);
 }
 
 /** Render the top of the sidebar. */
