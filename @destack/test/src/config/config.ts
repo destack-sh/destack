@@ -46,7 +46,7 @@ function withCaches(
 const POLL_INTERVAL = 5;
 
 /** A test tier: how a test costs, which sets when it counts as slow and when as hung. */
-export type TestTier = "unit" | "scenario" | "bench";
+export type TestTier = keyof typeof TEST_TIERS;
 
 /** The milliseconds after which a tier's test is reported as slow, and fails as hung. */
 export const TEST_TIERS = {
@@ -56,7 +56,7 @@ export const TEST_TIERS = {
     scenario: { slow: 5_000, hang: 60_000 },
     /** A measurement, its world's setup included, reported by its own numbers and never as slow. */
     bench: { slow: 600_000, hang: 600_000 },
-} as const satisfies Record<TestTier, { readonly slow: number; readonly hang: number }>;
+} as const satisfies Record<string, { readonly slow: number; readonly hang: number }>;
 
 /** The variable listing the tiers a run includes, comma separated, every tier when absent. */
 export const TIERS_VARIABLE = "DESTACK_TEST_TIERS";
