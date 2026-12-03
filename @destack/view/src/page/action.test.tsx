@@ -473,6 +473,26 @@ test("report failed actions", async () => {
     });
 });
 
+test("span a run to the frame painting its result", async () => {
+    // run a handled action on a page spanning its actions
+    const { simulation, tab } = testWorld();
+    const actions = new ActionRegistry({ environment: tab });
+    actions.handle(bold, { run: () => undefined });
+    await actions.run(bold, null);
+    const spanned = () =>
+        simulation.telemetry.spans
+            .filter((span) => span.name === "destack.view.action")
+            .map((span) => span.attributes["destack.action.key"]);
+
+    // expect the span open until the next frame paints, then one ended with the action's key
+    const before = spanned();
+    await frame();
+    expect({ before, after: spanned() }).toEqual({
+        before: [],
+        after: [DeclarationReference.key(bold.reference)],
+    });
+});
+
 /** A board with cards. */
 const board = defineObject({
     name: "board",

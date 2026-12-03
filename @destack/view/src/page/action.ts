@@ -184,6 +184,8 @@ export interface ActionRegistryOptions {
     readonly keybindings?: Accessor<Readonly<Record<string, Shortcut | null>>>;
     /** The keys the view binds to actions, by declaration key. */
     readonly keys?: Readonly<Record<DeclarationKey, ActionKeybinding>>;
+    /** The page's environment, whose display paints each run's result, absent off a page. */
+    readonly environment?: BrowserEnvironment;
 }
 
 /** The actions a running page's components handle, and the objects the person selects in it. */
@@ -216,6 +218,8 @@ export class ActionRegistry {
     readonly #keybindings: Accessor<Readonly<Record<string, Shortcut | null>>>;
     /** The keys the view binds to actions, by action name, over the actions' own. */
     readonly #keys: Readonly<Record<DeclarationKey, ActionKeybinding>>;
+    /** The page's environment, which spans each run, absent off a page. */
+    readonly #environment: BrowserEnvironment | undefined;
     /** The strokes a person types of shortcuts pressed after one another. */
     readonly sequence = new ShortcutSequence<DeclarationReference>();
     /** Count the changes to the handlers, which readers of the actions follow. */
@@ -232,6 +236,7 @@ export class ActionRegistry {
         // follow the changes to the handlers, binding the view's keys over the actions' own
         this.#keybindings = options.keybindings ?? (() => ({}));
         this.#keys = options.keys ?? {};
+        this.#environment = options.environment;
         const [revision, setRevision] = createSignal(0, { ownedWrite: true });
         this.#revision = revision;
         this.#setRevision = setRevision;
@@ -938,24 +943,54 @@ export class ActionRegistry {
         }
         const resolved = this.#resolve(action, element, { ...own, ...answers });
 
-        // mark the run, so undo assigns its changes and focuses where it ran
-        this.#undo?.act({ action, place: element });
+        // span the run from its settled inputs to the frame painting its result
+        const ran = this.#span(key);
+        try {
+            // mark the run, so undo assigns its changes and focuses where it ran
+            this.#undo?.act({ action, place: element });
 
-        // call its method in the space of each target, or hand the handler what its inputs take
-        if (call !== undefined && client !== undefined && handler === undefined) {
-            return this.#perform(action, call, client, resolved);
+            // call its method in the space of each target, or hand the handler what its inputs take
+            if (call !== undefined && client !== undefined && handler === undefined) {
+                return await this.#perform(action, call, client, resolved);
+            }
+            const refused = action.inputs.find((input) => {
+                const value = resolved.values[input.name];
+
+                return value !== undefined && !input.takes(value);
+            });
+            if (refused !== undefined) {
+                throw new TypeError(`input '${refused.name}' of action '${key}' is invalid`);
+            }
+            await handler?.run({ element, values: resolved.values });
+
+            return [];
+        } catch (error: unknown) {
+            ran?.reject(error);
+            throw error;
+        } finally {
+            ran?.resolve();
         }
-        const refused = action.inputs.find((input) => {
-            const value = resolved.values[input.name];
+    }
 
-            return value !== undefined && !input.takes(value);
-        });
-        if (refused !== undefined) {
-            throw new TypeError(`input '${refused.name}' of action '${key}' is invalid`);
+    /** Span a run until its caller settles it and the next frame paints, none off a page. */
+    #span(key: string): PromiseWithResolvers<void> | undefined {
+        // span nothing off a page
+        const environment = this.#environment;
+        if (environment === undefined) {
+            return undefined;
         }
-        await handler?.run({ element, values: resolved.values });
 
-        return [];
+        // end the span on the frame after the run, recording its failure, which its caller handles
+        const ran = Promise.withResolvers<void>();
+        const attributes = { "destack.action.key": key };
+        void TelemetryScope.of(import.meta.destack.package, environment.telemetry)
+            .span("destack.view.action", attributes, async () => {
+                await ran.promise;
+                await environment.display.frame();
+            })
+            .catch(() => undefined);
+
+        return ran;
     }
 
     /** Resolve an action's inputs at an element from what is given and the places around. */

@@ -77,10 +77,11 @@ export function createRouter<const Routes extends readonly solid.RouteDefinition
         if (isServer || configuration.history !== undefined) {
             return plain(properties);
         }
-        const { navigation } = useEnvironment();
+        const environment = useEnvironment();
+        const { navigation } = environment;
         const tab =
             routers.get(navigation) ??
-            solid.createRouter({ ...configuration, history: navigationHistory(navigation) });
+            solid.createRouter({ ...configuration, history: navigationHistory(environment) });
         routers.set(navigation, tab);
 
         return tab(properties);
