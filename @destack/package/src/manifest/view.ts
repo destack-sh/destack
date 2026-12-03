@@ -187,6 +187,41 @@ export const ViewDescription = Object.assign(viewDescription, {
         return mains[0];
     },
 
+    /** Find the static site an origin serves: the named static view, else the only one. */
+    site(
+        outputs: Readonly<
+            Record<
+                string,
+                {
+                    readonly directory: string;
+                    readonly views: Readonly<Record<string, Pick<ViewDescription, "render">>>;
+                }
+            >
+        >,
+        view: string | undefined,
+    ): { readonly name: string; readonly pages: string; readonly assets: string } | undefined {
+        // list each static view with the directory of its pages
+        const sites = Object.values(outputs).flatMap((output) =>
+            Object.entries(output.views)
+                .filter(([, description]) => description.render.mode === "static")
+                .map(([name]) => ({
+                    name,
+                    pages: ViewDescription.pages(output, name),
+                    assets: ViewDescription.assets(output),
+                })),
+        );
+
+        // take the named view, else the one there is, refusing two
+        if (view === undefined && sites.length > 1) {
+            throw PackageError.of(
+                "VIEW_SITE_INVALID",
+                `static site is invalid: views '${sites.map((site) => site.name).join(", ")}' are each static`,
+            );
+        }
+
+        return view === undefined ? sites[0] : sites.find((site) => site.name === view);
+    },
+
     /** Read the directory of a static view's pages in the browser output describing it. */
     pages(output: { readonly directory: string }, view: string): string {
         return `${output.directory}/view/${view}`;

@@ -56,3 +56,31 @@ test("find the main view", async () => {
         ],
     });
 });
+
+/** Compile views into one browser output. */
+function browserOutput(views: Record<string, ViewDescription>) {
+    return { browser: { directory: "browser", views } };
+}
+
+test("find the static site", async () => {
+    // render a site statically beside a client view, then a second site
+    const site = { ...VIEW, render: { mode: "static" as const } };
+    const one = browserOutput({ site, home: VIEW });
+    const two = browserOutput({ site, docs: site });
+
+    expect({
+        found: ViewDescription.site(one, undefined),
+        named: ViewDescription.site(two, "docs"),
+        none: ViewDescription.site(browserOutput({ home: VIEW }), undefined),
+        refused: await refusal(() => ViewDescription.site(two, undefined)),
+    }).toEqual({
+        found: { name: "site", pages: "browser/view/site", assets: "browser/asset" },
+        named: { name: "docs", pages: "browser/view/docs", assets: "browser/asset" },
+        none: undefined,
+        refused: [
+            "BAD_REQUEST",
+            "VIEW_SITE_INVALID",
+            "static site is invalid: views 'site, docs' are each static",
+        ],
+    });
+});
