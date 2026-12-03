@@ -38,7 +38,7 @@ const SHOWN_POPOVER = "[data-popover-open]";
 const REACH_TIMEOUT = 5000;
 
 /** How often a waiting step looks for its target again, one frame at 60 Hz. */
-const REACH_INTERVAL = 16;
+export const REACH_INTERVAL = 16;
 
 /** A scenario's declaration as a page renders it, with the properties a set step changes. */
 interface Rendered {

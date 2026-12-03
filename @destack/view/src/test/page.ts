@@ -12,7 +12,7 @@ import { testHost } from "@destack/test/host";
 import { SHOW_VARIABLE } from "@destack/test/plan";
 import type { JSX } from "@solidjs/web";
 import { type Browser, chromium, type Page, type Response } from "playwright";
-import { LOG_PARAMETER, STAGE } from "../example/stage.ts";
+import { LOG_PARAMETER, REACH_INTERVAL, STAGE } from "../example/stage.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import {
     type Globals,
@@ -357,7 +357,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
     /** Call a verb of the page's stage. */
     async #call(verb: string, ...values: unknown[]): Promise<JsonValue> {
-        const result: unknown = await this.#page.evaluate(
+        // call the verb on the page's stage
+        const answer = this.#page.evaluate(
             async ([exposed, called, given]) => {
                 // find the verb on the stage the page exposes
                 const stage: unknown = Reflect.get(globalThis, exposed);
@@ -374,6 +375,17 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             },
             [STAGE, verb, values] as const,
         );
+
+        // pass the paused page's time while the verb waits for its target, as it passes for a waiting person
+        const { clock } = testHost();
+        const settled = answer.then(
+            () => true,
+            () => true,
+        );
+        while (!(await Promise.race([settled, clock.sleep(REACH_INTERVAL).then(() => false)]))) {
+            await this.#page.clock.runFor(REACH_INTERVAL);
+        }
+        const result: unknown = await answer;
 
         return schema.json().parse(result);
     }
