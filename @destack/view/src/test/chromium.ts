@@ -47,9 +47,11 @@ export default async function setup(project: TestProject): Promise<() => Promise
     });
     started.defer(async () => server.stop(true));
 
-    // launch the Chromium every scenario of the run connects to, headed when the run shows its pages
+    // launch the Chromium every scenario of the run connects to, the installed Chrome when the run shows its pages
     const isShowing = host.process.variables[SHOW_VARIABLE] === "1";
-    const browser = await chromium.launchServer({ headless: !isShowing });
+    const browser = await chromium.launchServer(
+        isShowing ? { headless: false, channel: "chrome" } : { headless: true },
+    );
     started.defer(async () => browser.close());
     project.provide("chromium", {
         endpoint: browser.wsEndpoint(),
@@ -290,6 +292,10 @@ function secondsSince(started: number): string {
 
 /** Answer a build's file with the media type the build lists for it. */
 async function serve(build: BuildReader, path: string): Promise<Response> {
+    // answer a path the package does not list as not found, such as a browser's favicon
+    if (!(await build.has(path))) {
+        return new Response(null, { status: 404 });
+    }
     const listed = await build.file(path);
     const headers = { "content-type": listed.mediaType };
 
