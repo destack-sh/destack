@@ -1983,7 +1983,7 @@ test("serve development examples", async () => {
             "frame-ancestors 'self' http://<notes>",
             "frame-ancestors 'self'",
         ],
-        loaded: ["/browser/example.css", "/.destack/module/<build>/browser/example.js"],
+        loaded: ["data:,", "/browser/example.css", "/.destack/module/<build>/browser/example.js"],
         refused: answered(
             "NOT_FOUND",
             "VIEW_NOT_FOUND",
