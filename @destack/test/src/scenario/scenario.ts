@@ -21,6 +21,7 @@ import { isDeepStrictEqual } from "node:util";
 import { expect, inject, onTestFinished, test } from "vitest";
 import { testHost } from "../host/index.ts";
 import { SEED, TEST_START, testSimulationOptions } from "../world/world.ts";
+import { OBSERVE_VARIABLE } from "../config/config.ts";
 import { testImageStore } from "./image.ts";
 import type { TestTier } from "../config/config.ts";
 import { Recording } from "./recording.ts";
@@ -39,6 +40,12 @@ const COUNT_VARIABLE = "DESTACK_BENCH_COUNT";
 
 /** The variable asking a bench to profile each operation's CPU, as Go's -cpuprofile. */
 const PROFILE_VARIABLE = "DESTACK_BENCH_CPUPROFILE";
+
+/** A base64 data URL, such as a screenshot's. */
+const DATA_URL = /^data:[a-z]+\/[a-z0-9.+-]+;base64,(.*)$/su;
+
+/** The directory of a run's artifacts below the package, such as failed steps' markup. */
+const ARTIFACT_DIRECTORY = ".destack/test";
 
 /** The results directory below the workspace root. */
 const BENCH_DIRECTORY = "target/bench";
@@ -75,6 +82,12 @@ export interface DriverType<Step = unknown, Observation = unknown, Instance = un
     readonly interaction: Interaction<Step, Observation>;
     /** The settings that change the numbers, such as durability. */
     readonly configuration: Configuration;
+    /** How a driver reaches a scenario's start: restore its `from`'s image, or replay its steps. */
+    readonly from: "image" | "replay";
+    /** Whether the drivers render a scenario's `render`, which plays examples without steps. */
+    readonly isRendering: boolean;
+    /** The observations saved when a step fails, by file name such as `markup.html`. */
+    readonly failure: Readonly<Record<string, Observation>>;
     /** Start a driver on a scenario in a world at its start, replaying ephemeral steps. */
     start(
         scenario: Scenario<unknown, Step, Observation, unknown, Instance>,
@@ -126,6 +139,67 @@ export interface Measurement {
 
 /** The verbs of drivers. */
 export const Driver = {
+    /** Report whether the run profiles CPU, as Go's -cpuprofile asks. */
+    isProfiling(): boolean {
+        return testHost().process.variables[PROFILE_VARIABLE] === "1";
+    },
+
+    /** Write a file of a scenario's run below the package, a data URL as its bytes. */
+    async save(scenario: Scenario, name: string, value: JsonValue): Promise<string> {
+        // write below the scenario's directory
+        const { files, process } = testHost();
+        const directory = join(process.workingDirectory, ARTIFACT_DIRECTORY, scenario.name);
+        await files.mkdir(directory, { recursive: true });
+        const path = join(directory, name);
+
+        // write a data URL's bytes, a string as text, anything else as JSON
+        const data = typeof value === "string" ? DATA_URL.exec(value) : null;
+        if (data !== null) {
+            await files.writeFile(
+                path,
+                Uint8Array.fromBase64(present(data[1], "a data URL's bytes")),
+            );
+        } else {
+            await files.writeTextFile(
+                path,
+                typeof value === "string" ? value : JSON.stringify(value),
+            );
+        }
+
+        return path;
+    },
+
+    /** Save the failure's observations after a failed step, listing where they went. */
+    async saveFailure(
+        driver: Driver,
+        scenario: Scenario,
+        index: number,
+        failure: Readonly<Record<string, unknown>>,
+    ): Promise<string[]> {
+        const saved: string[] = [];
+        for (const [name, observation] of Object.entries(failure)) {
+            // read the observation, and write it beside the step's number
+            try {
+                const value = await driver.observe(observation);
+                const path = await Driver.save(scenario, `${index + 1}.${name}`, value);
+                saved.push(`step ${index + 1} saved '${path}'`);
+            } catch (error) {
+                saved.push(
+                    `step ${index + 1} could not save '${name}': ${Failure.of(error).message}`,
+                );
+            }
+        }
+
+        return saved;
+    },
+
+    /** Print how long a step or a part of a driver's start took, as the run goes. */
+    report(scenario: Scenario, step: string, started: number): void {
+        const { clock, process } = testHost();
+        const seconds = ((clock.now() - started) / MILLISECONDS_PER_SECOND).toFixed(1);
+        process.stderr.writeSync(`${scenario.name}: ${step} ${seconds} s\n`);
+    },
+
     /** Start a driver of a type on a scenario, in a world restored at its start. */
     async start<Type extends DriverType>(
         scenario: Scenario,
@@ -148,11 +222,13 @@ export const Driver = {
             readonly tier: TestTier;
             /** The steps it takes, every one when absent, checking the end only after the last. */
             readonly until?: number;
+            /** The observations saved when a step fails, by file name. */
+            readonly failure: Readonly<Record<string, unknown>>;
         },
     ): Promise<Playthrough> {
         // take each step up to the last asked for, measuring operations and checking observations
         const { clock, process } = testHost();
-        const { tier, until } = options;
+        const { tier, until, failure } = options;
         const resolved = resolve(scenario, tier);
         const when = resolved.when.slice(0, until);
         const then = until === undefined ? resolved.then : [];
@@ -160,9 +236,12 @@ export const Driver = {
         const failures: string[] = [];
         const measurements: Measurement[] = [];
         const fingerprints: number[] = [];
-        for (const entry of when) {
+        const watched = new Watch(Watch.listed());
+        await watched.read(driver, scenario, 0);
+        for (const [index, entry] of when.entries()) {
             // take the step
             const taken = clock.now();
+            const failed = failures.length;
             try {
                 if (Operation.is(entry)) {
                     const measurement = await measure(driver, entry, process.usage, tier);
@@ -176,9 +255,16 @@ export const Driver = {
                 }
             } catch (error) {
                 failures.push(`${labelOf(entry)}: ${Failure.of(error).message}`);
+                failures.push(...(await Driver.saveFailure(driver, scenario, index, failure)));
                 break;
             }
-            report(scenario, labelOf(entry), taken);
+            Driver.report(scenario, labelOf(entry), taken);
+            await watched.read(driver, scenario, index + 1);
+
+            // save what the page shows after a step whose checks failed
+            if (failures.length > failed) {
+                failures.push(...(await Driver.saveFailure(driver, scenario, index, failure)));
+            }
             fingerprints.push(driver.fingerprint());
         }
 
@@ -245,23 +331,51 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
     });
 }
 
-/** Play each scenario a module exports with an interaction, as tests. */
+/** Play the scenarios a test file exports as tests, its examples through rendering. */
 export function testModule(
     exports: Readonly<Record<string, unknown>>,
     types: readonly DriverType[],
+    module: string,
 ): void {
-    const played = Object.values(exports).filter(
-        (each): each is Scenario => isScenario(each) && each.interaction !== undefined,
-    );
+    // play a test file's own scenarios, never those of a module it imports
+    const [path] = module.split("?");
+    if (path !== expect.getState().testPath) {
+        return;
+    }
+
+    // play each scenario through its interaction, and each example without one through rendering
+    const played = Object.values(exports)
+        .filter(isScenario)
+        .flatMap((each) =>
+            each.interaction !== undefined
+                ? [each]
+                : each.render === undefined
+                  ? []
+                  : [{ ...each, interaction: renderingType(types).interaction }],
+        );
     for (const exported of played) {
         testScenario(exported, types);
     }
 }
 
+/** Take the one driver type of a run that renders scenarios, which plays its examples. */
+function renderingType(types: readonly DriverType[]): DriverType {
+    // require exactly one
+    const rendering = types.filter((each) => each.isRendering);
+    const [type] = rendering;
+    if (type === undefined || rendering.length > 1) {
+        throw new TypeError(
+            `a run playing examples is invalid: it has '${String(rendering.length)}' rendering drivers, not one`,
+        );
+    }
+
+    return type;
+}
+
 /** Open a world at a scenario's start: its start's image restored, else a fresh world. */
 async function worldOf(scenario: Scenario, type: DriverType): Promise<Simulation> {
-    // start from nothing, else restore the image of the scenario it continues
-    if (scenario.from === undefined) {
+    // start from nothing for a driver replaying the scenario it continues, else restore its image
+    if (scenario.from === undefined || type.from === "replay") {
         return new Simulation({ ...testSimulationOptions(), seed: SEED, start: TEST_START });
     }
     const image = await imageOf(scenario.from, type);
@@ -300,7 +414,10 @@ async function build(
     // play it in a world at its start, refusing a failed play
     await using simulation = await worldOf(scenario, type);
     await using driver = await type.start(scenario, simulation);
-    const played = await Driver.play(driver, scenario, { tier: "scenario" });
+    const played = await Driver.play(driver, scenario, {
+        tier: "scenario",
+        failure: type.failure,
+    });
     if (played.failures.length > 0) {
         throw new TypeError(`scenario '${scenario.name}' failed: '${played.failures.join("; ")}'`);
     }
@@ -320,9 +437,9 @@ async function playthrough(
     // start the driver in a world at the scenario's start
     const started = testHost().clock.now();
     await using driver = await Driver.start(scenario, type);
-    report(scenario, "start", started);
+    Driver.report(scenario, "start", started);
 
-    return await Driver.play(driver, scenario, { tier });
+    return await Driver.play(driver, scenario, { tier, failure: type.failure });
 }
 
 /** Resolve a scenario's parameters for a tier. */
@@ -555,13 +672,6 @@ function quantile(sorted: readonly number[], fraction: number): number {
     return present(sorted[Math.max(0, rank)], "a measured repetition");
 }
 
-/** Print a step's host time on standard error. */
-function report(scenario: Scenario, step: string, started: number): void {
-    const { clock, process } = testHost();
-    const seconds = ((clock.now() - started) / MILLISECONDS_PER_SECOND).toFixed(1);
-    process.stderr.writeSync(`${scenario.name}: ${step} ${seconds} s\n`);
-}
-
 /** Measure an operation's repetitions. */
 async function measure(
     driver: Driver,
@@ -582,7 +692,7 @@ async function measure(
     const host: number[] = [];
     const startedAt = testHost().clock.now();
     const times = operation.times ?? 1;
-    const isProfiling = testHost().process.variables[PROFILE_VARIABLE] === "1";
+    const isProfiling = Driver.isProfiling();
     const profiler = isProfiling ? await CpuProfiler.start() : undefined;
     for (let repetition = 0; repetition < times; repetition += 1) {
         const acted = Clock.monotonic.now();
@@ -660,6 +770,49 @@ class CpuProfiler {
     }
 }
 
+/** The observations a run reads after each step, printing or saving each change. */
+class Watch {
+    /** The observations by file name, such as `markup.html`, or name alone, such as `focused`. */
+    readonly #names: readonly string[];
+    /** The last value of each, as JSON. */
+    readonly #last = new Map<string, string>();
+
+    /** Watch some observations by file name. */
+    constructor(names: readonly string[]) {
+        this.#names = names;
+    }
+
+    /** List the observations the run asks for. */
+    static listed(): string[] {
+        const listed = testHost().process.variables[OBSERVE_VARIABLE] ?? "";
+
+        return listed.split(",").filter((name) => name !== "");
+    }
+
+    /** Read each observation after a step, printing a changed value or saving it to its file. */
+    async read(driver: Driver, scenario: Scenario, step: number): Promise<void> {
+        const { process } = testHost();
+        for (const name of this.#names) {
+            // read it
+            const [kind = name] = name.split(".");
+            const value = await driver.observe({ [kind]: {} });
+            const serialized = JSON.stringify(value);
+            const isChanged = this.#last.get(name) !== serialized;
+            this.#last.set(name, serialized);
+
+            // save a changed one with a file name
+            if (isChanged && name.includes(".")) {
+                const path = await Driver.save(scenario, `${step}.${name}`, value);
+                process.stderr.writeSync(`${scenario.name}:   ${name} ${path}\n`);
+            }
+            // print any other changed one
+            else if (isChanged) {
+                process.stderr.writeSync(`${scenario.name}:   ${name} ${serialized}\n`);
+            }
+        }
+    }
+}
+
 /** List the failed observation checks. */
 async function observe(driver: Driver, checks: readonly Check[], label: string): Promise<string[]> {
     const failures: string[] = [];
@@ -708,6 +861,8 @@ function isDriverType(value: unknown): value is DriverType {
         value !== null &&
         "interaction" in value &&
         "configuration" in value &&
+        "from" in value &&
+        "failure" in value &&
         "start" in value &&
         typeof value.start === "function"
     );
