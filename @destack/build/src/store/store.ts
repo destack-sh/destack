@@ -1476,15 +1476,39 @@ export class BuildStore<
 
     /** Open a build's reader over its manifest's listed files. */
     #open(manifest: BuildManifest, head: PackageFile): BuildReader {
+        // locate all the build's files in one query, on the first read of a file past its lists
+        const { outputs, ...named } = manifest.lists;
+        const listed = [...Object.values(named), ...Object.values(outputs)];
+        const lists = new Set(listed.map((list) => list.digest));
+        let located: Promise<ReadonlyMap<Digest, BlobLocation>> | undefined;
+        const locate = async () => {
+            located ??= reader
+                .files()
+                .then((files) => this.locate(files.map((file) => file.digest)));
+
+            return await located;
+        };
+
+        // open the build, streaming each file from where it lies
         const reader: BuildReader = new BuildReader(
             manifest,
             async (path, signal) => {
-                // pull a file no store has, then stream it from where it lies
+                // stream a file stored here from its location
                 signal?.throwIfAborted();
                 const file = await reader.file(path);
+                const location = lists.has(file.digest)
+                    ? undefined
+                    : (await locate()).get(file.digest);
+                if (location !== undefined) {
+                    const bytes = BuildStore.#readable(this.#bytes(file.digest, location));
+
+                    return signal ? Pipe.through(bytes, new TransformStream(), signal) : bytes;
+                }
+
+                // pull a file no store has, then stream it from the source holding it
                 const owner = manifest.package;
-                const isMissing = !(await this.#isReadable(file.digest));
-                if (this.#pullRemote !== undefined && "id" in owner && isMissing) {
+                const isPulled = this.#pullRemote !== undefined && "id" in owner;
+                if (isPulled && !(await this.#isReadable(file.digest))) {
                     await this.#pullRemote(owner.id, head.digest);
                 }
                 const stream = this.#stream(file);
