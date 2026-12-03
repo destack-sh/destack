@@ -10,7 +10,7 @@ import type { JSX } from "@solidjs/web";
 import * as web from "@solidjs/web";
 import type { Scenario } from "@destack/scenario";
 import { present } from "@destack/schema";
-import { renderScenario } from "../example/frame.ts";
+import { renderScenario } from "../preview/frame.ts";
 import { testBrowser, testWorld } from "./browser.ts";
 
 /** The class attributes StyleX writes, whose names hash the styles. */

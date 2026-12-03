@@ -17,7 +17,7 @@
         "./router": "./src/router/index.ts",
         "./media": "./src/media/index.ts",
         "./media/asset": "./src/media/asset.ts",
-        "./example": "./src/example/index.ts",
+        "./preview": "./src/preview/index.ts",
         "./browser": "./src/browser/index.ts",
         "./device/browser": "./src/device/browser.ts",
         "./baseline": "./src/browser/baseline.ts",

@@ -2,7 +2,7 @@ import { JsonValue, schema } from "@destack/schema";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { testHost } from "@destack/test/host";
 import type { Page } from "playwright";
-import { REACH_INTERVAL, SCREEN } from "../example/screen.ts";
+import { REACH_INTERVAL, SCREEN } from "../preview/screen.ts";
 import type { Locator, Observation, Step } from "../scenario/index.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 

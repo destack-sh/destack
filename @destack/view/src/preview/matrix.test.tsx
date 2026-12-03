@@ -38,7 +38,7 @@ const TONES: MatrixAxes = {
     },
 };
 
-/** Draw an example's matrix along the tones into the document, removed after the test. */
+/** Draw a point's matrix along the tones into the document, removed after the test. */
 function draw(name: string, frame: ScenarioFrame): HTMLElement {
     // draw the matrix into its own element
     const element = document.createElement("main");
@@ -71,7 +71,7 @@ function cellsOf(element: HTMLElement): (string | boolean | null)[][] {
 test("draw each cell look-only", () => {
     const element = draw("greeting.default", { scenario: greetingDefault });
 
-    // each cell renders the example in place with its tone, out of the focus and the pointer
+    // each cell renders the point in place with its tone, out of the focus and the pointer
     expect(cellsOf(element)).toEqual([
         ["Quiet", true, "Ada"],
         ["Loud", true, "ADA"],

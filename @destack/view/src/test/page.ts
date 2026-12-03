@@ -12,10 +12,10 @@ import { testHost } from "@destack/test/host";
 import { SHOW_VARIABLE } from "@destack/test/plan";
 import type { JSX } from "@solidjs/web";
 import { type Browser, type BrowserContext, chromium, type Page, type Response } from "playwright";
-import { SCREEN } from "../example/screen.ts";
-import { LOG_PARAMETER, STAGE } from "../example/stage.ts";
+import { SCREEN } from "../preview/screen.ts";
+import { LOG_PARAMETER, STAGE } from "../preview/stage.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
-import { EXAMPLE_ADDRESS } from "../declare/context.ts";
+import { PREVIEW_ADDRESS } from "../declare/context.ts";
 import { OpenPath, ViewAddress } from "../declare/address.ts";
 import { View } from "../declare/view.ts";
 import {
@@ -69,7 +69,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     static readonly configuration = {};
     /** Reach a scenario's start by replaying its `from`'s steps on the page. */
     static readonly from = "replay";
-    /** Render a scenario's `render` in a preview, which plays examples. */
+    /** Render a scenario's `render` in a preview, which plays scenarios without an interaction. */
     static readonly isRendering = inject("host").kind === "preview";
     /** The observations saved when a step fails, by file name. */
     static readonly failure = {
@@ -151,8 +151,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         screen.requireClean();
         page.on("load", () => screen.fail("it loaded again while the scenario played"));
 
-        // bind the steps to the example space in a preview, else to the run's space
-        const address = host.kind === "preview" ? EXAMPLE_ADDRESS : host.space;
+        // bind the steps to the preview's space in a preview, else to the run's space
+        const address = host.kind === "preview" ? PREVIEW_ADDRESS : host.space;
 
         return new BrowserViewDriver(host.kind, screen, browser, simulation, address);
     }
@@ -281,7 +281,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
         // wait for the stage, failing at once on an error while it loads
         const load = async () => {
-            await page.goto(`${host.origin}${OriginPath.example}?${query.toString()}`);
+            await page.goto(`${host.origin}${OriginPath.preview}?${query.toString()}`);
             await page.waitForFunction((exposed) => exposed in globalThis, SCREEN);
         };
         try {

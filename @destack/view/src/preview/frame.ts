@@ -30,7 +30,7 @@ import { ViewError } from "../error/error.ts";
 import type { PageDeclarations } from "../page/view.ts";
 import { Reference } from "@destack/style";
 
-/** The paint of an example's frame, the theme's paint of a page's root in `theme.css`. */
+/** The paint of a point's frame, the theme's paint of a page's root in `theme.css`. */
 const FRAME_PAINT: Readonly<Record<string, string>> = {
     "background-color": Reference.css("{color.background}"),
     color: Reference.css("{color.foreground}"),

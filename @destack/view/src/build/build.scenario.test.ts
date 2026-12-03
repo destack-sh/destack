@@ -88,7 +88,7 @@ test("split views into chunks", async () => {
         }),
     );
 
-    // describe the view's chunk, its export and the example page
+    // describe the view's chunk, its export and the preview page
     const output = build.manifest.outputs["browser"];
     if (output === undefined) {
         throw new TypeError("missing browser output");
@@ -102,7 +102,7 @@ test("split views into chunks", async () => {
         .map((path) => path.slice("output/browser/asset/".length).replace(/-[\w-]{8}\.js$/u, ""));
     expect([
         Object.keys(output.views),
-        output.example !== undefined,
+        output.preview !== undefined,
         output.exports["./view/notebooks"]?.path === entrypoint,
         entrypoint === "output/browser/view-notebooks.js",
         workers.toSorted(),
@@ -299,7 +299,7 @@ test("generate a view's mount", async () => {
     const module = entries.get("./view/main");
     const loaded: unknown = await invoke(mount?.load, [`\0${module}`]);
     const device: unknown = await invoke(mount?.load, ["\0virtual:@destack/view/device"]);
-    const example: unknown = await invoke(mount?.load, ["\0virtual:@destack/view/example"]);
+    const example: unknown = await invoke(mount?.load, ["\0virtual:@destack/view/preview"]);
     if (typeof loaded !== "string" || typeof device !== "string" || typeof example !== "string") {
         throw new TypeError("expected the view's, the device's and the example's module sources");
     }
@@ -366,7 +366,7 @@ test("generate a view's mount", async () => {
             'import "virtual:stylex.css";',
             'import { BrowserEnvironment } from "@destack/view/browser";',
             'import { appendFaces, destackFonts } from "@destack/view/document";',
-            'import { Stage } from "@destack/view/example";',
+            'import { Stage } from "@destack/view/preview";',
             `import __destackPackage from "#destack/package/${owner.id}";`,
             'import { note as module0 } from "/package/src/note.ts";',
             'import { notebook as module1 } from "/package/src/note.ts";',

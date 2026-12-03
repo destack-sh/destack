@@ -16,29 +16,29 @@ import type { TestProject } from "@destack/test";
 import { SHOW_VARIABLE } from "@destack/test/plan";
 import { testHost } from "@destack/test/host";
 import { chromium } from "playwright";
-import { EXAMPLE_ADDRESS, EXAMPLE_VIEW, ViewContext } from "../declare/context.ts";
+import { PREVIEW_ADDRESS, PREVIEW_VIEW, ViewContext } from "../declare/context.ts";
 
-/** The space a test example page's context names, which no page opens. */
+/** The space a test preview page's context names, which no page opens. */
 const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
 
 /** Milliseconds per second. */
 const MILLISECONDS_PER_SECOND = 1000;
 
-/** The universe a test example page's context names, which no page reaches. */
+/** The universe a test preview page's context names, which no page reaches. */
 const UNIVERSE = "http://universe.test";
 
-/** Build the package, serve its example page as an origin does, and start Chromium. */
+/** Build the package, serve its preview page as an origin does, and start Chromium. */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-    // build the package's example page, again before each rerun of a watching run
+    // build the package's preview page, again before each rerun of a watching run
     const started = new AsyncDisposableStack();
     const store = started.use(await testStore());
     const compilers = started.use(
         await CompilerPool.open(store, async () => Toolchain.workspace()),
     );
-    const page = await ExamplePage.open(project.config.root, store, compilers);
+    const page = await PreviewPage.open(project.config.root, store, compilers);
     project.onTestsRerun(async () => page.rebuild());
 
-    // answer the example page, the modules and the package's files
+    // answer the preview page, the modules and the package's files
     const host = testHost();
     const server = host.server.http({
         hostname: "127.0.0.1",
@@ -62,8 +62,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
     return async () => started.disposeAsync();
 }
 
-/** A module the example page loads: its bytes, its media type, and a script's static imports. */
-interface ExampleModule {
+/** A module the preview page loads: its bytes, its media type, and a script's static imports. */
+interface PreviewModule {
     /** The bytes the page loads, a script's imports rewritten to the page's addresses. */
     readonly body: string | Awaited<ReturnType<BuildReader["load"]>>;
     /** The media type. */
@@ -72,8 +72,8 @@ interface ExampleModule {
     readonly imports: readonly string[];
 }
 
-/** One build of the package as its example page serves it. */
-interface ExampleBuild {
+/** One build of the package as its preview page serves it. */
+interface PreviewBuild {
     /** The package's build. */
     readonly reader: BuildReader;
     /** The modules' addresses. */
@@ -88,8 +88,8 @@ interface ExampleBuild {
     readonly preloads: readonly string[];
 }
 
-/** A package's example page, its builtins built once and the package on each change. */
-class ExamplePage {
+/** A package's preview page, its builtins built once and the package on each change. */
+class PreviewPage {
     /** The package's directory. */
     readonly #root: string;
     /** The store the builds live in. */
@@ -99,9 +99,9 @@ class ExamplePage {
     /** The builtin members' images, which a run builds once, by package name. */
     readonly #linked: ReadonlyMap<string, BuildImage>;
     /** Each module read once, as its address names its contents, across builds. */
-    readonly #modules = new Map<string, Promise<ExampleModule>>();
+    readonly #modules = new Map<string, Promise<PreviewModule>>();
     /** The latest build. */
-    #build: ExampleBuild | undefined;
+    #build: PreviewBuild | undefined;
 
     /** Keep a package's builtins. */
     private constructor(
@@ -122,7 +122,7 @@ class ExamplePage {
         root: string,
         store: Awaited<ReturnType<typeof testStore>>,
         compilers: CompilerPool,
-    ): Promise<ExamplePage> {
+    ): Promise<PreviewPage> {
         // build each builtin member of the package's workspace in one workspace, sharing their closures
         const { clock, process } = testHost();
         const started = clock.now();
@@ -139,10 +139,10 @@ class ExamplePage {
             });
             linked.set(builtin.name, await store.image(await member.image(await built.digest())));
         }
-        process.stderr.writeSync(`example page: builtins built in ${secondsSince(started)} s\n`);
+        process.stderr.writeSync(`preview page: builtins built in ${secondsSince(started)} s\n`);
 
         // build the package's page
-        const page = new ExamplePage(root, store, compilers, linked);
+        const page = new PreviewPage(root, store, compilers, linked);
         await page.rebuild();
 
         return page;
@@ -177,16 +177,16 @@ class ExamplePage {
         );
 
         // describe the page's context
-        const example = present(
-            reader.manifest.outputs["browser"]?.example,
-            "the package's example page",
+        const preview = present(
+            reader.manifest.outputs["browser"]?.preview,
+            "the package's preview page",
         );
         const context = {
-            installation: EXAMPLE_VIEW,
+            installation: PREVIEW_VIEW,
             space: SPACE,
             account: SPACE,
-            address: EXAMPLE_ADDRESS,
-            view: EXAMPLE_VIEW,
+            address: PREVIEW_ADDRESS,
+            view: PREVIEW_VIEW,
             build: image.root,
             base: "",
             user: Caller.anonymous().subject,
@@ -197,7 +197,7 @@ class ExamplePage {
         } satisfies ViewContext;
 
         // preload every module the page imports statically, as an installation's origin does
-        const entry = resolution.url(image.root, example.entrypoint);
+        const entry = resolution.url(image.root, preview.entrypoint);
         const resolved = clock.now();
         const preloads = await this.#preloads(entry, resolution);
         this.#build = {
@@ -205,21 +205,21 @@ class ExamplePage {
             resolution,
             context,
             entry,
-            stylesheets: example.stylesheets,
+            stylesheets: preview.stylesheets,
             preloads,
         };
         const phases = `build ${secondsSince(started, built)} s, resolution ${secondsSince(built, resolved)} s`;
         process.stderr.writeSync(
-            `example page: built in ${secondsSince(started)} s (${phases}, preloads ${secondsSince(resolved)} s)\n`,
+            `preview page: built in ${secondsSince(started)} s (${phases}, preloads ${secondsSince(resolved)} s)\n`,
         );
     }
 
     /** Answer a request for the page's document, a module, or a file of the package. */
     async answer(request: Request): Promise<Response> {
         const { pathname } = new URL(request.url);
-        const build = present(this.#build, "the example page's build");
+        const build = present(this.#build, "the preview page's build");
         // answer the document
-        if (pathname === OriginPath.example) {
+        if (pathname === OriginPath.preview) {
             return ViewContext.document(
                 build.context,
                 build.entry,
@@ -258,7 +258,7 @@ class ExamplePage {
     }
 
     /** Read a module once, a script's imports rewritten to the page's addresses. */
-    async #module(pathname: string, resolution: ModuleResolution): Promise<ExampleModule> {
+    async #module(pathname: string, resolution: ModuleResolution): Promise<PreviewModule> {
         const read = this.#modules.get(pathname) ?? this.#read(pathname, resolution);
         this.#modules.set(pathname, read);
 
@@ -266,7 +266,7 @@ class ExamplePage {
     }
 
     /** Read a module's file, rewriting a script's imports and listing its static ones. */
-    async #read(pathname: string, resolution: ModuleResolution): Promise<ExampleModule> {
+    async #read(pathname: string, resolution: ModuleResolution): Promise<PreviewModule> {
         // read the file from its build
         const located = present(resolution.locate(pathname), `module '${pathname}'`);
         const build = await this.#store.contents(located.build);

@@ -10,8 +10,8 @@ import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import type { Globals } from "../scenario/interaction.ts";
 import type { JsonValue } from "@destack/schema";
 import type { JSX } from "@solidjs/web";
-import { Stage } from "../example/stage.ts";
-import { EXAMPLE_ADDRESS } from "../declare/context.ts";
+import { Stage } from "../preview/stage.ts";
+import { PREVIEW_ADDRESS } from "../declare/context.ts";
 import { type Locator, Observation, Step, viewInteraction } from "../scenario/index.ts";
 import { stubPopovers } from "./dom.ts";
 
@@ -26,7 +26,7 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     static readonly configuration = {};
     /** Reach a scenario's start by replaying its `from`'s steps on the page, its world. */
     static readonly from = "replay";
-    /** Render a scenario's `render`, which plays examples. */
+    /** Render a scenario's `render`, which plays scenarios without an interaction. */
     static readonly isRendering = true;
     /** The observations saved when a step fails, by file name. */
     static readonly failure = { "markup.html": { markup: {} } };
@@ -41,8 +41,8 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     readonly #stage: Stage;
     /** The unmounting of the declaration and the container, last mounted first. */
     readonly #mounted: DisposableStack;
-    /** The outputs the steps and observations name, the example space as `space`. */
-    readonly #bound = new Map([["space", [{ address: EXAMPLE_ADDRESS }]]]);
+    /** The outputs the steps and observations name, the preview's space as `space`. */
+    readonly #bound = new Map([["space", [{ address: PREVIEW_ADDRESS }]]]);
 
     /** Create a driver over a declaration rendered into a container. */
     private constructor(

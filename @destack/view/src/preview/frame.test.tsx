@@ -35,19 +35,19 @@ export const greetingLoud = defineScenario({
     when: [{ set: { tone: "loud" } }],
 });
 
-/** Render examples into the document and remove them after the test, returning their frames. */
+/** Render points into the document and remove them after the test, returning their frames. */
 function frames(...rendered: ScenarioFrame[]): HTMLElement[] {
     return rendered.map((properties) => {
-        // mount the example into its own element
+        // mount the point into its own element
         const element = document.createElement("main");
         document.body.append(element);
         onTestFinished(renderScenario(element, properties, testBrowser()));
         onTestFinished(() => element.remove());
 
-        // read the frame the example renders in
+        // read the frame the point renders in
         const frame = element.firstElementChild;
         if (!(frame instanceof HTMLElement)) {
-            throw new TypeError("the example renders no frame");
+            throw new TypeError("the point renders no frame");
         }
 
         return frame;
@@ -69,7 +69,7 @@ test("render in the frame's globals", () => {
         { scenario: greetingLoud, globals: { locale: "en", direction: "rtl" } },
     );
 
-    // the frame passes the globals, and the example reads its locale, the frame's direction and its properties
+    // the frame passes the globals, and the point reads its locale, the frame's direction and its properties
     expect(
         [arabic, plain, mirrored].map((element) => [
             element?.textContent,

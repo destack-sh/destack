@@ -31,7 +31,7 @@ Scenarios play a package's views and components:
 
 - `viewInteraction`: the steps and observations of a UI scenario.
 - `ViewDriver`: plays scenarios in a test DOM.
-- `BrowserViewDriver`: plays scenarios in Chromium, each on its package's example page.
+- `BrowserViewDriver`: plays scenarios in Chromium, each on its package's preview page.
 
 Declare a notes view that lists and renames notes live:
 
@@ -533,15 +533,15 @@ export const noteHold = defineScenario({
 
 ### Show a scenario
 
-An origin serves a development build's example page at `OriginPath.example`, showing the scenario its query's `name` selects.
+An origin serves a development build's preview page at `OriginPath.preview`, showing the scenario its query's `name` selects.
 
 ```ts
 import { OriginPath } from "@destack/package";
 
-export function exampleOf(origin: string): string {
+export function previewOf(origin: string): string {
     const query = new URLSearchParams({ name: "note.hold" });
 
-    return `${origin}${OriginPath.example}?${query}`; // Storybook's iframe.html?id=
+    return `${origin}${OriginPath.preview}?${query}`; // Storybook's iframe.html?id=
 }
 ```
 

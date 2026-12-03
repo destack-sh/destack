@@ -23,7 +23,7 @@ import { DeviceReplica } from "@destack/object/device";
 import { Digest, type JsonValue, nth, present } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import { type ObjectReference, ReplicaSet, Scope, Subject } from "@destack/sync";
-import { CONTEXT_SCOPES, EXAMPLE_ADDRESS, type ViewContext } from "../declare/context.ts";
+import { CONTEXT_SCOPES, PREVIEW_ADDRESS, type ViewContext } from "../declare/context.ts";
 import type { View } from "../declare/view.ts";
 import { type Component, type JSX, createComponent } from "../solid/component.ts";
 import { Loading } from "../solid/flow.ts";
@@ -174,7 +174,7 @@ export class Preview {
             installation: PREVIEW_INSTALLATION,
             space: PREVIEW_SPACE,
             account: PREVIEW_ACCOUNT,
-            address: EXAMPLE_ADDRESS,
+            address: PREVIEW_ADDRESS,
             home: PREVIEW_HOME,
             view: view.name,
             build: PREVIEW_BUILD,

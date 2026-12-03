@@ -20,7 +20,7 @@ import { Pointer } from "./pointer.ts";
 import { renderScenario } from "./frame.ts";
 import type { PageDeclarations } from "../page/view.ts";
 import { Matrix } from "./matrix.ts";
-import { type CheckResult, ExampleRequest, MatrixAxes, ExampleEvent } from "../page/message.ts";
+import { type CheckResult, PreviewRequest, MatrixAxes, PreviewEvent } from "../page/message.ts";
 
 /** The parameter of a page's address naming the lowest level its console logs, such as `debug`. */
 export const LOG_PARAMETER = "log";
@@ -215,11 +215,11 @@ export class Stage {
         window.addEventListener("message", (event: MessageEvent<unknown>) => {
             // take only the parent's requests of this origin
             const request =
-                event.source === window.parent ? ExampleRequest.read(event, origin) : undefined;
+                event.source === window.parent ? PreviewRequest.read(event, origin) : undefined;
             if (request === undefined) {
                 return;
             }
-            // show another example or scenario, one at a time in the order asked, taking the last down once the next is drawn
+            // show another scenario, one at a time in the order asked, taking the last down once the next is drawn
             if (request.destack === "show") {
                 showing = showing.then(async () => {
                     const next = await show(
@@ -239,7 +239,7 @@ export class Stage {
         // show the one its address gives, else the page's first
         const [entry] = Object.keys(library);
         const first = {
-            name: url.searchParams.get("name") ?? present(entry, "an example of the page"),
+            name: url.searchParams.get("name") ?? present(entry, "a scenario of the page"),
             globals: schema.json().parse(JSON.parse(url.searchParams.get("globals") ?? "{}")),
             properties: schema
                 .jsonObject()
@@ -375,18 +375,18 @@ type Library = Readonly<
     >
 >;
 
-/** What a page shows: an example or scenario by name, its globals, properties and matrix axes. */
-type Address = Omit<Extract<ExampleRequest, { readonly destack: "show" }>, "destack">;
+/** What a page shows: a scenario by name, its globals, properties and matrix axes. */
+type Address = Omit<Extract<PreviewRequest, { readonly destack: "show" }>, "destack">;
 
 /** What a page shows now: how it takes its host's requests, and how to take it down. */
 interface Presentation {
     /** Take a request of the host. */
-    readonly receive: (request: ExampleRequest) => void;
+    readonly receive: (request: PreviewRequest) => void;
     /** Take it down, leaving the element empty. */
     readonly dispose: () => void;
 }
 
-/** Show an example alone, laid out as a matrix, or a scenario, telling the host what it may do. */
+/** Show a point alone or laid out as a matrix, or a trajectory, telling the host what it may do. */
 async function show(host: Omit<Page, "globals">, address: Address): Promise<Presentation> {
     // load the scenario by its name, refusing anything else
     const { name } = address;
@@ -413,7 +413,7 @@ async function show(host: Omit<Page, "globals">, address: Address): Promise<Pres
     }
 }
 
-/** The page an example or scenario shows on, the types it stores, and what its package declares. */
+/** The page a scenario shows on, the types it stores, and what its package declares. */
 interface Page {
     /** The element it shows in, which it removes once taken down. */
     readonly element: HTMLElement;
@@ -452,8 +452,8 @@ function showMatrix(
         axes,
         environment,
         {
-            choose: (chosen) => ExampleEvent.send({ destack: "cell", values: chosen }, origin),
-            open: (opened) => ExampleEvent.send({ destack: "open", values: opened }, origin),
+            choose: (chosen) => PreviewEvent.send({ destack: "cell", values: chosen }, origin),
+            open: (opened) => PreviewEvent.send({ destack: "open", values: opened }, origin),
         },
     );
     tellPoint(scenario, values, origin);
@@ -524,7 +524,7 @@ async function showScenario(
     }));
 
     // tell the host its steps
-    ExampleEvent.send(
+    PreviewEvent.send(
         {
             destack: "scenario",
             name: scenario.name,
@@ -540,7 +540,7 @@ async function showScenario(
             if (request.destack === "act") {
                 const { index } = request;
                 void stage.play(steps, index, wait).then((results) => {
-                    ExampleEvent.send({ destack: "step", index, results }, page.origin);
+                    PreviewEvent.send({ destack: "step", index, results }, page.origin);
                 });
             }
         },
@@ -579,9 +579,9 @@ function valuesOf(scenario: Scenario, given: JsonObject): JsonObject {
 
 /** Tell the host a point is shown: its description, its inputs and their values. */
 function tellPoint(scenario: Scenario, values: JsonObject, origin: string): void {
-    ExampleEvent.send(
+    PreviewEvent.send(
         {
-            destack: "example",
+            destack: "point",
             name: scenario.name,
             description: scenario.description,
             inputs: inputsOf(scenario),
