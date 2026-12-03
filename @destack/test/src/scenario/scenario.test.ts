@@ -104,6 +104,8 @@ const TALLY_HOST = "tally";
 const TallyDriver: DriverType<Marking, Marks, Tally> = {
     interaction: tallyInteraction,
     configuration: {},
+    from: "image",
+    failure: {},
     async start(
         scenario: Scenario<unknown, Marking, Marks, unknown, Tally>,
     ): Promise<Driver<Marking, Marks>> {
@@ -363,5 +365,5 @@ test("count statements and wakes", () => {
 async function playthrough(scenario: Scenario, tier: "scenario" | "bench"): Promise<Playthrough> {
     await using driver = await Driver.start(scenario, TallyDriver);
 
-    return await Driver.play(driver, scenario, { tier });
+    return await Driver.play(driver, scenario, { tier, failure: {} });
 }

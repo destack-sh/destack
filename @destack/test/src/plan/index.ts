@@ -1,2 +1,2 @@
 export * from "./plan.ts";
-export { RESULTS_VARIABLE } from "../config/index.ts";
+export { OBSERVE_VARIABLE, RESULTS_VARIABLE, SHOW_VARIABLE } from "../config/index.ts";

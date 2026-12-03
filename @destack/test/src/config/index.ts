@@ -3,6 +3,8 @@ export {
     TEST_TIERS,
     TIERS_VARIABLE,
     RESULTS_VARIABLE,
+    SHOW_VARIABLE,
+    OBSERVE_VARIABLE,
     type TestTier,
     scenarioPlugin,
     type ProjectConfiguration,

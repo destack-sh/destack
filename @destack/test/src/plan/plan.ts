@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ViteUserConfig } from "vitest/config";
+import { configDefaults, type ViteUserConfig } from "vitest/config";
 import type { Environment, FileSystem } from "@destack/environment";
 import { PackageDefinition, type TestDatabase } from "@destack/package";
 import type { TransformContext } from "@destack/package/build";
@@ -224,7 +224,12 @@ export class TestPlan {
                 root: this.directory,
                 ...(this.isBunOnly ? { ssr: { resolve: conditions } } : {}),
                 plugins: [...transforms, ...(hasModules ? [scenarioPlugin([kit])] : [])],
-                test: { projects, environment: "node" },
+                test: {
+                    projects,
+                    environment: "node",
+                    // rerun a watching run on any change to the sources, as pages load modules outside the tests' imports
+                    forceRerunTriggers: [...configDefaults.forceRerunTriggers, "**/src/**"],
+                },
             },
             environment,
         );
