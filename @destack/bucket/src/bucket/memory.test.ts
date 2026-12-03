@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { expect, refusal, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
 import { MemoryBucket } from "./memory.ts";
 import { SimulatedClock } from "@destack/environment/simulation";
 
 test("behave like a host bucket", async () => {
     // write three files, one locked for a minute
     const clock = new SimulatedClock(Date.UTC(2026, 9, 1));
-    const bucket = new MemoryBucket(clock);
+    const bucket = new MemoryBucket({ clock, crypto: testHost().crypto });
     const first = await bucket.put("a/1", "hello");
     await bucket.put("a/2", "world", { retainUntil: new Date(clock.now() + 60_000) });
     await bucket.put("b", "!");
@@ -63,7 +64,10 @@ test("behave like a host bucket", async () => {
 });
 
 test("verify supplied checksums", async () => {
-    const bucket = new MemoryBucket(new SimulatedClock(Date.UTC(2026, 9, 1)));
+    const bucket = new MemoryBucket({
+        clock: new SimulatedClock(Date.UTC(2026, 9, 1)),
+        crypto: testHost().crypto,
+    });
     const sha256 = createHash("sha256").update("hello").digest("hex");
 
     const stored = await bucket.put("a", "hello", { sha256 });
@@ -83,8 +87,8 @@ test("verify supplied checksums", async () => {
 test("count versions per bucket", async () => {
     // write twice to one bucket and once to another
     const clock = new SimulatedClock(Date.UTC(2026, 9, 1));
-    const first = new MemoryBucket(clock);
-    const second = new MemoryBucket(clock);
+    const first = new MemoryBucket({ clock, crypto: testHost().crypto });
+    const second = new MemoryBucket({ clock, crypto: testHost().crypto });
     const versions = [
         (await first.put("a", "1")).version,
         (await first.put("a", "2")).version,
