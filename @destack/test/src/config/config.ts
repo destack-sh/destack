@@ -145,6 +145,31 @@ function hangReporter(
     };
 }
 
+/** Print what each slow or failed test's worlds spent, with each failed world's description. */
+function worldReporter(environment: Environment<"process">): Reporter {
+    const { stderr } = environment.process;
+
+    return {
+        onTestCaseResult: (test: TestCase) => {
+            // read the worlds the test summarised, none when it passed in time
+            const worlds = test.meta().worlds ?? [];
+            const { duration } = present(test.diagnostic(), "the diagnostic of a finished test");
+
+            // print each world's time and statements, then its description if the test failed
+            for (const world of worlds) {
+                const busy = world.busy.toFixed(0);
+                const statements = world.statementMilliseconds.toFixed(0);
+                stderr.writeSync(
+                    `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration.toFixed(0)} ms: its world was busy ${busy} ms, with ${world.statements} statements in ${statements} ms\n`,
+                );
+                if (world.description !== undefined) {
+                    stderr.writeSync(`${world.description}\n`);
+                }
+            }
+        },
+    };
+}
+
 /** The workspace patterns and exports of a package.json. */
 const Manifest = schema.looseObject({
     workspaces: schema.array(schema.string()).exactOptional(),
@@ -238,6 +263,7 @@ export function defineConfiguration(
             reporters: [
                 "default",
                 hangReporter(limitOf, environment),
+                worldReporter(environment),
                 ...(results === undefined ? [] : [jsonReporter(results)]),
             ],
             ...(projects === undefined
