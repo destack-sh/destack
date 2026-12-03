@@ -254,11 +254,13 @@ test("share page trees", async () => {
                 `page write / page write-direct / role ${Role.OWNER} bound on space ${spaceId}`,
                 "subject",
             ],
+            ["page write / page write-direct / scope universe universe", "subject"],
             [`${parent} / field ownerId holding relation owner`, "subject"],
             [`${parent} / relation editor`, "subject"],
             [`${parent} / role ${Role.OWNER} bound on space ${spaceId}`, "subject"],
+            [`${parent} / scope universe universe`, "subject"],
             [`page write / role ${Role.OWNER} bound on space ${spaceId}`, "subject"],
-            ["scope universe universe", "subject"],
+            ["page write / scope universe universe", "subject"],
         ],
     ]);
 
