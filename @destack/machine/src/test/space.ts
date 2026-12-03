@@ -122,7 +122,7 @@ import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store"
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { InstallationTarget } from "../installation/target.ts";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The Destack version the fixture machine runs: this checkout's. */
 const DESTACK_VERSION = import.meta.destack.package.version;
@@ -928,7 +928,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** Start the simulated world a fixture writes or a restore runs in, its clock at a start. */
     static #world(start: number): Simulation {
-        return new Simulation({ ...testSimulationOptions(), seed: WORLD_SEED, start });
+        return testSimulation({ seed: WORLD_SEED, start });
     }
 
     /** Build the releases a test machine links with the fixture's space, with a world's crypto. */
