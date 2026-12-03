@@ -1,7 +1,8 @@
 import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { type PackageJson, PackageName } from "@destack/package";
-import { type Identifier, present, Version } from "@destack/schema";
+import { type Identifier, present, schema, Version } from "@destack/schema";
+import { Address } from "@destack/object";
 import * as stackObject from "@destack/stack/object";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
@@ -28,8 +29,14 @@ const OUTPUTS_OPTION = {
 /** The start of a target that is a path or a package, such as `./tasks` or `@ada/tasks`. */
 const TARGET_PATTERN = /^[./@]/u;
 
-/** The options of `dev`: develop in a fork, and wait for quiet saves. */
+/** The options of `dev`: develop in a fork or in an installation, and wait for quiet saves. */
 const DEV_OPTIONS = {
+    installation: {
+        type: "string",
+        description:
+            "Develop in this installation instead of your sandbox's, such as @ada/team/tasks",
+        argument: "address",
+    },
     fork: {
         type: "boolean",
         description: "Develop the package in a fork in your own account",
@@ -64,18 +71,33 @@ export const devCommand: CommandBody = {
             );
         }
 
-        // open the checkout, this computer's sandbox, and the sandbox's installation of its package
+        // open the checkout, then the installation asked for, else the sandbox's of its package
         const isFork = options["fork"] === true;
         const checkout = await LocalCheckout.open(specifier.directory, isFork, context);
-        const spaceId = await LocalCheckout.sandbox(context);
+        const addressed = options["installation"];
+        const { spaceId, installationId } =
+            typeof addressed === "string"
+                ? await installationOf(addressed, context)
+                : { spaceId: await LocalCheckout.sandbox(context), installationId: undefined };
         const device = await context.device();
         const place = await device.locate(spaceId);
         const stack = await context.package(stackPackage, place);
         const [installed] = await stack.installation.findMany({
             scope: spaceId,
-            where: { packageId: checkout.package.id },
+            where:
+                installationId === undefined
+                    ? { packageId: checkout.package.id }
+                    : { id: installationId },
             limit: 1,
         });
+
+        // refuse an installation of another package
+        if (installed !== undefined && installed.packageId !== checkout.package.id) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `installation '${String(addressed)}' is invalid: runs another package than the checkout's`,
+            );
+        }
         const { terminal } = context;
 
         // set how long the checkout's saves stay quiet before a sync
@@ -121,6 +143,7 @@ export const devCommand: CommandBody = {
             }).install(spaceId, undefined, undefined, { kind: "none" }, context));
 
         // print where the installation answers, as a development server prints its address
+        const where = typeof addressed === "string" ? `'${addressed}'` : "this computer's sandbox";
         const session = await context.session();
         const url = await device
             .lookup(session)
@@ -141,11 +164,44 @@ export const devCommand: CommandBody = {
                       "Developing",
                       "running",
                       `installation '${name}' ${url}`,
-                      `${checkout.package.name} from checkout '${checkout.path}' · live on each save, in this computer's sandbox`,
+                      `${checkout.package.name} from checkout '${checkout.path}' · live on each save, in ${where}`,
                   ),
         );
     },
 };
+
+/** Read the space and installation an address locates. */
+async function installationOf(
+    text: string,
+    context: CommandContext,
+): Promise<{
+    readonly spaceId: Identifier<"space">;
+    readonly installationId: Identifier<"installation">;
+}> {
+    // resolve the address within the current space
+    const address = Address.safeParse(text);
+    if (!address.success) {
+        throw CliError.of(
+            "USAGE_INVALID",
+            `installation '${text}' is invalid: give its address, such as @ada/team/tasks`,
+        );
+    }
+    const lookup = await context.lookup();
+    const { object } = await lookup.resolve(address.data, await context.space());
+
+    // refuse anything but an installation of the checkout's package
+    if (
+        object.packageId !== stackObject.installation.typeReference.packageId ||
+        object.type !== stackObject.installation.name
+    ) {
+        throw CliError.of("USAGE_INVALID", `'${text}' is invalid: must address an installation`);
+    }
+
+    return {
+        spaceId: schema.identifier("space").parse(object.scope),
+        installationId: schema.identifier("installation").parse(object.id),
+    };
+}
 
 /** Build a checkout's package in the space, following its phases. */
 export const buildCommand: CommandBody = {

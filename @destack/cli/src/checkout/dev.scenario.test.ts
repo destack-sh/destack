@@ -177,6 +177,40 @@ test("develop a checkout", async () => {
     });
 });
 
+test("develop a checkout in an installation", async () => {
+    // develop the checkout in the sandbox, then address its installation
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
+    const { directory } = await notes(terminal);
+    const developed = await terminal.printed(["dev", directory, "--json"]);
+    const first = Development.parse(jsonLines(developed.output)[0]);
+    const session = await terminal.device.session(terminal.login.id);
+    const space = await session.address(await terminal.device.locate(first.space));
+    const address = `${space}/${first.name}`;
+
+    // develop in it by address, and refuse an address of a space
+    const again = await terminal.printed(["dev", directory, "--installation", address, "--json"]);
+    const refused = await terminal.printed(["dev", directory, "--installation", space]);
+    const { id, checkout } = Development.parse(jsonLines(again.output)[0]);
+
+    // stop developing by uninstalling
+    const removed = await terminal.printed([
+        "--space",
+        first.space,
+        "uninstall",
+        first.name,
+        "--yes",
+    ]);
+    expect({
+        codes: [developed.code, again.code, again.error, refused.code, removed.code],
+        same: { id, checkout },
+        refused: refused.error.trim(),
+    }).toEqual({
+        codes: [0, 0, "", 2, 0],
+        same: { id: first.id, checkout: first.checkout },
+        refused: `error  '${space}' is invalid: must address an installation`,
+    });
+});
+
 test("serve views live", async () => {
     // make a package with a view from its template, without dependencies
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
