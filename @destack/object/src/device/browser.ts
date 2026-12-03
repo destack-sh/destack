@@ -4,6 +4,7 @@ import type { Environment } from "@destack/environment";
 import type {} from "@destack/environment/browser";
 import type { Duration } from "@destack/schema";
 import type { Subject } from "@destack/sync";
+import { Caller } from "@destack/access";
 import { DeviceReplica } from "./replica.ts";
 import type { ObjectType } from "../object/object.ts";
 import { ChannelRemote } from "../replica/channel.ts";
@@ -81,8 +82,7 @@ export class BrowserDevice<
         const stop = ChannelRemote.serve(
             options.channel,
             client,
-            client.$store.remote,
-            options.caller,
+            client.$store.asRemote(Caller.of(options.caller)),
             options.environment,
             scoped,
         );

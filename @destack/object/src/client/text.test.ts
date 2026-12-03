@@ -41,6 +41,7 @@ import { nth, present, schema, type Identifier } from "@destack/schema";
 import { Environment } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
 
 /** The space with the documents. */
 const spaceId = "space-01996ab0-0000-7000-8000-000000000014";
@@ -103,7 +104,7 @@ async function serveDocuments(world: Environment) {
 
     // authenticate each request as the user its bearer credential identifies
     const served = TestObjectStore.serve(
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [implementPackage(documentsPackage, {})],
             chain: async () => undefined,
             environment: world,
@@ -814,7 +815,7 @@ test("query a body's elements", async () => {
     });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

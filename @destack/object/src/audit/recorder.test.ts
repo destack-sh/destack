@@ -21,13 +21,7 @@ import {
 import { schema, present, Uuid } from "@destack/schema";
 import { AuditRecorder } from "../server/index.ts";
 import { RequestId, Scope } from "@destack/sync";
-import {
-    testSimulation,
-    testEvents,
-    serversOf,
-    auditedCalls,
-    TestObjectStore,
-} from "../test/index.ts";
+import { testSimulation, testEvents, serversOf, auditedCalls } from "../test/index.ts";
 import { principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { testCallKey } from "@destack/object/test";
@@ -36,6 +30,7 @@ import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
 
 test("record calls by scope", async () => {
     const storage = await AuditStorage.open();
@@ -337,7 +332,7 @@ test("record a read's version", async () => {
             open: async (opening) => ({ version: opening.target.version, value: "secret" }),
         },
     });
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, SPACE_ID), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, SPACE_ID), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(SPACE_ID),
@@ -411,7 +406,7 @@ test("record under the method's package", async () => {
             check: async () => ({ isLocked: true }),
         },
     });
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, SPACE_ID), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, SPACE_ID), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(SPACE_ID),

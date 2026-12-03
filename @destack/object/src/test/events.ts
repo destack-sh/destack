@@ -1,4 +1,4 @@
-import { MemoryBucket } from "@destack/bucket/test";
+import { MemoryBucket } from "@destack/bucket";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { EventKind, SettingRetention } from "@destack/event";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
@@ -14,8 +14,7 @@ export async function testEvents(
     settings?: SettingRetention,
 ): Promise<EventStore> {
     // store the segments in memory and seal personal values under a new keyring
-    const { clock } = environment;
-    const bucket = new MemoryBucket(clock);
+    const bucket = new MemoryBucket(environment);
     const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
 
     return new EventStore({

@@ -198,7 +198,7 @@ async function serveHomes(world: Environment, options: { readonly isFollowing?: 
     );
 
     // serve the preferences at home
-    const home = await TestObjectStore.receive(space.reference(Scope.universe.id, personId), {
+    const home = await ObjectStore.memory(space.reference(Scope.universe.id, personId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(personId),
@@ -971,7 +971,7 @@ test("allow only moving calls when fenced", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await openSpace(database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -1369,6 +1369,62 @@ test("replicate subscribed queries only", async () => {
     device.online();
     await device.waitFor(() => device.titles(), ["Plan"]);
     expect(device.errors).toEqual([]);
+});
+
+test("keep a query's rows through a search over their types", async () => {
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    await alice.note.create({ spaceId, parent: { id: travel.id }, title: "Packing" });
+
+    // follow the travel notes with their notebook
+    const device = await openDevice(users.alice, []);
+    const notes = device.client.note
+        .findMany({ where: { parent: { id: travel.id } }, with: { parent: true } })
+        .subscribe();
+    onTestFinished(() => notes.close());
+    device.online();
+    await notes.ready;
+    const parents = async () => (await notes.read()).map((row) => row.parent?.name ?? null);
+    const before = await parents();
+
+    // search the notebooks once, then stop
+    const searched = device.client.$search("", { types: [notebook, note], limit: 5 });
+    await searched.ready;
+    await searched.close();
+
+    expect([before, await parents()]).toEqual([["Travel"], ["Travel"]]);
+});
+
+test("follow a rollup as its related objects change", async () => {
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const device = await openDevice(users.alice);
+    device.follow();
+    await device.waitFor(
+        async () => device.client.$database.select({ id: notebook.table.id }).from(notebook.table),
+        [{ id: travel.id }],
+    );
+
+    // follow the notebooks live, then add a note to one
+    const live = device.client.notebook.findMany().subscribe();
+    const closing = new AbortController();
+    onTestFinished(async () => {
+        closing.abort();
+        await live.close();
+    });
+    const values = live.watch(closing.signal);
+    const counts = async () => {
+        const next = await values.next();
+
+        return next.done === true ? [] : next.value.map((row) => row.noteCount);
+    };
+    const before = await counts();
+    await device.client.note.create({ parent: { id: travel.id }, title: "Packing" }).predicted;
+    const after = await counts();
+
+    expect([before, after]).toEqual([[0], [1]]);
 });
 
 test("count notes predictively", async () => {

@@ -1,10 +1,8 @@
-import { Caller } from "@destack/access";
 import { type Channel, Condition, Table } from "@destack/db";
 import { type Environment, Telemetry, untilAborted } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { Duration, type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
 import * as sync from "@destack/sync";
-import type { Subject } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
@@ -244,8 +242,6 @@ const QUERIES_ATTRIBUTE = "destack.channel.queries";
 interface ChannelServed {
     /** The node's remote, for the replica verbs. */
     readonly remote: ObjectRemote;
-    /** The principal the node answers as. */
-    readonly signer: Subject;
     /** The replica of each scope. */
     readonly replicas: (scope: string) => Promise<ObjectReplica>;
     /** Each party's followed queries, read again before its write's prediction. */
@@ -346,12 +342,11 @@ export class ChannelRemote implements ObjectRemote {
         return party;
     }
 
-    /** Serve a node's remote to every party of a channel as a principal, until stopped. */
+    /** Serve a node's remote to every party of a channel, until stopped. */
     static serve(
         channel: Channel<unknown>,
         node: Pick<ObjectReplica, "$connection" | "$waiting">,
         remote: ObjectRemote,
-        signer: Subject,
         environment: Environment,
         replicas: (scope: string) => Promise<ObjectReplica>,
     ): () => void {
@@ -382,7 +377,7 @@ export class ChannelRemote implements ObjectRemote {
                         ChannelRemote.#answer(
                             typed,
                             frame,
-                            { remote, signer, replicas, follows, sessions, scope },
+                            { remote, replicas, follows, sessions, scope },
                             controller.signal,
                         ),
                     ).finally(() => running.delete(key));
@@ -1043,7 +1038,7 @@ export class ChannelRemote implements ObjectRemote {
         signal: AbortSignal,
     ): Promise<void> {
         const { from: to, id, send } = frame;
-        const { remote, signer, replicas, follows, sessions, scope } = served;
+        const { remote, replicas, follows, sessions, scope } = served;
         try {
             // stream the pages, then end
             if (send.verb === "stream") {
@@ -1208,7 +1203,7 @@ export class ChannelRemote implements ObjectRemote {
             }
             // answer any other verb
             else {
-                const value = await ChannelRemote.#run(send, remote, signer);
+                const value = await ChannelRemote.#run(send, remote);
                 channel.notify({ kind: "answer", to, id, value });
             }
         } catch (error) {
@@ -1470,11 +1465,10 @@ export class ChannelRemote implements ObjectRemote {
         return object;
     }
 
-    /** Run a verb other than a stream with the node's remote as the principal. */
+    /** Run a verb other than a stream with the node's remote. */
     static async #run(
         send: Extract<Send, { readonly verb: "request" | "push" | "apply" | "call" | "broadcast" }>,
         remote: ObjectRemote,
-        signer: Subject,
     ): Promise<JsonValue> {
         // record a stream's moved parameters
         if (send.verb === "request") {
@@ -1482,27 +1476,23 @@ export class ChannelRemote implements ObjectRemote {
 
             return null;
         }
-        // push mutations as the principal
+        // push mutations
         else if (send.verb === "push") {
             const { home, verb: _verb, ...push } = send;
 
-            return schema
-                .json()
-                .parse(await remote.push(home, { ...push, signer: Caller.of(signer) }));
+            return schema.json().parse(await remote.push(home, push));
         }
-        // apply pages at their target as the principal
+        // apply pages at their target
         else if (send.verb === "apply") {
-            return schema
-                .json()
-                .parse(await remote.apply(send.subscription, send.pages, Caller.of(signer)));
+            return schema.json().parse(await remote.apply(send.subscription, send.pages));
         }
-        // answer a reading call as the principal
+        // answer a reading call
         else if (send.verb === "call") {
-            return remote.call(send.scope, send.call, Caller.of(signer));
+            return remote.call(send.scope, send.call);
         }
-        // send an event as the principal
+        // send an event
         else {
-            await remote.broadcast(send.scope, send.object, send.event, Caller.of(signer));
+            await remote.broadcast(send.scope, send.object, send.event);
 
             return null;
         }

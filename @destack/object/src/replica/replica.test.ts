@@ -425,35 +425,32 @@ test("reread only touched keys", async () => {
     );
     onTestFinished(() => machine.close());
     let keyReads = 0;
-    const store = await TestObjectStore.receive(
-        accountSpace.reference(Scope.universe.id, spaceId),
-        {
-            chain: async () => undefined,
-            environment: world,
-            principal: spacePrincipal(spaceId),
-            servers: serversOf([document], {
-                follows: [annotation],
-                shapes: [
-                    Shape.per(document, {
-                        shape: async (row, view) => {
-                            // read the row's peers too, so a peer's change touches the row's key
-                            keyReads += 1;
-                            await view
-                                .read(document.table)
-                                .findMany({ where: { title: `peer of ${row.id}` } });
+    const store = await ObjectStore.memory(accountSpace.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([document], {
+            follows: [annotation],
+            shapes: [
+                Shape.per(document, {
+                    shape: async (row, view) => {
+                        // read the row's peers too, so a peer's change touches the row's key
+                        keyReads += 1;
+                        await view
+                            .read(document.table)
+                            .findMany({ where: { title: `peer of ${row.id}` } });
 
-                            return { scope: otherSpaceId, queries: [annotation.query()] };
-                        },
-                    }),
-                ],
-            }),
-            database: machine.database,
-            remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
-            callKey: testCallKey,
-            events: await testEvents(machine.database, world),
-            origin: { package: document.package },
-        },
-    );
+                        return { scope: otherSpaceId, queries: [annotation.query()] };
+                    },
+                }),
+            ],
+        }),
+        database: machine.database,
+        remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
+        callKey: testCallKey,
+        events: await testEvents(machine.database, world),
+        origin: { package: document.package },
+    });
     const ids = Array.from({ length: STRESS_ROWS }, () => Identifier.create("document", world));
     await machine.database.transaction(
         async (transaction) =>
@@ -543,28 +540,25 @@ test("watch the tables row shapes read", async () => {
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => machine.close());
-    const store = await TestObjectStore.receive(
-        accountSpace.reference(Scope.universe.id, spaceId),
-        {
-            chain: async () => undefined,
-            environment: world,
-            principal: spacePrincipal(spaceId),
-            servers: serversOf([document], {
-                follows: [annotation],
-                shapes: [
-                    Shape.per(document, {
-                        reads: [annotation.table],
-                        shape: async () => ({ scope: otherSpaceId, queries: [annotation.query()] }),
-                    }),
-                ],
-            }),
-            database: machine.database,
-            remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
-            callKey: testCallKey,
-            events: await testEvents(machine.database, world),
-            origin: { package: document.package },
-        },
-    );
+    const store = await ObjectStore.memory(accountSpace.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([document], {
+            follows: [annotation],
+            shapes: [
+                Shape.per(document, {
+                    reads: [annotation.table],
+                    shape: async () => ({ scope: otherSpaceId, queries: [annotation.query()] }),
+                }),
+            ],
+        }),
+        database: machine.database,
+        remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
+        callKey: testCallKey,
+        events: await testEvents(machine.database, world),
+        origin: { package: document.package },
+    });
 
     // relist on the documents' changes and on the annotations' the shape reads
     expect(
@@ -586,23 +580,20 @@ test("serve before follows are listed", async () => {
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => machine.close());
-    const store = await TestObjectStore.receive(
-        accountSpace.reference(Scope.universe.id, spaceId),
-        {
-            chain: async () => undefined,
-            environment: world,
-            principal: spacePrincipal(spaceId),
-            servers: serversOf([document], {
-                follows: [annotation],
-                shapes: [Shape.per(document, { shape: async () => undefined })],
-            }),
-            database: machine.database,
-            remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
-            callKey: testCallKey,
-            events: await testEvents(machine.database, world),
-            origin: { package: document.package },
-        },
-    );
+    const store = await ObjectStore.memory(accountSpace.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([document], {
+            follows: [annotation],
+            shapes: [Shape.per(document, { shape: async () => undefined })],
+        }),
+        database: machine.database,
+        remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
+        callKey: testCallKey,
+        events: await testEvents(machine.database, world),
+        origin: { package: document.package },
+    });
 
     // list the replicas for readiness itself, finding none to wait for
     const ready = present(store.packages[0]?.ready, "the package's readiness");
@@ -646,30 +637,27 @@ test("skip follows at home", async () => {
                     ),
             ),
     );
-    const store = await TestObjectStore.receive(
-        accountSpace.reference(Scope.universe.id, spaceId),
-        {
-            chain: async () => ({ kind: "home", parent: accountId }),
-            environment: world,
-            principal: spacePrincipal(spaceId),
-            servers: serversOf([document], {
-                follows: [annotation],
-                shapes: [
-                    Shape.per(document, {
-                        shape: async (row) => ({
-                            scope: row.title === "own" ? spaceId : otherSpaceId,
-                            queries: [annotation.query()],
-                        }),
+    const store = await ObjectStore.memory(accountSpace.reference(Scope.universe.id, spaceId), {
+        chain: async () => ({ kind: "home", parent: accountId }),
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([document], {
+            follows: [annotation],
+            shapes: [
+                Shape.per(document, {
+                    shape: async (row) => ({
+                        scope: row.title === "own" ? spaceId : otherSpaceId,
+                        queries: [annotation.query()],
                     }),
-                ],
-            }),
-            database: machine.database,
-            remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
-            callKey: testCallKey,
-            events: await testEvents(machine.database, world),
-            origin: { package: document.package },
-        },
-    );
+                }),
+            ],
+        }),
+        database: machine.database,
+        remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
+        callKey: testCallKey,
+        events: await testEvents(machine.database, world),
+        origin: { package: document.package },
+    });
 
     // list the replicas in the store's sync loop, following its chain above it and the other space alone
     const controller = new AbortController();
@@ -1331,20 +1319,17 @@ test("replicate two spaces' chains", async () => {
     }
 
     // let the installation read both spaces and replicate the first
-    const source = await TestObjectStore.receive(
-        accountSpace.reference(Scope.universe.id, spaceId),
-        {
-            chain: async () => undefined,
-            environment: world,
-            principal: spacePrincipal(spaceId),
-            servers: serversOf([accountSpace]),
-            policies: [document],
-            database: home.database,
-            callKey: testCallKey,
-            events: await testEvents(home.database, world),
-            origin: { package: document.package },
-        },
-    );
+    const source = await ObjectStore.memory(accountSpace.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([accountSpace]),
+        policies: [document],
+        database: home.database,
+        callKey: testCallKey,
+        events: await testEvents(home.database, world),
+        origin: { package: document.package },
+    });
     const fixture = new TestAccess(home.database, world);
     const subject = principal.installation.reference(followingSpaceId, followingId);
     const grant = (id: string, granted: "reader" | "replicator") =>
@@ -1475,20 +1460,17 @@ test("refuse unvia'd chain follows", async () => {
                 updatedAt: 1,
             }),
     );
-    const source = await TestObjectStore.receive(
-        accountSpace.reference(Scope.universe.id, spaceId),
-        {
-            chain: async () => undefined,
-            environment: world,
-            principal: spacePrincipal(spaceId),
-            servers: serversOf([accountSpace]),
-            policies: [document],
-            database: home.database,
-            callKey: testCallKey,
-            events: await testEvents(home.database, world),
-            origin: { package: document.package },
-        },
-    );
+    const source = await ObjectStore.memory(accountSpace.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([accountSpace]),
+        policies: [document],
+        database: home.database,
+        callKey: testCallKey,
+        events: await testEvents(home.database, world),
+        origin: { package: document.package },
+    });
 
     // request the account's chain below the space as an installation living in it, with no via
     const subject = principal.installation.reference(spaceId, followingId);
@@ -1600,20 +1582,17 @@ test("replicate a partition's chain", async () => {
                 updatedAt: 1,
             }),
     );
-    const source = await TestObjectStore.receive(
-        accountSpace.reference(Scope.universe.id, spaceId),
-        {
-            chain: async () => undefined,
-            environment: world,
-            principal: spacePrincipal(spaceId),
-            servers: serversOf([accountSpace]),
-            policies: [document],
-            database: home.database,
-            callKey: testCallKey,
-            events: await testEvents(home.database, world),
-            origin: { package: document.package },
-        },
-    );
+    const source = await ObjectStore.memory(accountSpace.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([accountSpace]),
+        policies: [document],
+        database: home.database,
+        callKey: testCallKey,
+        events: await testEvents(home.database, world),
+        origin: { package: document.package },
+    });
 
     // request the chain via the space below a partition of the installation living in it
     const subject = principal.installation.reference(spaceId, followingId);
@@ -2009,19 +1988,16 @@ test("replicate a declared scoped table", async () => {
     }
 
     // let the installation read and replicate the first space only
-    const source = await TestObjectStore.receive(
-        accountSpace.reference(Scope.universe.id, spaceId),
-        {
-            chain: async () => undefined,
-            environment: world,
-            principal: spacePrincipal(spaceId),
-            servers: serversOf([accountSpace, document]),
-            database: home.database,
-            callKey: testCallKey,
-            events: await testEvents(home.database, world),
-            origin: { package: document.package },
-        },
-    );
+    const source = await ObjectStore.memory(accountSpace.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([accountSpace, document]),
+        database: home.database,
+        callKey: testCallKey,
+        events: await testEvents(home.database, world),
+        origin: { package: document.package },
+    });
     const fixture = new TestAccess(home.database, world);
     const subject = principal.installation.reference(followingSpaceId, followingId);
     const followedSpace = accountSpace.reference(accountId, spaceId);
@@ -2454,7 +2430,7 @@ test("require via for in-process followers", async () => {
                 updatedAt: 1,
             }),
     );
-    const store = await TestObjectStore.receive(
+    const store = await ObjectStore.memory(
         accountSpace.reference(Scope.universe.id, otherSpaceId),
         {
             chain: async () => undefined,
@@ -2549,7 +2525,7 @@ async function followDocuments(world: Environment) {
             shapes: [{ scope: otherSpaceId, queries: [document.query()] }],
         }),
         database: machine.database,
-        remote: home.remote,
+        remote: home.asRemote(Caller.of(spacePrincipal(spaceId))),
         callKey: testCallKey,
         events: await testEvents(machine.database, world),
         origin: { package: comment.package },

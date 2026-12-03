@@ -978,7 +978,7 @@ async function serveLabels(world: Environment) {
     });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -1162,7 +1162,7 @@ test("undo a bulk creation", async () => {
         objects: [label],
     });
     const served = TestObjectStore.serve(
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [implementPackage(labels, {})],
             chain: async () => undefined,
             environment: world,
@@ -1254,8 +1254,9 @@ test("run a repeated createMany once", async () => {
         ],
     };
     const frank = principal.user.reference("universe", users.frank);
-    await ObjectRemote.mutate(store.remote, spaceId, sent, Caller.of(frank));
-    await ObjectRemote.mutate(store.remote, spaceId, sent, Caller.of(frank));
+    const remote = store.asRemote(Caller.of(frank));
+    await ObjectRemote.mutate(remote, spaceId, sent);
+    await ObjectRemote.mutate(remote, spaceId, sent);
 
     expect(await read()).toEqual(["frank blue blue live", "frank red red live"]);
 });
@@ -1422,7 +1423,7 @@ test("perform an action as one", async () => {
         },
     });
     const served = TestObjectStore.serve(
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [implementPackage(jobs, { objects: [grabbing] })],
             chain: async () => undefined,
             environment: world,

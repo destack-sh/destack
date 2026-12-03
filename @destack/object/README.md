@@ -238,7 +238,7 @@ A trait adds fields, methods and rules to a type, each declared with its options
 
 `customizable()` lets objects add their own fields to a type in their space, and queries read them basically just like fields.
 
-```ts
+```text
 await client.property.create({
     scope,
     of: deal.typeReference,

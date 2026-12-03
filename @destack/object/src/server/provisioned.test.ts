@@ -1,4 +1,4 @@
-import { TestObjectStore, testSimulation, testEvents, serversOf } from "../test/index.ts";
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import type { Environment } from "@destack/environment";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testCallKey } from "@destack/object/test";
@@ -32,6 +32,7 @@ import { claim, serveClaims } from "../../tests/fixture/claim.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "./store.ts";
 
 /** The space with the boxes and wires. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000051");
@@ -285,7 +286,7 @@ async function serve(
         typeof WireKind,
         typeof wire
     >;
-    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),

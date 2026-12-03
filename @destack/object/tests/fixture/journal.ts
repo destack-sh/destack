@@ -11,7 +11,7 @@ import { CallEvent, defineAuditAction } from "../../src/index.ts";
 import { AuditRecorder, Journal } from "../../src/server/index.ts";
 import { call, tablesOf } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";
-import { MemoryBucket } from "@destack/bucket/test";
+import { MemoryBucket } from "@destack/bucket";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalKeyring } from "@destack/identity";
 
@@ -126,11 +126,10 @@ export class AuditStorage {
     /** Create migrated storage, journaling calls for a lifetime. */
     static async open(lifetime?: Duration): Promise<AuditStorage> {
         const simulation = testSimulation();
-        const { clock } = simulation;
         const world = simulation.environment("store");
         const test = await TestDatabase.create(TABLES, { environment: world, isMigrated: true });
         const files = {
-            bucket: new MemoryBucket(clock),
+            bucket: new MemoryBucket(world),
             keyring: await LocalKeyring.read(LocalKeyring.generate(world), world),
         };
 

@@ -4,7 +4,7 @@ import type { Health } from "./health.ts";
 import { Casing } from "../object/name.ts";
 import { RelationGraph } from "../query/query.ts";
 import { CLIENT_HEAD_HEADER, ROUTE_HEADER } from "../workload/start.ts";
-import type { BlobStorage } from "@destack/resource";
+import { type BlobStorage, MemoryBlobStorage } from "@destack/resource";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { CallError } from "../error/call.ts";
 import { PackageVersion, type PackageId } from "@destack/package";
@@ -23,6 +23,8 @@ import {
     type TableMapping,
     Manager,
 } from "@destack/access";
+// NOTE #Cleanup: fold object's Authorization into access's, or name it for what it adds, to drop this import
+import * as accessControl from "@destack/access";
 import { Authorizer, type Reader, Access, type ChainOptions } from "@destack/access/authorizer";
 import {
     type ObjectReference,
@@ -45,7 +47,10 @@ import {
     type Table,
     Change,
     LogPosition,
+    defineDatabase,
 } from "@destack/db";
+import { tablesOf } from "../stack/db.ts";
+import objectPackage from "../package.ts";
 import {
     type Alarm,
     BlobStore,
@@ -393,6 +398,13 @@ export type ObjectStoreOptions = Omit<
           }
     );
 
+/** The options of a store in memory: each form of a store's, without blobs, with a principal. */
+export type MemoryStoreOptions = (ObjectStoreOptions extends infer Options
+    ? Options extends unknown
+        ? Omit<Options, "blobs">
+        : never
+    : never) & { readonly principal: Subject };
+
 /** How a store records calls: journaled in its event log when serving methods, else not at all. */
 export type CallLog =
     | {
@@ -514,8 +526,6 @@ export class ObjectStore {
     readonly chain: (view: Snapshot) => Promise<ChainOptions | PendingChain | undefined>;
     /** The publications the store serves and follows beside its objects' and policies' ones. */
     readonly publications: readonly sync.Publication[];
-    /** The store as an in-process follower's remote, running calls as their signer. */
-    readonly remote: ObjectRemote;
     /** The store's writer of ephemeral rows at the homes it follows, one per process. */
     readonly writerId: string;
     /** The device the store runs on, partitioning device-scoped local objects. */
@@ -596,6 +606,59 @@ export class ObjectStore {
         );
     };
 
+    /** Declare the database a store of some packages migrates, with some more tables. */
+    static declare(servers: readonly PackageImplementation[], tables: readonly Table[]) {
+        return defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, ...servers.map((each) => each.package)],
+                follows: servers.flatMap((each) => each.package.follows),
+                tables,
+            }),
+        });
+    }
+
+    /** Open a store homing a scope with its blobs in memory, its scope's row written. */
+    static async memory(scope: ObjectReference, options: MemoryStoreOptions): Promise<ObjectStore> {
+        // serve the packages as the scope's own, homing a partition scope's partition
+        const types = options.servers.flatMap((server) => Object.values(server.package.objects));
+        const policies = [
+            principal.space,
+            ...(options.policies ?? []).map((each) => ("policy" in each ? each.policy : each)),
+            ...types.flatMap((type) => [type.policy, ...type.scopes.map((each) => each.policy)]),
+        ];
+        const isPartition =
+            scope.id !== Scope.universe.id &&
+            policies.some((policy) => policy.is(scope) && policy.definition.partition === true);
+        const store = new ObjectStore({
+            ...(isPartition ? { partitions: [scope.id] } : {}),
+            ...options,
+            blobs: new MemoryBlobStorage(options.environment.crypto),
+        });
+
+        // write the scope's row below its parent once, which the universe has without storing it
+        const { environment } = store;
+        const ancestors = scope.scope === Scope.universe.id ? [] : [scope.scope];
+        await store.database.commit(async (transaction) => {
+            // leave a scope received already, and the universe
+            const [received] = await Scope.read(transaction.view(), [scope.id]);
+            if (received !== undefined || scope.id === Scope.universe.id) {
+                return;
+            }
+
+            // receive it as the store's principal
+            const authorization = new accessControl.Authorization(
+                store.authorizer,
+                transaction,
+                () => AccessContext.of(Caller.of(store.principal), environment.clock.now()),
+                environment,
+            );
+            await authorization.receive(scope, ancestors);
+        });
+
+        return store;
+    }
+
     /** Serve object types over one database. */
     constructor(given: ObjectStoreOptions) {
         // keep the partition's blobs over the store's database
@@ -668,7 +731,6 @@ export class ObjectStore {
             server === undefined ? given.remote : server.remote,
             publisher,
         );
-        this.remote = this.#remote();
         this.outbox = given.outbox === undefined ? undefined : new Outbox(this, given.outbox);
 
         // record the calls, the audit and the replicas
@@ -1193,15 +1255,13 @@ export class ObjectStore {
         yield* await opening;
     }
 
-    /** Serve in-process followers: stream its replicas, and run their calls as the signer. */
-    #remote(): ObjectRemote {
-        const callerOf = (signer: Signer | undefined) => {
-            const signed = present(signer, "the signer of an in-process follower's call");
+    /** View the store as a remote acting as a caller, as a connection does over the network. */
+    asRemote(caller: Signer): ObjectRemote {
+        // act as the caller, else as the one a forwarded verb names
+        const callerOf = (given: Signer | undefined) => {
+            const { subject, actors, grants } = given ?? caller;
 
-            return AccessContext.of(
-                { ...Caller.of(signed.subject), actors: signed.actors, grants: signed.grants },
-                this.clock.now(),
-            );
+            return AccessContext.of({ ...Caller.of(subject), actors, grants }, this.clock.now());
         };
 
         // trace each verb as a server call of the process, as a channel traces its own
@@ -1211,7 +1271,12 @@ export class ObjectStore {
             connection: new Observable<ObjectConnectionState>("online"),
             stream: (subscription, signal) =>
                 ObjectStore.#flatten(
-                    traced(["stream"], async () => this.source.publish(subscription, signal)),
+                    traced(["stream"], async () =>
+                        this.source.publish(
+                            { ...subscription, subject: subscription.subject ?? caller.subject },
+                            signal,
+                        ),
+                    ),
                 ),
             request: (subscription) => traced(["request"], () => this.source.request(subscription)),
             apply: (subscription, pages, signer) =>

@@ -44,6 +44,12 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
     static readonly interaction = objectInteraction;
     /** The settings its worlds run with: the test database's. */
     static readonly configuration = {};
+    /** Reach a scenario's start by restoring its `from`'s world image. */
+    static readonly from = "image";
+    /** Leave examples to a rendering driver. */
+    static readonly isRendering = false;
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = {};
 
     /** The world. */
     readonly #simulation: Simulation;
@@ -133,7 +139,7 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
         }
     }
 
-    /** Read one observation of the store: a count, rows, or a query method's answer. */
+    /** Read one observation of the store: a total, rows, or a query method's answer. */
     async observe(observation: ObjectObservation): Promise<JsonValue> {
         return ObjectDriver.read(
             observation,
@@ -143,7 +149,7 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
         );
     }
 
-    /** Read an observation of a store: a count, its rows, or a query method's answer. */
+    /** Read an observation of a store: a total, its rows, or a query method's answer. */
     static async read(
         observation: ObjectObservation,
         store: TestObjectStore,
@@ -155,10 +161,10 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
             return call(observation.answer, observation.as, observation.input);
         }
 
-        // count the type's rows, or read those with the values asked for
-        const type = "count" in observation ? observation.count : observation.rows;
+        // total the type's rows, or read those with the values asked for
+        const type = "total" in observation ? observation.total : observation.rows;
         const rows: readonly unknown[] = await store.database.select().from(typeOf(type).table);
-        if ("count" in observation) {
+        if ("total" in observation) {
             return rows.length;
         }
         const { fields, where = {} } = observation;
@@ -180,7 +186,10 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
             principal.user.reference(Scope.universe.id, this.#person(person)),
         );
 
-        return schema.json().parse(await remote.run(this.#type(type), method, input));
+        // call the type's method, binding its object's reference too
+        const object = this.#type(type);
+
+        return CallStep.output(object, await remote.run(object, method, input));
     }
 
     /** Read the fingerprint of everything the world did so far. */

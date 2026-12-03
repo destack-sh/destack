@@ -35,6 +35,12 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
     static readonly interaction = clientInteraction;
     /** The settings its worlds run with: the test database's. */
     static readonly configuration = {};
+    /** Reach a scenario's start by restoring its `from`'s world image. */
+    static readonly from = "image";
+    /** Leave examples to a rendering driver. */
+    static readonly isRendering = false;
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = {};
 
     /** The world. */
     readonly #simulation: Simulation;
@@ -139,18 +145,19 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
             const input = CallStep.input(step.input, this.#bound, (name) =>
                 principal.user.reference(Scope.universe.id, this.#user(name)),
             );
-            const mutation = person.client.$call(this.#type(type), method, input);
+            const object = this.#type(type);
+            const mutation = person.client.$call(object, method, input);
             const output = step.until === "predicted" ? await mutation.predicted : await mutation;
 
             // bind the output it returns
             if (step.bind !== undefined) {
                 const bound = this.#bound.get(step.bind) ?? [];
-                this.#bound.set(step.bind, [...bound, schema.json().parse(output)]);
+                this.#bound.set(step.bind, [...bound, CallStep.output(object, output)]);
             }
         }
     }
 
-    /** Read one observation of the home: a count, rows, or a query method's answer as a person. */
+    /** Read one observation of the home: a total, rows, or a query method's answer as a person. */
     async observe(observation: ObjectObservation): Promise<JsonValue> {
         return ObjectDriver.read(
             observation,

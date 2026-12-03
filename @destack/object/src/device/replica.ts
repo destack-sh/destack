@@ -611,21 +611,12 @@ class Replica<
 
     /** Relate a client's types, refusing a rollup over a relation they lack. */
     static #related(objects: readonly ObjectType[]): RelationGraph {
-        // relate the types, as their packages declare them
+        // relate the types, refusing a rollup over a type the client lacks, such as a package's other types
         const graph = new RelationGraph(objects);
-
-        // find a rollup counting over a type the client lacks, such as a package's other types
-        const missing = graph.objects.flatMap((object) =>
-            Object.entries(object.rollups).flatMap(([name, expression]) =>
-                Expression.rollups(expression)
-                    .filter(({ via }) => graph.relations.of(object.table)[via] === undefined)
-                    .map(({ via }) => ({ object, name, via })),
-            ),
-        );
-        const first = missing[0];
-        if (first !== undefined) {
+        const missing = graph.missingRollup();
+        if (missing !== undefined) {
             throw new TypeError(
-                `rollup '${first.name}' of '${first.object.name}' is invalid: the client's types lack its relation '${first.via}'`,
+                `rollup '${missing.rollup}' of '${missing.object.name}' is invalid: the client's types lack its relation '${missing.relation}'`,
             );
         }
 
@@ -1010,10 +1001,24 @@ class Replica<
         const { compiled, named } = followed;
         this.#traceReady(object, followed.ready);
 
+        // trace each read with the query's filter and the rows it found
+        const attributes = {
+            "destack.object.type": object.name,
+            "destack.scope.id": this.#readScope(object),
+            "destack.query.where": JSON.stringify(query.where ?? {}),
+        };
+        const read = async () =>
+            await this.#instruments.span("destack.client.query.read", attributes, async (span) => {
+                const items = await this.#present(await named, compiled);
+                span.setAttribute("destack.query.rows", items.length);
+
+                return items;
+            });
+
         return {
             query: compiled,
             ready: followed.ready,
-            read: async () => await this.#present(await named, compiled),
+            read,
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) => this.#watch(named, compiled, stop),

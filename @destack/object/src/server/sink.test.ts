@@ -170,11 +170,7 @@ async function serveHome(world: Environment) {
         servers: serversOf([label], { follows: [person], shapes: [PEOPLE] }),
         policies: [person],
         database: replicating.database,
-        remote: {
-            ...universe.remote,
-            stream: (asked, signal) =>
-                universe.source.replicate(asked, asked.after, { subject: space }, signal),
-        },
+        remote: universe.asRemote(Caller.of(space)),
         callKey: testCallKey,
         events: await testEvents(replicating.database, world),
         origin: { package: person.package },

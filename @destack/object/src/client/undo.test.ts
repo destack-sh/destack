@@ -29,6 +29,7 @@ import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { principal } from "@destack/access";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
 
 /** Folders with pages. */
 const folder = defineObject(
@@ -666,7 +667,7 @@ test("undo an exact integer", async () => {
         objects: [tally],
     });
     const served = TestObjectStore.serve(
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [implementPackage(tallies, {})],
             chain: async () => undefined,
             environment: world,
@@ -744,7 +745,7 @@ test("undo a bytes field", async () => {
         objects: [stamp],
     });
     const served = TestObjectStore.serve(
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [implementPackage(stamps, {})],
             chain: async () => undefined,
             environment: world,
@@ -818,7 +819,7 @@ test("undo an upsert", async () => {
     await openSpace(storage.database, world, spaceId);
     const badges = definePackage({ ...testIdentity, objects: [badge] });
     const served = TestObjectStore.serve(
-        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [implementPackage(badges, {})],
             chain: async () => undefined,
             environment: world,
