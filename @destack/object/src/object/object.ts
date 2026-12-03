@@ -441,12 +441,6 @@ export const REPLICATE = "replicate";
 /** The permission to follow replicas on a principal's behalf, decided for the principal. */
 export const FOLLOW = "follow";
 
-/** Create an empty object inheriting from a prototype. */
-const inherit: (prototype: object | null) => object = Object.create;
-
-/** Read the prototype an object inherits from. */
-const readPrototype: (value: object) => object | null = Object.getPrototypeOf;
-
 /** A trait an object type takes, with the options its definition gives it. */
 export interface TraitInstance {
     /** The trait. */
@@ -2147,6 +2141,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#setter(input, method);
     }
 
+    /** List the action setting each input people set one value of. */
+    setters(this: ObjectType): Action[] {
+        return [...this.#settable()].map(([input, method]) => this.#setter(input, method));
+    }
+
     /** List each input people set one value of, with the first update clients call taking it. */
     #settable(this: ObjectType): ReadonlyMap<string, string> {
         // take the updates clients call, in declared order
@@ -2188,7 +2187,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         return new Action(
             this.package,
-            { name, title: { ...title, values: { field: label } } },
+            {
+                name,
+                title: { ...title, values: { field: label } },
+                ...(field?.keybinding === undefined ? {} : { keybinding: field.keybinding }),
+            },
             ActionCall.field(this, method, input),
         );
     }
@@ -3374,9 +3377,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         >,
         members: "share" | "derive",
     ): Type {
-        // share the type's derived members and cache, or derive both afresh, the changed members given
+        // construct the copy, so its private members work, then take the type's members and the changed ones
         const { methods, definition, controllers, cursors } = changes;
-        const copy: Type = Object.assign(inherit(readPrototype(type)), type, {
+        const constructed = new ObjectType(type.package, type.declared, type.assembler);
+        const copy: Type = Object.assign(constructed, type, {
             ...(controllers === undefined ? {} : { controllers }),
             ...(cursors === undefined ? {} : { cursors }),
             cache: members === "share" ? type.cache : ObjectCache.empty(),

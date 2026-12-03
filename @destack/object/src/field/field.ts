@@ -7,6 +7,7 @@ import {
     type ActionValue,
     type VALUE_KINDS,
 } from "../declare/input.ts";
+import { ActionKeybinding, type ActionKeybindingDefinition } from "../declare/keybinding.ts";
 import { NumberInput } from "../declare/number.ts";
 import { PackageId } from "@destack/package";
 import {
@@ -614,6 +615,8 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly icon?: IconName;
     /** One sentence on what the field stores and when to change it. */
     readonly description?: Message;
+    /** The key combinations that change the field's value, such as `s` for a status. */
+    readonly keybinding?: ActionKeybinding;
     /** How people read a number field's values. */
     readonly format?: NumberFormat;
     /** The values an integer field takes, with how each looks. */
@@ -660,6 +663,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly icon: IconName | undefined;
     /** One sentence on what the field stores and when to change it, absent for none. */
     readonly description: Message | undefined;
+    /** The key combinations that change the field's value, none by default. */
+    readonly keybinding: ActionKeybinding | undefined;
     /** How people read a number field's values, absent for plain numbers and other fields. */
     readonly format: NumberFormat | undefined;
     /** The values an integer field takes, with how each looks, absent for any whole number. */
@@ -694,6 +699,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         this.label = definition.label;
         this.icon = definition.icon;
         this.description = definition.description;
+        this.keybinding = definition.keybinding;
         this.format = definition.format;
         this.#choices = definition.choices;
         this.isOpen = definition.isOpen ?? false;
@@ -954,6 +960,17 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...this.#flags,
             label,
             ...(icon === undefined ? {} : { icon }),
+        });
+    }
+
+    /** Bind key combinations that change the field's value, as an action declares its own. */
+    bound<const Keys extends string, const Mac extends string = Keys>(
+        keybinding: ActionKeybindingDefinition<Keys, Mac>,
+    ): Field<Configuration> {
+        return new Field<Configuration>({
+            ...this.#options,
+            ...this.#flags,
+            keybinding: ActionKeybinding.of(keybinding),
         });
     }
 
@@ -1432,6 +1449,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...(this.label === undefined ? {} : { label: this.label }),
             ...(this.icon === undefined ? {} : { icon: this.icon }),
             ...(this.description === undefined ? {} : { description: this.description }),
+            ...(this.keybinding === undefined ? {} : { keybinding: this.keybinding }),
             ...(this.format === undefined ? {} : { format: this.format }),
             ...(this.#choices === undefined ? {} : { choices: this.#choices }),
             isOpen: this.isOpen,
