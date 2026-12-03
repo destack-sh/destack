@@ -17,7 +17,7 @@ import type { TestMatrix } from "../project/index.ts";
 import type { Reporter, TestCase, TestModule } from "vitest/node";
 
 /** The modules whose exported scenarios a run plays as tests. */
-const SCENARIO_MODULE = /\.(?:scenario|example)\.tsx?$/u;
+const SCENARIO_MODULE = /\.scenario\.tsx?$/u;
 
 /** The shared test options: one module graph per worker, cached modules, and quick polls. */
 const TEST = { isolate: false, fsModuleCache: true } as const;

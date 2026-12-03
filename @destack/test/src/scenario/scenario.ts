@@ -84,7 +84,7 @@ export interface DriverType<Step = unknown, Observation = unknown, Instance = un
     readonly configuration: Configuration;
     /** How a driver reaches a scenario's start: restore its `from`'s image, or replay its steps. */
     readonly from: "image" | "replay";
-    /** Whether the drivers render a scenario's `render`, which plays examples without steps. */
+    /** Whether the drivers render a scenario's `render`, such as one without an interaction. */
     readonly isRendering: boolean;
     /** The observations saved when a step fails, by file name such as `markup.html`. */
     readonly failure: Readonly<Record<string, Observation>>;
@@ -331,7 +331,7 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
     });
 }
 
-/** Play the scenarios a test file exports as tests, its examples through rendering. */
+/** Play the scenarios a test file exports as tests. */
 export function testModule(
     exports: Readonly<Record<string, unknown>>,
     types: readonly DriverType[],
@@ -343,7 +343,7 @@ export function testModule(
         return;
     }
 
-    // play each scenario through its interaction, and each example without one through rendering
+    // play each scenario through its interaction, else through rendering
     const played = Object.values(exports)
         .filter(isScenario)
         .flatMap((each) =>
@@ -358,14 +358,14 @@ export function testModule(
     }
 }
 
-/** Take the one driver type of a run that renders scenarios, which plays its examples. */
+/** Take the one driver type of a run that renders scenarios without an interaction. */
 function renderingType(types: readonly DriverType[]): DriverType {
     // require exactly one
     const rendering = types.filter((each) => each.isRendering);
     const [type] = rendering;
     if (type === undefined || rendering.length > 1) {
         throw new TypeError(
-            `a run playing examples is invalid: it has '${String(rendering.length)}' rendering drivers, not one`,
+            `a run rendering scenarios is invalid: it has '${String(rendering.length)}' rendering drivers, not one`,
         );
     }
 
