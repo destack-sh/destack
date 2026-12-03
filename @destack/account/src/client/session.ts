@@ -28,6 +28,7 @@ import {
     RequestedPermission,
 } from "../authentication/index.ts";
 import type { PlacementEndpoint } from "../object/placement.ts";
+import type { Directory } from "./directory.ts";
 import { OAuthError } from "../authentication/token.ts";
 import type { Credential } from "./credential.ts";
 import type { TokenBinding } from "./issuer.ts";
@@ -49,7 +50,8 @@ export type SessionPlace =
     | "universe"
     | { readonly origin: string; readonly partition: PartitionId }
     | PlacementEndpoint
-    | { readonly endpoint: PlacementEndpoint; readonly installation: string };
+    | { readonly endpoint: PlacementEndpoint; readonly installation: string }
+    | { readonly directory: Pick<Directory, "package">; readonly space: Identifier<"space"> };
 
 /** A principal's calls to packages through its credential, its tokens added. */
 export class Session<Principal extends Credential = Credential> {
@@ -89,9 +91,11 @@ export class Session<Principal extends Credential = Credential> {
 
     /** Connect to a package at a place: the universe, a space or an installation. */
     endpoint(audience: PackageId, place: SessionPlace = "universe"): ClientOptions {
-        const { url, binding } = this.at(audience, place);
+        // place each call anew, as a space a directory locates moves between machines
+        const url = async () => (await this.at(audience, place)).url;
+        const fetch = this.fetch(audience, Session.#binding(place));
 
-        return { url, fetch: this.fetch(audience, binding), bookmark: this.bookmark };
+        return { url, fetch, bookmark: this.bookmark };
     }
 
     /** Read and call a package's objects at a place over HTTP. */
@@ -119,39 +123,38 @@ export class Session<Principal extends Credential = Credential> {
     }
 
     /** Read where a package answers at a place, and how its token is bound there. */
-    at(
+    async at(
         packageId: PackageId,
         place: SessionPlace,
-    ): { readonly url: string; readonly binding: TokenBinding } {
+    ): Promise<{ readonly url: string; readonly binding: TokenBinding }> {
+        const binding = Session.#binding(place);
+
         // place a universe package at the universe
         if (place === "universe") {
-            return { url: PackageMount.url(this.universe, packageId), binding: {} };
+            return { url: PackageMount.url(this.universe, packageId), binding };
         }
-        // place a package below an origin, bound to a partition there
+        // place a package below an origin
         else if ("origin" in place) {
-            return {
-                url: PackageMount.url(place.origin, packageId),
-                binding: { partition: place.partition },
-            };
+            return { url: PackageMount.url(place.origin, packageId), binding };
+        }
+        // place a space's package below the machine a directory locates it on now
+        else if ("directory" in place) {
+            const now = this.environment.clock.now();
+
+            return { url: await place.directory.package(place.space, packageId, now), binding };
         }
         // place an installation's package below its mount in the space
         else if ("installation" in place) {
             const { url, placement } = place.endpoint;
             const mount = InstallationMount.url(url, placement.space, place.installation);
 
-            return {
-                url: `${mount}${PackageMount.path(packageId)}`,
-                binding: { partition: placement.space },
-            };
+            return { url: `${mount}${PackageMount.path(packageId)}`, binding };
         }
         // place a space's package below the machine serving it
         else {
-            const { space } = place.placement;
+            const space = SpaceMount.url(place.url, place.placement.space);
 
-            return {
-                url: `${SpaceMount.url(place.url, space)}${PackageMount.path(packageId)}`,
-                binding: { partition: space },
-            };
+            return { url: `${space}${PackageMount.path(packageId)}`, binding };
         }
     }
 
@@ -164,7 +167,7 @@ export class Session<Principal extends Credential = Credential> {
         consent: SessionConsent = {},
     ): ObjectConnection {
         // place the store at each opening, its token bound where it was first placed
-        let placed: Promise<ReturnType<Session["at"]>> | undefined;
+        let placed: ReturnType<Session["at"]> | undefined;
         const placing = () => {
             placed = locate(scope).then((place) => this.at(handle.id, place));
 
@@ -216,7 +219,7 @@ export class Session<Principal extends Credential = Credential> {
         // send below the package where it is placed, with the token bound there
         const routed: Fetch = async (sent) => {
             // write the request's path below the package's mount
-            const { url, binding } = this.at(packageId, place);
+            const { url, binding } = await this.at(packageId, place);
             const asked = new URL(sent.url);
             const target = `${url}${asked.pathname === "/" ? "" : asked.pathname}${asked.search}`;
 
@@ -388,6 +391,30 @@ export class Session<Principal extends Credential = Credential> {
         });
 
         return SpaceAddress.parse(address);
+    }
+
+    /** Read how a token is bound at a place: to the partition it calls, else unbound. */
+    static #binding(place: SessionPlace): TokenBinding {
+        // bind universe calls to nothing
+        if (place === "universe") {
+            return {};
+        }
+        // bind calls below an origin to its partition
+        else if ("origin" in place) {
+            return { partition: place.partition };
+        }
+        // bind calls into a located space to the space
+        else if ("directory" in place) {
+            return { partition: place.space };
+        }
+        // bind calls into an installation to its space
+        else if ("installation" in place) {
+            return { partition: place.endpoint.placement.space };
+        }
+        // bind calls into a placed space to the space
+        else {
+            return { partition: place.placement.space };
+        }
     }
 
     /** Send a call with the principal's token, answering a consent it lacks as the callee would. */

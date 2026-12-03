@@ -6,19 +6,11 @@ import {
     ClaimLookup,
     claimTable,
     type ObjectType,
-    type Fetch,
-    type Package,
     PackageMount,
     SpaceMount,
 } from "@destack/object";
 import { nth, present, schema, type Identifier } from "@destack/schema";
-import {
-    type ObjectClient,
-    type ObjectsOf,
-    ObjectConnection,
-    ObjectCollection,
-    Observable,
-} from "@destack/object/client";
+import { ObjectConnection, Observable } from "@destack/object/client";
 import { type ObjectConnectionState, type ObjectRemote, type Shape } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import objectPackage from "@destack/object/package";
@@ -208,18 +200,6 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         const { url } = await this.locate(spaceId, now);
 
         return `${SpaceMount.url(url, spaceId)}${PackageMount.path(packageId)}`;
-    }
-
-    /** Call a package of a space, locating its machine on each call. */
-    client<Handle extends Package>(
-        handle: Handle,
-        spaceId: Identifier<"space">,
-        fetch: Fetch,
-        environment: Environment,
-    ): ObjectClient<ObjectsOf<Handle>> {
-        const url = () => this.package(spaceId, handle.id, environment.clock.now());
-
-        return ObjectCollection.http(handle, { url, fetch }, environment);
     }
 
     /** Read a space's placement and its machine's URL now, absent until both are known. */

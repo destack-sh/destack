@@ -10,7 +10,13 @@ import {
 } from "@destack/object/client";
 import { Identifier, present, schema, type UuidEnvironment } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
-import { type Issuer, type TokenBinding, TokenSet } from "../client/index.ts";
+import {
+    bearer,
+    type Credential,
+    type Issuer,
+    type TokenBinding,
+    TokenSet,
+} from "../client/index.ts";
 import { account, Account, Region } from "../object/index.ts";
 import type { RegionCode } from "../object/index.ts";
 import type { TestMail } from "./account.ts";
@@ -65,7 +71,7 @@ export const PersonSignIn = schema.object({
 export type PersonSignIn = schema.Infer<typeof PersonSignIn>;
 
 /** A person signed in on a client of their own, calling packages with a token for each. */
-export class TestPerson {
+export class TestPerson implements Credential {
     /** The person's user. */
     readonly id: Identifier<"user">;
     /** The person as a principal. */
@@ -152,15 +158,21 @@ export class TestPerson {
         };
     }
 
+    /** Add the person's token for a package to a request, bound as asked. */
+    async authorize(
+        request: Request,
+        audience: PackageId,
+        binding: TokenBinding,
+    ): Promise<Request> {
+        const { accessToken } = await this.exchange(audience, binding);
+
+        return bearer(request, accessToken);
+    }
+
     /** Create a fetch calling a package as the person, under a binding. */
     fetch(audience: PackageId, bound: TokenBinding = {}): Fetch {
         return async (request) => {
-            // send the person's token for the package
-            const { accessToken } = await this.exchange(audience, bound);
-            const headers = new Headers(request.headers);
-            headers.set("authorization", `Bearer ${accessToken}`);
-
-            return this.#signIn.fetch(new Request(request, { headers }));
+            return this.#signIn.fetch(await this.authorize(request, audience, bound));
         };
     }
 
