@@ -1,4 +1,5 @@
 import { argument, plural, t } from "@destack/locale";
+import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { through } from "@destack/access";
 import { defineObject, field } from "../index.ts";
@@ -43,6 +44,26 @@ const task = defineObject({
     },
 });
 
+/** Log lines of a space, each with a level and a message. */
+const line = defineObject({
+    name: "line",
+    plural: "lines",
+    title: t`${plural(argument("count"), { one: "Line", other: "Lines" })}`,
+    scope: space,
+    storage: {
+        kind: "events",
+        flush: { maxAge: { hours: 1 }, maxRows: 1000 },
+        retention: { days: 30 },
+        delivery: "at-most-once",
+    },
+    fields: {
+        level: field.enum(["info", "error"]),
+        message: field.string(),
+        data: field.json(schema.object({})),
+    },
+    access: { permissions: { read: through("scope", "read") } },
+});
+
 test("offer layouts", () => {
     expect(task.layouts).toEqual([
         { kind: "table" },
@@ -54,6 +75,13 @@ test("offer layouts", () => {
         { kind: "calendar", by: "startsAt" },
         { kind: "timeline", start: "startsAt", end: { duration: "minutes" }, unit: "millisecond" },
     ]);
+});
+
+test("offer a feed of events", () => {
+    expect({ layouts: line.layouts, views: line.views }).toEqual({
+        layouts: [{ kind: "table" }, { kind: "list" }, { kind: "board" }, { kind: "feed" }],
+        views: [{ name: "feed", title: t.context("option")`Feed`, layout: { kind: "feed" } }],
+    });
 });
 
 test("read view groups", () => {
@@ -106,6 +134,7 @@ test("extend list queries", () => {
             window,
         ),
         table: ObjectLayout.query({ kind: "table" }, query, task.fields, "UTC"),
+        feed: ObjectLayout.query({ kind: "feed" }, query, line.fields, "UTC"),
     }).toEqual({
         board: { where: { AND: [query.where, top] }, orderBy: { state: "asc" } },
         list: { where: { AND: [query.where, top] } },
@@ -119,6 +148,8 @@ test("extend list queries", () => {
             orderBy: { startsAt: "asc" },
         },
         table: query,
+        // read the newest events first, so a limit keeps the latest
+        feed: { ...query, orderBy: { time: "desc" } },
     });
 });
 

@@ -558,7 +558,7 @@ test("describe the replica", async () => {
         ).length,
         inspection.mutations,
     ]).toEqual([
-        { notebook: 1, note: 0 },
+        { edit: 0, notebook: 1, note: 0 },
         { rows: 10 },
         [null],
         true,

@@ -82,7 +82,7 @@ export const ObjectError = defineErrorFamily({
         READABLE_INVALID: {},
         READ_INVALID: {},
         REFERENCE_INVALID: {},
-        RELATION_ACROSS_STORAGE_INVALID: {},
+        RELATION_ACROSS_ORIGIN_INVALID: {},
         RELATION_BY_KEY_INVALID: {},
         RELEASE_INVALID: {},
         RUN_INVALID: {},

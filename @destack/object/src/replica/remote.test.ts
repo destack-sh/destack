@@ -22,7 +22,7 @@ import { definePackage } from "@destack/object";
 import { testCallKey } from "@destack/object/test";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
-import { note, notebook, notesPackage } from "../test/note.ts";
+import { edit, note, notebook, notesPackage } from "../test/note.ts";
 import objectPackage from "../package.ts";
 import { Scope } from "@destack/sync";
 import { argument, plural, t } from "@destack/locale";
@@ -162,6 +162,7 @@ test("describe and declare remotely", async () => {
     const unknown = { packageId: note.package.id, type: "page" };
 
     expect(declared.map((each) => [each.name, each.table[TABLE].sqlName])).toEqual([
+        ["edit", edit.table[TABLE].sqlName],
         ["note", note.table[TABLE].sqlName],
         ["notebook", notebook.table[TABLE].sqlName],
         ["space", space.table[TABLE].sqlName],

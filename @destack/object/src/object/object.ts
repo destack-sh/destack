@@ -117,7 +117,13 @@ import {
     type ScopeRoute,
     type ObjectSchema,
 } from "../method/procedure.ts";
-import type { ObjectQueryInput } from "../replica/replica.ts";
+import {
+    EPHEMERAL_PUBLICATION,
+    EXTERNAL_PUBLICATION,
+    QUERIES_PUBLICATION,
+    type ObjectPublication,
+    type ObjectQueryInput,
+} from "../replica/replica.ts";
 import { record, type ManagedTable } from "../trait/record.ts";
 import { series, type SeriesMethodMap } from "../trait/series.ts";
 import {
@@ -340,6 +346,13 @@ const TABLE_VIEW: ObjectView = {
     name: "table",
     title: t.context("option")`Table`,
     layout: { kind: "table" },
+};
+
+/** The view of an events type that declares none: a feed of every event. */
+const FEED_VIEW: ObjectView = {
+    name: "feed",
+    title: t.context("option")`Feed`,
+    layout: { kind: "feed" },
 };
 
 /** The method kinds whose input writes the object's fields by name. */
@@ -1184,6 +1197,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return ObjectType.storageKind(this.declared.storage);
     }
 
+    /** The publication the objects replicate through: their own for ephemeral and external ones. */
+    get publication(): ObjectPublication {
+        // ephemeral objects
+        if (this.storage === "ephemeral") {
+            return EPHEMERAL_PUBLICATION;
+        }
+        // external objects
+        else if (this.storage === "external") {
+            return EXTERNAL_PUBLICATION;
+        }
+        // durable objects, events and local objects, each from the store serving them
+        else {
+            return QUERIES_PUBLICATION;
+        }
+    }
+
     /** The fields each object has, for objects declared by fields. */
     get fields(): Configuration["fields"] {
         return this.declared.fields;
@@ -1535,13 +1564,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ),
             isTree: this.tree !== undefined,
             hasCover: this.presentation.cover !== undefined,
+            isEvents: this.storage === "events",
             declared: (this.presentation.views ?? []).map((view) => view.layout),
         });
     }
 
-    /** The views a list of the objects offers: the declared ones, else a table of every object. */
+    /** The views a list of the objects offers: the declared ones, else a feed or a table. */
     get views(): readonly ObjectView[] {
-        return this.presentation.views ?? [TABLE_VIEW];
+        return this.presentation.views ?? [this.storage === "events" ? FEED_VIEW : TABLE_VIEW];
     }
 
     /** List the views with saved ones: each replacing the view of its name, the new ones after. */

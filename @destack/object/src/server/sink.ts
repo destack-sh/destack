@@ -27,7 +27,7 @@ import type {
 import { canonicalize, Digest, schema, present } from "@destack/schema";
 import { ObjectQueryInput } from "../replica/replica.ts";
 import * as sync from "@destack/sync";
-import * as syncDataflow from "@destack/sync/dataflow";
+import * as dataflow from "@destack/sync/dataflow";
 import { untilAborted, waitAborted } from "@destack/environment";
 import type { ObjectStore, Subscriber } from "./store.ts";
 import { replicaRequest } from "../replica/request.ts";
@@ -262,7 +262,7 @@ export class ObjectSink {
         const followers = await view.read(shapeFollower).findMany({ where: { scope } });
 
         // read the replicas whose chain reads the scope, such as an enclosed room's of its home
-        const chained: syncDataflow.Replica[] = [];
+        const chained: dataflow.Replica[] = [];
         for (const subscription of await sync.ReplicaSet.subscriptions(view, "pull")) {
             const replica = this.store.source.buildReplica(subscription);
             if ((await replica.chain(this.store.database)).includes(scope)) {
@@ -327,7 +327,7 @@ export class ObjectSink {
         {
             readonly subscription: sync.SubscriptionRecord;
             readonly publisher: sync.Publisher;
-            readonly replica: syncDataflow.Replica;
+            readonly replica: dataflow.Replica;
         }[]
     > {
         // follow nothing without a subscriber
@@ -504,7 +504,7 @@ export class ObjectSink {
             if (request.action === "follow") {
                 await this.#followReplica(subscriber, request, current, until, following);
             } else {
-                await syncDataflow.Replica.drop(this.store.database, {
+                await dataflow.Replica.drop(this.store.database, {
                     ...request.subscription,
                     tables: [],
                 });

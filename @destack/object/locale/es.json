@@ -102,6 +102,12 @@
             "locations": ["src/presentation/stored.ts"],
             "translation": ".input {$count :number} .match $count one {{Vista}} * {{Vistas}}"
         },
+        "1hg7uq8odxcvc": {
+            "source": "Feed",
+            "context": "option",
+            "locations": ["src/object/object.ts"],
+            "translation": "Feed"
+        },
         "1ho2mbolshu9x": {
             "source": "Move to {$p0}",
             "locations": ["src/object/object.ts"],

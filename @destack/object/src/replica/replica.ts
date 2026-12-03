@@ -211,7 +211,7 @@ export const ObjectQueryInput: schema.Schema<ObjectQueryInput> = schema.object({
     ...QueryFields,
 });
 
-/** The publication of a scope's durable objects a caller follows. */
+/** The publication of a scope's durable objects, events and local objects. */
 export const QUERIES_PUBLICATION = "queries";
 
 /** The publication of a scope's ephemeral objects a client follows. */
@@ -219,6 +219,12 @@ export const EPHEMERAL_PUBLICATION = "ephemeral";
 
 /** The publication of a scope's external objects a caller follows. */
 export const EXTERNAL_PUBLICATION = "external";
+
+/** A publication object rows replicate through. */
+export type ObjectPublication =
+    | typeof QUERIES_PUBLICATION
+    | typeof EPHEMERAL_PUBLICATION
+    | typeof EXTERNAL_PUBLICATION;
 
 /** The publication of the access rows a caller's checks read in a scope's chain. */
 export const ACCESS_PUBLICATION = "access";

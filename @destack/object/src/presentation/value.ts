@@ -4,6 +4,7 @@ import { type Field, type FieldType, StateMachine, type StateStage } from "../fi
 import { type Localization, Message, type NumberFormat } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
 import { Choice } from "./choice.ts";
+import { EventTime } from "@destack/event";
 
 /** A field's value with what it means for drawing it, by its field's type. */
 export type ObjectValue =
@@ -16,7 +17,13 @@ export type ObjectValue =
           readonly format: NumberFormat | undefined;
       }
     | { readonly kind: "boolean"; readonly value: boolean }
-    | { readonly kind: "time"; readonly value: number }
+    | {
+          readonly kind: "time";
+          /** The instant, in Unix milliseconds. */
+          readonly value: number;
+          /** How precise it is: a record's to the minute, an event's to the millisecond. */
+          readonly precision: "minute" | "millisecond";
+      }
     | { readonly kind: "date"; readonly value: PlainDate }
     | (Choice & { readonly kind: "choice"; readonly value: string | number })
     | (Choice & { readonly kind: "state"; readonly value: string; readonly stage: StateStage })
@@ -61,10 +68,16 @@ export const ObjectValue = {
         localization: Localization,
         properties: Readonly<Record<string, Field>> = {},
     ): ObjectValue {
-        // read absence, then a column outside the fields, such as the identifier or the revision, by its JSON type
+        // read absence, an event's time, then a column outside the fields by its JSON type
         const field = type.field(name, properties);
         if (value === undefined || value === null) {
             return { kind: "absent" };
+        }
+        // read an event's time in microseconds as an instant to the millisecond
+        else if (type.storage === "events" && name === "time") {
+            const time = schema.number().parse(value);
+
+            return { kind: "time", value: EventTime.milliseconds(time), precision: "millisecond" };
         }
         // read a text column as text
         else if (field === undefined && typeof value === "string") {
@@ -87,7 +100,7 @@ export const ObjectValue = {
         if (kind === "number") {
             return { kind, value: schema.number().parse(value), format: field.format };
         } else if (kind === "time") {
-            return { kind, value: schema.number().parse(value) };
+            return { kind, value: schema.number().parse(value), precision: "minute" };
         } else if (kind === "date") {
             return { kind, value: PlainDate.parse(value) };
         } else if (kind === "boolean") {

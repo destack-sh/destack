@@ -49,7 +49,8 @@ import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { TestRemote } from "../test/publisher.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
-import { note, notebook } from "../test/note.ts";
+import { edit, note, notebook } from "../test/note.ts";
+import { EventTime } from "@destack/event";
 import { Simulation } from "@destack/environment/simulation";
 import { testSimulationOptions } from "@destack/test/world";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
@@ -63,6 +64,9 @@ const REPLICA_MILLISECONDS = 5000;
 
 /** How far to move the clock past a store's wait for a replica: a minute, far above its 5 s. */
 const PAST_REPLICA_MILLISECONDS = 60_000;
+
+/** The time of each edit, in Unix microseconds. */
+const EDIT_TIME = EventTime.of(1_800_000_000_000);
 
 /** The person whose preferences live at their home. */
 const personId = schema.identifier("person").parse("person-01996ab0-0000-7000-8000-000000000031");
@@ -2158,9 +2162,19 @@ test("watch queries until aborted", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
     const create = (name: string) => alice.notebook.create({ spaceId, name });
+    const plan = await alice.note.create({ spaceId, title: "Plan" });
+    const record = (id: string, title: string) =>
+        alice.edit.record({
+            spaceId,
+            id,
+            time: EDIT_TIME,
+            note: note.reference(spaceId, plan.id),
+            title,
+            data: {},
+        });
 
-    // watch the notebooks' names, and the names beside the notes' titles
-    const device = await openDevice(users.alice);
+    // watch the notebooks' names, and the names beside the notes' titles and the edits' titles
+    const device = await openDevice(users.alice, [notebook, note, edit]);
     device.online();
     const query = device.client;
     const watching = new AbortController();
@@ -2169,30 +2183,72 @@ test("watch queries until aborted", async () => {
         {
             books: query.notebook.findMany({ orderBy: { name: "asc" } }),
             notes: query.note.findMany({ orderBy: { title: "asc" } }),
+            edits: query.edit.findMany({ orderBy: { title: "asc" } }),
         },
         watching.signal,
     );
     const named = async () =>
         (await reached(names, (rows) => rows.length === 2)).map((row) => row.name);
     const joined = async () => {
-        const { books, notes } = await reached(together, (rows) => rows.books.length === 2);
+        const { books, notes, edits } = await reached(
+            together,
+            (rows) => rows.books.length === 2 && rows.edits.length === 2,
+        );
 
-        return [books.map((row) => row.name), notes.map((row) => row.title)];
+        return [
+            books.map((row) => row.name),
+            notes.map((row) => row.title),
+            edits.map((row) => row.title),
+        ];
     };
 
-    // see both notebooks once the second arrives, then nothing after the abort
+    // see both notebooks and both edits once the second arrives, then nothing after the abort
     await create("Travel");
     await create("Work");
+    await record("edit-01996ab0-0000-7000-8000-0000000000e1", "Draft");
+    await record("edit-01996ab0-0000-7000-8000-0000000000e2", "Final");
     const seen = [await named(), await joined()];
     watching.abort();
     const ended = [(await names.next()).done, (await together.next()).done];
     expect({ seen, ended }).toEqual({
         seen: [
             ["Travel", "Work"],
-            [["Travel", "Work"], []],
+            [["Travel", "Work"], ["Plan"], ["Draft", "Final"]],
         ],
         ended: [true, true],
     });
+});
+
+test("relate events to notes in one query", async () => {
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+
+    // edit two notes once each
+    const plan = await alice.note.create({ spaceId, title: "Plan" });
+    const other = await alice.note.create({ spaceId, title: "Other" });
+    const record = (id: string, edited: string, title: string) =>
+        alice.edit.record({
+            spaceId,
+            id,
+            time: EDIT_TIME,
+            note: note.reference(spaceId, edited),
+            title,
+            data: {},
+        });
+    await record("edit-01996ab0-0000-7000-8000-0000000000e1", plan.id, "Draft");
+    await record("edit-01996ab0-0000-7000-8000-0000000000e2", other.id, "Final");
+
+    // watch the plan's edits with their note, on the device
+    const device = await openDevice(users.alice, [notebook, note, edit]);
+    device.online();
+    const watching = new AbortController();
+    const edits = device.client.edit
+        .findMany({ where: { note: { title: "Plan" } }, with: { note: true } })
+        .watch(watching.signal);
+    const rows = await reached(edits, (each) => each.length === 1);
+    watching.abort();
+
+    expect(rows.map((row) => [row.title, row.note.title])).toEqual([["Draft", "Plan"]]);
 });
 
 /** Read a watched value until one meets a condition. */

@@ -6,7 +6,7 @@ import { RetryPolicy } from "@destack/environment";
 import type { Subject } from "@destack/sync";
 import { canonicalize, found, type JsonValue, nth, present, schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
-import * as syncDataflow from "@destack/sync/dataflow";
+import * as dataflow from "@destack/sync/dataflow";
 import { Branch, BranchType } from "../branch/index.ts";
 import { CallError } from "../error/call.ts";
 import { Replay } from "../audit/replay.ts";
@@ -42,7 +42,7 @@ const MUTATION_RESULTS = schema.array(schema.json());
 /** A waiter for a queued mutation's outcome. */
 interface OutcomeWaiter {
     /** Settle with the outcome. */
-    readonly resolve: (outcome: syncDataflow.MutationState) => void;
+    readonly resolve: (outcome: dataflow.MutationState) => void;
     /** Fail once the outbox closes first. */
     readonly reject: (error: Error) => void;
 }
@@ -78,7 +78,7 @@ export interface OutboxOptions {
 /** A store's writes of rows homed elsewhere: predicted, queued and pushed until settled. */
 export class Outbox {
     /** What the replicas show over their homes' rows: the queued mutations and the branch. */
-    readonly prediction: syncDataflow.Prediction;
+    readonly prediction: dataflow.Prediction;
     /** The store predicting and recording the mutations. */
     readonly #store: ObjectStore;
     /** How the store's owner tunes the outbox and reacts to outcomes. */
@@ -131,7 +131,7 @@ export class Outbox {
             .filter((object) => object.storage === "durable")
             .map((object) => object.table);
         const { branch } = options;
-        this.prediction = new syncDataflow.Prediction({
+        this.prediction = new dataflow.Prediction({
             tables,
             predict: (transaction, pending) => this.#predict(transaction, pending),
             reads: (call) => this.#reads(call, tables),
@@ -207,7 +207,7 @@ export class Outbox {
     }
 
     /** End a mutation's waiters with its outcome, recording how long it took from its queueing. */
-    #end(id: string, outcome: syncDataflow.MutationState): void {
+    #end(id: string, outcome: dataflow.MutationState): void {
         // record the time from queueing to the outcome
         const seconds = (this.#store.clock.now() - Uuid.time(id)) / MILLISECONDS;
         this.#confirms.record(seconds, {
@@ -376,7 +376,7 @@ export class Outbox {
     /** Wait for a mutation's outcome, answering what its home answered or its rejection. */
     async outcome(id: string, origin: string): Promise<JsonValue | undefined> {
         // wait for the settle loop
-        const outcome = await new Promise<syncDataflow.MutationState>((resolve, reject) => {
+        const outcome = await new Promise<dataflow.MutationState>((resolve, reject) => {
             this.#waiting.set(id, [...(this.#waiting.get(id) ?? []), { resolve, reject }]);
             if (this.#settling === undefined) {
                 this.#settling = this.#settle();
@@ -445,9 +445,7 @@ export class Outbox {
     #chain(home: string): Promise<readonly string[]> {
         const name = Shape.replicaName(QUERIES_PUBLICATION, home);
 
-        return new syncDataflow.Replica({ name, scope: home, tables: [] }).chain(
-            this.#store.database,
-        );
+        return new dataflow.Replica({ name, scope: home, tables: [] }).chain(this.#store.database);
     }
 
     /** Wrap a queued mutation as pushed: a branch's edits as one call to the branch. */
@@ -473,7 +471,7 @@ export class Outbox {
     }
 
     /** Check branches out over the replicas: rows, openness and applied edits. */
-    #branches(types: BranchType): syncDataflow.BranchSource {
+    #branches(types: BranchType): dataflow.BranchSource {
         const branches = types.object.table;
         const objects = this.#store.replicated;
 

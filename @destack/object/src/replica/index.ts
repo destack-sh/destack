@@ -11,6 +11,7 @@ export {
     PackageImplementationDescription,
     ObjectTypeEntry,
     type StoreProcedures,
+    type ObjectPublication,
 } from "./replica.ts";
 
 export * from "./shape.ts";
