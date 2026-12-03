@@ -38,7 +38,7 @@ const post = defineObject(
 
 test("rate-limit posts per author", async () => {
     // run in a world of its own
-    const simulation = testSimulation(Date.UTC(2026, 9, 16, 9));
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 16, 9) });
     const { clock } = simulation;
     const world = simulation.environment("test");
 

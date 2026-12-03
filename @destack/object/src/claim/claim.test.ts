@@ -235,7 +235,7 @@ test("reserve names in a caller's transaction", async () => {
 
 test("claim external writes", async () => {
     const now = 1_800_000_000_000;
-    const simulation = testSimulation(now - RESERVATION_MILLISECONDS);
+    const simulation = testSimulation({ start: now - RESERVATION_MILLISECONDS });
     const world = simulation.environment("test");
     const storage = await universeStorage(world);
     const claims = await serveClaims(storage.database, world);

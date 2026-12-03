@@ -250,7 +250,7 @@ test("create once per request id", async () => {
     ).toEqual(["CONFLICT", "ID_EXISTS", "'task' identifier already exists"]);
     const ahead = Identifier.create(
         "task",
-        testSimulation(simulation.clock.now() + 3_600_000).environment("ahead"),
+        testSimulation({ start: simulation.clock.now() + 3_600_000 }).environment("ahead"),
     );
     const later = { requestId: RequestId.create(store.environment), id: ahead, title: "Later" };
     expect((await execute("create", later)).id).toBe(ahead);

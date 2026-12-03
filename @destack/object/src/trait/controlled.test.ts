@@ -68,7 +68,7 @@ const machineDatabase = defineDatabase({
 
 test("observe and finalize", async () => {
     // run in a world of its own
-    const simulation = testSimulation(0);
+    const simulation = testSimulation({ start: 0 });
     const world = simulation.environment("test");
 
     const storage = await TestDatabase.create(machineDatabase, {
@@ -281,7 +281,7 @@ test("refuse prepared work whose spec changed", async () => {
 
 test("keep newer conditions", async () => {
     // run in a world of its own
-    const simulation = testSimulation(0);
+    const simulation = testSimulation({ start: 0 });
     const world = simulation.environment("test");
     const storage = await TestDatabase.create(machineDatabase, {
         environment: world,
@@ -342,7 +342,7 @@ test("keep newer conditions", async () => {
 
 test("refuse unknown observed fields", async () => {
     // run in a world of its own
-    const simulation = testSimulation(0);
+    const simulation = testSimulation({ start: 0 });
     const world = simulation.environment("test");
     const storage = await TestDatabase.create(machineDatabase, {
         environment: world,
@@ -398,7 +398,7 @@ test("refuse unknown observed fields", async () => {
 
 test("replay system requests", async () => {
     // run in a world of its own
-    const simulation = testSimulation(0);
+    const simulation = testSimulation({ start: 0 });
     const world = simulation.environment("test");
 
     const storage = await TestDatabase.create(machineDatabase, {

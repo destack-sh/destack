@@ -131,7 +131,7 @@ async function openStores(): Promise<{
     readonly machineId: Identifier<"machine">;
 }> {
     // run in a world of its own, at a fixed time
-    const simulation = testSimulation(Date.UTC(2026, 9, 16));
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 16) });
     const world = simulation.environment("test");
 
     // create three cards at home in a public space
@@ -376,7 +376,7 @@ const person = defineObject({
 
 test("refuse lapsed follows", async () => {
     // serve a space's mentions on a simulated clock
-    const simulation = testSimulation(Date.UTC(2026, 9, 1));
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
     const { clock } = simulation;
     const world = simulation.environment("test");
     const storage = await TestDatabase.create(
@@ -908,7 +908,7 @@ test("refuse malformed chains", async () => {
 
 test("end streams on newly served types", async () => {
     // store a space's mentions and memos, serving the mentions alone
-    const simulation = testSimulation(Date.UTC(2026, 9, 1));
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
     const { clock } = simulation;
     const world = simulation.environment("test");
     const memo = defineObject(

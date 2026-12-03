@@ -368,7 +368,7 @@ test("serve relationship-decided history", async () => {
 /** Serve pages over a new database to one user at a set time. */
 async function servePages() {
     // run in a world of its own
-    const simulation = testSimulation(0);
+    const simulation = testSimulation({ start: 0 });
     const world = simulation.environment("test");
 
     // store the pages, their activities and checkpoints, and requests in one database

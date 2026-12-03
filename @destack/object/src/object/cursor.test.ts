@@ -61,7 +61,7 @@ function tickId(position: number): string {
 
 test("hand pages of ticks per scope", async () => {
     // run in a world of its own, moving its time while the work waits
-    const simulation = testSimulation(START);
+    const simulation = testSimulation({ start: START });
     await (async () => {
         const { clock } = simulation;
         const world = simulation.environment("test");

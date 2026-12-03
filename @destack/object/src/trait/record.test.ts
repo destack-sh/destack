@@ -1323,7 +1323,7 @@ const pinboard = defineObject(
 
 test("insert from another method", async () => {
     // run in a world of its own
-    const world = testSimulation(START).environment("test");
+    const world = testSimulation({ start: START }).environment("test");
 
     // serve the boards and cards in one space at a fixed time
     const storage = await TestDatabase.create(
