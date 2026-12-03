@@ -167,6 +167,30 @@ export const Driver = {
         return path;
     },
 
+    /** Save the failure's observations after a failed step, listing where they went. */
+    async saveFailure(
+        driver: Driver,
+        scenario: Scenario,
+        index: number,
+        failure: Readonly<Record<string, unknown>>,
+    ): Promise<string[]> {
+        const saved: string[] = [];
+        for (const [name, observation] of Object.entries(failure)) {
+            // read the observation, and write it beside the step's number
+            try {
+                const value = await driver.observe(observation);
+                const path = await Driver.save(scenario, `${index + 1}.${name}`, value);
+                saved.push(`step ${index + 1} saved '${path}'`);
+            } catch (error) {
+                saved.push(
+                    `step ${index + 1} could not save '${name}': ${Failure.of(error).message}`,
+                );
+            }
+        }
+
+        return saved;
+    },
+
     /** Print how long a step or a part of a driver's start took, as the run goes. */
     report(scenario: Scenario, step: string, started: number): void {
         const { clock, process } = testHost();
@@ -229,7 +253,7 @@ export const Driver = {
                 }
             } catch (error) {
                 failures.push(`${labelOf(entry)}: ${Failure.of(error).message}`);
-                failures.push(...(await saveFailure(driver, scenario, index, failure)));
+                failures.push(...(await Driver.saveFailure(driver, scenario, index, failure)));
                 break;
             }
             Driver.report(scenario, labelOf(entry), taken);
@@ -237,7 +261,7 @@ export const Driver = {
 
             // save what the page shows after a step whose checks failed
             if (failures.length > failed) {
-                failures.push(...(await saveFailure(driver, scenario, index, failure)));
+                failures.push(...(await Driver.saveFailure(driver, scenario, index, failure)));
             }
             fingerprints.push(driver.fingerprint());
         }
@@ -757,28 +781,6 @@ class Watch {
             }
         }
     }
-}
-
-/** Save the failure's observations after a failed step, listing where they went. */
-async function saveFailure(
-    driver: Driver,
-    scenario: Scenario,
-    index: number,
-    failure: Readonly<Record<string, unknown>>,
-): Promise<string[]> {
-    const saved: string[] = [];
-    for (const [name, observation] of Object.entries(failure)) {
-        // read the observation, and write it beside the step's number
-        try {
-            const value = await driver.observe(observation);
-            const path = await Driver.save(scenario, `${index + 1}.${name}`, value);
-            saved.push(`step ${index + 1} saved '${path}'`);
-        } catch (error) {
-            saved.push(`step ${index + 1} could not save '${name}': ${Failure.of(error).message}`);
-        }
-    }
-
-    return saved;
 }
 
 /** List the failed observation checks. */
