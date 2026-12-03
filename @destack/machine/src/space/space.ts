@@ -132,6 +132,7 @@ import {
     Bookmark,
     type ObjectClient,
     type ObjectsOf,
+    ObjectCollection,
     createClient,
     ObjectRemote,
     ObjectConnection,
@@ -3287,12 +3288,20 @@ export class Space {
         return this.machine.id;
     }
 
-    /** Call the registry in a home as the space. */
+    /** Call the registry in a home as the space, a peer call the home verifies for its stack. */
     #registry(home: Identifier<"space">): ObjectClient<ObjectsOf<typeof registryPackage>> {
+        // locate the home's registry, signing as the space for the home's stack
         const self = principal.space.reference(Scope.universe.id, this.id);
         const session = this.session(this.identityOf(self));
+        const place = { directory: this.machine.directory, space: home };
+        const endpoint = session.endpoint(registryPackage.id, place);
+        const fetch = session.fetch(stackPackage.id, { partition: home });
 
-        return session.client(registryPackage, { directory: this.machine.directory, space: home });
+        return ObjectCollection.http(
+            registryPackage,
+            { ...endpoint, fetch },
+            this.machine.environment,
+        );
     }
 
     /** Forward an instance's telemetry export, stamped with its installation and instance. */

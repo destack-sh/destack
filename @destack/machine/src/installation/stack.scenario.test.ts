@@ -29,7 +29,7 @@ import {
     CallError,
 } from "@destack/object";
 import { STACKS, STRANGER_EMAIL } from "@destack/account/test";
-import { Account, space } from "@destack/account/object";
+import { Account, account, space } from "@destack/account/object";
 import socialPackage from "@destack/social/package";
 import { favourite, review } from "@destack/social/object";
 import { expect, refusal, test } from "@destack/test";
@@ -81,7 +81,7 @@ import settingPackage from "@destack/setting/package";
 import { BuildStore } from "@destack/build/store";
 import { t } from "@destack/locale";
 import registryPackage from "@destack/registry/package";
-import { packageObject } from "@destack/registry/object";
+import { packageObject, repository } from "@destack/registry/object";
 
 /** A database a stack declares for its own use, in addition to the space's main database. */
 const archiveDatabase = defineDatabase({ name: "archive", tables: [] });
@@ -2251,4 +2251,26 @@ test("refuse unset settings", async () => {
         ],
         null,
     ]);
+});
+
+test("lease a repository at its account's home as the space", async () => {
+    // keep a git repository in the fixtures' home, then lease it as the space building from it
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.simulation.idle();
+    const registry = await fixture.homeClient(registryPackage);
+    const home = Account.home(ids.account);
+    const created = await registry.repository.create({
+        spaceId: home,
+        account: account.reference(Scope.universe.id, account.identifier(ids.account)),
+        name: "notes",
+        hosting: "git",
+        remote: "https://git.example.com/notes.git",
+        authentication: "anonymous",
+    });
+    await fixture.simulation.idle();
+    const leased = await (await fixture.space).lease(repository.identifier(created.id));
+
+    // expect the home to take the space's peer call and lease the remote to read
+    expect(leased).toEqual({ mode: "read", url: "https://git.example.com/notes.git", headers: {} });
 });
