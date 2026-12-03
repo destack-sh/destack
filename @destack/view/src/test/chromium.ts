@@ -7,11 +7,13 @@ import { OriginPath } from "@destack/package";
 import {
     BuildImage,
     type BuildReader,
+    ImportMap,
     MODULE_TYPE,
     ModuleResolution,
 } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
+import { SHOW_VARIABLE } from "@destack/test/plan";
 import { testHost } from "@destack/test/host";
 import { chromium } from "playwright";
 import { EXAMPLE_VIEW, ViewContext } from "../declare/context.ts";
@@ -19,100 +21,35 @@ import { EXAMPLE_VIEW, ViewContext } from "../declare/context.ts";
 /** The space a test example page's context names, which no page opens. */
 const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
 
+/** Milliseconds per second. */
+const MILLISECONDS_PER_SECOND = 1000;
+
 /** The universe a test example page's context names, which no page reaches. */
 const UNIVERSE = "http://universe.test";
 
 /** Build the package, serve its example page as an origin does, and start Chromium. */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-    // build every output of the package from its workspace, as `destack dev` does
-    const root = project.config.root;
+    // build the package's example page, again before each rerun of a watching run
     const started = new AsyncDisposableStack();
     const store = started.use(await testStore());
     const compilers = started.use(
         await CompilerPool.open(store, async () => Toolchain.workspace()),
     );
-    const workspace = await (await Workspace.open(root, compilers)).package();
-    const reader = await workspace.build({
-        outputs: outputsOf(workspace.root.packageJson),
-        isUnreleased: true,
-    });
-
-    // build each builtin member into the image a machine links for it, then the package's image
-    const linked = new Map<string, BuildImage>();
-    for (const builtin of workspace.members.filter(
-        (each) => each.packageJson.definition.role === "builtin",
-    )) {
-        const member = await (await Workspace.open(builtin.directory, compilers)).package();
-        const built = await member.build({
-            outputs: outputsOf(builtin.packageJson),
-            isUnreleased: true,
-        });
-        linked.set(builtin.name, await store.image(await member.image(await built.digest())));
-    }
-    const image = await store.image(await workspace.image(await reader.digest()));
-
-    // resolve the package's modules, builtins at their linked builds
-    const base = `${OriginPath.build}/`;
-    const map = await BuildImage.imports(image, "browser", base, linked, (digest) =>
-        store.get(digest),
-    );
-    const host = testHost();
-    const resolution = await ModuleResolution.of(
-        map,
-        image.root,
-        { builds: base, modules: `${OriginPath.module}/` },
-        (build) => store.get(build),
-        async (build) => build,
-        host.crypto,
-    );
-    const example = present(
-        reader.manifest.outputs["browser"]?.example,
-        "the package's example page",
-    );
-    const context = {
-        installation: EXAMPLE_VIEW,
-        space: SPACE,
-        account: SPACE,
-        view: EXAMPLE_VIEW,
-        build: image.root,
-        base: "",
-        user: Caller.anonymous().subject,
-        universe: UNIVERSE,
-        catalogs: (await reader.files())
-            .map((file) => file.path)
-            .filter((path) => Catalog.isPath(path)),
-    } satisfies ViewContext;
+    const page = await ExamplePage.open(project.config.root, store, compilers);
+    project.onTestsRerun(async () => page.rebuild());
 
     // answer the example page, the modules and the package's files
+    const host = testHost();
     const server = host.server.http({
         hostname: "127.0.0.1",
         port: 0,
-        async fetch(request) {
-            const { pathname } = new URL(request.url);
-            // answer the example page's document
-            if (pathname === OriginPath.example) {
-                const entry = resolution.url(image.root, example.entrypoint);
-                return ViewContext.document(context, entry, example.stylesheets, []);
-            }
-            // answer a module
-            else if (pathname.startsWith(resolution.prefixes.modules)) {
-                const located = present(resolution.locate(pathname), `module '${pathname}'`);
-                const build = await store.contents(located.build);
-                const served = await serve(build, located.path);
-                return served.headers.get("content-type") === MODULE_TYPE
-                    ? new Response(await resolution.rewrite(await served.text(), pathname), served)
-                    : served;
-            }
-            // answer a file of the package
-            else {
-                return await serve(reader, pathname.slice(1));
-            }
-        },
+        fetch: async (request) => await page.answer(request),
     });
     started.defer(async () => server.stop(true));
 
-    // launch the Chromium every scenario of the run connects to
-    const browser = await chromium.launchServer({ headless: true });
+    // launch the Chromium every scenario of the run connects to, headed when the run shows its pages
+    const isShowing = host.process.variables[SHOW_VARIABLE] === "1";
+    const browser = await chromium.launchServer({ headless: !isShowing });
     started.defer(async () => browser.close());
     project.provide("chromium", {
         endpoint: browser.wsEndpoint(),
@@ -120,6 +57,235 @@ export default async function setup(project: TestProject): Promise<() => Promise
     });
 
     return async () => started.disposeAsync();
+}
+
+/** A module the example page loads: its bytes, its media type, and a script's static imports. */
+interface ExampleModule {
+    /** The bytes the page loads, a script's imports rewritten to the page's addresses. */
+    readonly body: string | Awaited<ReturnType<BuildReader["load"]>>;
+    /** The media type. */
+    readonly type: string;
+    /** The modules a script imports statically, which the page preloads, none for other files. */
+    readonly imports: readonly string[];
+}
+
+/** One build of the package as its example page serves it. */
+interface ExampleBuild {
+    /** The package's build. */
+    readonly reader: BuildReader;
+    /** The modules' addresses. */
+    readonly resolution: ModuleResolution;
+    /** The context the page's document carries. */
+    readonly context: ViewContext;
+    /** The page's entry module. */
+    readonly entry: string;
+    /** The page's stylesheets. */
+    readonly stylesheets: readonly string[];
+    /** The modules the page imports statically, which its document preloads. */
+    readonly preloads: readonly string[];
+}
+
+/** A package's example page, its builtins built once and the package on each change. */
+class ExamplePage {
+    /** The package's directory. */
+    readonly #root: string;
+    /** The store the builds live in. */
+    readonly #store: Awaited<ReturnType<typeof testStore>>;
+    /** The compilers the builds run on. */
+    readonly #compilers: CompilerPool;
+    /** The builtin members' images, which a run builds once, by package name. */
+    readonly #linked: ReadonlyMap<string, BuildImage>;
+    /** Each module read once, as its address names its contents, across builds. */
+    readonly #modules = new Map<string, Promise<ExampleModule>>();
+    /** The latest build. */
+    #build: ExampleBuild | undefined;
+
+    /** Keep a package's builtins. */
+    private constructor(
+        root: string,
+        store: Awaited<ReturnType<typeof testStore>>,
+        compilers: CompilerPool,
+        linked: ReadonlyMap<string, BuildImage>,
+    ) {
+        // keep the package, its builds' store and compilers, and its builtins
+        this.#root = root;
+        this.#store = store;
+        this.#compilers = compilers;
+        this.#linked = linked;
+    }
+
+    /** Build a package's builtin members into the images a machine links, then its page. */
+    static async open(
+        root: string,
+        store: Awaited<ReturnType<typeof testStore>>,
+        compilers: CompilerPool,
+    ): Promise<ExamplePage> {
+        // build each builtin member of the package's workspace
+        const { clock, process } = testHost();
+        const started = clock.now();
+        const workspace = await (await Workspace.open(root, compilers)).package();
+        const linked = new Map<string, BuildImage>();
+        for (const builtin of workspace.members.filter(
+            (each) => each.packageJson.definition.role === "builtin",
+        )) {
+            const member = await (await Workspace.open(builtin.directory, compilers)).package();
+            const built = await member.build({
+                outputs: outputsOf(builtin.packageJson),
+                isUnreleased: true,
+            });
+            linked.set(builtin.name, await store.image(await member.image(await built.digest())));
+        }
+        process.stderr.writeSync(`example page: builtins built in ${secondsSince(started)} s\n`);
+
+        // build the package's page
+        const page = new ExamplePage(root, store, compilers, linked);
+        await page.rebuild();
+
+        return page;
+    }
+
+    /** Build the package again and serve that build's page, keeping the modules read before. */
+    async rebuild(): Promise<void> {
+        // build every output of the package, as `destack dev` does, and its image
+        const { clock, crypto, process } = testHost();
+        const started = clock.now();
+        const store = this.#store;
+        const workspace = await (await Workspace.open(this.#root, this.#compilers)).package();
+        const reader = await workspace.build({
+            outputs: outputsOf(workspace.root.packageJson),
+            isUnreleased: true,
+        });
+        const image = await store.image(await workspace.image(await reader.digest()));
+
+        // resolve the package's modules, builtins at their linked builds
+        const base = `${OriginPath.build}/`;
+        const map = await BuildImage.imports(image, "browser", base, this.#linked, (digest) =>
+            store.get(digest),
+        );
+        const resolution = await ModuleResolution.of(
+            map,
+            image.root,
+            { builds: base, modules: `${OriginPath.module}/` },
+            (build) => store.get(build),
+            async (build) => build,
+            crypto,
+        );
+
+        // describe the page's context
+        const example = present(
+            reader.manifest.outputs["browser"]?.example,
+            "the package's example page",
+        );
+        const context = {
+            installation: EXAMPLE_VIEW,
+            space: SPACE,
+            account: SPACE,
+            view: EXAMPLE_VIEW,
+            build: image.root,
+            base: "",
+            user: Caller.anonymous().subject,
+            universe: UNIVERSE,
+            catalogs: (await reader.files())
+                .map((file) => file.path)
+                .filter((path) => Catalog.isPath(path)),
+        } satisfies ViewContext;
+
+        // preload every module the page imports statically, as an installation's origin does
+        const entry = resolution.url(image.root, example.entrypoint);
+        const preloads = await this.#preloads(entry, resolution);
+        this.#build = {
+            reader,
+            resolution,
+            context,
+            entry,
+            stylesheets: example.stylesheets,
+            preloads,
+        };
+        process.stderr.writeSync(`example page: built in ${secondsSince(started)} s\n`);
+    }
+
+    /** Answer a request for the page's document, a module, or a file of the package. */
+    async answer(request: Request): Promise<Response> {
+        const { pathname } = new URL(request.url);
+        const build = present(this.#build, "the example page's build");
+        // answer the document
+        if (pathname === OriginPath.example) {
+            return ViewContext.document(
+                build.context,
+                build.entry,
+                build.stylesheets,
+                build.preloads,
+            );
+        }
+        // answer a module
+        else if (pathname.startsWith(build.resolution.prefixes.modules)) {
+            const { body, type } = await this.#module(pathname, build.resolution);
+
+            return new Response(body, { headers: { "content-type": type } });
+        }
+        // answer a file of the package
+        else {
+            return await serve(build.reader, pathname.slice(1));
+        }
+    }
+
+    /** List the modules an entry imports statically, following each module's imports once. */
+    async #preloads(entry: string, resolution: ModuleResolution): Promise<string[]> {
+        // follow each module's static imports once from the entry
+        const reached = new Set<string>([entry]);
+        const pending = [entry];
+        for (let pathname = pending.pop(); pathname !== undefined; pathname = pending.pop()) {
+            const { imports } = await this.#module(pathname, resolution);
+            const unreached = imports.filter((each) => !reached.has(each));
+            for (const each of unreached) {
+                reached.add(each);
+            }
+            pending.push(...unreached);
+        }
+        reached.delete(entry);
+
+        return [...reached];
+    }
+
+    /** Read a module once, a script's imports rewritten to the page's addresses. */
+    async #module(pathname: string, resolution: ModuleResolution): Promise<ExampleModule> {
+        const read = this.#modules.get(pathname) ?? this.#read(pathname, resolution);
+        this.#modules.set(pathname, read);
+
+        return await read;
+    }
+
+    /** Read a module's file, rewriting a script's imports and listing its static ones. */
+    async #read(pathname: string, resolution: ModuleResolution): Promise<ExampleModule> {
+        // read the file from its build
+        const located = present(resolution.locate(pathname), `module '${pathname}'`);
+        const build = await this.#store.contents(located.build);
+        const file = await build.file(located.path);
+        const body = await build.load(located.path);
+        const type = file.mediaType;
+
+        // rewrite a script's imports, and list those of the page's modules it imports statically
+        if (type === MODULE_TYPE) {
+            const rewritten = await resolution.rewrite(new TextDecoder().decode(body), pathname);
+            const imported = await ImportMap.imports(
+                { imports: {}, scopes: {} },
+                rewritten,
+                pathname,
+            );
+            const imports = imported.statics.filter(
+                (each) => resolution.locate(each) !== undefined,
+            );
+
+            return { body: rewritten, type, imports };
+        }
+
+        return { body, type, imports: [] };
+    }
+}
+
+/** Read the seconds since a moment of the test host's clock. */
+function secondsSince(started: number): string {
+    return ((testHost().clock.now() - started) / MILLISECONDS_PER_SECOND).toFixed(1);
 }
 
 /** Answer a build's file with the media type the build lists for it. */

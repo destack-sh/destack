@@ -399,8 +399,14 @@ export class Stage {
             return isInState(this.locate(observation.of), observation.state);
         } else if ("visible" in observation) {
             return this.locateAll(observation.visible).some(isVisible);
-        } else {
+        } else if ("count" in observation) {
             return this.locateAll(observation.count).length;
+        }
+        // read the whole screen's markup, refusing a screenshot, which only the browser takes
+        else if ("markup" in observation) {
+            return this.container.ownerDocument.body.outerHTML;
+        } else {
+            throw new TypeError("a page's stage takes no screenshot: a browser driver takes it");
         }
     }
 

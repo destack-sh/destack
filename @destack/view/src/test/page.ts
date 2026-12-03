@@ -7,7 +7,9 @@ import type {
 import type { Scenario, SetStep } from "@destack/package/declare";
 import { OriginPath } from "@destack/package";
 import { JsonValue, schema } from "@destack/schema";
-import { type Driver, inject } from "@destack/test";
+import { Driver, inject } from "@destack/test";
+import { testHost } from "@destack/test/host";
+import { SHOW_VARIABLE } from "@destack/test/plan";
 import type { JSX } from "@solidjs/web";
 import { type Browser, chromium, type Page, type Response } from "playwright";
 import { STAGE } from "../example/stage.ts";
@@ -54,6 +56,13 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     static readonly interaction = viewInteraction;
     /** The settings of the worlds: none change a view's numbers. */
     static readonly configuration = {};
+    /** Reach a scenario's start by replaying its `from`'s steps on the page, its world. */
+    static readonly from = "replay";
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = {
+        "markup.html": { markup: {} },
+        "screenshot.png": { screenshot: {} },
+    };
 
     /** The clock of the world. */
     readonly clock: Clock;
@@ -95,6 +104,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         simulation: Simulation,
     ): Promise<BrowserViewDriver> {
         // open a page in the run's Chromium
+        const { clock } = testHost();
+        const opened = clock.now();
         const { endpoint, origin } = inject("chromium");
         const browser = await chromium.connect(endpoint);
         const kind = scenario.globals?.pointer ?? "mouse";
@@ -113,8 +124,23 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             }
         });
 
-        // point with the scenario's pointer
+        // point with the scenario's pointer, and profile the page's start when the run profiles
         const pointer = await openPointer(kind, context, page);
+        const profiler = Driver.isProfiling() ? await context.newCDPSession(page) : undefined;
+        await profiler?.send("Profiler.enable");
+        await profiler?.send("Profiler.start");
+        const network: JsonValue[] = [];
+        await profiler?.send("Network.enable");
+        profiler?.on("Network.requestWillBeSent", (event) =>
+            network.push({ id: event.requestId, url: event.request.url, sent: event.timestamp }),
+        );
+        profiler?.on("Network.loadingFinished", (event) =>
+            network.push({
+                id: event.requestId,
+                finished: event.timestamp,
+                bytes: event.encodedDataLength,
+            }),
+        );
 
         // render the scenario it plays, which may be the start of the running test's
         const query = new URLSearchParams({ name: scenario.name });
@@ -151,6 +177,10 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             page.off("response", onResponse);
         }
 
+        // report how long the page took to open and to load its stage
+        const loaded = clock.now();
+        Driver.report(scenario, "page", opened);
+
         // stop the page's time until the scenario pauses
         await page.clock.pauseAt(now + LOAD_TIME);
 
@@ -158,14 +188,29 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         const driver = new BrowserViewDriver(page, browser, pointer, simulation, errors);
         await driver.#settle();
         driver.#requireClean();
+        Driver.report(scenario, "settle", loaded);
+
+        // save the page's start profile
+        if (profiler !== undefined) {
+            const { profile } = await profiler.send("Profiler.stop");
+            await Driver.save(scenario, "start.network.json", network);
+            const path = await Driver.save(
+                scenario,
+                "start.cpuprofile",
+                schema.json().parse(profile),
+            );
+            Driver.report(scenario, `profile ${path}`, loaded);
+        }
         page.on("load", () => driver.#errors.push("it loaded again while the scenario played"));
 
         return driver;
     }
 
-    /** Close the page and its connection to the run's Chromium. */
+    /** Close the page and its connection to the run's Chromium, keeping a shown page open. */
     async [Symbol.asyncDispose](): Promise<void> {
-        await this.#browser.close();
+        if (testHost().process.variables[SHOW_VARIABLE] !== "1") {
+            await this.#browser.close();
+        }
     }
 
     /** Take one step with real input. */
@@ -234,6 +279,13 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
     /** Read one observation from the page. */
     async observe(observation: Observation): Promise<JsonValue> {
+        // take a screenshot of the viewport, else read the page's stage
+        if ("screenshot" in observation) {
+            const png = await this.#page.screenshot({ animations: "disabled", caret: "initial" });
+
+            return `data:image/png;base64,${png.toBase64()}`;
+        }
+
         return await this.#call("observe", observation);
     }
 

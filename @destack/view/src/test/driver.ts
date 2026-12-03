@@ -23,6 +23,10 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     static readonly interaction = viewInteraction;
     /** The settings of the worlds: none change a view's numbers. */
     static readonly configuration = {};
+    /** Reach a scenario's start by replaying its `from`'s steps on the page, its world. */
+    static readonly from = "replay";
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = { "markup.html": { markup: {} } };
 
     /** The element holding the rendered declaration. */
     readonly container: HTMLElement;
