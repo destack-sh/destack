@@ -168,7 +168,7 @@ export class TestBrowser {
         // mail a code, then sign in with it
         await this.issuer.sendCode(email);
 
-        return (await this.issuer.signIn({ email, code: await code() })) === "second-factor";
+        return (await this.issuer.signIn(email, await code())) === "second-factor";
     }
 
     /** Sign a new person up by a mailed code as the views do. */
