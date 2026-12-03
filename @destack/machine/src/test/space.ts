@@ -2109,7 +2109,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                         source,
                         outputs: null,
                         version: null,
-                        destack: import.meta.destack.package.version,
+                        ...this.machine.toolchain,
                     }),
                     commit: source.commit,
                     runnerScope: Scope.universe.id,
@@ -2188,7 +2188,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             this.id,
             release,
             Object.keys(reader.manifest.outputs),
-            this.machine.environment,
+            this.machine,
         );
 
         // record the release and declarations a revision of it plans its upgrade from

@@ -106,7 +106,7 @@ import {
 import * as stackObject from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
 import { KNOWN_TYPES } from "@destack/stack/stack";
-import { PROCESS_RUNTIME } from "@destack/stack/object";
+import { type BuildKey, PROCESS_RUNTIME } from "@destack/stack/object";
 import type { Runtime } from "../runtime/runtime.ts";
 import { Handoff } from "../transfer/handoff.ts";
 import { computer, MachineEnrollment } from "../computer/device/object/index.ts";
@@ -739,6 +739,11 @@ export class Machine {
     /** The clock the machine runs at. */
     get clock(): Environment["clock"] {
         return this.environment.clock;
+    }
+
+    /** The toolchain the space's builds here rely on: the newest Destack release and its layer. */
+    get toolchain(): Pick<BuildKey, "destack" | "layer"> {
+        return { destack: this.destack.newest, layer: this.builds.layer.digest ?? null };
     }
 
     // standing at the universe

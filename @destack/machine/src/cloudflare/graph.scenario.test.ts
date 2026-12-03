@@ -57,6 +57,7 @@ test("share graph views per manifest", async () => {
                         outputs: null,
                         version: null,
                         destack: import.meta.destack.package.version,
+                        layer: null,
                     }),
                     outputs: [],
                     state: "succeeded",

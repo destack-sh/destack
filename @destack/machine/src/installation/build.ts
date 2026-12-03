@@ -131,8 +131,8 @@ export function implementBuild(options: BuildOptions) {
                     // key the build by its source, outputs and version, answering its running or succeeded build
                     const source = BuildSource.parse(context.input.source);
                     const { outputs = null, version = null } = context.input;
-                    const destack = options.space.machine.destack.newest;
-                    const key = Build.key({ source, outputs, version, destack });
+                    const { toolchain } = options.space.machine;
+                    const key = Build.key({ source, outputs, version, ...toolchain });
 
                     // record a release the space already holds
                     if (source.kind === "release") {
