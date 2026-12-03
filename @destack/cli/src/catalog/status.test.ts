@@ -110,7 +110,7 @@ test("render stack readiness", async () => {
             conditions: {
                 Ready: {
                     ...condition("false", "AwaitingApproval"),
-                    message: "waiting for approval of plan '9a2e'",
+                    message: "waiting for approval of 2 steps",
                 },
             },
         },
@@ -142,7 +142,7 @@ test("render stack readiness", async () => {
             "",
             "  ● main         Applied",
             "  ◐ credentials",
-            "  ◐ notes        waiting for approval of plan '9a2e'  AwaitingApproval",
+            "  ◐ notes        waiting for approval of 2 steps  AwaitingApproval",
             "",
             "  - resource/notes/table/notes__draft  destructive           drop table",
             `  1 to delete, destructive, plan ${digest}`,
@@ -183,7 +183,7 @@ test("render a pending grant", async () => {
                 Ready: {
                     ...condition("false", "AwaitingApproval"),
                     observedGeneration: 2,
-                    message: `waiting for approval of plan '${digest}'`,
+                    message: "waiting for approval of 2 steps",
                 },
                 Synced: { ...condition("true", "ReconcileSuccess"), observedGeneration: 2 },
             },
@@ -200,7 +200,7 @@ test("render a pending grant", async () => {
     }).toEqual({
         progress: "approval",
         rendered: [
-            `   Pending  installation 'notes': waiting for approval of plan '${digest}' AwaitingApproval`,
+            `   Pending  installation 'notes': waiting for approval of 2 steps AwaitingApproval`,
             "  version   latest · updates automatically",
             `  revision  ${revisionId}`,
             "",

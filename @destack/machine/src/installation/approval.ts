@@ -305,8 +305,8 @@ export class Approval {
             return undefined;
         }
 
-        // describe it waiting
-        const message = `waiting for approval of plan '${digest}'`;
+        // describe it waiting, leaving the digest to the joined plan its change request asks
+        const message = `waiting for approval of ${String(plan.steps.length)} steps`;
 
         return {
             conditions: { Ready: { status: "false", reason: AWAITING_APPROVAL, message } },
