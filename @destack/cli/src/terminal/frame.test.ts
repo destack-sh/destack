@@ -8,6 +8,7 @@ import {
     type ObjectLayout,
     type ObjectView,
 } from "@destack/object";
+import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TerminalFixture } from "../test/terminal.ts";
 import { Frame } from "./frame.ts";
@@ -277,6 +278,90 @@ test("draw a waterfall", () => {
         "",
         "  4 steps over 40ms · 4 on the critical path",
     ]);
+});
+
+/** Log records of a space: a severity, a name and attributes, timed in microseconds. */
+const record = defineObject({
+    name: "record",
+    plural: "records",
+    title: t`${plural(argument("count"), { one: "Record", other: "Records" })}`,
+    scope: space,
+    storage: {
+        kind: "events",
+        flush: { maxAge: { hours: 1 }, maxRows: 1000 },
+        retention: { days: 30 },
+        delivery: "at-most-once",
+    },
+    fields: {
+        severity: field.integer({
+            9: { title: t.context("option")`INFO` },
+            17: { title: t.context("option")`ERROR` },
+        }),
+        name: field.string(),
+        attributes: field.json(schema.record(schema.string(), schema.json())),
+        data: field.json(schema.object({})),
+    },
+    presentable: { title: "name", icon: false, color: false },
+});
+
+/** A save's records, newest first as a feed reads them: a sync, its serve and a failed link. */
+const records = [
+    {
+        id: "r3",
+        time: (NOW + 1250) * 1000,
+        severity: 17,
+        name: "destack.bundle.link",
+        attributes: { "destack.id": "site", message: "missing export" },
+    },
+    {
+        id: "r2",
+        time: (NOW + 40) * 1000 + 7,
+        severity: 9,
+        name: "destack.checkout.serve",
+        attributes: {},
+    },
+    {
+        id: "r1",
+        time: NOW * 1000,
+        severity: 9,
+        name: "destack.checkout.sync",
+        attributes: {
+            "destack.checkout.changed": ["src/view/page/missing.tsx"],
+            isInstalling: false,
+        },
+    },
+];
+
+test("draw a feed", () => {
+    const feed = { ...viewOf({ kind: "feed" }), fields: ["severity", "name", "attributes"] };
+
+    expect({
+        person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map())
+            .draw(records, feed, record)
+            .split("\n"),
+        program: new Frame(TerminalFixture.terminal(), NOW, new Map())
+            .draw(records, feed, record)
+            .split("\n"),
+        derived: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map())
+            .draw(records.slice(0, 1), viewOf({ kind: "feed" }), record)
+            .split("\n"),
+    }).toEqual({
+        // write the title and card fields when the view names none
+        derived: ["12:00:01.250 destack.bundle.link ERROR", "", "  1 record"],
+        // write oldest first, the severities padded, attributes as key=value, never cut
+        person: [
+            '12:00:00.000 INFO  destack.checkout.sync destack.checkout.changed=["src/view/page/missing.tsx"] isInstalling=false',
+            "12:00:00.040 INFO  destack.checkout.serve",
+            '12:00:01.250 ERROR destack.bundle.link destack.id=site message="missing export"',
+            "",
+            "  3 records",
+        ],
+        program: [
+            '2026-11-19T12:00:00.000Z\t9\tdestack.checkout.sync\t{"destack.checkout.changed":["src/view/page/missing.tsx"],"isInstalling":false}',
+            "2026-11-19T12:00:00.040Z\t9\tdestack.checkout.serve\t{}",
+            '2026-11-19T12:00:01.250Z\t17\tdestack.bundle.link\t{"destack.id":"site","message":"missing export"}',
+        ],
+    });
 });
 
 test("draw a board", () => {

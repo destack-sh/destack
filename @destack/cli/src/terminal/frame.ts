@@ -21,6 +21,7 @@ import { Page, type PageLine } from "./page.ts";
 import { BoardPage } from "./layout/board.ts";
 import { ListPage } from "./layout/list.ts";
 import { CalendarPage } from "./layout/calendar.ts";
+import { FeedPage } from "./layout/feed.ts";
 import { GalleryPage } from "./layout/gallery.ts";
 import { TablePage } from "./layout/table.ts";
 import { TimelinePage } from "./layout/timeline.ts";
@@ -491,15 +492,17 @@ export class Frame {
             return this.table(rows, Frame.columns(type, layout), type);
         }
         const records =
-            layout.kind === "tree"
-                ? TreePage.records(this, rows, layout, type)
-                : layout.kind === "timeline"
-                  ? TimelinePage.records(this, rows, layout, type)
-                  : layout.kind === "board" || layout.kind === "list"
-                    ? BoardPage.records(this, rows, view, type)
-                    : layout.kind === "calendar"
-                      ? CalendarPage.records(this, rows, layout, type, window)
-                      : GalleryPage.records(this, rows, type);
+            layout.kind === "feed"
+                ? FeedPage.records(this, rows, view, type)
+                : layout.kind === "tree"
+                  ? TreePage.records(this, rows, layout, type)
+                  : layout.kind === "timeline"
+                    ? TimelinePage.records(this, rows, layout, type)
+                    : layout.kind === "board" || layout.kind === "list"
+                      ? BoardPage.records(this, rows, view, type)
+                      : layout.kind === "calendar"
+                        ? CalendarPage.records(this, rows, layout, type, window)
+                        : GalleryPage.records(this, rows, type);
 
         return records.map((record) => record.join("\t")).join("\n");
     }
@@ -528,6 +531,8 @@ export class Frame {
                 return TimelinePage.of(this, rows, layout, type);
             case "gallery":
                 return GalleryPage.of(this, rows, type);
+            case "feed":
+                return FeedPage.of(this, rows, view, type);
         }
     }
 

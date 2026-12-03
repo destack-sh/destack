@@ -32,7 +32,7 @@ const ABSENT = "–";
 const ABSENT_PROGRAM = "-";
 
 /** The styles, zone and locale a cell writes its value in. */
-type Surface = Pick<Terminal, "style" | "tone" | "isTerminal" | "timeZone" | "locale">;
+type Surface = Pick<Terminal, "style" | "tone" | "swatch" | "isTerminal" | "timeZone" | "locale">;
 
 /** One value as a terminal draws it: its text, its alignment and the paint fitted text takes. */
 export interface Cell {
@@ -71,7 +71,11 @@ export const Cell = {
                 align: "end",
             };
         }
-        // write a time near now relative, any other as a date
+        // write an event's time on its clock to the millisecond
+        else if (value.kind === "time" && value.precision === "millisecond") {
+            return Cell.plain(timestamp(value.value, surface, now));
+        }
+        // write any other time near now relative, else as a date
         else if (value.kind === "time") {
             return Cell.plain(time(value.value, surface, now));
         }
@@ -94,9 +98,15 @@ export const Cell = {
 
             return { text, align: "start", paint };
         }
-        // write a choice by its title
+        // write a choice by its title, in its hue
         else if (value.kind === "choice") {
-            return Cell.plain(value.title);
+            const { color } = value;
+            const paint =
+                color === undefined
+                    ? (fitted: string) => fitted
+                    : (fitted: string) => surface.swatch(color, fitted);
+
+            return { text: flatten(value.title), align: "start", paint };
         }
         // write structure as JSON, dim
         else if (value.kind === "json") {
@@ -196,6 +206,33 @@ function time(instant: number, surface: Surface, now: number): string {
     });
 
     return date.format(instant);
+}
+
+/** Write an instant's time of day to the millisecond, after its date when not today in the zone. */
+function timestamp(instant: number, surface: Surface, now: number): string {
+    // write the time of day in the zone, to the millisecond
+    const zone = { timeZone: surface.timeZone, hourCycle: "h23" } as const;
+    const written = new Intl.DateTimeFormat("en", {
+        ...zone,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        fractionalSecondDigits: 3,
+    }).format(instant);
+
+    // add the date for another day than today
+    const calendar = new Intl.DateTimeFormat("en", {
+        timeZone: surface.timeZone,
+        dateStyle: "short",
+    });
+    const date = new Intl.DateTimeFormat(surface.locale, {
+        timeZone: surface.timeZone,
+        day: "numeric",
+        month: "short",
+    });
+    const isToday = calendar.format(instant) === calendar.format(now);
+
+    return isToday ? written : `${date.format(instant)} ${written}`;
 }
 
 /** Write a calendar date in the locale, with its year when it differs from now's in the zone. */
