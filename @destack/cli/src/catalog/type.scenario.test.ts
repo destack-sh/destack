@@ -265,8 +265,8 @@ test("call cards from the command line", async () => {
             "  share     share  invited  accept",
             "  build     new  dev  check  fix  test  build  publish  git",
             "  settings  setting  settings",
-            "  objects   computers  machine:visits  sign-ins  windows  distributions",
-            "            checkouts  drafts  users  account:sessions  user-logins  passkeys",
+            "  objects   computers  sign-ins  windows  distributions  checkouts  drafts",
+            "            users  account:sessions  user-logins  passkeys  challenges  factors",
         ],
         card: `Get, create and change cards (work)
 
