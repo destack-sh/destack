@@ -77,7 +77,7 @@ import {
     CardHeader,
     CardTitle,
 } from "@destack/ui/card";
-import { ObjectChip } from "@destack/ui/object";
+import { Glyph } from "@destack/ui/glyph";
 import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
 import { Checkbox } from "@destack/ui/checkbox";
 import { Progress } from "@destack/ui/progress";
@@ -1136,7 +1136,12 @@ function LinkChip(properties: { id: string }) {
     const story = useStory();
     const link = () => present(taskLinksOf(story())[properties.id], "task link");
 
-    return <ObjectChip title={link()[1]} glyph={{ icon: LINK_ICONS[link()[0]] }} />;
+    return (
+        <span {...style.attrs(styles.link)}>
+            <Glyph glyph={{ icon: LINK_ICONS[link()[0]] }} size="sm" />
+            {link()[1]}
+        </span>
+    );
 }
 
 /** Draw your Mail app after Apple Mail: the inbox beside Ines's open message, her card under it. */
@@ -1518,6 +1523,11 @@ function Changelog(properties: { isRemixed: boolean }) {
 
 /** The styles of your space's apps, drawn at the size of a real window. */
 const styles = style.create({
+    link: {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: space[1],
+    },
     wide: {
         display: { default: "inline-flex", [NARROW]: "none" },
     },
