@@ -21,7 +21,7 @@ import {
     TestPerson,
     PLATFORM_HANDLE,
 } from "@destack/account/test";
-import { MemoryBucket } from "@destack/bucket/test";
+import { MemoryBucket } from "@destack/bucket";
 import { TestDatabase } from "@destack/db/test";
 import type { Clock, Environment } from "@destack/environment";
 import { testSimulation } from "@destack/object/test";
@@ -334,7 +334,7 @@ export class TestUniverse implements AsyncDisposable {
                 callKey: () => key,
                 mail,
                 providers: {},
-                events: new MemoryBucket(clock),
+                events: new MemoryBucket({ clock, crypto: environment.crypto }),
                 blobs: new MemoryBlobStorage(environment.crypto),
                 ipAddress: { disableIpTracking: true },
                 environment,
