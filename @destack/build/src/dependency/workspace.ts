@@ -1,5 +1,5 @@
 import type { IndexedDeclarations } from "../build/message.ts";
-import { EvaluatedDeclaration } from "../declaration/evaluation.ts";
+import { DeclarationExport } from "../declaration/evaluation.ts";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import type { BunLockfile } from "@destack/check/bun";
@@ -712,7 +712,7 @@ export class DevelopmentServer implements AsyncDisposable {
     /** The package's own files its declarations' evaluation loaded. */
     readonly modules: readonly string[];
     /** The declarations the package evaluated to. */
-    readonly declarations: readonly EvaluatedDeclaration[];
+    readonly declarations: readonly DeclarationExport[];
     /** The compilers the server runs in. */
     readonly #compilers: WorkspaceCompilers;
     /** The build options it serves the package with. */
@@ -1388,7 +1388,7 @@ export class WorkspacePackage {
             known === undefined
                 ? await this.#evaluate(member, stamped, sources, evaluation)
                 : schema
-                      .array(EvaluatedDeclaration)
+                      .array(DeclarationExport)
                       .parse(JSON.parse(new TextDecoder().decode(known)));
 
         // take the build of those declarations and interfaces, compiling it when missing
@@ -1433,7 +1433,7 @@ export class WorkspacePackage {
         options: PackageBuildOptions,
         sources: Digest,
         evaluation: Digest,
-    ): Promise<readonly EvaluatedDeclaration[]> {
+    ): Promise<readonly DeclarationExport[]> {
         // evaluate them with the member's compiler
         const { declarations } = await this.#use(member, (compiler) => compiler.evaluate(options));
         await this.#requireSources(member, sources);
@@ -1450,7 +1450,7 @@ export class WorkspacePackage {
         member: WorkspaceMember,
         options: PackageBuildOptions,
         sources: Digest,
-        declarations: readonly EvaluatedDeclaration[],
+        declarations: readonly DeclarationExport[],
     ): Promise<Digest> {
         // compile it with the member's compiler
         const compiled = await this.#use(member, (compiler) =>
@@ -1584,7 +1584,7 @@ export class WorkspacePackage {
         options: Omit<PackageBuildOptions, "signal" | "timeout">,
         checkout: Digest,
         isUnreleased: boolean,
-        declarations: readonly EvaluatedDeclaration[],
+        declarations: readonly DeclarationExport[],
     ): Promise<Digest> {
         // read each dependency's interface
         const interfaces = await Promise.all(

@@ -37,7 +37,7 @@ import type { Toolchain } from "@destack/check/toolchain";
 import {
     ConstructorCatalog,
     Evaluation,
-    type EvaluatedDeclaration,
+    type DeclarationExport,
     PackageCache,
 } from "../declaration/index.ts";
 import { DeclarationGraph } from "../graph/declaration.ts";
@@ -144,7 +144,7 @@ interface CompileContext {
     /** Each output's opened project, by output name. */
     readonly projects: ReadonlyMap<string, Project>;
     /** The package's evaluated declarations. */
-    readonly declarations: readonly EvaluatedDeclaration[];
+    readonly declarations: readonly DeclarationExport[];
     /** Read the package's scenarios, each by its name with the module exporting it. */
     readonly definitions: () => Promise<readonly DefinitionModule[]>;
     /** The extensions of the package's dependency closure. */
@@ -403,7 +403,7 @@ export class CompilerWorker {
     /** Compile a package into a directory. */
     async build(
         options: RequestedBuild,
-        declarations: readonly EvaluatedDeclaration[],
+        declarations: readonly DeclarationExport[],
         destination: string,
         cache: TransformCache,
     ): Promise<void> {
@@ -673,7 +673,7 @@ export class CompilerWorker {
     /** Plan a package's outputs with its closure's extensions, and open each output's project. */
     async #open(
         options: RequestedBuild,
-        declarations: readonly EvaluatedDeclaration[] = [],
+        declarations: readonly DeclarationExport[] = [],
     ): Promise<{
         readonly packageJson: PackageJson;
         readonly extensions: readonly BuildExtension[];
@@ -796,7 +796,7 @@ export class CompilerWorker {
         options: RequestedBuild,
         planned: ReadonlyMap<string, ModuleOptions>,
         projects: ReadonlyMap<string, Project>,
-        declarations: readonly EvaluatedDeclaration[],
+        declarations: readonly DeclarationExport[],
         extensions: readonly BuildExtension[],
         files: BuildDirectory,
         cache: TransformCache,
@@ -837,7 +837,7 @@ export class CompilerWorker {
         options: RequestedBuild,
         planned: ReadonlyMap<string, ModuleOptions>,
         projects: ReadonlyMap<string, Project>,
-        declarations: readonly EvaluatedDeclaration[],
+        declarations: readonly DeclarationExport[],
         extensions: readonly BuildExtension[],
         files: BuildDirectory,
         cache: TransformCache,

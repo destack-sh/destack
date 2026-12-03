@@ -109,8 +109,8 @@ const Terms = schema.record(schema.string(), schema.unknown());
 /** The symbols a kind derives for a declaration. */
 const Symbols = schema.array(graph.MemberSymbol);
 
-/** A declaration a package exports, described by one of its constructor's kinds. */
-export const EvaluatedDeclaration = schema.object({
+/** A package's export of a declaration, described by one of its constructor's kinds. */
+export const DeclarationExport = schema.object({
     /** The description. */
     description: DeclarationDescription,
     /** The absolute module exporting it. */
@@ -118,8 +118,8 @@ export const EvaluatedDeclaration = schema.object({
     /** The name it is exported under. */
     export: schema.string(),
 });
-/** A declaration a package exports, described by one of its constructor's kinds. */
-export type EvaluatedDeclaration = schema.Infer<typeof EvaluatedDeclaration>;
+/** A package's export of a declaration, described by one of its constructor's kinds. */
+export type DeclarationExport = schema.Infer<typeof DeclarationExport>;
 
 /** How an evaluation runs modules. */
 export interface EvaluationOptions {
@@ -132,7 +132,7 @@ export interface EvaluationOptions {
 /** The declarations a package exports. */
 export interface Evaluation {
     /** The declarations, one per kind their constructors describe them as. */
-    readonly declarations: readonly EvaluatedDeclaration[];
+    readonly declarations: readonly DeclarationExport[];
     /** The modules the export entries' evaluation loaded. */
     readonly modules: readonly string[];
 }
@@ -194,7 +194,7 @@ export const Evaluation = {
         const kinds = Map.groupBy(listed, (entry) => entry.key);
 
         // evaluate each export entry once, in the first project exporting it
-        const declarations: EvaluatedDeclaration[] = [];
+        const declarations: DeclarationExport[] = [];
         const modules = new Set<string>();
         const described = new Set<string>();
         const evaluated = new Set<string>();
@@ -305,7 +305,7 @@ async function evaluateProject(
     kinds: ReadonlyMap<string, readonly { readonly kind: CatalogedKind }[]>,
     options: EvaluationOptions,
 ): Promise<{
-    readonly declarations: EvaluatedDeclaration[];
+    readonly declarations: DeclarationExport[];
     readonly modules: readonly string[];
     readonly exported: ReadonlySet<string>;
     readonly unexported: ReadonlyMap<string, string>;
@@ -328,7 +328,7 @@ async function evaluateProject(
     );
     const seen = new Set<unknown>();
     const inLists: unknown[] = [];
-    const declarations: EvaluatedDeclaration[] = [];
+    const declarations: DeclarationExport[] = [];
     const owner = project.packageJson.package;
     for (const [index, [, file]] of exports.entries()) {
         const namespace = present(evaluated.entries[index], `the namespace of ${file}`);

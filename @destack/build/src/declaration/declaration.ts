@@ -32,18 +32,6 @@ export interface Inspector {
     readonly symbols?: FunctionExport;
 }
 
-/** An exported declaration located by the compiler. */
-export interface DeclarationExport {
-    /** The functions inspecting the declaration's kind. */
-    inspector: Inspector;
-    /** The absolute source module path. */
-    file: string;
-    /** The exported constant name. */
-    export: string;
-    /** The symbol and source location. */
-    description: Omit<DeclarationDescription, "description">;
-}
-
 /** Select package declarations and dependency declarations parsed by this compilation. */
 export function selectDeclarations(
     declarations: readonly DeclarationDescription[],

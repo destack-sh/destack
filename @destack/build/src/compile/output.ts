@@ -48,7 +48,7 @@ import type { ModuleTransformer } from "@destack/package/transform";
 import { type Runtime } from "@destack/package/runtime";
 import { type Project } from "../source/index.ts";
 import { relativePath } from "../source/dependency.ts";
-import type { EvaluatedDeclaration } from "../declaration/index.ts";
+import type { DeclarationExport } from "../declaration/index.ts";
 import type { BuildDirectory } from "../build/directory.ts";
 import { type ModuleOptions } from "../build/build.ts";
 import { BuildError, extensionFailureOf, bundleFailureOf } from "../error/index.ts";
@@ -179,7 +179,7 @@ export class ModuleOutput implements Compilation {
         options: ModuleOptions,
         mode: BundleMode,
         project: Project,
-        declarations: readonly EvaluatedDeclaration[],
+        declarations: readonly DeclarationExport[],
         definitions: () => Promise<readonly DefinitionModule[]>,
         extensions: readonly BuildExtension[],
         cache: TransformCache,
