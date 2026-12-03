@@ -1,4 +1,5 @@
 import { schema, Text } from "@destack/schema";
+import { Message } from "../definition/message.ts";
 import { PackageId } from "../definition/package.ts";
 import { PackagePath } from "../file/file.ts";
 import { Sandbox } from "../definition/sandbox.ts";
@@ -44,6 +45,23 @@ export type ViewAudience = schema.Infer<typeof ViewAudience>;
 export const ViewCategory = schema.enum(VIEW_CATEGORIES);
 /** A role a client opens a view in. */
 export type ViewCategory = schema.Infer<typeof ViewCategory>;
+
+/** A location within a view, with its query, excluding another origin. */
+export const ViewPath = schema.string().regex(/^\/(?:[^/\\\r\n][^\\\r\n]*)?$/u);
+/** A location within a view. */
+export type ViewPath = schema.Infer<typeof ViewPath>;
+
+/** A titled place in a view, which hosts list as web app manifests list shortcuts. */
+export const ViewLink = schema
+    .object({
+        /** The place's path below the view's root, such as `/?view=backlog`. */
+        path: ViewPath,
+        /** The place's title, as people read it in a sidebar. */
+        title: Message,
+    })
+    .strict();
+/** A titled place in a view. */
+export type ViewLink = schema.Infer<typeof ViewLink>;
 
 /** How a build's manifest says a view renders. */
 const viewRender = schema.discriminatedUnion("mode", [
@@ -103,6 +121,8 @@ const viewDescription = schema
         opens: schema.array(ViewPresentation.pick({ packageId: true, type: true })),
         /** The roles clients open the view in. */
         categories: schema.array(ViewCategory),
+        /** The view's places, in the order hosts list them. */
+        links: schema.array(ViewLink),
         /** Who the view serves. */
         audience: ViewAudience,
         /** The packages the view calls as its person. */
@@ -116,7 +136,14 @@ const viewDescription = schema
 export const ViewDescription = Object.assign(viewDescription, {
     /** A view as its declaration describes it: name, presented types, packages and render mode. */
     declaration: viewDescription
-        .pick({ presents: true, opens: true, categories: true, audience: true, packages: true })
+        .pick({
+            presents: true,
+            opens: true,
+            categories: true,
+            links: true,
+            audience: true,
+            packages: true,
+        })
         .extend({
             name: schema.string().min(1),
             render: ViewRender.declaration,
