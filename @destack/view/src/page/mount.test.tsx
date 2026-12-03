@@ -51,6 +51,7 @@ const CONTEXT: ViewContext = {
     installation: "installation-notes",
     space: "space-personal",
     account: "account-florian",
+    address: "@example",
     view: "notes",
     build: Digest.parse("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
     base: "",

@@ -1,3 +1,4 @@
+import { SpaceAddress } from "@destack/account/address";
 import { DeclarationName, OriginPath } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -76,6 +77,8 @@ const viewContext = schema.object({
     space: schema.string().min(1),
     /** The account of the space. */
     account: schema.string().min(1),
+    /** The space's address, such as `@ada` or `@ada/work`. */
+    address: SpaceAddress,
     /** The declared view's name. */
     view: DeclarationName,
     /** The image of the build the page was served from. */
@@ -98,6 +101,9 @@ const viewContext = schema.object({
 
 /** The view name in an example page's context. */
 export const EXAMPLE_VIEW = "example";
+
+/** The address of the example space, the account's home under the fixtures' handle. */
+export const EXAMPLE_ADDRESS = "@example";
 
 /** What the host gives a view: where and for whom it runs. */
 export const ViewContext = Object.assign(viewContext, {
