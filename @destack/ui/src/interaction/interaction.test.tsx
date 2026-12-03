@@ -162,6 +162,31 @@ test("press with a pointer", () => {
     });
 });
 
+test("leave a press on an inner button to the button", () => {
+    // press a row's button, then the row itself
+    const calls: string[] = [];
+    const press = rooted(() => new Press({ onPress: () => calls.push("row") }));
+    const { container } = render(() => (
+        <div {...press.attributes()}>
+            <button type="button" onClick={() => calls.push("button")}>
+                Status
+            </button>
+        </div>
+    ));
+    const row = container.firstElementChild;
+    const button = container.querySelector("button");
+    if (!(row instanceof HTMLElement) || button === null) {
+        throw new TypeError("the test row did not render");
+    }
+    pointer(button, "pointerdown", 10, 10);
+    pointer(button, "pointerup", 10, 10);
+    button.click();
+    pointer(row, "pointerdown", 10, 10);
+    pointer(row, "pointerup", 10, 10);
+
+    expect(calls).toEqual(["button", "row"]);
+});
+
 test("leave and reenter a press", () => {
     // press, slide off, back on, off again, and let go off the element
     const { element, calls } = drawPress();

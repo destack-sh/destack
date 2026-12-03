@@ -984,6 +984,9 @@ export const SidebarMenuButton = defineComponent({
                 properties.active && state.current,
             ],
             merge(hover.attributes(), {
+                get type() {
+                    return properties.href === undefined ? "button" : undefined;
+                },
                 get "data-active"() {
                     return properties.active ? "" : undefined;
                 },

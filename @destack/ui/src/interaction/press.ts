@@ -1,6 +1,7 @@
 import { type Accessor, createSignal, onCleanup, type Setter } from "@destack/view";
 import { MOVE_DISTANCE } from "./move.ts";
 import {
+    INTERACTIVE,
     type InteractionEvent,
     interactionOf,
     isVirtualPointer,
@@ -151,6 +152,11 @@ export class Press {
             this.#options.isDisabled?.() === true ||
             !(element instanceof HTMLElement)
         ) {
+            return;
+        }
+
+        // leave a press on an interactive element inside, such as a row's button, to that element
+        if (isInner(event, element)) {
             return;
         }
 
@@ -310,9 +316,10 @@ export class Press {
             this.#isClickSwallowed = false;
             event.stopPropagation();
         }
-        // complete a click without a pointer
+        // complete a click without a pointer, but one on an interactive element inside
         else if (
             this.#run === undefined &&
+            !isInner(event, event.currentTarget) &&
             (event.detail === 0 || this.#isVirtual) &&
             event.currentTarget instanceof HTMLElement
         ) {
@@ -433,6 +440,15 @@ export class Press {
             event.stopPropagation();
         }
     }
+}
+
+/** Report whether an event targets an interactive element inside a pressable one. */
+function isInner(event: Event, element: EventTarget | null): boolean {
+    const inner = event.target instanceof Element ? event.target.closest(INTERACTIVE) : null;
+
+    return (
+        inner !== null && inner !== element && element instanceof Node && element.contains(inner)
+    );
 }
 
 /** Report whether a pointer lies within bounds, widened by a finger's contact radius. */
