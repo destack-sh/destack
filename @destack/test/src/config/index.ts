@@ -5,6 +5,7 @@ export {
     RESULTS_VARIABLE,
     SHOW_VARIABLE,
     OBSERVE_VARIABLE,
+    REALITY_VARIABLE,
     type TestTier,
     scenarioPlugin,
     type ProjectConfiguration,

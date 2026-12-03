@@ -70,6 +70,9 @@ export const SHOW_VARIABLE = "DESTACK_TEST_SHOW";
 /** The variable listing the observations a run reads after each step, by file name. */
 export const OBSERVE_VARIABLE = "DESTACK_TEST_OBSERVE";
 
+/** The variable naming the universe a run plays view scenarios in, the laboratory when absent. */
+export const REALITY_VARIABLE = "DESTACK_TEST_REALITY";
+
 /** The test options a tier sets, which configurations leave to it. */
 type TierOption = "testTimeout" | "hookTimeout" | "slowTestThreshold";
 
