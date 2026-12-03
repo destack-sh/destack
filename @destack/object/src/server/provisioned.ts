@@ -322,7 +322,7 @@ export class ResourceController {
 
         // wait for an approval of this exact plan when its risk is at the approval threshold
         if (Plan.isAtLeast(plan, approval) && row.approvedPlan !== planDigest) {
-            const message = `approve plan ${planDigest} with ${plan.steps.length} steps`;
+            const message = `waiting for approval of ${String(plan.steps.length)} steps`;
             await ResourceController.#observe(
                 object,
                 row,
