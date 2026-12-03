@@ -18,7 +18,7 @@ import {
 } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import type { Runtime } from "@destack/package/runtime";
-import { Digest, found, present } from "@destack/schema";
+import { Digest, found, present, schema } from "@destack/schema";
 import {
     BuildObject,
     BuildStore,
@@ -1099,6 +1099,62 @@ test("refuse invalid pushes", async () => {
         [405, null],
     ]);
 });
+
+test("refuse manifests outside the schema", async () => {
+    // store a build, and serve an empty store
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await temporary(environment.files);
+    await using live = await openStore(join(directory, "live"), environment);
+    await using empty = await openStore(join(directory, "empty"), environment);
+    const stored = await live.store.put(await written(SOURCES, environment.crypto));
+    const manifest = await live.store.file(await live.store.head(stored));
+    const parsed = schema.jsonObject().parse(JSON.parse(new TextDecoder().decode(manifest)));
+
+    // send a manifest of an older format, then bytes that are not JSON
+    const write = async (text: string) => {
+        const bytes = new TextEncoder().encode(text);
+        const digest = await Digest.of(bytes, environment.crypto);
+        const path = BuildObject.path({ kind: "manifest", digest });
+        const stream = Tarball.stream(
+            (async function* () {
+                yield TarballEntry.of(path, bytes);
+            })(),
+        );
+
+        return { digest, written: await upload(empty.store, "POST", "write", stream, PUSHING) };
+    };
+    const shaped = await write(JSON.stringify({ ...parsed, formatVersion: 8 }));
+    const garbled = await write("{");
+
+    // refuse both as invalid manifests, each by its digest
+    expect([shaped.written, garbled.written]).toEqual([
+        invalidManifest(shaped.digest, "'formatVersion: Invalid input: expected 9'"),
+        invalidManifest(garbled.digest, "not JSON"),
+    ]);
+
+    // hold the refused manifest's bytes, yet answer a push that it is incomplete, so it is sent again
+    const reference = { kind: "manifest", digest: shaped.digest } as const;
+    expect([
+        await empty.store.has([shaped.digest]),
+        await empty.store.complete([reference]),
+    ]).toEqual([[true], [false]]);
+});
+
+/** The refusal of a write sending an invalid manifest. */
+function invalidManifest(digest: Digest, detail: string): [number, unknown] {
+    return [
+        400,
+        {
+            defined: false,
+            code: "BAD_REQUEST",
+            status: 400,
+            message: `build '${digest}' is invalid: ${detail}`,
+            reason: "MANIFEST_INVALID",
+            domain: "@destack/build",
+        },
+    ];
+}
 
 /** Upload a body to a store path as a host decides, returning the status and error. */
 async function upload(
