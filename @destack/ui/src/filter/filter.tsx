@@ -466,8 +466,8 @@ export function FilterValue(properties: FilterValueProperties): JSX.Element {
 
     // find the objects its values name, which a search has not listed
     createEffect(
-        () => rule()?.values,
-        (values) => (values === undefined ? undefined : control.resolve(name(), values)),
+        () => ({ field: name(), values: rule()?.values }),
+        ({ field, values }) => (values === undefined ? undefined : control.resolve(field, values)),
     );
 
     return (
