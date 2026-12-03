@@ -178,7 +178,7 @@ export class Trace implements Arrangement {
             }
         }
 
-        // mark their holders dirty
+        // mark their holders dirty and changed, as a holder reads its measures like its columns
         const column = node.link().parentColumn;
         const holders = await run.view.lookup(
             parent.node.table,
@@ -186,7 +186,9 @@ export class Trace implements Arrangement {
         );
         const dirty = run.work(parent).dirty;
         for (const row of holders.flat()) {
-            dirty.set(parent.node.keyName(row), row);
+            const key = parent.node.keyName(row);
+            dirty.set(key, row);
+            run.changed.add(key);
         }
     }
 
