@@ -40,10 +40,11 @@ export function TimeInput(
                     min={0}
                     units={["ms", "s"]}
                     unit="ms"
+                    required
                     disabled={properties.disabled}
                     value={Duration.milliseconds(time() ?? {})}
                     onUnitChange={(unit) => (typed = unit)}
-                    onValueChange={(next) => next !== undefined && give(next)}
+                    onValueChange={give}
                     onValueCommitted={() => (typed = undefined)}
                 >
                     <InputGroup>

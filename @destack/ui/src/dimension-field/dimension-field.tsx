@@ -107,6 +107,7 @@ export const DimensionField = defineComponent({
                 return (
                     <NumberField
                         aria-label={properties["aria-label"]}
+                        required
                         disabled={properties.disabled}
                         units={units()}
                         unit={value().unit}
@@ -114,11 +115,7 @@ export const DimensionField = defineComponent({
                         onUnitChange={(next) =>
                             setValue({ value: value().value, unit: DimensionUnit.parse(next) })
                         }
-                        onValueChange={(next) => {
-                            if (next !== undefined) {
-                                setValue({ value: next, unit: value().unit });
-                            }
-                        }}
+                        onValueChange={(next) => setValue({ value: next, unit: value().unit })}
                     >
                         <InputGroup>
                             <Show when={properties.start}>
@@ -174,9 +171,9 @@ export function UnitParts<Unit extends string>(properties: {
                 aria-label={locale.render(t.context("label")`Amount`)}
                 xstyle={styles.number}
                 value={properties.value.value}
+                required
                 disabled={properties.disabled}
                 onValueChange={(next) =>
-                    next !== undefined &&
                     properties.onValueChange({ value: next, unit: properties.value.unit })
                 }
             />

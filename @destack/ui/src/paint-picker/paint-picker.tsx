@@ -580,10 +580,9 @@ function GradientParts(properties: {
                             max={1}
                             step={STEP}
                             format={PERCENT}
+                            required
                             disabled={properties.disabled}
-                            onValueChange={(next) =>
-                                next !== undefined && change(gradient().move(selected(), next))
-                            }
+                            onValueChange={(next) => change(gradient().move(selected(), next))}
                         />
                         <Button
                             variant="ghost"
@@ -651,10 +650,9 @@ function ShapeFields(properties: {
                         max={360}
                         step={1}
                         format={DEGREES}
+                        required
                         disabled={properties.disabled}
-                        onValueChange={(angle) =>
-                            angle !== undefined && properties.onShapeChange({ ...shape(), angle })
-                        }
+                        onValueChange={(angle) => properties.onShapeChange({ ...shape(), angle })}
                     />
                 )}
             </Show>
@@ -694,10 +692,9 @@ function PointFields(properties: {
                 max={1}
                 step={STEP}
                 format={PERCENT}
+                required
                 disabled={properties.disabled}
-                onValueChange={(x) =>
-                    x !== undefined && properties.onPointChange({ ...properties.point, x })
-                }
+                onValueChange={(x) => properties.onPointChange({ ...properties.point, x })}
             />
             <NumberField
                 aria-label={locale.render(t.context("label")`Down`)}
@@ -707,10 +704,9 @@ function PointFields(properties: {
                 max={1}
                 step={STEP}
                 format={PERCENT}
+                required
                 disabled={properties.disabled}
-                onValueChange={(y) =>
-                    y !== undefined && properties.onPointChange({ ...properties.point, y })
-                }
+                onValueChange={(y) => properties.onPointChange({ ...properties.point, y })}
             />
         </>
     );

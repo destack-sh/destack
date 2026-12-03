@@ -56,10 +56,10 @@ export function TagsInput(
                         <NumberField
                             aria-label={entry()[0]}
                             step={properties.step}
+                            required
                             disabled={properties.disabled}
                             value={entry()[1]}
                             onValueChange={(next) =>
-                                next !== undefined &&
                                 write(entries().with(index, [entry()[0], next]))
                             }
                         />

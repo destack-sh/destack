@@ -54,6 +54,7 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
             <NumberField
                 aria-label={locale.render(t.context("label")`Amount`)}
                 xstyle={styles.amount}
+                required
                 disabled={properties.disabled}
                 format={
                     Currency.isCustom(money().currency)
@@ -62,7 +63,6 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
                 }
                 value={money().amount / scale()}
                 onValueChange={(amount) =>
-                    amount !== undefined &&
                     properties.onValueChange({ ...money(), amount: Math.round(amount * scale()) })
                 }
             />

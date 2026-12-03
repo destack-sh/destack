@@ -21,15 +21,11 @@ const APPLE_TOUCH = /iPad|iPhone|iPod/u;
 export type NumberFieldStep = "step" | "small" | "large";
 
 /** The number of a field, its limits and how it steps. */
-export interface NumberFieldOptions {
+export type NumberFieldOptions = {
     /** The number, which makes the field controlled, undefined while none is entered. */
     readonly value?: number | undefined;
     /** The number the field starts from when uncontrolled. */
     readonly defaultValue?: number | undefined;
-    /** Handle the number changing, as a person types it too. */
-    readonly onValueChange?: (value: number | undefined) => void;
-    /** Handle the number a person settles on, as the field loses the focus. */
-    readonly onValueCommitted?: (value: number | undefined) => void;
     /** The lowest number. */
     readonly min?: number | undefined;
     /** The highest number. */
@@ -58,8 +54,6 @@ export interface NumberFieldOptions {
     readonly disabled?: boolean | undefined;
     /** Whether the number is shown alone. */
     readonly readOnly?: boolean | undefined;
-    /** Whether a form needs a number. */
-    readonly required?: boolean | undefined;
     /** The form field name the number submits under. */
     readonly name?: string | undefined;
     /** The id of the form the field belongs to, its ancestor form by default. */
@@ -76,7 +70,24 @@ export interface NumberFieldOptions {
     readonly "aria-describedby"?: string | undefined;
     /** Whether the number is refused. */
     readonly "aria-invalid"?: "true" | "false" | undefined;
-}
+} & (
+    | {
+          /** Whether the field needs a number, keeping the last one where a person types none. */
+          readonly required: true;
+          /** Handle the number changing, as a person types it too. */
+          readonly onValueChange?: (value: number) => void;
+          /** Handle the number a person settles on, as the field loses the focus. */
+          readonly onValueCommitted?: (value: number) => void;
+      }
+    | {
+          /** Whether the field needs a number. */
+          readonly required?: false | undefined;
+          /** Handle the number changing, none while a person types none. */
+          readonly onValueChange?: (value: number | undefined) => void;
+          /** Handle the number a person settles on, as the field loses the focus. */
+          readonly onValueCommitted?: (value: number | undefined) => void;
+      }
+);
 
 /** The number of a field and the text a person types, which its parts share. */
 export class NumberFieldControl {
@@ -113,7 +124,7 @@ export class NumberFieldControl {
             isControlled: () => "value" in options,
             value: () => options.value,
             defaultValue: untrack(() => options.defaultValue),
-            onChange: (next) => options.onValueChange?.(next),
+            onChange: (next) => tell(options, "onValueChange", next),
         });
         this.value = value;
         this.#setValue = setValue;
@@ -256,7 +267,7 @@ export class NumberFieldControl {
         this.#setUnreadable(typed === undefined && text.trim() !== "");
         if (typed === undefined && text.trim() !== "") {
             this.#change(undefined);
-            this.options.onValueCommitted?.(undefined);
+            tell(this.options, "onValueCommitted", undefined);
         }
         // settle on the number, in another unit where one is typed
         else {
@@ -323,7 +334,7 @@ export class NumberFieldControl {
 
     /** Tell that a person settled on the number. */
     finish(): void {
-        this.options.onValueCommitted?.(this.value());
+        tell(this.options, "onValueCommitted", this.value());
     }
 
     /** Move the number to its lowest or its highest, where it has one. */
@@ -337,8 +348,10 @@ export class NumberFieldControl {
 
     /** Set the number and tell that a person settled on it. */
     settle(value: number | undefined): void {
-        const kept = this.#take(value);
-        this.options.onValueCommitted?.(kept);
+        // settle a field that needs a number back on the last one where none is given
+        const isKept = value === undefined && this.options.required === true;
+        const kept = this.#take(isKept ? this.value() : value);
+        tell(this.options, "onValueCommitted", kept);
     }
 
     /** Set the number, with the digits it is written with. */
@@ -389,9 +402,29 @@ export class NumberFieldControl {
 
     /** Set the number where it changes. */
     #change(value: number | undefined): void {
-        if (value !== this.value()) {
+        // keep the last number of a field that needs one
+        const isKept = value === undefined && this.options.required === true;
+        if (value !== this.value() && !isKept) {
             this.#setValue(value);
         }
+    }
+}
+
+/** Tell a handler the number, none only to a field that takes none. */
+function tell(
+    options: NumberFieldOptions,
+    handler: "onValueChange" | "onValueCommitted",
+    value: number | undefined,
+): void {
+    // give a field that needs a number only numbers
+    if (options.required === true) {
+        if (value !== undefined) {
+            options[handler]?.(value);
+        }
+    }
+    // give others none too
+    else {
+        options[handler]?.(value);
     }
 }
 

@@ -130,6 +130,20 @@ test("ask for a number", () => {
     ]);
 });
 
+test("keep the number of a required field", () => {
+    const { type, blur, changed, committed, submitted } = draw({ defaultValue: 3, required: true });
+    const cleared = [type(""), blur(), submitted()];
+    const refused = [type("abc"), blur()];
+
+    // give only numbers, writing the last one back once a person settles on none
+    expect([cleared, refused, changed, committed]).toEqual([
+        ["", "3", "3"],
+        ["abc", "abc"],
+        [],
+        [3],
+    ]);
+});
+
 test("read and write by locale", () => {
     const german = draw(
         { defaultValue: 1234.5, format: { style: "currency", currency: "EUR" } },

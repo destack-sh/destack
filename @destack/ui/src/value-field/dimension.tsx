@@ -75,10 +75,10 @@ export function NumberInput(
             step={properties.step}
             smallStep={properties.step}
             format={properties.format}
-            required={properties.required}
+            required
             disabled={properties.disabled}
             value={properties.value}
-            onValueChange={(next) => next !== undefined && properties.onValueChange(next)}
+            onValueChange={properties.onValueChange}
         >
             <InputGroup>
                 <NumberFieldPrefix label={properties["aria-label"] ?? ""}>
