@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
-import { ListBox, ListBoxItem, ListBoxSection } from "./index.ts";
+import { ListBox, ListBoxItem, ListBoxItemDescription, ListBoxSection } from "./index.ts";
 
 test("select a single option", () => {
     // render two sections of notebooks and click the third
@@ -105,4 +105,29 @@ test("follow a controlled selection", () => {
             ["true", false],
         ],
     });
+});
+
+test("describe an option by its details, outside its value", () => {
+    const chosen: string[] = [];
+    const { container } = render(() => (
+        <ListBox aria-label="Status" onAction={(option) => chosen.push(option.value())}>
+            <ListBoxItem>
+                Done
+                <ListBoxItemDescription id="done-shortcut">4</ListBoxItemDescription>
+            </ListBoxItem>
+        </ListBox>
+    ));
+    flush();
+    const option = container.querySelector("[role=option]");
+    if (!(option instanceof HTMLElement)) {
+        throw new TypeError("the test option did not render");
+    }
+    option.click();
+
+    // describe the option by the detail, which its name skips as hidden
+    expect({
+        describedBy: option.getAttribute("aria-describedby"),
+        detail: container.querySelector("#done-shortcut")?.getAttribute("aria-hidden"),
+        chosen,
+    }).toEqual({ describedBy: "done-shortcut", detail: "true", chosen: ["Done"] });
 });

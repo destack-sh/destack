@@ -41,6 +41,9 @@ export const ListBoxContext = createContext<ListBoxControl | null>(null);
 /** The section of the nearest list box section, null outside one. */
 const ListBoxSectionContext = createContext<ListBoxSectionControl | null>(null);
 
+/** Describe the nearest option by an element's id, null outside one. */
+const ListBoxItemContext = createContext<((id: string) => void) | null>(null);
+
 /** The attributes of a note in place of options: an option nobody picks. */
 const NOTE = { role: "option", "aria-disabled": "true", "aria-selected": "false" } as const;
 
@@ -530,8 +533,9 @@ export const ListBoxItem = defineComponent({
         let element: HTMLDivElement | undefined;
         const [content, setContent] = createSignal("", { ownedWrite: true });
         onSettled(() => {
-            setContent(element?.textContent?.trim() ?? "");
+            setContent(element === undefined ? "" : readText(element).trim());
         });
+        const descriptions = new CollectionBuilder<string>();
         const option: ListBoxOption = {
             key: createUniqueId(),
             section: useContext(ListBoxSectionContext)?.key ?? UNSECTIONED,
@@ -575,6 +579,9 @@ export const ListBoxItem = defineComponent({
                 get "aria-disabled"() {
                     return properties.disabled ? "true" : undefined;
                 },
+                get "aria-describedby"() {
+                    return descriptions.size() > 0 ? descriptions.items().join(" ") : undefined;
+                },
                 get tabindex() {
                     return isVirtual ? undefined : isActive() ? 0 : -1;
                 },
@@ -607,12 +614,12 @@ export const ListBoxItem = defineComponent({
                 onClick: () => control.choose(option.key),
                 get children() {
                     return (
-                        <>
+                        <ListBoxItemContext value={(id) => void descriptions.add(id)}>
                             {properties.children}
                             <Show when={isChosen() && !isFilled}>
                                 <Icon icon={check} xstyle={styles.check} />
                             </Show>
-                        </>
+                        </ListBoxItemContext>
                     );
                 },
             },
@@ -622,6 +629,25 @@ export const ListBoxItem = defineComponent({
 
 /** The properties of an option of a list box, the native element's attributes included. */
 export type ListBoxItemProperties = ComponentProperties<typeof ListBoxItem>;
+
+/** Render a detail that describes the nearest option, such as its shortcut, outside its name. */
+export function ListBoxItemDescription(
+    properties: ListBoxElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
+): JSX.Element {
+    // describe the option until the detail unmounts
+    const describe = useContext(ListBoxItemContext);
+    if (describe === null) {
+        throw new TypeError("a list box item description needs a list box item around it");
+    }
+    const given = untrack(() => properties.id);
+    const id = typeof given === "string" ? given : createUniqueId();
+    describe(id);
+
+    return renderPart("span", "list-box-item-description", properties, null, {
+        id,
+        "aria-hidden": "true" as const,
+    });
+}
 
 /** Render a message while no option shows, such as when the search matches none. */
 export function ListBoxEmpty(
@@ -735,4 +761,17 @@ function steer(event: KeyboardEvent, control: ListBoxControl, direction: Directi
         event.preventDefault();
         control.choose(active);
     }
+}
+
+/** Read an element's text without the parts hidden from assistive technology. */
+function readText(element: Element): string {
+    return [...element.childNodes]
+        .map((node) =>
+            node instanceof Element
+                ? node.getAttribute("aria-hidden") === "true"
+                    ? ""
+                    : readText(node)
+                : (node.textContent ?? ""),
+        )
+        .join("");
 }

@@ -42,6 +42,7 @@ import {
     ListBoxControl,
     ListBoxEmpty,
     ListBoxItem,
+    ListBoxItemDescription,
     type ListBoxItemAttributes,
     ListBoxLoading,
     ListBoxSection,
@@ -764,11 +765,17 @@ export function CommandItemDescription(
     ]);
 }
 
-/** Render the details at an option's end, such as its space and its shortcut. */
+/** Render the details at an option's end, such as its space and its shortcut, which describe it. */
 export function CommandItemMeta(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderPart("span", "command-item-meta", properties, [typography.text.xs, styles.meta]);
+    return (
+        <ListBoxItemDescription
+            data-slot="command-item-meta"
+            {...properties}
+            xstyle={[typography.text.xs, styles.meta, properties.xstyle]}
+        />
+    );
 }
 
 /** Render the bar under a command's options that lists the keys of what they do. */
