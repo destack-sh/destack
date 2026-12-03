@@ -1,5 +1,5 @@
 import { testHost } from "../host/host.ts";
-import { TEST_START, testSimulation } from "../world/world.ts";
+import { testSimulation } from "../world/world.ts";
 import { expect, test } from "vitest";
 import { defineConfiguration, TIERS_VARIABLE } from "./config.ts";
 
@@ -26,7 +26,7 @@ const SCENARIO = {
 function cachedSimulation(variables: Readonly<Record<string, string>> = {}) {
     const host = testHost();
 
-    return testSimulation(TEST_START, {
+    return testSimulation({
         process: {
             arguments: [],
             variables: {

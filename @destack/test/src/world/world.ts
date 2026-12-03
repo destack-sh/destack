@@ -2,6 +2,7 @@ import { OtlpExporter } from "@destack/telemetry/otlp";
 import {
     type SimulatedTelemetry,
     Simulation,
+    type SimulationImage,
     SimulationOptions,
 } from "@destack/environment/simulation";
 import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
@@ -15,6 +16,9 @@ export const SEED = 1;
 
 /** The moment a test's own world starts at unless it names another: 2026-10-01T00:00:00Z. */
 export const TEST_START = Date.UTC(2026, 9, 1);
+
+/** The label a restored world splits its image's seed by. */
+const RESTORE_LABEL = "copy";
 
 /** The worlds a slow or failed test ran, each summarised for the run's report. */
 declare module "vitest" {
@@ -36,6 +40,27 @@ export interface WorldSummary {
     /** The world's spans as a tree, then its failures and histograms, for a failed test only. */
     readonly description: string | undefined;
 }
+
+/** How a test's world starts: fresh from a seed at a moment, or restored from an image. */
+export type TestSimulationOptions = Partial<SimulationOptions> &
+    (
+        | {
+              /** The seed the world draws from, SEED by default. */
+              readonly seed?: number;
+              /** The moment the world starts at, TEST_START by default. */
+              readonly start?: number;
+              /** No image, as the world starts fresh. */
+              readonly image?: never;
+          }
+        | {
+              /** No seed, as the image splits its own. */
+              readonly seed?: never;
+              /** No start, as the world starts at the image's time. */
+              readonly start?: never;
+              /** The image the world restores. */
+              readonly image: SimulationImage;
+          }
+    );
 
 /** The runtime of every world in this test process, pruning ended processes' roots once. */
 const RUNTIME = new BunSimulationRuntime();
@@ -60,18 +85,17 @@ export function testSimulationOptions(): ReturnType<typeof SimulationOptions.of>
     };
 }
 
-/** Open a test's own running world at a start, which its stores and nodes share, until it ends. */
-export function testSimulation(
-    start = TEST_START,
-    options: Omit<Partial<SimulationOptions>, "seed" | "start"> = {},
-): Simulation {
+/** Open a test's own running world, fresh or restored from an image, until its test ends. */
+export function testSimulation(options: TestSimulationOptions = {}): Simulation {
+    // start the world fresh from its seed, else restore it from its image
+    const { image, seed = SEED, start = TEST_START, ...rest } = options;
+    const given = { ...testSimulationOptions(), ...rest };
+    const simulation =
+        image === undefined
+            ? new Simulation({ ...given, seed, start })
+            : Simulation.restore(image, RESTORE_LABEL, given);
+
     // stop the world once its test finishes, or once its file's tests did for a world they share
-    const simulation = new Simulation({
-        ...testSimulationOptions(),
-        ...options,
-        seed: SEED,
-        start,
-    });
     const dispose = () => simulation[Symbol.asyncDispose]();
     const current = TestRunner.getCurrentTest();
     if (current === undefined) {

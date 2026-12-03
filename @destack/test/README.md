@@ -51,11 +51,12 @@ A test opens a simulation for its effects, or reads the real host or target.
 
 ```ts
 import type { Environment, HostCapability } from "@destack/environment";
-import type { Simulation, SimulationOptions } from "@destack/environment/simulation";
+import type { Simulation } from "@destack/environment/simulation";
+import type { TestSimulationOptions } from "@destack/test/world";
 import type { test } from "@destack/test";
 
-/** Open a seeded simulation, stopped when its test ends. */
-declare function testSimulation(start?: number, options?: Partial<SimulationOptions>): Simulation;
+/** Open a seeded simulation, fresh or restored from an image, stopped when its test ends. */
+declare function testSimulation(options?: TestSimulationOptions): Simulation;
 /** Read the real host, for tests that need the operating system. */
 declare function testHost(): Environment<HostCapability>;
 /** Read the target of a kind, such as the database of the test project. */
