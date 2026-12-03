@@ -280,6 +280,7 @@ async function notesBuild(
                           sandbox: Sandbox.select(sandbox, browser),
                           presents: [],
                           categories: [],
+                          links: [],
                           audience: "person",
                           packages: [],
                           render: { mode: "client" },

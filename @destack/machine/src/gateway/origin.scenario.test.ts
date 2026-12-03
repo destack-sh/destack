@@ -37,6 +37,7 @@ import {
     CallError,
     presentable,
     shareable,
+    Address,
 } from "@destack/object";
 import { ObjectCollection, ObjectFileClient, ObjectConnection } from "@destack/object/client";
 import { describeObject, describePackage } from "@destack/object/inspect";
@@ -52,12 +53,12 @@ import objectPackage from "@destack/object/package";
 import stackPackage from "@destack/stack/package";
 import { expect, refusal, test } from "@destack/test";
 import {
-    type Address,
     BUILD_PARAMETER,
     EXAMPLE_VIEW,
+    OpenPath,
     RELOAD_EVENT,
     ScopePath,
-    OpenRequest,
+    ViewAddress,
     ViewContext,
 } from "@destack/view/declare";
 import viewPackage from "@destack/view/destack.json" with { type: "json" };
@@ -190,6 +191,7 @@ function notesBuild(crypto: Crypto, built: PackageVersion = notes): Promise<Buil
                 presents: [{ packageId: notes.id, type: "note", priority: "option" }],
                 opens: [],
                 categories: ["main"],
+                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "client" },
@@ -201,6 +203,7 @@ function notesBuild(crypto: Crypto, built: PackageVersion = notes): Promise<Buil
                 presents: [{ packageId: notes.id, type: "note", priority: "default" }],
                 opens: [],
                 categories: [],
+                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "client" },
@@ -223,6 +226,7 @@ function tasksBuild(
         presents: [],
         opens: [],
         categories: [],
+        links: [],
         audience: "person" as const,
         packages: [stackPackage.id],
         render: { mode: "client" as const },
@@ -251,6 +255,7 @@ function tasksBuild(
                 presents: [],
                 opens: [],
                 categories: [],
+                links: [],
                 audience: "person" as const,
                 packages: [stackPackage.id],
                 render: { mode: "client" },
@@ -339,6 +344,7 @@ function articlesBuild(crypto: Crypto): Promise<BuildReader> {
         presents: [],
         opens: [],
         categories: [],
+        links: [],
         audience: "person" as const,
         packages: [],
         render: { mode: "client" as const },
@@ -367,6 +373,7 @@ function articlesBuild(crypto: Crypto): Promise<BuildReader> {
                 presents: [],
                 opens: [],
                 categories: [],
+                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "client" },
@@ -603,14 +610,16 @@ function notesLabel(address: SpaceAddress): string {
     return InstallationOrigin.format({ ...SpaceAddress.origin(address), name: "notes" });
 }
 
-/** Open a view, or an object in the view presenting it, as a person from a device. */
-function launch(
+/** Open the view an address locates as a person from a device. */
+async function launch(
     device: Pick<Device, "lookup">,
     session: Session<UserIdentity>,
     address: Address,
     further: readonly PermissionReference[] = [],
 ): ReturnType<Lookup["open"]> {
-    return device.lookup(session).open(address, further);
+    const lookup = device.lookup(session);
+
+    return await lookup.open(await lookup.resolve(address, undefined), further);
 }
 
 test("reload pages on a new build", async () => {
@@ -652,7 +661,12 @@ test("sign stale sessions in again", async () => {
     const listener = computer.computer;
     await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const login = await device.session(opened.login);
-    const address = { space: opened.address, installation: "notes", view: "home", path: "/" };
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: "notes",
+        view: "home",
+        path: "/",
+    });
     const launched = await launch(device, login, address);
     const traded = await listener.fetch(new Request(launched.url));
     const cookie = nth(header(traded, "set-cookie").split(";"), 0);
@@ -692,7 +706,12 @@ test("launch a view", async () => {
     const installation = await install(opened, build, "notes");
     const image = await world.distribution.image(build);
     const login = await device.session(opened.login);
-    const address = { space: opened.address, installation: "notes", view: "home", path: "/" };
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: "notes",
+        view: "home",
+        path: "/",
+    });
 
     // launch it, granting what the view asks at once, and trade the launch's token for the session cookie
     const launched = await launch(device, login, address);
@@ -736,11 +755,9 @@ test("launch a view", async () => {
         id: "note-01996ab0-0000-7000-8000-0000000000aa",
     });
     const openIn = async (view?: string) => {
-        const object = await launch(device, login, {
-            space: opened.address,
-            object: note,
-            ...(view === undefined ? {} : { view }),
-        });
+        const object = await device
+            .lookup(login)
+            .open({ object: note, state: view === undefined ? {} : { view } });
         const objectTraded = await listener.fetch(new Request(object.url));
         const objectCookie = nth(header(objectTraded, "set-cookie").split(";"), 0);
         const location = new URL(header(objectTraded, "location"), object.url);
@@ -756,7 +773,7 @@ test("launch a view", async () => {
 
     // refuse a type no view presents
     const unpresented = await refusal(
-        launch(device, login, { space: opened.address, object: { ...note, type: "folder" } }),
+        device.lookup(login).open({ object: { ...note, type: "folder" }, state: {} }),
     );
     const person = principal.user.reference(Scope.universe.id, owner.id);
     const permissions = [owner.id, spaceId].map((scope) => ({
@@ -788,6 +805,7 @@ test("launch a view", async () => {
             installation: installation.id,
             space: spaceId,
             account: owner.account,
+            address: `@${owner.handle}`,
             home: owner.home,
             view: "home",
             build: image,
@@ -866,18 +884,17 @@ test("serve notes' origin by session", async () => {
     );
 
     // open notes' view through the open path of an installation's origin, at its own origin
-    const path = OpenRequest.path({
-        kind: "view",
-        address: { space: opened.address, installation: "notes", view: "home", path: "/" },
-    });
+    const path = OpenPath.of(
+        ViewAddress.of({ space: opened.address, installation: "notes", view: "home", path: "/" }),
+    );
     const redirected = await listener.fetch(new Request(`${origin}${path}`));
 
-    // open the space's front, and refuse a path naming an installation without its view
+    // open the space's front, and refuse an object's address, which only a person's lookup resolves
     const front = await listener.fetch(
-        new Request(`${origin}${OpenRequest.path({ kind: "space", space: opened.address })}`),
+        new Request(`${origin}${OpenPath.of(Address.parse(opened.address))}`),
     );
     const invalid = await listener.fetch(
-        new Request(`${origin}/.destack/open?space=${opened.address}&installation=notes`),
+        new Request(`${origin}${OpenPath.of(Address.parse("TRK-214"))}`),
     );
     const home = InstallationOrigin.format({
         ...SpaceAddress.origin(opened.address),
@@ -910,6 +927,7 @@ test("serve notes' origin by session", async () => {
                 installation: installation.id,
                 space: spaceId,
                 account: computer.world.owner.account,
+                address: `@${computer.world.owner.handle}`,
                 view: "home",
                 build: image,
                 base: "",
@@ -1071,12 +1089,12 @@ test("share articles by link and with anyone", async () => {
     const home = await openHome();
     const { environment } = home.computer.device;
     await install(home, await articlesBuild(home.computer.environment.crypto), "articles");
-    const address = {
+    const address = ViewAddress.of({
         space: home.address,
         installation: "articles",
         view: "reader",
         path: "/",
-    };
+    });
     const page = await openPage(home, address);
     const client = (send: (request: Request) => Promise<Response>) =>
         page.connect(home.spaceId, { send, bookmark: new Bookmark() });
@@ -1190,7 +1208,12 @@ test("refuse unread permissions", async () => {
     // launch its board as the owner
     const { device } = home.computer;
     const session = await device.session(home.login);
-    const address = { space: home.address, installation: "tasks", view: "board", path: "/" };
+    const address = ViewAddress.of({
+        space: home.address,
+        installation: "tasks",
+        view: "board",
+        path: "/",
+    });
 
     // refuse the launch, naming the permission and its placement
     expect(await refusal(launch(device, session, address))).toEqual([
@@ -1207,7 +1230,12 @@ test("serve the tasks board's calls", async () => {
     const { environment } = home.computer;
     const listener = home.computer.computer;
     const installation = await installTasks(home);
-    const address = { space: home.address, installation: "tasks", view: "board", path: "/" };
+    const address = ViewAddress.of({
+        space: home.address,
+        installation: "tasks",
+        view: "board",
+        path: "/",
+    });
     const page = await openPage(home, address);
 
     // create a task, complete it and list it through the page's own package
@@ -1357,12 +1385,15 @@ test("serve the tasks board's calls", async () => {
 test("retain sessions across restarts", async () => {
     // open the start page, then restart the computer serving the home
     const home = await openHome();
-    const page = await openPage(home, {
-        space: home.address,
-        installation: "home",
-        view: "start",
-        path: "/",
-    });
+    const page = await openPage(
+        home,
+        ViewAddress.of({
+            space: home.address,
+            installation: "home",
+            view: "start",
+            path: "/",
+        }),
+    );
     const restarted = await home.computer.restart();
     await restarted.ready(home.spaceId);
 
@@ -1390,12 +1421,16 @@ test("retain sessions across restarts", async () => {
 
     // launch the start page afresh after the restart from the browser keeping its cookie, as a window the desktop restores does
     const login = await restarted.device.session(home.login);
-    const launched = await launch(restarted.device, login, {
-        space: home.address,
-        installation: "home",
-        view: "start",
-        path: "/",
-    });
+    const launched = await launch(
+        restarted.device,
+        login,
+        ViewAddress.of({
+            space: home.address,
+            installation: "home",
+            view: "start",
+            path: "/",
+        }),
+    );
     const traded = await restarted.computer.fetch(
         new Request(launched.url, { headers: { cookie: page.cookie } }),
     );
@@ -1426,12 +1461,15 @@ test("scope the start page and bind clients", async () => {
     // open the start page, whose grant lists the space's installations and gives the owner's settings
     const home = await openHome();
     const { owner } = home.computer.world;
-    const page = await openPage(home, {
-        space: home.address,
-        installation: "home",
-        view: "start",
-        path: "/",
-    });
+    const page = await openPage(
+        home,
+        ViewAddress.of({
+            space: home.address,
+            installation: "home",
+            view: "start",
+            path: "/",
+        }),
+    );
     const below = (packageId: PackageId) => ({
         url: `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(packageId)}`,
         fetch: (request: Request) => {
@@ -1485,12 +1523,15 @@ test("scope the start page and bind clients", async () => {
 
     // install the tasks and open their board beside the start page
     await installTasks(home);
-    const board = await openPage(home, {
-        space: home.address,
-        installation: "tasks",
-        view: "board",
-        path: "/",
-    });
+    const board = await openPage(
+        home,
+        ViewAddress.of({
+            space: home.address,
+            installation: "tasks",
+            view: "board",
+            path: "/",
+        }),
+    );
 
     // register a browser client from the start page, granted it, then from the board, granted none
     const { environment } = home.computer.device;
@@ -1628,7 +1669,12 @@ test("call a space on another machine", async () => {
     // launch the work space's board from this computer and open it at the work machine
     const { device } = home.computer;
     const login = await device.session(home.login);
-    const address = { space: work.address, installation: "tasks", view: "board", path: "/" };
+    const address = ViewAddress.of({
+        space: work.address,
+        installation: "tasks",
+        view: "board",
+        path: "/",
+    });
     const launched = await launch(device, login, address);
     const traded = await home.computer.browse(new Request(launched.url));
     const cookie = nth(header(traded, "set-cookie").split(";"), 0);
@@ -1708,6 +1754,7 @@ test("serve a view's modules and assets", async () => {
                 presents: [],
                 opens: [],
                 categories: [],
+                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "client" },
@@ -1731,12 +1778,15 @@ test("serve a view's modules and assets", async () => {
     await install(opened, greeting, "greeting", [widgets]);
 
     // open the greeting view and read its own and the library's German catalogs at its origin
-    const page = await openPage(opened, {
-        space: opened.address,
-        installation: "greeting",
-        view: "greeting",
-        path: "/",
-    });
+    const page = await openPage(
+        opened,
+        ViewAddress.of({
+            space: opened.address,
+            installation: "greeting",
+            view: "greeting",
+            path: "/",
+        }),
+    );
     const address = new URL(header(page.traded, "location"), page.launched.url).href;
     const served = await Promise.all(
         ["/locale/de.json", `/locale/${WIDGETS.id}/de.json`].map(async (path) => {
@@ -1874,6 +1924,7 @@ test("serve development examples", async () => {
                 presents: [],
                 opens: [],
                 categories: [],
+                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "client" },
@@ -1893,12 +1944,10 @@ test("serve development examples", async () => {
         view: string,
         host?: (origin: string) => string,
     ) => {
-        const page = await openPage(opened, {
-            space: opened.address,
-            installation,
-            view,
-            path: "/",
-        });
+        const page = await openPage(
+            opened,
+            ViewAddress.of({ space: opened.address, installation, view, path: "/" }),
+        );
 
         const hosted = new URLSearchParams(query);
         if (host !== undefined) {
@@ -1997,6 +2046,7 @@ function siteBuild(crypto: Crypto): Promise<BuildReader> {
                 presents: [],
                 opens: [],
                 categories: [],
+                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "static" },

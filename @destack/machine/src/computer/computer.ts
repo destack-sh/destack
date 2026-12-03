@@ -75,7 +75,7 @@ import {
 } from "@destack/account/address";
 import { ComputerServer } from "./server/index.ts";
 import { LocalSpaceStorage } from "./storage.ts";
-import { computer, type MachineEnrollment, signIn, visit } from "./device/object/index.ts";
+import { computer, type MachineEnrollment, signIn } from "./device/object/index.ts";
 import { MachineProcess, LOCK_FILE, UniverseHome } from "./process/index.ts";
 import { Builder } from "./build.ts";
 import { Runner } from "./runner.ts";
@@ -142,7 +142,7 @@ export interface ComputerOptions {
               /** At the relay of the region its account stores data in. */
               readonly kind: "region";
           };
-    /** The local object types the device stores beside its logins, settings and visits, by key. */
+    /** The local object types the device stores beside its logins and settings, by key. */
     readonly localObjects: Readonly<Record<string, ObjectType>>;
     /** The releases the computer ships: its servers, builtins and the platform's stacks. */
     readonly manifest: DistributionManifest;
@@ -600,14 +600,14 @@ export class Computer implements AsyncDisposable {
         stack.defer(() => database.close());
         await database.migrate(Computer.database.tables);
 
-        // open this computer's device, its local objects beside its logins, settings, visits and sign-ins
+        // open this computer's device, its local objects beside its logins, settings and sign-ins
         const device = await Device.create(
             {
                 home: options.directory,
                 environment: options.environment,
                 universe: options.universe,
             },
-            { ...options.localObjects, login, deviceSetting, visit, signIn },
+            { ...options.localObjects, login, deviceSetting, signIn },
             options.keychain,
         );
         stack.use(device);
@@ -944,7 +944,7 @@ export class Computer implements AsyncDisposable {
             },
             events: opened.events,
             deviceEvents,
-            localObjects: [...Object.values(options.localObjects), visit, signIn],
+            localObjects: [...Object.values(options.localObjects), signIn],
             process: options.process,
             platform: options.environment.host,
             enrollment: options.enrollment,

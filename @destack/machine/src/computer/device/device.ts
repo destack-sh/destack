@@ -1,4 +1,3 @@
-import type { Address } from "@destack/view/declare";
 import { join } from "node:path";
 import type { Table, SelectRecord } from "@destack/db";
 import { MemoryBlobStorage } from "@destack/resource";
@@ -37,6 +36,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import type { EventStore } from "@destack/event/store";
 import type { Keychain } from "@destack/identity";
 import {
+    type Address,
     call,
     device,
     type ObjectType,
@@ -73,7 +73,6 @@ const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
 type DeviceObjects = {
     readonly login: typeof native.login;
     readonly deviceSetting: typeof deviceSetting;
-    readonly visit: typeof visit;
 };
 
 /** The file of the device's local objects, in the machine's directory. */
@@ -123,7 +122,7 @@ export class Device<
     readonly subject: Subject;
     /** The device's database of local objects, shared by its processes. */
     readonly database: SqliteDatabase;
-    /** The device's local objects: its logins, client settings and visits. */
+    /** The device's local objects: its logins and client settings. */
     readonly local: DeviceReplica<DeviceObjects>;
     /** The issuer people sign in with. */
     readonly issuer: Issuer;
@@ -259,7 +258,7 @@ export class Device<
         return Device.#open(options, (opened) => new LoopbackCredential(opened.loopback));
     }
 
-    /** Open the device its machine created: its local objects, logins, settings and visits. */
+    /** Open the device its machine created: its local objects, logins and settings. */
     static async #open<Credential extends LoginCredential>(
         options: DeviceOptions,
         credential: (device: Device) => Credential,
@@ -270,7 +269,7 @@ export class Device<
         const local = await Device.#objects(
             subject,
             database,
-            { login: native.login, deviceSetting, visit },
+            { login: native.login, deviceSetting },
             environment,
         );
 
@@ -762,19 +761,14 @@ export class Device<
         );
     }
 
-    /** Address a view's page from this device, recording a visit of an object it opens. */
+    /** Address the page of an address. */
     async launch(
         session: Session<UserIdentity>,
         address: Address,
     ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
-        // address its page, then record the person's visit of the object it opens
-        const url = await this.lookup(session).url(address);
-        const space = (await this.locate(address.space)).placement.space;
-        if ("object" in address) {
-            await Visit.record(this.local, session.credential.subject, space, address.object);
-        }
+        const lookup = this.lookup(session);
 
-        return { url, space };
+        return await lookup.url(await lookup.resolve(address, undefined));
     }
 
     /** Look up as a person from this device, finding spaces through its machine's directory. */

@@ -621,10 +621,10 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // launch the view and trade the launch's token for the session cookie
         const { computer, device, world } = this.home;
         const session = await device.session(this.login);
-        const address = SpaceAddress.parse(`@${world.owner.handle}`);
-        const launched = await device
-            .lookup(session)
-            .open({ space: address, installation, view, path: "/" });
+        const home = SpaceAddress.parse(`@${world.owner.handle}`);
+        const address = ViewAddress.of({ space: home, installation, view, path: "/" });
+        const lookup = device.lookup(session);
+        const launched = await lookup.open(await lookup.resolve(address, undefined));
         const traded = await computer.fetch(new Request(launched.url));
         const location = traded.headers.get("location");
         const cookie = traded.headers.get("set-cookie")?.split(";")[0];
