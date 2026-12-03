@@ -26,6 +26,7 @@ import type { Decision, GrantRequest } from "@destack/account/authentication";
 import type {} from "@destack/package/import-meta";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { CliError } from "../error/index.ts";
+import accountPackage from "@destack/account/package";
 
 /** The origin of a client before the machine it calls, never resolving (RFC 2606). */
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
@@ -298,7 +299,7 @@ export class CommandContext implements AsyncDisposable {
         const forge = await this.registry(name);
         const { local } = PackageName.split(name);
         const key = Claim.key(packageObject, "name", [forge.account.id, local]);
-        const claimed = await (await this.session()).accounts().claim.owner(key);
+        const claimed = await (await this.session()).client(accountPackage).claim.owner(key);
 
         // read it as the person, a hidden one as none
         const found =

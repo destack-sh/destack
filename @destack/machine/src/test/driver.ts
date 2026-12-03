@@ -36,6 +36,7 @@ import { TestDistribution } from "../computer/test/distribution.ts";
 import { TestFixture } from "../computer/test/fixture.ts";
 import { Session, type SessionPlace, type UserIdentity } from "@destack/account/client";
 import { SpaceAddress } from "@destack/account/address";
+import objectPackage from "@destack/object/package";
 
 /** The most simulated milliseconds a call waits for every device to see its result. */
 const VISIBLE_MILLISECONDS = 30_000;
@@ -685,7 +686,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const invited = this.#member(member).login;
         const spaceId = present(this.#spaces.get(name), `a created space ${name}`);
         const session = await this.home.device.session(this.login);
-        const invitation = await session.objects().invitation.create({
+        const invitation = await session.client(objectPackage).invitation.create({
             scope: world.owner.account,
             object: space.reference(world.owner.account, spaceId),
             relationship: {
@@ -702,7 +703,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const { world } = this.home;
         const signedIn = this.#member(member).login;
         const session = await this.home.device.session(signedIn.id);
-        await session.objects().invitation.accept({
+        await session.client(objectPackage).invitation.accept({
             scope: world.owner.account,
             id: present(this.#invitations.get(member), `member ${member}'s invitation`),
         });

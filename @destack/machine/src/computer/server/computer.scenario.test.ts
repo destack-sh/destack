@@ -35,6 +35,7 @@ import updatePackage from "@destack/update/package";
 import { SignedRepository } from "@destack/update/publish";
 import { createRootKey, TestUpdate } from "@destack/update/test";
 import { installation, installationRevision } from "@destack/stack/object";
+import accountPackage from "@destack/account/package";
 
 /** The fixture stack package, used as a registered checkout. */
 const stackFixture = fileURLToPath(new URL("../../../tests/fixture/stack/", import.meta.url));
@@ -433,7 +434,7 @@ test("pause while draining", async () => {
     const service = await stackOf(opened, signedIn.id, created);
 
     // drain or enable the machine as the owner, and list the space's sockets
-    const accounts = (await device.session(signedIn.id)).accounts();
+    const accounts = (await device.session(signedIn.id)).client(accountPackage);
     const change = (name: "drain" | "enable") =>
         accounts.machine[name]({
             accountId: owner.account,

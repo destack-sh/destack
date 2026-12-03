@@ -45,6 +45,7 @@ import { LoopbackEndpoint, ENDPOINT_FILE, ENDPOINT_MODE } from "../process/index
 import { BuildStore } from "@destack/build/store";
 import { TestDistribution, type TestPublisher } from "./distribution.ts";
 import { Toolchain } from "@destack/check/toolchain";
+import accountPackage from "@destack/account/package";
 
 /** The lines of compiler output a failure shows, enough for a stack trace and its context. */
 const FAILURE_COMPILER_LINES = 40;
@@ -845,7 +846,7 @@ export class TestComputer implements AsyncDisposable {
     ): Promise<Identifier<"space">> {
         // create the space on the machine as the person
         const session = await this.device.session(login);
-        const created = await session.accounts().space.create({
+        const created = await session.client(accountPackage).space.create({
             accountId,
             name,
             machine: this.machine.id,

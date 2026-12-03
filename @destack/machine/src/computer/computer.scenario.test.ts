@@ -117,7 +117,8 @@ test("list checkouts across computers", async () => {
     // list the checkouts at the relayed name as the owner signed in on another computer
     const other = await TestComputer.open({ world });
     const session = await other.device.session((await other.signIn(OWNER_EMAIL)).id);
-    const client = session.client(machinePackage, relayed.machine.origin, {
+    const client = session.client(machinePackage, {
+        origin: relayed.machine.origin,
         partition: relayed.machine.id,
     });
     const items = await client.checkout.findMany({ scope: relayed.machine.id });

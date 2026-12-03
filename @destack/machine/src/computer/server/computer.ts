@@ -11,6 +11,7 @@ import {
     type ObjectType,
     Package,
 } from "@destack/object";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { eq } from "@destack/db";
 import type { TunnelStatus } from "@destack/tunnel";
 import { PackageVersion } from "@destack/package";
@@ -37,6 +38,7 @@ import machinePackage from "../../package.ts";
 import { CheckoutServer } from "../checkout/server/index.ts";
 import { installation } from "@destack/stack/object";
 import type {} from "@destack/package/import-meta";
+import accountPackage from "@destack/account/package";
 
 /** The longest machine name taken from a computer's name: a DNS label (RFC 1035 2.3.4). */
 const NAME_LENGTH = 63;
@@ -445,14 +447,18 @@ export class ComputerServer {
         const { input } = context;
         const session = await this.session(input.login);
 
-        return this.machine.enroll(session.accounts(), await session.credential.issuer.universe(), {
-            accountId: schema.identifier("account").parse(input.accountId),
-            name: input.name ?? ComputerServer.#label(this.platform.hostname),
-            version: target.version,
-            platform: ComputerServer.platform(this.platform.os),
-            architecture: this.platform.architecture,
-            model: this.platform.hostname,
-        });
+        return this.machine.enroll(
+            session.client(accountPackage),
+            await session.credential.issuer.universe(),
+            {
+                accountId: schema.identifier("account").parse(input.accountId),
+                name: input.name ?? ComputerServer.#label(this.platform.hostname),
+                version: target.version,
+                platform: ComputerServer.platform(this.platform.os),
+                architecture: this.platform.architecture,
+                model: this.platform.hostname,
+            },
+        );
     }
 
     /** Create the machine's local and sandbox spaces as the person, keeping those it has. */
@@ -468,7 +474,7 @@ export class ComputerServer {
         await this.machine.health.waitUp(context.environment.clock.timeout(SERVE_MILLISECONDS));
 
         // read the machine as its account records it
-        const accounts = (await this.session(input.login)).accounts();
+        const accounts = (await this.session(input.login)).client(accountPackage);
         const scope = enrollment.accountId;
         const machine = await accounts.machine.get({ scope, id: this.machine.id });
 
@@ -497,7 +503,7 @@ export class ComputerServer {
 
     /** Take a space of the machine, creating a missing one on it in its account, named after it. */
     async #space(
-        accounts: ReturnType<Session["accounts"]>,
+        accounts: ObjectClient<ObjectsOf<typeof accountPackage>>,
         accountId: Identifier<"account">,
         machine: string,
         space: { readonly id: string } | null,

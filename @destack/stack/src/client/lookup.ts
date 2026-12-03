@@ -27,6 +27,7 @@ import { type Installation, installation, InstallationView } from "../object/ind
 import registryPackage from "@destack/registry/package";
 import { packageObject } from "@destack/registry/object";
 import stackPackage from "../package.ts";
+import accountPackage from "@destack/account/package";
 
 /** The origin of a client before the machine it calls, never resolving (RFC 2606). */
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
@@ -51,7 +52,7 @@ export class Lookup {
     async resolve(address: Address, within: Identifier<"space"> | undefined): Promise<Location> {
         // read the account: by its handle, else the account of the space the address is read in
         const { account: named, path, state } = Address.parts(address);
-        const accounts = this.session.accounts();
+        const accounts = this.session.client(accountPackage);
         let accountId: Identifier<"account">;
         let spaceId: Identifier<"space">;
         let below: readonly string[];
@@ -133,7 +134,7 @@ export class Lookup {
     ): Promise<ObjectReference> {
         // find the package claiming the name within the account
         const key = Claim.key(packageObject, "name", [accountId, name]);
-        const claimed = await this.session.accounts().claim.owner(key);
+        const claimed = await this.session.client(accountPackage).claim.owner(key);
 
         // read it at the home's registry as the caller, refusing a missing or hidden one
         const place = await this.#locate(home);
@@ -246,7 +247,7 @@ export class Lookup {
             object.packageId === account.typeReference.packageId &&
             object.type === account.name
         ) {
-            const items = await this.session.accounts().account.findMany({
+            const items = await this.session.client(accountPackage).account.findMany({
                 scope: object.scope,
                 where: { id: account.identifier(object.id) },
             });

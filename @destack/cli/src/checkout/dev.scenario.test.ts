@@ -7,6 +7,7 @@ import { expect, test } from "@destack/test";
 import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 import greeterPackage from "../../tests/fixture/greeter/src/package.ts";
 import { ObjectCollection } from "@destack/object/client";
+import accountPackage from "@destack/account/package";
 
 /** The world of every scenario: the example organization publishing the starter template. */
 const FIXTURES = { organizations: [PUBLISHER], published: ["starter", "viewer", "greeter"] };
@@ -142,7 +143,7 @@ test("develop a checkout", async () => {
     const removed = await terminal.printed(["--space", space, "uninstall", name, "--yes"]);
     const { home, account } = terminal.computer.world.owner;
     const session = await terminal.device.session(terminal.login.id);
-    const own = await session.accounts().machine.get({ scope: account, id: machine });
+    const own = await session.client(accountPackage).machine.get({ scope: account, id: machine });
     const homed = await (
         await terminal.computer.machine.space(home)
     ).database

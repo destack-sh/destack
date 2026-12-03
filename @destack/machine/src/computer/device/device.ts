@@ -72,6 +72,7 @@ import {
 } from "./object/index.ts";
 import { Loopback, UniverseHome } from "../process/index.ts";
 import { type Clock, type Environment, FileSystemError } from "@destack/environment";
+import accountPackage from "@destack/account/package";
 
 /** The origin of a request before the package it goes to, never resolving (RFC 2606). */
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
@@ -509,7 +510,7 @@ export class Device<
     /** Sign a person out on this computer, revoking this computer's client and their session. */
     async signOut(login: Login): Promise<void> {
         // revoke the client the person's sign-in registered, which ends its sessions there
-        await login.session.accounts().client.revoke({
+        await login.session.client(accountPackage).client.revoke({
             scope: schema.identifier("user").parse(login.row.subject.id),
             id: schema.identifier("client").parse(login.row.client.id),
         });

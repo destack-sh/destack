@@ -11,6 +11,7 @@ import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
 import type { WorkingTreeSource } from "@destack/machine/checkout";
 import stackPackage from "@destack/stack/package";
+import accountPackage from "@destack/account/package";
 
 /** The path of a repository at the universe's forge: `/@handle/name.git` below its origin. */
 const REPOSITORY_PATH = /^\/(@[^/]+\/[^/]+)\.git$/u;
@@ -73,7 +74,7 @@ export class LocalCheckout {
             accountId === undefined
                 ? undefined
                 : await session
-                      .accounts()
+                      .client(accountPackage)
                       .machine.get({ scope: accountId, id: computer.machine.id });
 
         // refuse a computer without its sandbox
@@ -218,7 +219,9 @@ export class LocalCheckout {
         // find the account holding the handle, none after the universe forgot it
         const { handle, local } = PackageName.split(name);
         const session = await context.session();
-        const owner = await session.accounts().claim.owner(Claim.key(account, "handle", [handle]));
+        const owner = await session
+            .client(accountPackage)
+            .claim.owner(Claim.key(account, "handle", [handle]));
         if (owner === null) {
             return false;
         }

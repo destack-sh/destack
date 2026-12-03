@@ -39,6 +39,7 @@ import type { MethodInput } from "@destack/object";
 import { packageObject, Release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { Toolchain } from "@destack/check/toolchain";
+import accountPackage from "@destack/account/package";
 
 /** The prefix of a layer written beside the asset layers before it moves under its digest. */
 const ASSETS_STAGING = ".staging";
@@ -365,7 +366,7 @@ export class PlatformBuild implements AsyncDisposable {
                 // take this month's first release before the package's first, else ask the package
                 const { local } = PackageName.split(name);
                 const key = Claim.key(packageObject, "name", [owner.id, local]);
-                const claimed = await session.accounts().claim.owner(key);
+                const claimed = await session.client(accountPackage).claim.owner(key);
                 const packageId =
                     claimed === null ? undefined : packageObject.identifier(claimed.objectId);
                 versions.push(
@@ -389,7 +390,7 @@ export class PlatformBuild implements AsyncDisposable {
         environment: Environment,
     ) {
         // find the handle's account and its home, which serves its forge
-        const accounts = session.accounts();
+        const accounts = session.client(accountPackage);
         const claimed = await accounts.claim.owner(Claim.key(account, "handle", [handle]));
         if (claimed === null) {
             throw new Error(`no account claims '@${handle}'`);
