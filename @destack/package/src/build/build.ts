@@ -105,6 +105,9 @@ export const TransformCache = {
     },
 };
 
+/** How an output bundles: once per build, or warm across the builds of a package in development. */
+export type BundleMode = "release" | "development";
+
 /** One output a package build compiles, as extensions compile and describe it. */
 export interface Compilation {
     /** The package the build compiles. */
@@ -119,6 +122,8 @@ export interface Compilation {
     readonly packages: ReadonlyMap<PackageId, string>;
     /** The runtime the output runs on. */
     readonly runtime: Runtime;
+    /** How the output bundles: a release, or a development build. */
+    readonly mode: BundleMode;
     /** What the package's workloads and views always use beyond the bare sandbox. */
     readonly sandbox: Sandbox;
     /** The declarations of the package and of the dependencies its modules import. */

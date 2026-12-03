@@ -24,7 +24,12 @@ import {
     Version,
 } from "@destack/schema";
 import { ObjectDescription } from "@destack/object";
-import type { BuildExtension, DefinitionModule, TransformCache } from "@destack/package/build";
+import type {
+    BuildExtension,
+    BundleMode,
+    DefinitionModule,
+    TransformCache,
+} from "@destack/package/build";
 import { type SourceMapReference } from "@destack/package/source";
 import { BuildListCache, BuildReader, MANIFEST_PATH } from "@destack/package/manifest";
 import { PackageLocator } from "@destack/package/locator";
@@ -42,7 +47,7 @@ import {
     readPackageJson,
     type SourceOptions,
 } from "../source/index.ts";
-import { type BundleMode, ModuleOutput, type OutputBuild } from "../compile/output.ts";
+import { ModuleOutput, type OutputBuild } from "../compile/output.ts";
 import type { BuildWatch } from "../compile/watch.ts";
 import { loadExtensions } from "../compile/extension.ts";
 import { DependencyName, DevelopmentPath, OriginPath, PackageModule } from "@destack/package";
