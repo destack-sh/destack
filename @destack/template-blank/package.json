@@ -8,7 +8,8 @@
         "./view": "./src/view/index.ts"
     },
     "devDependencies": {
-        "@destack/check": "workspace:*"
+        "@destack/check": "workspace:*",
+        "@destack/test": "workspace:*"
     },
     "dependencies": {
         "@destack/locale": "workspace:*",

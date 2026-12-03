@@ -152,10 +152,12 @@
                 "@destack/locale": "builtin",
                 "@destack/object": "builtin",
                 "@destack/package": "builtin",
+                "@destack/scenario": "builtin",
                 "@destack/style": "library",
                 "@destack/theme": "library",
                 "@destack/view": "library",
-                "@destack/check": "library"
+                "@destack/check": "library",
+                "@destack/test": "library"
             }
         }
     },
