@@ -213,6 +213,67 @@ test("save a person's setting in their scope", async () => {
     await changed(element, () => element.textContent === "open", RENDER_MILLISECONDS);
 });
 
+/** A person's visit to a space, kept in memory. */
+const visit = defineObject(
+    {
+        name: "visit",
+        plural: "visits",
+        title: t`${plural(argument("count"), { one: "Visit", other: "Visits" })}`,
+        scope: space,
+        storage: "ephemeral",
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+        fields: { activity: field.string() },
+    },
+    (method) => ({ list: method.list("read") }),
+);
+
+/** List the rounds and visits a search for nothing finds. */
+function RoundsAndVisits() {
+    const found = useSearch(() => "", { types: [round, visit], limit: 5, scope: useView().space });
+
+    return <output>{(found.choices() ?? []).map((choice) => choice.title).join(",")}</output>;
+}
+
+/** The rounds and visits of a space. */
+const roundsAndVisits = defineView({
+    name: "roundsAndVisits",
+    title: t`Rounds and visits`,
+    objects: [round, visit],
+    component: async () => ({ default: RoundsAndVisits }),
+});
+
+/** The view holding one round, with nobody visiting. */
+export const roundsAndVisitsOneRound = defineScenario({
+    of: roundsAndVisits,
+    interaction: viewInteraction,
+    name: "oneRound",
+    description: t`The view holding one round, with nobody visiting.`,
+    when: [
+        {
+            call: "round.create",
+            as: "owner",
+            input: { startsOn: "2026-12-01", endsOn: "2026-12-07" },
+        },
+    ],
+});
+
+test("search stored and ephemeral objects at their home", async () => {
+    // render the view searching its round beside the visits kept in memory
+    const element = document.createElement("main");
+    onTestFinished(
+        renderScenario(
+            element,
+            { scenario: roundsAndVisitsOneRound, objects: [round, visit] },
+            testBrowser(),
+        ),
+    );
+
+    // find the round, the visits adding nothing
+    await changed(element, () => element.textContent === "Round 1", RENDER_MILLISECONDS);
+});
+
 test("search numbered objects at their home", async () => {
     // render the view searching its one round, with its package's types as its page gives them
     const element = document.createElement("main");

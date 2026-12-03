@@ -119,11 +119,12 @@ async function openSample(
     };
 
     // home the universe with the person's scope and settings, which the view's components read and write
-    const home = await openUniverse(context.user, environment, signal);
+    const lifetime = disposedOn(signal);
+    const home = await openUniverse(context.user, environment, lifetime);
     const clients = new Map<string, DeviceReplica>([
         [
             context.user.id,
-            await openReplica(home, context.user.id, [setting], context.user, signal),
+            await openReplica(home, context.user.id, [setting], context.user, lifetime),
         ],
     ]);
 
@@ -135,9 +136,9 @@ async function openSample(
         const scope = context[name];
         const opened = properties.objects.filter((object) => object.livesInType(lives));
         if (scope !== undefined && opened.length > 0) {
-            const store = await openScope(scope, lives, opened, home, context.user, signal);
+            const store = await openScope(scope, lives, opened, home, context.user, lifetime);
             homes.set(scope, store);
-            clients.set(scope, await openReplica(store, scope, opened, context.user, signal));
+            clients.set(scope, await openReplica(store, scope, opened, context.user, lifetime));
             types.set(scope, opened);
         }
     }
@@ -189,9 +190,10 @@ async function openSample(
             open: async (scope, closing) => {
                 // open a scope the view reaches later, its home and the person's replica of it
                 const opened = properties.objects.filter((object) => object.livesInType(space));
-                const store = await openScope(scope, space, opened, home, context.user, closing);
+                const reached = disposedOn(closing);
+                const store = await openScope(scope, space, opened, home, context.user, reached);
 
-                return await openReplica(store, scope, opened, context.user, closing);
+                return await openReplica(store, scope, opened, context.user, reached);
             },
             packages,
             origin: () => OFFLINE,
@@ -218,7 +220,7 @@ async function openScope(
     objects: readonly ObjectType[],
     home: ObjectStore,
     caller: ViewContext["user"],
-    signal: AbortSignal,
+    lifetime: AsyncDisposableStack,
 ): Promise<ObjectStore> {
     // create the scope at the universe's home, owned by the person
     const { environment } = home;
@@ -226,7 +228,7 @@ async function openScope(
     await createScope(home, reference, { owner: caller });
 
     // receive the scope at its home, following its chain from the universe's home in process
-    const memory = await openMemory(packagesOf(objects), environment, signal);
+    const memory = await openMemory(packagesOf(objects), environment, lifetime);
     const principalOf = Subject.parse(reference);
     const store = await ObjectStore.memory(reference, {
         ...memory,
@@ -237,7 +239,7 @@ async function openScope(
         principal: principalOf,
         environment,
     });
-    store.run(signal).catch(reportError);
+    const signal = runUntilDisposed(lifetime, (running) => store.run(running));
 
     // wait until the universe's rows arrive, the person's ownership among them
     const head = await home.database.log.position();
@@ -259,10 +261,10 @@ function packagesOf(objects: readonly ObjectType[]): ObjectPackage[] {
 async function openUniverse(
     person: ViewContext["user"],
     environment: Environment,
-    signal: AbortSignal,
+    lifetime: AsyncDisposableStack,
 ): Promise<ObjectStore> {
     // decide on the scope types the sample creates beside the served settings
-    const memory = await openMemory([settingPackage], environment, signal);
+    const memory = await openMemory([settingPackage], environment, lifetime);
     const home = await ObjectStore.memory(Scope.universe, {
         ...memory,
         policies: [account, space],
@@ -295,11 +297,11 @@ async function createScope(
     });
 }
 
-/** Open a home's servers, database and event log in memory, closed as the signal aborts. */
+/** Open a home's servers, database and event log in memory, closed with its lifetime. */
 async function openMemory(
     packages: readonly ObjectPackage[],
     environment: Environment,
-    signal: AbortSignal,
+    lifetime: AsyncDisposableStack,
 ): Promise<{
     readonly servers: readonly PackageImplementation[];
     readonly database: SqliteDatabase;
@@ -316,7 +318,7 @@ async function openMemory(
         name: "memory",
     });
     await database.migrate(declared.tables);
-    signal.addEventListener("abort", () => void stored.close());
+    lifetime.defer(async () => stored.close());
 
     // log its calls and events in memory once per kind, sealing personal values under a new keyring
     const bucket = new MemoryBucket(environment);
@@ -343,7 +345,9 @@ async function openMemory(
             name: "ephemeral",
         });
     });
-    signal.addEventListener("abort", () => void ephemeral?.[Symbol.asyncDispose]());
+    if (ephemeral !== undefined) {
+        lifetime.use(ephemeral);
+    }
 
     return {
         servers,
@@ -360,7 +364,7 @@ async function openReplica(
     scope: string,
     objects: readonly ObjectType[],
     caller: ViewContext["user"],
-    signal: AbortSignal,
+    lifetime: AsyncDisposableStack,
 ): Promise<DeviceReplica> {
     // keep the replica's database in memory
     const { environment } = store;
@@ -374,7 +378,10 @@ async function openReplica(
         { environment, name: "replica" },
     );
 
-    // follow the home until the signal aborts, then close the replica
+    // close the replica's database once the replica closes
+    lifetime.defer(async () => replicated.close());
+
+    // follow the home until the replica's lifetime ends, then close it
     const client = await DeviceReplica.open({
         database: local,
         objects: named,
@@ -383,15 +390,37 @@ async function openReplica(
         environment,
         remote: ObjectRemote.signed(store.remote, signerOf(caller)),
     });
-    const running = client.$run(signal);
-    signal.addEventListener("abort", () => {
-        running
-            .then(async () => client.$close())
-            .then(async () => replicated.close())
-            .catch(reportError);
-    });
+    lifetime.defer(async () => client.$close());
+    runUntilDisposed(lifetime, (running) => client.$run(running));
 
     return client;
+}
+
+/** Collect what opens until a signal aborts, disposing it in reverse once it does. */
+function disposedOn(signal: AbortSignal): AsyncDisposableStack {
+    // dispose the latest opened first, reporting a failed disposal
+    const lifetime = new AsyncDisposableStack();
+    signal.addEventListener("abort", () => void lifetime.disposeAsync().catch(reportError), {
+        once: true,
+    });
+
+    return lifetime;
+}
+
+/** Run work until a lifetime disposes it, waiting for the work to stop, and answer its signal. */
+function runUntilDisposed(
+    lifetime: AsyncDisposableStack,
+    run: (signal: AbortSignal) => Promise<void>,
+): AbortSignal {
+    // stop the work first as the lifetime ends, before what it uses closes
+    const running = new AbortController();
+    const ran = run(running.signal).catch(reportError);
+    lifetime.defer(async () => {
+        running.abort();
+        await ran;
+    });
+
+    return running.signal;
 }
 
 /** Sign as a person alone, without actors or grants. */
