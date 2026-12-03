@@ -2,9 +2,9 @@ import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 
 /** One object of a tree in depth-first order, with its last-sibling path. */
-export interface TreeRow {
+export interface TreeRow<Row extends JsonObject = JsonObject> {
     /** The object. */
-    readonly row: JsonObject;
+    readonly row: Row;
     /** Whether the object and each ancestor below the root is the last of its siblings. */
     readonly isLast: readonly boolean[];
 }
@@ -24,11 +24,11 @@ export type ObjectTreeLayout = schema.Infer<typeof treeLayout>;
 /** Objects nested under the object their parent field points to. */
 export const ObjectTreeLayout = Object.assign(treeLayout, {
     /** Order objects depth first under their parents, one without a parent among them a root. */
-    nest(layout: ObjectTreeLayout, rows: readonly JsonObject[]): TreeRow[] {
+    nest<Row extends JsonObject>(layout: ObjectTreeLayout, rows: readonly Row[]): TreeRow<Row>[] {
         // group the objects under their parents
         const keys = new Set(rows.map((row) => keyOf(row[layout.id])));
-        const children = new Map<string, JsonObject[]>();
-        const roots: JsonObject[] = [];
+        const children = new Map<string, Row[]>();
+        const roots: Row[] = [];
         for (const row of rows) {
             const parent = row[layout.parent];
             const isRoot = parent === null || parent === undefined || !keys.has(keyOf(parent));
@@ -42,7 +42,7 @@ export const ObjectTreeLayout = Object.assign(treeLayout, {
         }
 
         // place each root's subtree
-        const nested: TreeRow[] = [];
+        const nested: TreeRow<Row>[] = [];
         for (const root of roots) {
             placeBelow(layout, root, [], children, nested);
         }
@@ -52,12 +52,12 @@ export const ObjectTreeLayout = Object.assign(treeLayout, {
 });
 
 /** Place an object and its subtree depth first below the levels above it. */
-function placeBelow(
+function placeBelow<Row extends JsonObject>(
     layout: ObjectTreeLayout,
-    row: JsonObject,
+    row: Row,
     isLast: readonly boolean[],
-    children: ReadonlyMap<string, readonly JsonObject[]>,
-    nested: TreeRow[],
+    children: ReadonlyMap<string, readonly Row[]>,
+    nested: TreeRow<Row>[],
 ): void {
     // place the object, then each child one level below it
     nested.push({ row, isLast });

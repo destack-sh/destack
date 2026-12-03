@@ -26,20 +26,20 @@ export type StateFields = readonly (readonly [string, StateMachine])[];
 /** The transition names of an object's state fields. */
 type TransitionName<Fields> = {
     [Property in keyof Fields]: Fields[Property] extends Field<infer Configuration>
-        ? [Configuration["machine"]] extends [never]
-            ? never
-            : keyof Configuration["machine"]["transitions"] & string
+        ? Configuration["machine"] extends StateMachine
+            ? keyof Configuration["machine"]["transitions"] & string
+            : never
         : never;
 }[keyof Fields];
 
 /** The transition of an object's state fields under a name. */
 type TransitionOf<Fields, Name> = {
     [Property in keyof Fields]: Fields[Property] extends Field<infer Configuration>
-        ? [Configuration["machine"]] extends [never]
-            ? never
-            : Name extends keyof Configuration["machine"]["transitions"]
-              ? Configuration["machine"]["transitions"][Name]
-              : never
+        ? Configuration["machine"] extends StateMachine
+            ? Name extends keyof Configuration["machine"]["transitions"]
+                ? Configuration["machine"]["transitions"][Name]
+                : never
+            : never
         : never;
 }[keyof Fields];
 

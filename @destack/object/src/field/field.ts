@@ -354,8 +354,8 @@ export interface FieldConfiguration {
     readonly open: boolean;
     /** Whether a reference points into its object's own scope, storing no scope of its own. */
     readonly local: boolean;
-    /** The state machine the value follows, never for a field that follows none. */
-    readonly machine: StateMachine;
+    /** The state machine the value follows, none for a field that follows none. */
+    readonly machine: StateMachine | undefined;
 }
 
 /** A field's flags as the values it stores, each typed by its signature's flag. */
@@ -405,7 +405,7 @@ type FieldConfigurationOf<
     readonly local: Options extends { readonly local: infer Flag } ? Flag : false;
     readonly machine: Options extends { readonly machine: infer Machine extends StateMachine }
         ? Machine
-        : never;
+        : undefined;
 };
 
 /** A field of a declared signature, each absent flag at its default. */
@@ -885,8 +885,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             : undefined;
     }
 
-    /** The state machine the value follows. */
-    get machine(): StateMachine | undefined {
+    /** The state machine the value follows, none for a field that follows none. */
+    get machine(): Configuration["machine"] {
         return this.source.builder === "state" ? this.source.arguments[0] : undefined;
     }
 

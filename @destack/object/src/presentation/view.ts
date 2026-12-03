@@ -71,6 +71,32 @@ export interface ObjectGroup<Row extends JsonObject = JsonObject> {
     readonly object: JsonObject | undefined;
 }
 
+/** One group of a view's objects: a value of its grouping field, and the objects with it. */
+export const ObjectGroup = {
+    /** Read the key a group is told apart by, such as a collapsed group's in a setting. */
+    key(group: ObjectGroup): string {
+        return JSON.stringify(group.value);
+    },
+
+    /** Read the row a row moved into a group lands after, before the next row or at the end. */
+    after(
+        group: ObjectGroup<JsonObject & { readonly id: string }>,
+        id: string,
+        next: string | undefined,
+    ): string | null {
+        // find the place among the other rows, at the end without a next row
+        const others = group.rows.filter((row) => row.id !== id);
+        const at = next === undefined ? others.length : others.findIndex((row) => row.id === next);
+
+        // refuse a next row the group does not have
+        if (at === -1) {
+            throw new TypeError(`row '${next}' is missing: the group has no such row`);
+        }
+
+        return at === 0 ? null : (others[at - 1]?.id ?? null);
+    },
+};
+
 /** One way of looking at a type's objects. */
 export const ObjectView = Object.assign(objectView, {
     /** The view as a saved row stores it: everything but the name, which the row keeps apart. */
