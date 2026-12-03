@@ -247,7 +247,7 @@ await bucket.put("notes/first.txt", "Hello");
 
 ### Keep files in memory
 
-`MemoryBucket` keeps files in memory, on an environment's clock and crypto, as tests and example pages do.
+`MemoryBucket` keeps files in memory, on an environment's clock and crypto, as tests and preview pages do.
 
 ```ts
 import { MemoryBucket } from "@destack/bucket";
