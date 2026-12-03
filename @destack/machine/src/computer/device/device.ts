@@ -1,4 +1,3 @@
-import type { Address } from "@destack/view/declare";
 import { join } from "node:path";
 import type { Table, SelectRecord } from "@destack/db";
 import { MemoryBlobStorage } from "@destack/resource";
@@ -37,6 +36,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import type { EventStore } from "@destack/event/store";
 import type { Keychain } from "@destack/identity";
 import {
+    type Address,
     call,
     device,
     type ObjectType,
@@ -60,6 +60,7 @@ import settingPackage from "@destack/setting/package";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
 import { Lookup } from "@destack/stack/client";
+import { installation } from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
 import { LoopbackCredential } from "./credential.ts";
 import {
@@ -774,19 +775,24 @@ export class Device<
         );
     }
 
-    /** Address a view's page from this device, recording a visit of an object it opens. */
+    /** Address the page an address opens, recording a visit of an object it opens. */
     async launch(
         session: Session<UserIdentity>,
         address: Address,
     ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
-        // address its page, then record the person's visit of the object it opens
-        const url = await this.lookup(session).url(address);
-        const space = (await this.locate(address.space)).placement.space;
-        if ("object" in address) {
-            await Visit.record(this.local, session.credential.subject, space, address.object);
+        // resolve the address and its page, then record the person's visit of an object it opens
+        const lookup = this.lookup(session);
+        const location = await lookup.resolve(address, undefined);
+        const opened = await lookup.url(location);
+        const { object } = location;
+        if (
+            object.packageId !== installation.typeReference.packageId ||
+            object.type !== installation.name
+        ) {
+            await Visit.record(this.local, session.credential.subject, opened.space, object);
         }
 
-        return { url, space };
+        return opened;
     }
 
     /** Look up as a person from this device, finding spaces through its machine's directory. */

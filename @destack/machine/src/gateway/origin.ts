@@ -19,6 +19,7 @@ import {
     CONNECTION_PATH,
     RequestBody,
     refusal,
+    type Location,
 } from "@destack/object";
 import { Build, InstallationRevision, Installation, installation } from "@destack/stack/object";
 import type { Gateway, GatewaySpace } from "./gateway.ts";
@@ -60,8 +61,10 @@ import {
     ScopePath,
     TARGET_PARAMETER,
     TOKEN_PARAMETER,
-    OpenRequest,
-    SPACE_PARAMETER,
+    ADDRESS_PARAMETER,
+    OpenPath,
+    PATH_PARAMETER,
+    VIEW_PARAMETER,
     ViewAddress,
     EXAMPLE_VIEW,
     ViewContext,
@@ -229,7 +232,7 @@ export class InstallationOriginServer {
                 return await this.#pageTelemetry(request, url, page);
             }
             // open another installation's view, or a space's front, at its own origin
-            else if (url.pathname === OriginPath.open && url.searchParams.has(SPACE_PARAMETER)) {
+            else if (url.pathname === OriginPath.open && url.searchParams.has(ADDRESS_PARAMETER)) {
                 return await this.#open(url);
             }
 
@@ -258,22 +261,21 @@ export class InstallationOriginServer {
 
     /** Send a page load to a view, or a space's front, at its own origin. */
     async #open(url: URL): Promise<Response> {
-        // read what the path asks to open, refusing an incomplete request
-        const request = OpenRequest.read(url);
-        if (request === undefined) {
+        // read the installation's view, else the space, the path's address names
+        const address = OpenPath.read(url);
+        const view = address === undefined ? undefined : ViewAddress.parts(address);
+        const front = SpaceAddress.safeParse(address);
+        const space = view?.space ?? (front.success ? front.data : undefined);
+        if (space === undefined) {
             throw MachineError.of(
                 "REQUEST_INVALID",
-                "request is invalid: must name a space, or an installation's view in a space",
+                "request is invalid: must address a space, or an installation's view in a space",
             );
         }
 
         // find the machine serving the space, then the installation's origin on it
         const { machine } = this.#space;
-        const space = request.kind === "view" ? request.address.space : request.space;
-        const name =
-            request.kind === "view"
-                ? request.address.installation
-                : accountObject.HOME_INSTALLATION;
+        const name = view?.installation ?? accountObject.HOME_INSTALLATION;
         const located = await machine.directory.resolve(
             accountObject.space,
             space,
@@ -285,9 +287,7 @@ export class InstallationOriginServer {
         );
 
         // open the view, else the main installation, with the asking origin as host
-        const opened = new URL(
-            request.kind === "view" ? ViewAddress.url(request.address, origin) : `${origin}/`,
-        );
+        const opened = new URL(view === undefined ? `${origin}/` : ViewAddress.url(view, origin));
         opened.searchParams.set(HOST_PARAMETER, url.origin);
         const location = opened.href;
 
@@ -507,9 +507,9 @@ export class InstallationOriginServer {
         const page = await this.#page(request, url, found, mount);
         try {
             // send the person on to trade the launch for the origin's session, forgetting the attempt
-            const address = this.#address(url, found, page, attempt.path);
+            const location = this.#launched(found, page, attempt.path);
             const lookup = new Lookup(session, (space) => machine.locate(space));
-            const launched = await lookup.open(address, attempt.requested);
+            const launched = await lookup.open(location, attempt.requested);
 
             return new Response(null, {
                 status: 303,
@@ -547,13 +547,9 @@ export class InstallationOriginServer {
     }
 
     /** Launch for a person from this machine, serving its own spaces in process. */
-    /** Address the view a page's path asks for: its first segment's view, else the main view. */
-    #address(url: URL, found: Installation, page: Page, asked: string): ViewAddress {
-        // read the space's address from the origin, and the views the installation serves
-        const origin = present(
-            InstallationOrigin.parse(url.hostname, this.#space.machine.domain),
-            `the installation origin of ${url.hostname}`,
-        );
+    /** Locate the view a page's path asks for: its first segment's view, else the main view. */
+    #launched(found: Installation, page: Page, asked: string): Location {
+        // read the views the installation serves, and the one the path's first segment names
         const views = ViewDescription.list(page.reader.manifest);
         const [, segment = ""] = asked.split(/[/?]/u);
         const isNamed = Object.hasOwn(views, segment);
@@ -562,12 +558,11 @@ export class InstallationOriginServer {
             throw MachineError.of("VIEW_NOT_FOUND", `view '${asked}' of '${found.name}' not found`);
         }
         const rest = isNamed ? asked.slice(segment.length + 1) : asked;
+        const path = rest.startsWith("/") ? rest : `/${rest}`;
 
         return {
-            space: SpaceAddress.of({ space: origin.space, handle: origin.handle }),
-            installation: found.name,
-            view,
-            path: rest.startsWith("/") ? rest : `/${rest}`,
+            object: installation.reference(this.#space.id, found.id),
+            state: { [VIEW_PARAMETER]: view, ...(path === "/" ? {} : { [PATH_PARAMETER]: path }) },
         };
     }
 
