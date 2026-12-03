@@ -35,6 +35,7 @@ test("describe a static view lazily", () => {
         presents: [],
         opens: [],
         categories: [],
+        links: [],
         audience: "person",
         packages: [],
         render: { mode: "static", origin: "https://example.test", hydrate: "page" },

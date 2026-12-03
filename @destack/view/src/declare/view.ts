@@ -7,6 +7,7 @@ import {
     type ViewAudience,
     type ViewCategory,
     ViewDescription,
+    type ViewLink,
     type ViewPresentationPriority,
 } from "@destack/package/manifest";
 import {
@@ -118,6 +119,8 @@ export interface ViewDefinition {
     readonly presents?: readonly Presentation[];
     /** The roles clients open the view in, such as a person's start view. */
     readonly categories?: readonly ViewCategory[];
+    /** The view's places, which hosts list in their navigation, such as its saved filters. */
+    readonly links?: readonly ViewLink[];
     /** The keys the view binds to its package's actions, by action name, over each action's own. */
     readonly keys?: Readonly<Record<string, ActionKeybindingDefinition>>;
     /** Who the view serves: a signed-in person by default, or anyone. */
@@ -172,6 +175,8 @@ export class View {
     readonly presents: readonly Presentation[];
     /** The roles clients open the view in. */
     readonly categories: readonly ViewCategory[];
+    /** The view's places, in the order hosts list them. */
+    readonly links: readonly ViewLink[];
     /** The keys the view binds to its package's actions, by declaration key. */
     readonly keys: Readonly<Record<DeclarationKey, ActionKeybinding>>;
     /** Who the view serves. */
@@ -196,6 +201,7 @@ export class View {
         this.objects = definition.objects ?? [];
         this.presents = definition.presents ?? [];
         this.categories = definition.categories ?? [];
+        this.links = definition.links ?? [];
         this.keys = Object.fromEntries(
             Object.entries(definition.keys ?? {}).map(([name, keys]) => [
                 DeclarationReference.key({

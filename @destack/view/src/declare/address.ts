@@ -1,4 +1,5 @@
 import { DeclarationName, OriginPath } from "@destack/package";
+import { ViewPath } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { SpaceAddress } from "@destack/account/address";
 import { Address, InstallationName } from "@destack/object";
@@ -9,11 +10,6 @@ const LOCATION_BASE = "https://location.invalid";
 
 /** The separator between the segments of a path. */
 const SEPARATOR = "/";
-
-/** A location within a view, with its query, excluding another origin. */
-export const ViewPath = schema.string().regex(/^\/(?:[^/\\\r\n][^\\\r\n]*)?$/u);
-/** A location within a view. */
-export type ViewPath = schema.Infer<typeof ViewPath>;
 
 /** A view of an installation in a space, as an address reads it. */
 export const ViewAddressParts = schema.object({
