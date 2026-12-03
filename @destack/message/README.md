@@ -6,25 +6,12 @@ Send messages on a channel, email, push, webhook or a desktop.
 
 `@destack/message` is outbound messaging: email, Web Push, Standard Webhooks and desktop messages, with encrypted content and retries.
 
-Producers send messages:
+1. **Channels**: address a `message` to a `Destination`, with its `Content` encrypted to the scope's `MessageKey`.
+2. **Webhooks**: subscribe an `endpoint` to a scope's events, signed as Standard Webhooks.
+3. **Sending**: send each message with a `MessageProvider`, recording each `attempt` and its `Outcome`.
+4. **Testing**: serve a space with scripted mail, webhooks and push with `TestMessage`.
 
-- `message`: one message to one destination.
-- `Destination`: an email address, a browser's push subscription, a webhook endpoint or a desktop client.
-- `Content`: an email, a push payload or a webhook body.
-- `MessageKey`: the key producers encrypt content to.
-
-The installation sends them:
-
-- `MessageProvider`: sends on one channel.
-- `Outcome`: one try's result: sent, deferred or failed.
-- `attempt`: one recorded try.
-
-Scopes subscribe webhooks:
-
-- `endpoint`: a URL receiving signed webhooks.
-- `MessageError`: the reasons a message is refused, checked with `MessageError.is`.
-
-Encrypt an email's content, then send it:
+For example, this is how you encrypt an email's content, then send it.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -62,34 +49,7 @@ export async function emailResolved(
 
 ### Channels
 
-Each channel has its destination and its content.
-A push's `urgency` is `"very-low"`, `"low"`, `"normal"` or `"high"`, and its `topic` replaces an earlier push (RFC 8030).
-
-| Channel     | `Destination`                           | `Content`                                                                          |
-| ----------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
-| `"email"`   | `{ address }`                           | `{ subject, text, html }`                                                          |
-| `"push"`    | `{ client, user }`, a browser           | `{ data, urgency, ttl, topic }`, `data` at most 3993 bytes of JSON                 |
-| `"webhook"` | `{}`, the endpoint the source names     | `{ type, format: "event", data }`, or `{ type, format: "json" \| "ndjson", data }` |
-| `"desktop"` | `{ client }`, a signed-in native client | none                                                                               |
-
-### Sending
-
-A deferred try retries from 5 seconds, doubling to 15 minutes, eight times.
-`emailProvider(transport)`, `pushProvider(vapid, fetch)` and `webhookProvider(fetch)` send each channel.
-`Outcome.read(response, now)` reads an HTTP answer, honoring `Retry-After`.
-
-| Answer                        | Outcome                                                                                |
-| ----------------------------- | -------------------------------------------------------------------------------------- |
-| a 2xx status                  | `sent`                                                                                 |
-| 404 or 410                    | `failed` with `RECIPIENT_GONE_NOT_FOUND`                                               |
-| 408, 425, 429 or a 5xx status | `deferred` with `PROVIDER_UNREACHABLE`, `PROVIDER_UNAVAILABLE` or `PROVIDER_EXHAUSTED` |
-| any other status              | `failed` with `MESSAGE_INVALID`                                                        |
-
-## Examples
-
-### Push to a person's browser
-
-A push goes to one browser client of a person, with a payload, an urgency, a time to live, and a topic that replaces an earlier push.
+Each channel has its destination and its content, and a push goes to one browser client of a person.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -127,7 +87,16 @@ export async function pushComment(
 }
 ```
 
-### Subscribe a webhook endpoint
+A push's `urgency` is `"very-low"`, `"low"`, `"normal"` or `"high"`, and its `topic` replaces an earlier push (RFC 8030).
+
+| Channel     | `Destination`                           | `Content`                                                                          |
+| ----------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
+| `"email"`   | `{ address }`                           | `{ subject, text, html }`                                                          |
+| `"push"`    | `{ client, user }`, a browser           | `{ data, urgency, ttl, topic }`, `data` at most 3993 bytes of JSON                 |
+| `"webhook"` | `{}`, the endpoint the source names     | `{ type, format: "event", data }`, or `{ type, format: "json" \| "ndjson", data }` |
+| `"desktop"` | `{ client }`, a signed-in native client | none                                                                               |
+
+### Webhooks
 
 An endpoint receives a scope's member changes as signed events.
 
@@ -153,7 +122,30 @@ export async function subscribeMembers(
 }
 ```
 
-### Test sending
+### Sending
+
+The installation sends email through its bound mail, push with VAPID, and webhooks signed as Standard Webhooks.
+`Outcome.read` reads each HTTP answer, honoring `Retry-After`.
+
+```ts
+import { Outcome } from "@destack/message/provider";
+
+/** Read a webhook endpoint's answer, honoring its Retry-After header. */
+export function outcomeOf(response: Response) {
+    return Outcome.read(response, Date.now());
+}
+```
+
+A deferred try retries from 5 seconds, doubling to 15 minutes, eight times.
+
+| Answer                        | Outcome                                                                                      |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| a 2xx status                  | `sent`                                                                                       |
+| 404 or 410                    | `failed` with `"RECIPIENT_GONE_NOT_FOUND"`                                                   |
+| 408, 425, 429 or a 5xx status | `deferred` with `"PROVIDER_UNREACHABLE"`, `"PROVIDER_UNAVAILABLE"` or `"PROVIDER_EXHAUSTED"` |
+| any other status              | `failed` with `"MESSAGE_INVALID"`                                                            |
+
+### Testing
 
 `TestMessage` serves a space with scripted mail, webhooks and push.
 
@@ -193,9 +185,9 @@ Endpoints sign each message as Standard Webhooks does.
 
 Pushes follow Web Push: RFC 8291 encryption, VAPID, and RFC 8030's headers.
 
-| Web Push                            | `@destack/message`         | Difference                            |
-| ----------------------------------- | -------------------------- | ------------------------------------- |
-| `aes128gcm` encryption (RFC 8291)   | the same                   | The same.                             |
-| VAPID (RFC 8292)                    | `serverKey`                | Derived from the installation's keys. |
-| `TTL`, `Urgency`, `Topic`           | `ttl`, `urgency`, `topic`  | The same, set per message's content.  |
-| 404 and 410 for a gone subscription | `RECIPIENT_GONE_NOT_FOUND` | Fails the message for good.           |
+| Web Push                            | `@destack/message`           | Difference                            |
+| ----------------------------------- | ---------------------------- | ------------------------------------- |
+| `aes128gcm` encryption (RFC 8291)   | the same                     | The same.                             |
+| VAPID (RFC 8292)                    | `serverKey`                  | Derived from the installation's keys. |
+| `TTL`, `Urgency`, `Topic`           | `ttl`, `urgency`, `topic`    | The same, set per message's content.  |
+| 404 and 410 for a gone subscription | `"RECIPIENT_GONE_NOT_FOUND"` | Fails the message for good.           |

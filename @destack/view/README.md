@@ -4,36 +4,18 @@ Build a package's views with Solid, reading and changing its space's objects liv
 
 ## Overview
 
-`@destack/view` is Next.js-style views on Solid 2: declared views, live queries over the space's objects, and static sites with islands.
+`@destack/view` builds views on Solid 2, like Next.js with live objects.
+A view shows objects to people, and changes as the objects change.
 
-Packages declare views:
+1. **Views**: declare a view with `defineView`, and the object types it opens.
+2. **Live data**: read objects with `useQuery`, and see every change at once.
+3. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
+4. **Actions**: run actions with `handle`, on the objects a part of a page shows.
+5. **Pages**: route between pages with `@destack/view/router`, and set their document, settings and motion.
+6. **Frame**: show statuses in the status bar of Home with `defineStatus` and `useStatus`.
+7. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
 
-- `defineView`: a page of a package, with the object types it opens and presents.
-- `handle` and `handleOnPage`: run an action `@destack/object` declares, in an element or on the page.
-- `provide` and `provideOnPage`: give the place of an element, or of the page, to actions.
-
-Components read and change objects live:
-
-- `useQuery`: a relational query of an object type, followed live.
-- `useClient`: object types' collections on the view's nodes, their writes predicted at once.
-- `useForm` and `useText`: values as a form edits them, and a collaborative text field.
-- `useDraft`: a form's unfinished edits, kept on all the person's devices.
-- `useSetting`: a person's or a space's setting, followed live.
-- `useAction`: what an action does at a place, as buttons and menus draw it.
-
-Pages render and route:
-
-- `@destack/view/router`: Solid Router, with typed search parameters after nuqs.
-- `@destack/view/document`: fonts, images, metadata and appearance, as in Next.js.
-- `@destack/view/primitives/*`: browser primitives, such as `clipboard` or `resize-observer`.
-
-Scenarios play a package's views and components:
-
-- `viewInteraction`: the steps and observations of a UI scenario.
-- `ViewDriver`: plays scenarios in a test DOM.
-- `BrowserViewDriver`: plays scenarios in Chromium, each on its package's preview page.
-
-Declare a notes view that lists and renames notes live:
+For example, this is how you declare a notes view that lists notes live.
 
 ```tsx
 import { argument, plural, t } from "@destack/locale";
@@ -53,10 +35,8 @@ const note = defineObject({
 
 /** List the notes, live. */
 function Notes() {
-    // read the notes in title order, and rename one
     const client = useClient({ note });
     const notes = useQuery(() => client.note.findMany({ orderBy: { title: "asc" } }));
-    const rename = (id: string) => client.note.update({ id, title: "Groceries" });
 
     return <p>{notes().length} notes</p>;
 }
@@ -74,33 +54,83 @@ export const notes = defineView({
 
 ## Reference
 
-### defineView
+### Views
 
-`defineView(definition)` declares a view.
+`defineView(definition)` declares a view of a package.
 
-| Option          | What it is                                                  |
-| --------------- | ----------------------------------------------------------- |
-| `name`, `title` | the view's name, and its title as people read it            |
-| `objects`       | the object types it reads and changes                       |
-| `presents`      | the object types it presents, and how strongly              |
-| `categories`    | the roles clients open it in, such as `"main"`              |
-| `audience`      | a signed-in person by default, or anyone                    |
-| `packages`      | the packages it calls as its user                           |
-| `component`     | loads the module whose default export is the root component |
-| `render`        | `{ mode: "client" }` by default, or `{ mode: "static", … }` |
+```ts
+import type { Message } from "@destack/locale";
+import type { ActionKeybindingDefinition, ObjectType, Package } from "@destack/object";
+import type {
+    ViewAudience,
+    ViewCategory,
+    ViewLink,
+    ViewPresentationPriority,
+} from "@destack/package";
+import type { Component } from "@destack/view";
+import type { ErrorFallbackProperties, ViewRender } from "@destack/view/declare";
 
-A static view has an `origin`, `pages` with its paths, an optional `document`, and `hydrate`: `"page"` by default, or `"islands"`.
+interface ViewDefinition {
+    /** The name, unique among the views of the package. */
+    name: string;
+    /** The title, such as in a window title or a launcher. */
+    title: Message;
+    /** The object types the view reads and changes. */
+    objects?: ObjectType[];
+    /** The object types the view presents, and how strongly. */
+    presents?: { object: ObjectType; priority: ViewPresentationPriority }[];
+    /** The roles of the view, such as `"main"`. */
+    categories?: ViewCategory[];
+    /** The places of the view, such as its saved filters. */
+    links?: ViewLink[];
+    /** The keys the view binds to the actions of its package. */
+    keys?: Record<string, ActionKeybindingDefinition>;
+    /** Who the view serves: a signed-in person by default, or anyone. */
+    audience?: ViewAudience;
+    /** The packages to call as the user of the view. */
+    packages?: Package[];
+    /** Import the root component. */
+    component: () => Promise<{ default: Component }>;
+    /** Import the component for pending code or data. */
+    loading?: () => Promise<{ default: Component }>;
+    /** Import the component for a failure. */
+    error?: () => Promise<{ default: Component<ErrorFallbackProperties> }>;
+    /** How the view renders, in the browser by default. */
+    render?: ViewRender;
+}
+```
+
+A view renders in the browser, is prerendered at build, or renders per request on the server.
+
+```ts
+import type { Component } from "@destack/view";
+import type { StaticSite } from "@destack/view/declare";
+
+type ViewRender =
+    | { mode: "client" }
+    | {
+          mode: "static";
+          /** The public origin of the site. */
+          origin: string;
+          /** How pages hydrate: whole by default, or only their islands. */
+          hydrate?: "page" | "islands";
+          /** Import the page shell around the component. */
+          document?: () => Promise<{ default: Component }>;
+          /** Import the paths, the not-found path and the endpoints. */
+          pages: () => Promise<StaticSite>;
+      }
+    | { mode: "server" };
+```
 
 ### Live data
 
-`useClient` and `useQuery` read and write the objects of the view's scopes, and `useObject` follows one object by its reference in any scope.
-Reads wait in the nearest `Loading` and fail into the nearest `Errored`, and `useSync` tells whether changes reach their homes.
+`useClient` opens object types in a component, and `useQuery` reads them live.
+The nearest `Loading` shows while a read loads, and the nearest `Errored` shows when it fails.
 
 ```tsx
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, shareable } from "@destack/object";
-import type { ObjectReference } from "@destack/sync";
-import { Loading, useClient, useObject, useQuery, useSync } from "@destack/view";
+import { Loading, useClient, useQuery } from "@destack/view";
 
 /** A note. */
 const note = defineObject({
@@ -112,23 +142,18 @@ const note = defineObject({
     traits: [shareable({})],
 });
 
-/** Count the notes and add one, and show the note another one mentions. */
-export function Notes(properties: { readonly mention: ObjectReference }) {
-    // follow the notes, each write shown at once
+/** List the notes, and add one. */
+export function Notes() {
+    // follow the notes in title order
     const client = useClient({ note });
     const notes = useQuery(() => client.note.findMany({ orderBy: { title: "asc" } }));
-    const add = () => client.note.create({ title: "Groceries" });
 
-    // follow the mentioned note, read in one query with the view's other mentions
-    const mentioned = useObject(() => properties.mention);
-    const title = () => String(mentioned()?.row["title"] ?? "a missing note");
-    const sync = useSync();
+    // add a note, shown at once
+    const add = () => client.note.create({ title: "Groceries" });
 
     return (
         <Loading fallback={<p>Loading notes</p>}>
-            <p>
-                {notes().length} notes, mentioning {title()}, {sync.waiting()} waiting
-            </p>
+            <p>{notes().length} notes</p>
             <button type="button" onClick={add}>
                 Add
             </button>
@@ -137,150 +162,323 @@ export function Notes(properties: { readonly mention: ObjectReference }) {
 }
 ```
 
-### Actions
+These hooks read the live data of a view.
 
-`useActions()` returns the page's actions, which menus, buttons, keys and the palette run.
-A key of a longer shortcut such as `"g m"` waits for the next, and `sequence.progress()` reads what can follow.
+| Hook         | What it gives                                        |
+| ------------ | ---------------------------------------------------- |
+| `useClient`  | the object types to read and write                   |
+| `useQuery`   | the result of a query, after each change             |
+| `useObject`  | one object by its reference, in any scope            |
+| `useSync`    | the connection and the changes still waiting         |
+| `useText`    | a collaborative text field as a `TextDocument`       |
+| `useSetting` | a setting of the person or the space, and its setter |
 
-| Verb                             | What it does                                                         |
-| -------------------------------- | -------------------------------------------------------------------- |
-| `run(action, element, given?)`   | runs it at an element, asking what neither places nor `given` answer |
-| `start(action, element, given?)` | runs it as a person does, telling them where it fails                |
-| `at(element)`                    | lists every action there, with the methods of the objects            |
-| `on(element)`                    | lists the actions on the nearest row, card or page                   |
-| `subjectAt(element)`             | finds that row, card or page                                         |
-| `has(action, element)`           | reports whether it runs there                                        |
-| `prompt(prompt)`                 | prompts the person for missing inputs, as `ActionDialog` does        |
-| `report(report)`                 | reports failures to the person, as `Toaster` does                    |
-| `keybindings(action, isCommand)` | lists the person's keys for it, else its own                         |
+### Forms
 
-### Handlers
-
-`handle(action, handler)` handles an action in the element it is the `ref` of, and `handleOnPage` on the page.
-The innermost enabled handler wins, as a DOM event bubbles.
-
-| Field       | What it says                                  | Without it                         |
-| ----------- | --------------------------------------------- | ---------------------------------- |
-| `run`       | what the action does                          | the action's `call`                |
-| `isEnabled` | whether it runs, else its keys go to the page | it does                            |
-| `choices`   | the values a person picks an input from       | the field's, or the type's objects |
-| `chosen`    | the values an input has                       | the values the call's rows share   |
-| `subject`   | the title of what it runs on                  | the object's title                 |
-| `isOn`      | whether what it turns on is on                | it turns on nothing                |
-
-### Places
-
-`provide(place)` gives a `Place` to the actions in the element it is the `ref` of, and `provideOnPage` to the page's.
-An action takes the nearest place around the person that gives what it needs.
-
-### useAction
-
-`useAction(() => ({ action, element }))` tells what an action does at an element, and follows its changes.
-
-| Field                     | What it reads                                       |
-| ------------------------- | --------------------------------------------------- |
-| `isEnabled()`, `isOn()`   | whether it runs, and whether what it turns on is on |
-| `input()`                 | the one input left that a person picks from a list  |
-| `choices()`               | what they pick it from                              |
-| `chosen()`, `isChosen(…)` | the values it has, as they change                   |
-| `start(value?)`           | runs it, with the picked value                      |
-
-### Standard actions
-
-Every page handles the standard actions, which the `keybindings` setting rebinds by `<package>/<name>` as VS Code's `keybindings.json` does.
-
-| Action         | Keys    | What it does                                                     |
-| -------------- | ------- | ---------------------------------------------------------------- |
-| `undo`, `redo` | ⌘Z, ⇧⌘Z | undo or redo the person's newest change across the page's scopes |
-| `palette`      | ⌘K      | open the command palette, from fields too                        |
-
-### Scenarios
-
-A UI scenario takes these steps.
-
-| Step                                      | Does                                |
-| ----------------------------------------- | ----------------------------------- |
-| `focus`                                   | moves the focus to an element       |
-| `click`                                   | clicks an element                   |
-| `pointerMove`, `pointerDown`, `pointerUp` | move, press and release the pointer |
-| `wheel`                                   | turn the wheel where the pointer is |
-| `press`                                   | presses a key, such as `Control+r`  |
-| `fill`                                    | replaces a field's value            |
-| `pause`                                   | lets time pass                      |
-
-A `*.scenario.tsx` module plays in a test DOM.
-A `*.browser.scenario.tsx` module plays in Chromium.
-
-### Primitives
-
-Each primitive is `@destack/view/primitives/<name>`, after Solid Primitives, such as `clipboard`, `media` or `resize-observer`.
-
-## Examples
-
-### Bold the focused editor's selection
-
-`handle` runs `bold` for the editor that has focus, while it has a selection.
+`useForm` holds the values of a form, checks them with a schema, and submits them.
 
 ```tsx
-import { t } from "@destack/locale";
-import { handle } from "@destack/view";
-import { defineAction } from "@destack/object";
+import { schema } from "@destack/schema";
+import { useForm } from "@destack/view";
 
-// declare bolding the selected text
-export const bold = defineAction({
-    name: "bold",
-    title: t`Bold`,
-    category: t`Format`,
-    keybinding: "mod+b",
+/** Rename the task. */
+declare function rename(title: string): Promise<void>;
+
+const form = useForm({
+    values: () => ({ title: "Plan the launch" }),
+    schema: schema.object({ title: schema.string().min(1) }),
+    submit: ({ title }) => rename(title),
 });
+const field = form.field("title");
+```
 
-/** Bold this editor's selection on the person's keys or from the palette, while it has focus. */
-export function Editor(properties: {
-    readonly hasSelection: () => boolean;
-    readonly bold: () => void;
-}) {
-    return (
-        <textarea
-            ref={handle(bold, {
-                run: () => properties.bold(),
-                isEnabled: properties.hasSelection,
-            })}
-        />
-    );
+`form.field(name)` returns a `FormField` for one value.
+
+```ts
+declare class FormField<Value> {
+    /** Read the value: the edited one, else the starting one. */
+    value(): Value;
+    /** Edit the value. */
+    set(value: Value): void;
+    /** Finish editing the value, as on blur, and show any problem. */
+    settle(): void;
+    /** Read why the value is refused, in the language of the person. */
+    problem(): string | undefined;
+    /** Report whether the person edited the value. */
+    isEdited(): boolean;
+    /** Read the value that someone else set meanwhile. */
+    conflict(): { value: Value } | undefined;
+    /** Keep the edited value over the conflicting one. */
+    keep(): void;
+    /** Take the conflicting value over the edited one. */
+    take(): void;
 }
 ```
 
-### Draw an action's choices
+### Actions
 
-`useAction` lists what an action takes, and marks what it has.
+`handle(action, handler)` handles an action inside one element, and `handleOnPage` on the whole page.
+When several elements handle an action, the innermost enabled one runs it, like a DOM event.
 
 ```tsx
 import type { Action } from "@destack/object";
-import { For, useAction } from "@destack/view";
+import { handle } from "@destack/view";
 
-/** Render the choices of an action on the page as buttons. */
-export function Choices(properties: { readonly action: Action }) {
-    const own = useAction(() => ({ action: properties.action, element: null }));
+declare const bold: Action;
+declare const editor: { bold(): void; hasSelection(): boolean };
 
-    return (
-        <For each={own.choices()}>
-            {(choice) => (
-                <button
-                    aria-pressed={own.isChosen(choice) ? "true" : "false"}
-                    onClick={() => own.start(choice.value)}
-                >
-                    {choice.title}
-                </button>
-            )}
-        </For>
-    );
+<textarea ref={handle(bold, { run: () => editor.bold(), isEnabled: editor.hasSelection })} />;
+```
+
+Every member of a handler but `run` is optional.
+
+```ts
+import type { Choice } from "@destack/object";
+import type { JsonValue } from "@destack/schema";
+import type { ActionEvent } from "@destack/view";
+
+interface ActionHandler {
+    /** Run the action with the values of its inputs. */
+    run(event: ActionEvent): Promise<void> | void;
+    /** List the values to pick an input from, such as the columns of a board. */
+    choices?: (input: string, element: Element | null) => Choice[];
+    /** Read the current values of an input. */
+    chosen?: (input: string, element: Element | null) => JsonValue[];
+    /** Title the target, such as a tab. */
+    subject?: (element: Element | null) => string | undefined;
+    /** Report whether the handler runs now. */
+    isEnabled?: (element: Element | null) => boolean;
+    /** Report whether its toggle is on. */
+    isOn?: (element: Element | null) => boolean;
 }
+```
+
+`provide(() => place)` gives a `Place` to the actions inside one element, and `provideOnPage` gives one to the whole page.
+An action reads its inputs from the nearest place.
+
+```tsx
+import { type ObjectType, Place } from "@destack/object";
+import { provide } from "@destack/view";
+
+declare const task: ObjectType;
+declare const scope: string;
+declare const id: string;
+declare const title: string;
+
+<li ref={provide(() => Place.current(task.reference(scope, id)))}>{title}</li>;
+```
+
+`useAction(() => ({ action, element }))` follows the state of an action at an element, such as whether it is enabled.
+
+```ts
+import type { ActionInput, Choice } from "@destack/object";
+import type { JsonValue } from "@destack/schema";
+import type { Accessor } from "@destack/view";
+
+interface ActionState {
+    /** Report whether it is enabled. */
+    isEnabled: Accessor<boolean>;
+    /** Report whether its toggle is on, undefined for no toggle. */
+    isOn: Accessor<boolean | undefined>;
+    /** Read the input it still needs, when exactly one is left. */
+    input: Accessor<ActionInput | undefined>;
+    /** Report whether a person picks the input from a list. */
+    isListed: Accessor<boolean>;
+    /** List the values to pick the input from. */
+    choices: Accessor<Choice[]>;
+    /** List the current values of the input. */
+    chosen: Accessor<JsonValue[]>;
+    /** Report whether a choice is chosen. */
+    isChosen: (choice: Choice) => boolean;
+    /** Run it as a person does, with the picked value. */
+    start: (value?: JsonValue) => void;
+}
+```
+
+`useActions()` returns the `ActionRegistry` of the page.
+Menus, buttons, keys and the palette all run actions through it.
+
+```ts
+import type { Shortcut } from "@destack/locale";
+import type { Action } from "@destack/object";
+import type { ActionPrompt, ActionReport, ActionSubject } from "@destack/view";
+
+declare class ActionRegistry {
+    /** Run an action as a person does, and tell them where it fails. */
+    start(action: Action, element: Element | null, given?: Record<string, unknown>): void;
+    /** Run an action and answer the results of its calls, absent once the person cancels. */
+    run(
+        action: Action,
+        element: Element | null,
+        given?: Record<string, unknown>,
+    ): Promise<unknown[] | undefined>;
+    /** Report whether an action runs at a focus. */
+    has(action: Action, focus: Element | null): boolean;
+    /** List every action at an element, with the methods of the objects around it. */
+    at(element: Element | null): Promise<Action[]>;
+    /** List the actions on the nearest row, card or page. */
+    on(element: Element | null): Promise<Action[]>;
+    /** Find the nearest row, card or page. */
+    subjectAt(element: Element | null): ActionSubject | undefined;
+    /** Let a part of the page ask the person for missing inputs, until the stop function runs. */
+    prompt(prompt: ActionPrompt): () => void;
+    /** Let a part of the page show failures to the person, until the stop function runs. */
+    report(report: ActionReport): () => void;
+    /** List the keys for an action: the ones of the person, else its own. */
+    keybindings(action: Action, isCommand: boolean): Shortcut[];
+}
+```
+
+Every page handles the standard actions.
+The `keybindings` setting rebinds their keys, like `keybindings.json` in VS Code.
+
+| Action    | Keys | What it does                                |
+| --------- | ---- | ------------------------------------------- |
+| `undo`    | ⌘Z   | undoes the newest change of the person      |
+| `redo`    | ⇧⌘Z  | redoes the newest undone change             |
+| `palette` | ⌘K   | opens the command palette, also from fields |
+
+### Pages
+
+Each part of a page has its own module.
+
+| Module                       | What it gives                                                |
+| ---------------------------- | ------------------------------------------------------------ |
+| `@destack/view/router`       | Solid Router, with typed search parameters as in nuqs        |
+| `@destack/view/document`     | fonts, images, metadata and scripts                          |
+| `@destack/view/setting`      | the standard settings, such as `appearance` and `theme`      |
+| `@destack/view/motion`       | view transitions at the timing of the theme                  |
+| `@destack/view/primitives/*` | browser primitives, such as `clipboard` or `resize-observer` |
+
+### Frame
+
+Home frames the view of each app and draws the space around it.
+
+| Region            | Owner | What it shows                                        |
+| ----------------- | ----- | ---------------------------------------------------- |
+| rail              | Home  | the apps of the space                                |
+| sidebar           | app   | the navigation of the app                            |
+| main              | app   | the content of the app                               |
+| inspector         | app   | the side content of the app                          |
+| status bar, start | Home  | the statuses of Home, such as the sync and workflows |
+| status bar, end   | app   | the statuses of the app                              |
+
+A package declares each kind of status it shows with `defineStatus`.
+`useStatus` shows the status while its component is mounted, and updates it as it changes.
+
+```tsx
+import { t } from "@destack/locale";
+import { defineStatus, useStatus } from "@destack/view";
+
+declare const count: () => number;
+
+export const selection = defineStatus({ name: "selection", title: t`Selection`, priority: 20 });
+
+useStatus(selection, () => ({ text: `${count()} selected` }));
+```
+
+The bar shows the statuses of the highest `priority` that fit, and a right click on it hides or shows each one.
+A status shows these fields.
+
+| Field           | What it is                                                       |
+| --------------- | ---------------------------------------------------------------- |
+| `text`          | the text, at most `STATUS_TEXT` characters                       |
+| `icon`          | an icon of the icon set                                          |
+| `tone`          | `default`, `warning` or `danger`                                 |
+| `progress`      | a share from 0 to 1, or `indeterminate`                          |
+| `action`        | the action a click runs, else the arrow at the top of its panel  |
+| `rows`          | the rows a click opens in a panel, such as each running workflow |
+| `rows[].detail` | a row's muted line under its text                                |
+| `rows[].meta`   | a row's short value at its end, such as `1m 12s`, else its share |
+
+Home and a framed view talk over a `MessageChannel` of their own, which the view opens with `frame.connect` at the origin of its `host` parameter, and Home takes a port only from the window of its frame.
+`FRAME_METHODS` lists each method by noun and verb, with its side, its parameters and its answer.
+
+| Method        | From | Parameters                | Answer |
+| ------------- | ---- | ------------------------- | ------ |
+| `status.show` | app  | a `StatusItem`            | none   |
+| `status.hide` | app  | `{ status }`              | none   |
+| `sync.set`    | app  | `{ connection, waiting }` | none   |
+| `action.run`  | Home | `{ action }`              | `null` |
+
+### Scenarios
+
+`viewInteraction` adds the steps of a page to the general steps of a scenario, such as `wait`.
+A step finds its element by role and name, and its checks read the page after it.
+
+```tsx
+import { t } from "@destack/locale";
+import { defineScenario } from "@destack/scenario";
+import type { JSX } from "@destack/view";
+import { viewInteraction } from "@destack/view/scenario";
+
+/** A counter with a button that adds one. */
+declare function Counter(properties: { readonly start?: number }): JSX.Element;
+
+export const counterAdd = defineScenario({
+    of: Counter,
+    interaction: viewInteraction,
+    name: "add",
+    description: t`Add one to a counter with its button.`,
+    render: Counter,
+    when: [
+        {
+            click: { role: "button", name: "Add" },
+            then: [{ text: { role: "status" }, is: "1" }],
+        },
+    ],
+});
+```
+
+Each step does what a person does.
+
+| Step          | What it does                       |
+| ------------- | ---------------------------------- |
+| `focus`       | moves the focus to an element      |
+| `click`       | clicks an element                  |
+| `pointerMove` | moves the pointer onto an element  |
+| `pointerDown` | presses the pointer                |
+| `pointerUp`   | releases the pointer               |
+| `wheel`       | turns the wheel under the pointer  |
+| `press`       | presses a key, such as `Control+r` |
+| `fill`        | replaces the value of a field      |
+
+The file name sets where a scenario plays.
+
+| File                     | Where it plays |
+| ------------------------ | -------------- |
+| `*.scenario.tsx`         | a test DOM     |
+| `*.browser.scenario.tsx` | Chromium       |
+
+## Examples
+
+### Prerender a static site
+
+A static view prerenders its pages, and only its islands hydrate.
+
+```tsx
+import { t } from "@destack/locale";
+import { defineView } from "@destack/view/declare";
+
+// prerender two pages, hydrating only islands
+export const site = defineView({
+    name: "site",
+    title: t`Site`,
+    component: async () => ({ default: () => <p>Hello</p> }),
+    render: {
+        mode: "static",
+        origin: "https://example.com",
+        hydrate: "islands",
+        document: async () => ({ default: () => "<!doctype html>" }),
+        pages: async () => ({ paths: ["/", "/about/"] }),
+    },
+});
 ```
 
 ### Edit values with a form
 
-`useForm` edits some values, checks them by a schema and gives them to `submit`, which calls a method or does anything else.
-`useBlocker` holds navigation while the form has unsaved edits.
+`useForm` edits values, checks them with a schema and passes them to `submit`.
+`useBlocker` stops navigation while the form has unsaved edits.
 
 ```tsx
 import { schema } from "@destack/schema";
@@ -336,7 +534,7 @@ export function RenameNote(properties: {
 
 ### Keep a form's edits as a draft
 
-`useDraft` gives a form a key to keep its unsaved edits under.
+`useDraft` keeps the unsaved edits of a form under a key, on all devices of the person.
 
 ```tsx
 import { schema } from "@destack/schema";
@@ -358,9 +556,69 @@ export function useTitle(id: string, title: string, rename: (title: string) => P
 }
 ```
 
+### Bold the focused editor's selection
+
+`handle` runs `bold` in the focused editor, while it has a selection.
+
+```tsx
+import { t } from "@destack/locale";
+import { handle } from "@destack/view";
+import { defineAction } from "@destack/object";
+
+// declare bolding the selected text
+export const bold = defineAction({
+    name: "bold",
+    title: t`Bold`,
+    category: t`Format`,
+    keybinding: "mod+b",
+});
+
+/** Bold this editor's selection on the person's keys or from the palette, while it has focus. */
+export function Editor(properties: {
+    readonly hasSelection: () => boolean;
+    readonly bold: () => void;
+}) {
+    return (
+        <textarea
+            ref={handle(bold, {
+                run: () => properties.bold(),
+                isEnabled: properties.hasSelection,
+            })}
+        />
+    );
+}
+```
+
+### Draw an action's choices
+
+`useAction` lists the choices of an action, and marks the chosen ones.
+
+```tsx
+import type { Action } from "@destack/object";
+import { For, useAction } from "@destack/view";
+
+/** Render the choices of an action on the page as buttons. */
+export function Choices(properties: { readonly action: Action }) {
+    const own = useAction(() => ({ action: properties.action, element: null }));
+
+    return (
+        <For each={own.choices()}>
+            {(choice) => (
+                <button
+                    aria-pressed={own.isChosen(choice) ? "true" : "false"}
+                    onClick={() => own.start(choice.value)}
+                >
+                    {choice.title}
+                </button>
+            )}
+        </For>
+    );
+}
+```
+
 ### Set a page's metadata
 
-`Metadata` writes the head over the metadata of the pages around it, as in Next.js.
+`Metadata` sets the head of a page over the metadata around it.
 
 ```tsx
 import { Metadata } from "@destack/view/document";
@@ -377,7 +635,7 @@ export function PricingPage() {
 
 ### Load a third-party script
 
-`Script` loads a script once, however many components ask for it.
+`Script` loads a script once, for any number of components.
 
 ```tsx
 import { Script } from "@destack/view/document";
@@ -390,7 +648,7 @@ export function Analytics() {
 
 ### Keep state in the address
 
-`useQueryState` keeps a value in the search parameters, as nuqs does.
+`useQueryState` keeps a value in the search parameters.
 
 ```tsx
 import { parseAsInteger, useQueryState } from "@destack/view/router";
@@ -405,7 +663,7 @@ export function Pages() {
 
 ### Change a person's setting
 
-`useSetting` reads a person's setting, and sets it for them or for this device alone.
+`useSetting` reads a setting of the person, and sets it everywhere or on this device only.
 
 ```tsx
 import { appearance } from "@destack/view/setting";
@@ -431,7 +689,8 @@ export function Appearance() {
 
 ### Show a person's theme
 
-`theme` is the theme a person sees in every app, Destack's when null, and a page's visitors see its package's theme instead.
+`theme` is the theme of a person across every app, and null means the Destack theme.
+Visitors of a public page see the theme of its package instead.
 
 ```ts
 import { theme } from "@destack/view/setting";
@@ -447,33 +706,10 @@ export const chosen = theme.definition.schema.parse({
 });
 ```
 
-### Prerender a static site
-
-A static view prerenders its pages, and only its islands hydrate.
-
-```tsx
-import { t } from "@destack/locale";
-import { defineView } from "@destack/view/declare";
-
-// prerender two pages, hydrating only islands
-export const site = defineView({
-    name: "site",
-    title: t`Site`,
-    component: async () => ({ default: () => <p>Hello</p> }),
-    render: {
-        mode: "static",
-        origin: "https://example.com",
-        hydrate: "islands",
-        document: async () => ({ default: () => "<!doctype html>" }),
-        pages: async () => ({ paths: ["/", "/about/"] }),
-    },
-});
-```
-
 ### Animate a change in place
 
-`startViewTransition` runs a change as a view transition of one element, each given element morphing to its new place at the theme's timing.
-Where the person wants less motion, the change runs at once.
+`startViewTransition` runs a change as a view transition of one element, at the timing of the theme.
+Each given element morphs to its new place, and the change runs at once for people who want less motion.
 
 ```tsx
 import { createSignal, For } from "@destack/view";
@@ -533,7 +769,7 @@ export const noteHold = defineScenario({
 
 ### Show a scenario
 
-An origin serves a development build's preview page at `OriginPath.preview`, showing the scenario its query's `name` selects.
+A development build serves its preview page at `OriginPath.preview`, and the `name` parameter picks the scenario.
 
 ```ts
 import { OriginPath } from "@destack/package";
@@ -545,15 +781,47 @@ export function previewOf(origin: string): string {
 }
 ```
 
+## Conventions
+
+### Views
+
+Lay out `view/` by object type, then by view, and put views that show no object under the noun they act on.
+Every view folder holds the parts for that view only and a browser scenario of it, and a type folder holds the parts for one object of the type.
+
+| File                                       | What it holds                  |
+| ------------------------------------------ | ------------------------------ |
+| `view/task/item.tsx`                       | a part that shows one task     |
+| `view/task/list/view.ts`                   | the declaration of the view    |
+| `view/task/list/root.tsx`                  | the root component of the view |
+| `view/task/list/toolbar.tsx`               | a part of this view only       |
+| `view/task/list/view.browser.scenario.tsx` | the scenarios of the view      |
+| `view/account/sign-in/view.ts`             | a view that shows no object    |
+| `view/component/<part>.tsx`                | a part for several types       |
+
+Write each kind of view file in the same order.
+
+| File       | Order                                                                         |
+| ---------- | ----------------------------------------------------------------------------- |
+| `view.ts`  | the declaration of the view only                                              |
+| `root.tsx` | the root component: it reads the address, runs the queries and composes parts |
+| a part     | constants, styles, properties, the part, then its functions                   |
+
+Import a part of a kit by name, or the whole module as a namespace when a part has the same name.
+
+| Import                                          | When                                |
+| ----------------------------------------------- | ----------------------------------- |
+| `import { BoardItem } from "@destack/ui/board"` | by default                          |
+| `import * as board from "@destack/ui/board"`    | a part has the same name as `board` |
+
 ## Comparison
 
 ### Next.js
 
 Views, documents, fonts, images and metadata follow Next.js, on Solid 2.
 
-| Next.js                 | `@destack/view`              | Difference                                       |
-| ----------------------- | ---------------------------- | ------------------------------------------------ |
-| pages and layouts       | `defineView`                 | A view declares the object types it opens.       |
-| `fetch` and server data | `useSpace`, `useQuery`       | Queries stay current as the space's rows change. |
-| server actions          | `mutate`                     | Writes show at once, and settle on the server.   |
-| static export           | `render: { mode: "static" }` | Hydrates only islands, as Astro does.            |
+| Next.js                 | `@destack/view`              | Difference                                     |
+| ----------------------- | ---------------------------- | ---------------------------------------------- |
+| pages and layouts       | `defineView`                 | A view declares the object types it opens.     |
+| `fetch` and server data | `useClient`, `useQuery`      | Queries stay current as the objects change.    |
+| server actions          | `client.<type>.<method>`     | Writes show at once, and settle at their home. |
+| static export           | `render: { mode: "static" }` | Hydrates only islands.                         |

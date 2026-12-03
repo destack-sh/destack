@@ -3,7 +3,7 @@
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,
-    "description": "Carry HTTP requests over one WebSocket session between a machine and a relay, as a tunnel.",
+    "description": "Tunnel HTTP requests over one WebSocket session between a machine and a relay.",
     "exports": {
         ".": "./src/index.ts",
         "./error": "./src/error/index.ts"

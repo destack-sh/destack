@@ -6,23 +6,136 @@ Theme views with a page, an accent and ten hues, solved for contrast in light an
 
 `@destack/theme/tokens.stylex` is shadcn/ui's neutral roles and ten hues as StyleX constants, and `defineTheme` fills them in with Radix Themes' radius and scaling.
 
+1. **Themes**: declare a theme from a few seeds with `defineTheme`, or take a built-in one such as `destackTheme`.
+2. **Display**: compute a theme's custom properties for a person's `Display` with `Theme.variables`.
+3. **Tokens**: style views by role and meaning with `color`, `swatch`, `space` and the other constants of `tokens.stylex`.
+4. **Styles**: share text styles, control states and overlay transitions with `text`, `state` and `transition`.
+5. **Contrast**: check that every role reads on its ground with `Theme.requireContrast`.
+
+For example, this is how you declare a theme, display it in dark, style a card with its tokens, and check its contrast.
+
 ```ts
+import * as style from "@destack/style";
 import { DEFAULT_DISPLAY } from "@destack/theme";
 import { defineTheme } from "@destack/theme/declare";
+import { text } from "@destack/theme/text";
+import { color, space, swatch } from "@destack/theme/tokens.stylex";
 
-// declare a theme
+// declare a warm theme with an orange accent
 export const harbour = defineTheme({
     name: "harbour",
     base: "#8d8d86",
     accent: "#c2410c",
-    ground: {
-        light: { background: "#fbf7f0", foreground: "#2b2118", muted: "#efe7da" },
-        dark: { background: "#1c1712", foreground: "#efe6da", muted: "#2b241d" },
-    },
 });
 
-// compute its custom properties
-const variables = harbour.variables({ ...DEFAULT_DISPLAY, appearance: "dark" });
+// compute its custom properties for a dark display
+export const variables = harbour.variables({ ...DEFAULT_DISPLAY, appearance: "dark" });
+
+// style a card and its tag with the tokens
+const styles = style.create({
+    card: { backgroundColor: color.card, color: color.foreground, padding: space[4] },
+    tag: { backgroundColor: swatch.accentTint, color: swatch.accentTintText },
+});
+export const card = style.attrs(styles.card);
+export const tag = style.attrs(text.xs, styles.tag);
+
+// throw where a role reads below its floor
+harbour.requireContrast();
+```
+
+## Reference
+
+### Themes
+
+`defineTheme` declares a theme from seeds, and every field but `name` is optional.
+
+| Field     | What it sets                                                               |
+| --------- | -------------------------------------------------------------------------- |
+| `base`    | the seed of surfaces, text and lines, slate by default                     |
+| `accent`  | the seed of primary actions, checked controls, focus and the first series  |
+| `ground`  | the page, text and quiet fills by day and by night                         |
+| `hues`    | the seeds of the ten hues, Destack's for each one left out                 |
+| `radius`  | the corner treatment, `medium` by default                                  |
+| `scaling` | the interface scale, `100%` by default                                     |
+| `density` | the density a person's own density setting overrides, `regular` by default |
+| `fonts`   | the font stacks of interface and code text                                 |
+| `text`    | the text styles the theme changes, such as lighter headings                |
+| `roles`   | the roles the theme replaces with a palette's tone or explicit colors      |
+
+`@destack/theme/declare` exports Destack's own themes.
+
+| Export         | What it is                                 |
+| -------------- | ------------------------------------------ |
+| `destackTheme` | the default theme                          |
+| `THEMES`       | the nine moon themes, such as `titanTheme` |
+
+### Display
+
+`Theme.variables` computes a theme's custom properties for a person's `Display`.
+
+```ts
+import { DEFAULT_DISPLAY } from "@destack/theme";
+import { destackTheme } from "@destack/theme/declare";
+
+// the default theme in dark, with larger text
+const variables = destackTheme.variables({
+    ...DEFAULT_DISPLAY,
+    appearance: "dark",
+    textSize: "large",
+});
+```
+
+A `null` field takes the theme's value.
+
+| Field        | What it sets                                               |
+| ------------ | ---------------------------------------------------------- |
+| `appearance` | `light`, `dark`, or `system` for the device's              |
+| `textSize`   | the size of text                                           |
+| `density`    | the spacing of controls, or `null`                         |
+| `contrast`   | a level from `0` to `1`, or `system` for the device's      |
+| `motion`     | `full`, `reduced`, or `system` for the device's            |
+| `accent`     | a hue or a color in place of the theme's accent, or `null` |
+| `typeface`   | the interface typeface, or `null`                          |
+
+### Tokens
+
+`tokens.stylex` exports each kind of token as StyleX constants, such as `color`, `swatch` and `space`.
+
+```ts
+import * as style from "@destack/style";
+import { color, radius, space, swatch } from "@destack/theme/tokens.stylex";
+
+// style a card and its tag
+export const styles = style.create({
+    card: { backgroundColor: color.card, borderRadius: radius[2], padding: space[4] },
+    tag: { backgroundColor: swatch.cyanTint, color: swatch.cyanTintText },
+});
+```
+
+### Styles
+
+`text`, `state` and `transition` are shared StyleX styles for text, control states and overlays.
+
+```ts
+import * as style from "@destack/style";
+import { state } from "@destack/theme/state";
+import { text } from "@destack/theme/text";
+
+// a small button with the shared hover and focus ring
+export const button = [text.sm, state.hover, state.focus];
+export const attributes = style.attrs(button);
+```
+
+### Contrast
+
+`Theme.requireContrast` throws where a role reads below its APCA or WCAG floor.
+
+```ts
+import { destackTheme } from "@destack/theme/declare";
+
+// check the standard level, then measure muted text in dark
+destackTheme.requireContrast([0]);
+const lc = destackTheme.resolve("dark", 0).contrast("mutedForeground", "apca");
 ```
 
 ## Examples
@@ -165,7 +278,7 @@ titanTheme.requireContrast(); // every level
 
 ### Measure a contrast
 
-`Color.contrast` of `@destack/style` measures a color on another by APCA or WCAG, as Color.js does, and `Resolution.contrast` a role.
+`Color.contrast` of `@destack/style` measures a color on another by APCA or WCAG, and `Resolution.contrast` a role.
 
 ```ts
 import { Color } from "@destack/style";

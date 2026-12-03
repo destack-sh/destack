@@ -6,20 +6,13 @@ Compile Destack packages into one module output per runtime, and keep the builds
 
 `@destack/build` is Vite on Rolldown per package: sandboxed compilers, builds stored by digest, and images of the builds a package runs with.
 
-Workspaces build packages:
+1. **Workspaces**: open a checkout as a `Workspace` over a `CompilerPool`, and build its packages.
+2. **Extensions**: add Vite plugins to the packages that use a dependency with a `BuildExtension`.
+3. **Stores**: keep builds and images by digest in a `BuildStore`.
+4. **Remotes**: push and pull builds and images to and from a forge with a `RemoteBuildStore`.
+5. **Templates**: write a template package out as a new package with `Template`.
 
-- `Workspace`: a checkout's packages, each built once on its dependencies' builds.
-- `CompilerPool`: warm, sandboxed compilers, leased one package at a time.
-- `BuildExtension`: Vite plugins a dependency adds to the packages using it.
-- `Template`: a template package, written out as a new package.
-
-Stores keep builds and images:
-
-- `BuildStore` and `LocalBuildStore`: builds and images by digest, as an OCI registry keeps images.
-- `BuildImage`: a root build and the build of each package it runs with, from `@destack/package`.
-- `RemoteBuildStore`: pushes builds and images to a forge, and reads them for `pull`.
-
-Build a package, store it, and make an image of it with what it runs with:
+For example, this is how you build a package, store it, and make an image of it with what it runs with.
 
 ```ts
 import { CompilerPool, outputsOf, Workspace } from "@destack/build";
@@ -43,47 +36,9 @@ export async function buildAndLock(store: LocalBuildStore, directory: string) {
 
 ## Reference
 
-### Workspace
+### Workspaces
 
-`Workspace.open(directory, compilers, { resolver, selection, host })` reads a checkout once, and `workspace.package(directory)` takes a package with the units it requires.
-Each unit compiles only on a key miss, once per workspace, and the host's packages resolve to its images.
-
-| Verb                     | What it does                                                |
-| ------------------------ | ----------------------------------------------------------- |
-| `build(request)`         | builds the root with given outputs                          |
-| `imageUnits(options)`    | builds and makes an image of every unit, by name            |
-| `image(root, options)`   | makes an image of a root build with every build it requires |
-| `declarations(…)`, `index(…)` | evaluates the root's declarations or indexes its code |
-
-`isUnreleased` stamps each unit's build at `dev`, the version of unreleased code.
-
-### BuildStore
-
-| Verb                               | What it does                                                   |
-| ---------------------------------- | -------------------------------------------------------------- |
-| `put(build)`                       | stores a build's missing files, then its manifest              |
-| `putImage(image)`, `image(digest)` | stores or reads an image                                       |
-| `has(digests)`                     | tells which blobs the store has, one flag per digest           |
-| `read(objects)`, `write(entries)`  | reads or writes files, manifests and images as tarball entries |
-| `pull(source, root, runtimes)`     | pulls an image's or build's objects from another store         |
-| `record(digest)`                   | records an image whose blobs arrived, as a moved space's       |
-| `entriesOf(image)`                 | reads an image's builds by package name                        |
-| `referencing(digest)`              | lists the manifests and images referencing a blob or build     |
-| `fetch(request, mount)`            | serves manifests, files and the store's verbs below a mount    |
-
-A `LocalBuildStore` also lays out an image's tree for a runtime with `runTree`, and writes distribution layers with `writeLayer`.
-
-### RemoteBuildStore
-
-`new RemoteBuildStore(url, fetch)` is a build store another host serves over HTTP, with the same `has`, `read` and `write`.
-`push(store, images)` lists the images' objects, asks which the server has, and writes the rest in bounded uploads.
-`RemoteBuildStore.open(builds, fetch, image, crypto)` opens the root build of an image another host serves, refusing an image whose bytes do not match its digest.
-`attachments()` lists the files a build's server attached, as OCI's referrers API lists them.
-
-## Examples
-
-### Build named outputs
-
+`Workspace.open` reads a checkout once, and `Workspace.package(directory)` takes a package with the units it requires.
 Each output is a module for one runtime, and a browser output bundles its dependencies.
 
 ```ts
@@ -100,9 +55,61 @@ export async function buildBoth(opened: WorkspacePackage) {
 }
 ```
 
-### Push and pull an image
+Each unit compiles only on a key miss, and `isUnreleased` stamps its build at `dev`, the version of unreleased code.
 
-`push` writes only the objects the forge lacks, and `pull` reads an image in one read per round.
+| Verb                                      | What it does                                                |
+| ----------------------------------------- | ----------------------------------------------------------- |
+| `WorkspacePackage.build(request)`         | builds the root with given outputs                          |
+| `WorkspacePackage.imageUnits(options)`    | builds and makes an image of every unit, by name            |
+| `WorkspacePackage.image(root, options)`   | makes an image of a root build with every build it requires |
+| `WorkspacePackage.declarations`, `.index` | evaluates the root's declarations or indexes its code       |
+
+### Extensions
+
+A `BuildExtension` adds Vite plugins to the build of every package that depends on its package, which names it in `destack.json` under `build`.
+
+```ts
+import type { BuildExtension } from "@destack/package/build";
+
+// add no plugins yet, to every dependent package's build
+export const markdownExtension: BuildExtension = {
+    transform: () => [],
+};
+```
+
+### Stores
+
+A `BuildStore` keeps builds and images by digest, and a `BuildImage` is a root build with the build of each package it runs with.
+
+```ts
+import type { BuildStore } from "@destack/build/store";
+import type { Digest } from "@destack/schema";
+
+/** List the package names an image runs with. */
+export async function packagesOf(store: BuildStore, digest: Digest) {
+    const image = await store.image(digest);
+
+    return Object.keys(await store.entriesOf(image));
+}
+```
+
+`BuildStore.pull` reads an image in one read per round, and a `LocalBuildStore` also lays out run trees and distribution layers.
+
+| Verb                                           | What it does                                                   |
+| ---------------------------------------------- | -------------------------------------------------------------- |
+| `BuildStore.put(build)`                        | stores a build's missing files, then its manifest              |
+| `BuildStore.putImage(image)`, `.image(digest)` | stores or reads an image                                       |
+| `BuildStore.has(digests)`                      | tells which blobs the store has, one flag per digest           |
+| `BuildStore.read(objects)`, `.write(entries)`  | reads or writes files, manifests and images as tarball entries |
+| `BuildStore.pull(source, root, runtimes)`      | pulls an image's or build's objects from another store         |
+| `BuildStore.record(digest)`                    | records an image whose blobs arrived, such as a moved space's  |
+| `BuildStore.entriesOf(image)`                  | reads an image's builds by package name                        |
+| `BuildStore.referencing(digest)`               | lists the manifests and images referencing a blob or build     |
+| `BuildStore.fetch(request, mount)`             | serves manifests, files and the store's verbs below a mount    |
+
+### Remotes
+
+A `RemoteBuildStore` is a build store another host serves over HTTP, and `RemoteBuildStore.push` writes only the objects it lacks.
 
 ```ts
 import { RemoteBuildStore } from "@destack/build/store";
@@ -125,22 +132,17 @@ export async function pushThenPull(
 }
 ```
 
-### Add a build extension
+`RemoteBuildStore.open` refuses an image whose bytes do not match its digest.
 
-A package's `destack.json` names its extension in `build`.
+| Verb                                                  | What it does                                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------ |
+| `RemoteBuildStore.push(store, images)`                | writes the objects of images the server lacks, in bounded uploads  |
+| `RemoteBuildStore.open(builds, fetch, image, crypto)` | opens the root build of an image another host serves               |
+| `RemoteBuildStore.attachments()`                      | lists the files a build's server attached with OCI's referrers API |
 
-```ts
-import type { BuildExtension } from "@destack/package/build";
+### Templates
 
-// add no plugins yet, to every dependent package's build
-export const markdownExtension: BuildExtension = {
-    transform: () => [],
-};
-```
-
-### Create a package from a template
-
-`write` gives the new package a fresh identity.
+`Template.read` reads a template package, and `Template.write` writes it out with a fresh identity.
 
 ```ts
 import { Template } from "@destack/build/template";
@@ -163,9 +165,9 @@ export async function createSite(parameters: TemplateInput) {
 
 Outputs, plugins and the module graph follow Vite on Rolldown.
 
-| Vite                 | `@destack/build`         | Difference                                               |
-| -------------------- | ------------------------ | -------------------------------------------------------- |
-| one bundle of an app | a build per package      | Only a browser output bundles its dependencies.          |
-| a cache of a project | builds keyed by inputs   | A unit compiles only when its key misses, as Bazel does. |
-| `dist/`              | builds by digest, images | Stored and fetched as an OCI registry serves images.     |
-| plugins in a config  | `BuildExtension`         | A dependency adds plugins to the packages using it.      |
+| Vite                 | `@destack/build`         | Difference                                           |
+| -------------------- | ------------------------ | ---------------------------------------------------- |
+| one bundle of an app | a build per package      | Only a browser output bundles its dependencies.      |
+| a cache of a project | builds keyed by inputs   | A unit compiles only when its key misses.            |
+| `dist/`              | builds by digest, images | Stored and fetched as an OCI registry serves images. |
+| plugins in a config  | `BuildExtension`         | A dependency adds plugins to the packages using it.  |

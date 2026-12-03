@@ -6,26 +6,12 @@ Update installed Destack distributions from a signed release feed.
 
 `@destack/update` is a TUF client and publisher for Destack's releases: update sessions, file manifests, and signed feeds.
 
-Computers update their installation:
+1. **Distributions**: describe this computer's installation and the feed it follows with a `Distribution`.
+2. **Updates**: check, download, stage and activate a newer release in an `Updater`.
+3. **Releases**: identify a version for one target with a `Release`, and its files with a `Manifest`.
+4. **Publishing**: sign and write the feed with `SigningKey`, `TrustedRoot` and `SignedRepository`.
 
-- `Distribution`: this computer's installation and the feed it follows.
-- `Updater`: one locked update session.
-- `Update`: a newer release, ready to download.
-- `Release`: a version for one target triple.
-- `Manifest`: a release's files by digest.
-
-Devices:
-
-- `distribution`: a device's installed and staged versions.
-
-Publishers:
-
-- `SigningKey`: a TUF signing key, generated or imported from PEM.
-- `TrustedRoot`: the root metadata, signed by two of three root keys.
-- `SignedRepository`: the feed on disk.
-- `UpdateError`: the reasons an update or publication fails, checked with `UpdateError.is`.
-
-Check for a newer release, stage it, and activate it:
+For example, this is how you check for a newer release, stage it, and activate it.
 
 ```ts
 import type { Distribution } from "@destack/update";
@@ -48,9 +34,19 @@ export async function updateNow(distribution: Distribution) {
 
 ## Reference
 
-### Distribution
+### Distributions
 
-`new Distribution(options)` describes an installation.
+`new Distribution(options)` describes an installation, and a device's `distribution` object shows its installed and staged versions.
+
+```ts
+import type { Distribution } from "@destack/update";
+
+/** Read the installed release, and the one staged for activation. */
+export async function versions(distribution: Distribution) {
+    return { installed: await distribution.installed(), staged: await distribution.staged() };
+}
+```
+
 A development build has no installed distribution, so its device refuses every update.
 
 | Option         | What it is                                                                            |
@@ -64,65 +60,21 @@ A development build has no installed distribution, so its device refuses every u
 | `profile`      | the `Profile`: `release` or `local`, with its command, identity and default universe  |
 | `environment`  | the files, processes and host the update runs on                                      |
 
-| Verb                               | What it does                                                    |
-| ---------------------------------- | --------------------------------------------------------------- |
-| `open()`                           | opens a locked `Updater`, refusing an installation that changed |
-| `stage(source)`                    | downloads and stages the newest release when it is newer        |
-| `installed()`                      | reads the installed release                                     |
-| `staged()`                         | reads the release staged for activation, if any                 |
-| `register(record)`, `record()`     | writes or reads how the distribution was installed              |
-| `link(options)`, `unlink(options)` | adds the command to the user's shell and menus, or removes it   |
-| `toolchain()`                      | reads the toolchain the release bundles                         |
+`Distribution.stage` checks, downloads and stages in one locked session.
 
-### Updater
+| Verb                                             | What it does                                                    |
+| ------------------------------------------------ | --------------------------------------------------------------- |
+| `Distribution.open()`                            | opens a locked `Updater`, refusing an installation that changed |
+| `Distribution.stage(source)`                     | downloads and stages the newest release when it is newer        |
+| `Distribution.installed()`                       | reads the installed release                                     |
+| `Distribution.staged()`                          | reads the release staged for activation, if any                 |
+| `Distribution.register(record)`, `.record()`     | writes or reads how the distribution was installed              |
+| `Distribution.link(options)`, `.unlink(options)` | adds the command to the user's shell and menus, or removes it   |
+| `Distribution.toolchain()`                       | reads the toolchain the release bundles                         |
 
-An `Updater` holds the installation lock until disposed.
+### Updates
 
-| Verb                                              | What it does                                                                                         |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `check()`                                         | answers an `Update` for a newer authenticated release, or `undefined`                                |
-| `stage(download)`                                 | verifies a download, running its `destack --version --json`, and stages it beside the active release |
-| `activate(staged)`                                | refreshes trust, then makes a staged release the installed one                                       |
-| `current()`                                       | reads the installed release                                                                          |
-| `staged()`                                        | reads the staged release                                                                             |
-| `update.download({ source, signal, onProgress })` | downloads a release's files, copying the ones the installation or `source` has                       |
-
-### Release
-
-A `Release` is `{ version, target }`, and `compare` orders releases by version.
-`Release.target(platform, architecture)` reads a target from Node's names, such as `("darwin", "arm64")`.
-
-| Target                      | System                 |
-| --------------------------- | ---------------------- |
-| `aarch64-apple-darwin`      | macOS on Apple silicon |
-| `x86_64-apple-darwin`       | macOS on Intel         |
-| `x86_64-pc-windows-msvc`    | Windows                |
-| `aarch64-unknown-linux-gnu` | Linux on ARM           |
-| `x86_64-unknown-linux-gnu`  | Linux on x86           |
-
-### Manifest
-
-A manifest is JSON of `files` (`path`, `digest`, `size`, `mode`) and `links` (`path`, `target`).
-`checkout(directory, { blobs, sources, signal, onProgress })` copies the files it has locally, and fetches the rest.
-
-### Publishing
-
-`@destack/update/publish` writes the feed's TUF metadata: a root signed by two of three offline keys, and one online key per other role.
-Targets last 365 days, and snapshots and timestamps 14.
-
-| Verb                                                                                   | What it does                                                   |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `SigningKey.generate(scheme, crypto)`, `SigningKey.import(pem, crypto)`                | creates or reads a signing key                                 |
-| `key.sign(metadata)`                                                                   | adds the key's signature to metadata                           |
-| `TrustedRoot.create(version, roots, keys, expires, environment)`                       | creates an unsigned root over the public keys                  |
-| `TrustedRoot.verify`, `authenticate`, `read`                                           | checks a root or a rotation against both quorums, or reads one |
-| `SignedRepository.create(directory, revision, root, keys, distributions, environment)` | publishes releases, toolchains and installers                  |
-| `SignedRepository.renew(directory, revision, root, keys, targets, environment)`        | signs the existing targets again before they lapse             |
-| `SignedRepository.read`, `write`                                                       | reads and authenticates the feed, or writes new targets        |
-
-## Examples
-
-### Show download progress
+An `Updater` locks the installation until disposed, and `Update.download` reports the bytes received out of the signed total.
 
 `download` reports the bytes received out of the signed total.
 
@@ -147,7 +99,61 @@ export async function stageWithProgress(updater: Updater, signal: AbortSignal) {
 }
 ```
 
-### Sign a feed's root
+`destack self update` does the same from the terminal, and `--stage` stops after staging.
+
+```sh
+destack self update --stage
+destack self update
+```
+
+The updater verifies every download against the feed before it stages it.
+
+| Verb                                              | What it does                                                                                         |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `Updater.check()`                                 | answers an `Update` for a newer authenticated release, or `undefined`                                |
+| `Updater.stage(download)`                         | verifies a download, running its `destack --version --json`, and stages it beside the active release |
+| `Updater.activate(staged)`                        | refreshes trust, then makes a staged release the installed one                                       |
+| `Updater.current()`                               | reads the installed release                                                                          |
+| `Updater.staged()`                                | reads the staged release                                                                             |
+| `Update.download({ source, signal, onProgress })` | downloads a release's files, copying the ones the installation or `source` has                       |
+
+### Releases
+
+#### Release
+
+A `Release` is `{ version, target }`, and `Release.target(platform, architecture)` reads a target from Node's names.
+
+```ts
+import { Release } from "@destack/update";
+
+// read the target of macOS on Apple silicon, "aarch64-apple-darwin"
+export const target = Release.target("darwin", "arm64");
+```
+
+`Release.compare` orders releases by version.
+
+| Target                      | System                 |
+| --------------------------- | ---------------------- |
+| `aarch64-apple-darwin`      | macOS on Apple silicon |
+| `x86_64-apple-darwin`       | macOS on Intel         |
+| `x86_64-pc-windows-msvc`    | Windows                |
+| `aarch64-unknown-linux-gnu` | Linux on ARM           |
+| `x86_64-unknown-linux-gnu`  | Linux on x86           |
+
+#### Manifest
+
+A `Manifest` is a release's `files` by digest and its `links`, and `Manifest.checkout` copies the files it has locally and fetches the rest.
+
+```json
+{
+    "files": [{ "path": "bin/destack", "digest": "9f2c…", "size": 81234176, "mode": 493 }],
+    "links": [{ "path": "bin/dstk", "target": "destack" }]
+}
+```
+
+### Publishing
+
+`@destack/update/publish` writes the feed's TUF metadata: a root signed by two of three offline keys, and one online key per other role.
 
 `TrustedRoot.create` builds a root over the online keys, signed by two of three root keys.
 
@@ -176,14 +182,17 @@ for (const key of rootKeys.slice(0, 2)) {
 }
 ```
 
-### Update from the terminal
+Targets last 365 days, and snapshots and timestamps 14.
 
-`destack self update` stages the newest release and restarts into it, and `--stage` stops after staging.
-
-```sh
-destack self update --stage
-destack self update
-```
+| Verb                                                                                   | What it does                                                   |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `SigningKey.generate(scheme, crypto)`, `SigningKey.import(pem, crypto)`                | creates or reads a signing key                                 |
+| `SigningKey.sign(metadata)`                                                            | adds the key's signature to metadata                           |
+| `TrustedRoot.create(version, roots, keys, expires, environment)`                       | creates an unsigned root over the public keys                  |
+| `TrustedRoot.verify`, `.authenticate`, `.read`                                         | checks a root or a rotation against both quorums, or reads one |
+| `SignedRepository.create(directory, revision, root, keys, distributions, environment)` | publishes releases, toolchains and installers                  |
+| `SignedRepository.renew(directory, revision, root, keys, targets, environment)`        | signs the existing targets again before they lapse             |
+| `SignedRepository.read`, `.write`                                                      | reads and authenticates the feed, or writes new targets        |
 
 ## Comparison
 
@@ -207,6 +216,6 @@ Daily checks, background staging and restart prompts follow Sparkle.
 | Sparkle                 | `@destack/update`              | Difference                                                |
 | ----------------------- | ------------------------------ | --------------------------------------------------------- |
 | the appcast             | the TUF feed                   | Signed metadata with key rotation instead of an RSS feed. |
-| "Check for Updates…"    | `distribution.checkForUpdates` | The same, as a command of the device's `distribution`.    |
+| "Check for Updates…"    | `distribution.checkForUpdates` | The same, a command of the device's `distribution`.       |
 | "Install and Relaunch"  | `distribution.restartToUpdate` | Restarts the machine and relaunches the desktop.          |
 | automatic checks, daily | the machine's daily `stage`    | The same.                                                 |

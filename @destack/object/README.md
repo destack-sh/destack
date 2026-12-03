@@ -284,7 +284,7 @@ export const task = defineObject({
 });
 ```
 
-Each trait takes its own options, as the examples show.
+Each trait takes its own options.
 
 | Trait          | What it does                                             | Example                                                     |
 | -------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
@@ -420,12 +420,12 @@ const priority = field.enum({
 
 The values of a choice come from code or from people.
 
-| Values                   | Declared as                                                                            |
-| ------------------------ | -------------------------------------------------------------------------------------- |
-| fixed in code            | ``field.enum({ low: { title: t`Low`, icon: "arrow-down", color: "gray" } })``          |
-| fixed in code, as states | ``field.state({ initial, final, transitions, states: { open: { title: t`Open` } } })`` |
-| chosen by people         | an object type with `presentable` and `orderable`, and `field.reference` to it         |
-| never shown              | `field.enum(["current", "staged"])`                                                    |
+| Values                  | Declared as                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------- |
+| fixed in code           | ``field.enum({ low: { title: t`Low`, icon: "arrow-down", color: "gray" } })``          |
+| fixed in code as states | ``field.state({ initial, final, transitions, states: { open: { title: t`Open` } } })`` |
+| chosen by people        | an object type with `presentable` and `orderable`, and `field.reference` to it         |
+| never shown             | `field.enum(["current", "staged"])`                                                    |
 
 Lists, pickers, mentions and the command line show the title of each object.
 A type takes its title from the first available source.
@@ -554,7 +554,7 @@ Each standard method takes the permission it requires.
 | `delete`      | deletes one object                                         |
 | `deleteMany`  | deletes every matching object                              |
 
-`method.query` and `method.mutation` declare methods of a type's own, as tRPC does.
+`method.query` and `method.mutation` declare methods of a type's own.
 
 ```ts
 import { t } from "@destack/locale";
@@ -806,7 +806,7 @@ Each method decides when a change composes with the previous one.
 | `update`                | it changes the same object                          |
 | `move`                  | it moves the same object                            |
 | text `edit`             | it types or deletes next to the previous characters |
-| `mutation({ compose })` | `compose(previous, next)` returns one step          |
+| `mutation({ compose })` | its `compose` returns one step for both             |
 | any other method        | never                                               |
 
 ### Actions
@@ -871,7 +871,7 @@ interface ActionDefinition<Variables> {
 }
 ```
 
-`keybinding` is one key combination or several, and it can differ on Macs, as `key` and `mac` do in VS Code.
+`keybinding` is one key combination or several, and it can differ on Macs.
 Menus show the first combination, and the choice of a person replaces them all.
 
 | Keybinding                                        | Runs the action on                                 |
@@ -1652,7 +1652,7 @@ Put each object type in `object/<type>.ts`, and the package value in `package.ts
 
 ### Convex
 
-Methods, reactive queries and optimistic writes basically follow Convex.
+Methods, reactive queries and optimistic writes follow Convex.
 
 | Convex                  | `@destack/object`                 | Difference                                              |
 | ----------------------- | --------------------------------- | ------------------------------------------------------- |

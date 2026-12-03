@@ -6,25 +6,13 @@ Prove who a principal is and keep the keys proving it.
 
 `@destack/identity` is a small key management service with jose's tokens: keyrings, labels, identities, proofs, and AWS KMS roots.
 
-A process keeps its keys:
+1. **Keyrings**: encrypt and derive keys under a `Label` with a `Keyring`, kept in a `Keychain`.
+2. **Recipients**: seal bytes to a `Recipient`'s P-256 key.
+3. **Identities**: sign and rotate an `Identity`'s keys with `IdentityOperation`s, and prove key possession with a `Proof`.
+4. **Tokens**: sign, encrypt and verify tokens and key sets with `Jws`, `Jwe`, `Jwt` and `Jwks`.
+5. **AWS**: keep root keys under an AWS KMS key, and sign requests to AWS.
 
-- `Keyring`: versioned root keys that encrypt and derive under a label.
-- `Label`: a key's purpose and binding, such as `@destack/db/column`.
-- `Keychain`: a computer's secrets by name.
-- `Recipient`: a P-256 key others seal bytes to.
-
-Spaces and machines prove who they are:
-
-- `Identity` and `IdentityOperation`: signing and rotation keys, changed by signed operations, as in did:plc.
-- `Proof`: a proof of key possession, after DPoP.
-- `Jws`, `Jwe`, `Jwt` and `Jwks`: signed and encrypted tokens and key sets, as in jose.
-
-AWS hosts:
-
-- `AwsKms` and `Envelope`: root keys under an AWS KMS key.
-- `AwsSigner`: signs requests to AWS with Signature Version 4.
-
-Generate a keyring, encrypt a secret under a label, and seal it to a recipient:
+For example, this is how you generate a keyring, encrypt a secret under a label, and seal it to a recipient.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -47,156 +35,32 @@ const sealed = await Recipient.of(recipient.key, environment).seal(plaintext, la
 
 ## Reference
 
-### Keyring
+### Keyrings
+
+#### Keyring
 
 A `Keyring` encrypts under its active root key, and decrypts under the version a ciphertext names.
-A ciphertext is a compact JWE bound to its `Label`.
-
-| Verb                         | What it does                                                   |
-| ---------------------------- | -------------------------------------------------------------- |
-| `encrypt(plaintext, label)`  | encrypts bytes under the active root key                       |
-| `decrypt(ciphertext, label)` | decrypts bytes under the root key version the ciphertext names |
-| `derive(label)`              | derives a 256-bit secret, with HKDF-SHA256                     |
-| `derivePrivateKey(label)`    | derives a P-256 private key, as a JSON Web Key                 |
-| `deriveEach(label)`          | derives the secret under each root key version, newest first   |
-
-`LocalKeyring` keeps its root keys as text, in a process's secret or a keychain:
-
-| Verb                                                        | What it does                                         |
-| ----------------------------------------------------------- | ---------------------------------------------------- |
-| `LocalKeyring.generate(environment)`                        | writes a new keyset with its first root key          |
-| `LocalKeyring.read(text, environment)`                      | opens a keyset                                       |
-| `LocalKeyring.open(keychain, name, environment)`            | opens the keyset a keychain stores, creating it once |
-| `LocalKeyring.rotate(keychain, name, environment)`          | adds a new active root key beside the others         |
-| `LocalKeyring.retire(keychain, name, version, environment)` | forgets an inactive root key version                 |
-| `LocalKeyring.import(active, values, environment)`          | opens independently generated 256-bit root keys      |
-
-### Label
-
-A `Label` is `{ label, context }`: a package-namespaced purpose, and what the key binds to.
-It encodes as MLS labels do: `destack 1.0 ` and the label after a one-byte length, then the context after a two-byte length.
-
-### Keychain
-
-`Keychain.update(keychain, name, change)` changes one secret, retrying a lost race.
-
-| Verb                                                        | What it does                                                 |
-| ----------------------------------------------------------- | ------------------------------------------------------------ |
-| `load(name)`                                                | reads a secret, or `undefined`                               |
-| `save(name, value)`, `remove(name)`                         | writes or removes a secret                                   |
-| `saveIf(name, expected, value)`, `removeIf(name, expected)` | writes or removes a secret that still has the expected value |
-| `lock(name)`                                                | holds a secret's lock until disposed                         |
-
-| Keychain                                                       | Where it stores                                             |
-| -------------------------------------------------------------- | ----------------------------------------------------------- |
-| `new BunKeychain(service, files, { kind: "system" })`          | the system's Keychain, Credential Manager or Secret Service |
-| `new BunKeychain(service, files, { kind: "file", directory })` | a file per service, for a computer without a keychain       |
-| `new MemoryKeychain(secrets)`                                  | memory, lost with the process                               |
-
-### Recipient
-
-A `Recipient` is a P-256 public key as base64.
-
-| Verb                                            | What it does                                                  |
-| ----------------------------------------------- | ------------------------------------------------------------- |
-| `Recipient.generate(environment)`               | creates a recipient with a fresh key pair                     |
-| `Recipient.derive(deriver, label, environment)` | derives a recipient from a keyring under a label              |
-| `Recipient.of(key, environment)`                | reads a recipient's public key, to seal to it                 |
-| `seal(plaintext, label)`                        | encrypts bytes to the recipient as a compact JWE with ECDH-ES |
-| `open(ciphertext, label)`                       | decrypts bytes sealed to the recipient                        |
-
-### Identity
-
-An `Identity` has up to three signing keys, up to five rotation keys, and its operation's digest.
-An `IdentityOperation` sets a `subject`'s next keys after the `previous` operation, signed by a rotation key.
-
-| Verb                                                     | What it does                                                            |
-| -------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `IdentityOperation.sign(operation, rotationKey, crypto)` | signs an operation with an Ed25519 or P-256 rotation key                |
-| `IdentityOperation.verify(signed, rotationKeys, crypto)` | answers the priority of the rotation key that signed it, or `undefined` |
-| `IdentityOperation.read(signed)`                         | reads an operation without verifying it                                 |
-| `IdentityOperation.digest(signed, crypto)`               | digests an operation, as the next one names it                          |
-
-### Proof
-
-A `Proof` is an ES256 JWT of type `key-proof+jwt`, keyed by RFC 7638 thumbprint.
-
-| Verb                                                                    | What it does                                                  |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `Proof.sign(privateKey, publicKey, subject, now, environment, request)` | signs a proof for a subject, and a request if given           |
-| `Proof.read(token)`, `Proof.is(token)`                                  | reads a proof, or reports whether a token is one              |
-| `proof.verify(key, subject, now, crypto, request)`                      | verifies the signature, the subject, the time and the request |
-
-### Tokens
-
-`Jws`, `Jwe`, `Jwt` and `Jwks` follow jose, with the algorithms `ES256`, `ES384`, `EdDSA`, `Ed25519`, `RS256` and `HS256`.
-
-| Verb                                                                               | What it does                                                           |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `Jwt.sign(claims, header, key, crypto)`                                            | signs claims as a compact JWS                                          |
-| `Jwt.verify(token, keys, options, crypto)`                                         | verifies the signature and the claims, answering `{ header, claims }`  |
-| `Jws.sign`, `Jws.verify`, `Jws.header`, `Jws.payload`                              | signs, verifies and reads compact JWS                                  |
-| `Jws.importJwk(jwk, algorithm, crypto)`, `Jws.importPkcs8(pem, algorithm, crypto)` | imports a key to sign or verify with                                   |
-| `Jwe.encrypt`, `Jwe.decrypt`                                                       | encrypts and decrypts compact JWE with `A256GCMKW` or `ECDH-ES+A256KW` |
-| `Jwks.local(set, crypto)`                                                          | finds a token's keys in a key set                                      |
-| `Jwks.remote(url, options, environment)`                                           | finds a token's keys in a fetched key set, cached for `maxAge`         |
-
-`Jwt.verify` takes these options:
-
-| Option           | What it checks                                   |
-| ---------------- | ------------------------------------------------ |
-| `algorithms`     | the algorithms the signature may use             |
-| `now`            | the time of the check, in epoch milliseconds     |
-| `issuer`         | the issuers the token may come from              |
-| `audience`       | the audiences, one of which the token must name  |
-| `subject`        | the subject the token must name                  |
-| `typ`            | the type the header must declare                 |
-| `requiredClaims` | the claims the token must have                   |
-| `maxTokenAge`    | the longest age since its issue time, in seconds |
-| `clockTolerance` | the seconds its times may be off by              |
-
-### AWS
-
-`@destack/identity/aws` keeps root keys under an AWS KMS key, and signs AWS requests.
-
-| Noun        | What it does                                                                                    |
-| ----------- | ----------------------------------------------------------------------------------------------- |
-| `Envelope`  | generates, encrypts and opens a keyring's text, in the clear for `"local"` or under `"aws-kms"` |
-| `AwsKms`    | calls KMS's `Encrypt` and `Decrypt` with an encryption context                                  |
-| `AwsSigner` | signs and presigns requests with Signature Version 4                                            |
-
-## Examples
-
-### Verify a token against a remote key set
-
-`Jwks.remote` caches a fetched key set, and `Jwt.verify` checks the signature and the claims.
 
 ```ts
-import { BunEnvironment } from "@destack/environment/bun";
-import { Jwks, Jwt } from "@destack/identity";
+import type { Keyring } from "@destack/identity";
 
-/** Verify a machine's token for the relay, answering its subject. */
-export async function verifyMachine(token: string, keysUrl: URL): Promise<string | undefined> {
-    // fetch the issuer's key set
-    const environment = BunEnvironment.system;
-    const options = { fetch, maxAge: 600_000, cooldown: 30_000, timeout: 5000 };
-    const keys = Jwks.remote(keysUrl, options, environment);
-
-    // verify the signature, the audience and the time
-    const { claims } = await Jwt.verify(
-        token,
-        keys,
-        { algorithms: ["ES256"], audience: "relay", now: environment.clock.now() },
-        environment.crypto,
-    );
-
-    return claims.sub;
+/** Derive a space's column key. */
+export async function columnKey(keyring: Keyring, space: string) {
+    return await keyring.derive({ label: "@destack/db/column", context: space });
 }
 ```
 
-### Keep a keyring in the keychain
+A ciphertext is a compact JWE bound to its `Label`.
 
-`LocalKeyring.open` creates the keyring once, and `rotate` adds an active root key.
+| Verb                                 | What it does                                                   |
+| ------------------------------------ | -------------------------------------------------------------- |
+| `Keyring.encrypt(plaintext, label)`  | encrypts bytes under the active root key                       |
+| `Keyring.decrypt(ciphertext, label)` | decrypts bytes under the root key version the ciphertext names |
+| `Keyring.derive(label)`              | derives a 256-bit secret, with HKDF-SHA256                     |
+| `Keyring.derivePrivateKey(label)`    | derives a P-256 private key in JSON Web Key form               |
+| `Keyring.deriveEach(label)`          | derives the secret under each root key version, newest first   |
+
+`LocalKeyring` keeps its root keys as text, in a process's secret or a keychain, and `LocalKeyring.open` creates them once.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -212,9 +76,93 @@ const keyring = await LocalKeyring.open(keychain, "root", environment);
 const machineKey = await keyring.derivePrivateKey({ label: "@example/machine", context: "" });
 ```
 
-### Rotate an identity's signing key
+`LocalKeyring.rotate` adds an active root key beside the others.
 
-An operation names the new signing key first, and the current rotation key signs it.
+| Verb                                                        | What it does                                         |
+| ----------------------------------------------------------- | ---------------------------------------------------- |
+| `LocalKeyring.generate(environment)`                        | writes a new keyset with its first root key          |
+| `LocalKeyring.read(text, environment)`                      | opens a keyset                                       |
+| `LocalKeyring.open(keychain, name, environment)`            | opens the keyset a keychain stores, creating it once |
+| `LocalKeyring.rotate(keychain, name, environment)`          | adds a new active root key beside the others         |
+| `LocalKeyring.retire(keychain, name, version, environment)` | forgets an inactive root key version                 |
+| `LocalKeyring.import(active, values, environment)`          | opens independently generated 256-bit root keys      |
+
+#### Label
+
+A `Label` is `{ label, context }`: a package-namespaced purpose, and what the key binds to.
+It encodes as MLS labels do: `destack 1.0 ` and the label after a one-byte length, then the context after a two-byte length.
+
+```ts
+import type { Label } from "@destack/identity";
+
+// the key of a space's encrypted columns
+export const label: Label = { label: "@destack/db/column", context: "space-0199…" };
+```
+
+#### Keychain
+
+A `Keychain` keeps a computer's secrets by name, and `Keychain.update(keychain, name, change)` changes one, retrying a lost race.
+
+```ts
+import { type Keychain } from "@destack/identity";
+
+/** Read a stored token, or nothing. */
+export async function token(keychain: Keychain) {
+    return await keychain.load("token");
+}
+```
+
+`Keychain.saveIf` writes only while no one changed the secret.
+
+| Verb                                                                  | What it does                                                 |
+| --------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `Keychain.load(name)`                                                 | reads a secret, or `undefined`                               |
+| `Keychain.save(name, value)`, `.remove(name)`                         | writes or removes a secret                                   |
+| `Keychain.saveIf(name, expected, value)`, `.removeIf(name, expected)` | writes or removes a secret that still has the expected value |
+| `Keychain.lock(name)`                                                 | holds a secret's lock until disposed                         |
+
+A computer without a keychain keeps a file per service.
+
+| Keychain                                                       | Where it stores                                             |
+| -------------------------------------------------------------- | ----------------------------------------------------------- |
+| `new BunKeychain(service, files, { kind: "system" })`          | the system's Keychain, Credential Manager or Secret Service |
+| `new BunKeychain(service, files, { kind: "file", directory })` | a file per service, for a computer without a keychain       |
+| `new MemoryKeychain(secrets)`                                  | memory, lost with the process                               |
+
+### Recipients
+
+A `Recipient` is a P-256 public key as base64, and `Recipient.seal` encrypts bytes to it.
+
+```ts
+import { BunEnvironment } from "@destack/environment/bun";
+import { Recipient } from "@destack/identity";
+
+// seal a note to a recipient's key
+const environment = BunEnvironment.system;
+const { key } = await Recipient.generate(environment);
+const label = { label: "@example/notes/share", context: "note-1" };
+export const sealed = await Recipient.of(key, environment).seal(
+    new TextEncoder().encode("hi"),
+    label,
+);
+```
+
+`Recipient.derive` makes a recipient from a keyring under a label.
+
+| Verb                                            | What it does                                                  |
+| ----------------------------------------------- | ------------------------------------------------------------- |
+| `Recipient.generate(environment)`               | creates a recipient with a fresh key pair                     |
+| `Recipient.derive(deriver, label, environment)` | derives a recipient from a keyring under a label              |
+| `Recipient.of(key, environment)`                | reads a recipient's public key, to seal to it                 |
+| `Recipient.seal(plaintext, label)`              | encrypts bytes to the recipient as a compact JWE with ECDH-ES |
+| `Recipient.open(ciphertext, label)`             | decrypts bytes sealed to the recipient                        |
+
+### Identities
+
+#### Identity
+
+An `Identity` has up to three signing keys, up to five rotation keys, and its operation's digest.
+An `IdentityOperation` sets a `subject`'s next keys after the `previous` operation, signed by a rotation key.
 
 ```ts
 import type { Crypto } from "@destack/environment";
@@ -241,11 +189,121 @@ export async function rotateSigningKey(
 }
 ```
 
+The operation names the new signing key first.
+
+| Verb                                                     | What it does                                                            |
+| -------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `IdentityOperation.sign(operation, rotationKey, crypto)` | signs an operation with an Ed25519 or P-256 rotation key                |
+| `IdentityOperation.verify(signed, rotationKeys, crypto)` | answers the priority of the rotation key that signed it, or `undefined` |
+| `IdentityOperation.read(signed)`                         | reads an operation without verifying it                                 |
+| `IdentityOperation.digest(signed, crypto)`               | digests an operation for the next one to name                           |
+
+#### Proof
+
+A `Proof` is an ES256 JWT of type `key-proof+jwt`, keyed by RFC 7638 thumbprint, after DPoP.
+
+```ts
+import { Proof } from "@destack/identity";
+
+/** Tell a proof from another token. */
+export function isProof(token: string) {
+    return Proof.is(token);
+}
+```
+
+`Proof.verify` checks the request too when the proof signs one.
+
+| Verb                                                                    | What it does                                                  |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `Proof.sign(privateKey, publicKey, subject, now, environment, request)` | signs a proof for a subject, and a request if given           |
+| `Proof.read(token)`, `Proof.is(token)`                                  | reads a proof, or reports whether a token is one              |
+| `Proof.verify(key, subject, now, crypto, request)`                      | verifies the signature, the subject, the time and the request |
+
+### Tokens
+
+`Jws`, `Jwe`, `Jwt` and `Jwks` follow jose, and `Jwks.remote` caches a fetched key set.
+
+```ts
+import { BunEnvironment } from "@destack/environment/bun";
+import { Jwks, Jwt } from "@destack/identity";
+
+/** Verify a machine's token for the relay, answering its subject. */
+export async function verifyMachine(token: string, keysUrl: URL): Promise<string | undefined> {
+    // fetch the issuer's key set
+    const environment = BunEnvironment.system;
+    const options = { fetch, maxAge: 600_000, cooldown: 30_000, timeout: 5000 };
+    const keys = Jwks.remote(keysUrl, options, environment);
+
+    // verify the signature, the audience and the time
+    const { claims } = await Jwt.verify(
+        token,
+        keys,
+        { algorithms: ["ES256"], audience: "relay", now: environment.clock.now() },
+        environment.crypto,
+    );
+
+    return claims.sub;
+}
+```
+
+They take the algorithms `"ES256"`, `"ES384"`, `"EdDSA"`, `"Ed25519"`, `"RS256"` and `"HS256"`.
+
+| Verb                                                                               | What it does                                                           |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `Jwt.sign(claims, header, key, crypto)`                                            | signs claims as a compact JWS                                          |
+| `Jwt.verify(token, keys, options, crypto)`                                         | verifies the signature and the claims, answering `{ header, claims }`  |
+| `Jws.sign`, `Jws.verify`, `Jws.header`, `Jws.payload`                              | signs, verifies and reads compact JWS                                  |
+| `Jws.importJwk(jwk, algorithm, crypto)`, `Jws.importPkcs8(pem, algorithm, crypto)` | imports a key to sign or verify with                                   |
+| `Jwe.encrypt`, `Jwe.decrypt`                                                       | encrypts and decrypts compact JWE with `A256GCMKW` or `ECDH-ES+A256KW` |
+| `Jwks.local(set, crypto)`                                                          | finds a token's keys in a key set                                      |
+| `Jwks.remote(url, options, environment)`                                           | finds a token's keys in a fetched key set, cached for `maxAge`         |
+
+`Jwt.verify` takes these options.
+
+| Option           | What it checks                                   |
+| ---------------- | ------------------------------------------------ |
+| `algorithms`     | the algorithms the signature may use             |
+| `now`            | the time of the check, in epoch milliseconds     |
+| `issuer`         | the issuers the token may come from              |
+| `audience`       | the audiences, one of which the token must name  |
+| `subject`        | the subject the token must name                  |
+| `typ`            | the type the header must declare                 |
+| `requiredClaims` | the claims the token must have                   |
+| `maxTokenAge`    | the longest age since its issue time, in seconds |
+| `clockTolerance` | the seconds its times may be off by              |
+
+### AWS
+
+`@destack/identity/aws` keeps root keys under an AWS KMS key, and signs AWS requests.
+
+```ts
+import { BunEnvironment } from "@destack/environment/bun";
+import { Envelope } from "@destack/identity/aws";
+
+// keep a machine's root keys in the clear, for a local run
+const environment = BunEnvironment.system;
+const envelope = new Envelope(
+    { kind: "local" },
+    Envelope.machine("laptop"),
+    undefined,
+    environment,
+);
+export const keyring = await envelope.keyring(await envelope.generate(environment), environment);
+```
+
+An `"aws-kms"` envelope names the key's `region` and `keyId`.
+
+| Noun        | What it does                                                                                    |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `Envelope`  | generates, encrypts and opens a keyring's text, in the clear for `"local"` or under `"aws-kms"` |
+| `AwsKms`    | calls KMS's `"Encrypt"` and `"Decrypt"` actions with an encryption context                      |
+| `AwsSigner` | signs and presigns requests with Signature Version 4                                            |
+
 ## Comparison
 
 ### jose
 
-`Jws`, `Jwe`, `Jwt` and `Jwks` basically follow jose, as functions on WebCrypto keys.
+`Jws`, `Jwe`, `Jwt` and `Jwks` follow jose with functions on WebCrypto keys.
 
 | jose                                      | `@destack/identity`                        | Difference                                      |
 | ----------------------------------------- | ------------------------------------------ | ----------------------------------------------- |

@@ -6,23 +6,14 @@ Sell products with features, bill accounts for subscriptions and usage, and deri
 
 `@destack/finance` is Stripe Billing driven by declarations: packages declare features, sellers sell products granting them, and entitlements derive from subscriptions and usage.
 
-Packages declare what they sell:
+1. **Features**: declare the features products grant with `defineFeature`.
+2. **Prices**: declare a provider's list price per unit of a meter with `defineSku`.
+3. **Catalogs**: declare the products a seller's stack sells with `defineCatalog`.
+4. **Purchases**: sell a `subscription` through a `checkout-session` with a `PaymentProvider`, and rate usage into each `charge`.
+5. **Entitlements**: decide a use of an account's plan with `Entitlement`.
+6. **Testing**: run finance over a test database with `TestFinance`.
 
-- `defineFeature`: a feature products grant: access, a fixed value, or metered usage up to a limit.
-- `defineSku`: a provider's list price per unit of what a meter measures.
-
-A seller's stack declares the products it sells:
-
-- `defineCatalog`: products with recurring prices and feature grants.
-
-Finance bills accounts:
-
-- `subscription`: an account's purchase of a product.
-- `checkout-session`: a provider's payment page for one purchase.
-- `charge`: usage rated into money at the paying account's home.
-- `PaymentProvider`: the provider finance bills through, such as Stripe.
-
-Declare a meter and two features, and sell a product granting them:
+For example, this is how you declare a meter and two features, and sell a product granting them.
 
 ```ts
 import { defineCatalog, defineFeature } from "@destack/finance/declare";
@@ -75,9 +66,24 @@ export const catalog = defineCatalog({
 
 ## Reference
 
-### defineFeature
+### Features
 
-`defineFeature({ name, description, kind, … })` declares a feature, and `grant(value)` sets a product's value of it.
+`defineFeature({ name, description, kind, … })` declares a feature, and `Feature.grant(value)` sets a product's value of it.
+
+```ts
+import { defineFeature } from "@destack/finance/declare";
+import { t } from "@destack/locale";
+
+// grant access to exports
+export const exports = defineFeature({
+    name: "exports",
+    description: t`Export notes.`,
+    kind: "boolean",
+});
+export const granted = exports.grant(true);
+```
+
+A feature's `kind` decides what it grants.
 
 | Kind        | What it grants                 | Fields                                     |
 | ----------- | ------------------------------ | ------------------------------------------ |
@@ -85,20 +91,9 @@ export const catalog = defineCatalog({
 | `"static"`  | a fixed value                  | `value`: the value's schema                |
 | `"metered"` | usage up to a limit per period | `meters`, `reset`: `"period"` or `"never"` |
 
-### defineSku
+### Prices
 
-`defineSku(definition)` declares a list price, in minor units per `pricingUnit`, with its `source` and `observedAt`.
-
-### defineCatalog
-
-`defineCatalog(products)` declares a stack's products by name.
-Each has a `name`, `description`, `isDefault`, `prices` by key with `currency`, `unitAmount` and `recurring`, and `productFeatures` as grants.
-
-## Examples
-
-### Price a SKU
-
-A SKU prices what a meter measures, such as R2 storage.
+`defineSku(definition)` declares a provider's list price per `pricingUnit`, with its `source` and `observedAt`.
 
 ```ts
 import { defineSku } from "@destack/finance/declare";
@@ -132,35 +127,30 @@ export const storage = defineSku({
 });
 ```
 
-### Check an entitlement
+### Catalogs
 
-`Entitlement` decides a use of an account's plan over a database replicating it, at each read.
+`defineCatalog(products)` declares a stack's products by name.
+Each has a `name`, `description`, `isDefault`, `prices` by key with `currency`, `unitAmount` and `recurring`, and `productFeatures` as grants.
 
 ```ts
-import { Entitlement } from "@destack/finance/object";
-import type { DatabaseConnection } from "@destack/db/database";
-import { PackageId } from "@destack/package";
-import type { Identifier } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { defineCatalog } from "@destack/finance/declare";
+import { t } from "@destack/locale";
 
-/** Decide whether an account's plan lets its spaces use the calls feature now. */
-export async function canCall(database: DatabaseConnection, accountId: Identifier<"account">) {
-    // decide the feature's use by the account's grants and quotas
-    const packageId = PackageId.parse("package-01996ab0-0000-7000-8000-000000000001");
-    const feature = { packageId, name: "api.calls" };
-    const plan = Entitlement.of(database, accountId, Scope.universe.id);
-    const decision = await plan.decide(
-        { kind: "feature", feature },
-        Date.now(),
-    );
-
-    return decision.status === "true";
-}
+// offer a free product to every account
+export const free = defineCatalog({
+    free: {
+        name: t`Free`,
+        description: t`Start building.`,
+        isDefault: true,
+        prices: {},
+        productFeatures: {},
+    },
+});
 ```
 
-### Start a checkout
+### Purchases
 
-A checkout session sends the buyer to the provider's payment page, and the subscription follows once they paid.
+A `checkout-session` sends the buyer to the provider's payment page, and the `subscription` follows once they paid.
 
 ```ts
 import type financePackage from "@destack/finance/package";
@@ -187,14 +177,37 @@ export async function checkout(
 }
 ```
 
-### Test billing
+### Entitlements
+
+`Entitlement` decides a use of an account's plan over a database replicating it, at each read.
+
+```ts
+import { Entitlement } from "@destack/finance/object";
+import type { DatabaseConnection } from "@destack/db/database";
+import { PackageId } from "@destack/package";
+import type { Identifier } from "@destack/schema";
+import { Scope } from "@destack/sync";
+
+/** Decide whether an account's plan lets its spaces use the calls feature now. */
+export async function canCall(database: DatabaseConnection, accountId: Identifier<"account">) {
+    // decide the feature's use by the account's grants and quotas
+    const packageId = PackageId.parse("package-01996ab0-0000-7000-8000-000000000001");
+    const feature = { packageId, name: "api.calls" };
+    const plan = Entitlement.of(database, accountId, Scope.universe.id);
+    const decision = await plan.decide({ kind: "feature", feature }, Date.now());
+
+    return decision.status === "true";
+}
+```
+
+### Testing
 
 `TestFinance` runs finance over a test database, with Stripe in process.
 
 ```ts
 import { TestFinance } from "@destack/finance/test";
 
-// open finance, wait until its machine derives the entitlements, and close it
+// open finance, wait for its entitlements, and close it
 const finance = await TestFinance.open([]);
 await finance.idle();
 await finance.close();

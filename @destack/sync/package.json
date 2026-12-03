@@ -3,7 +3,7 @@
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,
-    "description": "Synchronize database rows to subscribers and local replicas, as each commit lands.",
+    "description": "Synchronize database rows to subscribers and local replicas on each commit.",
     "exports": {
         ".": "./src/index.ts",
         "./dataflow": "./src/dataflow.ts",

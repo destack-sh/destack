@@ -6,24 +6,12 @@ Declare notifications, notify recipients, watch objects and deliver them as mess
 
 `@destack/notification` is Apple's User Notifications for packages: declared notifications, per-person inboxes, and focus and summary settings.
 
-Packages declare and send notifications:
+1. **Notifications**: declare a kind of notification with `defineNotification`, with its content and actions.
+2. **Notices**: send a notice about a source object to recipients or an audience, kept as `activity` and `announcement` rows.
+3. **Inboxes**: read a person's `notification`s in an `Inbox`, alerting by their `focus`, `preferences` and `summary`.
+4. **Testing**: serve a space and its people's homes with `TestNotification`.
 
-- `NotificationType`: a kind of notification, declared with `defineNotification`.
-- `Notice`: a notification about a source object, to recipients or an audience.
-- `subscription`: a person watching an object.
-
-Spaces keep what happened:
-
-- `activity`: one notification for one recipient.
-- `announcement`: one notification to an audience.
-
-Homes keep inboxes:
-
-- `notification`: a person's state of one activity: read, snoozed or archived.
-- `Inbox`: a person's notifications, latest first.
-- `focus`, `preferences` and `summary`: when and how notifications alert.
-
-Declare a notification, then notify the people a comment mentions:
+For example, this is how you declare a notification, then notify the people a comment mentions.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
@@ -64,107 +52,10 @@ export async function notifyMentions(
 
 ## Reference
 
-### defineNotification
+### Notifications
 
-`defineNotification(definition)` declares a notification, and `call(notice)` builds the call that sends it.
-Each notification has a key in `preferences`, defaulting to its `preference`.
-
-| Field                  | What it declares                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------- |
-| `name`                 | the name within the package, in camel case                                                        |
-| `title`, `description` | the label and the explanation settings show, as messages                                          |
-| `payload`              | the schema of the values its content renders, at most 2 KiB as JSON                               |
-| `interruption`         | `"passive"`, `"active"`, `"timeSensitive"` or `"critical"`                                        |
-| `preference`           | the `channels`, of `"desktop"`, `"push"` and `"email"`, and `"immediate"` or `"summary"` delivery |
-| `content`              | the `title`, `subtitle` and `body` messages, their arguments the payload's fields                 |
-| `summary`              | the line summarizing a thread, its argument the `count`                                           |
-| `actions`              | the buttons beside it, the first the default                                                      |
-| `collapse`             | how long a thread's later notices join its first, a quarter hour by default                       |
-
-An action in `actions` has these fields:
-
-| Field            | What it is                                                          |
-| ---------------- | ------------------------------------------------------------------- |
-| `name`, `title`  | the action's name in camel case, and its button's label             |
-| `isDestructive`  | whether it destroys or declines                                     |
-| `text`           | the text field it asks for, with its `placeholder` and `button`     |
-| `type`, `method` | the package's own object type, and the mutating method it calls     |
-| `target`         | the payload field naming the object it calls, the source by default |
-
-### Notice
-
-A notice has a `source`, a `payload`, and `recipients` with a `reason` or an `audience`.
-
-| Field                  | What it is                                                                                                                                          |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `source`               | the object it is about, which recipients must be able to read                                                                                       |
-| `payload`              | the values its content renders                                                                                                                      |
-| `recipients`, `reason` | up to 100 principals, and why they hear of it: `"author"`, `"mention"`, `"assigned"`, `"participating"` or `"subscribed"`, as code forges have them |
-| `audience`, `excluded` | an audience, and the principals it skips besides the caller                                                                                         |
-| `key`                  | the identity a later notice with the same key replaces                                                                                              |
-| `thread`               | the thread it groups in, the source's identifier by default                                                                                         |
-
-An `audience` is one of three, and `Subscription.subscribe(source, owner, reason)` builds a subscribing call:
-
-| Audience                                     | Who it reaches                                   |
-| -------------------------------------------- | ------------------------------------------------ |
-| `{ kind: "subscribers" }`                    | the source's subscribers, each with their reason |
-| `{ kind: "members", reason }`                | the space's members, as a chat's `@channel`      |
-| `{ kind: "permission", permission, reason }` | the users with a permission on the source        |
-
-### Inbox
-
-`new Inbox(rows, now)` orders notifications latest first.
-`active()` lists unarchived, unsnoozed entries, and `unread({ space, packageId })` counts unread ones.
-
-## Examples
-
-### Notify an object's subscribers
-
-Subscribe people to a document, then announce changes to its subscribers.
-
-```ts
-import { argument, plural, t } from "@destack/locale";
-import { defineNotification } from "@destack/notification/declare";
-import { Subscription } from "@destack/notification/object";
-import type { MethodContext } from "@destack/object";
-import { schema } from "@destack/schema";
-import type { ObjectReference, Subject } from "@destack/sync";
-
-// declare the change notification, replacing earlier ones per document
-const change = defineNotification({
-    name: "change",
-    title: t`Changes`,
-    description: t`A document you follow changed.`,
-    payload: schema.object({ summary: schema.string() }),
-    interruption: "active",
-    preference: { channels: ["desktop", "email"], delivery: "summary" },
-    content: { title: t`Document changed`, body: t`${argument("summary")}` },
-    summary: t`${plural(argument("count"), { one: "# change", other: "# changes" })}`,
-});
-
-/** Subscribe an assignee to a document, and announce a change to its subscribers. */
-export async function assignAndAnnounce(
-    call: MethodContext,
-    document: ObjectReference,
-    assignee: Subject,
-) {
-    await call.mutate(call.caller, [
-        Subscription.subscribe(document, assignee, "assigned"),
-        change.call({
-            source: document,
-            audience: { kind: "subscribers" },
-            key: "change",
-            payload: { summary: "Renamed" },
-        }),
-    ]);
-}
-```
-
-### Reply from a notification
-
+`defineNotification(definition)` declares a notification, and its `call(notice)` builds the call that sends it.
 A notification offers a declared action calling a method of the source's type, here with text the person types in the banner.
-`timeSensitive` breaks through a focus, after `passive` and `active` and before `critical`.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
@@ -213,7 +104,106 @@ export const review = defineNotification({
 });
 ```
 
-### Test notifications
+Each notification has a key in `preferences`, defaulting to its `preference`.
+
+| Field                  | What it declares                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------- |
+| `name`                 | the name within the package, in camel case                                                        |
+| `title`, `description` | the label and explanation messages settings show                                                  |
+| `payload`              | the schema of the values its content renders, at most 2 KiB as JSON                               |
+| `interruption`         | `"passive"`, `"active"`, `"timeSensitive"` or `"critical"`                                        |
+| `preference`           | the `channels`, of `"desktop"`, `"push"` and `"email"`, and `"immediate"` or `"summary"` delivery |
+| `content`              | the `title`, `subtitle` and `body` messages, their arguments the payload's fields                 |
+| `summary`              | the line summarizing a thread, its argument the `count`                                           |
+| `actions`              | the buttons beside it, the first the default                                                      |
+| `collapse`             | how long a thread's later notices join its first, a quarter hour by default                       |
+
+An action in `actions` has these fields, and `"timeSensitive"` breaks through a focus.
+
+| Field            | What it is                                                          |
+| ---------------- | ------------------------------------------------------------------- |
+| `name`, `title`  | the action's name in camel case, and its button's label             |
+| `isDestructive`  | whether it destroys or declines                                     |
+| `text`           | the text field it asks for, with its `placeholder` and `button`     |
+| `type`, `method` | the package's own object type, and the mutating method it calls     |
+| `target`         | the payload field naming the object it calls, the source by default |
+
+### Notices
+
+A notice has a `source`, a `payload`, and `recipients` with a `reason` or an `audience`, such as an object's subscribers.
+
+```ts
+import { argument, plural, t } from "@destack/locale";
+import { defineNotification } from "@destack/notification/declare";
+import { Subscription } from "@destack/notification/object";
+import type { MethodContext } from "@destack/object";
+import { schema } from "@destack/schema";
+import type { ObjectReference, Subject } from "@destack/sync";
+
+// declare the change notification, replacing earlier ones per document
+const change = defineNotification({
+    name: "change",
+    title: t`Changes`,
+    description: t`A document you follow changed.`,
+    payload: schema.object({ summary: schema.string() }),
+    interruption: "active",
+    preference: { channels: ["desktop", "email"], delivery: "summary" },
+    content: { title: t`Document changed`, body: t`${argument("summary")}` },
+    summary: t`${plural(argument("count"), { one: "# change", other: "# changes" })}`,
+});
+
+/** Subscribe an assignee to a document, and announce a change to its subscribers. */
+export async function assignAndAnnounce(
+    call: MethodContext,
+    document: ObjectReference,
+    assignee: Subject,
+) {
+    await call.mutate(call.caller, [
+        Subscription.subscribe(document, assignee, "assigned"),
+        change.call({
+            source: document,
+            audience: { kind: "subscribers" },
+            key: "change",
+            payload: { summary: "Renamed" },
+        }),
+    ]);
+}
+```
+
+Each recipient gets one `activity`, and an audience one `announcement`.
+
+| Field                  | What it is                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `source`               | the object it is about, which recipients must be able to read                                                             |
+| `payload`              | the values its content renders                                                                                            |
+| `recipients`, `reason` | up to 100 principals, and why they hear of it: `"author"`, `"mention"`, `"assigned"`, `"participating"` or `"subscribed"` |
+| `audience`, `excluded` | an audience, and the principals it skips besides the caller                                                               |
+| `key`                  | the identity a later notice with the same key replaces                                                                    |
+| `thread`               | the thread it groups in, the source's identifier by default                                                               |
+
+An `audience` is one of three, and `Subscription.subscribe(source, owner, reason)` builds a subscribing call.
+
+| Audience                                     | Who it reaches                                   |
+| -------------------------------------------- | ------------------------------------------------ |
+| `{ kind: "subscribers" }`                    | the source's subscribers, each with their reason |
+| `{ kind: "members", reason }`                | every member of the space                        |
+| `{ kind: "permission", permission, reason }` | the users with a permission on the source        |
+
+### Inboxes
+
+`new Inbox(rows, now)` orders notifications latest first, and `Inbox.unread({ space, packageId })` counts unread ones.
+A `notification` is a person's state of one activity: read, snoozed or archived.
+
+```ts
+import type { Inbox } from "@destack/notification/client";
+
+/** List the entries neither archived nor snoozed. */
+export function active(inbox: Inbox) {
+    return inbox.active();
+}
+```
+
+### Testing
 
 `TestNotification` serves a space and its people's homes.
 

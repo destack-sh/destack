@@ -7,7 +7,13 @@ Use Destack from the terminal: sign in, install packages and work with a space's
 `@destack/cli` is `destack`, a kubectl-style command line: a command per object type the space installs, and a few verbs for the journeys a person takes.
 Every line it prints follows one visual language, which [Conventions](#conventions) lists.
 
-Sign in, install a package, and work with its objects:
+1. **Accounts**: sign in with `destack login`, and pick a space with `destack switch`.
+2. **Objects**: list, get, create and call objects with a command per type the space installs.
+3. **Apps**: install packages, and apply stacks, in the space.
+4. **Packages**: create, develop, check and publish your own packages, and push their repositories.
+5. **Output**: read JSON and exit codes in scripts.
+
+For example, this is how you sign in, install a package, and work with its objects.
 
 ```sh
 destack login
@@ -19,22 +25,17 @@ destack notebooks --where 'name = Plans' --watch
 
 ## Reference
 
-### Grammar
+### Accounts
 
-Each type the space installs adds a plural and a singular, such as `notebooks` and `notebook`.
-`installation:noun` picks one installation's type when two share a name.
+`destack login` signs in through the browser, and `destack switch` sets the space later commands act in.
 
-| Form                                     | What it does                                  |
-| ---------------------------------------- | --------------------------------------------- |
-| `destack <nouns> --where <filter>`       | lists objects matching a `@destack/db` filter |
-| `destack <nouns> --limit <n> --watch`    | lists a page, and follows changes             |
-| `destack <noun> <id>`                    | gets one object, by its identifier or its key |
-| `destack <noun> new --<field> <value>`   | creates an object, with a flag per field      |
-| `destack <noun> <id> <method> --<field>` | calls a method, with a flag per input field   |
+```sh
+destack login
+destack whoami
+destack switch work
+```
 
-### Verbs
-
-`destack` without words lists the verbs by journey, as this table does.
+`destack` without words lists the verbs by journey.
 
 | Journey  | Verbs                                                                |
 | -------- | -------------------------------------------------------------------- |
@@ -45,30 +46,28 @@ Each type the space installs adds a plural and a singular, such as `notebooks` a
 | build    | `new`, `dev`, `check`, `fix`, `test`, `build`, `publish`, `git`      |
 | settings | `setting`, `settings`                                                |
 
-### Flags
+### Objects
 
-Every command takes `--space`, `--json` and `--help`, and a command that cannot be undone takes `--yes`.
+Each type the space installs adds a plural and a singular, such as `notebooks` and `notebook`.
 
 ```sh
-destack notebooks --space work--example        # act in another space
-destack notebooks --json                    # print JSON, one value a line when following
-destack notebook plans delete --yes         # delete without the question
+destack notebooks --where 'name = Plans' --limit 10
+destack notebook plans rename --name 'Plans 2027'
 ```
 
-### Exit codes
+`installation:noun` picks one installation's type when two share a name.
 
-A failed command prints one error and exits with a status.
+| Form                                     | What it does                                  |
+| ---------------------------------------- | --------------------------------------------- |
+| `destack <nouns> --where <filter>`       | lists objects matching a `@destack/db` filter |
+| `destack <nouns> --limit <n> --watch`    | lists a page, and follows changes             |
+| `destack <noun> <id>`                    | gets one object, by its identifier or its key |
+| `destack <noun> new --<field> <value>`   | creates an object, with a flag per field      |
+| `destack <noun> <id> <method> --<field>` | calls a method, with a flag per input field   |
 
-| Status | Means                   |
-| ------ | ----------------------- |
-| 1      | the command failed      |
-| 2      | the command was misused |
-| 4      | nobody is signed in     |
-| 130    | the command was stopped |
+### Apps
 
-## Examples
-
-### Install a package
+#### Installations
 
 `install` follows a package's latest release, or stays on a version, and `uninstall` removes the installation with its resources.
 
@@ -78,7 +77,7 @@ destack install @example/notebooks@2026.10.0 --name notes  # stay on 2026.10.0
 destack uninstall @example/notebooks
 ```
 
-### Apply a stack
+#### Stacks
 
 `apply` changes the space's stack, and `approve` decides a plan that waits.
 
@@ -88,7 +87,9 @@ destack plan --watch
 destack approve notes --plan 9a2e…
 ```
 
-### Develop and publish a package
+### Packages
+
+#### Development
 
 `new` makes a package from a template, `dev` pushes its working tree on each save to the installation following it, and `publish` releases it as its package's latest.
 
@@ -100,9 +101,9 @@ destack test ./notebooks --tier unit
 destack publish ./notebooks
 ```
 
-### Push a repository with git
+#### Repositories
 
-`destack git setup` registers `destack` as git's credential helper, as `gh auth setup-git` does.
+`destack git setup` registers `destack` as git's credential helper.
 
 ```sh
 destack git setup
@@ -110,6 +111,35 @@ destack repository new --account account-01996ab0-0000-7000-8000-000000000001 --
 git remote add origin https://destack.app/@ada/site.git
 git push origin main
 ```
+
+### Output
+
+#### Flags
+
+Every command takes `--space`, `--json` and `--help`, and a command that cannot be undone takes `--yes`.
+
+```sh
+destack notebooks --space work--example        # act in another space
+destack notebooks --json                    # print JSON, one value a line when following
+destack notebook plans delete --yes         # delete without the question
+```
+
+#### Exit codes
+
+A failed command prints one error and exits with a status.
+
+```sh
+destack notebooks --json || echo "failed with $?"
+```
+
+A script can tell a misuse or a missing sign-in from a failure.
+
+| Status | Means                   |
+| ------ | ----------------------- |
+| 1      | the command failed      |
+| 2      | the command was misused |
+| 4      | nobody is signed in     |
+| 130    | the command was stopped |
 
 ## Conventions
 

@@ -6,38 +6,20 @@ Declare tables, query them on SQLite and PostgreSQL, and log every commit.
 
 `@destack/db` is Destack's database layer: a SQL query builder with Drizzle's API on SQLite and PostgreSQL, plus a commit log, controllers, and migrations planned from your tables.
 
-You declare your schema with tables and a database:
+1. **Schema**: declare tables with `defineTable` and a package's database with `defineDatabase`, then connect and migrate it.
+2. **Queries**: read and write rows with Drizzle's builders, `Condition`s and `Filter`s, in a `Transaction`.
+3. **Reactions**: react to each commit of a logged table with the `Log`, a `Controller` or a `Projection`, run by a `ControlLoop`.
+4. **Files and limits**: keep files in a `BlobStore`, and limit rates and hold slots with `Bucket` and `Lease`.
 
-- `Table`: columns, constraints and indexes, declared with `defineTable`.
-- `Database`: a package's tables and relations, declared with `defineDatabase` and connected with `connect…`.
-
-You read and write with queries, conditions and transactions:
-
-- `SelectQuery` and `MutationQuery`: built by `select`, `insert`, `update` and `delete`, as in Drizzle, over rows of columns.
-- `read(table)` and `write`: read and write records, each composite as one value over its columns.
-- `Condition` and `Filter`: which rows a query touches, as JSON or as a filter string.
-- `Transaction`: reads one snapshot and commits its writes at once.
-
-Logged tables let your code react to every commit:
-
-- `Log`: every commit to a logged table, in order.
-- `Controller`: updates the rows matching its `pending` condition until none match.
-- `Projection`: writes rows derived from other tables, one key at a time.
-
-Files and limits live next to the rows:
-
-- `BlobStore`: content-addressed files that `blob` columns reference.
-- `Bucket` and `Lease`: rate limits, and slots held for a while.
-
-Declare the tables, then connect, migrate, write and read:
+For example, this is how you declare a logged table, migrate a SQLite file, write a note, query it by a filter, follow the log, and limit the writes.
 
 ```ts
-import { defineDatabase, defineTable, eq, identifier, text } from "@destack/db";
+import { Bucket, defineDatabase, defineTable, Filter, identifier, text } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
 import { BunEnvironment } from "@destack/environment/bun";
 import { Identifier } from "@destack/schema";
 
-// define a logged table and its database
+// declare a logged table and its database
 export const note = defineTable(
     "note",
     {
@@ -54,20 +36,29 @@ const environment = BunEnvironment.system;
 const database = await connectBunSqlite("notes.db", notes, { environment });
 await database.migrate([note]);
 
-// insert a note in a transaction
-const id = Identifier.create("note", environment);
+// limit the space's writes, then insert a note
 const scope = Identifier.create("space", environment);
-await database.transaction((transaction) =>
-    transaction.insert(note).values({ id, scope, title: "Plans" }).execute(),
-);
+const now = environment.clock.now();
+const rate = { count: 10, every: 60_000 };
+const taken = await Bucket.take(database, { name: "write", key: scope, rate, burst: 10, now });
+if (taken.kind === "taken") {
+    const id = Identifier.create("note", environment);
+    await database.transaction((transaction) =>
+        transaction.insert(note).values({ id, scope, title: "Plans" }).execute(),
+    );
+}
 
-// query the notes by title
-const rows = await database.select().from(note).where(eq(note.title, "Plans"));
+// query notes by a filter, and read the log's position
+const where = Filter.parse("title = plan*");
+export const found = await database.snapshot().read(note).findMany({ where });
+export const position = await database.log.position();
 ```
 
 ## Reference
 
-### Table
+### Schema
+
+#### Table
 
 `defineTable(name, columns, options)` declares a table with the column functions below.
 
@@ -92,19 +83,10 @@ Each column takes `.primaryKey()`, `.notNull()`, `.default(value)`, `.references
 | `predefined`       | rows every database has                                       |
 | `composites`       | values stored over several columns, such as a reference       |
 
-### Record and composite
+#### Records and composites
 
-A composite is one value stored over several columns, such as a reference over its package, type, scope and identifier.
-A record names each composite by its own name, and a row names its columns; queries built by `select`, `insert` and `update` take rows, and `read`, `write`, conditions and `Table.complete` take records.
-
-| Verb                                                       | What it does                                                      |
-| ---------------------------------------------------------- | ----------------------------------------------------------------- |
-| `new Composite({ schema, parts, shared, constants, key })` | stores a value's parts in columns, some shared with the row's own |
-| `table[TABLE].row(record)`                                 | writes a record as its row, refusing a composite's column         |
-| `table[TABLE].record(row)`                                 | reads a row as its record                                         |
-| `Table.complete(table, record)`                            | completes an inserted record with its defaults                    |
-| `Table.parse(table, json)`, `Table.json(table, record)`    | read and write a record's JSON form                               |
-| `table[TABLE].compare(column, entry)`                      | writes a condition on a column as one on its record               |
+A `Composite` stores one value over several columns, such as a reference over its package, type, scope and identifier.
+A record names each composite by its own name, and `read`, `write`, conditions and `Table.complete` take records.
 
 ```ts
 import { Composite, defineTable, identifier, text } from "@destack/db";
@@ -138,172 +120,18 @@ export const pinsOf = (database: DatabaseConnection, id: string) =>
         .findMany({ where: { target: { type: "task", id } } });
 ```
 
-### Database
+The queries `select`, `insert` and `update` build take rows, which name columns instead.
 
-`defineDatabase({ name, tables, relations })` declares a package's database, and a connection runs it.
+| Verb                                                       | What it does                                                      |
+| ---------------------------------------------------------- | ----------------------------------------------------------------- |
+| `new Composite({ schema, parts, shared, constants, key })` | stores a value's parts in columns, some shared with the row's own |
+| `table[TABLE].row(record)`                                 | writes a record as its row, refusing a composite's column         |
+| `table[TABLE].record(row)`                                 | reads a row as its record                                         |
+| `Table.complete(table, record)`                            | completes an inserted record with its defaults                    |
+| `Table.parse(table, json)`, `Table.json(table, record)`    | read and write a record's JSON form                               |
+| `table[TABLE].compare(column, entry)`                      | writes a condition on a column as one on its record               |
 
-| Verb                                                     | What it does                                  |
-| -------------------------------------------------------- | --------------------------------------------- |
-| `connectBunSqlite(path, database, options)`              | connects to a SQLite file in Bun              |
-| `connectPostgres(url, tables, { schema, environment })`  | connects to a schema of PostgreSQL            |
-| `migrate(tables)`                                        | updates the database to the declared tables   |
-| `select`, `selectDistinct`, `insert`, `update`, `delete` | build queries, as in Drizzle                  |
-| `query.<table>.findMany`, `findFirst`                    | read rows with their relations, as in Drizzle |
-| `transaction(write)`                                     | commits writes at once                        |
-| `log`                                                    | the database's `Log`                          |
-
-### Condition
-
-A JSON condition on a table's rows: fields map to values or comparisons, relations to conditions on their rows.
-`AND`, `OR` and `NOT` combine conditions, `SEARCH` matches a full-text query, and `Condition.render` turns a condition into SQL.
-
-| Comparison                           | Matches                                                                                        |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| a value, or `eq`                     | an equal value                                                                                 |
-| `ne`                                 | a different value                                                                              |
-| `lt`, `lte`, `gt`, `gte`             | a lower or higher value                                                                        |
-| `in`, `notIn`                        | one, or none, of some values                                                                   |
-| `like`, `ilike`                      | text by a pattern, `%` matching any run and `_` any one character, `ilike` ignoring ASCII case |
-| `notLike`, `notIlike`                | text the pattern does not match                                                                |
-| `startsWith`, `endsWith`             | text with a prefix or a suffix                                                                 |
-| `characters`                         | text of only the given characters: letters, digits, their ranges, and `._+/=:@*-`              |
-| `length`                             | text of a length, given as a number or the same comparisons                                    |
-| `isNull`, `isNotNull`                | a missing or a present value                                                                   |
-| `{ field: "name" }`                  | as the value of a comparison: another field of the row                                         |
-| `now`, `now.minus(…)`, `now.plus(…)` | as the value of a comparison: the time the query runs, for controllers                         |
-| `AND`, `OR`, `NOT` inside a field    | combine a field's comparisons                                                                  |
-
-### Filter
-
-A filter string in AIP-160's language, with SQL's precedence: `NOT` first, then `AND`, then `OR`.
-`Filter.parse` reads it into a condition, and restrictions next to each other join with `AND`.
-
-| Filter                                  | Reads as                                                                |
-| --------------------------------------- | ----------------------------------------------------------------------- |
-| `status = open`                         | `{ status: "open" }`                                                    |
-| `title = "Ship it"`                     | `{ title: "Ship it" }`, a quoted text                                   |
-| `title = 'Ship it'`                     | the same text in single quotes                                          |
-| `status != done`                        | `{ status: { ne: "done" } }`                                            |
-| `priority < 2`, `<=`, `>`, `>=`         | `{ priority: { lt: 2 } }`, and `lte`, `gt`, `gte`                       |
-| `title:plan`                            | `{ title: { ilike: "%plan%" } }`, containment ignoring case             |
-| `title = plan*`                         | `{ title: { like: "plan%" } }`, an unquoted `*` matching any run        |
-| `deletedAt = null`, `deletedAt != null` | `{ deletedAt: { isNull: true } }`, `{ deletedAt: { isNotNull: true } }` |
-| `isStarred = true`                      | `{ isStarred: true }`                                                   |
-| `assignee = @me`                        | `{ assignee: "user-1" }`, a value the caller names in `values`          |
-| `project.name = Launch`                 | `{ project: { name: "Launch" } }`, a relation                           |
-| `a = 1 b = 2`, `a = 1 AND b = 2`        | `{ AND: [{ a: 1 }, { b: 2 }] }`                                         |
-| `a = 1 OR b = 2`                        | `{ OR: [{ a: 1 }, { b: 2 }] }`                                          |
-| `NOT a = 1`, `-a = 1`                   | `{ NOT: { a: 1 } }`                                                     |
-| `(a = 1 OR a = 2) AND b = 3`            | parentheses group restrictions                                          |
-
-`Filter.parse` takes options:
-
-| Option         | What it does                                                                |
-| -------------- | --------------------------------------------------------------------------- |
-| `fields`       | refuses a field outside the set, for filters a caller writes.               |
-| `values`       | gives the values `@name` stands for.                                        |
-| `convert`      | converts a field's literal, such as a date for a time field.                |
-| `isRelational` | reads a dotted name as one field instead of a relation, for attribute keys. |
-
-`Filter.compile` turns a filter into a function that matches plain rows the way SQL does.
-A literal's `%`, `_` and `\` match themselves.
-
-### Transaction
-
-A transaction reads one snapshot and commits its writes at once, refusing the commit when a row it read changed.
-
-| Verb                                | What it does                                                         |
-| ----------------------------------- | -------------------------------------------------------------------- |
-| `database.commit(attempt)`          | commits an attempt, again while another commit changed a row it read |
-| `Transaction.reading(database)`     | starts a transaction that only reads                                 |
-| `read(table).findMany`, `findFirst` | reads rows with the transaction's writes, recording each read        |
-| `count(table, condition)`           | counts rows with the transaction's writes                            |
-| `write(...changes)`                 | writes rows, each as `{ table, before, after }`                      |
-
-### Log
-
-The log has every commit to a logged table, in order, so a reader resumes where it stopped.
-
-| Verb                                | What it does                                                  |
-| ----------------------------------- | ------------------------------------------------------------- |
-| `position()`                        | reads the latest commit's position                            |
-| `follow({ tables, after }, signal)` | reads pages of changes after a position, waiting for new ones |
-| `at(position)`                      | reads the tables as of a position                             |
-
-### Controller
-
-A controller updates rows until they no longer match `pending`, and its `watches` reconcile the keys another table's changes point to.
-
-```ts
-import { defineTable, eq, text } from "@destack/db";
-import { type Controller, type DatabaseConnection } from "@destack/db/database";
-
-// define orders and their payments
-const order = defineTable(
-    "order",
-    { id: text("id").primaryKey(), status: text("status").notNull() },
-    { log: {} },
-);
-const payment = defineTable(
-    "payment",
-    { id: text("id").primaryKey(), orderId: text("order_id").notNull() },
-    { log: {} },
-);
-
-/** Ship each open order, again whenever one of its payments changes. */
-export const ship = (database: DatabaseConnection): Controller<typeof order> => ({
-    name: "ship",
-    table: order,
-    when: { status: "open" },
-    reads: [{ table: payment, fields: ["orderId"], on: { id: "orderId" } }],
-    concurrency: 4,
-    reconcile: async ([row]) => {
-        // mark the order shipped
-        if (row !== undefined) {
-            await database.update(order).set({ status: "shipped" }).where(eq(order.id, row.id));
-        }
-    },
-});
-```
-
-### Projection
-
-A projection keeps rows derived from other tables up to date one key at a time, with `all` listing every key and `path` following relations from a changed row to its key.
-
-```ts
-import { defineRelations, defineTable, text } from "@destack/db";
-import { type Projection } from "@destack/db/database";
-
-// define spaces and their notes, and relate a note to its space
-const space = defineTable(
-    "space",
-    { id: text("id").primaryKey(), account: text("account").notNull() },
-    { log: {} },
-);
-const note = defineTable(
-    "note",
-    { id: text("id").primaryKey(), space: text("space").notNull() },
-    { log: {} },
-);
-const relations = defineRelations({ space, note }, (r) => ({
-    note: { space: r.one.space({ from: r.note.space, to: r.space.id }) },
-}));
-
-/** Count each account's notes across its spaces. */
-export const countNotes = (write: (account: string) => Promise<void>): Projection => ({
-    name: "note-usage",
-    key: "account",
-    all: [{ table: space, column: "account" }],
-    reads: [
-        { table: space, fields: ["account"] },
-        { table: note, fields: [], path: [relations.get(note, "space")] },
-    ],
-    result: "rows",
-    project: (account) => write(account),
-});
-```
-
-### Multikey index
+#### Multikey index
 
 An `index` keyed by `column.element(path, kind)` is a MongoDB multikey index, with one entry per element of a JSON array column.
 `table[TABLE].entryTable(name)` reads its entries, and `.sparse()` leaves out elements without any keyed value.
@@ -340,11 +168,200 @@ export const ordered = (database: DatabaseConnection, customer: string, productI
     );
 ```
 
-### ControlLoop
+#### Database
+
+`defineDatabase` declares a package's database, and a `DatabaseConnection` runs it.
+
+| Verb                                                     | What it does                                |
+| -------------------------------------------------------- | ------------------------------------------- |
+| `connectBunSqlite(path, database, options)`              | connects to a SQLite file in Bun            |
+| `connectPostgres(url, tables, { schema, environment })`  | connects to a schema of PostgreSQL          |
+| `DatabaseConnection.migrate(tables)`                     | updates the database to the declared tables |
+| `select`, `selectDistinct`, `insert`, `update`, `delete` | build queries                               |
+| `query.<table>.findMany`, `findFirst`                    | read rows with their relations              |
+| `DatabaseConnection.transaction(write)`                  | commits writes at once                      |
+| `DatabaseConnection.log`                                 | the database's `Log`                        |
+
+### Queries
+
+#### Condition
+
+A `Condition` maps a row's fields to values or comparisons, and its relations to conditions on their rows.
+`AND`, `OR` and `NOT` combine conditions, and `SEARCH` matches a full-text query.
+
+| Comparison                           | Matches                                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| a value, or `eq`                     | an equal value                                                                                 |
+| `ne`                                 | a different value                                                                              |
+| `lt`, `lte`, `gt`, `gte`             | a lower or higher value                                                                        |
+| `in`, `notIn`                        | one, or none, of some values                                                                   |
+| `like`, `ilike`                      | text by a pattern, `%` matching any run and `_` any one character, `ilike` ignoring ASCII case |
+| `notLike`, `notIlike`                | text the pattern does not match                                                                |
+| `startsWith`, `endsWith`             | text with a prefix or a suffix                                                                 |
+| `characters`                         | text of only the given characters: letters, digits, their ranges, and `._+/=:@*-`              |
+| `length`                             | text of a length, given as a number or the same comparisons                                    |
+| `isNull`, `isNotNull`                | a missing or a present value                                                                   |
+| `{ field: "name" }`                  | as the value of a comparison: another field of the row                                         |
+| `now`, `now.minus(…)`, `now.plus(…)` | as the value of a comparison: the time the query runs, for controllers                         |
+| `AND`, `OR`, `NOT` inside a field    | combine a field's comparisons                                                                  |
+
+#### Filter
+
+`Filter.parse` reads a filter string in AIP-160's language into a condition, with SQL's precedence.
+
+| Filter                                  | Reads as                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------- |
+| `status = open`                         | `{ status: "open" }`                                                    |
+| `title = "Ship it"`                     | `{ title: "Ship it" }`, a quoted text                                   |
+| `title = 'Ship it'`                     | the same text in single quotes                                          |
+| `status != done`                        | `{ status: { ne: "done" } }`                                            |
+| `priority < 2`, `<=`, `>`, `>=`         | `{ priority: { lt: 2 } }`, and `lte`, `gt`, `gte`                       |
+| `title:plan`                            | `{ title: { ilike: "%plan%" } }`, containment ignoring case             |
+| `title = plan*`                         | `{ title: { like: "plan%" } }`, an unquoted `*` matching any run        |
+| `deletedAt = null`, `deletedAt != null` | `{ deletedAt: { isNull: true } }`, `{ deletedAt: { isNotNull: true } }` |
+| `isStarred = true`                      | `{ isStarred: true }`                                                   |
+| `assignee = @me`                        | `{ assignee: "user-1" }`, a value the caller names in `values`          |
+| `project.name = "Launch"`               | `{ project: { name: "Launch" } }`, a relation                           |
+| `a = 1 b = 2`, `a = 1 AND b = 2`        | `{ AND: [{ a: 1 }, { b: 2 }] }`                                         |
+| `a = 1 OR b = 2`                        | `{ OR: [{ a: 1 }, { b: 2 }] }`                                          |
+| `NOT a = 1`, `-a = 1`                   | `{ NOT: { a: 1 } }`                                                     |
+| `(a = 1 OR a = 2) AND b = 3`            | parentheses group restrictions                                          |
+
+`Filter.parse` takes options:
+
+| Option         | What it does                                                                |
+| -------------- | --------------------------------------------------------------------------- |
+| `fields`       | refuses a field outside the set, for filters a caller writes.               |
+| `values`       | gives the values `@name` stands for.                                        |
+| `convert`      | converts a field's literal, such as a date for a time field.                |
+| `isRelational` | reads a dotted name as one field instead of a relation, for attribute keys. |
+
+`Filter.compile` turns a filter into a function that matches plain rows the way SQL does.
+
+```ts
+import { Filter } from "@destack/db";
+
+// match rows in memory
+const isOpen = Filter.compile("status = open");
+export const open = [{ status: "open" }, { status: "done" }].filter((row) => isOpen(row));
+```
+
+#### Transaction
+
+A `Transaction` reads one snapshot and commits its writes at once, again while a row it read changed.
+
+| Verb                                             | What it does                                                         |
+| ------------------------------------------------ | -------------------------------------------------------------------- |
+| `database.commit(attempt)`                       | commits an attempt, again while another commit changed a row it read |
+| `Transaction.reading(database)`                  | starts a transaction that only reads                                 |
+| `Transaction.read(table).findMany`, `.findFirst` | reads rows with the transaction's writes, recording each read        |
+| `Transaction.count(table, condition)`            | counts rows with the transaction's writes                            |
+| `Transaction.write(...changes)`                  | writes rows, each as `{ table, before, after }`                      |
+
+### Reactions
+
+#### Log
+
+The `Log` has every commit to a logged table in order, so a reader resumes where it stopped.
+
+```ts
+import type { Table } from "@destack/db";
+import type { DatabaseConnection } from "@destack/db/database";
+
+/** Print each page of a table's changes until stopped. */
+export async function printChanges(database: DatabaseConnection, note: Table, signal: AbortSignal) {
+    const after = (await database.log.position()).sequence;
+    for await (const page of database.log.follow({ tables: [note], after }, signal)) {
+        console.log(page);
+    }
+}
+```
+
+`Log.follow` waits for new commits after its last page.
+
+| Verb                                    | What it does                                                  |
+| --------------------------------------- | ------------------------------------------------------------- |
+| `Log.position()`                        | reads the latest commit's position                            |
+| `Log.follow({ tables, after }, signal)` | reads pages of changes after a position, waiting for new ones |
+| `Log.at(position)`                      | reads the tables as of a position                             |
+
+#### Controller
+
+A `Controller` updates rows until they no longer match, and reconciles again when a row it reads changes.
+
+```ts
+import { defineTable, eq, text } from "@destack/db";
+import { type Controller, type DatabaseConnection } from "@destack/db/database";
+
+// define orders and their payments
+const order = defineTable(
+    "order",
+    { id: text("id").primaryKey(), status: text("status").notNull() },
+    { log: {} },
+);
+const payment = defineTable(
+    "payment",
+    { id: text("id").primaryKey(), orderId: text("order_id").notNull() },
+    { log: {} },
+);
+
+/** Ship each open order, again whenever one of its payments changes. */
+export const ship = (database: DatabaseConnection): Controller<typeof order> => ({
+    name: "ship",
+    table: order,
+    when: { status: "open" },
+    reads: [{ table: payment, fields: ["orderId"], on: { id: "orderId" } }],
+    concurrency: 4,
+    reconcile: async ([row]) => {
+        // mark the order shipped
+        if (row !== undefined) {
+            await database.update(order).set({ status: "shipped" }).where(eq(order.id, row.id));
+        }
+    },
+});
+```
+
+#### Projection
+
+A `Projection` keeps rows derived from other tables up to date, one key at a time.
+
+```ts
+import { defineRelations, defineTable, text } from "@destack/db";
+import { type Projection } from "@destack/db/database";
+
+// define spaces and their notes, and relate a note to its space
+const space = defineTable(
+    "space",
+    { id: text("id").primaryKey(), account: text("account").notNull() },
+    { log: {} },
+);
+const note = defineTable(
+    "note",
+    { id: text("id").primaryKey(), space: text("space").notNull() },
+    { log: {} },
+);
+const relations = defineRelations({ space, note }, (r) => ({
+    note: { space: r.one.space({ from: r.note.space, to: r.space.id }) },
+}));
+
+/** Count each account's notes across its spaces. */
+export const countNotes = (write: (account: string) => Promise<void>): Projection => ({
+    name: "note-usage",
+    key: "account",
+    all: [{ table: space, column: "account" }],
+    reads: [
+        { table: space, fields: ["account"] },
+        { table: note, fields: [], path: [relations.get(note, "space")] },
+    ],
+    result: "rows",
+    project: (account) => write(account),
+});
+```
+
+#### ControlLoop
 
 A `ControlLoop` runs sets of controllers, projections and cursors, and starts a set once its `activation` resolves.
-After a restart it continues a set's projections whose `result` is `"rows"` from the set's `position`, and lists every other job again.
-A loop given the stopped loop of its process as `previous` continues that loop's sets from where they stopped.
+After a restart it continues each set from its `position`.
 
 ```ts
 import { ControlLoop, type DatabaseConnection, type Projection } from "@destack/db/database";
@@ -366,20 +383,22 @@ export async function project(
 }
 ```
 
-### BlobStore
+### Files and limits
 
-A blob store keeps content-addressed files, each alive while a `blob` column or a lease references it.
+#### BlobStore
 
-| Verb                                                        | What it does                                            |
-| ----------------------------------------------------------- | ------------------------------------------------------- |
-| `put(uploads)`                                              | stores the missing files of a write in one pack, leased |
-| `write(body)`, `writeJson(value)`                           | stores one file and answers its digest                  |
-| `read(digest)`, `bytes(digest)`, `readJson(digest, schema)` | reads a file                                            |
-| `missing(digests)`                                          | lists the files the store lacks                         |
-| `fetch(digests, source)`                                    | copies the files the store lacks from another store     |
-| `lease(digests, until)`                                     | keeps files until a time, before a row references them  |
+A `BlobStore` keeps content-addressed files, each alive while a `blob` column or a lease references it.
 
-### Bucket and Lease
+| Verb                                                                    | What it does                                            |
+| ----------------------------------------------------------------------- | ------------------------------------------------------- |
+| `BlobStore.put(uploads)`                                                | stores the missing files of a write in one pack, leased |
+| `BlobStore.write(body)`, `BlobStore.writeJson(value)`                   | stores one file and answers its digest                  |
+| `BlobStore.read(digest)`, `.bytes(digest)`, `.readJson(digest, schema)` | reads a file                                            |
+| `BlobStore.missing(digests)`                                            | lists the files the store lacks                         |
+| `BlobStore.fetch(digests, source)`                                      | copies the files the store lacks from another store     |
+| `BlobStore.lease(digests, until)`                                       | keeps files until a time, before a row references them  |
+
+#### Bucket and Lease
 
 `Bucket.take` takes tokens of a rate limit, and `Lease.acquire` takes one of a key's slots for a while.
 
@@ -417,7 +436,7 @@ const cloud = await connectPostgres("postgres://localhost/notes", [note], {
 
 ### Relate tables
 
-Relations load a row with the rows it refers to, as in Drizzle's relational queries.
+Relations load a row with the rows it refers to.
 
 ```ts
 import { defineDatabase, defineRelations, defineTable, text } from "@destack/db";
@@ -442,6 +461,7 @@ export const work = defineDatabase({ name: "work", tables: [project, task], rela
 ### Replace a column by a converted one
 
 `convert` reads each row as the previous edition stored it, so an edition can derive a column from one it drops.
+The migration adds the new columns, converts the rows, then drops the old ones.
 
 ```ts
 import { defineTable, Expression, text } from "@destack/db";
@@ -467,8 +487,6 @@ export const task = defineTable(
     },
 );
 ```
-
-The migration adds the new columns, converts the rows while the old columns still exist, then drops them.
 
 ### Rename a note in a transaction
 
@@ -705,7 +723,7 @@ export function closeJobs(database: DatabaseConnection, signal: AbortSignal) {
 ### Encrypt a column
 
 A `sensitive` column is encrypted at rest under its database's key, randomized by default.
-A `"deterministic"` one encrypts equal values alike, so lookups by value still work, as in SQL Server's Always Encrypted.
+A `"deterministic"` one encrypts equal values alike, so lookups by value still work.
 
 ```ts
 import { defineTable, text } from "@destack/db";
@@ -742,7 +760,7 @@ await storage.close();
 
 ### Drizzle
 
-Tables, columns, queries and relations basically follow Drizzle v2.
+Tables, columns, queries and relations follow Drizzle v2.
 Transactions rerun on conflicts, migrations are planned from your tables instead of generated files, and logged tables keep a commit log.
 
 | Drizzle                                   | `@destack/db`                                   | Difference                                                                         |
@@ -767,7 +785,7 @@ Records and composites follow SQLAlchemy's split of Core and ORM: queries built 
 
 ### Kubernetes controllers
 
-Controllers basically follow Kubernetes: they're level-triggered and converge rows to a condition.
+Controllers follow Kubernetes: they're level-triggered and converge rows to a condition.
 
 | Kubernetes                                       | `@destack/db`                      | Difference                                                                      |
 | ------------------------------------------------ | ---------------------------------- | ------------------------------------------------------------------------------- |

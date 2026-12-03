@@ -1,25 +1,18 @@
 # @destack/social
 
-Attach comments, reactions, receipts, favourites and presence to any object, notifying mentioned and participating principals.
+Attach comments, reactions, receipts, favourites, reviews and presence to any object, notifying mentioned and participating principals.
 
 ## Overview
 
-`@destack/social` is Liveblocks' comments and presence as objects: comments, reactions, receipts, favourites and presence for any object type.
+`@destack/social` is Liveblocks' comments and presence as objects: comments, reactions, receipts, favourites, reviews and presence for any object type.
 
-Object types attach social types:
+1. **Attachments**: attach social types to an object type, each allowed by one of its permissions.
+2. **Comments**: start threads with mentions, reply, resolve, and react with emoji.
+3. **Receipts**: mark an object read, and star it as a favourite.
+4. **Presence**: show what someone is doing on an object now, such as typing.
+5. **Reviews**: rate any object from one to five stars.
 
-- `comment`: a thread with replies, mentions and a resolution.
-- `reaction`: one emoji from one principal.
-- `receipt`: when a principal last read a host.
-- `favourite`: a principal's star on a host.
-- `presence`: what someone is doing on a host now, such as typing.
-
-Notifications:
-
-- `mention`, `thread` and `reply`: a mention, a new thread, and a reply.
-- `SocialError`: the reasons a comment or presence is refused, checked with `SocialError.is`.
-
-Attach every social type to an article, each allowed by one of its permissions:
+For example, this is how you attach every social type to an article, each allowed by one of its permissions.
 
 ```ts
 import { space } from "@destack/account/object";
@@ -57,6 +50,14 @@ export const article = defineObject(
 ### Attachments
 
 `attach({ by })` attaches a social type to a host, granted by the host's permission `by`.
+
+```ts
+import { comment } from "@destack/social/object";
+
+// let holders of the host's comment permission comment
+export const comments = comment.attach({ by: "comment" });
+```
+
 A host's `commentCount` field counts its comments, and a comment's `reactionCount` its reactions.
 
 | Type        | Who may do what                                                                                        |
@@ -67,11 +68,11 @@ A host's `commentCount` field counts its comments, and a comment's `reactionCoun
 | `favourite` | holders of `by` star the host, each seeing only their own                                              |
 | `presence`  | holders of `by` see and write presence, kept in memory                                                 |
 
-## Examples
+### Comments
 
-### Comment and resolve
+#### Threads
 
-Start a thread with a mention, reply, and resolve it.
+A `comment` is a thread with replies, mentions and a resolution, and its `mention`, `thread` and `reply` notifications tell the people involved.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -90,7 +91,7 @@ export async function askAndResolve(
     const thread = await client.comment.create({
         spaceId,
         parent: { packageId: article.packageId, type: article.type, id: article.id },
-        body: [{ node: { type: "mention", value: carol } }, { text: ", tighten the intro" }],
+        body: [{ node: { type: "mention", value: carol } }, { text: ", shorten the intro" }],
     });
 
     // reply in the thread, and resolve it
@@ -99,7 +100,7 @@ export async function askAndResolve(
 }
 ```
 
-### React with an emoji
+#### Reactions
 
 A principal reacts once per emoji to a host or a comment, and each is counted on it.
 
@@ -120,9 +121,9 @@ export async function thumbsUp(
 }
 ```
 
-### Mark read and star
+### Receipts
 
-Each reader has one receipt and one favourite per object, private to them.
+A `receipt` is when a principal last read a host, and a `favourite` its star, one of each per object and private to them.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -141,7 +142,7 @@ export async function readAndStar(
 }
 ```
 
-### Show who is editing
+### Presence
 
 A presence is ephemeral, keyed by the writing client, which names itself, and says what the person does on a host and where.
 
@@ -173,11 +174,31 @@ export async function showEditing(
 }
 ```
 
+### Reviews
+
+A `review` is a principal's rating of any object, with an optional text, published while its object is.
+
+```ts
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { Identifier } from "@destack/schema";
+import type socialPackage from "@destack/social/package";
+import type { ObjectReference } from "@destack/sync";
+
+/** Rate an app four stars. */
+export async function rate(
+    client: ObjectClient<ObjectsOf<typeof socialPackage>>,
+    spaceId: Identifier<"space">,
+    app: ObjectReference,
+) {
+    await client.review.create({ spaceId, object: app, rating: 4, text: "Fast and clear." });
+}
+```
+
 ## Comparison
 
 ### Liveblocks
 
-Threads, replies, mentions, reactions, resolution and presence basically follow Liveblocks.
+Threads, replies, mentions, reactions, resolution and presence follow Liveblocks.
 Social rows are objects in the space's database, with their host's access.
 
 | Liveblocks                      | `@destack/social`            | Difference                                                          |
@@ -187,4 +208,4 @@ Social rows are objects in the space's database, with their host's access.
 | `addReaction`                   | `reaction.create`            | The same, one row per emoji and principal.                          |
 | inbox notifications             | `mention`, `thread`, `reply` | Delivered by `@destack/notification`, under each person's settings. |
 | `useMyPresence`, `useOthers`    | `presence`                   | An in-memory object, read by the host's readers.                    |
-| none                            | `receipt`, `favourite`       | A principal's own read mark, as Matrix's `m.read`, and star.        |
+| none                            | `receipt`, `favourite`       | A principal's own read mark and star, after Matrix's `m.read`.      |

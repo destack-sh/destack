@@ -6,19 +6,12 @@ Price Destack: its plans and the features they grant, the units its usage is bil
 
 `@platform/pricing` is Destack's price list after FinOps FOCUS: plans, features, units, machine sizes, and vendors' list prices.
 
-Destack sells:
+1. **Plans**: sell `PLANS` of features, each a monthly fee per member with included usage.
+2. **Units**: rate each meter's usage in Destack's units with `UNIT_SKUS`.
+3. **Machines**: size dedicated `MACHINES`, billed per awake second.
+4. **Vendor prices**: keep each provider's SKUs in a `PricingModel`, with its source.
 
-- `PLANS`: Free, Go, Plus and Pro, each a monthly fee per member with included usage.
-- Features, such as `database`, `tenancy` and `customDomains`: what a plan grants.
-- `UNIT_SKUS`: the credit price of each meter, the same on every host and region.
-- `MACHINES`: dedicated machine sizes, billed per awake second.
-
-Destack pays:
-
-- `PricingModel`: a provider's SKUs for each meter, with `price` in US cents.
-- Vendor prices, such as Cloudflare's and Hetzner's, each with its source.
-
-Sell the plans in the platform's stack:
+For example, this is how you sell the plans in the platform's stack.
 
 ```ts
 import { CREDIT_PRICES, PLANS } from "@platform/pricing";
@@ -34,11 +27,22 @@ export const platform = defineStack({
 });
 ```
 
-## Examples
+## Reference
 
-### Rate usage
+### Plans
 
-`price` rates a meter's quantity at a provider's prices or at Destack's units.
+Free, Go, Plus and Pro grant features such as `database`, `tenancy` and `customDomains`, each with a value.
+
+```ts
+import { customDomains, tenancy } from "@platform/pricing";
+
+// grant every tenancy, and custom domains
+export const grants = [tenancy.grant(["shared", "dedicated", "local"]), customDomains.grant(null)];
+```
+
+### Units
+
+`UNIT_SKUS` gives each meter its credit price, the same on every host and region, and `PricingModel.price` rates a quantity.
 
 ```ts
 import { computeOperation } from "@destack/telemetry/meter";
@@ -51,18 +55,7 @@ export const cost = CLOUDFLARE_PRICING.price(requests, 1_000_000);
 export const price = UNIT_PRICING.price(requests, 1_000_000);
 ```
 
-### Grant a feature
-
-A plan grants each feature a value.
-
-```ts
-import { customDomains, tenancy } from "@platform/pricing";
-
-// grant every tenancy, and custom domains
-export const grants = [tenancy.grant(["shared", "dedicated", "local"]), customDomains.grant(null)];
-```
-
-### Quote a machine
+### Machines
 
 `MACHINE_HOST.quote` finds the cheapest server share with a machine size's resources.
 
@@ -73,9 +66,10 @@ import { MACHINE_HOST, MACHINES } from "@platform/pricing";
 export const quote = MACHINE_HOST.quote(MACHINES.small);
 ```
 
-### Refresh vendor prices
+### Vendor prices
 
-`bun run refresh` reads Cloudflare's pricing pages and rewrites the prices and their date.
+A `PricingModel` is a provider's SKUs for each meter, with `price` in US cents.
+`refresh` reads Cloudflare's pricing pages, and rewrites its prices and their date.
 
 ```sh
 bun run refresh

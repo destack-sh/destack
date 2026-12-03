@@ -2,7 +2,16 @@
 
 Run durable functions step by step as objects of the space they run in.
 
+## Overview
+
 `@destack/workflow` is DBOS: `defineWorkflow` is `@DBOS.workflow()`, each `Step` verb is a `@DBOS.step()`, and a run is a `<workflow>-run` object of its space.
+
+1. **Workflows**: declare a workflow with `defineWorkflow`, and implement it with `implementWorkflow`.
+2. **Steps**: call objects, place work on runners, start child runs and ask for approval, each step recorded once.
+3. **Triggers**: start runs per change, on a schedule, or per webhook delivery.
+4. **Limits**: limit, retry and bound runs.
+
+For example, this is how you declare a workflow, implement it, and start a run.
 
 ```ts
 import { t } from "@destack/locale";
@@ -33,7 +42,30 @@ export function startSummary(actor: Subject) {
 }
 ```
 
-## Call and wait for objects
+## Reference
+
+### Workflows
+
+`defineWorkflow` declares a workflow apart from its implementation, and a run is an object of its space.
+A run's `key` replaces DBOS's workflow ID, so one run lives per key.
+
+```ts
+import { t } from "@destack/locale";
+import { schema } from "@destack/schema";
+import { defineWorkflow } from "@destack/workflow";
+
+// declare a workflow that answers a word count
+export const count = defineWorkflow({
+    name: "count",
+    title: t`Count`,
+    input: schema.object({ text: schema.string() }),
+    output: schema.object({ words: schema.number() }),
+});
+```
+
+### Steps
+
+#### Objects
 
 `step.call`, `step.query` and `step.waitFor` call object methods as the run's actor, recording each answer.
 
@@ -71,7 +103,10 @@ const draft = defineWorkflow({
 export const drafting = implementWorkflow(draft, {
     run: async (step, input, context) => {
         const { scope } = context;
-        const written = await step.call("write", note.call("create", { scope, title: input.title }));
+        const written = await step.call(
+            "write",
+            note.call("create", { scope, title: input.title }),
+        );
         const read = await step.query("read", note.call("get", { scope, id: written.id }));
         const where = { title: `Approved: ${read.title}` };
         const listing = note.call("list", { scope, where, limit: 1 });
@@ -82,7 +117,7 @@ export const drafting = implementWorkflow(draft, {
 });
 ```
 
-## Place work on a runner
+#### Runners
 
 `step.place` runs a function a runner machine registers by name, once, and answers its output when the runner ends the step.
 
@@ -111,7 +146,7 @@ export const rendering = implementWorkflow(render, {
 });
 ```
 
-## Start child runs
+#### Child runs
 
 `step.invoke` starts another workflow's run once and answers its output.
 
@@ -141,7 +176,7 @@ export const summing = implementWorkflow(sum, {
 });
 ```
 
-## Ask for approval
+#### Approvals
 
 `step.approve` asks approvers to decide on an object and answers once enough approve, one rejects, or time runs out.
 
@@ -174,7 +209,9 @@ export function reviewWorkflow(notes: PackageId, approvers: readonly Subject[]) 
 }
 ```
 
-## Start a run per change
+### Triggers
+
+#### Changes
 
 A `change` trigger starts one run per matching change of an object type.
 
@@ -208,9 +245,9 @@ export const triage = defineWorkflow({
 });
 ```
 
-## Start runs on a schedule
+#### Schedules
 
-A `schedule` trigger starts one run per occurrence, as a Kubernetes CronJob does.
+A `schedule` trigger starts one run per occurrence.
 
 ```ts
 import { t } from "@destack/locale";
@@ -237,7 +274,7 @@ export const remind = defineWorkflow({
 });
 ```
 
-## Start a run per webhook delivery
+#### Webhooks
 
 A `webhook` trigger starts one run per delivery a `defineWebhook` mount verifies, such as with `StandardSignature`.
 
@@ -253,13 +290,18 @@ export function deliveries(webhook: Webhook) {
         input: schema.object({ event: schema.string() }),
         output: NO_OUTPUT,
         triggers: [
-            { name: "pushed", kind: "webhook", webhook, input: (delivery) => ({ event: delivery.event }) },
+            {
+                name: "pushed",
+                kind: "webhook",
+                webhook,
+                input: (delivery) => ({ event: delivery.event }),
+            },
         ],
     });
 }
 ```
 
-## Limit and retry runs
+### Limits
 
 `limits` count runs per key, and `retries`, `timeout` and `expiring` bound each run.
 

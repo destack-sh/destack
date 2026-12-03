@@ -6,23 +6,13 @@ Run a machine: serve the spaces placed on it with their modules (buckets, vaults
 
 `@destack/machine` is the host of Destack's spaces, after a kubelet: machines on computers, servers and Cloudflare, serving the spaces placed on them.
 
-A host runs a machine:
+1. **Machines**: serve the spaces placed on a host with a `Machine`.
+2. **Spaces**: run a placed `Space`'s installations, with every call through its `Gateway`.
+3. **Computers**: run a person's machine with `MachineProcess`, and their views with `Device`.
+4. **Checkouts**: register a working tree, and push it as it is.
+5. **Testing**: run a universe and a computer in one simulated world with `MachineDriver`.
 
-- `Machine`: one enrolled machine, serving its placed spaces.
-- `Space`: one placed space's installations over its database, events, blobs and sockets.
-- `Gateway`: every call into and out of a space's installations.
-- `PartitionObject`: a Cloudflare Durable Object running one partition.
-
-A person's computer runs one too:
-
-- `MachineProcess`: the machine's process, started once and reused.
-- `Device`: this computer's people, where their spaces are, and the views they open.
-
-Tests run whole worlds:
-
-- `MachineDriver`: a universe and a person's computer in one simulated world.
-
-Answer a request to a space placed on this machine:
+For example, this is how you answer a request to a space placed on this machine.
 
 ```ts
 import type { Machine } from "@destack/machine";
@@ -40,38 +30,53 @@ export async function answer(machine: Machine, spaceId: Identifier<"space">, req
 
 ## Reference
 
-### Machine
+### Machines
 
 `new Machine(options)` serves spaces with a machine's identity, storage and runtimes.
 
-| Verb                 | What it does                        |
-| -------------------- | ----------------------------------- |
-| `enroll(…)`          | registers the machine in an account |
-| `space(id)`          | starts or reads a placed space      |
-| `serve(request)`     | answers a request to any space here |
-| `serveName(request)` | answers a request by its host name  |
-| `health.waitUp()`    | waits until the machine serves      |
+```ts
+import type { Machine } from "@destack/machine";
 
-### Space
+/** Enroll the machine once, then read its account's home space. */
+export async function home(machine: Machine) {
+    return (await machine.isEnrolled()) ? await machine.home() : undefined;
+}
+```
 
-`space.fetch(request)` answers probes, else hands a request to the gateway.
+On Cloudflare, a `PartitionObject` runs each partition of a machine.
+
+| Verb                              | What it does                                        |
+| --------------------------------- | --------------------------------------------------- |
+| `Machine.enroll(…)`               | enrolls the machine under an account with a new key |
+| `Machine.isEnrolled()`            | tells whether the machine is enrolled               |
+| `Machine.space(id)`               | starts or reads a placed space                      |
+| `Machine.serve(request, voucher)` | answers a request to any space here                 |
+| `Machine.home()`                  | reads the home space of the machine's account       |
+| `Machine.health.waitUp()`         | waits until the machine serves                      |
+
+### Spaces
+
+`Space.fetch(request)` answers the `/livez` and `/readyz` probes, else hands a request to the `Gateway`.
 The gateway routes each call to the deployment whose `Destack-Version` header matches.
 
-### MachineProcess and Device
+```ts
+import type { Space } from "@destack/machine";
+import { SpaceMount } from "@destack/object";
+import type { Identifier } from "@destack/schema";
 
-| Verb                                  | What it does                                                |
-| ------------------------------------- | ----------------------------------------------------------- |
-| `MachineProcess.current(environment)` | addresses the current release's machine process             |
-| `start(entry)`, `stop()`              | starts the machine through launchd or systemd, or stops it  |
-| `Device.current(environment)`         | opens this computer's device                                |
-| `session(login)`, `launch(…)`         | calls as a signed-in person, and opens a view at its origin |
-| `signIn(…)`                           | signs a person in through the machine                       |
+/** Ask whether a space is ready, once every installation serves its revision. */
+export async function isReady(space: Space, spaceId: Identifier<"space">) {
+    const url = `${SpaceMount.url("http://127.0.0.1", spaceId)}/readyz`;
 
-## Examples
+    return (await space.fetch(new Request(url))).ok;
+}
+```
 
-### Start this computer's machine
+### Computers
 
-`start` reuses a running machine.
+#### MachineProcess
+
+`MachineProcess.start` starts the machine through launchd or systemd, and reuses a running one.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -87,9 +92,10 @@ export async function startMachine(entry: string) {
 }
 ```
 
-### Open a view as a person
+#### Device
 
-`launch` opens a view at its installation's origin, signed in as the person.
+A `Device` is this computer's people and their views, and `Device.launch` opens a view at its installation's origin.
+`Device.signIn` signs a person in through the machine.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -107,7 +113,7 @@ export async function openNotes(loginId: Identifier<"login">) {
 }
 ```
 
-### Push a working tree
+### Checkouts
 
 `checkout.create` registers a working tree at its root once, and `checkout.push` commits it as it is to `refs/checkouts/<id>`.
 
@@ -118,6 +124,7 @@ import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Lease } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 
+/** Register a working tree, and push it as it is. */
 export async function pushSite(
     client: ObjectClient<ObjectsOf<typeof machinePackage>>,
     machineId: Identifier<"machine">,
@@ -140,7 +147,7 @@ export async function pushSite(
 }
 ```
 
-### Run a computer in a test world
+### Testing
 
 `MachineDriver` acts out a scenario's steps in the owner's home.
 
@@ -170,7 +177,7 @@ await driver.act({ wait: 60_000 });
 
 ### Kubernetes kubelet
 
-A machine converges the spaces placed on it, as a kubelet does with its pods.
+A machine converges the spaces placed on it.
 
 | kubelet  | `Machine`     | Difference                                                       |
 | -------- | ------------- | ---------------------------------------------------------------- |

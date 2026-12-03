@@ -6,20 +6,12 @@ Keep secrets as encrypted versions and rotate them without redeploying.
 
 `@destack/vault` is a secret manager after GCP Secret Manager: vaults, secrets, and numbered versions encrypted at rest.
 
-Your package declares the vaults and secrets it uses:
+1. **Declarations**: declare the vaults and secrets your package uses with `defineVault` and `defineSecret`.
+2. **Reads**: read a `Secret` at the version its deployment captured.
+3. **Writes**: store and rotate a `secret`'s numbered `version`s in a `vault`.
+4. **Stacks**: provision vaults, and bind secrets to installations, in a stack.
 
-- `defineVault`: declares a vault resource.
-- `defineSecret`: declares a secret, generated at install or bound by a stack.
-- `Secret`: a secret at the version a deployment captured.
-
-Vault objects:
-
-- `vault`: the secrets of one scope.
-- `secret`: one named credential.
-- `version`: one numbered, immutable value of a secret.
-- `VaultError`: the reasons a read or write fails, checked with `VaultError.is`.
-
-Declare a vault and a generated signing key, then read the key in your package's server:
+For example, this is how you declare a vault and a generated signing key, then read the key in your package's server.
 
 ```ts
 import { t } from "@destack/locale";
@@ -64,34 +56,54 @@ export default implementPackage(push, (context) => {
 
 ## Reference
 
-### defineVault and defineSecret
+### Declarations
 
-`defineVault({ name })` declares a vault.
-Its bound `Vault` has `reference` and `read(name, { version })`.
-`defineSecret({ name, generated })` declares a secret, and `context.resources.get` answers its `Secret`.
+`defineVault({ name })` declares a vault, and `defineSecret({ name, generated })` a secret.
+
+```ts
+import { defineSecret, defineVault } from "@destack/vault";
+
+// declare a vault, and a secret a stack binds
+export const keys = defineVault({ name: "keys" });
+export const github = defineSecret({ name: "github" });
+```
+
+The bound `Vault` reads a secret by name with `Vault.read(name, { version })`.
 
 | Option                | What it declares                                                                                |
 | --------------------- | ----------------------------------------------------------------------------------------------- |
 | `name`                | the name within the package, which a stack binds                                                |
 | `generated.vault`     | the package's vault the space generates the secret in at install, instead of a stack binding it |
-| `generated.algorithm` | `"ES256"`: an ECDSA P-256 private key, as a JSON Web Key                                        |
+| `generated.algorithm` | `"ES256"`: an ECDSA P-256 private key in JSON Web Key form                                      |
 
-### Secret
+### Reads
 
-A `Secret` reads the version its deployment captured.
+A `Secret` reads the version its deployment captured, and `Secret.versions` every one still readable, so older signatures still verify.
+
+```ts
+import { type Secret, SecretReading } from "@destack/resource";
+
+/** Report whether a webhook's token matches any readable version of its secret. */
+export async function isKnownToken(secret: Secret, token: string): Promise<boolean> {
+    const readings = await secret.versions();
+
+    return readings.some((reading) => SecretReading.text(reading) === token);
+}
+```
+
 `Secret.of(value)`, from `@destack/resource`, makes a one-version secret from a value.
 
 | Verb                          | What it does                                                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `read()`                      | reads the captured version as `{ version, value }`, its value `{ encoding: "text" \| "base64", value }` of at most 64 KiB |
-| `versions()`                  | reads the captured version and the earlier ones still retiring, newest first                                              |
+| `Secret.read()`               | reads the captured version as `{ version, value }`, its value `{ encoding: "text" \| "base64", value }` of at most 64 KiB |
+| `Secret.versions()`           | reads the captured version and the earlier ones still retiring, newest first                                              |
 | `SecretReading.text(reading)` | reads a text value, refusing a base64 one                                                                                 |
 
-## Examples
+### Writes
 
-### Store a credential
+#### Storing
 
-An installation stores a credential with `vault.put`.
+An installation stores a credential with a `vault`'s `put` call.
 
 ```ts
 import type { MethodContext } from "@destack/object";
@@ -115,9 +127,9 @@ export async function storeToken(
 }
 ```
 
-### Rotate a secret
+#### Rotation
 
-`rotate` makes a new version current, and the old one stays readable for `expiresIn`.
+`secret.rotate` makes a new version current, and the old one stays readable for `expiresIn`.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -140,22 +152,7 @@ export async function rotateWebhookSecret(
 }
 ```
 
-### Verify with every readable version
-
-`versions` reads every readable version, so older signatures still verify.
-
-```ts
-import { type Secret, SecretReading } from "@destack/resource";
-
-/** Report whether a webhook's token matches any readable version of its secret. */
-export async function isKnownToken(secret: Secret, token: string): Promise<boolean> {
-    const readings = await secret.versions();
-
-    return readings.some((reading) => SecretReading.text(reading) === token);
-}
-```
-
-### Bind secrets in a stack
+### Stacks
 
 A stack declares vaults and secrets, and binds them to installations.
 
@@ -177,7 +174,7 @@ export const personal = defineStack({
 
 ### GCP Secret Manager
 
-Secrets, versions, their states and the current version basically follow GCP Secret Manager.
+Secrets, versions, their states and the current version follow GCP Secret Manager.
 Deployments read the version they captured.
 
 | Secret Manager                      | `@destack/vault`                         | Difference                                                               |

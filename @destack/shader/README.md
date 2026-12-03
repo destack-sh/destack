@@ -6,13 +6,10 @@ Draw fragment shader effects in views, colored by the theme.
 
 `@destack/shader` is Paper Shaders for Solid: ready-made effects, custom fragment shaders, and theme colors that follow the person's theme.
 
-Views draw effects:
+1. **Effects**: draw a ready-made effect, such as `MeshGradient`, `Metaballs` or `Waves`, one per entry.
+2. **Shaders**: draw a custom GLSL ES 3.0 fragment shader with its uniforms in a `Shader`.
 
-- Effects, such as `MeshGradient`, `Metaballs` and `Waves`: ready-made shaders, one per entry.
-- `Shader`: a custom GLSL ES 3.0 fragment shader with its uniforms.
-- `ShaderMount`: the running shader, drawn in WebGL2.
-
-Draw an effect in the theme's colors:
+For example, this is how you draw an effect in the theme's colors.
 
 ```tsx
 import { Metaballs } from "@destack/shader/metaballs";
@@ -32,30 +29,21 @@ export const Background = () => (
 
 ### Effects
 
-Each effect is a component at `@destack/shader/<effect>`, with its `colors`, `speed`, `frame`, `fit` and `scale`.
-The effects are `dithering`, `dot-grid`, `fluted-glass`, `god-rays`, `grain-gradient`, `halftone-cmyk`, `halftone-dots`, `image-dithering`, `mesh-gradient`, `metaballs`, `paper-texture`, `perlin-noise`, `pulsing-border`, `simplex-noise`, `static-mesh-gradient`, `static-radial-gradient`, `voronoi`, `warp`, `water`, `waves`.
+Each effect is a component at `@destack/shader/<effect>`, such as `waves` or `god-rays`, with its colors, `speed`, `frame`, `fit` and `scale`.
+Some take `colors`, and others `colorFront` and `colorBack`.
 
-### Shader
+```tsx
+import { Waves } from "@destack/shader/waves";
+import { swatch } from "@destack/theme/tokens.stylex";
 
-`Shader` draws a fragment shader, held still where the person reduces motion.
+// draw still waves in the accent color
+export const Still = () => <Waves colorFront={swatch.accentSolid} speed={0} />;
+```
 
-| Property                         | What it is                                                     |
-| -------------------------------- | -------------------------------------------------------------- |
-| `fragmentShader`                 | the GLSL ES 3.0 source                                         |
-| `uniforms`                       | numbers, vectors, CSS colors, theme tokens or images, by name  |
-| `speed`, `frame`                 | the speed of time, 0 to hold a frame, and the time drawn in ms |
-| `minPixelRatio`, `maxPixelCount` | the render resolution's bounds                                 |
-| `resolution`                     | whether slow frames lower the resolution                       |
-| `mipmaps`                        | the image uniforms that get mipmaps                            |
-| `fallback`, `onFailure`          | what shows, and who hears, where the shader can't draw         |
+### Shaders
 
+`Shader` draws a fragment shader in WebGL2, held still where the person reduces motion, and a theme token can color a uniform.
 A shader reads its time as `u_time`, and its coordinates as `v_objectUV`, `v_responsiveUV`, `v_patternUV` and `v_imageUV`, with their box sizes.
-
-## Examples
-
-### Draw a custom shader
-
-A theme token colors a uniform.
 
 ```tsx
 import { Shader } from "@destack/shader";
@@ -78,6 +66,18 @@ export const Halo = () => (
     <Shader fragmentShader={glow} uniforms={{ u_color: swatch.accentSolid }} />
 );
 ```
+
+Its properties set the source, the uniforms, time and resolution.
+
+| Property                         | What it is                                                     |
+| -------------------------------- | -------------------------------------------------------------- |
+| `fragmentShader`                 | the GLSL ES 3.0 source                                         |
+| `uniforms`                       | numbers, vectors, CSS colors, theme tokens or images, by name  |
+| `speed`, `frame`                 | the speed of time, 0 to hold a frame, and the time drawn in ms |
+| `minPixelRatio`, `maxPixelCount` | the render resolution's bounds                                 |
+| `resolution`                     | whether slow frames lower the resolution                       |
+| `mipmaps`                        | the image uniforms that get mipmaps                            |
+| `fallback`, `onFailure`          | what shows, and who hears, where the shader can't draw         |
 
 ## Comparison
 

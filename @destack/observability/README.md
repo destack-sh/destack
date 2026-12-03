@@ -6,23 +6,12 @@ Query, follow and alert on the telemetry and analytics of Destack scopes, group 
 
 `@destack/observability` is Sentry's issues and Alertmanager's alerts over a space's event store: telemetry events, issues, alert rules and silences.
 
-Spaces keep telemetry as events:
+1. **Telemetry**: read a space's `log`, `span`, `metric` and `session` events, and its `visit` and `action` analytics.
+2. **Issues**: group each `exception` into an `issue` by fingerprint, then resolve or ignore it.
+3. **Alerts**: fire an `alert` when a subject crosses an `alertRule`'s condition, and act on it.
+4. **Silences**: mute matching alerts for a window with a `silence`.
 
-- `log`, `span`, `metric` and `session`: telemetry.
-- `visit` and `action`: analytics.
-
-Failures group into issues:
-
-- `exception`: one reported failure.
-- `issue`: exceptions with one fingerprint.
-
-Alerts:
-
-- `alertRule`: a condition over issues or events, and its actions.
-- `alert`: one subject crossing a rule's condition.
-- `silence`: a window that mutes matching alerts.
-
-Read an issue's exceptions and its session's logs, then resolve it:
+For example, this is how you read an issue's exceptions and its session's logs, then resolve it.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -46,9 +35,51 @@ export async function triage(
 }
 ```
 
-## Examples
+## Reference
 
-### Alert on an error rate
+### Telemetry
+
+Telemetry and analytics are event types, which `@destack/event` stores per space.
+
+```ts
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type observabilityPackage from "@destack/observability/package";
+import type { Identifier } from "@destack/schema";
+
+/** Read a space's error logs. */
+export async function errors(
+    client: ObjectClient<ObjectsOf<typeof observabilityPackage>>,
+    spaceId: Identifier<"space">,
+) {
+    return await client.log.findMany({ scope: spaceId, where: { severity: { gte: 17 } } });
+}
+```
+
+### Issues
+
+An `issue` groups the exceptions with one fingerprint.
+`issue.ignore` and `issue.resolve` take an `until`: the next event, a newer revision, a time, a count, or never.
+
+```ts
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import { issue, type Issue } from "@destack/observability/object";
+import type observabilityPackage from "@destack/observability/package";
+
+/** Ignore a known issue until it has happened a hundred times. */
+export async function ignoreUntilHundred(
+    client: ObjectClient<ObjectsOf<typeof observabilityPackage>>,
+    known: Issue,
+) {
+    await client.issue.ignore({
+        ...issue.target(known),
+        until: { kind: "count", count: 100 },
+    });
+}
+```
+
+### Alerts
+
+#### Event rules
 
 This rule fires when error logs stay above 50 per five minutes for two minutes.
 
@@ -84,7 +115,7 @@ export async function alertOnErrors(
 }
 ```
 
-### Deploy on a regression
+#### Issue rules
 
 An issue rule fires once per opened or regressed issue, and a `call` action calls the installation's method.
 
@@ -107,28 +138,7 @@ export async function deployOnRegression(
 }
 ```
 
-### Ignore an issue until it grows
-
-`ignore` and `resolve` take an `until`: the next event, a newer revision, a time, a count, or never.
-
-```ts
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-import { issue, type Issue } from "@destack/observability/object";
-import type observabilityPackage from "@destack/observability/package";
-
-/** Ignore a known issue until it has happened a hundred times. */
-export async function ignoreUntilHundred(
-    client: ObjectClient<ObjectsOf<typeof observabilityPackage>>,
-    known: Issue,
-) {
-    await client.issue.ignore({
-        ...issue.target(known),
-        until: { kind: "count", count: 100 },
-    });
-}
-```
-
-### Silence alerts during maintenance
+### Silences
 
 A silence mutes matching alerts between its start and end.
 
@@ -157,7 +167,7 @@ export async function silenceNotes(
 
 ### Sentry
 
-Issues, fingerprints, regressions, resolving until a release and release health basically follow Sentry.
+Issues, fingerprints, regressions, resolving until a release and release health follow Sentry.
 Issues are objects of the space.
 
 | Sentry                                | `@destack/observability`         | Difference                                                     |
@@ -170,7 +180,7 @@ Issues are objects of the space.
 
 ### Prometheus Alertmanager
 
-Alert rules, pending alerts and silences basically follow Prometheus and its Alertmanager.
+Alert rules, pending alerts and silences follow Prometheus and its Alertmanager.
 Rule actions can call an installation's method.
 
 | Prometheus                   | `@destack/observability`   | Difference                                                |

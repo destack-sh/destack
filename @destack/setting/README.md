@@ -6,23 +6,12 @@ Declare, place and resolve scoped settings.
 
 `@destack/setting` is VS Code's configuration contributions with Chrome's recommended and required policies: declared settings, scoped values, and resolutions with their sources.
 
-Packages declare settings:
+1. **Declarations**: declare a typed `Setting` with a default and a scope with `defineSetting`.
+2. **Scopes**: place values in a user's, a space's or a device's `SettingScope`, narrowed by overrides.
+3. **Values**: set, recommend or require a `setting` value, from code or the terminal.
+4. **Resolutions**: resolve the effective value with its sources as a `SettingResolution`.
 
-- `Setting`: a typed setting with a default and a scope, declared with `defineSetting`.
-- `SettingScope`: where values live: a user, a space or a device.
-
-People and managers place values:
-
-- `setting`: a value placed in a scope.
-- `SettingMode`: `"set"`, `"recommend"` or `"require"`.
-- `deviceSetting`: a value one device stores.
-
-Resolutions:
-
-- `SettingResolution`: the effective value with its sources.
-- `SettingError`: the reasons a value or resolution is refused, checked with `SettingError.is`.
-
-Declare a setting, then read the value an installation runs with:
+For example, this is how you declare a setting, then read the value an installation runs with.
 
 ```ts
 import { t } from "@destack/locale";
@@ -60,15 +49,33 @@ export default implementPackage(notesPackage, (context) => {
 
 ## Reference
 
-### defineSetting
+### Declarations
 
 `defineSetting(options)` declares a setting, and refuses a default its schema rejects.
+
+```ts
+import { t } from "@destack/locale";
+import { schema } from "@destack/schema";
+import { defineSetting } from "@destack/setting/declare";
+
+// require each space to pick its sync region, applied on restart
+export const region = defineSetting({
+    name: "region",
+    title: t`Region`,
+    description: t`Where the space's data lives.`,
+    schema: schema.enum(["eu", "us"]),
+    required: true,
+    scope: "space",
+    apply: "restart",
+});
+```
+
 A setting has a `default` or is `required`, so each scope must place a value.
 
 | Option                 | What it declares                                                              |
 | ---------------------- | ----------------------------------------------------------------------------- |
 | `name`                 | the name within the package                                                   |
-| `title`, `description` | the label and the behavior settings views show, as messages                   |
+| `title`, `description` | the label and behavior messages settings views show                           |
 | `group`                | the group settings views show it in                                           |
 | `schema`               | the value's schema                                                            |
 | `default`, `required`  | the value where no scope placed one, or `true` to require a placed value      |
@@ -78,50 +85,37 @@ A setting has a `default` or is `required`, so each scope must place a value.
 | `deprecated`           | the migration guidance of a deprecated setting                                |
 | `convert`              | the conversions of earlier values, by the edition each leads to               |
 
-A `Setting` answers its value and its resolutions:
+A `Setting` answers its value and its resolutions.
 
-| Verb                                        | What it does                                                     |
-| ------------------------------------------- | ---------------------------------------------------------------- |
-| `read(settings)`                            | reads the value among an installation's resolved settings        |
-| `resolve(selection, values, chain, device)` | resolves the value for a selection from placed and device values |
-| `isUnset(selection, values, chain)`         | reports whether a required setting has no value for a selection  |
-| `reference`                                 | the setting's `{ packageId, name }`, which its values refer to   |
+| Verb                                                | What it does                                                     |
+| --------------------------------------------------- | ---------------------------------------------------------------- |
+| `Setting.read(settings)`                            | reads the value among an installation's resolved settings        |
+| `Setting.resolve(selection, values, chain, device)` | resolves the value for a selection from placed and device values |
+| `Setting.isUnset(selection, values, chain)`         | reports whether a required setting has no value for a selection  |
+| `Setting.reference`                                 | the setting's `{ packageId, name }`, which its values refer to   |
 
-### Scopes and overrides
+### Scopes
 
-Overrides narrow a value to part of the setting's scope.
+Overrides narrow a value to part of the setting's scope, and a device stores its own values as `deviceSetting`s.
+
+```ts
+import type { SettingScope } from "@destack/setting";
+
+// keep values per space, narrowed per installation
+export const scope: SettingScope = { scope: "space", overrides: ["installation"] };
+```
+
+Each scope permits its own overrides.
 
 | Scope      | Overrides it permits                                 |
 | ---------- | ---------------------------------------------------- |
 | `"user"`   | `"package"`, `"space"`, `"installation"`, `"device"` |
 | `"space"`  | `"installation"`                                     |
-| `"device"` | none, as each device stores its own value            |
+| `"device"` | none: each device stores its own value               |
 
-### SettingResolution
+### Values
 
-A resolution ranks the default and every applying value, lowest precedence first.
-Agreeing requirements win, and conflicting ones refuse the resolution.
-
-| Precedence | Value                                                                                                                     |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
-| lowest     | the declaration's `default`                                                                                               |
-|            | recommendations of enclosing scopes, a nearer scope above a farther one, and one for the installation above a broader one |
-|            | values set in the selection's scope, an installation's above its space's above its package's above an unnarrowed one      |
-| highest    | the device's own values                                                                                                   |
-
-| Field         | What it is                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `value`       | the effective value                                                                                                                   |
-| `sources`     | the winning values or agreeing requirements, then the invalid values skipped, each a `default`, `value`, `device` or `invalid` source |
-| `overridden`  | the other values that apply, lowest precedence first                                                                                  |
-| `enforcement` | `"required"` when a requirement fixes the value, else `"ordinary"`                                                                    |
-| `keys`        | how each key resolved, for a setting that merges keys                                                                                 |
-
-## Examples
-
-### Require a value for a whole account
-
-A requirement in an account applies to all its spaces.
+A value's `SettingMode` is `"set"`, `"recommend"` or `"require"`, and a requirement in an account applies to all its spaces.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -148,9 +142,15 @@ export async function requirePageSize(
 }
 ```
 
-### Show where a value comes from
+`destack setting` gets, sets or resets a value at the scope `--scope` selects: `account`, `space` or `device`.
 
-`resolve` answers the value with its sources.
+```sh
+destack setting pageSize set 50 --scope space
+```
+
+### Resolutions
+
+`setting.resolve` answers the effective value with its sources.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -178,20 +178,31 @@ export async function readPageSize(
 }
 ```
 
-### Change a setting from the terminal
+A resolution ranks the default and every applying value, lowest precedence first, and agreeing requirements win.
 
-`destack setting` gets, sets or resets a value at the scope `--scope` selects: `account`, `space` or `device`.
+| Precedence | Value                                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| lowest     | the declaration's `default`                                                                                               |
+|            | recommendations of enclosing scopes, a nearer scope above a farther one, and one for the installation above a broader one |
+|            | values set in the selection's scope, an installation's above its space's above its package's above an unnarrowed one      |
+| highest    | the device's own values                                                                                                   |
 
-```sh
-destack setting pageSize set 50 --scope space
-```
+Conflicting requirements refuse the resolution.
+
+| Field         | What it is                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `value`       | the effective value                                                                                                                   |
+| `sources`     | the winning values or agreeing requirements, then the invalid values skipped, each a `default`, `value`, `device` or `invalid` source |
+| `overridden`  | the other values that apply, lowest precedence first                                                                                  |
+| `enforcement` | `"required"` when a requirement fixes the value, else `"ordinary"`                                                                    |
+| `keys`        | how each key resolved, for a setting that merges keys                                                                                 |
 
 ## Comparison
 
 ### VS Code settings
 
 Declared settings with a schema, a default and a scope follow VS Code's configuration contributions.
-Managers recommend or require values from enclosing scopes, as Chrome's policies do.
+Managers recommend or require values from enclosing scopes.
 
 | VS Code                                 | `@destack/setting`         | Difference                                                               |
 | --------------------------------------- | -------------------------- | ------------------------------------------------------------------------ |

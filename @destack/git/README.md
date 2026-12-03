@@ -6,25 +6,11 @@ Declare Git storage in Destack and keep its repositories locally or in Cloudflar
 
 `@destack/git` is Git storage as a resource: bare repositories, short-lived leases, and local and Cloudflare backends.
 
-Packages declare storage:
+1. **Repositories**: declare storage with `defineGitStorage`, then create, list and delete repositories through `GitStorage`.
+2. **Leases**: give a Git client short-lived access to a repository with a `Lease`, or check out one commit with `GitLease`.
+3. **Backends**: keep repositories in a directory with `LocalGitStorage`, or in Cloudflare Artifacts with `ArtifactsStorage`.
 
-- `defineGitStorage`: declares a Git storage resource.
-- `GitStorage`: bare repositories by identifier.
-- `GitListing` and `GitReference`: a repository's branches and tags.
-
-Git clients use leases:
-
-- `Lease`: a remote URL with headers, to read or write.
-- `GitLease`: checks out one commit.
-- `GitCredential`: a short-lived basic credential.
-- `GitRemote`: forwards a smart HTTP request to a leased remote.
-
-Backends:
-
-- `LocalGitStorage`: bare repositories in a directory.
-- `ArtifactsStorage`: repositories in a Cloudflare Artifacts namespace.
-
-Declare a storage, then create a repository, lease it to push, and list its branches:
+For example, this is how you declare a storage, create a repository, lease it for a push, and list its branches.
 
 ```ts
 import { defineGitStorage, type GitStorage } from "@destack/git";
@@ -47,21 +33,45 @@ export async function createSite(storage: GitStorage) {
 
 ## Reference
 
-### GitStorage
+### Repositories
 
-A `GitStorage`'s `provider` is `"local"` or `"cloudflare-artifacts"`.
+#### GitStorage
 
-| Verb             | What it does                                                                  |
-| ---------------- | ----------------------------------------------------------------------------- |
-| `create(id)`     | creates an empty repository with `HEAD` at `main`, and answers its remote URL |
-| `references(id)` | lists the branches and tags, and the default branch, as a `GitListing`        |
-| `open(id, mode)` | leases a Git client `"read"` or `"write"` access to the repository            |
-| `serve(lease, path, request)` | answers a Git smart HTTP request below a leased repository, such as `/info/refs` |
-| `delete(id)`     | deletes the repository and its history, passing one already gone              |
+A `GitStorage` keeps bare repositories by identifier.
 
-### GitListing
+```ts
+import type { GitStorage } from "@destack/git";
 
-A `GitListing` is `{ defaultReference, references }`.
+/** Remove a site's repository and its history. */
+export async function removeSite(storage: GitStorage) {
+    await storage.delete("site");
+}
+```
+
+Its `provider` is `"local"` or `"cloudflare-artifacts"`.
+
+| Verb                                     | What it does                                                                     |
+| ---------------------------------------- | -------------------------------------------------------------------------------- |
+| `GitStorage.create(id)`                  | creates an empty repository with `HEAD` at `main`, and answers its remote URL    |
+| `GitStorage.references(id)`              | lists the branches, tags and default branch in a `GitListing`                    |
+| `GitStorage.open(id, mode)`              | leases a Git client `"read"` or `"write"` access to the repository               |
+| `GitStorage.serve(lease, path, request)` | answers a Git smart HTTP request below a leased repository, such as `/info/refs` |
+| `GitStorage.delete(id)`                  | deletes the repository and its history, passing one already gone                 |
+
+#### GitListing
+
+A `GitListing` is a repository's default branch and its references.
+
+```ts
+import type { GitListing } from "@destack/git";
+
+/** Read the commit a listing's default branch points at. */
+export function head(listing: GitListing) {
+    return listing.references.find((reference) => reference.name === listing.defaultReference)
+        ?.commit;
+}
+```
+
 `GitAdvertisement.read(lease, fetch)` reads one from any smart HTTP remote.
 
 | Field              | What it is                                                                         |
@@ -74,7 +84,20 @@ A `GitListing` is `{ defaultReference, references }`.
 
 ### Leases
 
-A `Lease`, from `@destack/resource`, is `{ url, mode, headers, expiresAt }`, used with `http.extraHeader`.
+A `Lease`, from `@destack/resource`, is a remote URL with the headers Git sends through `http.extraHeader`.
+
+```ts
+import type { Lease } from "@destack/resource";
+
+/** Write the Git arguments that send a lease's headers. */
+export function gitArguments(lease: Lease): string[] {
+    return Object.entries(lease.headers).flatMap(([name, value]) => [
+        "-c",
+        `http.extraHeader=${name}: ${value}`,
+    ]);
+}
+```
+
 `GitLease.checkout(lease, commit, directory, environment, signal)` fetches one commit without history.
 
 | Storage                                         | Lease                                                                  |
@@ -83,9 +106,19 @@ A `Lease`, from `@destack/resource`, is `{ url, mode, headers, expiresAt }`, use
 | `ArtifactsStorage`                              | the Artifacts remote with a bearer token of the mode, lasting one hour |
 | `GitCredential.lease(credential, remote, mode)` | a remote with a basic credential, lapsing with it                      |
 
-### Storages
+### Backends
 
-Each storage has a `connector` and a provider.
+Each backend is a `GitStorage` with its resource provider.
+
+```ts
+import { BunEnvironment } from "@destack/environment/bun";
+import { LocalGitStorage } from "@destack/git/local";
+
+// keep repositories below a directory
+export const storage = new LocalGitStorage("/var/destack/git", BunEnvironment.system);
+```
+
+Each entry also exports the resource provider that creates its storages.
 
 | Storage                                          | Entry                     | Provider                                                   |
 | ------------------------------------------------ | ------------------------- | ---------------------------------------------------------- |
@@ -145,7 +178,14 @@ export async function pushCheckout(
     environment: LocalGitEnvironment,
     signal: AbortSignal,
 ) {
-    await GitLease.set(lease, root, GitReference.checkout("machine-1", "checkout-1"), commit, environment, signal); // refs/checkouts/machine-1/checkout-1
+    await GitLease.set(
+        lease,
+        root,
+        GitReference.checkout("machine-1", "checkout-1"),
+        commit,
+        environment,
+        signal,
+    ); // refs/checkouts/machine-1/checkout-1
 }
 ```
 

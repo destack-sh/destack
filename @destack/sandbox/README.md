@@ -6,14 +6,11 @@ Launch processes with operating system filesystem and network restrictions.
 
 `@destack/sandbox` is process isolation over `@anthropic-ai/sandbox-runtime`: Seatbelt on macOS, bubblewrap on Linux, and explicit grants.
 
-Hosts launch restricted processes:
+1. **Grants**: list what a process may read, write and reach in `SandboxOptions`.
+2. **Processes**: launch a restricted process with `Sandbox.start`, and talk to it through its streams.
+3. **Failures**: tell why a sandbox did not start or stop with `SandboxError`.
 
-- `Sandbox`: one restricted process.
-- `SandboxOptions`: what the process may use: variables, paths, hosts and sockets.
-- `SandboxExit`: how the process ended.
-- `SandboxError`: the reasons a sandbox fails to start or stop, checked with `SandboxError.is`.
-
-Start an application that reads its code and writes its storage, then read its output:
+For example, this is how you start an application that reads its code and writes its storage, then read its output.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -43,9 +40,26 @@ const exit = await sandbox.exited;
 
 ## Reference
 
-### SandboxOptions
+### Grants
 
-Paths are absolute without globs, and no host variable is inherited.
+`SandboxOptions` grants paths that are absolute without globs, and no host variable is inherited.
+
+```ts
+import type { SandboxOptions } from "@destack/sandbox";
+
+// let a script read its directory, and reach one API on port 443
+export const grants: Omit<SandboxOptions, "executable" | "arguments"> = {
+    directory: "/work/script",
+    environment: { LANG: "en_US.UTF-8" },
+    read: ["/work/script"],
+    write: [],
+    network: ["api.example.com:443"],
+    sockets: [],
+    listening: "denied",
+};
+```
+
+The executable and the system's runtime files are always readable.
 
 | Option        | What it is                                                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -59,25 +73,9 @@ Paths are absolute without globs, and no host variable is inherited.
 | `sockets`     | the extra Unix sockets it may connect to                                                                            |
 | `listening`   | `"denied"`, or `"loopback"` to listen on loopback ports                                                             |
 
-### Sandbox
+### Processes
 
-`Sandbox.start(options, environment)` launches the process with a private `TMPDIR`.
-On Linux it needs `bubblewrap`, `ripgrep` and `socat`.
-The process serves its host on the socket in `DESTACK_SERVER_SOCKET`.
-
-| Member              | What it is                                                                                          |
-| ------------------- | --------------------------------------------------------------------------------------------------- |
-| `stdin`             | the process's standard input                                                                        |
-| `stdout`, `stderr`  | its standard output and error                                                                       |
-| `exited`            | resolves with its `SandboxExit` once cleaned up, `{ code, signal }`                                 |
-| `socket`            | the socket it serves its host on                                                                    |
-| `stop(gracePeriod)` | stops its process group after a grace period of at most five minutes, as disposing the sandbox does |
-
-## Examples
-
-### Feed a process its input
-
-`stdin` writes to the process's standard input, and `listening: "loopback"` lets it serve on loopback ports.
+`Sandbox.start(options, environment)` launches the process with a private `TMPDIR`, and `Sandbox.stdin` writes to its standard input.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -95,5 +93,29 @@ export async function startServer(options: SandboxOptions) {
     await writer.close();
 
     return await runner.exited;
+}
+```
+
+The process serves its host on the socket the `"DESTACK_SERVER_SOCKET"` variable gives.
+
+| Member                      | What it is                                                                             |
+| --------------------------- | -------------------------------------------------------------------------------------- |
+| `Sandbox.stdin`             | the process's standard input                                                           |
+| `Sandbox.stdout`, `.stderr` | its standard output and error                                                          |
+| `Sandbox.exited`            | resolves with its `SandboxExit` once cleaned up, `{ code, signal }`                    |
+| `Sandbox.socket`            | the socket it serves its host on                                                       |
+| `Sandbox.stop(gracePeriod)` | stops its process group after a grace period of at most five minutes, also on disposal |
+
+### Failures
+
+`SandboxError.is` tells a missing tool or an unsupported host from a broken start.
+On Linux a sandbox needs `bubblewrap`, `ripgrep` and `socat`.
+
+```ts
+import { SandboxError } from "@destack/sandbox/error";
+
+/** Tell whether a failure means the host lacks Linux's sandbox tools. */
+export function isMissingTool(error: unknown) {
+    return SandboxError.is(error, "TOOL_NOT_FOUND");
 }
 ```

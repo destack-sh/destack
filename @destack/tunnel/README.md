@@ -1,24 +1,17 @@
 # @destack/tunnel
 
-Carry HTTP requests over one WebSocket session between a machine and a relay, as a tunnel.
+Tunnel HTTP requests over one WebSocket session between a machine and a relay.
 
 ## Overview
 
 `@destack/tunnel` is yamux over a WebSocket: a client that dials a relay, sessions, and one HTTP exchange per stream.
 
-Machines keep a tunnel open:
+1. **Clients**: keep a machine's tunnel to its relay open with a `TunnelClient`.
+2. **Protocol**: authenticate, probe and renew the tunnel over one WebSocket.
+3. **Sessions**: multiplex HTTP exchanges as `Stream`s over one channel with a `Session`.
+4. **Frames**: encode a session as binary `Frame`s.
 
-- `TunnelClient`: dials the relay and serves the requests it forwards.
-- `Renewal`: the machine's routed name, and when its token lapses.
-- `TunnelStatus`: `"open"` or `"dialing"`.
-
-Both ends run a session:
-
-- `Session`: streams multiplexed over one channel.
-- `Stream`: one HTTP exchange.
-- `Frame`: one binary message of a session.
-
-Open a tunnel that serves the machine's requests and WebSockets, and wait until it is open:
+For example, this is how you open a tunnel that serves the machine's requests and WebSockets, and wait until it is open.
 
 ```ts
 import type { ClientSocket, Environment } from "@destack/environment";
@@ -55,10 +48,21 @@ export async function serveThroughRelay(
 
 ## Reference
 
-### TunnelClient
+### Clients
 
 `TunnelClient.open(options)` dials the relay, and redials with jittered backoff from 0.5 to 30 seconds.
-`opened()` waits until the tunnel is open, and `close()` ends it and stops dialing.
+
+```ts
+import type { TunnelClient } from "@destack/tunnel";
+
+/** Wait until a tunnel is open, then end it and stop dialing. */
+export async function closeWhenOpen(tunnel: TunnelClient) {
+    await tunnel.opened();
+    await tunnel.close();
+}
+```
+
+A `Renewal` is the machine's routed name and when its token lapses, and a `TunnelStatus` is `"open"` or `"dialing"`.
 
 | Option        | What it is                                                              |
 | ------------- | ----------------------------------------------------------------------- |
@@ -70,62 +74,32 @@ export async function serveThroughRelay(
 | `renewed`     | learns the `Renewal` each time the token renews                         |
 | `changed`     | learns each `TunnelStatus`                                              |
 | `heartbeat`   | how often to probe the tunnel, 15 seconds by default                    |
-| `retry`       | the backoff, as a `RetryPolicy`                                         |
+| `retry`       | the backoff `RetryPolicy`                                               |
 | `environment` | the clock, network and telemetry the tunnel runs on                     |
 
 ### Protocol
 
-The token renews through the session at 80% of its lifetime.
-The relay asks for a renewal with a `PUT` to the tunnel URL.
+A machine first reads the relay's protected resource, then opens the WebSocket with its token as a subprotocol.
+
+```http
+GET /.well-known/oauth-protected-resource/tunnel HTTP/1.1
+Host: relay.eu.destack.space
+```
+
+The token renews through the session at 80% of its lifetime, with a `PUT` to the tunnel URL.
 
 | Step                                                     | What it carries                                                             |
 | -------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `GET /.well-known/oauth-protected-resource/tunnel`       | the relay's `resource`, as RFC 9728 has it, whose package the token is for  |
+| `GET /.well-known/oauth-protected-resource/tunnel`       | the relay's RFC 9728 `resource`, whose package the token is for             |
 | WebSocket to the tunnel URL                              | the subprotocols `destack.tunnel` and `destack.bearer.<token in base64url>` |
 | the text messages `ping` and `pong`                      | the machine's liveness probe each heartbeat, and the relay's answer         |
-| `PUT` to the tunnel URL with a bearer token, as a stream | a renewal, answered with `{ name, lapsesAt }`                               |
+| `PUT` to the tunnel URL with a bearer token, on a stream | a renewal, answered with `{ name, lapsesAt }`                               |
 | binary messages                                          | the session's frames                                                        |
-| a stream whose head is a WebSocket upgrade               | the socket's messages as RFC 6455 frames, unmasked, as RFC 8441 carries one |
+| a stream whose head is a WebSocket upgrade               | the socket's messages as unmasked RFC 6455 frames, by RFC 8441              |
 
-### Session
+### Sessions
 
-`new Session(transport, role, { accept })` runs a session over any channel with `send(message)` and `close()`.
-The `"client"` opens odd streams and the `"server"` even ones, at most 1000 each way.
-`accept` takes each stream the peer opens.
-
-| Verb                                           | What it does                                                             |
-| ---------------------------------------------- | ------------------------------------------------------------------------ |
-| `receive(message)`                             | takes one message from the channel, ending the session on a broken frame |
-| `fetch(request)`                               | sends a request down a new stream, and answers the peer's response       |
-| `open(head)`                                   | opens a stream with a request's head                                     |
-| `ping()`                                       | probes the peer, resolving on its answer                                 |
-| `close(code)`                                  | tells the peer the session ends, and ends every stream                   |
-| `terminate()`                                  | ends every stream once the channel closed                                |
-| `stream.request()`, `stream.respond(response)` | read a peer's stream's request, and send its response                    |
-
-### Frame
-
-A frame is one binary message: a 10-byte header, then at most 64 KiB of payload.
-The header has the type in byte 0, the flags in byte 1, the stream in bytes 2 to 5 and a value in bytes 6 to 9, big-endian.
-
-| Type        | Value                         | Payload                                                                                    |
-| ----------- | ----------------------------- | ------------------------------------------------------------------------------------------ |
-| `data`, 0   | none                          | the stream's bytes, or the request's head as JSON with `syn` and the response's with `ack` |
-| `window`, 1 | credit in bytes               | none                                                                                       |
-| `ping`, 2   | an opaque value               | none, answered with `ack`                                                                  |
-| `goAway`, 3 | `normal`, 0, or `protocol`, 1 | none                                                                                       |
-
-| Flag     | What it does                        |
-| -------- | ----------------------------------- |
-| `syn`, 1 | opens a stream                      |
-| `ack`, 2 | answers a ping, or opens a response |
-| `fin`, 4 | ends the sender's half of a stream  |
-| `rst`, 8 | aborts a stream                     |
-
-## Examples
-
-### Accept a tunnel on the relay's side
-
+`new Session(transport, role, { accept })` runs a session over any channel that sends messages and closes, and `accept` takes each stream the peer opens.
 A relay runs a server session over the machine's WebSocket.
 
 ```ts
@@ -151,11 +125,49 @@ export async function forward(socket: WebSocket, request: Request): Promise<Resp
 }
 ```
 
+The `"client"` opens odd streams and the `"server"` even ones, at most 1000 each way.
+
+| Verb                                           | What it does                                                             |
+| ---------------------------------------------- | ------------------------------------------------------------------------ |
+| `Session.receive(message)`                     | takes one message from the channel, ending the session on a broken frame |
+| `Session.fetch(request)`                       | sends a request down a new stream, and answers the peer's response       |
+| `Session.open(head)`                           | opens a stream with a request's head                                     |
+| `Session.ping()`                               | probes the peer, resolving on its answer                                 |
+| `Session.close(code)`                          | tells the peer the session ends, and ends every stream                   |
+| `Session.terminate()`                          | ends every stream once the channel closed                                |
+| `Stream.request()`, `Stream.respond(response)` | read a peer's stream's request, and send its response                    |
+
+### Frames
+
+A `Frame` is one binary message: a 10-byte header, then at most 64 KiB of payload.
+
+```text
+02 00 00 00 00 00 00 00 00 07    a ping, without flags, on stream 0, with the value 7
+```
+
+The header has the type in byte 0, the flags in byte 1, the stream in bytes 2 to 5 and a value in bytes 6 to 9, big-endian.
+
+| Type        | Value                         | Payload                                                                                    |
+| ----------- | ----------------------------- | ------------------------------------------------------------------------------------------ |
+| `data`, 0   | none                          | the stream's bytes, or the request's head as JSON with `syn` and the response's with `ack` |
+| `window`, 1 | credit in bytes               | none                                                                                       |
+| `ping`, 2   | an opaque value               | none, answered with `ack`                                                                  |
+| `goAway`, 3 | `normal`, 0, or `protocol`, 1 | none                                                                                       |
+
+The flags combine as bits.
+
+| Flag     | What it does                        |
+| -------- | ----------------------------------- |
+| `syn`, 1 | opens a stream                      |
+| `ack`, 2 | answers a ping, or opens a response |
+| `fin`, 4 | ends the sender's half of a stream  |
+| `rst`, 8 | aborts a stream                     |
+
 ## Comparison
 
 ### yamux
 
-Sessions, frames, flags, windows and go-away codes basically follow yamux, as WebSocket messages.
+Sessions, frames, flags, windows and go-away codes follow yamux, carried in WebSocket messages.
 Each stream is one HTTP exchange.
 
 | yamux                                    | `@destack/tunnel`                   | Difference                                                    |
@@ -169,10 +181,10 @@ Each stream is one HTTP exchange.
 
 ### Cloudflare Tunnel
 
-Machines dial out to a relay, as `cloudflared` dials Cloudflare's edge.
+Machines dial out to a relay, and `cloudflared` to Cloudflare's edge.
 
 | Cloudflare Tunnel       | `@destack/tunnel`          | Difference                                                               |
 | ----------------------- | -------------------------- | ------------------------------------------------------------------------ |
-| `cloudflared`           | `TunnelClient`             | One WebSocket to the region's relay.                                  |
+| `cloudflared`           | `TunnelClient`             | One WebSocket to the region's relay.                                     |
 | a tunnel token          | the machine's access token | Renewed through the session at 80% of its lifetime.                      |
-| hostnames routed in DNS | `Renewal.name`             | The relay names the machine, such as `laptop--florian.destack.computer`. |
+| hostnames routed in DNS | `Renewal.name`             | The relay names the machine, such as `laptop--example.destack.computer`. |

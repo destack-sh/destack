@@ -6,16 +6,13 @@ Host the Git repositories of accounts and publish, resolve and distribute their 
 
 `@destack/forge` is GitHub-style hosting that implements `@destack/registry`: Git repositories, packages, releases by image, and tags, in every account's home.
 
-The forge serves the registry's object types:
+1. **Installation**: install the forge in an account's home.
+2. **Repositories**: host, mirror and push Git repositories as `repository` objects.
+3. **Releases**: publish a package's image as a `release`, tag it, and deprecate it.
+4. **npm clients**: install releases with npm's clients.
+5. **Testing**: test against a forge with `TestForge`.
 
-- `repository`: an account's Git repository, hosted here, mirrored from a remote, or reported by a machine.
-- `package`, `release` and `tag`: published packages, their versions by image, and their tags.
-
-It also keeps:
-
-- `TestForge`: a forge over a test database.
-
-Create a hosted repository, and lease write access to push to it:
+For example, this is how you create a hosted repository, and lease write access to push to it.
 
 ```ts
 import type { AccountReference } from "@destack/account/object";
@@ -44,27 +41,7 @@ export async function createSite(
 
 ## Reference
 
-### Releases
-
-A release is created from a pushed image, at the version its root build has, and refused while a required package has no release in range.
-Prereleases are dev versions, and the forge keeps each package's newest ones and the tagged ones, deleting the rest.
-
-### npm clients
-
-The forge answers npm clients below its `npm` mount, read-only: a package's listing, and each release's sources as a tarball.
-A release keeps its tarball and what a listing says of it from its publish, so neither request packs anything.
-
-### Git clients
-
-Git clones and pushes a repository at `https://destack.app/@<handle>/<name>.git`.
-
-```sh
-git clone https://destack.app/@ada/site.git
-```
-
-## Examples
-
-### Install the forge
+### Installation
 
 The forge installs in every account's home with its Git storage and its credential vault.
 
@@ -72,7 +49,17 @@ The forge installs in every account's home with its Git storage and its credenti
 destack install @destack/forge
 ```
 
-### Mirror a Git remote
+### Repositories
+
+#### Hosting
+
+A hosted repository lives at `https://destack.app/@<handle>/<name>.git`, and Git clones and pushes it there.
+
+```sh
+git clone https://destack.app/@ada/site.git
+```
+
+#### Mirrors
 
 A mirror reads its references with the credential the forge keeps in its vault.
 
@@ -104,7 +91,9 @@ export async function mirrorSite(
 }
 ```
 
-### Publish from a checkout
+### Releases
+
+#### Publishing
 
 `destack publish` builds a checkout's package in the space, pushes its image, and releases it under a tag.
 
@@ -112,7 +101,14 @@ export async function mirrorSite(
 destack publish ./@example/site --tag latest
 ```
 
-### Deprecate a release
+A release is created from a pushed image, at the version its root build has, and refused while a required package has no release in range.
+Prereleases are dev versions, and the forge keeps each package's newest ones and the tagged ones, deleting the rest.
+
+```sh
+destack releases --where 'package.name = "@example/site"'
+```
+
+#### Deprecation
 
 A deprecated release still resolves, with a message saying what to use.
 
@@ -132,7 +128,16 @@ export async function deprecate(
 }
 ```
 
-### Test against a forge
+### npm clients
+
+The forge answers npm clients below its `/.npm` mount and a universe's identifier, read-only: a package's listing, and each release's sources as a tarball.
+A release keeps its tarball and its listing entry from its publish, so neither request packs anything.
+
+```sh
+npm install @example/site --registry "https://destack.app/.npm/$UNIVERSE"
+```
+
+### Testing
 
 `TestForge` serves an account's home with the forge installed.
 

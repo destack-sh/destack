@@ -6,21 +6,12 @@ Connect external accounts once, and call their APIs with credentials kept in a v
 
 `@destack/connection` is a credential broker after Nango: declared APIs, connected accounts, and an egress that adds the credential to each call.
 
-Your package declares and calls an API:
+1. **Declarations**: declare an API and the scopes its calls need with `defineConnection`, and call it through the bound `ExternalClient`.
+2. **Protocols**: set how a `connection` authenticates with a `ConnectionProtocol`, such as an API key or an OAuth grant.
+3. **Credentials**: authorize, complete and rotate a `connection`'s credential.
+4. **Signatures**: sign HTTP messages by RFC 9421 with `MessageSignature`.
 
-- `defineConnection`: declares an API and the scopes its calls need.
-- `ExternalClient`: calls the API with `fetch`.
-
-Connections hold the credentials:
-
-- `connection`: one external account's credential.
-- `ConnectionProtocol`: how a connection authenticates, such as an API key or an OAuth grant.
-- `integration`: an external app's OAuth client.
-- `issuer`: issues tokens for an app's installations, such as a GitHub App's.
-- `MessageSignature`: signs HTTP messages, as in RFC 9421.
-- `ConnectionError`: the reasons a connection fails, checked with `ConnectionError.is`.
-
-Declare GitHub's API, then call it from your package's server:
+For example, this is how you declare GitHub's API, then call it from your package's server.
 
 ```ts
 import { t } from "@destack/locale";
@@ -57,20 +48,43 @@ export default implementPackage(site, (context) => {
 
 ## Reference
 
-### defineConnection
+### Declarations
 
 `defineConnection({ name, spec })` declares a connection, and a stack or a person binds it at install.
-The bound `ExternalClient` has the API's `url` and `fetch(path, init)`.
 
-| Spec field | What it is                                                        |
-| ---------- | ----------------------------------------------------------------- |
-| `resource` | the API's HTTPS base URL, the protected resource of RFC 8707      |
-| `scopes`   | the scopes the calls need, as the authorization server names them |
+```ts
+import { defineConnection } from "@destack/connection/declare";
 
-### ConnectionProtocol
+// declare Stripe's API, with no scopes
+export const stripe = defineConnection({
+    name: "stripe",
+    spec: { resource: "https://api.stripe.com", scopes: [] },
+});
+```
 
-`protocol` sets how calls authenticate.
-`rotate` takes the material of the supplied kinds.
+The bound `ExternalClient` has the API's `url` and `ExternalClient.fetch(path, init)`.
+
+| Spec field | What it is                                                     |
+| ---------- | -------------------------------------------------------------- |
+| `resource` | the API's HTTPS base URL, the protected resource of RFC 8707   |
+| `scopes`   | the scopes the calls need, in the authorization server's names |
+
+### Protocols
+
+A connection's `protocol` sets how its calls authenticate, and an `integration` is an external app's OAuth client.
+
+```ts
+import type { ConnectionProtocol } from "@destack/connection/object";
+
+// send the key as a bearer token
+export const bearer: ConnectionProtocol = {
+    kind: "key",
+    header: "authorization",
+    scheme: "Bearer",
+};
+```
+
+A person supplies the material of the first five kinds, and an `issuer` issues tokens for an app's installations.
 
 | Protocol                                  | How calls authenticate                                    | Material                                         |
 | ----------------------------------------- | --------------------------------------------------------- | ------------------------------------------------ |
@@ -85,16 +99,11 @@ The bound `ExternalClient` has the API's `url` and `fetch(path, init)`.
 | `{ kind: "installation" }`                | a token an issuer issues for an app's installation        | none, from `authorize`                           |
 | `{ kind: "token-exchange", source }`      | a token exchanged for another connection's (RFC 8693)     | none                                             |
 
-### MessageSignature
+### Credentials
 
-`MessageSignature.sign(request, signer, now, crypto)` signs a request's method, target URI and content digest (RFC 9421, RFC 9530).
-A signer is `{ algorithm, keyId, key }`: an HMAC secret in base64url, or an Ed25519 private JWK.
+#### Authorization
 
-## Examples
-
-### Connect with OAuth
-
-`authorize` answers the page a person approves on, and `complete` takes the redirect's query.
+`connection.authorize` answers the page a person approves on, and `connection.complete` takes the redirect's query.
 
 ```ts
 import type connectionPackage from "@destack/connection/client";
@@ -124,9 +133,9 @@ export async function finishConnecting(
 }
 ```
 
-### Supply an API key
+#### Rotation
 
-`rotate` stores a new API key.
+`connection.rotate` stores new material, such as an API key.
 
 ```ts
 import type connectionPackage from "@destack/connection/client";
@@ -144,9 +153,10 @@ export async function rotateStripeKey(
 }
 ```
 
-### Sign HTTP messages
+### Signatures
 
-`MessageSignature.sign` answers a signed copy of a request.
+`MessageSignature.sign(request, signer, now, crypto)` answers a copy of a request with its method, target URI and content digest signed (RFC 9421, RFC 9530).
+A signer is `{ algorithm, keyId, key }`: an HMAC secret in base64url, or an Ed25519 private JWK.
 
 ```ts
 import { MessageSignature } from "@destack/connection/signature";
@@ -163,7 +173,7 @@ const signed = await MessageSignature.sign(request, signer, Date.now(), crypto);
 
 ### Nango
 
-Integrations, connections and the credential proxy basically follow Nango.
+Integrations, connections and the credential proxy follow Nango.
 Packages declare their APIs instead of naming connections, and never read a credential.
 
 | Nango                                     | `@destack/connection`   | Difference                                                              |

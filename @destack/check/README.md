@@ -6,62 +6,42 @@ Lint, format and check Destack packages and their READMEs with one command.
 
 `@destack/check` is Destack's toolchain: one fixed configuration of Oxlint, Oxfmt and TypeScript, Destack's lint rules, and the rule book, pinned per project as a development dependency.
 
-Projects run its commands through `destack check`, `destack fix` and `destack test`:
+1. **Projects**: open a package as a `Project` with its `Toolchain`, then check, fix and configure it.
+2. **Tests**: run a package's tests once per input, recorded in a `TestStore` and packed onto CI runners by a `Schedule`.
+3. **Rules**: lint with Destack's rules, and add your own with `defineRule`.
 
-- `Project`: a package the toolchain checks, fixes, configures and tests, its own `check`, `fix` scripts run after.
-- `destack-check`: the same commands from the package it runs in, for the workspace's recipes.
-- `TestStore`: the test files that passed over each package's inputs, here and in a shared bucket, with their durations.
-- `Schedule`: the CI runners for packages, their checks and unpassed test files packed by duration.
-- `checkPackage` and `fixPackage`: the lint checks as functions.
-- `AGENTS.md`: the rule book `configure` writes into each workspace root, above the workspace's own `## Custom` section.
-
-Hosts extend and run the tools:
-
-- `Toolchain`: the Oxlint, Oxfmt and TypeScript installation a check runs.
-- `defineRule` and `Plugin`: further lint rules a host trusts, every rule an error.
-- `Diagnostic`: one finding with its rule, file and position.
-
-Check a package's sources and READMEs from its directory:
+For example, this is how you check a package, then run its tests not yet passed.
 
 ```ts
-import { checkPackage, Toolchain } from "@destack/check";
+import { Project } from "@destack/check";
 import { BunEnvironment } from "@destack/environment/bun";
 
-// check the package's sources and Markdown
-const result = await checkPackage({
-    directory: "/work/site",
-    files: ["src", "README.md"],
-    toolchain: Toolchain.workspace(),
-    environment: BunEnvironment.system,
-});
+// open the package with the workspace's toolchain
+const project = await Project.open("/work/site", BunEnvironment.system);
+
+// check it, and run its tests once the check is clean
+const result = await project.check();
+export const code = result.diagnostics.length === 0 ? await project.test() : 1;
 ```
 
 ## Reference
 
-### Project
+### Projects
 
-`Project.open(directory, environment)` opens a package with the toolchain that the CLI resolved from it.
+#### Project
 
-| Method            | What it does                                                                              |
-| ----------------- | ----------------------------------------------------------------------------------------- |
-| `check(since?)`   | formats, typechecks sources and tests, typechecks README listings and lints, as one list  |
-| `fix()`           | writes the generated settings, formats and applies the lints' fixes                       |
-| `test(options)`   | runs the package's `TestPlan` files not yet passed over its inputs, Bun then Node targets |
-| `inputs(options)` | digests what a test run reads besides its files: packages, lockfile, runtime, options     |
-| `configure()`     | writes `tsconfig.json`, `.oxlintrc.json`, `.oxfmtrc.json` and a workspace's `AGENTS.md`   |
+`Project.open(directory, environment)` opens a package with the toolchain the CLI resolved from it.
+`Project.check` runs every check and returns one list of findings.
 
-### TestStore
+| Verb                      | What it does                                                                              |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `Project.check(since?)`   | formats, typechecks sources, tests and README listings, and lints, into one list          |
+| `Project.fix()`           | writes the generated settings, formats and applies the lints' fixes                       |
+| `Project.test(options)`   | runs the package's `TestPlan` files not yet passed over its inputs, Bun then Node targets |
+| `Project.inputs(options)` | digests what a test run reads besides its files: packages, lockfile, runtime, options     |
+| `Project.configure()`     | writes `tsconfig.json`, `.oxlintrc.json`, `.oxfmtrc.json` and a workspace's `AGENTS.md`   |
 
-`TestStore.open(environment)` keeps records in each package's `node_modules/.cache/destack/test`, and in the S3 bucket `DESTACK_CI_STORE` names when `DESTACK_CI_STORE_KEY_ID` and `DESTACK_CI_STORE_TOKEN` are set, as R2's token identifier and token.
-
-| Method                                       | What it does                                                 |
-| -------------------------------------------- | ------------------------------------------------------------ |
-| `passed(directory, name, inputs)`            | lists the package's test files that passed over the inputs   |
-| `pass(directory, name, inputs, durations)`   | records a run's passed files and how long each took          |
-| `durations(name)`                            | reads each file's duration from the package's newest records |
-| `check(name, milliseconds)`, `checked(name)` | records and reads how long the package's check took          |
-
-### destack-check
+#### destack-check
 
 `destack-check <command> [files]` runs in a package directory, on its files or the ones given.
 
@@ -75,9 +55,53 @@ const result = await checkPackage({
 | `affected`  | lists the packages the changes since a base commit affect      |
 | `schedule`  | packs packages' checks and unpassed test files onto CI runners |
 
-`check.expect` in `destack.json` accepts named rules in named files with a reason, and an entry that matches nothing fails.
+### Tests
+
+`Project.test` runs the test files not yet passed over the package's inputs, and a `TestStore` records which passed.
+
+```ts
+import { Project, Schedule, TestStore } from "@destack/check";
+import { BunEnvironment } from "@destack/environment/bun";
+
+// pack two packages' checks and missing test files onto CI runners
+const { system } = BunEnvironment;
+const store = await TestStore.open(system);
+export const schedule = await Schedule.of("/work", ["@destack/db", "@destack/sync"], store, system);
+export const inputs = await (await Project.open("/work/@destack/db", system)).inputs({});
+```
+
+`TestStore.open` keeps records in each package's `node_modules/.cache/destack/test`, and in a shared S3 bucket when CI sets its variables.
+
+| Verb                                                    | What it does                                                 |
+| ------------------------------------------------------- | ------------------------------------------------------------ |
+| `TestStore.passed(directory, name, inputs)`             | lists the package's test files that passed over the inputs   |
+| `TestStore.pass(directory, name, inputs, durations)`    | records a run's passed files and how long each took          |
+| `TestStore.durations(name)`                             | reads each file's duration from the package's newest records |
+| `TestStore.check(name, milliseconds)`, `.checked(name)` | records and reads how long the package's check took          |
 
 ### Rules
+
+`defineRule` declares a lint rule, and a host passes its rules to `checkPackage` as a plugin.
+
+```ts
+import { checkPackage, defineRule, Toolchain } from "@destack/check";
+import { BunEnvironment } from "@destack/environment/bun";
+
+// refuse debugger statements
+const noDebugger = defineRule({
+    create: (context) => ({
+        DebuggerStatement: (node) => context.report({ node, message: "debugger is forbidden" }),
+    }),
+});
+
+// check a package with the rule
+await checkPackage({
+    directory: "/work/site",
+    toolchain: Toolchain.workspace(),
+    environment: BunEnvironment.system,
+    plugins: [{ name: "site", specifier: "/work/rules.ts", rules: { "no-debugger": noDebugger } }],
+});
+```
 
 Every rule is an error, beside Oxlint's own rules.
 
@@ -119,13 +143,17 @@ Every rule is an error, beside Oxlint's own rules.
 | `style-xstyle-last`       | a caller's `xstyle` merged after a component's styles                           |
 | `valid-package-handle`    | one package handle, default-exported from `src/package.ts`                      |
 
-| Markdown rule           | What it requires                                         |
-| ----------------------- | -------------------------------------------------------- |
-| `one-sentence-per-line` | one sentence per line                                    |
-| `single-title`          | one title                                                |
-| `heading-increment`     | headings one level apart                                 |
-| `fenced-code-language`  | a language on every code block                           |
-| `readme-description`    | a README's first line equal to its package's description |
+Markdown files have their own rules.
+
+| Markdown rule           | What it requires                                                    |
+| ----------------------- | ------------------------------------------------------------------- |
+| `one-sentence-per-line` | one sentence per line                                               |
+| `single-title`          | one title                                                           |
+| `heading-increment`     | headings one level apart                                            |
+| `fenced-code-language`  | a language on every code block                                      |
+| `readme-description`    | a README's first line equal to its package's description            |
+| `readme-structure`      | a README's sections and parts in the standard's order and shape     |
+| `readme-name`           | each code name in a README's prose resolving to an export or global |
 
 ## Examples
 
@@ -169,6 +197,22 @@ await checkPackage({
     environment: BunEnvironment.system,
     plugins: [{ name: "site", specifier: "/work/rules.ts", rules: { "no-debugger": noDebugger } }],
 });
+```
+
+`check.expect` in `destack.json` accepts named rules in named files with a reason, and an entry that matches nothing fails.
+
+```json
+{
+    "check": {
+        "expect": [
+            {
+                "files": ["src/browser/devtools.ts"],
+                "rules": ["eslint/no-console"],
+                "reason": "the devtools exporter writes telemetry to the browser console"
+            }
+        ]
+    }
+}
 ```
 
 ## Comparison

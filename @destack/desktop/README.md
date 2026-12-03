@@ -6,89 +6,47 @@ Open Destack apps in desktop windows, with banners, a badge, a tray and a comman
 
 `@destack/desktop` is the desktop app beside a computer's machine: native windows, banners, a badge, a tray, menus and a command palette over a Tauri shell.
 
-The desktop runs on each computer:
+1. **Desktop**: start this computer's machine, and run the `Desktop` for the `Person` signed in.
+2. **Links**: write and read `destack:` deep links to addresses with `Link`.
+3. **Shell**: drive the native `Shell` with commands, and answer its events.
 
-- `Desktop`: this computer's running desktop.
-- `Person`: the person signed in, with their windows and icons.
-- `Shell`: the native shell, driven by commands and answering with events.
-
-People see their apps and notifications:
-
-- `window`: a native window showing a view, an object or the palette.
-- `Banner`: a system banner for an unread notification.
-- `Badge`, `Tray` and `Menu`: the app icon's unread count, the tray's status, and the menus, whose Edit › Undo and Redo run the focused page's actions.
-- `GlobalShortcut`: a global shortcut, such as the palette's.
-
-Apps link to each other:
-
-- `Link`: a `destack:` deep link to an address, such as `destack:@example/work/tasks/board`.
-
-Start the machine and run the desktop until its shell closes, opening a link:
+For example, this is how you start the machine and run the desktop until its shell closes, opening a link.
 
 ```ts
 import { Desktop } from "@destack/desktop";
 import { BunEnvironment } from "@destack/environment/bun";
 
 // start the machine and run the desktop on a space's link
-await Desktop.start(BunEnvironment.system, "https://destack.app/@ada/trips");
+await Desktop.start(BunEnvironment.system, "https://destack.app/@example/trips");
 ```
 
 ## Reference
 
 ### Desktop
 
-`Desktop.start(environment, link)` starts this computer's machine and runs the desktop until the shell closes its pipe, opening `link` when given.
+`Desktop.start(environment, link)` starts this computer's machine and runs the desktop until the shell closes its pipe.
 
-| Verb                    | What it does                                         |
-| ----------------------- | ---------------------------------------------------- |
-| `run(link)`             | signs in, opens a link, and answers each shell event |
-| `signIn()`, `signOut()` | starts a browser sign-in, or signs the person out    |
-| `switch()`              | signs the person out and another in                  |
-| `openLink(url)`         | opens a link in a window, or the person's start link |
-| `dispatch(event)`       | answers one shell event                              |
+```ts
+import { Desktop } from "@destack/desktop";
+import { BunEnvironment } from "@destack/environment/bun";
 
-### Link
+// run the desktop on the person's start link
+await Desktop.start(BunEnvironment.system, undefined);
+```
 
-`Link.of(universe)` writes and reads the deep links of a universe's scheme, such as `destack:`.
+The desktop shows views in native windows, unread notifications as a `Banner` and a `Badge`, and its status in a `Tray` and a `Menu`.
 
-| Verb                  | What it does                           |
-| --------------------- | -------------------------------------- |
-| `parse(href)`         | reads the address of a link            |
-| `format(address)`     | writes the link of an address          |
-| `Link.title(address)` | reads the name a link shows under      |
+| Verb                             | What it does                                         |
+| -------------------------------- | ---------------------------------------------------- |
+| `Desktop.run(link)`              | signs in, opens a link, and answers each shell event |
+| `Desktop.signIn()`, `.signOut()` | starts a browser sign-in, or signs the person out    |
+| `Desktop.switch()`               | signs the person out and another in                  |
+| `Desktop.openLink(url)`          | opens a link in a window, or the person's start link |
+| `Desktop.dispatch(event)`        | answers one shell event                              |
 
-### Shell
+### Links
 
-The shell is a Tauri process on the host's private pipes, one JSON line per command or event.
-
-| Command                                       | What it does                                |
-| --------------------------------------------- | ------------------------------------------- |
-| `window.open`, `window.focus`, `window.close` | opens, focuses or closes a window           |
-| `banner.show`, `banner.withdraw`              | shows or withdraws a banner                 |
-| `badge.set`                                   | shows or clears the icon's count            |
-| `menu.set`, `menu.title`                      | fills a menu, and titles its built-in items |
-| `tray.set`                                    | sets the tray's status text                 |
-| `shortcut.register`, `shortcut.unregister`    | registers or releases a global shortcut     |
-| `browser.open`                                | opens a location in the default browser     |
-| `profile.remove`                              | removes a browser profile and its storage   |
-| `autostart.set`                               | opens the desktop at login, or stops        |
-| `application.quit`                            | closes every window and exits               |
-
-| Event                                             | What happened                                 |
-| ------------------------------------------------- | --------------------------------------------- |
-| `window.closed`, `window.moved`, `window.focused` | a window closed, moved or came into focus     |
-| `window.navigated`                                | a window navigated off its origin             |
-| `banner.acted`, `banner.dismissed`                | a banner's action was chosen, or dismissed    |
-| `link.opened`                                     | a link was opened, or a new window asked for  |
-| `menu.chosen`, `shortcut.pressed`                 | a menu item was chosen, or a shortcut pressed |
-| `application.reopened`                            | the desktop was launched again                |
-| `shell.failed`                                    | a command or native step failed               |
-
-## Examples
-
-### Link to a view
-
-`format` writes an address's deep link under the profile's scheme.
+`Link.of(profile)` writes and reads the deep links of a profile's scheme, such as `destack:`, and `Link.format` writes an address's link.
 
 ```ts
 import { Link } from "@destack/desktop";
@@ -100,9 +58,7 @@ export const href = Link.of(new Profile("release")).format(
 );
 ```
 
-### Read a deep link
-
-`parse` reads the address a link opens, and nothing for a link of another scheme.
+`Link.parse` reads the address a link opens, and nothing for a link of another scheme.
 
 ```ts
 import { Link } from "@destack/desktop";
@@ -116,9 +72,17 @@ export function windowTitle(href: string): string | undefined {
 }
 ```
 
-### Drive the shell
+`Link.title` reads the name a view's window shows under, its installation.
 
-A host talks to the shell over its standard output and input, one command or event per line.
+| Verb                   | What it does                      |
+| ---------------------- | --------------------------------- |
+| `Link.parse(href)`     | reads the address of a link       |
+| `Link.format(address)` | writes the link of an address     |
+| `Link.title(address)`  | reads the name a link shows under |
+
+### Shell
+
+The `Shell` is a Tauri process on the host's private pipes, one JSON line per command or event.
 
 ```ts
 import { Shell } from "@destack/desktop";
@@ -133,6 +97,33 @@ export async function showUnread(count: number) {
     }
 }
 ```
+
+Each command is one JSON line with its `action`, such as `"badge.set"`.
+
+| Command                                       | What it does                                |
+| --------------------------------------------- | ------------------------------------------- |
+| `window.open`, `window.focus`, `window.close` | opens, focuses or closes a window           |
+| `banner.show`, `banner.withdraw`              | shows or withdraws a banner                 |
+| `badge.set`                                   | shows or clears the icon's count            |
+| `menu.set`, `menu.title`                      | fills a menu, and titles its built-in items |
+| `tray.set`                                    | sets the tray's status text                 |
+| `shortcut.register`, `shortcut.unregister`    | registers or releases a global shortcut     |
+| `browser.open`                                | opens a location in the default browser     |
+| `profile.remove`                              | removes a browser profile and its storage   |
+| `autostart.set`                               | opens the desktop at login, or stops        |
+| `application.quit`                            | closes every window and exits               |
+
+`Shell.events` reads each event as the shell writes it.
+
+| Event                                             | What happened                                 |
+| ------------------------------------------------- | --------------------------------------------- |
+| `window.closed`, `window.moved`, `window.focused` | a window closed, moved or came into focus     |
+| `window.navigated`                                | a window navigated off its origin             |
+| `banner.acted`, `banner.dismissed`                | a banner's action was chosen, or dismissed    |
+| `link.opened`                                     | a link was opened, or a new window asked for  |
+| `menu.chosen`, `shortcut.pressed`                 | a menu item was chosen, or a shortcut pressed |
+| `application.reopened`                            | the desktop was launched again                |
+| `shell.failed`                                    | a command or native step failed               |
 
 ## Comparison
 

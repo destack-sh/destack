@@ -6,73 +6,78 @@ Define Destack's portable values: validation schemas, identifiers, versions, tim
 
 `@destack/schema` is Zod 4 with the limits a value needs to travel: a schema that is sent or stored converts to JSON Schema and back without loss.
 
-You describe values with schemas:
+1. **Schemas**: describe values with `schema`, Zod 4's builders, and mark sensitive fields with `schema.sensitive`.
+2. **Values**: give values a shared shape with `Identifier`, `Version` and the time values such as `Instant`.
+3. **JSON**: send a schema as JSON Schema with `toJsonSchema`, and a value as canonical JSON with `canonicalize`.
+4. **Digests**: address bytes or a value by its SHA-256 with `Digest`.
 
-- `schema`: Zod 4's builders.
-- `toJsonSchema` and `fromJsonSchema`: convert a schema to JSON Schema and back.
-
-Packages share these values:
-
-- `Identifier`: a prefixed UUIDv7 such as `note-0199…`, typed by its prefix.
-- `Version`: a calendar version such as `2026.11.0`, or source on its way to one such as `2026.11.1-dev`.
-- `Instant`, `Duration`, `Period`, `TimeZone`, `PlainDate` and `PlainTime`: time values after Temporal, as JSON.
-- `Week`: the first day, the weekend and the week numbers of a locale.
-- `MonthGrid`, `Segment` and `TimeScale`: the date arithmetic of calendars and timelines.
-- `Digest`: a SHA-256 of bytes, or of canonical JSON.
-
-Declare a schema, create an identifier, and send the schema as JSON Schema:
+For example, this is how you declare a note, create one, and send its schema and digest.
 
 ```ts
-import { fromJsonSchema, Identifier, schema, toJsonSchema } from "@destack/schema";
+import { Digest, Identifier, type Instant, schema, toJsonSchema } from "@destack/schema";
 import { BunEnvironment } from "@destack/environment/bun";
 
-// declare a note
+// declare a note with an identifier, a title and a time
 const Note = schema.object({
     id: schema.identifier("note"),
     title: schema.string().min(1).max(200),
-    isArchived: schema.boolean(),
+    createdAt: schema.number(),
 });
-type Note = schema.Infer<typeof Note>;
 
-// create a note with a new identifier
-const id = Identifier.create("note", BunEnvironment.system);
-const note: Note = Note.parse({ id, title: "Plans", isArchived: false });
+// create a note at the environment's time
+const { system } = BunEnvironment;
+const createdAt: Instant = system.clock.now();
+const note = Note.parse({ id: Identifier.create("note", system), title: "Plans", createdAt });
 
-// send the schema as JSON Schema, and read it back
-const same = fromJsonSchema(toJsonSchema(Note));
+// send its schema, and address it by its canonical JSON
+export const sent = toJsonSchema(Note);
+export const digest = await Digest.json(note, system.crypto);
 ```
 
 ## Reference
 
-### schema
+### Schemas
 
 `schema` has Zod 4's builders, such as `object`, `string`, `enum` and `union`, and the extras below.
 A schema that is sent or stored allows only rules JSON Schema has, with patterns on RE2.
 
-| Extra                                   | What it does                                                |
-| --------------------------------------- | ----------------------------------------------------------- |
-| `identifier(prefix)`, `anyIdentifier()` | accepts an identifier of a prefix, or of any prefix         |
-| `json()`, `jsonObject()`                | accepts any JSON value, or any JSON object                  |
-| `sensitive(schema, sensitivity)`        | marks a `"secret"`, the default, or `"personal"` data       |
-| `new Redaction(schema).redact(value)`   | drops a value's sensitive fields, for logs                  |
-| `new Redaction(schema).mask(value)`     | shows a value's personal fields as `****`                   |
-| `standard()`                            | accepts a Standard Schema, such as one from another library |
+```ts
+import { schema } from "@destack/schema";
 
-### JSON Schema
+// a contact whose address stays out of logs
+export const Contact = schema.object({
+    id: schema.identifier("contact"),
+    address: schema.sensitive(schema.string(), "personal"),
+});
+```
 
-`toJsonSchema` turns a schema into JSON Schema, and `fromJsonSchema` turns JSON Schema back into a schema that validates the same values.
-`compareJsonSchemas(before, after)` compares the values two schemas accept.
+The extras sit beside Zod's builders.
 
-| Answer           | Meaning                                             |
-| ---------------- | --------------------------------------------------- |
-| `"same"`         | both accept the same values                         |
-| `"wider"`        | `after` accepts every value `before` does, and more |
-| `"narrower"`     | `before` accepts every value `after` does, and more |
-| `"incompatible"` | each accepts values the other refuses               |
+| Extra                                                 | What it does                                                |
+| ----------------------------------------------------- | ----------------------------------------------------------- |
+| `schema.identifier(prefix)`, `schema.anyIdentifier()` | accepts an identifier of a prefix, or of any prefix         |
+| `schema.json()`, `schema.jsonObject()`                | accepts any JSON value, or any JSON object                  |
+| `schema.sensitive(schema, sensitivity)`               | marks a `"secret"`, the default, or `"personal"` data       |
+| `schema.Redaction.redact(value)`                      | drops a value's sensitive fields, for logs                  |
+| `schema.Redaction.mask(value)`                        | shows a value's personal fields as `****`                   |
+| `schema.standard()`                                   | accepts a Standard Schema, such as one from another library |
 
-### Identifier
+### Values
+
+#### Identifier
 
 An identifier is `<prefix>-<uuid>`, typed by its prefix.
+
+```ts
+import { Identifier } from "@destack/schema";
+import { BunEnvironment } from "@destack/environment/bun";
+
+// create a note's identifier, and read its prefix
+const id = Identifier.create("note", BunEnvironment.system); // note-0199…
+export const prefix = Identifier.prefix(id); // "note"
+```
+
+`Identifier` creates, derives and reads identifiers.
 
 | Verb                                               | What it does                                                |
 | -------------------------------------------------- | ----------------------------------------------------------- |
@@ -82,9 +87,18 @@ An identifier is `<prefix>-<uuid>`, typed by its prefix.
 | `Identifier.filter(prefix, values)`                | keeps the values that are identifiers of a prefix           |
 | `Identifier.prefix(id)`, `Identifier.uuid(id)`     | reads its prefix or its UUID                                |
 
-### Version
+#### Version
 
-A version is a release, `<year>.<month>.<release>` such as `2026.11.0`, or source on its way to the next one, `<release>-dev` such as `2026.11.1-dev`, as Maven's snapshots.
+A version is a release such as `2026.11.0`, or source on its way to one such as `2026.11.1-dev`.
+
+```ts
+import { Version } from "@destack/schema";
+
+// the release after 2026.11.0
+export const next = Version.next("2026.11.0"); // "2026.11.1"
+```
+
+`Version` orders and reads versions.
 
 | Verb                                  | What it does                                             |
 | ------------------------------------- | -------------------------------------------------------- |
@@ -93,9 +107,19 @@ A version is a release, `<year>.<month>.<release>` such as `2026.11.0`, or sourc
 | `Version.isRelease(version)`          | reports whether a version is a release, not source       |
 | `Version.between(keyed, after, upto)` | lists entries keyed by the releases between two versions |
 
-### Time values
+#### Time values
 
-Time values follow Temporal and are plain JSON.
+Time values follow Temporal in plain JSON.
+
+```ts
+import type { Duration, PlainDate } from "@destack/schema";
+
+// a 45-minute meeting on a day
+export const length: Duration = { minutes: 45 };
+export const day: PlainDate = "2026-12-03";
+```
+
+`Duration` has fixed-length units, and `Period` calendar ones.
 
 | Value       | Shape                                                            |
 | ----------- | ---------------------------------------------------------------- |
@@ -106,23 +130,47 @@ Time values follow Temporal and are plain JSON.
 | `Week`      | `{ firstDay, weekend, minimalDays }`                             |
 | `Period`    | `{ years, months, weeks, days }`, each optional                  |
 | `PlainTime` | `HH:MM` on a 24-hour clock                                       |
-| `Weekday`   | Monday `1` through Sunday `7`, as in ISO 8601                    |
+| `Weekday`   | Monday `1` through Sunday `7` by ISO 8601                        |
 | `MonthGrid` | a month in whole weeks                                           |
 | `Segment`   | an event cut to a week or a day                                  |
 | `TimeScale` | a window of time, `{ start, end }`                               |
 
-### Digest
-
-A digest is a SHA-256 as lowercase hexadecimal, the address of a build, a file or a lock.
-
-| Verb                         | What it does                              |
-| ---------------------------- | ----------------------------------------- |
-| `Digest.of(bytes, crypto)`   | hashes bytes, a stream of chunks, or text |
-| `Digest.json(value, crypto)` | hashes a value's canonical JSON           |
-
 ### JSON
 
-`canonicalize` writes RFC 8785 canonical JSON, so equal values have equal text and equal digests.
+#### JSON Schema
+
+`toJsonSchema` turns a schema into JSON Schema, and `fromJsonSchema` turns JSON Schema back into a schema that validates the same values.
+`compareJsonSchemas(before, after)` compares the values two schemas accept.
+
+```ts
+import { compareJsonSchemas, schema, toJsonSchema } from "@destack/schema";
+
+// let a title grow longer
+const before = toJsonSchema(schema.string().max(100));
+const after = toJsonSchema(schema.string().max(200));
+export const change = compareJsonSchemas(before, after); // "wider"
+```
+
+`compareJsonSchemas` answers one of four values.
+
+| Answer           | Meaning                                             |
+| ---------------- | --------------------------------------------------- |
+| `"same"`         | both accept the same values                         |
+| `"wider"`        | `after` accepts every value `before` does, and more |
+| `"narrower"`     | `before` accepts every value `after` does, and more |
+| `"incompatible"` | each accepts values the other refuses               |
+
+#### Canonical JSON
+
+`canonicalize` writes RFC 8785 canonical JSON.
+
+```ts
+import { canonicalize } from "@destack/schema";
+
+// sort the keys
+export const text = canonicalize({ b: 1, a: 2 }); // {"a":2,"b":1}
+```
+
 `JsonValue` reads and checks JSON values.
 
 | Verb                                             | What it does                                |
@@ -132,6 +180,25 @@ A digest is a SHA-256 as lowercase hexadecimal, the address of a build, a file o
 | `JsonValue.of(value)`, `JsonValue.object(value)` | checks a value is JSON, or a JSON object    |
 | `JsonValue.isObject`, `JsonValue.isArray`        | tells objects and arrays apart              |
 | `JsonValue.entries`, `JsonValue.values`          | lists an object's present entries or values |
+
+### Digests
+
+A digest is a SHA-256 as lowercase hexadecimal.
+
+```ts
+import { Digest } from "@destack/schema";
+import { BunEnvironment } from "@destack/environment/bun";
+
+// address a value by its canonical JSON
+export const digest = await Digest.json({ title: "Plans" }, BunEnvironment.system.crypto);
+```
+
+`Digest` hashes bytes or values.
+
+| Verb                         | What it does                              |
+| ---------------------------- | ----------------------------------------- |
+| `Digest.of(bytes, crypto)`   | hashes bytes, a stream of chunks, or text |
+| `Digest.json(value, crypto)` | hashes a value's canonical JSON           |
 
 ## Examples
 
@@ -245,7 +312,7 @@ Schemas are Zod 4's, with the limits a schema needs to travel as JSON Schema.
 
 ### Temporal
 
-Time values follow Temporal's names, as plain JSON instead of objects.
+Time values follow Temporal's names in plain JSON instead of objects.
 
 | Temporal                 | `@destack/schema`    | Difference                                                      |
 | ------------------------ | -------------------- | --------------------------------------------------------------- |

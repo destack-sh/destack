@@ -4,38 +4,46 @@ Name Phosphor icons and store their SVG bodies, each one loaded only where it is
 
 ## Overview
 
-`@destack/icon` is Phosphor's icons as data, as `@phosphor-icons/core` is: their names, their catalog and one module of SVG bodies per icon.
+`@destack/icon` is Phosphor's icons as data after `@phosphor-icons/core`: their names, their catalog and one module of SVG bodies per icon.
 Declarations validate icon names against it, and `@destack/ui` draws the icons.
 
-- `IconName`: the name of a Phosphor icon, such as `book-open`, as a schema and a type.
-- `IconBodies`: one icon's SVG body in each weight, and `IconBodies.load` to load one by name.
-- `@destack/icon/phosphor/<name>`: one icon's bodies, imported where it is drawn.
-- `@destack/icon/icons`: every icon with its categories and the words that find it, for pickers.
+1. **Names**: validate an icon's name in a declaration with `IconName`.
+2. **Bodies**: load an icon's SVG bodies by name with `IconBodies.load`, or import one icon's module.
+3. **Catalog**: list every icon with its categories and search words with `ICONS`, for pickers.
 
-Validate a declared icon and load its bodies:
+For example, this is how you validate a declared icon, load its bodies, and find the icons about money.
 
 ```ts
 import { IconBodies, IconName } from "@destack/icon";
+import { ICONS } from "@destack/icon/icons";
 
-// validate the icon a type declares and load its bodies on first use
+// validate the icon a type declares, and load its bodies on first use
 const name = IconName.parse("book-open");
-const bodies = await IconBodies.load(name);
+export const bodies = await IconBodies.load(name);
+
+// find the icons a picker shows for money
+export const money = ICONS.filter((icon) =>
+    icon.categories.some((category) => category === "finances"),
+);
 ```
 
 ## Reference
 
-| Export | What it is |
-|---|---|
-| `IconName` | The name of a Phosphor icon, as a schema and a type. |
-| `IconWeight` | `"thin"`, `"light"`, `"regular"`, `"bold"`, `"fill"` or `"duotone"`. |
-| `IconBodies` | One icon's SVG body in each weight, and `IconBodies.load(name)`. |
-| `ICONS` | Every icon in name order, with its categories and search words, from `@destack/icon/icons`. |
+### Names
 
-## Examples
+`IconName` is the schema and type of a Phosphor icon's name, such as `book-open`.
 
-### Import one icon's bodies
+```ts
+import { IconName } from "@destack/icon";
 
-Each icon's module holds its body in every weight, and bundlers keep only the icons imported.
+// refuse a name Phosphor has no icon for
+export const result = IconName.safeParse("book-closed-shut");
+```
+
+### Bodies
+
+`IconBodies` is one icon's SVG body in each `IconWeight`, such as `"bold"`.
+Each icon has its own module, `@destack/icon/phosphor/<name>`.
 
 ```ts
 import type { IconBodies } from "@destack/icon";
@@ -44,4 +52,15 @@ import trash from "@destack/icon/phosphor/trash";
 // read the trash icon's bold body
 const bodies: IconBodies = trash;
 export const bold = bodies.bold;
+```
+
+### Catalog
+
+`ICONS` from `@destack/icon/icons` lists every icon in name order.
+
+```ts
+import { ICONS } from "@destack/icon/icons";
+
+// find the icons a person's word matches
+export const found = ICONS.filter((icon) => icon.tags.some((tag) => tag === "savings"));
 ```

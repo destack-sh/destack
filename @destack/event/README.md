@@ -6,19 +6,11 @@ Keep the append-only events of scopes, hot in their database and sealed into the
 
 `@destack/event` is an event log after OpenTelemetry's log records: recent events in the database, older ones in Parquet segments, and folded series.
 
-Packages declare event kinds:
+1. **Kinds**: declare a kind of event over a table of `eventColumns()` with `EventKind`.
+2. **Events**: append `Event`s to an `EventStore`, which keeps recent ones in the database and older ones in Parquet segments.
+3. **Reads**: query, follow and fold a kind's events with an `EventFilter` and a `SeriesRequest`.
 
-- `EventKind`: one kind of event, such as a call or a span.
-- `Event`: one thing that happened, with keys and data.
-
-Hosts store and read events:
-
-- `EventStore`: a host's events, appended, queried and followed.
-- `EventFilter`: the scopes and condition of a read.
-- `Series`: events folded per step and group, such as a count per hour.
-- `PersonalKeyring`: a key per person for their personal values.
-
-Declare a kind of sensor readings, then append and read them through a store:
+For example, this is how you declare a kind of sensor readings, then append and read them through a store.
 
 ```ts
 import type { Bucket } from "@destack/bucket";
@@ -61,11 +53,10 @@ export async function record(database: DatabaseConnection, bucket: Bucket, scope
 
 ## Reference
 
-### EventKind
+### Kinds
 
 `new EventKind(description)` registers a kind over a table of `eventColumns()` and query keys.
-Packages declare kinds as object types with `storage: { kind: "events" }`.
-A map key, such as attributes, is filtered as `<key>.<entry>`.
+Packages declare kinds as object types with `storage: { kind: "events" }`, whose options match its fields.
 
 | Field                   | Object storage option | What it declares                                                                            |
 | ----------------------- | --------------------- | ------------------------------------------------------------------------------------------- |
@@ -74,41 +65,83 @@ A map key, such as attributes, is filtered as `<key>.<entry>`.
 | `policy.flush`          | `flush`               | when a scope's hot events flush into a segment: `maxAge` of the oldest, or `maxRows`        |
 | `policy.retention`      | `retention`           | how long segments stay: milliseconds, or `{ setting }`, a package setting of days per scope |
 | `delivery`              | `delivery`            | `"exactly-once"`, appended in the caller's transaction, or `"at-most-once"` outside it      |
-| `isLocked`              | `isLocked`            | that segments are locked and chained for the retention, as audit trails are                 |
+| `isLocked`              | `isLocked`            | that segments are locked and chained for the retention                                      |
 | `subject`               | `subject`             | the keys naming the person whose key encrypts personal values, such as an actor             |
 | `distribution`          | `distribution`        | the data entry with a `Histogram` of values, which quantile folds merge                     |
 
-### Event
+### Events
 
-An `Event` is `{ scope, id, time, keys, data }`, with `time` in Unix microseconds.
-Appending the same event again changes nothing, and a changed one is refused.
-Events may arrive up to five minutes late.
+#### Event
 
-### EventStore
+An `Event` is one thing that happened in a scope, with `time` in Unix microseconds.
 
-`new EventStore({ database, kinds, files, prefix, personal, settings, environment })` stores recent events in the database, and segments in each scope's bucket.
-`controllers()` flush, compact and expire segments.
+```ts
+// a reading of sensor a
+export const event = {
+    scope: "space-0199…",
+    id: "reading-1",
+    time: 1_764_720_000_000_000,
+    keys: { sensor: "a" },
+    data: { value: 21.5 },
+};
+```
 
-| Verb                                           | What it does                                                                       |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `append(kind, events, transaction)`            | appends events, in a transaction for an exactly-once kind                          |
-| `query(kind, filter, { after, limit, order })` | reads a page in time order, `"ascending"` or `"descending"`, hot and flushed alike |
-| `get(kind, { scopes, id })`                    | reads one event by its identity                                                    |
-| `export(kind, filter)`                         | yields every selected event in time order, page by page                            |
-| `series(kind, filter, request)`                | folds the selected events into series                                              |
-| `changes(kind, filter, after, limit)`          | reads a page of events in commit order after a log sequence                        |
-| `range(kind, filter, after, through)`          | reads the events appended between two log sequences                                |
-| `forget(subject)`                              | erases a person's key, so their personal values read no more                       |
+Events may arrive up to five minutes late, and a changed one is refused.
 
-### EventFilter
+| Field   | What it is                             |
+| ------- | -------------------------------------- |
+| `scope` | the space it happened in               |
+| `id`    | its identity within the scope and kind |
+| `time`  | when it happened, in Unix microseconds |
+| `keys`  | the query keys of its kind             |
+| `data`  | the rest, by its kind's data schema    |
 
-A filter is `{ scopes, where }`, with a `@destack/db` condition.
-It compares `scope`, `id`, `time` and query keys, and `FilterText.condition(text)` reads a filter string.
+#### EventStore
 
-### Series
+An `EventStore` keeps recent events in the database, and older ones in segments in each scope's bucket.
 
-A series request is `{ measure, fold, group, step }`, answering one series per group.
-Each step is `{ start, value, events }`.
+```ts
+import type { EventStore } from "@destack/event/store";
+
+/** Erase a person's personal values from every event. */
+export async function forgetPerson(store: EventStore, person: string) {
+    await store.forget([person]);
+}
+```
+
+`EventStore.controllers` flush, compact and expire the segments.
+
+| Verb                                                      | What it does                                                                       |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `EventStore.append(kind, events, transaction)`            | appends events, in a transaction for an exactly-once kind                          |
+| `EventStore.query(kind, filter, { after, limit, order })` | reads a page in time order, `"ascending"` or `"descending"`, hot and flushed alike |
+| `EventStore.get(kind, { scopes, id })`                    | reads one event by its identity                                                    |
+| `EventStore.export(kind, filter)`                         | yields every selected event in time order, page by page                            |
+| `EventStore.series(kind, filter, request)`                | folds the selected events into series                                              |
+| `EventStore.changes(kind, filter, after, limit)`          | reads a page of events in commit order after a log sequence                        |
+| `EventStore.range(kind, filter, after, through)`          | reads the events appended between two log sequences                                |
+| `EventStore.forget(subject)`                              | erases a person's key, so their personal values read no more                       |
+
+### Reads
+
+#### EventFilter
+
+An `EventFilter` is the scopes a read covers, and a `@destack/db` condition over `id`, `time` and query keys.
+`FilterText.condition` reads one from a person's filter text.
+
+```ts
+import type { EventFilter } from "@destack/event";
+
+// the readings of sensor a in one space
+export const filter: EventFilter = {
+    scopes: ["space-0199…"],
+    where: { sensor: "a" },
+};
+```
+
+#### Series
+
+`EventStore.series` folds a `SeriesRequest` into one series per group, each step `{ start, value, events }`.
 
 | Field     | What it is                                                                                |
 | --------- | ----------------------------------------------------------------------------------------- |

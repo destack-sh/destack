@@ -1,27 +1,17 @@
 # @destack/sync
 
-Synchronize database rows to subscribers and local replicas, as each commit lands.
+Synchronize database rows to subscribers and local replicas on each commit.
 
 ## Overview
 
 `@destack/sync` is a sync engine after ElectricSQL: queries over logged tables, a feed that updates them per commit, and local replicas with predicted writes.
 
-Subscribers describe what they see:
+1. **Queries**: describe the rows a subscriber sees as a `Query` over a logged table.
+2. **Feeds**: serve queries from a database's log with a `Feed`, and share rows with other databases with `definePublication`.
+3. **Replicas**: keep a local copy of a scope's rows with a `Replica`, and read its state with a `ReplicaSet`.
+4. **References**: name an object anywhere with `ObjectReference`, and a request with `RequestId`.
 
-- `Query`: the rows of one logged table in some scopes, with a condition, order, limit, includes and aggregates.
-
-Servers serve queries:
-
-- `Feed`: a database's log, served to every subscriber.
-- `Publication`: rows other databases subscribe to, declared with `definePublication`.
-
-Clients keep local copies:
-
-- `Replica`: a copy of one scope's rows in a local database.
-- `Prediction`: a client's queued writes, shown over its replica.
-- `RequestId`: a request's idempotency key.
-
-Watch the open tasks of a space as commits land:
+For example, this is how you watch the open tasks of a space as commits land.
 
 ```ts
 import { defineTable, text } from "@destack/db";
@@ -52,10 +42,37 @@ export async function printOpenTasks(
 
 ## Reference
 
-### Query
+### Queries
 
-A query is a relational read of one logged table, as in `@destack/db`'s `findMany`.
-Each result is an `Item`: `{ row, with, measures }`.
+A `Query` is a relational read of one logged table.
+
+```ts
+import { defineTable, integer, text } from "@destack/db";
+import type { Query } from "@destack/sync";
+
+// a logged table of tasks
+const task = defineTable(
+    "task",
+    {
+        id: text("id").primaryKey(),
+        scope: text("scope").notNull(),
+        state: text("state").notNull(),
+        createdAt: integer("created_at").notNull(),
+    },
+    { log: {} },
+);
+
+// the ten newest open tasks of a space
+export const recent: Query = {
+    table: task,
+    scopes: ["space-0199…"],
+    where: { state: "open" },
+    orderBy: { createdAt: "desc" },
+    limit: 10,
+};
+```
+
+Each result is an `Item`: the row, its included rows, and its measures.
 
 | Field               | What it is                                                                                       |
 | ------------------- | ------------------------------------------------------------------------------------------------ |
@@ -69,52 +86,124 @@ Each result is an `Item`: `{ row, with, measures }`.
 | `relations`         | the relations `with` and `where` follow                                                          |
 | `permission`        | a permission the subscriber also needs on each row                                               |
 
-### Feed
+### Feeds
 
-`new Feed(database, tables, options)` serves a database's logged tables.
-It reads the log once per commit for all subscribers.
+#### Feed
 
-| Verb                                | What it does                                                         |
-| ----------------------------------- | -------------------------------------------------------------------- |
-| `watch(name, query, signal)`        | follows one query's items until stopped                              |
-| `watchResults(name, query, signal)` | follows one aggregate query's groups                                 |
-| `subscribe(queries, …)`             | follows queries from a position for an audience, as pages of changes |
-| `declare(tables)`                   | serves more logged tables                                            |
-| `changes(watches, sequence)`        | reads the changes after a sequence, absent once compacted            |
+A `Feed` serves a database's logged tables, reading the log once per commit for every subscriber.
 
-### Publication and Replica
+```ts
+import type { Query } from "@destack/sync";
+import type { Feed } from "@destack/sync/dataflow";
 
-`definePublication({ name, parameters, audience, replica })` declares rows other databases subscribe to.
-Its audience is `"contained"`, `"reader"` or `"caller"`.
+/** Count the items of a query each time they change, until stopped. */
+export async function count(feed: Feed, query: Query, signal: AbortSignal) {
+    for await (const items of feed.watch("count", query, signal)) {
+        console.log(items.length);
+    }
+}
+```
 
-`new Replica({ name, scope, tables })` declares a replica.
+`Feed.subscribe` serves the pages a replica follows.
 
-| Verb                                        | What it does                                                          |
-| ------------------------------------------- | --------------------------------------------------------------------- |
-| `register(database, options)`               | records the replica before its first snapshot                         |
-| `follow(database, source, signal, options)` | applies a source's pages until stopped, resuming where it stopped     |
-| `rows(database, name, query)`, `results(…)` | reads a query's rows or groups from the replica, predictions included |
-| `wait(database, position, signal)`          | waits until the replica reflects its home up to a position            |
-| `Replica.isSynced(database, name, scope)`   | reports whether the replica is a complete snapshot                    |
-| `Replica.drop(database, replica)`           | deletes the replica's rows and forgets it                             |
+| Verb                                     | What it does                                                        |
+| ---------------------------------------- | ------------------------------------------------------------------- |
+| `Feed.watch(name, query, signal)`        | follows one query's items until stopped                             |
+| `Feed.watchResults(name, query, signal)` | follows one aggregate query's groups                                |
+| `Feed.subscribe(queries, after, signal)` | follows queries from a position for an audience in pages of changes |
+| `Feed.declare(tables)`                   | serves more logged tables                                           |
+| `Feed.changes(watches, sequence)`        | reads the changes after a sequence, absent once compacted           |
 
-### Prediction
+#### Publications
 
-A prediction applies queued writes over the replica, and replays them as the server's pages arrive.
+`definePublication` declares rows other databases subscribe to, for a `"contained"`, `"reader"` or `"caller"` audience.
 
-| Verb                           | What it does                                                              |
-| ------------------------------ | ------------------------------------------------------------------------- |
-| `add(…)`                       | predicts and queues a mutation, or composes it into the latest unsent one |
-| `pending(database)`            | reads the mutations waiting for the server, in order                      |
-| `send(database)`               | marks the pending mutations sent and reads them, as a push sends them     |
-| `acknowledge(…)`, `reject(…)`  | records the server's outcome of a mutation                                |
-| `replay(transaction, settled)` | settles what a page covers and predicts the rest again                    |
-| `checkout(database, branch)`   | shows a branch over the main line                                         |
+```ts
+import { defineTable, text } from "@destack/db";
+import { schema } from "@destack/schema";
+import { definePublication } from "@destack/sync";
+import { Replica } from "@destack/sync/dataflow";
 
-### ObjectReference and Subject
+// a logged table of tasks
+const task = defineTable(
+    "task",
+    {
+        id: text("id").primaryKey(),
+        scope: text("scope").notNull(),
+        project: text("project").notNull(),
+    },
+    { log: {} },
+);
 
-An object reference is one value naming an object anywhere: its package, type, scope and identifier.
-A subject is a reference with an optional relation, such as a team's members, and both store over their columns as one composite.
+// let readers of a project follow its tasks
+export const projectTasks = definePublication({
+    name: "project-tasks",
+    parameters: schema.object({ project: schema.string() }),
+    audience: "reader",
+    replica: ({ name, scope }) => new Replica({ name, scope, tables: [task] }),
+});
+```
+
+### Replicas
+
+#### Replica
+
+A `Replica` copies one scope's rows into a local database, with the client's pending writes shown over them.
+
+```ts
+import type { Table } from "@destack/db";
+import type { DatabaseConnection } from "@destack/db/database";
+import type { Replica } from "@destack/sync/dataflow";
+
+/** Read the open tasks from a replica, the client's own changes included. */
+export async function openTasks(database: DatabaseConnection, replica: Replica, task: Table) {
+    return await replica.rows(database, "open", {
+        table: task,
+        where: { state: "open" },
+    });
+}
+```
+
+`Replica.follow` resumes where it stopped after a restart.
+
+| Verb                                                | What it does                                                      |
+| --------------------------------------------------- | ----------------------------------------------------------------- |
+| `Replica.register(database, options)`               | records the replica before its first snapshot                     |
+| `Replica.follow(database, source, signal, options)` | applies a source's pages until stopped, resuming where it stopped |
+| `Replica.rows(database, name, query)`               | reads a query's rows from the replica, predictions included       |
+| `Replica.results(database, name, query)`            | reads an aggregate query's groups from the replica                |
+| `Replica.wait(database, position, signal)`          | waits until the replica reflects its home up to a position        |
+| `Replica.drop(database, replica)`                   | deletes the replica's rows and forgets it                         |
+
+#### ReplicaSet
+
+A `ReplicaSet` reads every replica a database stores.
+
+```ts
+import type { DatabaseConnection } from "@destack/db/database";
+import { ReplicaSet } from "@destack/sync";
+
+/** Report whether a space's copy is a complete snapshot. */
+export async function isReady(database: DatabaseConnection, space: string) {
+    return await new ReplicaSet(database).isSynced("space", space);
+}
+```
+
+### References
+
+#### ObjectReference and Subject
+
+An `ObjectReference` names an object anywhere, and a `Subject` adds a relation, such as a team's members.
+
+```ts
+import { ObjectReference } from "@destack/sync";
+
+// key a reference, and read it back
+declare const reference: ObjectReference;
+export const same = ObjectReference.read(ObjectReference.key(reference));
+```
+
+Both store over their columns as one composite.
 
 | Verb                              | What it does                                                   |
 | --------------------------------- | -------------------------------------------------------------- |
@@ -124,10 +213,23 @@ A subject is a reference with an optional relation, such as a team's members, an
 | `Subject.composite(name)`         | stores a subject over a reference's columns and `nameRelation` |
 | `Subject.object(subject)`         | reads the object a subject is, without its relation            |
 
-### RequestId
+#### RequestId
 
-A request identifier is a UUIDv7, valid for retries for a week.
-`RequestId.create(environment)` creates one, and `RequestId.derive(time, key, crypto)` derives a repeatable one.
+A `RequestId` is a UUIDv7 that retries of one request reuse for a week.
+
+```ts
+import { BunEnvironment } from "@destack/environment/bun";
+import { RequestId } from "@destack/sync";
+
+// create a request's identifier, and derive a nightly one
+const { system } = BunEnvironment;
+export const id = RequestId.create(system);
+export const nightly = await RequestId.derive(
+    Date.UTC(2026, 11, 3),
+    "nightly-digest",
+    system.crypto,
+);
+```
 
 ## Examples
 
@@ -210,7 +312,7 @@ export const tasksByState: Query = {
 
 ### ElectricSQL
 
-Queries streamed from the log basically follow ElectricSQL's shapes.
+Queries streamed from the log follow ElectricSQL's shapes.
 Queries also have includes and aggregates, and each subscriber only gets rows it may read.
 
 | ElectricSQL      | `@destack/sync` | Difference                                                        |
@@ -218,4 +320,4 @@ Queries also have includes and aggregates, and each subscriber only gets rows it
 | a shape          | `Query`         | Adds includes, order, limits and aggregates over relations.       |
 | the shape log    | `Feed`          | Evaluates every subscriber's queries once per commit.             |
 | a shape's offset | a log position  | A replica resumes from it after a restart or a lapsed credential. |
-| none             | `Prediction`    | Shows a client's writes at once, as Replicache does.              |
+| none             | `Prediction`    | Shows a client's writes at once.                                  |

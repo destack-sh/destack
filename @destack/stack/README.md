@@ -6,20 +6,13 @@ Declare and apply a space's stack: its installations, resources, bindings, deplo
 
 `@destack/stack` is infrastructure as code after Pulumi: declared stacks, installations that follow releases, reviewed plans, builds and deployments.
 
-Packages declare stacks:
+1. **Stacks**: declare a space's resources, installations, roles, routes and settings with `defineStack`.
+2. **Installations**: install a package with `install`, binding its resources by name.
+3. **Plans**: apply a stack, and approve the plans that need it.
+4. **Builds**: compile a package from a commit as a `build`, and push its image.
+5. **Deployments**: switch the `installation-revision`s a space serves together in a `deployment`.
 
-- `defineStack`: a space's resources, installations, roles, routes and settings.
-- `install`: installs a package, binding its resources by name.
-
-Spaces apply them:
-
-- `installation`: a package installed in a space.
-- `installation-revision`: one applied release of an installation.
-- `deployment`: the revisions a space serves, switched together.
-- `build`: a package compiled from a commit or pulled as a release, stored by its image.
-- `route`: a path under a domain, served by an installation.
-
-Declare a stack that provisions a bucket and installs a package with it:
+For example, this is how you declare a stack that provisions a bucket and installs a package with it.
 
 ```ts
 import { t } from "@destack/locale";
@@ -47,14 +40,38 @@ export const personal = defineStack({
 
 ## Reference
 
-### defineStack
+### Stacks
 
 `defineStack({ types, … })` declares a stack, with a collection per declarable type of `types`, by its plural, such as `buckets` or `installations`.
 Each collection maps names to declarations, such as `files.provision(options)` or `install(…)`.
 
-### install
+```ts
+import { defineStack } from "@destack/stack";
+
+// an empty stack
+export const empty = defineStack({ types: [] });
+```
+
+### Installations
 
 `install(handle, bindings, options)` installs a package, binding each resource it declares to one of the stack's by name.
+
+```ts
+import { t } from "@destack/locale";
+import { definePackage } from "@destack/object";
+import { install } from "@destack/stack";
+
+// install a package under a URL name of its own
+const notes = definePackage({
+    title: t`Notes`,
+    description: t`Keep notes.`,
+    icon: "note",
+    color: "yellow",
+});
+export const journal = install(notes, {}, { name: "journal" });
+```
+
+An `installation` is a package installed in a space, and a `route` a path under a domain it serves.
 
 | Option         | What it is                                               |
 | -------------- | -------------------------------------------------------- |
@@ -66,9 +83,7 @@ Each collection maps names to declarations, such as `files.provision(options)` o
 | `isolation`    | where its server runs, a sandbox by default              |
 | `tags`         | labels by name                                           |
 
-## Examples
-
-### Apply a stack
+### Plans
 
 `destack apply` applies a stack export, asking before a plan that needs approval.
 
@@ -76,29 +91,7 @@ Each collection maps names to declarations, such as `files.provision(options)` o
 destack apply ./stack --export personal
 ```
 
-### Deploy a build
-
-`deploy` targets a build of the space, or the build of what the installation follows, and applies what its plan allows.
-
-```ts
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-import type { Identifier } from "@destack/schema";
-import type stackPackage from "@destack/stack/package";
-
-/** Deploy an installation at a build of its space. */
-export async function deployBuild(
-    client: ObjectClient<ObjectsOf<typeof stackPackage>>,
-    spaceId: Identifier<"space">,
-    id: Identifier<"installation">,
-    build: Identifier<"build">,
-): Promise<void> {
-    await client.installation.reconcile({ scope: spaceId, id, build });
-}
-```
-
-### Approve a plan
-
-An approval names the plan's digest, and deploys the plan it accepts.
+`installation.approve` names the plan's digest, and deploys the plan it accepts.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -116,8 +109,9 @@ export async function approvePlan(
 }
 ```
 
-### Build a commit
+### Builds
 
+A `build` is a package compiled from a commit or pulled as a release, stored by its image.
 The space's runner compiles the package at the commit, and `push` sends its image to its account's forge.
 
 ```ts
@@ -143,6 +137,26 @@ export async function buildCommit(
 
     // push the build's image
     await client.build.push({ spaceId, id: build.id, account });
+}
+```
+
+### Deployments
+
+`installation.reconcile` targets a build of the space, or the build of what the installation follows, and applies what its plan allows.
+
+```ts
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { Identifier } from "@destack/schema";
+import type stackPackage from "@destack/stack/package";
+
+/** Deploy an installation at a build of its space. */
+export async function deployBuild(
+    client: ObjectClient<ObjectsOf<typeof stackPackage>>,
+    spaceId: Identifier<"space">,
+    id: Identifier<"installation">,
+    build: Identifier<"build">,
+): Promise<void> {
+    await client.installation.reconcile({ scope: spaceId, id, build });
 }
 ```
 

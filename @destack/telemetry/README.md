@@ -6,27 +6,12 @@ Instrument Destack packages with traces, metrics, logs, exceptions and analytics
 
 `@destack/telemetry` is OpenTelemetry's API with one scope per package: traces, metrics and logs, with exceptions and analytics on the same signals.
 
-You record what a package does:
+1. **Recording**: record a package's spans, metrics and logs, failures and analytics through its `TelemetryScope`.
+2. **Meters**: declare a measure of what a space uses with `defineMeter`.
+3. **Exporting**: start a program's OpenTelemetry SDK with `startTelemetry`, and export through an `OtlpExporter`.
+4. **Testing**: read, print and benchmark a test world's telemetry with `TestTelemetry`.
 
-- `TelemetryScope`: records one package's spans, metrics and logs under its scope.
-- `captureException` and `captureMessage`: record a failure the package handled, which joins an issue.
-- `track` and `visit`: record what a person did and opened.
-
-You declare what a space uses:
-
-- `defineMeter`: declares a `Meter`, a measure of usage such as `databaseUsage`.
-
-A program exports the signals:
-
-- `startTelemetry`: starts the program's OpenTelemetry SDK on Bun, in a browser or in a worker.
-- `OtlpExporter`: exports OTLP/JSON through a fetch.
-- `RatioSampler` and `TailSampler`: keep a ratio of traces, and the traces that fail or run slow.
-
-Tests read them:
-
-- `TestTelemetry`: reads the exceptions and logs a simulation recorded.
-
-Scope a package and record a span with its duration and a log:
+For example, this is how you scope a package, and record a span with its duration and a log.
 
 ```ts
 import type { Environment } from "@destack/environment";
@@ -48,37 +33,11 @@ export async function savePage(environment: Environment, text: string) {
 
 ## Reference
 
-### TelemetryScope
+### Recording
+
+#### Spans, metrics and logs
 
 `TelemetryScope.of(package, telemetry)` is OpenTelemetry's `getTracer`, `getMeter` and `getLogger` for one package.
-It names the package's signals under its scope, such as `example` for `@example/pages`.
-
-| Verb                               | What it does                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------- |
-| `span(name, attributes, run)`      | runs work in a child span, and records its duration when asked            |
-| `measure(name, attributes, run)`   | records the seconds work took without a span, with the failure it ends in |
-| `metric.histogram`, `counter`, …   | declares an instrument whose attributes take listed values                |
-| `log.info(name, attributes)`       | emits a log record under an event name, also `debug` and `warn`           |
-| `captureException(error, context)` | records a handled failure as an exception in the active trace             |
-| `track(name, attributes)`          | records an action a person took                                           |
-| `visit(route, detail)`             | records a view a person opened at a route                                 |
-
-### Meter
-
-A meter folds a month's events into one usage per space and attribute value.
-
-| Aggregation | Usage                            |
-| ----------- | -------------------------------- |
-| `sum`       | the events' values added up      |
-| `count`     | the number of events             |
-| `max`       | the largest value                |
-| `last`      | the latest value                 |
-| `average`   | the values' mean over the period |
-
-## Examples
-
-### Trace a stream
-
 `span` follows work that answers a stream, each step in the span, and ends it once the stream ends.
 
 ```ts
@@ -106,7 +65,19 @@ export async function* listPages(environment: Environment, pages: AsyncIterable<
 }
 ```
 
-### Capture an exception
+It names the package's signals under its scope, such as `example` for `@example/pages`.
+
+| Verb                                              | What it does                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------------- |
+| `TelemetryScope.span(name, attributes, run)`      | runs work in a child span, and records its duration when asked            |
+| `TelemetryScope.measure(name, attributes, run)`   | records the seconds work took without a span, with the failure it ends in |
+| `TelemetryScope.metric.histogram`, `.counter`, …  | declares an instrument whose attributes take listed values                |
+| `TelemetryScope.log.info(name, attributes)`       | emits a log record under an event name, also `debug` and `warn`           |
+| `TelemetryScope.captureException(error, context)` | records a handled failure as an exception in the active trace             |
+| `TelemetryScope.track(name, attributes)`          | records an action a person took                                           |
+| `TelemetryScope.visit(route, detail)`             | records a view a person opened at a route                                 |
+
+#### Failures
 
 `captureException` records a handled failure in the active trace.
 
@@ -128,9 +99,9 @@ export function reportExport(environment: Environment, error: unknown) {
 }
 ```
 
-### Track an action
+#### Analytics
 
-`track` and `visit` record what a person did and opened, as Segment's `track` and `page`.
+`track` and `visit` record what a person did and opened.
 
 ```ts
 import type { Environment } from "@destack/environment";
@@ -144,9 +115,9 @@ export function shareNote(environment: Environment) {
 }
 ```
 
-### Declare a meter
+### Meters
 
-`defineMeter` declares a measure of what a space uses, priced apart by attribute.
+`defineMeter` declares a `Meter`, a measure of what a space uses, priced apart by attribute.
 
 ```ts
 import { t } from "@destack/locale";
@@ -161,9 +132,20 @@ export const requests = defineMeter({
 });
 ```
 
-### Start telemetry in a program
+A meter folds a month's events into one usage per space and attribute value.
+
+| Aggregation | Usage                            |
+| ----------- | -------------------------------- |
+| `sum`       | the events' values added up      |
+| `count`     | the number of events             |
+| `max`       | the largest value                |
+| `last`      | the latest value                 |
+| `average`   | the values' mean over the period |
+
+### Exporting
 
 `startTelemetry` starts a program's OpenTelemetry SDK once, and `OtlpExporter.http` exports OTLP/JSON through a fetch.
+`RatioSampler` and `TailSampler` keep a ratio of traces, and the traces that fail or run slow.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -183,7 +165,9 @@ export async function startExporting(endpoint: string) {
 }
 ```
 
-### Assert a captured exception
+### Testing
+
+#### Exceptions
 
 `TestTelemetry` reads a simulation's recorded exceptions.
 
@@ -206,7 +190,7 @@ test("capture a failed export", async () => {
 });
 ```
 
-### Read a test world's telemetry
+#### Counts
 
 `SimulatedTelemetry.counts()` gives each histogram's count and seconds, in all and by target.
 
@@ -232,15 +216,15 @@ test("save a page once", async () => {
 });
 ```
 
-### Print a test world's telemetry
+#### Trees
 
-`DESTACK_TELEMETRY=tree` prints each test world's span tree with world and host time, and its histograms with p50 and p95.
+Setting `"DESTACK_TELEMETRY"` to `tree` prints each test world's span tree with world and host time, and its histograms with p50 and p95.
 
 ```sh
 DESTACK_TELEMETRY=tree bun run test tests/apply.test.ts
 ```
 
-### Benchmark an operation
+#### Benchmarks
 
 `destack test --tier bench` reports host seconds per operation with p50 and p95, and each histogram's count per operation, for benchstat.
 
@@ -265,7 +249,7 @@ Spans and logs carry identifiers and metrics do not, so each metric has a bounde
 | metric attribute  | `<scope>.<noun>`, which lists its values    | `destack.controller` of `page`     |
 | span attribute    | `<scope>.<noun>`, any value                 | `destack.key`                      |
 | failure           | `error.type`, the failure's code            | `CONFLICT`                         |
-| failure reason    | `destack.error.reason`, its reason          | `REVISION_STALE`                   |
+| failure reason    | `destack.error.reason`, its reason          | `"REVISION_STALE"`                 |
 
 ### Levels
 
@@ -279,7 +263,7 @@ Each log record has one of four levels.
 | `DEBUG` | detail per request or per iteration, off by default   | a page sent, a statement run                                 |
 
 Spans take the same levels: a lifecycle phase is an info span, and a request is a debug span, the default.
-The package's `TelemetryScope` records both:
+The package's `TelemetryScope` records both.
 
 ```ts
 import type { Environment } from "@destack/environment";
@@ -296,10 +280,14 @@ export async function startSpace(
 }
 ```
 
-A process prints its log records and spans from the level in `DESTACK_LOG_LEVEL` on, `info` when absent, and exports every level.
-The command line prints them only when `DESTACK_LOG_LEVEL` is set, as its terminal shows its own output; its live views then redraw over the printed lines.
+A process prints its log records and spans from the level in `"DESTACK_LOG_LEVEL"` on, `info` when absent, and exports every level.
+The command line prints them only when the variable is set, and its live views then redraw over the printed lines.
 
-Each case uses one kind of record:
+```sh
+DESTACK_LOG_LEVEL=debug destack dev ./notes
+```
+
+Each case uses one kind of record, and program output, such as a command's result, writes to standard output.
 
 | Case                                       | Record                                              |
 | ------------------------------------------ | --------------------------------------------------- |
@@ -307,5 +295,3 @@ Each case uses one kind of record:
 | a server answers a request                 | a span, with the request's outcome as attributes    |
 | a failure reaches its owner                | one exception, captured by the owner                |
 | a record refers to a user, space or object | the identifier, without secrets or personal content |
-
-Program output, such as a command's result or a checker's report, writes to standard output.

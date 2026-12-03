@@ -6,23 +6,13 @@ Decide who may do what to each object, and share, delegate and revoke that acces
 
 `@destack/access` is SpiceDB's model in the space's own database: policies, relationships as rows, and authorization in the same transaction.
 
-Packages declare access per object type:
+1. **Policies**: declare the relations and permissions of each object type with a `Policy`.
+2. **Decisions**: check, require and explain a caller's permissions with an `Authorizer`.
+3. **Sharing**: relate subjects to objects with `Relationship`s and `Invitation`s, in an `Authorization`.
+4. **Roles**: bind named sets of permissions in a scope to subjects with a `Role`.
+5. **Delegation**: let a delegate, such as an agent, act on someone's behalf with a `Grant`.
 
-- `Policy`: the relations and permissions of one object type, built from `relation`, `union`, `through` and the other expressions.
-
-Servers decide each call:
-
-- `Authorizer`: checks, requires and explains a caller's permissions.
-- `Authorization`: one caller's changes in one transaction.
-
-People share and delegate:
-
-- `Relationship`: a subject related to an object, such as `alice` as a note's `editor`.
-- `Role`: a named set of permissions in a scope, bound to subjects.
-- `Grant`: permissions a delegate, such as an agent, uses on someone's behalf.
-- `Invitation`: a relationship that applies once accepted.
-
-Declare a policy, share a note with Bob, then require read access:
+For example, this is how you declare a policy, share a note with Bob, then require read access.
 
 ```ts
 import { AccessContext, Caller, Policy, principal, relation, union } from "@destack/access";
@@ -71,77 +61,9 @@ export async function shareNote(
 
 ## Reference
 
-### Policy
+### Policies
 
 `new Policy(owner, { name, relations, permissions, … })` declares an object type's access.
-
-| Field                   | What it is                                                                 |
-| ----------------------- | -------------------------------------------------------------------------- |
-| `relations`             | relations by name, each `{ subjects, grantedBy, isRequired, onDelete, … }` |
-| `permissions`           | permissions by name, each an expression below                              |
-| `grantedBy`             | the permission that grants relations and binds roles by default            |
-| `attributes`, `context` | the object and request attributes conditions read                          |
-| `elevated`              | permissions that need a recent stronger sign-in, `{ assurance, maxAge }`   |
-| `reserved`              | permissions owner roles leave out                                          |
-| `suspended`, `moving`   | permissions left while the scope is suspended or moving                    |
-| `scope`, `partition`    | whether its objects are scopes, and whether each is a partition            |
-
-Permissions are expressions over relations, as in SpiceDB's schema language:
-
-| Expression                                 | Permits                                                             |
-| ------------------------------------------ | ------------------------------------------------------------------- |
-| `relation(name)`                           | the subjects of a relation                                          |
-| `permission(name)`                         | whoever has another permission on the same object                   |
-| `union(…)`, `intersection(…)`              | whoever any, or every, expression permits                           |
-| `exclusion(include, exclude)`              | whoever one permits and the other doesn't                           |
-| `through(relation, permission)`            | whoever has a permission on the related object, as SpiceDB's `->`   |
-| `contained(…)`                             | the principals inside a scope and its enclosed scopes               |
-| `subjectSet(…)`                            | the members of an object's subject set, such as a group             |
-| `self()`                                   | the principal the object is                                         |
-| `resource(where)`, `context(where)`        | objects, or requests, whose attributes meet a condition             |
-| `grantersOf(field)`, `readersOf(field, …)` | who may grant on, or sees the relationships of, a referenced object |
-| `none()`                                   | nobody, so only roles grant it                                      |
-
-### Authorizer
-
-An authorizer decides permissions over a database's policies and relationships.
-
-| Verb                                             | What it does                                                                 |
-| ------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `resolve(snapshot, scope, context)`              | resolves a caller's `Access` in a scope: subject sets, roles and scope chain |
-| `check(snapshot, permission, target, access)`    | decides one permission on one object, and until when                         |
-| `require(snapshot, permissions, target, access)` | throws for the first permission the caller lacks                             |
-| `explain(snapshot, permission, target, access)`  | lists the gate and each grant that decided it                                |
-| `candidates(…)`, `visibility(…)`                 | turns a permission into SQL over a table, for list queries                   |
-| `subjects(…)`                                    | lists the principals with a permission on an object                          |
-
-### Authorization
-
-`Authorization.run(authorizer, database, context, environment, call)` runs a call as one caller in a transaction.
-Each change requires the caller's permission.
-
-### Relationship, Role, Grant and Invitation
-
-These run as the caller of an `Authorization`.
-
-| Verb                                                     | What it does                                                                                                         |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `Relationship.grant(request, authorization)`             | relates a subject to an object by a relation or role                                                                 |
-| `Relationship.revoke(…)`, `Relationship.replace(…)`      | revokes one relationship, or replaces a set with exactly the wanted ones                                             |
-| `Role.create(scope, request, authorization)`             | defines a role with permissions the caller has there                                                                 |
-| `Role.update(…)`, `Role.delete(…)`                       | changes or deletes a role                                                                                            |
-| `Role.declare(scope, declaration, authorization)`        | declares a role: exactly its permissions and subjects, removed once it grants none, as Kubernetes' server-side apply |
-| `Role.assign(scope, role, subjects, authorization)`      | binds a role to exactly some subjects                                                                                |
-| `Grant.create(delegator, request, authorization)`        | lets a delegate use some of the delegator's permissions                                                              |
-| `Grant.act(snapshot, { delegator, delegate }, now)`      | gives the caller acting for a delegator within its grant                                                             |
-| `Grant.revoke(delegator, grant, authorization)`          | revokes a grant                                                                                                      |
-| `Invitation.create(request, authorization)`              | invites a relationship that applies once accepted                                                                    |
-| `Invitation.accept(id, …)`, `Invitation.withdraw(id, …)` | accepts or withdraws an invitation                                                                                   |
-
-## Examples
-
-### Declare nested permissions
-
 `through` follows a relation, so a folder's readers can read its pages.
 
 ```ts
@@ -169,9 +91,134 @@ export const page = new Policy(import.meta.destack.package, {
 });
 ```
 
-### Invite someone
+A policy's fields declare its relations, permissions and states.
 
-An invitation offers a relationship that applies once its addressee accepts it.
+| Field                   | What it is                                                                 |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `relations`             | relations by name, each `{ subjects, grantedBy, isRequired, onDelete, … }` |
+| `permissions`           | permissions by name, each an expression below                              |
+| `grantedBy`             | the permission that grants relations and binds roles by default            |
+| `attributes`, `context` | the object and request attributes conditions read                          |
+| `elevated`              | permissions that need a recent stronger sign-in, `{ assurance, maxAge }`   |
+| `reserved`              | permissions owner roles leave out                                          |
+| `suspended`, `moving`   | permissions left while the scope is suspended or moving                    |
+| `scope`, `partition`    | whether its objects are scopes, and whether each is a partition            |
+
+Permissions are expressions over relations.
+
+| Expression                                 | Permits                                                             |
+| ------------------------------------------ | ------------------------------------------------------------------- |
+| `relation(name)`                           | the subjects of a relation                                          |
+| `permission(name)`                         | whoever has another permission on the same object                   |
+| `union(…)`, `intersection(…)`              | whoever any, or every, expression permits                           |
+| `exclusion(include, exclude)`              | whoever one permits and the other doesn't                           |
+| `through(relation, permission)`            | whoever has a permission on the related object                      |
+| `contained(…)`                             | the principals inside a scope and its enclosed scopes               |
+| `subjectSet(…)`                            | the members of an object's subject set, such as a group             |
+| `self()`                                   | the principal the object is                                         |
+| `resource(where)`, `context(where)`        | objects, or requests, whose attributes meet a condition             |
+| `grantersOf(field)`, `readersOf(field, …)` | who may grant on, or sees the relationships of, a referenced object |
+| `none()`                                   | nobody, so only roles grant it                                      |
+
+### Decisions
+
+An `Authorizer` decides permissions over a database's policies and relationships.
+`Authorizer.subjects` lists the principals of a type with a permission.
+
+```ts
+import { type PermissionReference, principal } from "@destack/access";
+import { type Authorizer } from "@destack/access/authorizer";
+import type { Snapshot } from "@destack/db/database";
+import type { ObjectReference } from "@destack/sync";
+
+/** List the first hundred users who may read a note. */
+export async function readers(
+    authorizer: Authorizer,
+    snapshot: Snapshot,
+    read: PermissionReference,
+    note: ObjectReference,
+) {
+    // read users, by their type's reference
+    const user = { packageId: principal.user.definition.packageId, type: principal.user.name };
+
+    return await authorizer.subjects(snapshot, read, note, user, Date.now(), { limit: 100 });
+}
+```
+
+`Authorizer.check` answers a `Decision`, and `Authorizer.explain` lists why each path failed.
+
+```ts
+import type { PermissionReference } from "@destack/access";
+import type { Access, Authorizer } from "@destack/access/authorizer";
+import type { Snapshot } from "@destack/db/database";
+import type { ObjectReference } from "@destack/sync";
+
+/** Read why a caller may not use a permission on an object, absent when it may. */
+export async function explainDenial(
+    authorizer: Authorizer,
+    snapshot: Snapshot,
+    permission: PermissionReference,
+    target: ObjectReference,
+    access: Access,
+) {
+    // explain only a denial
+    const decision = await authorizer.check(snapshot, permission, target, access);
+    if (decision.isAllowed) {
+        return undefined;
+    }
+
+    return await authorizer.explain(snapshot, permission, target, access);
+}
+```
+
+`Authorizer.require` throws for the first permission the caller lacks.
+
+| Verb                                                        | What it does                                                                 |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `Authorizer.resolve(snapshot, scope, context)`              | resolves a caller's `Access` in a scope: subject sets, roles and scope chain |
+| `Authorizer.check(snapshot, permission, target, access)`    | decides one permission on one object, and until when                         |
+| `Authorizer.require(snapshot, permissions, target, access)` | throws for the first permission the caller lacks                             |
+| `Authorizer.explain(snapshot, permission, target, access)`  | lists the gate and each grant that decided it                                |
+| `Authorizer.candidates(…)`, `.visibility(…)`                | turns a permission into SQL over a table, for list queries                   |
+| `Authorizer.subjects(…)`                                    | lists the principals with a permission on an object                          |
+
+### Sharing
+
+#### Authorization
+
+`Authorization.run(authorizer, database, context, environment, call)` runs a call as one caller in a transaction, and each change requires the caller's permission.
+
+```ts
+import { type Authorization, Relationship } from "@destack/access";
+import type { ObjectReference, Subject } from "@destack/sync";
+
+/** Let a contractor read a project until the end of the month. */
+export async function shareUntil(
+    authorization: Authorization,
+    project: ObjectReference,
+    contractor: Subject,
+    endOfMonth: number,
+) {
+    await Relationship.grant(
+        { object: project, relation: "reader", subject: contractor, expiresAt: endOfMonth },
+        authorization,
+    );
+}
+```
+
+#### Relationship
+
+A `Relationship` relates a subject to an object, such as `alice` as a note's `editor`.
+A relationship with `expiresAt` stops applying at that time.
+
+| Verb                                                | What it does                                                             |
+| --------------------------------------------------- | ------------------------------------------------------------------------ |
+| `Relationship.grant(request, authorization)`        | relates a subject to an object by a relation or role                     |
+| `Relationship.revoke(…)`, `Relationship.replace(…)` | revokes one relationship, or replaces a set with exactly the wanted ones |
+
+#### Invitation
+
+An `Invitation` offers a relationship that applies once its addressee accepts it.
 
 ```ts
 import { type Authorization, Invitation } from "@destack/access";
@@ -199,83 +246,16 @@ export async function inviteDana(
 }
 ```
 
-### Share until a date
+Its addressee accepts it, or its inviter withdraws it.
 
-A relationship with `expiresAt` stops applying at that time.
+| Verb                                                     | What it does                                      |
+| -------------------------------------------------------- | ------------------------------------------------- |
+| `Invitation.create(request, authorization)`              | invites a relationship that applies once accepted |
+| `Invitation.accept(id, …)`, `Invitation.withdraw(id, …)` | accepts or withdraws an invitation                |
 
-```ts
-import { type Authorization, Relationship } from "@destack/access";
-import type { ObjectReference, Subject } from "@destack/sync";
+### Roles
 
-/** Let a contractor read a project until the end of the month. */
-export async function shareUntil(
-    authorization: Authorization,
-    project: ObjectReference,
-    contractor: Subject,
-    endOfMonth: number,
-) {
-    await Relationship.grant(
-        { object: project, relation: "reader", subject: contractor, expiresAt: endOfMonth },
-        authorization,
-    );
-}
-```
-
-### List who may read an object
-
-`subjects` lists the principals of a type with a permission, through groups and roles.
-
-```ts
-import { type PermissionReference, principal } from "@destack/access";
-import { type Authorizer } from "@destack/access/authorizer";
-import type { Snapshot } from "@destack/db/database";
-import type { ObjectReference } from "@destack/sync";
-
-/** List the first hundred users who may read a note. */
-export async function readers(
-    authorizer: Authorizer,
-    snapshot: Snapshot,
-    read: PermissionReference,
-    note: ObjectReference,
-) {
-    // read users, by their type's reference
-    const user = { packageId: principal.user.definition.packageId, type: principal.user.name };
-
-    return await authorizer.subjects(snapshot, read, note, user, Date.now(), { limit: 100 });
-}
-```
-
-### Explain a denial
-
-`check` answers a `Decision`, and `explain` lists why each path failed.
-
-```ts
-import type { PermissionReference } from "@destack/access";
-import type { Access, Authorizer } from "@destack/access/authorizer";
-import type { Snapshot } from "@destack/db/database";
-import type { ObjectReference } from "@destack/sync";
-
-/** Read why a caller may not use a permission on an object, absent when it may. */
-export async function explainDenial(
-    authorizer: Authorizer,
-    snapshot: Snapshot,
-    permission: PermissionReference,
-    target: ObjectReference,
-    access: Access,
-) {
-    // explain only a denial
-    const decision = await authorizer.check(snapshot, permission, target, access);
-    if (decision.isAllowed) {
-        return undefined;
-    }
-
-    return await authorizer.explain(snapshot, permission, target, access);
-}
-```
-
-### Add a reviewer role
-
-A role grants only permissions its creator has.
+A `Role` is a named set of permissions in a scope, and grants only permissions its creator has.
 
 ```ts
 import { type PermissionReference } from "@destack/access";
@@ -296,9 +276,18 @@ export async function addReviewer(
 }
 ```
 
-### Delegate to an agent
+`Role.declare` keeps a role at exactly its declaration.
 
-A delegate acts with what both it and the delegator may do.
+| Verb                                                | What it does                                                                       |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `Role.create(scope, request, authorization)`        | defines a role with permissions the caller has there                               |
+| `Role.update(…)`, `Role.delete(…)`                  | changes or deletes a role                                                          |
+| `Role.declare(scope, declaration, authorization)`   | declares a role: exactly its permissions and subjects, removed once it grants none |
+| `Role.assign(scope, role, subjects, authorization)` | binds a role to exactly some subjects                                              |
+
+### Delegation
+
+A `Grant` lets a delegate act with what both it and the delegator may do.
 
 ```ts
 import { Grant, type PermissionReference } from "@destack/access";
@@ -329,11 +318,19 @@ export async function delegateReading(
 }
 ```
 
+`Grant.act` gives the caller acting for a delegator within its grant.
+
+| Verb                                                | What it does                                             |
+| --------------------------------------------------- | -------------------------------------------------------- |
+| `Grant.create(delegator, request, authorization)`   | lets a delegate use some of the delegator's permissions  |
+| `Grant.act(snapshot, { delegator, delegate }, now)` | gives the caller acting for a delegator within its grant |
+| `Grant.revoke(delegator, grant, authorization)`     | revokes a grant                                          |
+
 ## Comparison
 
 ### SpiceDB
 
-Relations, permissions and their operators basically follow SpiceDB's schema language.
+Relations, permissions and their operators follow SpiceDB's schema language.
 Relationships are rows next to the objects, so checks and list filters are SQL in the same transaction.
 
 | SpiceDB              | `@destack/access`                               | Difference                                                      |

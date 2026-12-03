@@ -6,43 +6,44 @@ Localise messages and format numbers, money and dates for a person's language an
 
 `@destack/locale` is Lingui's `t` macro over Unicode MessageFormat 2: messages as JSON, catalogs, and per-reader rendering and formatting.
 
-Packages write messages in their source language:
+1. **Messages**: write messages in the source language with `t`, `argument`, `plural` and `select`, kept as `Message` JSON.
+2. **Catalogs**: translate a package's messages in `CatalogSource` files, which builds compile to `Catalog`s.
+3. **Rendering**: pick a reader's locale with `Locale`, then render and format for it with `Localization`.
 
-- `t`: writes a `Message` from a template, as Lingui's `t` does.
-- `argument`, `plural` and `select`: a supplied value, text by plural category, and text by case.
-- `verbatim`: text no catalog translates, such as a brand.
-- `Message`: a message as JSON.
-
-Translations ship with the package:
-
-- `CatalogSource`: one package's translations into one locale as people write them, in `locale/<tag>.json`.
-- `Catalog`: the same translations as a build compiles and ships them.
-
-Readers render in their locale:
-
-- `Localization`: renders messages and formats numbers, money, dates and lists in a locale.
-- `Locale`: reads, orders and negotiates BCP 47 language tags.
-
-Write a message, then render it for a reader in Austria:
+For example, this is how you write a message with a count, then render it and a price for a reader who prefers Austrian German.
 
 ```ts
-import { argument, Localization, plural, t } from "@destack/locale";
+import { argument, Locale, Localization, plural, t } from "@destack/locale";
 
 // write a message with a count
 const archived = t`Archived ${plural(argument("count"), { one: "# page", other: "# pages" })}`;
 
-// render it, and format a price
-const localization = Localization.of("de-AT", []);
-const text = localization.render(archived, { count: 3 });
-const price = localization.money(1200, "EUR");
+// pick the reader's locale among the translated ones
+const tag = Locale.negotiate(Locale.accepted("de-AT,de;q=0.9"), ["en", "de"]) ?? "en";
+
+// render the message, and format a price
+const localization = Localization.of(tag, []);
+export const text = localization.render(archived, { count: 3 });
+export const price = localization.money(1200, "EUR");
 ```
 
 ## Reference
 
-### t
+### Messages
 
-`t` writes a `Message` from a template, tagged with the module's package.
-`t.context(context, { note })` says what a short message is where it shows, and tells its translators more.
+#### t
+
+`t` writes a `Message` from a template, and `t.context` marks what a short message is.
+
+```ts
+import { argument, t } from "@destack/locale";
+
+// a greeting, and an action's label
+export const greeting = t`Hello, ${argument("name")}`;
+export const archive = t.context("action")`Archive`;
+```
+
+Each value in the template becomes a variable of the message.
 
 | Part                               | Becomes                                                                           |
 | ---------------------------------- | --------------------------------------------------------------------------------- |
@@ -52,7 +53,7 @@ const price = localization.money(1200, "EUR");
 | `select(value, { …, other })`      | a text by the value, `other` covering every unlisted one                          |
 | `` verbatim`…` ``                  | a plain string instead of a message, which no catalog translates, such as a brand |
 
-### Message
+#### Message
 
 A `Message` is JSON, rendered later by each reader.
 
@@ -63,14 +64,29 @@ A `Message` is JSON, rendered later by each reader.
 | `source`  | the source text in MessageFormat 2                                  |
 | `values`  | the values of its positional variables                              |
 
-### CatalogSource
+### Catalogs
 
-A catalog source is a JSON file in a package's `locale` directory, one per language or region, after XLIFF 2 and Apple's String Catalogs: each translation beside what its translators read.
-`destack fix` keeps every entry but its translation the code's, as `lingui extract` and gettext's `msgmerge` do, and `destack check` refuses one that differs.
-It adds each new message to every language untranslated, and drops the messages the code no longer has.
-A region, such as `de-CH`, holds only the translations that differ from its language's, which it falls back to.
-Locations list files without lines, as gettext's references and Lingui's origins do, so that moving code does not change the catalogs.
-A text of several lines, such as a plural, is written as its lines, so that diffs show each variant apart.
+#### CatalogSource
+
+A `CatalogSource` is one language's translations in `locale/<tag>.json`, after XLIFF 2 and Apple's String Catalogs.
+`destack fix` adds new messages untranslated and drops removed ones.
+
+```json
+{
+    "package": "package-01a0c80b-614f-73f1-896b-bb411e8814d4",
+    "locale": "de",
+    "messages": {
+        "13fkn5acl6tv1": {
+            "source": "Text size",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Textgröße"
+        }
+    }
+}
+```
+
+A region such as `de-CH` holds only what differs from its language.
 
 | Field         | What it is                                                     |
 | ------------- | -------------------------------------------------------------- |
@@ -83,10 +99,9 @@ A text of several lines, such as a plural, is written as its lines, so that diff
 | `locations`   | the files using it, relative to the package                    |
 | `translation` | the translated MessageFormat 2 source, absent until translated |
 
-### Catalog
+#### Catalog
 
-`CatalogSource.compile(source)` writes the catalog a build ships, `locale/<tag>.json` for its own messages and `locale/<package>/<tag>.json` for a dependency's.
-`Catalog.read(reader)` reads every catalog a build ships.
+`CatalogSource.compile` writes the `Catalog` a build ships, and `Catalog.read` reads every one a build has.
 
 | Field      | What it is                                                     |
 | ---------- | -------------------------------------------------------------- |
@@ -94,33 +109,54 @@ A text of several lines, such as a plural, is written as its lines, so that diff
 | `locale`   | the locale it translates into, such as `de`                    |
 | `messages` | the translated MessageFormat 2 source of each message, by `id` |
 
-### Localization
+### Rendering
 
-`Localization.of(tag, catalogs, { source, direction, request })` binds a locale to catalogs.
-It renders in the nearest translated locale, else in the `source` language, English by default.
-`request` loads a missing package's catalogs.
+#### Localization
 
-| Verb                             | What it does                                                                                       |
-| -------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `render(message, arguments)`     | renders a message with the arguments its reader supplies                                           |
-| `number(value, options)`         | formats a number, as `Intl.NumberFormat`                                                           |
-| `parseNumber(text, format)`      | reads a number as people write it, such as `1.234,50 €` in German, undefined for text that is none |
-| `money(amount, currency)`        | formats minor units, such as `1200` `"EUR"` as `€12.00`, and `"x-credits"` as `1200 credits`       |
-| `date(time, options)`            | formats an instant in epoch milliseconds, as `Intl.DateTimeFormat`                                 |
-| `dateRange(start, end, options)` | formats the span between two instants, sharing their common parts                                  |
-| `list(items, options)`           | joins items, such as `Ada, Grace, and Linus`                                                       |
-| `relative(time, now, format?)`   | formats an instant in its largest whole unit, such as `3 days ago`                                 |
-| `tag`, `direction`               | the locale, and the direction its text runs in                                                     |
+`Localization.of` binds a locale to catalogs, falling back to the source language.
 
-### Locale
+```ts
+import { Localization } from "@destack/locale";
 
-`Locale` reads language tags, and `LocaleTag`, `Country` and `Direction` are their schemas.
+// format a date and a list for a French reader
+const french = Localization.of("fr", []);
+export const due = french.date(Date.UTC(2026, 11, 3), { dateStyle: "long" });
+export const people = french.list(["Ada", "Grace", "Linus"]);
+```
+
+`Localization.money` formats minor units, such as `1200` cents as `€12.00`.
+
+| Verb                                          | What it does                                                                                       |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `Localization.render(message, arguments)`     | renders a message with the arguments its reader supplies                                           |
+| `Localization.number(value, options)`         | formats a number with `Intl.NumberFormat`                                                          |
+| `Localization.parseNumber(text, format)`      | reads a number as people write it, such as `1.234,50 €` in German, undefined for text that is none |
+| `Localization.money(amount, currency)`        | formats minor units, such as `1200` `"EUR"` as `€12.00`, and `"x-credits"` as `1200 credits`       |
+| `Localization.date(time, options)`            | formats an instant in epoch milliseconds with `Intl.DateTimeFormat`                                |
+| `Localization.dateRange(start, end, options)` | formats the span between two instants, sharing their common parts                                  |
+| `Localization.list(items, options)`           | joins items, such as `Ada, Grace, and Linus`                                                       |
+| `Localization.relative(time, now, format?)`   | formats an instant in its largest whole unit, such as `3 days ago`                                 |
+| `Localization.tag`, `Localization.direction`  | the locale, and the direction its text runs in                                                     |
+
+#### Locale
+
+`Locale` reads and negotiates BCP 47 language tags.
+
+```ts
+import { Locale } from "@destack/locale";
+
+// read a tag, and the direction of its text
+export const tag = Locale.parse("en-gb"); // "en-GB"
+export const direction = Locale.direction("ar"); // "rtl"
+```
+
+`LocaleTag`, `Country` and `Direction` are their schemas.
 
 | Verb                                     | What it does                                                                      |
 | ---------------------------------------- | --------------------------------------------------------------------------------- |
 | `Locale.parse(tag)`                      | reads a tag in its canonical casing, such as `en-GB`, refusing one that is no tag |
 | `Locale.accepted(header)`                | reads the tags of an `Accept-Language` header, most preferred first               |
-| `Locale.negotiate(preferred, available)` | picks the available tag nearest to a person's preferred ones, as RFC 4647 lookup  |
+| `Locale.negotiate(preferred, available)` | picks the available tag nearest to a person's preferred ones by RFC 4647 lookup   |
 | `Locale.fallback(tag, source)`           | lists the tags a message is read in, through CLDR's parents to the source         |
 | `Locale.direction(tag)`                  | reads `"ltr"` or `"rtl"` from the tag's likely script                             |
 
@@ -161,9 +197,7 @@ export const shared = t`${select(argument("pronoun"), { woman: "She", man: "He",
 
 ### Tell two messages with one text apart
 
-`t.context` gives a short message one of four contexts, after gettext's `msgctxt`: `action`, `label`, `option` or `title`.
-The same text in two contexts has two identifiers, so "Default" as a size and "Default" as a menu entry can translate differently.
-A note tells translators where the message shows, after FormatJS's `description`, and never changes its identifier.
+`t.context` gives a short message one of four contexts, after gettext's `msgctxt`, so one text can translate two ways.
 
 | Context  | What the message is                     | Such as             |
 | -------- | --------------------------------------- | ------------------- |
@@ -171,6 +205,8 @@ A note tells translators where the message shows, after FormatJS's `description`
 | `label`  | the name of a field or property         | Variant, Status     |
 | `option` | a value among choices                   | Default, Low, Done  |
 | `title`  | the heading or name of a place          | Properties, Steps   |
+
+A note tells translators more, after FormatJS's `description`.
 
 ```ts
 import { t } from "@destack/locale";
@@ -229,7 +265,7 @@ A person or an agent writes only the `translation`: `destack fix` adds the overv
 
 ### Lingui
 
-`t`, `plural` and `select` basically follow Lingui's macros, with messages in MessageFormat 2 instead of ICU MessageFormat.
+`t`, `plural` and `select` follow Lingui's macros, with messages in MessageFormat 2 instead of ICU MessageFormat.
 Messages are JSON, rendered by each reader.
 
 | Lingui                         | `@destack/locale`                | Difference                                                      |

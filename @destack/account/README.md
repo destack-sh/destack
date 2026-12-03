@@ -6,25 +6,14 @@ Sign people and machines in, and manage their accounts, organizations and spaces
 
 `@destack/account` is the universe's OAuth 2.1 and OpenID Connect issuer over Better Auth: people, machines, accounts, organizations and spaces, and the tokens packages are called with.
 
-The account package defines who owns what:
+1. **Accounts**: create the `user`s, `account`s, `organization`s and `space`s that own what the universe serves.
+2. **Sign-in**: sign people in with the `Issuer`, on a computer with a `NativeClient`.
+3. **Calls**: call packages as a principal with a `Session`, with a token per package.
+4. **Machines**: enroll a `machine`, and prove it with its `MachineKey`.
+5. **Names**: address installations, spaces and machines by name, such as with `SpaceAddress`.
+6. **Testing**: sign people in through the real issuer in tests with `TestAccount`.
 
-- `user`: one person.
-- `account`: what owns spaces and pays for them, personal or shared.
-- `organization`: people under one name, with owners, admins, members and guests.
-- `space`: one database of installed packages in an account.
-- `machine`: a computer serving spaces.
-
-Clients sign in and call packages:
-
-- `NativeClient`: signs a person in on a computer, keeping tokens in the keychain.
-- `Session`: calls packages as a principal, with a token per package.
-- `MachineKey`: a machine's signing key.
-
-Names address what the universe serves:
-
-- `SpaceAddress`, `InstallationOrigin` and `MachineAddress`: the names of installations, spaces and machines.
-
-Create a shared account and a space in it:
+For example, this is how you create a shared account and a space in it.
 
 ```ts
 import { Region } from "@destack/account/object";
@@ -55,60 +44,29 @@ export async function createWorkspace(
 
 ## Reference
 
-### NativeClient
+### Accounts
 
-`new NativeClient(options)` signs people in with the issuer, the keychain's refresh tokens and this computer's logins.
+An `account` owns spaces and pays for them, personal or shared, and an `organization` puts people under one name with owners, admins, members and guests.
 
-| Verb            | What it does                                                    |
-| --------------- | --------------------------------------------------------------- |
-| `browser(…)`    | signs in through the browser, with PKCE and a loopback redirect |
-| `device(show)`  | signs in with a device code                                     |
-| `email(…)`      | signs in, or up, with a mailed code                             |
-| `issue(login)`  | refreshes a login's token                                       |
-| `forget(login)` | forgets a login and its refresh token                           |
+```ts
+import type accountPackage from "@destack/account/package";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { Identifier } from "@destack/schema";
 
-### Session
+/** List an account's spaces. */
+export async function spaces(
+    client: ObjectClient<ObjectsOf<typeof accountPackage>>,
+    accountId: Identifier<"account">,
+) {
+    return await client.space.findMany({ scope: accountId });
+}
+```
 
-A `Session` calls packages as its principal, exchanging its token for one per package, as RFC 8693 does.
+### Sign-in
 
-| Verb                                | What it does                                     |
-| ----------------------------------- | ------------------------------------------------ |
-| `client(handle, endpoint, binding)` | a typed client of a package below an endpoint    |
-| `fetch(audience, binding)`          | a fetch with the principal's token for a package |
-| `accounts()`, `objects()`           | clients of the account and object packages       |
+#### NativeClient
 
-### MachineKey
-
-`new MachineKey(machineId, keychain, environment)` proves a machine with the key in its keychain.
-
-| Verb                      | What it does                                           |
-| ------------------------- | ------------------------------------------------------ |
-| `enroll(client, machine)` | enrolls a new key, through a client a person signed in |
-| `rotate(client, account)` | registers a new key, signed with the current one       |
-| `assert(endpoint)`        | signs an assertion for a token endpoint (RFC 7523)     |
-| `forget()`                | forgets the private key                                |
-
-### Issuer
-
-The issuer serves its metadata at `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration`, its keys at `/.well-known/jwks.json`, and its endpoints below `/oauth`.
-
-### Names
-
-The universe serves `destack.app`, spaces' views below `destack.space`, and machines at `destack.computer`.
-
-| Name                                                         | Is                                              |
-| ------------------------------------------------------------ | ----------------------------------------------- |
-| `<installation>--<space>--<handle>.destack.space`            | an installation in a space                      |
-| `<installation>--<branch>---<space>--<handle>.destack.space` | the same, on a branch                           |
-| `<digest>---<space>--<handle>.destack.space`                 | the same, for a branch label over 63 characters |
-| `s3--<space identifier>.destack.space`                       | a space's buckets over S3                       |
-| `<machine>--<handle>.destack.computer`                       | a machine                                       |
-
-## Examples
-
-### Sign in on a computer
-
-`device` shows the page and code to enter, then waits.
+`new NativeClient(options)` signs people in on a computer, and `NativeClient.device` shows the page and code to enter.
 
 ```ts
 import type { NativeClient } from "@destack/account/native";
@@ -119,9 +77,34 @@ export async function signIn(native: NativeClient) {
 }
 ```
 
-### Call a package as a person
+Each login keeps its own refresh token in the keychain.
 
-`client` exchanges the person's token for the package's.
+| Verb                         | What it does                                                    |
+| ---------------------------- | --------------------------------------------------------------- |
+| `NativeClient.browser(…)`    | signs in through the browser, with PKCE and a loopback redirect |
+| `NativeClient.device(show)`  | signs in with a device code                                     |
+| `NativeClient.email(…)`      | signs in, or up, with a mailed code                             |
+| `NativeClient.issue(login)`  | refreshes a login's token                                       |
+| `NativeClient.forget(login)` | forgets a login and its refresh token                           |
+
+#### Issuer
+
+An `Issuer` signs people in by redirect, code or page session, and `Issuer.signOut` ends a page's session.
+It serves its metadata at `/.well-known/openid-configuration`, its keys at `/.well-known/jwks.json`, and its endpoints below `/oauth`.
+
+```ts
+import type { Issuer } from "@destack/account/client";
+
+/** Send a sign-in code, then sign out of the page's session. */
+export async function signOutAfterCode(issuer: Issuer, email: string) {
+    await issuer.sendCode(email);
+    await issuer.signOut();
+}
+```
+
+### Calls
+
+A `Session` calls packages as its principal, and `Session.client` exchanges its token for one per package with RFC 8693's token exchange.
 
 ```ts
 import type { Session } from "@destack/account/client";
@@ -139,8 +122,17 @@ export function connectNotes(
 }
 ```
 
-### Enroll a machine
+Each token's audience is the package it calls.
 
+| Verb                                        | What it does                                     |
+| ------------------------------------------- | ------------------------------------------------ |
+| `Session.client(handle, endpoint, binding)` | a typed client of a package below an endpoint    |
+| `Session.fetch(audience, binding)`          | a fetch with the principal's token for a package |
+| `Session.accounts()`, `.objects()`          | clients of the account and object packages       |
+
+### Machines
+
+`new MachineKey(machineId, keychain, environment)` proves a machine with the key in its keychain.
 A person signed in on the machine approves its key.
 
 ```ts
@@ -172,7 +164,37 @@ export async function enrollLaptop(
 }
 ```
 
-### Test code that signs people in
+`MachineKey.rotate` signs the new key with the current one.
+
+| Verb                                 | What it does                                           |
+| ------------------------------------ | ------------------------------------------------------ |
+| `MachineKey.enroll(client, machine)` | enrolls a new key, through a client a person signed in |
+| `MachineKey.rotate(client, account)` | registers a new key, signed with the current one       |
+| `MachineKey.assert(endpoint)`        | signs an assertion for a token endpoint (RFC 7523)     |
+| `MachineKey.forget()`                | forgets the private key                                |
+
+### Names
+
+The universe serves `destack.app`, spaces' views below `destack.space`, and machines at `destack.computer`.
+
+```ts
+import { InstallationOrigin } from "@destack/account/address";
+
+// read an installation's origin
+export const origin = InstallationOrigin.parse("notes--work--example.destack.space");
+```
+
+`SpaceAddress`, `InstallationOrigin` and `MachineAddress` read and write these names.
+
+| Name                                                         | Is                                              |
+| ------------------------------------------------------------ | ----------------------------------------------- |
+| `<installation>--<space>--<handle>.destack.space`            | an installation in a space                      |
+| `<installation>--<branch>---<space>--<handle>.destack.space` | the same, on a branch                           |
+| `<digest>---<space>--<handle>.destack.space`                 | the same, for a branch label over 63 characters |
+| `s3--<space identifier>.destack.space`                       | a space's buckets over S3                       |
+| `<machine>--<handle>.destack.computer`                       | a machine                                       |
+
+### Testing
 
 `TestAccount` signs people in through the real issuer, over a test database.
 

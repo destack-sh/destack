@@ -6,18 +6,12 @@ Declare the resources a package uses, bind their clients in a workload, and plan
 
 `@destack/resource` is infrastructure as packages declare it: resource declarations, clients bound per call, and providers that plan and apply changes.
 
-Your package declares its resources and reads their clients:
+1. **Declarations**: declare a resource of a kind, such as a bucket or a database, with `ResourceDeclaration`.
+2. **Clients**: read a resource's client for the current call from a `ResourceContext`, and a credential from a `Secret`.
+3. **Plans**: review the steps that change resources as a `Plan`, each with its risk.
+4. **Providers**: manage one kind's resources on a host with a `Provider`.
 
-- `ResourceDeclaration`: one resource of a kind, such as a bucket or a database, with its spec.
-- `ResourceContext`: the clients bound for one call, like a Worker's `env`.
-- `Secret` and `ExternalClient`: a versioned credential, and an API behind the host's egress.
-
-Hosts manage resources:
-
-- `Provider`: manages one kind's resources on a host, like a Terraform provider.
-- `Plan`: the steps that change resources, each with a risk.
-
-Declare a queue, bind its client, and use it in a workload:
+For example, this is how you declare a queue, bind its client, and send a job through it.
 
 ```ts
 import { defineKind } from "@destack/package";
@@ -44,19 +38,30 @@ await jobs.get(context).send("resize photo-1");
 
 ## Reference
 
-### ResourceDeclaration
+### Declarations
 
-`new ResourceDeclaration(owner, kind, { name, spec })` declares a resource.
+`new ResourceDeclaration(owner, kind, { name, spec })` declares a resource, and `provision` places it in a stack.
 
-| Verb                                              | What it does                                                                   |
-| ------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `get(context)`                                    | reads the client bound to the current call                                     |
-| `provision(options)`                              | describes the resource a stack creates, with its placement, retention and labels |
-| `describe()`                                      | describes the declaration as its kind does: its name and spec                  |
-| `state()`                                         | describes the state the resource must hold                                     |
-| `toJSON()`, `ResourceDeclaration.fromJSON(value)` | writes and reads the declaration as JSON                                       |
+```ts
+import type { ResourceDeclaration } from "@destack/resource";
 
-`provision` takes these options:
+/** Keep a resource's content for 30 days after it is deleted. */
+export function keepForAMonth(resource: ResourceDeclaration<unknown>) {
+    return resource.provision({ retention: { within: { days: 30 } } });
+}
+```
+
+`ResourceDeclaration.get` reads the client a host bound for the current call.
+
+| Verb                                                                  | What it does                                                                     |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `ResourceDeclaration.get(context)`                                    | reads the client bound to the current call                                       |
+| `ResourceDeclaration.provision(options)`                              | describes the resource a stack creates, with its placement, retention and labels |
+| `ResourceDeclaration.describe()`                                      | describes the declaration as its kind does: its name and spec                    |
+| `ResourceDeclaration.state()`                                         | describes the state the resource must hold                                       |
+| `ResourceDeclaration.toJSON()`, `ResourceDeclaration.fromJSON(value)` | writes and reads the declaration as JSON                                         |
+
+`ResourceDeclaration.provision` takes these options.
 
 | Option      | What it is                                                                              |
 | ----------- | --------------------------------------------------------------------------------------- |
@@ -64,14 +69,47 @@ await jobs.get(context).send("resize photo-1");
 | `retention` | `"delete"`, `"forever"` or `{ within: duration }`, what deleting it does to its content |
 | `labels`    | labels by name                                                                          |
 
-### ResourceContext
+### Clients
 
-A host binds each client with `bind(resource, client)`, and `get(resource)` reads it.
+A host binds each client to a `ResourceContext` with `bind`, and a declaration's `get` reads it for the current call.
 
-### Plan
+```ts
+import type { ResourceDeclaration } from "@destack/resource";
+import type { ResourceContext } from "@destack/resource/context";
 
-A plan is `{ steps, deferred }`: its steps in order, and why it stops early.
-A step is `{ action, target, risk, detail, fields }`, with `fields` before and after.
+/** A queue's client. */
+type Queue = { readonly send: (body: string) => Promise<void> };
+
+/** Send a job through the queue bound to this call. */
+export async function resize(jobs: ResourceDeclaration<Queue>, context: ResourceContext) {
+    await jobs.get(context).send("resize photo-1");
+}
+```
+
+A `Secret` reads a credential's current version, and an `ExternalClient` calls an API through the host's egress.
+
+```ts
+import { Secret, SecretReading } from "@destack/resource";
+
+// read a token from an operator's environment variable
+const token = Secret.of("sk-test-123");
+export const text = SecretReading.text(await token.read());
+```
+
+### Plans
+
+A `Plan` is its steps in order, and why it stops early.
+
+```ts
+import { Plan } from "@destack/resource";
+
+/** Ask a person to review a plan that can lose or break anything. */
+export function needsReview(plan: Plan): boolean {
+    return Plan.isAtLeast(plan, "backward-incompatible");
+}
+```
+
+A step's `risk` says what it can do to readers and content.
 
 | Risk                    | What the step can do                                 |
 | ----------------------- | ---------------------------------------------------- |
@@ -81,7 +119,7 @@ A step is `{ action, target, risk, detail, fields }`, with `fields` before and a
 | `destructive`           | lose content                                         |
 | `privileged`            | grant access                                         |
 
-Actions are `create`, `update`, `delete`, `replace`, `rename`, `convert`, `restore` and `grant`.
+`Plan` reads and joins plans, and each step is one of eight actions, such as `create` or `grant`.
 
 | Verb                         | What it does                                                      |
 | ---------------------------- | ----------------------------------------------------------------- |
@@ -90,9 +128,9 @@ Actions are `create`, `update`, `delete`, `replace`, `rename`, `convert`, `resto
 | `Plan.join(plans)`           | joins plans in order, collecting every problem                    |
 | `Plan.digest(plan, crypto)`  | digests its steps, so an apply runs exactly the plan a review saw |
 
-### Provider
+### Providers
 
-Each part of a provider is optional.
+A `Provider` manages one kind's resources on a host, and each member is optional.
 
 | Member         | What it does                                                         |
 | -------------- | -------------------------------------------------------------------- |
@@ -103,11 +141,6 @@ Each part of a provider is optional.
 | `fence`        | refuses writes while a transfer copies the content                   |
 | `snapshot`     | copies the content at a point in time into a content-addressed store |
 | `rewrap`       | rewraps the rows bound to this host for another host                 |
-
-### Secret
-
-A secret has `read()` for its current version, and `versions()` for every readable one, newest first.
-`Secret.of(value)` makes a one-version secret from a value, such as an environment variable.
 
 ## Examples
 
@@ -225,7 +258,7 @@ const digest = await Plan.digest(plan, BunEnvironment.system.crypto);
 
 ### Terraform and Kubernetes
 
-Kinds basically follow Kubernetes' custom resources, and providers follow Terraform's.
+Kinds follow Kubernetes' custom resources, and providers follow Terraform's.
 Every plan step has a risk, and risky plans wait for approval.
 
 | Prior art                  | `@destack/resource`           | Difference                                                         |
