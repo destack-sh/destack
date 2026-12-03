@@ -6,7 +6,7 @@ import { ClientKey } from "./client-key.ts";
 
 test("prove a client by key", async () => {
     // store a key for a registered client and prove it now
-    const simulation = testSimulation(Date.UTC(2026, 9, 14));
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 14) });
     const { clock } = simulation;
     const world = simulation.environment("test");
     const keys = new ClientKey(new MemoryKeychain(), world);

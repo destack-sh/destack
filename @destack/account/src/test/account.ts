@@ -67,7 +67,7 @@ import { sudo } from "../authentication/sudo.ts";
 import { LocalTransport } from "@destack/mail/local";
 import { Simulation, type SimulatedClock } from "@destack/environment/simulation";
 import { Pkce } from "@destack/access/token";
-import { testSimulationOptions } from "@destack/test/world";
+import { testSimulation } from "@destack/test/world";
 
 /** The universe's origin. */
 export const ORIGIN = "http://localhost:3210";
@@ -1396,11 +1396,7 @@ export class TestAccount implements AsyncDisposable {
 
     /** Open the simulated world a fixture runs in, paused at its start. */
     static #world(): Simulation {
-        return new Simulation({
-            ...testSimulationOptions(),
-            seed: WORLD_SEED,
-            start: WORLD_START,
-        });
+        return testSimulation({ seed: WORLD_SEED, start: WORLD_START });
     }
 
     /** Stop serving the packages, then close the database. */
