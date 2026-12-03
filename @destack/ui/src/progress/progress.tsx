@@ -19,10 +19,19 @@ import { contentOr, type ElementPartProperties, renderPart, type Render } from "
 /** The maximum of a progress bar that sets none. */
 const MAXIMUM = 100;
 
+/** The share an indeterminate circle shows as it turns. */
+const TURNING_SHARE = 0.25;
+
 /** The sweep an indeterminate indicator repeats while the work has no known length. */
 const sweep = style.keyframes({
     "0%": { transform: "translateX(-100%)" },
     "100%": { transform: "translateX(250%)" },
+});
+
+/** The turn an indeterminate circle repeats while the work has no known length. */
+const turn = style.keyframes({
+    from: { transform: "rotate(-90deg)" },
+    to: { transform: "rotate(270deg)" },
 });
 
 /** The styles of a progress bar and its indicator. */
@@ -68,6 +77,28 @@ const styles = style.create({
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
     },
+    circle: {
+        display: "block",
+        width: "100%",
+        height: "100%",
+        fill: "none",
+        stroke: { default: "currentColor", [media.forcedColors]: "CanvasText" },
+        transform: "rotate(-90deg)",
+    },
+    turning: {
+        animationName: { default: turn, [media.motionReduce]: "none" },
+        animationDuration: `calc(2 * ${motion.durationLong})`,
+        animationTimingFunction: "linear",
+        animationIterationCount: "infinite",
+    },
+    circleTrack: {
+        opacity: 0.2,
+    },
+    circleRange: {
+        transitionProperty: "stroke-dashoffset",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
+    },
     indeterminate: {
         width: "40%",
         animationName: sweep,
@@ -80,6 +111,7 @@ const styles = style.create({
 /** The share of a progress bar's indicator that is filled. */
 const fills = style.create({
     fill: (share: number) => ({ transform: `translateX(-${String(100 - share)}%)` }),
+    arc: (share: number) => ({ strokeDashoffset: `calc(1 - ${String(share)})` }),
 });
 
 /** The state of a progress bar: running without a known value, running, or done. */
@@ -277,6 +309,69 @@ export function ProgressIndicator(properties: ProgressIndicatorProperties): JSX.
             get "data-max"() {
                 return progress.max();
             },
+        },
+    );
+}
+
+/** The properties of a progress circle's element, the native element's attributes included. */
+export type ProgressCircleProperties<Tag extends "svg" | "circle"> = Omit<
+    JSX.IntrinsicElements[Tag],
+    "class"
+> &
+    ElementPartProperties;
+
+/** Render the nearest progress bar as a circle, turning while indeterminate. */
+export function ProgressCircle(properties: ProgressCircleProperties<"svg">): JSX.Element {
+    const progress = useProgress();
+    const rest = omit(properties, "children");
+
+    return renderPart(
+        "svg",
+        "progress-circle",
+        rest,
+        () => [styles.circle, progress.state() === "indeterminate" && styles.turning],
+        {
+            viewBox: "0 0 20 20",
+            "aria-hidden": "true" as const,
+            get children() {
+                return contentOr(properties, () => (
+                    <>
+                        <ProgressCircleTrack />
+                        <ProgressCircleRange />
+                    </>
+                ));
+            },
+        },
+    );
+}
+
+/** Render the full ring of the nearest progress circle, under its range. */
+export function ProgressCircleTrack(properties: ProgressCircleProperties<"circle">): JSX.Element {
+    return renderPart("circle", "progress-circle-track", properties, styles.circleTrack, {
+        cx: "10",
+        cy: "10",
+        r: "8",
+        "stroke-width": "2",
+    });
+}
+
+/** Render the share done of a progress circle as an arc, a quarter while indeterminate. */
+export function ProgressCircleRange(properties: ProgressCircleProperties<"circle">): JSX.Element {
+    const progress = useProgress();
+
+    return renderPart(
+        "circle",
+        "progress-circle-range",
+        properties,
+        () => [styles.circleRange, fills.arc(progress.share() ?? TURNING_SHARE)],
+        {
+            cx: "10",
+            cy: "10",
+            r: "8",
+            "stroke-width": "2",
+            pathLength: "1",
+            "stroke-dasharray": "1",
+            "stroke-linecap": "round",
         },
     );
 }

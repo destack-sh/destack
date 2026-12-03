@@ -3889,6 +3889,11 @@
             "locations": ["src/skeleton/skeleton.example.tsx"],
             "translation": "L'avatar et le titre d'une ligne de liste pendant son chargement."
         },
+        "2icg545xn0t6g": {
+            "source": "A project three quarters done, as a circle beside its name.",
+            "locations": ["src/progress/progress.example.tsx"],
+            "translation": "Un projet terminé aux trois quarts, en cercle à côté de son nom."
+        },
         "2ii5w705ch6pp": {
             "source": "Link from the start of {$p0}",
             "locations": ["src/timeline/handle.tsx"],

@@ -229,6 +229,10 @@
             "rules": { "destack/style-focus": "off" }
         },
         {
+            "files": ["@destack/ui/src/progress/progress.tsx"],
+            "rules": { "eslint/id-length": "off" }
+        },
+        {
             "files": ["@destack/view/src/media/image.tsx"],
             "rules": { "destack/prevent-abbreviations": "off" }
         },

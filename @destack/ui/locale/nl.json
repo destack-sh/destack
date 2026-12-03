@@ -3889,6 +3889,11 @@
             "locations": ["src/skeleton/skeleton.example.tsx"],
             "translation": "De avatar en titel van een lijstrij terwijl de rij laadt."
         },
+        "2icg545xn0t6g": {
+            "source": "A project three quarters done, as a circle beside its name.",
+            "locations": ["src/progress/progress.example.tsx"],
+            "translation": "Een project dat voor driekwart klaar is, als cirkel naast zijn naam."
+        },
         "2ii5w705ch6pp": {
             "source": "Link from the start of {$p0}",
             "locations": ["src/timeline/handle.tsx"],
