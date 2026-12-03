@@ -119,6 +119,17 @@ declare function testImages(
 ): (project: TestProject) => Promise<() => Promise<void>>;
 ```
 
+### Matrix
+
+`destack test --matrix` plays each scenario across values of its globals, and each combination is a cell.
+An axis is a global's dotted path with its values, and every cell must pass.
+Each cell plays as a test of its own, named like `busy triton-dark`, side by side where its driver type is `isConcurrent`.
+Each cell saves its observations below `.destack/test/<scenario>/<cell>/`, and each step's screenshots join into one sheet, `<step>.screenshot.svg`.
+
+```sh
+destack test ./notebooks --matrix theme.name=destack,enceladus --matrix theme.appearance=light,dark
+```
+
 ### Plans
 
 `TestPlan.of(directory, files)` reads the targets of a package, and `destack test` runs them without a configuration file.
