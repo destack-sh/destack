@@ -27,7 +27,8 @@ import {
     symlink,
     writeFile,
 } from "node:fs/promises";
-import { dlopen, ptr } from "bun:ffi";
+import type * as ffi from "bun:ffi";
+import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { kill, pid } from "node:process";
@@ -63,13 +64,11 @@ const CHUNK_BYTES = 64 * 1024;
 /** The clonefile flag that clones a symbolic link itself, not its target. */
 const CLONE_NOFOLLOW = 0x0001;
 
-/** The clonefile of macOS, bound once per process, which clones a directory in one call. */
-const DARWIN =
-    process.platform === "darwin"
-        ? dlopen("/usr/lib/libSystem.B.dylib", {
-              clonefile: { args: ["ptr", "ptr", "u32"], returns: "i32" },
-          })
-        : undefined;
+/** The library of macOS holding clonefile, which clones a directory in one call. */
+const DARWIN_LIBRARY = "/usr/lib/libSystem.B.dylib";
+
+/** Load Bun's FFI synchronously on first use, so Node loads this module without it. */
+const load: (specifier: "bun:ffi") => typeof ffi = createRequire(import.meta.url);
 
 /** The files of the machine Bun runs on, through Node's file system API. */
 export class BunFileSystem implements FileSystem {
@@ -280,15 +279,24 @@ export class BunFileSystem implements FileSystem {
     /** Clone a path to a new one copy-on-write in one call, false where the volume cannot. */
     static #clone(from: string, to: string): boolean {
         // clone only on macOS
-        if (DARWIN === undefined) {
+        if (process.platform !== "darwin") {
             return false;
         }
 
-        // clone through both paths as C strings
+        // bind clonefile, then clone through both paths as C strings
+        const { dlopen, ptr } = load("bun:ffi");
+        const darwin = dlopen(DARWIN_LIBRARY, {
+            clonefile: { args: ["ptr", "ptr", "u32"], returns: "i32" },
+        });
         const source = Buffer.from(`${from}\0`);
         const target = Buffer.from(`${to}\0`);
 
-        return DARWIN.symbols.clonefile(ptr(source), ptr(target), CLONE_NOFOLLOW) === 0;
+        // clone, then close the library's handle
+        try {
+            return darwin.symbols.clonefile(ptr(source), ptr(target), CLONE_NOFOLLOW) === 0;
+        } finally {
+            darwin.close();
+        }
     }
 
     /** Create a symbolic link at a path to a target. */
