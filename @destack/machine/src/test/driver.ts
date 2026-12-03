@@ -414,7 +414,8 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // bind the output the last call returns, and settle every device
         const outputs = await Promise.all(calls);
         if (step.bind !== undefined) {
-            const output = schema.json().parse(present(outputs.at(-1), "a call's output"));
+            const { type } = present(this.#objects.get(object), `an object type ${object}`);
+            const output = CallStep.output(type, present(outputs.at(-1), "a call's output"));
             this.#bound.set(step.bind, [...(this.#bound.get(step.bind) ?? []), output]);
         }
         await this.#settle();
