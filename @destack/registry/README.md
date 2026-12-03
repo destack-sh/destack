@@ -16,9 +16,8 @@ The registry protocol has object types:
 Callers call the registry's objects with its object client, in the home of the account that claims the package or repository:
 
 ```ts
-import type { Directory } from "@destack/account/client";
-import type { Environment } from "@destack/environment";
-import { type Fetch, ReleaseSelection } from "@destack/object";
+import type { Directory, Session } from "@destack/account/client";
+import { ReleaseSelection } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import { packageObject, Release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
@@ -27,9 +26,8 @@ import type { Identifier } from "@destack/schema";
 /** Find the image of a package's release, by its version or channel. */
 export async function resolveImage(
     directory: Directory,
+    session: Session,
     home: (account: Identifier<"account">) => Promise<Identifier<"space">>,
-    fetch: Fetch,
-    environment: Environment,
     packageId: PackageId,
     release: string,
 ) {
@@ -39,7 +37,7 @@ export async function resolveImage(
         throw new Error(`publisher of '${packageId}' not found`);
     }
     const spaceId = await home(account);
-    const registry = directory.client(registryPackage, spaceId, fetch, environment);
+    const registry = session.client(registryPackage, { partition: spaceId, url: directory });
 
     return (await Release.find(registry, spaceId, packageId, ReleaseSelection.of(release))).image;
 }
