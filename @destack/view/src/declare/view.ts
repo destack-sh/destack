@@ -2,7 +2,12 @@ import { GrantDeclaration } from "@destack/access";
 import { user } from "@destack/account/object";
 import { setting } from "@destack/setting/object";
 import { DeclarationName, defineKind, ModuleMetadata, type PackageVersion } from "@destack/package";
-import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
+import {
+    type DeclarationKey,
+    DeclarationReference,
+    type Placed,
+    type ScenarioLayout,
+} from "@destack/package/declare";
 import {
     type ViewAudience,
     type ViewCategory,
@@ -162,7 +167,7 @@ export interface Presentation {
 }
 
 /** A view a package declares, acting under its user's grant to the package's installation. */
-export class View {
+export class View implements Placed {
     /** The declaring package. */
     readonly package: PackageVersion;
     /** The name. */
@@ -191,6 +196,8 @@ export class View {
     readonly error: ViewDefinition["error"];
     /** How the view renders. */
     readonly render: ViewRender;
+    /** Where a host puts the view: across the whole page, as a page is. */
+    readonly layout: ScenarioLayout = "fullscreen";
 
     /** Create a view from its package and definition. */
     constructor(owner: PackageVersion, definition: ViewDefinition) {
