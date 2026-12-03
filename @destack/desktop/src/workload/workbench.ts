@@ -180,7 +180,7 @@ export class Workbench {
     async view(category: ViewCategory, path = "/"): Promise<Address> {
         // locate the person's home, then find its view of the category
         const device = this.#desktop.device;
-        const home = Account.home((await this.session.personal()).id);
+        const home = Account.home((await this.session.personal(this.session.credential.userId)).id);
         const place = await device.locate(home);
 
         return device.lookup(this.session).view(await this.session.address(place), category, path);
@@ -196,7 +196,9 @@ export class Workbench {
     ): Promise<Workbench> {
         // close what opened before a failure
         await using opened = new AsyncDisposableStack();
-        const home = { space: Account.home((await session.personal()).id) };
+        const home = {
+            space: Account.home((await session.personal(session.credential.userId)).id),
+        };
 
         // export the desktop's telemetry to the observability of the person's home
         const exporter = OtlpExporter.http(
