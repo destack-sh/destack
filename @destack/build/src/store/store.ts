@@ -964,7 +964,7 @@ export class BuildStore<
         return bytes === undefined
             ? await this.contents(build)
             : new BuildReader(
-                  BuildManifest.parse(BuildStore.#json(bytes)),
+                  BuildStore.#manifest(build, bytes),
                   stream,
                   this.environment.crypto,
                   this.lists,
@@ -1849,6 +1849,34 @@ export class BuildStore<
         return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     }
 
+    /** Read a manifest another store sent, refusing it with each issue's path and message. */
+    static #manifest(digest: Digest, bytes: Uint8Array<ArrayBuffer>): BuildManifest {
+        // read its JSON, refusing other bytes
+        let value: unknown;
+        try {
+            value = BuildStore.#json(bytes);
+        } catch (error) {
+            throw BuildError.of("MANIFEST_INVALID", `build '${digest}' is invalid: not JSON`, {
+                cause: error,
+            });
+        }
+
+        // read the manifest, refusing it with each issue's path and message
+        const parsed = BuildManifest.safeParse(value);
+        if (!parsed.success) {
+            const issues = parsed.error.issues.map(
+                (issue: schema.Issue) => `${issue.path.join(".")}: ${issue.message}`,
+            );
+            throw BuildError.of(
+                "MANIFEST_INVALID",
+                `build '${digest}' is invalid: '${issues.join("; ")}'`,
+                { cause: parsed.error },
+            );
+        }
+
+        return parsed.data;
+    }
+
     /** Lease and store blobs, refusing bytes of another digest. */
     async #verify(blobs: readonly StoredObject[]): Promise<void> {
         for (const { digest, bytes } of blobs) {
@@ -1883,7 +1911,7 @@ export class BuildStore<
         const sizes = new Map<Digest, number>();
         for (const { digest } of objects.filter((object) => object.kind === "manifest")) {
             const bytes = await this.#bytesOf(digest, buffers);
-            const manifest = BuildManifest.parse(BuildStore.#json(bytes));
+            const manifest = BuildStore.#manifest(digest, bytes);
             const stream = async (path: string) => this.#streamList(buffers, readers, digest, path);
             readers.set(
                 digest,
