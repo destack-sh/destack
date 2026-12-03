@@ -131,6 +131,7 @@ test("show and leave a presence", async () => {
                     user: USER,
                 },
                 signal: new AbortController().signal,
+                host: null,
                 clients: () => new Map([[SPACE, client]]),
                 packages: new Map(),
                 open: refuse,
