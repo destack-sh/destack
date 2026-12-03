@@ -616,7 +616,7 @@ export class TestAccount implements AsyncDisposable {
     ): Promise<{ readonly person: TestPerson; readonly browser: TestBrowser }> {
         // sign in by the mailed code
         const browser = this.browser();
-        await browser.signIn(email, () => this.code(), {
+        await browser.signUp(email, () => this.code(), {
             ...SIGN_UP,
             name: email,
             handle,
@@ -745,7 +745,7 @@ export class TestAccount implements AsyncDisposable {
         language: string = SIGN_UP.locale,
         send: Fetch = (request) => this.fetch(request),
     ): TestBrowser {
-        return new TestBrowser(ISSUER, send, language);
+        return new TestBrowser(ISSUER, send, language, this.environment);
     }
 
     /** Authorize a client with PKCE in a signed-in browser, approve it, and redeem its code. */

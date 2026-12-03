@@ -74,3 +74,36 @@ test("poll a device code", async () => {
         ],
     });
 });
+
+test("continue to a path on the page's own origin, refusing another origin, a scheme and a protocol-relative link", async () => {
+    // continue each callback, reading a refusal as its message
+    await using simulation = testSimulation();
+    const issuer = new Issuer(
+        "https://accounts.destack.test/oauth",
+        answer(undefined),
+        simulation.environment("issuer"),
+        new Bookmark(),
+    );
+    const continued = (callback: string) => {
+        try {
+            return issuer.continuation(new URLSearchParams({ callbackURL: callback }));
+        } catch (error) {
+            return error instanceof Error ? error.message : String(error);
+        }
+    };
+
+    // keep a path, refuse every other origin, and send a sign-in without one to Home
+    expect({
+        path: continued("/settings?tab=apps#keys"),
+        origin: continued("https://evil.example/"),
+        script: continued("javascript:alert(1)"),
+        relative: continued("//evil.example/"),
+        none: issuer.continuation(new URLSearchParams()),
+    }).toEqual({
+        path: "/settings?tab=apps#keys",
+        origin: "callbackURL 'https://evil.example/' is invalid: it must be a path on this origin",
+        script: "callbackURL 'javascript:alert(1)' is invalid: it must be a path on this origin",
+        relative: "callbackURL '//evil.example/' is invalid: it must be a path on this origin",
+        none: "https://accounts.destack.test/oauth/home",
+    });
+});

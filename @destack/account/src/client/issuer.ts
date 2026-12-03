@@ -8,12 +8,21 @@ import { Subject } from "@destack/sync";
 import { Bookmark, BOOKMARK_HEADER, ObjectCollection } from "@destack/object/client";
 import { type PartitionId, Pkce } from "@destack/access/token";
 import {
+    AUTHENTICATOR_PATH,
     AUTHORIZATION_PATH,
+    CODE_PATH,
+    CODE_SIGN_IN_PATH,
     DEVICE_AUTHORIZATION_PATH,
+    HOME_LOCATION_PATH,
     METADATA_PATHS,
+    PROVIDER_SIGN_IN_PATH,
+    RECOVERY_PATH,
     REVOCATION_PATH,
+    SIGN_IN_PROVIDERS_PATH,
     TOKEN_PATH,
 } from "../authentication/path.ts";
+import { type ProviderId, SignInProviders } from "../authentication/request.ts";
+import { Failure } from "@destack/error";
 import { ErrorResponse, TokenResponse, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { DEVICE_CODE, EMAIL_CODE } from "../oauth/party.ts";
 import { type SubjectToken, TOKEN_EXCHANGE } from "../oauth/exchange.ts";
@@ -29,6 +38,9 @@ const DEVICE_INTERVAL_SECONDS = 5;
 
 /** How long a browser sign-in may take, in milliseconds: ten minutes for the person to sign in. */
 const BROWSER_MILLISECONDS = 10 * 60_000;
+
+/** The origin a callback resolves against, which only a path on the page's own origin keeps. */
+const SAME_ORIGIN = "http://callback.invalid";
 
 /** The scopes a device signs in with: the person's profile, and a refresh token (OIDC). */
 export const DEVICE_SCOPES = ["openid", "profile", "offline_access"] as const;
@@ -149,7 +161,16 @@ const IssuerMetadata = schema.looseObject({
     universe: schema.identifier("universe"),
 });
 
-/** The issuer a native device signs people in with, by redirect or device code. */
+/** A code sign-in's answer: whether the person's second factor comes next. */
+const CodeSignedIn = schema.looseObject({ twoFactorRedirect: schema.boolean().exactOptional() });
+
+/** A provider sign-in's answer: the provider's page the browser goes to. */
+const ProviderRedirect = schema.looseObject({ url: schema.string() });
+
+/** Where a code sign-in stands: done, or waiting for the person's second factor. */
+export type SignInStep = "signed-in" | "second-factor";
+
+/** The issuer people sign in with, on devices by redirect or code and on pages by session. */
 export class Issuer {
     /** The issuer's URL, the account package's oauth mount. */
     readonly url: string;
@@ -311,23 +332,7 @@ export class Issuer {
 
     /** Mail a person a sign-in code. */
     async sendCode(email: string): Promise<void> {
-        // post the email
-        const response = await this.#fetch(
-            new Request(`${this.url}/email-otp/send-verification-otp`, {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify({ email, type: "sign-in" }),
-            }),
-        );
-        if (!response.ok) {
-            throw AccountError.of(
-                "MAIL_UNREACHABLE",
-                `could not get the issuer to mail a code: status ${response.status}`,
-            );
-        }
-
-        // read the answer to its end
-        await Issuer.#read(response, CodeSent);
+        await this.#call(CODE_PATH, CodeSent, { email, type: "sign-in" });
     }
 
     /** Redeem a mailed code for a new client's tokens, signing a new person up with a sign-up. */
@@ -509,6 +514,91 @@ export class Issuer {
             },
             this.#environment,
         );
+    }
+
+    /** Sign a person in with a mailed code. */
+    async signIn(email: string, code: string): Promise<SignInStep> {
+        const answer = await this.#call(CODE_SIGN_IN_PATH, CodeSignedIn, { email, otp: code });
+
+        return answer.twoFactorRedirect === true ? "second-factor" : "signed-in";
+    }
+
+    /** Sign a new person up with a mailed code and their profile. */
+    async signUp(email: string, code: string, signUp: SignUp): Promise<void> {
+        await this.#call(CODE_SIGN_IN_PATH, schema.unknown(), { email, otp: code, ...signUp });
+    }
+
+    /** Answer a sign-in's second factor with an authenticator's code or a recovery code. */
+    async answerFactor(code: string, kind: "authenticator" | "recovery"): Promise<void> {
+        const path = kind === "authenticator" ? AUTHENTICATOR_PATH : RECOVERY_PATH;
+        await this.#call(path, schema.unknown(), { code });
+    }
+
+    /** List the providers people sign in through. */
+    async providers(): Promise<readonly ProviderId[]> {
+        return (await this.#call(SIGN_IN_PROVIDERS_PATH, SignInProviders)).providers;
+    }
+
+    /** Start a sign-in through a provider, answering the provider's page to send the browser to. */
+    async signInWith(provider: ProviderId, callback: string, refused: string): Promise<string> {
+        const body = { provider, callbackURL: callback, errorCallbackURL: refused };
+
+        return (await this.#call(PROVIDER_SIGN_IN_PATH, ProviderRedirect, body)).url;
+    }
+
+    /** Write where a sign-in continues: the stored request, the page that sent it, else Home. */
+    continuation(query: URLSearchParams): string {
+        // continue a stored authorization request at the authorization endpoint
+        const clientId = query.get("client_id");
+        const requestUri = query.get("request_uri");
+        if (clientId !== null && requestUri !== null) {
+            const request = new URLSearchParams({ client_id: clientId, request_uri: requestUri });
+
+            return `${this.url}${AUTHORIZATION_PATH}?${request}`;
+        }
+
+        // return to the page that sent the person, else to their Home, where the issuer sends them
+        const callback = query.get("callbackURL");
+
+        return callback === null ? `${this.url}${HOME_LOCATION_PATH}` : Issuer.#samePath(callback);
+    }
+
+    /** Call a session endpoint with JSON, refusing as the issuer refused. */
+    async #call<Definition extends schema.Schema>(
+        path: string,
+        definition: Definition,
+        body?: object,
+    ): Promise<schema.Infer<Definition>> {
+        // send JSON with the browser's session
+        const response = await this.#fetch(
+            new Request(`${this.url}${path}`, {
+                method: body === undefined ? "GET" : "POST",
+                headers: { "content-type": "application/json", accept: "application/json" },
+                credentials: "same-origin",
+                ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            }),
+        );
+
+        // raise a refusal as the failure the issuer declared
+        if (!response.ok) {
+            throw Failure.error(await Failure.read(response));
+        }
+        const answer: unknown = response.status === 204 ? null : await response.json();
+
+        return definition.parse(answer);
+    }
+
+    /** Read a path on the page's own origin, refusing any other origin or scheme. */
+    static #samePath(link: string): string {
+        // resolve it against a placeholder origin, which only a path keeps
+        const resolved = new URL(link, SAME_ORIGIN);
+        if (resolved.origin !== SAME_ORIGIN || !link.startsWith("/") || link.startsWith("//")) {
+            throw new TypeError(
+                `callbackURL '${link}' is invalid: it must be a path on this origin`,
+            );
+        }
+
+        return `${resolved.pathname}${resolved.search}${resolved.hash}`;
     }
 
     /** Post a token request, refusing a refused one as the issuer refused it. */

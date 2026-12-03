@@ -41,3 +41,13 @@ export const REGION_CHOICE_PATH = "/sign-up/region";
 export const HOME_LOCATION_PATH = "/home";
 /** The path of the providers the issuer signs people in through, below the issuer's URL. */
 export const SIGN_IN_PROVIDERS_PATH = "/sign-in/providers";
+/** The path that mails a person a sign-in code, below the issuer's URL. */
+export const CODE_PATH = "/email-otp/send-verification-otp";
+/** The path of a sign-in or sign-up by a mailed code, below the issuer's URL. */
+export const CODE_SIGN_IN_PATH = "/sign-in/email-otp";
+/** The path of a sign-in through a provider, below the issuer's URL. */
+export const PROVIDER_SIGN_IN_PATH = "/sign-in/social";
+/** The path of a second factor's authenticator code, below the issuer's URL. */
+export const AUTHENTICATOR_PATH = "/two-factor/verify-totp";
+/** The path of a second factor's recovery code, below the issuer's URL. */
+export const RECOVERY_PATH = "/two-factor/verify-backup-code";

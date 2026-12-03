@@ -621,6 +621,7 @@ export class TestUniverse implements AsyncDisposable {
             TEST_UNIVERSE.issuer,
             (request) => this.simulation.network.of(CLIENT_NODE).fetch(request),
             BROWSER_LANGUAGE,
+            this.environment,
         );
     }
 

@@ -8,7 +8,11 @@ import { AccountHandle } from "../address/handle.ts";
 import { DisplayName } from "../object/display-name.ts";
 import { Region, RegionCode } from "../object/region.ts";
 import { Account } from "../object/account.ts";
-import { HANDLE_CHECK_PATH, REGION_CHOICE_PATH } from "../authentication/path.ts";
+import {
+    CODE_SIGN_IN_PATH,
+    HANDLE_CHECK_PATH,
+    REGION_CHOICE_PATH,
+} from "../authentication/path.ts";
 import { HandleCheck, RegionChoice } from "../authentication/request.ts";
 
 /** The header Cloudflare's edge reads the visitor's country into, ISO 3166-1 alpha-2. */
@@ -37,9 +41,6 @@ const SignUpValues = SignUpPerson.extend({
     /** The jurisdiction the person's personal account stores data in. */
     regionId: RegionCode,
 });
-
-/** The path of a sign-in by a mailed code, which creates a person who signs up through it. */
-const CODE_SIGN_IN_PATH = "/sign-in/email-otp";
 
 /** What a code sign-in carries: the email, and the handle a sign-up through it adds. */
 const CodeSignIn = schema.looseObject({

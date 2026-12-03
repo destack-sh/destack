@@ -5,6 +5,7 @@ import type { BetterAuthPlugin } from "better-auth";
 import { ActiveSession } from "./active-session.ts";
 import type { Clock } from "@destack/environment";
 import { refusing } from "./refusal.ts";
+import { AUTHENTICATOR_PATH, CODE_SIGN_IN_PATH, RECOVERY_PATH } from "../authentication/path.ts";
 
 /** Authentication changes requiring a recent ceremony. */
 const SENSITIVE_PATHS = new Set([
@@ -20,9 +21,9 @@ const SENSITIVE_PATHS = new Set([
 
 /** Completed authentication protocols and their verified methods. */
 const METHOD_PATHS: Readonly<Record<string, NonNullable<Session["authenticationMethod"]>>> = {
-    "/sign-in/email-otp": "email-otp",
-    "/two-factor/verify-totp": "totp",
-    "/two-factor/verify-backup-code": "recovery",
+    [CODE_SIGN_IN_PATH]: "email-otp",
+    [AUTHENTICATOR_PATH]: "totp",
+    [RECOVERY_PATH]: "recovery",
     "/passkey/verify-authentication": "webauthn",
 };
 

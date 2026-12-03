@@ -126,7 +126,6 @@ export const AccountError = defineErrorFamily({
         DEVICE_CODE_UNREACHABLE: {},
         HOST_UNREACHABLE: {},
         ID_TOKEN_UNREACHABLE: {},
-        MAIL_UNREACHABLE: {},
         METADATA_UNREACHABLE: {},
         REFRESH_TOKEN_UNREACHABLE: {},
         REVOCATION_UNREACHABLE: {},

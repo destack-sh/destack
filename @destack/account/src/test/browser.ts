@@ -1,19 +1,20 @@
+import type { Environment } from "@destack/environment";
 import type { Fetch } from "@destack/object";
+import { Bookmark } from "@destack/object/client";
 import { present, schema } from "@destack/schema";
 import {
     AUTHORIZATION_REQUEST_PATH,
     AUTHORIZATION_PATH,
     DEVICE_REQUEST_PATH,
 } from "../authentication/path.ts";
+import type { SignUp } from "../better-auth/sign-up.ts";
+import { Issuer } from "../client/issuer.ts";
 
 /** The redirects a browser follows at most, the Fetch standard's limit. */
 const REDIRECTS = 20;
 
 /** A decided request: where the browser goes next. */
 const Decided = schema.object({ location: schema.string() });
-
-/** A sign-in by a code: whether the person's second factor comes next. */
-const SignedIn = schema.object({ twoFactorRedirect: schema.boolean().exactOptional() }).loose();
 
 /** Retain browser cookies across real authentication HTTP requests. */
 export class TestBrowser {
@@ -25,12 +26,21 @@ export class TestBrowser {
     readonly language: string;
     /** Cookies received from the base's origin. */
     readonly cookies = new Map<string, string>();
+    /** The issuer as the browser's pages call it, in the browser's session. */
+    readonly issuer: Issuer;
 
     /** Connect a browser asking for some languages to the pages below a URL. */
-    constructor(base: string, send: Fetch, language: string) {
+    constructor(base: string, send: Fetch, language: string, environment: Environment) {
+        // send through the page's origin, and call the issuer the same way
         this.base = base;
         this.send = send;
         this.language = language;
+        this.issuer = new Issuer(
+            base,
+            (request) => this.request(request),
+            environment,
+            new Bookmark(),
+        );
     }
 
     /** Read the page a redirect response sends a browser to. */
@@ -44,22 +54,35 @@ export class TestBrowser {
         body?: object | URLSearchParams,
         method: "GET" | "POST" | "DELETE" = body === undefined ? "GET" : "POST",
     ): Promise<Response> {
-        // send the request with the stored cookies, a form as it is and any other body as JSON
+        // send a form as it is and any other body as JSON
         const isForm = body instanceof URLSearchParams;
         const payload = isForm || body === undefined ? body : JSON.stringify(body);
         const url = URL.canParse(path) ? path : `${this.base}${path}`;
         const request = new Request(url, {
             method,
             headers: {
-                ...(method === "GET" ? {} : { origin: new URL(this.base).origin }),
                 "content-type": isForm ? "application/x-www-form-urlencoded" : "application/json",
-                "accept-language": this.language,
-                cookie: [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "),
             },
             ...(payload === undefined ? {} : { body: payload }),
         });
 
-        return await this.#exchange(request);
+        return await this.request(request);
+    }
+
+    /** Send a request as the browser's page would: with its origin, languages and cookies. */
+    async request(request: Request): Promise<Response> {
+        // add what the browser sends with every request of its page
+        const headers = new Headers(request.headers);
+        if (request.method !== "GET") {
+            headers.set("origin", new URL(this.base).origin);
+        }
+        headers.set("accept-language", this.language);
+        headers.set(
+            "cookie",
+            [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "),
+        );
+
+        return await this.#exchange(new Request(request, { headers }));
     }
 
     /** Load a page below the base or at a URL as a navigation does, following no redirect. */
@@ -124,20 +147,18 @@ export class TestBrowser {
     }
 
     /** Sign in by a mailed code as the views do, reporting whether the second step is due. */
-    async signIn(
-        email: string,
-        code: () => Promise<string>,
-        signUp: Readonly<Record<string, string>> = {},
-    ): Promise<boolean> {
-        // mail a code, then sign in with it, signing a new person up with the fields
-        await this.fetch("/email-otp/send-verification-otp", { email, type: "sign-in" });
-        const signedIn = await this.fetch("/sign-in/email-otp", {
-            email,
-            otp: await code(),
-            ...signUp,
-        });
+    async signIn(email: string, code: () => Promise<string>): Promise<boolean> {
+        // mail a code, then sign in with it
+        await this.issuer.sendCode(email);
 
-        return SignedIn.parse(await signedIn.json()).twoFactorRedirect === true;
+        return (await this.issuer.signIn(email, await code())) === "second-factor";
+    }
+
+    /** Sign a new person up by a mailed code as the views do. */
+    async signUp(email: string, code: () => Promise<string>, signUp: SignUp): Promise<void> {
+        // mail a code, then sign up with it
+        await this.issuer.sendCode(email);
+        await this.issuer.signUp(email, await code(), signUp);
     }
 
     /** Follow the issuer until it leaves, signing in and consenting on its views. */
@@ -188,7 +209,7 @@ export class TestBrowser {
         // sign in by the mailed code, answering the second step with the authenticator's code where due
         const isChallenged = await this.signIn(person.email, person.code);
         if (isChallenged && person.authenticator !== undefined) {
-            await this.fetch("/two-factor/verify-totp", { code: await person.authenticator() });
+            await this.issuer.answerFactor(await person.authenticator(), "authenticator");
         }
 
         return continuation.href;
