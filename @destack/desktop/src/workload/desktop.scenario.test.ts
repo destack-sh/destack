@@ -92,7 +92,7 @@ test("follow sign-in and sign-out", async () => {
         actions,
         last: sent.at(-1),
     }).toEqual({
-        palette: ["palette", "Commands", `https://${world.owner.handle}.destack.space/command`],
+        palette: ["palette", "Commands", `https://${world.owner.handle}.destack.space/command/`],
         tray: [
             { action: "tray.set", tooltip: "Destack: ⁨Serving 0 spaces⁩" },
             { action: "tray.set", tooltip: "Destack: ⁨Serving 1 space⁩" },

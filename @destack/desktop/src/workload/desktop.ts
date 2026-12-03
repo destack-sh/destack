@@ -3,7 +3,6 @@ import type { SelectRecord } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import { LineExporter } from "@destack/environment/line";
 import { TelemetryScope } from "@destack/telemetry";
-import type { SpaceAddress } from "@destack/account/address";
 import { currentLogin, type Login } from "@destack/account/native";
 import { MachineProcess } from "@destack/machine/computer";
 import { checkForUpdates, distribution, restartToUpdate } from "@destack/update/object";
@@ -11,8 +10,8 @@ import { Profile } from "@destack/update/release";
 import { computer, Device } from "@destack/machine/device";
 import { Subscription } from "@destack/object/client";
 import { type DeviceReplica } from "@destack/object/device";
-import { schema } from "@destack/schema";
-import { FOCUS_PARAMETER } from "@destack/view/declare";
+import { present, schema } from "@destack/schema";
+import { FOCUS_PARAMETER, ViewAddress } from "@destack/view/declare";
 import { start } from "@destack/view/setting";
 import { DESKTOP_OBJECTS } from "../object/index.ts";
 import { Autostart, Menu, type MenuEntry, PERSON_PROFILE } from "../server/index.ts";
@@ -39,10 +38,8 @@ export type SessionStatus =
 
 /** What the palette floats over: a space, and the link of the window in focus there. */
 interface Focus {
-    /** The space of the window the palette floats over. */
-    readonly space: SpaceAddress;
-    /** The link of the window the palette floats over, absent over none. */
-    readonly link?: string;
+    /** The link of the window or space the palette floats over. */
+    readonly link: string;
 }
 
 /** This computer's running desktop: its menus, updates, autostart and the person signed in. */
@@ -382,7 +379,9 @@ export class Desktop implements AsyncDisposable {
     async openSettings(): Promise<void> {
         // open it as a window row
         const view = await this.#requireWorkbench().view("home");
-        await this.#windows().open({ link: this.links.format({ ...view, view: SETTINGS_VIEW }) });
+        const settings = present(ViewAddress.parts(view), `the view address '${view}'`);
+        const address = ViewAddress.of({ ...settings, view: SETTINGS_VIEW });
+        await this.#windows().open({ link: this.links.format(address) });
     }
 
     /** Float the command palette over a space, the focused window's by default, as a window row. */
@@ -399,10 +398,7 @@ export class Desktop implements AsyncDisposable {
         }
         // open Home's command view over the window's link, replacing a palette that floats
         else {
-            const path =
-                focus.link === undefined
-                    ? "/"
-                    : `/?${FOCUS_PARAMETER}=${encodeURIComponent(focus.link)}`;
+            const path = `/?${FOCUS_PARAMETER}=${encodeURIComponent(focus.link)}`;
             const view = await workbench.view("command", path);
             await workbench.closePalettes();
             await this.#windows().open({ link: this.links.format(view), kind: "palette" });
@@ -415,13 +411,13 @@ export class Desktop implements AsyncDisposable {
         const workbench = this.#requireWorkbench();
         const focused = workbench.inFocus();
         if (focused !== undefined) {
-            return { space: focused.address.space, link: focused.link };
+            return { link: focused.link };
         }
 
-        // take the start link's space, none for a link to no view or object
-        const address = this.links.parse(await this.#startLink(workbench));
+        // take the start link, none for a link to no address
+        const link = await this.#startLink(workbench);
 
-        return address === undefined ? undefined : { space: address.space };
+        return this.links.parse(link) === undefined ? undefined : { link };
     }
 
     /** Report a failure no event answers to the person's home, else the host's standard error. */

@@ -11,10 +11,10 @@ import { Window, type WindowState } from "./window.ts";
 const links = new Link("destack");
 
 /** The view the windows open. */
-const NOTES = "destack://notes--personal--florian/home";
+const NOTES = "destack:@florian/personal/notes/home";
 
 /** The board the windows open. */
-const TASKS = "destack://tasks--personal--florian/board";
+const TASKS = "destack:@florian/personal/tasks/board";
 
 /** Take a window the shell shows for a row, over the objects storing the row. */
 function opened(
@@ -92,7 +92,7 @@ test("plan palettes apart", async () => {
     const simulation = testSimulation();
     const objects = await desktopObjects(simulation.environment("desktop"));
     const windows = objects.window;
-    const link = "destack://home--personal--florian/command";
+    const link = "destack:@florian/personal/home/command";
     const view = await windows.open({ link }).predicted;
     await simulation.jump(simulation.clock.now() + 1);
     const palette = await windows.open({ link, kind: "palette" }).predicted;

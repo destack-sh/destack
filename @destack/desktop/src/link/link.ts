@@ -1,16 +1,9 @@
-import { OriginPath } from "@destack/package";
 import type { Profile } from "@destack/update/release";
-import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
-import {
-    OBJECT_PARAMETER,
-    ObjectAddress,
-    type Address,
-    TOKEN_PARAMETER,
-    VIEW_PARAMETER,
-    ViewAddress,
-} from "@destack/view/declare";
+import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
+import { Address } from "@destack/object";
+import { TOKEN_PARAMETER, ViewAddress, ViewAddressParts } from "@destack/view/declare";
 
-/** The deep links to views and objects under a universe's desktop scheme. */
+/** The deep links to addresses under a universe's desktop scheme. */
 export class Link {
     /** The URL scheme the system routes to the profile's desktop: its command. */
     readonly scheme: string;
@@ -25,39 +18,24 @@ export class Link {
         return new Link(profile.command);
     }
 
-    /** Read the view or object of a link, or nothing for neither. */
+    /** Read the address of a link, or nothing for a link of another scheme. */
     parse(href: string): Address | undefined {
-        // require this universe's scheme without a port or credentials
-        if (!URL.canParse(href)) {
-            return undefined;
-        }
-        const url = new URL(href);
-        if (url.protocol !== `${this.scheme}:` || url.port || url.username || url.password) {
-            return undefined;
-        }
+        // require this universe's scheme, then read the address after it
+        const prefix = `${this.scheme}:`;
+        const address = href.startsWith(prefix)
+            ? Address.safeParse(href.slice(prefix.length))
+            : undefined;
 
-        // read a view of the host's installation
-        const space = SpaceOrigin.parse(url.hostname);
-        if (space === undefined) {
-            return Link.view(url);
-        }
-        // read an object at the open path of the host's space, never of a branch
-        else if (url.pathname === OriginPath.open && space.branch === undefined) {
-            return Link.object(url, SpaceAddress.of(space));
-        }
-        // refuse any other path of a space
-        else {
-            return undefined;
-        }
+        return address?.success === true ? address.data : undefined;
     }
 
-    /** Read the name an address shows under: its space for an object, else its installation. */
+    /** Read the name an address shows under: its installation for a view, else the address. */
     static title(address: Address): string {
-        return "object" in address ? address.space : address.installation;
+        return ViewAddress.parts(address)?.installation ?? address;
     }
 
     /** Read the view a location shows on its installation's origin below a domain. */
-    static view(url: URL, domain?: string): ViewAddress | undefined {
+    static view(url: URL, domain?: string): Address | undefined {
         // read the host's installation
         const origin = InstallationOrigin.parse(url.hostname, domain);
         if (origin === undefined || origin.branch !== undefined || origin.digest !== undefined) {
@@ -65,18 +43,18 @@ export class Link {
         }
 
         // split the view from its location, dropping the launch token
-        const [, view, ...rest] = url.pathname.split("/");
+        const [, view = "", ...rest] = url.pathname.split("/");
         const search = new URLSearchParams(url.search);
         search.delete(TOKEN_PARAMETER);
         const query = search.size === 0 ? "" : `?${search.toString()}`;
-        const address = ViewAddress.safeParse({
+        const parts = ViewAddressParts.safeParse({
             space: SpaceAddress.of(origin),
             installation: origin.name,
-            view,
+            ...(view === "" ? {} : { view }),
             path: `/${rest.join("/")}${query}`,
         });
 
-        return address.success ? address.data : undefined;
+        return parts.success ? ViewAddress.of(parts.data) : undefined;
     }
 
     /** Read the view a location shows on an origin beside another: its scheme, port and domain. */
@@ -88,42 +66,8 @@ export class Link {
         return isBeside ? Link.view(url, origin.hostname.slice(dot + 1)) : undefined;
     }
 
-    /** Read the object and the view of an open link's query in a space. */
-    static object(url: URL, space: string): ObjectAddress | undefined {
-        // parse the object's JSON, refusing text that is none
-        const object = url.searchParams.get(OBJECT_PARAMETER);
-        let reference: unknown;
-        try {
-            reference = object === null ? undefined : JSON.parse(object);
-        } catch {
-            return undefined;
-        }
-
-        // require the object, and a view when one is asked for
-        const view = url.searchParams.get(VIEW_PARAMETER);
-        const address = ObjectAddress.safeParse({
-            space,
-            object: reference,
-            ...(view === null ? {} : { view }),
-        });
-
-        return address.success ? address.data : undefined;
-    }
-
-    /** Write the link to a view, leaving out the view's root location, or an object. */
+    /** Write the link of an address. */
     format(address: Address): string {
-        // link the object at the open path of its space's origin without a domain
-        if ("object" in address) {
-            const origin = SpaceOrigin.format(SpaceAddress.origin(address.space));
-
-            return `${this.scheme}://${origin}${ObjectAddress.openPath(address)}`;
-        }
-
-        // link the view below its installation's origin without a domain
-        const space = SpaceAddress.origin(address.space);
-        const origin = InstallationOrigin.format({ ...space, name: address.installation });
-        const view = `${this.scheme}://${origin}/${address.view}`;
-
-        return address.path === "/" ? view : `${view}${address.path}`;
+        return `${this.scheme}:${address}`;
     }
 }

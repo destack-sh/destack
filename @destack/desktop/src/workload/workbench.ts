@@ -5,7 +5,8 @@ import type { Device } from "@destack/machine/device";
 import type { Session, UserIdentity } from "@destack/account/client";
 import type { SpaceAddress } from "@destack/account/address";
 import type { ViewCategory } from "@destack/package/manifest";
-import type { Address, ViewAddress } from "@destack/view/declare";
+import type { Address } from "@destack/object";
+import { ViewAddress } from "@destack/view/declare";
 import type { DeviceReplica } from "@destack/object/device";
 import { setting } from "@destack/setting/object";
 import { message } from "@destack/message/client";
@@ -154,7 +155,7 @@ export class Workbench {
             menu,
             shell,
             localization: desktop.localization,
-            open: (address) => desktop.openPalette({ space: address }),
+            open: (address) => desktop.openPalette({ link: desktop.links.format(address) }),
         });
         this.shortcut = new GlobalShortcut(PALETTE_SHORTCUT, shell);
         this.#context = {
@@ -176,7 +177,7 @@ export class Workbench {
     }
 
     /** Find the view of a category in the person's home, at a path. */
-    async view(category: ViewCategory, path = "/"): Promise<ViewAddress> {
+    async view(category: ViewCategory, path = "/"): Promise<Address> {
         // locate the person's home, then find its view of the category
         const device = this.#desktop.device;
         const home = Account.home((await this.session.personal()).id);
@@ -335,7 +336,7 @@ export class Workbench {
         // open the view in a new window, closing the palette or an object's window that led to it
         else {
             await this.#rows().open({ link: this.#desktop.links.format(address) });
-            if (source.kind === "palette" || "object" in source.address) {
+            if (source.kind === "palette" || ViewAddress.parts(source.address) === undefined) {
                 await this.closed(id);
                 await source.close();
             }
