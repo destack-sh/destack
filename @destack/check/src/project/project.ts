@@ -51,6 +51,12 @@ export interface TestOptions {
     readonly isUpdating?: boolean;
     /** The pattern the tests' full names match, as Playwright's grep. */
     readonly grep?: string;
+    /** Whether to run the tests again on each change, as Vitest's watch mode. */
+    readonly isWatching?: boolean;
+    /** Whether to show the pages in a headed browser, which stay open. */
+    readonly isShowing?: boolean;
+    /** The observations to read after each step, by file name such as `markup.html`. */
+    readonly observe?: readonly string[];
 }
 
 /** A plain TypeScript diagnostic line. */
@@ -358,7 +364,8 @@ export class Project {
     ): Promise<number> {
         // run the selected targets on up to four workers, naming the results file the configuration writes
         const { process } = this.environment;
-        const { RESULTS_VARIABLE } = await import("@destack/test/plan");
+        const { OBSERVE_VARIABLE, RESULTS_VARIABLE, SHOW_VARIABLE } =
+            await import("@destack/test/plan");
         const halved = Math.floor(process.availableParallelism() / 2);
         const workers = Math.max(1, Math.min(MOST_WORKERS, halved));
         const tiers = options.tiers ?? DEFAULT_TIERS;
@@ -370,7 +377,9 @@ export class Project {
                 ...flags,
                 vitest,
                 // list the tests by importing each file
-                ...(options.isListing === true ? ["list", "--staticParse=false"] : ["run"]),
+                ...(options.isListing === true
+                    ? ["list", "--staticParse=false"]
+                    : [options.isWatching === true ? "watch" : "run"]),
                 "--config",
                 configuration,
                 "--configLoader",
@@ -391,6 +400,10 @@ export class Project {
                     DESTACK_TEST_TIERS: tiers.join(","),
                     DESTACK_TEST_RUNTIME: runtime,
                     ...(results === undefined ? {} : { [RESULTS_VARIABLE]: results }),
+                    ...(options.isShowing === true ? { [SHOW_VARIABLE]: "1" } : {}),
+                    ...(options.observe === undefined
+                        ? {}
+                        : { [OBSERVE_VARIABLE]: options.observe.join(",") }),
                 },
                 stdout: "inherit",
                 stderr: "inherit",
