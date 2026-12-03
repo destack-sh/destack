@@ -6,12 +6,13 @@ import {
 } from "@destack/environment/simulation";
 import type { Driver } from "@destack/test";
 import type { Clock } from "@destack/environment";
-import { Scenario, type SetStep } from "@destack/package/declare";
+import { Reference, Scenario, type SetStep } from "@destack/package/declare";
 import type { Globals } from "../scenario/interaction.ts";
 import type { JsonValue } from "@destack/schema";
 import type { JSX } from "@solidjs/web";
 import { Stage } from "../example/stage.ts";
-import { type Locator, type Observation, type Step, viewInteraction } from "../scenario/index.ts";
+import { EXAMPLE_ADDRESS } from "../declare/context.ts";
+import { type Locator, Observation, Step, viewInteraction } from "../scenario/index.ts";
 import { stubPopovers } from "./dom.ts";
 
 /** The node the driver's tab runs as in its world. */
@@ -23,6 +24,12 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     static readonly interaction = viewInteraction;
     /** The settings of the worlds: none change a view's numbers. */
     static readonly configuration = {};
+    /** Reach a scenario's start by replaying its `from`'s steps on the page, its world. */
+    static readonly from = "replay";
+    /** Render a scenario's `render`, which plays examples. */
+    static readonly isRendering = true;
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = { "markup.html": { markup: {} } };
 
     /** The element holding the rendered declaration. */
     readonly container: HTMLElement;
@@ -34,6 +41,8 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     readonly #stage: Stage;
     /** The unmounting of the declaration and the container, last mounted first. */
     readonly #mounted: DisposableStack;
+    /** The outputs the steps and observations name, the example space as `space`. */
+    readonly #bound = new Map([["space", [{ address: EXAMPLE_ADDRESS }]]]);
 
     /** Create a driver over a declaration rendered into a container. */
     private constructor(
@@ -87,11 +96,13 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
 
     /** Take one step: a person's on the page, or a fault in the world. */
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
-        // take a world's fault in the simulation, else the step on the page, waiting in the world
+        // take a world's fault in the simulation, else the step on the page bound to the outputs, waiting in the world
         if (SimulationStep.is(step) && !("wait" in step)) {
             await this.#simulation.take(step);
         } else {
-            await this.#stage.act(step, async (milliseconds) =>
+            const input = Step.safeParse(step);
+            const bound = input.success ? Step.parse(this.#bind(input.data)) : step;
+            await this.#stage.act(bound, async (milliseconds) =>
                 this.#simulation.sleep(milliseconds),
             );
         }
@@ -109,11 +120,16 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
 
     /** Read one observation. */
     observe(observation: Observation): JsonValue {
-        return this.#stage.observe(observation);
+        return this.#stage.screen.observe(Observation.parse(this.#bind(observation)));
+    }
+
+    /** Resolve a value's references to the outputs, a person as their handle. */
+    #bind(value: unknown): unknown {
+        return Reference.bind(value, this.#bound, (person) => `@${person}`);
     }
 
     /** Find the one element a locator matches. */
     locate(locator: Locator): HTMLElement {
-        return this.#stage.locate(locator);
+        return this.#stage.screen.locate(locator);
     }
 }

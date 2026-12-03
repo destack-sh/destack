@@ -50,6 +50,14 @@ export const Observation = schema.union([
         /** The number of matching elements. */
         count: Locator,
     }),
+    schema.object({
+        /** The markup of the whole screen, popovers included. */
+        markup: schema.object({}),
+    }),
+    schema.object({
+        /** A PNG of the viewport as a data URL, which only a real browser takes. */
+        screenshot: schema.object({}),
+    }),
 ]);
 /** What a UI driver reads after a step. */
 export type Observation = schema.Infer<typeof Observation>;

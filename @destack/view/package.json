@@ -85,6 +85,8 @@
         "@destack/account": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
+        "@destack/event": "workspace:*",
+        "@destack/identity": "workspace:*",
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
@@ -107,8 +109,10 @@
         "solid-js": "2.0.3"
     },
     "peerDependencies": {
+        "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/db": "workspace:*",
+        "@destack/mail": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",
         "dom-accessibility-api": "0.7.1",
@@ -119,10 +123,16 @@
         "vite": "8.4.0-beta.1"
     },
     "peerDependenciesMeta": {
+        "@destack/bucket": {
+            "optional": true
+        },
         "@destack/build": {
             "optional": true
         },
         "@destack/db": {
+            "optional": true
+        },
+        "@destack/mail": {
             "optional": true
         },
         "@destack/test": {
@@ -151,9 +161,11 @@
         }
     },
     "devDependencies": {
+        "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/check": "workspace:*",
         "@destack/db": "workspace:*",
+        "@destack/mail": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",
         "dom-accessibility-api": "0.7.1",

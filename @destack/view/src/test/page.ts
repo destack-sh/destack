@@ -4,120 +4,260 @@ import type {
     Simulation,
     SimulationStep,
 } from "@destack/environment/simulation";
-import type { Scenario, SetStep } from "@destack/package/declare";
+import { Reference, type Scenario, type SetStep } from "@destack/package/declare";
 import { OriginPath } from "@destack/package";
 import { JsonValue, schema } from "@destack/schema";
-import { type Driver, inject } from "@destack/test";
+import { Driver, inject } from "@destack/test";
+import { testHost } from "@destack/test/host";
+import { SHOW_VARIABLE } from "@destack/test/plan";
 import type { JSX } from "@solidjs/web";
-import { type Browser, chromium, type Page, type Response } from "playwright";
-import { STAGE } from "../example/stage.ts";
+import { type Browser, type BrowserContext, chromium, type Page, type Response } from "playwright";
+import { SCREEN } from "../example/screen.ts";
+import { LOG_PARAMETER, STAGE } from "../example/stage.ts";
+import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
+import { EXAMPLE_ADDRESS } from "../declare/context.ts";
+import { OpenPath, ViewAddress } from "../declare/address.ts";
+import { View } from "../declare/view.ts";
 import {
     type Globals,
-    type Locator,
-    type Observation,
-    type Step,
+    Observation,
+    type ScenarioSpace,
+    Step,
     viewInteraction,
 } from "../scenario/index.ts";
-import {
-    type BrowserPointer,
-    openPointer,
-    type PointerButton,
-    type ViewportPoint,
-} from "./pointer.ts";
-
-/** The viewport of a scenario's page. */
-const VIEWPORT = { width: 1280, height: 800 };
+import { openPointer } from "./pointer.ts";
+import { BrowserScreen, VIEWPORT } from "./screen.ts";
 
 /** The milliseconds a page may take to load. */
 const LOAD_TIME = 60_000;
 
-/** The milliseconds a wheel that scrolls nothing is waited for, in real time. */
-const WHEEL_TIME = 500;
+/** Where a run plays its view scenarios: the package's preview page, or a space. */
+export type ScenarioHost =
+    | {
+          /** Play on the package's preview page, its homes in the page. */
+          readonly kind: "preview";
+          /** The endpoint of the run's Chromium. */
+          readonly endpoint: string;
+          /** The origin of the package's preview server. */
+          readonly origin: string;
+      }
+    | (ScenarioSpace & {
+          /** Play in a space, signed in as a person. */
+          readonly kind: "space";
+          /** The endpoint of the run's Chromium. */
+          readonly endpoint: string;
+          /** The script every page runs first, which exposes its screen. */
+          readonly script: string;
+          /** The cookies and storage of the person signed in. */
+          readonly storage: Awaited<ReturnType<BrowserContext["storageState"]>>;
+      });
 
 /** The values a run's setup provides to its tests. */
 declare module "vitest" {
     /** The values a run provides to its tests. */
     export interface ProvidedContext {
-        /** The Chromium and the examples server of a run. */
-        chromium: {
-            /** The endpoint of the run's Chromium. */
-            readonly endpoint: string;
-            /** The origin of the package's examples server. */
-            readonly origin: string;
-        };
+        /** Where the run plays its view scenarios. */
+        host: ScenarioHost;
     }
 }
 
-/** A driver that plays UI scenarios in Chromium. */
+/** A driver that plays view scenarios in Chromium, on a preview page or in a space. */
 export class BrowserViewDriver implements Driver<Step, Observation> {
     /** The interaction the driver speaks. */
     static readonly interaction = viewInteraction;
     /** The settings of the worlds: none change a view's numbers. */
     static readonly configuration = {};
+    /** Reach a scenario's start by replaying its `from`'s steps on the page. */
+    static readonly from = "replay";
+    /** Render a scenario's `render` in a preview, which plays examples. */
+    static readonly isRendering = inject("host").kind === "preview";
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = {
+        "markup.html": { markup: {} },
+        "screenshot.png": { screenshot: {} },
+    };
 
-    /** The clock of the world. */
+    /** The clock of the run's world. */
     readonly clock: Clock;
-    /** The world the page plays in. */
+    /** Where the page plays. */
+    readonly #kind: ScenarioHost["kind"];
+    /** The run's world. */
     readonly #simulation: Simulation;
-    /** The page the examples render in. */
-    readonly #page: Page;
+    /** The screen of the page. */
+    readonly #screen: BrowserScreen;
     /** The driver's connection to the run's Chromium. */
     readonly #browser: Browser;
-    /** The mouse, finger or pen the scenario points with. */
-    readonly #pointer: BrowserPointer;
-    /** The errors the page threw or logged since it opened. */
-    readonly #errors: string[];
-    /** Where the pointer is. */
-    #point: ViewportPoint = { x: 0, y: 0 };
+    /** The outputs the steps and observations name, the run's space as `space`. */
+    readonly #bound: ReadonlyMap<string, readonly JsonValue[]>;
     /** Whether a step other than a call or a set was taken, after which calls are refused. */
     #hasActed = false;
 
     /** Create a driver of a page playing a scenario. */
     private constructor(
-        page: Page,
+        kind: ScenarioHost["kind"],
+        screen: BrowserScreen,
         browser: Browser,
-        pointer: BrowserPointer,
         simulation: Simulation,
-        errors: string[],
+        address: string,
     ) {
-        // set the page, its world, and the errors it throws or logs
+        // set the page's screen, the run's world and the space the steps name
         this.clock = simulation.clock;
+        this.#kind = kind;
         this.#simulation = simulation;
-        this.#page = page;
+        this.#screen = screen;
         this.#browser = browser;
-        this.#pointer = pointer;
-        this.#errors = errors;
+        this.#bound = new Map([["space", [{ address }]]]);
     }
 
-    /** Open a page that plays the running scenario, its clock the world's. */
+    /** Open a page that plays the running scenario, where the run's setup says. */
     static async start(
         scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
         simulation: Simulation,
     ): Promise<BrowserViewDriver> {
-        // open a page in the run's Chromium
-        const { endpoint, origin } = inject("chromium");
-        const browser = await chromium.connect(endpoint);
+        // open a page in the run's Chromium, signed in for a space
+        const { clock } = testHost();
+        const opened = clock.now();
+        const host = inject("host");
+        const browser = await chromium.connect(host.endpoint);
         const kind = scenario.globals?.pointer ?? "mouse";
         const context = await browser.newContext({
             viewport: VIEWPORT,
             hasTouch: kind === "touch",
+            ...(host.kind === "space" ? { storageState: host.storage } : {}),
         });
+        if (host.kind === "space") {
+            await context.addInitScript({ content: host.script });
+        }
         const page = await context.newPage();
-
-        // collect the errors the page throws or logs from its start
-        const errors: string[] = [];
-        page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
-        page.on("console", (message) => {
-            if (message.type() === "error") {
-                errors.push(message.text());
-            }
-        });
-
-        // point with the scenario's pointer
+        const errors = BrowserScreen.collect(page, scenario.name);
         const pointer = await openPointer(kind, context, page);
 
-        // render the scenario it plays, which may be the start of the running test's
-        const query = new URLSearchParams({ name: scenario.name });
+        // open the scenario on the preview page, or its view in the space
+        const screen =
+            host.kind === "preview"
+                ? await BrowserViewDriver.#preview(
+                      scenario,
+                      simulation,
+                      host,
+                      page,
+                      pointer,
+                      errors,
+                  )
+                : await BrowserViewDriver.#space(scenario, host, page, pointer, errors);
+        Driver.report(scenario, "page", opened);
+
+        // let the page settle, refusing one that loads again while the scenario plays
+        await screen.settle();
+        screen.requireClean();
+        page.on("load", () => screen.fail("it loaded again while the scenario played"));
+
+        // bind the steps to the example space in a preview, else to the run's space
+        const address = host.kind === "preview" ? EXAMPLE_ADDRESS : host.space;
+
+        return new BrowserViewDriver(host.kind, screen, browser, simulation, address);
+    }
+
+    /** Close the page and its connection to the run's Chromium, keeping a shown page open. */
+    async [Symbol.asyncDispose](): Promise<void> {
+        if (testHost().process.variables[SHOW_VARIABLE] !== "1") {
+            await this.#browser.close();
+        }
+    }
+
+    /** Take one step with real input. */
+    async act(step: SetStep | Step | SimulationStep): Promise<void> {
+        // take a call the view made as it opened as done
+        if ("call" in step && !this.#hasActed && this.#kind === "preview") {
+            return;
+        }
+
+        // refuse a call after other steps, as the view makes its calls as it opens
+        this.#hasActed ||= !("set" in step) && !("call" in step);
+        if ("call" in step) {
+            throw new TypeError(
+                `a page makes '${String(step.call)}' only as its view opens, before other steps`,
+            );
+        }
+        // change the properties of a preview
+        else if ("set" in step && this.#kind === "preview") {
+            await this.#screen.call(STAGE, "set", step.set);
+            await this.#screen.settle();
+            this.#screen.requireClean();
+        }
+        // let the page's time pass, by the world's clock in a preview and in real time in a space
+        else if ("wait" in step) {
+            await (this.#kind === "preview"
+                ? this.#screen.page.clock.runFor(step.wait)
+                : this.#screen.page.waitForTimeout(step.wait));
+            await this.#screen.settle();
+            this.#screen.requireClean();
+        }
+        // send a person's input, refusing faults and anything else a page takes no step of
+        else {
+            const input = Step.safeParse(step);
+            if (!input.success) {
+                throw new TypeError(
+                    `a page in ${this.#kind} takes no '${Object.keys(step).join(", ")}' step`,
+                );
+            }
+            await this.#screen.act(Step.parse(this.#bind(input.data)));
+        }
+    }
+
+    /** Read one observation from the page. */
+    async observe(observation: Observation): Promise<JsonValue> {
+        return await this.#screen.observe(Observation.parse(this.#bind(observation)));
+    }
+
+    /** Resolve a value's references to the outputs, a person as their handle. */
+    #bind(value: unknown): unknown {
+        return Reference.bind(value, this.#bound, (person) => `@${person}`);
+    }
+
+    /** Read the fingerprint of the run's world. */
+    fingerprint(): number {
+        return this.#simulation.fingerprint;
+    }
+
+    /** The telemetry of the run's world. */
+    get telemetry(): SimulatedTelemetry {
+        return this.#simulation.telemetry;
+    }
+
+    /** Render the scenario on the package's preview page, its time paused at the world's. */
+    static async #preview(
+        scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
+        simulation: Simulation,
+        host: Extract<ScenarioHost, { readonly kind: "preview" }>,
+        page: Page,
+        pointer: Awaited<ReturnType<typeof openPointer>>,
+        errors: string[],
+    ): Promise<BrowserScreen> {
+        // profile the page's start when the run profiles
+        const profiler = Driver.isProfiling()
+            ? await page.context().newCDPSession(page)
+            : undefined;
+        await profiler?.send("Profiler.enable");
+        await profiler?.send("Profiler.start");
+        const network: JsonValue[] = [];
+        await profiler?.send("Network.enable");
+        profiler?.on("Network.requestWillBeSent", (event) =>
+            network.push({ id: event.requestId, url: event.request.url, sent: event.timestamp }),
+        );
+        profiler?.on("Network.loadingFinished", (event) =>
+            network.push({
+                id: event.requestId,
+                finished: event.timestamp,
+                bytes: event.encodedDataLength,
+            }),
+        );
+
+        // render the scenario at the world's time, logging at the run's level
+        const level = testHost().process.variables[LOG_LEVEL_VARIABLE];
+        const query = new URLSearchParams({
+            name: scenario.name,
+            ...(level === undefined ? {} : { [LOG_PARAMETER]: level }),
+        });
         const now = simulation.clock.now();
         await page.clock.install({ time: now });
 
@@ -141,8 +281,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
         // wait for the stage, failing at once on an error while it loads
         const load = async () => {
-            await page.goto(`${origin}${OriginPath.example}?${query.toString()}`);
-            await page.waitForFunction((exposed) => exposed in globalThis, STAGE);
+            await page.goto(`${host.origin}${OriginPath.example}?${query.toString()}`);
+            await page.waitForFunction((exposed) => exposed in globalThis, SCREEN);
         };
         try {
             await Promise.race([load(), failed]);
@@ -154,176 +294,45 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // stop the page's time until the scenario pauses
         await page.clock.pauseAt(now + LOAD_TIME);
 
-        // refuse a page that loads again during the scenario
-        const driver = new BrowserViewDriver(page, browser, pointer, simulation, errors);
-        await driver.#settle();
-        driver.#requireClean();
-        page.on("load", () => driver.#errors.push("it loaded again while the scenario played"));
-
-        return driver;
-    }
-
-    /** Close the page and its connection to the run's Chromium. */
-    async [Symbol.asyncDispose](): Promise<void> {
-        await this.#browser.close();
-    }
-
-    /** Take one step with real input. */
-    async act(step: SetStep | Step | SimulationStep): Promise<void> {
-        // take a call the view made as it opened as done
-        if ("call" in step && !this.#hasActed) {
-            return;
-        }
-
-        // send the step's input to the page
-        const { keyboard } = this.#page;
-        this.#hasActed ||= !("set" in step) && !("call" in step);
-        if ("focus" in step) {
-            await this.#call("focus", step.focus, false);
-        } else if ("click" in step) {
-            await this.#pointerMove(step.click, step.position);
-            await this.#pointerDown(step.button);
-            await this.#pointerUp();
-        } else if ("pointerMove" in step) {
-            await this.#pointerMove(step.pointerMove, step.position);
-        } else if ("pointerDown" in step) {
-            await this.#pointerDown(step.pointerDown.button);
-        } else if ("pointerUp" in step) {
-            await this.#pointerUp();
-        } else if ("wheel" in step) {
-            await this.#wheel(step.wheel.deltaX ?? 0, step.wheel.deltaY ?? 0);
-        }
-        // press a key, focusing its target first, or type a field's value
-        else if ("press" in step) {
-            if (step.target !== undefined) {
-                await this.#call("focus", step.target, false);
-            }
-            await keyboard.press(
-                step.press.endsWith(" ") ? `${step.press.slice(0, -1)}Space` : step.press,
+        // save the page's start profile
+        if (profiler !== undefined) {
+            const { profile } = await profiler.send("Profiler.stop");
+            await Driver.save(scenario, "start.network.json", network);
+            const path = await Driver.save(
+                scenario,
+                "start.cpuprofile",
+                schema.json().parse(profile),
             );
-        } else if ("fill" in step) {
-            await this.#call("focus", step.fill, true);
-            await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));
-        }
-        // refuse a call after other steps, as the view makes its calls as it opens
-        else if ("call" in step) {
-            throw new TypeError(
-                `a page makes '${String(step.call)}' only as its view opens, before other steps`,
-            );
-        }
-        // change the properties, or let the page's time pass
-        else if ("set" in step) {
-            await this.#call("set", step.set);
-        } else if ("wait" in step) {
-            await this.#page.clock.runFor(step.wait);
-        } else {
-            throw new TypeError(`a page takes no '${Object.keys(step).join(", ")}' step`);
+            Driver.report(scenario, `profile ${path}`, testHost().clock.now());
         }
 
-        // let the page settle and fail on its errors
-        await this.#settle();
-        this.#requireClean();
+        return new BrowserScreen(page, "paused", pointer, errors);
     }
 
-    /** Refuse a page that threw or logged an error. */
-    #requireClean(): void {
-        if (this.#errors.length > 0) {
-            throw new TypeError(`the page threw '${this.#errors.join("', '")}'`);
+    /** Open the scenario's view in the space at its universe, its time real. */
+    static async #space(
+        scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
+        host: Extract<ScenarioHost, { readonly kind: "space" }>,
+        page: Page,
+        pointer: Awaited<ReturnType<typeof openPointer>>,
+        errors: string[],
+    ): Promise<BrowserScreen> {
+        // refuse a scenario of anything but a view, which alone has a page in a space
+        if (!(scenario.of instanceof View)) {
+            throw new TypeError(`'${scenario.name}' is invalid in a space: not of a view`);
         }
-    }
 
-    /** Read one observation from the page. */
-    async observe(observation: Observation): Promise<JsonValue> {
-        return await this.#call("observe", observation);
-    }
-
-    /** Read the fingerprint of the world. */
-    fingerprint(): number {
-        return this.#simulation.fingerprint;
-    }
-
-    /** The telemetry of the world. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#simulation.telemetry;
-    }
-
-    /** Turn the wheel where the pointer is and wait for the scroll it starts to end. */
-    async #wheel(deltaX: number, deltaY: number): Promise<void> {
-        // watch for the end of a scroll, which the browser applies after the wheel returns
-        const scrolled = this.#page.evaluate(
-            async () =>
-                new Promise<void>((resolve) => {
-                    const options = { capture: true, once: true };
-                    document.addEventListener("scrollend", () => resolve(), options);
-                }),
-        );
-        await this.#page.mouse.wheel(deltaX, deltaY);
-
-        // go on once it ended, or once a wheel that scrolls nothing had its time
-        await Promise.race([scrolled, this.#page.waitForTimeout(WHEEL_TIME)]);
-    }
-
-    /** Wait for the world's tasks on the page, then its transitions and animations, to end. */
-    async #settle(): Promise<void> {
-        await this.#call("idle");
-        await this.#page.evaluate(async () => {
-            // wait for every animation that ends
-            const ending = document
-                .getAnimations()
-                .filter((each) => Number.isFinite(each.effect?.getComputedTiming().endTime));
-            await Promise.allSettled(ending.map(async (each) => each.finished));
+        // open the view at the universe, which sends the page on to its installation's origin
+        const view = scenario.of.categories.includes("main") ? {} : { view: scenario.of.name };
+        const address = ViewAddress.of({
+            space: host.space,
+            installation: host.installation,
+            ...view,
+            path: "/",
         });
-    }
+        await page.goto(`${host.universe}${OpenPath.of(address)}`);
+        await page.waitForFunction((exposed) => exposed in globalThis, SCREEN);
 
-    /** Move the pointer onto an element in steps. */
-    async #pointerMove(
-        target: Locator,
-        position: { readonly x: number; readonly y: number } | undefined,
-    ): Promise<void> {
-        // read the point on the element and move there
-        const from = this.#point;
-        this.#point = Point.parse(await this.#call("point", target, position));
-        await this.#pointer.move(from, this.#point);
-    }
-
-    /** Press a button of the pointer where it is. */
-    async #pointerDown(button: PointerButton = "primary"): Promise<void> {
-        await this.#pointer.down(this.#point, button);
-    }
-
-    /** Release the button the pointer pressed, where it is. */
-    async #pointerUp(): Promise<void> {
-        await this.#pointer.up(this.#point);
-    }
-
-    /** Call a verb of the page's stage. */
-    async #call(verb: string, ...values: unknown[]): Promise<JsonValue> {
-        const result: unknown = await this.#page.evaluate(
-            async ([exposed, called, given]) => {
-                // find the verb on the stage the page exposes
-                const stage: unknown = Reflect.get(globalThis, exposed);
-                const found: unknown =
-                    typeof stage === "object" && stage !== null
-                        ? Reflect.get(stage, called)
-                        : undefined;
-                if (typeof found !== "function") {
-                    throw new TypeError(`the page has no stage with a verb '${called}'`);
-                }
-                const answered: unknown = await Reflect.apply(found, stage, given);
-
-                return answered ?? null;
-            },
-            [STAGE, verb, values] as const,
-        );
-
-        return schema.json().parse(result);
+        return new BrowserScreen(page, "real", pointer, errors);
     }
 }
-
-/** A point in the page's viewport. */
-const Point = schema.object({
-    /** The horizontal position. */
-    x: schema.number(),
-    /** The vertical position. */
-    y: schema.number(),
-});
