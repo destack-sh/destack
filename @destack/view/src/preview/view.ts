@@ -161,9 +161,9 @@ export class Preview {
             environment,
         });
 
-        // create the person's scope as a person is born, owned by themselves, with their settings replica
+        // create the person's scope as a person is born, with their settings replica
         const preview = new Preview(person, objects, universe, lifetime);
-        await preview.#create(person, User.creation(Subject.parse(person)));
+        await preview.#create(person, User.creation());
         preview.clients.set(person.id, await preview.replica(universe, person.id, [setting]));
 
         return preview;
