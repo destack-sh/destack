@@ -94,9 +94,10 @@ export function ChoiceInput(
                 aria-label={properties["aria-label"]}
                 aria-describedby={properties["aria-describedby"]}
                 disabled={properties.disabled === true}
-                disallowEmptySelection={properties.required === true}
                 value={keyOf(properties.value)}
-                onValueChange={choose}
+                {...(properties.required === true
+                    ? { disallowEmptySelection: true as const, onValueChange: choose }
+                    : { onValueChange: choose })}
             >
                 <For each={properties.choices}>
                     {(choice) => {

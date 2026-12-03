@@ -262,12 +262,7 @@ function FillPicker(properties: {
                 aria-label={locale.render(t.context("label")`Blend mode`)}
                 disabled={properties.disabled}
                 value={properties.fill.blend}
-                onValueChange={(key) => {
-                    const blend = BlendMode.safeParse(key).data;
-                    if (blend !== undefined) {
-                        properties.onFillChange({ blend });
-                    }
-                }}
+                onValueChange={(key) => properties.onFillChange({ blend: BlendMode.parse(key) })}
             >
                 <For each={Object.entries(BLEND_MODES)}>
                     {([key, mode]) => (

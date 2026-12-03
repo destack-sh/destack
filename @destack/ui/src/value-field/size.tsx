@@ -301,14 +301,18 @@ function SizingMenu(properties: {
     const side = (): (typeof SIDES)[Side] => SIDES[properties.side];
     const sizing = (): Sizing => properties.size[properties.side];
     const choose = (key: string): void => {
-        const kind = SizingKind.safeParse(key).data;
+        const kind = SizingKind.parse(key);
         const current = sizing();
+
+        // keep a fixed side's length, else start at a frame's
         if (kind === "fixed") {
             properties.onSizingChange({
                 kind,
                 length: current.kind === "fixed" ? current.length : START_LENGTH,
             });
-        } else if (kind !== undefined) {
+        }
+        // hug or fill without a length
+        else {
             properties.onSizingChange({ kind });
         }
     };

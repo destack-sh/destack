@@ -55,16 +55,13 @@ export function RecurrenceInput(properties: InputProperties<RecurrenceRule>): JS
                 aria-label={locale.render(t.context("label")`Repeat`)}
                 disabled={properties.disabled}
                 value={rule().frequency}
-                onValueChange={(key) => {
+                onValueChange={(key) =>
                     // repeat at the new frequency, keeping the interval and dropping the days
-                    const frequency = RecurrenceRule.shape.frequency.safeParse(key).data;
-                    if (frequency !== undefined) {
-                        change({
-                            frequency,
-                            ...(rule().interval === undefined ? {} : { interval: rule().interval }),
-                        });
-                    }
-                }}
+                    change({
+                        frequency: RecurrenceRule.shape.frequency.parse(key),
+                        ...(rule().interval === undefined ? {} : { interval: rule().interval }),
+                    })
+                }
             >
                 <For each={Object.entries(FREQUENCIES)}>
                     {([key, title]) => <SelectItem value={key}>{locale.render(title)}</SelectItem>}

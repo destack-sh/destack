@@ -412,12 +412,7 @@ export const PaintPicker = defineComponent({
                             disabled={isDisabled()}
                             disallowEmptySelection
                             value={shown()}
-                            onValueChange={(key) => {
-                                const kind = PaintKind.safeParse(key).data;
-                                if (kind !== undefined) {
-                                    choose(kind);
-                                }
-                            }}
+                            onValueChange={(key) => choose(PaintKind.parse(key))}
                         >
                             <For each={Object.entries(PAINT_KINDS)}>
                                 {([key, kind]) => (
@@ -513,12 +508,7 @@ function GradientParts(properties: {
                     disabled={properties.disabled}
                     disallowEmptySelection
                     value={shape().kind}
-                    onValueChange={(key) => {
-                        const kind = GradientShapeKind.safeParse(key).data;
-                        if (kind !== undefined) {
-                            change(gradient().to(kind));
-                        }
-                    }}
+                    onValueChange={(key) => change(gradient().to(GradientShapeKind.parse(key)))}
                 >
                     <For each={Object.entries(GRADIENT_SHAPES)}>
                         {([key, choice]) => (
@@ -893,12 +883,7 @@ function ImageParts(properties: {
                     disabled={properties.disabled || image() === undefined}
                     disallowEmptySelection
                     value={image()?.fit ?? "cover"}
-                    onValueChange={(key) => {
-                        const fit = ImageFit.safeParse(key).data;
-                        if (fit !== undefined) {
-                            change({ fit });
-                        }
-                    }}
+                    onValueChange={(key) => change({ fit: ImageFit.parse(key) })}
                 >
                     <For each={Object.entries(IMAGE_FITS)}>
                         {([key, fit]) => (

@@ -185,10 +185,12 @@ export function UnitParts<Unit extends string>(properties: {
                 disabled={properties.disabled}
                 value={properties.value.unit}
                 onValueChange={(key) => {
+                    // take the unit the chosen item stands for
                     const unit = units().find((each) => each === key);
-                    if (unit !== undefined) {
-                        properties.onValueChange({ value: properties.value.value, unit });
+                    if (unit === undefined) {
+                        throw new TypeError(`unit '${key}' is not one of the field's units`);
                     }
+                    properties.onValueChange({ value: properties.value.value, unit });
                 }}
             >
                 <For each={units()}>

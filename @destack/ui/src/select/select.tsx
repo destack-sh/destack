@@ -3,11 +3,19 @@ import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { createContext, createEffect, type JSX, omit, Show, useContext } from "@destack/view";
 import {
-    SELECTION_OPTIONS,
+    createContext,
+    createEffect,
+    type JSX,
+    merge,
+    omit,
+    Show,
+    useContext,
+} from "@destack/view";
+import {
     Selection,
-    type SelectionProperties,
+    type MultipleSelection,
+    type SingleSelection,
     valuesOf,
 } from "../selection/index.ts";
 import { readChoices, useFieldControl, useFieldValue } from "../field/control.ts";
@@ -124,7 +132,13 @@ export type SelectAttributes = Omit<
 > & {
     /** The StyleX styles applied after the select's styles. */
     readonly xstyle?: style.Styles;
-} & SelectionProperties;
+} & (
+        | Omit<MultipleSelection, "disallowEmptySelection">
+        | Omit<
+              Extract<SingleSelection, { readonly disallowEmptySelection: true }>,
+              "disallowEmptySelection"
+          >
+    );
 
 /** The properties of an element of a select, the native element's attributes included. */
 export type SelectElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
@@ -176,7 +190,11 @@ export const Select = defineComponent({
         const join = useJoin();
         const rest = omit(
             properties,
-            ...SELECTION_OPTIONS,
+            "multiple",
+            "value",
+            "defaultValue",
+            "onValueChange",
+            "behavior",
             "placeholder",
             "size",
             "variant",
@@ -188,7 +206,9 @@ export const Select = defineComponent({
             fieldControl?.isInvalid() === true || properties["aria-invalid"] === "true";
 
         // follow the controlled values or the select's own
-        const selection = new Selection(properties);
+        const selection = new Selection(
+            merge(properties, { disallowEmptySelection: true as const }),
+        );
 
         // show the chosen options on the element once its options exist
         let element: HTMLSelectElement | undefined;

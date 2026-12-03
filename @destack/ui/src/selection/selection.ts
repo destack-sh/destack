@@ -14,21 +14,30 @@ export type SelectionBehavior = "toggle" | "replace";
 /** The modifier keys down during a press. */
 export type SelectionModifiers = Pick<MouseEvent, "shiftKey" | "metaKey" | "ctrlKey">;
 
-/** The selected value of a component that takes one value at a time, or none. */
-export interface SingleSelection {
+/** The selected value of a component that takes one value at a time, or none where it may. */
+export type SingleSelection = {
     /** How a plain press selects, toggling by default. */
     readonly behavior?: SelectionBehavior;
-    /** Whether a press leaves the last selected value, as React Aria's segmented controls do. */
-    readonly disallowEmptySelection?: boolean;
     /** One value is selected at a time, the default. */
     readonly multiple?: false;
     /** The selected value, which makes the selection controlled, undefined for none. */
     readonly value?: string | undefined;
     /** The value selected at first while uncontrolled. */
     readonly defaultValue?: string;
-    /** Handle the selected value changing, undefined once none is selected. */
-    readonly onValueChange?: (value: string | undefined) => void;
-}
+} & (
+    | {
+          /** A press leaves the last selected value, as React Aria's segmented controls do. */
+          readonly disallowEmptySelection: true;
+          /** Handle the selected value changing. */
+          readonly onValueChange?: (value: string) => void;
+      }
+    | {
+          /** A press may drop the last selected value. */
+          readonly disallowEmptySelection?: false | undefined;
+          /** Handle the selected value changing, undefined once none is selected. */
+          readonly onValueChange?: (value: string | undefined) => void;
+      }
+);
 
 /** The selected values of a component that takes several values at a time. */
 export interface MultipleSelection {
@@ -86,10 +95,14 @@ export class Selection {
             value: () => valuesOf(properties.value),
             defaultValue: untrack(() => valuesOf(properties.defaultValue)),
             onChange: (next) => {
+                // give several values, else the one value, else none where the selection may be empty
+                const [first] = next;
                 if (properties.multiple === true) {
                     properties.onValueChange?.(next);
-                } else {
-                    properties.onValueChange?.(next[0]);
+                } else if (properties.disallowEmptySelection !== true) {
+                    properties.onValueChange?.(first);
+                } else if (first !== undefined) {
+                    properties.onValueChange?.(first);
                 }
             },
         });
@@ -200,8 +213,13 @@ export class Selection {
         }
     }
 
-    /** Replace the selected values. */
+    /** Replace the selected values, keeping them where the selection may not be empty. */
     replace(values: readonly string[]): void {
+        // leave the last values where the selection may not be empty
+        if (values.length === 0 && this.#properties.disallowEmptySelection === true) {
+            return;
+        }
+
         this.#anchorAt(values.length === 1 ? values[0] : undefined);
         this.#setValues(values);
     }

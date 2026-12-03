@@ -578,7 +578,6 @@ function CalendarMonth(properties: {
                         aria-label={locale.render(t.context("label")`Month`)}
                         value={String(PlainDate.month(properties.month))}
                         onValueChange={(month) =>
-                            month !== undefined &&
                             properties.onPick(
                                 PlainDate.with(properties.month, { month: Number(month) }),
                             )
@@ -603,7 +602,6 @@ function CalendarMonth(properties: {
                         aria-label={locale.render(t.context("label")`Year`)}
                         value={String(PlainDate.year(properties.month))}
                         onValueChange={(year) =>
-                            year !== undefined &&
                             properties.onPick(
                                 PlainDate.with(properties.month, { year: Number(year) }),
                             )

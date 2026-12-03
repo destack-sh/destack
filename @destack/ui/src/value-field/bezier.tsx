@@ -65,12 +65,8 @@ function CurveSelect(properties: InputProperties<CubicBezier>): JSX.Element {
     const locale = useLocale();
     const curve = (): CubicBezier => properties.value ?? EASINGS["ease-out"].curve;
     const key = (): string => CubicBezier.easing(curve()) ?? CUSTOM;
-    const choose = (next: string): void => {
-        const easing = Easing.safeParse(next).data;
-        if (easing !== undefined) {
-            properties.onValueChange([...EASINGS[easing].curve]);
-        }
-    };
+    const choose = (next: string): void =>
+        properties.onValueChange([...EASINGS[Easing.parse(next)].curve]);
 
     return (
         <Select
@@ -78,7 +74,7 @@ function CurveSelect(properties: InputProperties<CubicBezier>): JSX.Element {
             aria-label={properties["aria-label"]}
             disabled={properties.disabled}
             value={key()}
-            onValueChange={(next) => next !== undefined && choose(next)}
+            onValueChange={choose}
         >
             <SelectTrigger>
                 <SelectValue />

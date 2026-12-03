@@ -69,13 +69,11 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
 
             {/* Currency, found by its code or name */}
             <Combobox
+                disallowEmptySelection
                 value={money().currency}
-                onValueChange={(key: string | undefined) => {
-                    const currency = Currency.safeParse(key).data;
-                    if (currency !== undefined) {
-                        properties.onValueChange({ ...money(), currency });
-                    }
-                }}
+                onValueChange={(key) =>
+                    properties.onValueChange({ ...money(), currency: Currency.parse(key) })
+                }
             >
                 <ComboboxInput
                     aria-label={locale.render(t.context("label")`Currency`)}

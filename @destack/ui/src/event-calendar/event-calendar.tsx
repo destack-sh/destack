@@ -357,9 +357,7 @@ export function EventCalendarViewSwitcher(): JSX.Element {
                 // take the view the pressed item stands for, which a replacing group always has
                 const chosen = EVENT_CALENDAR_VIEWS.find((each) => each === view);
                 if (chosen === undefined) {
-                    throw new TypeError(
-                        `calendar view switched to an unknown view: '${String(view)}'`,
-                    );
+                    throw new TypeError(`calendar view switched to an unknown view: '${view}'`);
                 }
                 control.setView(chosen);
             }}

@@ -247,21 +247,28 @@ test("extend by a step", () => {
 });
 
 test("keep one value selected", () => {
-    // press the one selected value of a single selection, and drop both values of a multiple one
-    const single = createSelection({ defaultValue: "week", disallowEmptySelection: true });
+    // press the one selected value of a single selection, then clear it, and drop both of a multiple one
+    const given: string[] = [];
+    const single = createSelection({
+        defaultValue: "week",
+        disallowEmptySelection: true,
+        onValueChange: (value) => given.push(value),
+    });
     const multiple = createSelection({
         multiple: true,
         defaultValue: ["bold", "italic"],
         disallowEmptySelection: true,
     });
     single.toggle("week");
+    single.clear();
     multiple.toggle("bold");
     flush();
     multiple.toggle("italic");
     flush();
 
-    expect({ single: single.values(), multiple: multiple.values() }).toEqual({
+    expect({ single: single.values(), given, multiple: multiple.values() }).toEqual({
         single: ["week"],
+        given: [],
         multiple: ["italic"],
     });
 });
