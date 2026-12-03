@@ -61,11 +61,11 @@ export const QueryStep = schema.object({
 /** A query of a person's client. */
 export type QueryStep = schema.Infer<typeof QueryStep>;
 
-/** An observation of an object world: a count, the rows of a type, or a query method's answer. */
+/** An observation of an object world: a total, the rows of a type, or a query method's answer. */
 export const ObjectObservation = schema.union([
     schema.object({
-        /** Count the objects of a type, such as `notebook`. */
-        count: schema.string().min(1),
+        /** The number of objects of a type, such as `notebook`. */
+        total: schema.string().min(1),
     }),
     schema.object({
         /** Read the rows of a type, such as `instance`, each as some fields' values. */

@@ -56,7 +56,7 @@ export const typeIntoPages = defineScenario({
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 15 }],
         },
     ],
-    then: [{ count: "page", is: PAGES }],
+    then: [{ total: "page", is: PAGES }],
 });
 
 /** Type inside text typed earlier, each edit within its statements. */
@@ -78,7 +78,7 @@ export const typeInsideText = defineScenario({
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 13 }],
         },
     ],
-    then: [{ count: "page", is: PAGES }],
+    then: [{ total: "page", is: PAGES }],
 });
 
 /** Delete exact pieces around a word typed inside them, each edit within its statements. */
@@ -107,5 +107,5 @@ export const deletePieces = defineScenario({
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 11 }],
         },
     ],
-    then: [{ count: "page", is: PAGES }],
+    then: [{ total: "page", is: PAGES }],
 });

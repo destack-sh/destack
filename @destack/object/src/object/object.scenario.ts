@@ -69,5 +69,5 @@ export const runEachVerb = defineScenario({
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 12 }],
         },
     ],
-    then: [{ count: "notebook", is: 0 }],
+    then: [{ total: "notebook", is: 0 }],
 });

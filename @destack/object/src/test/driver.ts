@@ -137,7 +137,7 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
         }
     }
 
-    /** Read one observation of the store: a count, rows, or a query method's answer. */
+    /** Read one observation of the store: a total, rows, or a query method's answer. */
     async observe(observation: ObjectObservation): Promise<JsonValue> {
         return ObjectDriver.read(
             observation,
@@ -147,7 +147,7 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
         );
     }
 
-    /** Read an observation of a store: a count, its rows, or a query method's answer. */
+    /** Read an observation of a store: a total, its rows, or a query method's answer. */
     static async read(
         observation: ObjectObservation,
         store: TestObjectStore,
@@ -159,10 +159,10 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
             return call(observation.answer, observation.as, observation.input);
         }
 
-        // count the type's rows, or read those with the values asked for
-        const type = "count" in observation ? observation.count : observation.rows;
+        // total the type's rows, or read those with the values asked for
+        const type = "total" in observation ? observation.total : observation.rows;
         const rows: readonly unknown[] = await store.database.select().from(typeOf(type).table);
-        if ("count" in observation) {
+        if ("total" in observation) {
             return rows.length;
         }
         const { fields, where = {} } = observation;

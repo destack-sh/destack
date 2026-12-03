@@ -40,5 +40,5 @@ export const renameKeys = defineScenario({
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 3 }],
         },
     ],
-    then: [{ count: "team", is: 20 }],
+    then: [{ total: "team", is: 20 }],
 });

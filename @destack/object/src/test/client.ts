@@ -154,7 +154,7 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         }
     }
 
-    /** Read one observation of the home: a count, rows, or a query method's answer as a person. */
+    /** Read one observation of the home: a total, rows, or a query method's answer as a person. */
     async observe(observation: ObjectObservation): Promise<JsonValue> {
         return ObjectDriver.read(
             observation,
