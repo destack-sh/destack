@@ -21,7 +21,6 @@ import type { SimulationImage } from "./image.ts";
 import type { JsonValue } from "@destack/schema";
 import { Clock } from "../clock/clock.ts";
 import { yieldToEventLoop } from "../clock/wait.ts";
-import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 
 /** The node a bridged host process's requests come from. */
 const BRIDGE_NODE = "host";
@@ -276,10 +275,10 @@ export interface SimulationOptions {
     readonly isJittered?: boolean;
     /** Whether each work records where it began, which the world's failures list. */
     readonly isRecordingSites?: boolean;
-    /** The stream the world's span tree and histograms go to as it ends, none when absent. */
-    readonly readback?: Process["stderr"];
-    /** Export the world's host spans as it ends, none when absent. */
-    readonly export?: (spans: readonly ReadableSpan[]) => Promise<void>;
+    /** The stream the world's log records go to as lines while it runs, none when absent. */
+    readonly logs?: Process["stderr"];
+    /** Report the world's telemetry as it ends, such as its span tree or an export. */
+    readonly report?: (telemetry: SimulatedTelemetry) => Promise<void>;
     /** Whether the world's telemetry records its events and tracked work, off by default. */
     readonly isTracing?: boolean;
     /** The most each node's clock is off the world's and drifts from it, none by default. */
@@ -296,20 +295,25 @@ export const SimulationOptions = {
     of(
         process: Pick<Process, "variables"> & Partial<Pick<Process, "stderr">>,
         runtime: SimulationRuntime,
-        exported: ((spans: readonly ReadableSpan[]) => Promise<void>) | undefined,
-    ): Pick<
-        SimulationOptions,
-        "runtime" | "isJittered" | "isRecordingSites" | "readback" | "export"
-    > {
+    ): Pick<SimulationOptions, "runtime" | "isJittered" | "isRecordingSites" | "logs" | "report"> {
+        // stream the world's logs and write its span tree when the run reads it back as a tree
         const { variables, stderr } = process;
-        const isTree = variables[TELEMETRY_VARIABLE] === "tree";
-
-        return {
+        const tree = variables[TELEMETRY_VARIABLE] === "tree" ? stderr : undefined;
+        const base = {
             runtime,
             isJittered: variables[JITTER_VARIABLE] === "1",
             isRecordingSites: variables[SITES_VARIABLE] === "1",
-            ...(isTree && stderr !== undefined ? { readback: stderr } : {}),
-            ...(exported === undefined ? {} : { export: exported }),
+        };
+        if (tree === undefined) {
+            return base;
+        }
+
+        return {
+            ...base,
+            logs: tree,
+            report: async (telemetry) => {
+                tree.writeSync(`${await telemetry.describe()}\n`);
+            },
         };
     },
 };
@@ -404,12 +408,10 @@ export class Simulation {
         const identifiers = new SimulatedRandom(
             SimulatedRandom.split(options.seed, TELEMETRY_LABEL),
         );
-        // stream the world's log records as lines when the run reads it back
-        const { readback } = options;
+        // stream the world's log records as lines when the run asks for them
+        const { logs } = options;
         const processors =
-            readback === undefined
-                ? []
-                : [new LineExporter((line) => readback.writeSync(line)).processor];
+            logs === undefined ? [] : [new LineExporter((line) => logs.writeSync(line)).processor];
         this.telemetry = new SimulatedTelemetry({
             clock: this.clock,
             random: identifiers,
@@ -516,12 +518,9 @@ export class Simulation {
 
     /** Stop the world's loop, remove the nodes' files, and stop the telemetry's context. */
     async #dispose(): Promise<void> {
-        // export what the world spent and stop the loop, then remove the files however it stopped
+        // report what the world spent and stop the loop, then remove the files however it stopped
         try {
-            if (this.#options.readback !== undefined) {
-                this.#options.readback.writeSync(`${await this.telemetry.describe()}\n`);
-            }
-            await this.#options.export?.(this.telemetry.hostSpans);
+            await this.#options.report?.(this.telemetry);
             this.#isRunning = false;
             this.#wake?.();
             await this.#moving;

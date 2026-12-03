@@ -1914,7 +1914,6 @@ async function timeline(isJittered: boolean) {
         ...SimulationOptions.of(
             { variables, stderr: host.process.stderr },
             new BunSimulationRuntime(),
-            undefined,
         ),
         seed: 3,
         start: START,

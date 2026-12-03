@@ -30,7 +30,7 @@ await backUpNote(BunEnvironment.system);
 
 // run it in a simulation with files in memory, as the process's settings ask
 await using simulation = new Simulation({
-    ...SimulationOptions.of(BunEnvironment.system.process, new BunSimulationRuntime(), undefined),
+    ...SimulationOptions.of(BunEnvironment.system.process, new BunSimulationRuntime()),
     seed: 7,
     start: Date.UTC(2026, 10, 12),
     files: "memory",
@@ -108,7 +108,7 @@ import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 
 // cut two nodes apart for a minute
 await using simulation = new Simulation({
-    ...SimulationOptions.of(BunEnvironment.system.process, new BunSimulationRuntime(), undefined),
+    ...SimulationOptions.of(BunEnvironment.system.process, new BunSimulationRuntime()),
     seed: 7,
     start: Date.UTC(2026, 10, 12),
 });
@@ -202,7 +202,6 @@ import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 const options = SimulationOptions.of(
     BunEnvironment.system.process,
     new BunSimulationRuntime(),
-    undefined,
 );
 await using simulation = new Simulation({ ...options, seed: 7, start: Date.UTC(2026, 10, 12) });
 const laptop = simulation.environment("laptop");
@@ -227,7 +226,6 @@ import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 const options = SimulationOptions.of(
     BunEnvironment.system.process,
     new BunSimulationRuntime(),
-    undefined,
 );
 await using simulation = new Simulation({ ...options, seed: 7, start: Date.UTC(2026, 10, 12) });
 await simulation.take({ partition: ["laptop", "host"] });
