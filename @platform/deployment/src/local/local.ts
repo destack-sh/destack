@@ -62,7 +62,7 @@ import {
     type WorkerOutputs,
     WRANGLER_VARIABLES,
 } from "../deployment/root.ts";
-import { PrintedMail } from "./mail.ts";
+import { Outbox } from "@destack/mail/outbox";
 import { LocalPublisher } from "./publisher.ts";
 import { LocalProcess } from "./process.ts";
 
@@ -279,6 +279,11 @@ export class LocalUniverse {
         return join(this.directory, "distribution");
     }
 
+    /** The file the universe's printed mail is kept in, which sign-ins read their codes from. */
+    get outbox(): string {
+        return join(this.directory, "mail.txt");
+    }
+
     /** The variables that put the desktop app and the cli on the universe's device and origin. */
     get variables(): Record<string, string> {
         return {
@@ -352,7 +357,7 @@ export class LocalUniverse {
         this.scope.log.info("platform.distribution.written", { "file.path": this.distribution });
 
         // start the universe and its machines in full, even when a signal comes, so the stack stops them
-        const mail = new PrintedMail(this.directory, environment.files);
+        const mail = Outbox.file(this.outbox, environment.files);
         stack.use(
             this.runtime === "bun"
                 ? await this.#startBun(build, definition, custody, mail)
@@ -474,7 +479,7 @@ export class LocalUniverse {
         build: PlatformBuild,
         definition: UniverseDefinition,
         custody: Custody,
-        mail: PrintedMail,
+        mail: Outbox,
     ): Promise<AsyncDisposableStack> {
         // read the distribution bundled with the universe and its managed machines
         const { deployment, environment } = this;
@@ -631,7 +636,7 @@ export class LocalUniverse {
         build: PlatformBuild,
         definition: UniverseDefinition,
         custody: Custody,
-        mail: PrintedMail,
+        mail: Outbox,
     ): Promise<AsyncDisposableStack> {
         // serve the universe's files from a local bucket over S3
         const { deployment, environment } = this;
@@ -691,7 +696,7 @@ export class LocalUniverse {
         configuration: WranglerConfiguration,
         modules: SuppliedModules,
         custody: Custody,
-        mail: PrintedMail,
+        mail: Outbox,
         stack: AsyncDisposableStack,
     ): Promise<void> {
         // start it in a span, which records the start once the Worker answers

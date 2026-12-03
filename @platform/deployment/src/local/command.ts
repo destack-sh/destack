@@ -3,7 +3,7 @@ import type { Environment, HostCapability } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { CHECKOUT, developDistribution } from "@platform/distribution";
 import { LocalUniverse, OPERATOR } from "./local.ts";
-import { PrintedMail } from "./mail.ts";
+import { Outbox } from "@destack/mail/outbox";
 
 /** The invitations the cli's `invited --json` lists, as the operator's login reads them. */
 const Invited = schema.array(
@@ -90,10 +90,10 @@ export async function loginLocal(
 ): Promise<void> {
     // run the cli's login as the operator, signing them up the first time
     const local = await LocalUniverse.of(arguments_, environment);
-    const mail = new PrintedMail(local.directory, environment.files);
-    const printed = (await mail.lines()).length;
     const { process, clock } = environment;
     const { email, handle, name, region } = OPERATOR;
+    const mail = Outbox.file(local.outbox, environment.files);
+    const before = (await mail.codes()).filter((code) => code.email === email).length;
     const login = [
         "login",
         "--email",
@@ -114,7 +114,7 @@ export async function loginLocal(
     });
 
     // answer the code the universe mails, then wait for the login to end
-    const code = await mail.code(printed, clock);
+    const code = await mail.code(email, before, clock);
     const writer = child.stdin.getWriter();
     await writer.write(new TextEncoder().encode(`${code}\n`));
     await writer.close();
