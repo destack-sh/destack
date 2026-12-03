@@ -52,6 +52,9 @@
         },
         "defineComponent": {
             "module": 1
+        },
+        "defineStatus": {
+            "module": 1
         }
     },
     "check": {

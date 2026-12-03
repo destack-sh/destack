@@ -4,9 +4,8 @@ import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
 import { createComponent } from "solid-js";
 import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
-import { LocaleContext } from "../page/locale.ts";
 import { ActionRegistry } from "../page/action.ts";
-import { PageRoot } from "../page/root.ts";
+import { ViewRoot } from "../page/mount.ts";
 import { Operation, type PropertiesOf, Scenario } from "@destack/scenario";
 import { CallStep } from "@destack/object";
 import type { Globals } from "../scenario/interaction.ts";
@@ -160,19 +159,16 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     const actions = new ActionRegistry(keys);
     actions.listen(closing.signal);
 
-    // render the declaration under the localization, which gives components the frame's direction, removing the frame on unmount
+    // render the declaration under its package's root as every page does, removing the frame on unmount
     const dispose = render(
         () =>
-            createComponent(PageRoot, {
+            createComponent(ViewRoot, {
+                package: frame.scenario.package,
                 environment,
                 actions,
+                localization,
                 get children() {
-                    return createComponent(LocaleContext, {
-                        value: localization,
-                        get children() {
-                            return renderFrame(frame);
-                        },
-                    });
+                    return renderFrame(frame);
                 },
             }),
         container,

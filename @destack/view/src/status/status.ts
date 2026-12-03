@@ -1,0 +1,189 @@
+import type { Message } from "@destack/locale";
+import { IconName } from "@destack/icon/name";
+import { ModuleMetadata, type PackageVersion } from "@destack/package";
+import {
+    type Declaration,
+    type DeclarationKey,
+    DeclarationReference,
+} from "@destack/package/declare";
+import { schema } from "@destack/schema";
+import { useLocale } from "../page/locale.ts";
+import { createContext, useContext } from "../solid/context.ts";
+import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
+
+/** The most characters an item's text shows, as an editor's status items stay one short phrase. */
+export const STATUS_TEXT = 48;
+
+/** The most characters a row's value at its end shows, such as `1h 12m` or `1,204 / 3,000`. */
+export const STATUS_META = 16;
+
+/** How far a status's work has come: a share from 0 to 1, or indeterminate as a spinner shows. */
+export const StatusProgress = schema.union([
+    schema.number().min(0).max(1),
+    schema.literal("indeterminate"),
+]);
+/** How far a status's work has come. */
+export type StatusProgress = schema.Infer<typeof StatusProgress>;
+
+/** How much a status asks for attention: default, warning or danger. */
+export const StatusTone = schema.enum(["default", "warning", "danger"]);
+/** How much a status asks for attention. */
+export type StatusTone = schema.Infer<typeof StatusTone>;
+
+/** One row of a status's panel, such as one running workflow. */
+export const StatusRow = schema.object({
+    /** What it shows, in the person's language. */
+    text: schema.string().min(1).max(STATUS_TEXT),
+    /** Its icon from the icon set, none without one. */
+    icon: IconName.exactOptional(),
+    /** One muted line below its text, such as how many items are done, none without one. */
+    detail: schema.string().min(1).max(STATUS_TEXT).exactOptional(),
+    /** A short value at its end, such as the time it ran, else its share where it has one. */
+    meta: schema.string().min(1).max(STATUS_META).exactOptional(),
+    /** How far its work has come, none for work without progress. */
+    progress: StatusProgress.exactOptional(),
+    /** How much it asks for attention, the default without one. */
+    tone: StatusTone.exactOptional(),
+    /** The action a click on it runs, none for a row that only tells. */
+    action: DeclarationReference.exactOptional(),
+});
+/** One row of a status's panel. */
+export type StatusRow = schema.Infer<typeof StatusRow>;
+
+/** What a status shows now: its text, icon, tone and progress, and what a click does. */
+export const StatusContent = schema.object({
+    /** What it shows, in the person's language. */
+    text: schema.string().min(1).max(STATUS_TEXT),
+    /** Its icon from the icon set, none without one. */
+    icon: IconName.exactOptional(),
+    /** How much it asks for attention, the default without one. */
+    tone: StatusTone.exactOptional(),
+    /** How far its work has come, none for a status without work. */
+    progress: StatusProgress.exactOptional(),
+    /** The action a click runs, or the panel's open button where it has rows, none for none. */
+    action: DeclarationReference.exactOptional(),
+    /** The rows a click opens in a panel, none for a status without a panel. */
+    rows: schema.array(StatusRow).min(1).exactOptional(),
+});
+/** What a status shows now. */
+export type StatusContent = schema.Infer<typeof StatusContent>;
+
+/** A status as a status bar shows it: its declaration, title and priority, and its content. */
+export const StatusItem = schema.object({
+    /** The status's declaration. */
+    status: DeclarationReference,
+    /** The status's title in the person's language, as the bar's menu lists it. */
+    title: schema.string().min(1),
+    /** The status's priority: a higher one stays in the bar longer as it narrows. */
+    priority: schema.number().int(),
+    /** What the status shows now. */
+    content: StatusContent,
+});
+/** A status as a status bar shows it. */
+export type StatusItem = schema.Infer<typeof StatusItem>;
+
+/** What a package declares of a status: its name, its title and its priority. */
+export interface StatusDefinition {
+    /** The name, unique among the package's declarations. */
+    readonly name: string;
+    /** The title, as the status bar's menu lists it. */
+    readonly title: Message;
+    /** The priority: a higher one stays in the bar longer as it narrows. */
+    readonly priority: number;
+}
+
+/** A status a package declares: one kind of item it shows in the status bar. */
+export class Status implements Declaration {
+    /** The declaring package. */
+    readonly package: PackageVersion;
+    /** The name, unique among the package's declarations. */
+    readonly name: string;
+    /** The title, as the status bar's menu lists it. */
+    readonly title: Message;
+    /** The priority: a higher one stays in the bar longer as it narrows. */
+    readonly priority: number;
+
+    /** Create a status of a package. */
+    constructor(owner: PackageVersion, definition: StatusDefinition) {
+        // take the declaring package and the definition's fields
+        this.package = owner;
+        this.name = definition.name;
+        this.title = definition.title;
+        this.priority = definition.priority;
+    }
+
+    /** Build the status's item with its content, its title rendered in the person's language. */
+    item(content: StatusContent, render: (message: Message) => string): StatusItem {
+        return StatusItem.parse({
+            status: DeclarationReference.of(this),
+            title: render(this.title),
+            priority: this.priority,
+            content,
+        });
+    }
+}
+
+/** Declare a status: one kind of item a package shows in the status bar. */
+export function defineStatus(definition: StatusDefinition, module?: ModuleMetadata): Status {
+    return new Status(ModuleMetadata.require(module, "defineStatus").package, definition);
+}
+
+/** The statuses a view shows, by declaration, in the order they first showed. */
+export class StatusRegistry {
+    /** The items, by their status's key. */
+    readonly #items = new Map<DeclarationKey, StatusItem>();
+    /** The items as components follow them, published on each change. */
+    readonly #shown: Accessor<readonly StatusItem[]>;
+    /** Publish the items. */
+    readonly #publish: () => void;
+
+    /** Create a registry without items. */
+    constructor() {
+        // publish a copy of the items on each change
+        const [shown, setShown] = createSignal<readonly StatusItem[]>([], { ownedWrite: true });
+        this.#shown = shown;
+        this.#publish = () => void setShown([...this.#items.values()]);
+    }
+
+    /** Follow the items. */
+    items(): readonly StatusItem[] {
+        return this.#shown();
+    }
+
+    /** Show an item, in the place of its status's last one. */
+    show(item: StatusItem): void {
+        this.#items.set(DeclarationReference.key(item.status), item);
+        this.#publish();
+    }
+
+    /** Stop showing a status. */
+    hide(status: DeclarationReference): void {
+        this.#items.delete(DeclarationReference.key(status));
+        this.#publish();
+    }
+
+    /** Stop showing every status. */
+    clear(): void {
+        this.#items.clear();
+        this.#publish();
+    }
+}
+
+/** The statuses of the nearest mounted view, null outside one. */
+export const StatusContext = createContext<StatusRegistry | null>(null);
+
+/** Show a status in the status bar while the component lives, following its content's changes. */
+export function useStatus(status: Status, content: Accessor<StatusContent>): void {
+    // refuse a component outside a mounted view, which has no bar to show it in
+    const registry = useContext(StatusContext);
+    if (registry === null) {
+        throw new TypeError("a status needs a mounted view around it");
+    }
+
+    // show each change in the person's language, and hide the status on cleanup
+    const locale = useLocale();
+    createEffect(content, (next) =>
+        registry.show(status.item(next, (message) => locale.render(message))),
+    );
+    onCleanup(() => registry.hide(DeclarationReference.of(status)));
+}

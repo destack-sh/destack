@@ -243,6 +243,7 @@ export class Preview {
                             ),
                         environment,
                     }),
+                host: null,
             },
         };
     }

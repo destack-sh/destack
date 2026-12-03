@@ -309,6 +309,7 @@ export class ViewServer {
             origin: refuse("origin"),
             connect: refuse("connect"),
             signal,
+            host: null,
         };
     }
 

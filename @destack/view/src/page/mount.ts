@@ -7,7 +7,9 @@ import type { Localization } from "@destack/locale";
 import type { ActionRegistry } from "./action.ts";
 import { LocaleContext } from "./locale.ts";
 import { PageRoot } from "./root.ts";
+import { FrameHost } from "../frame/host.tsx";
 import { ObjectLookup } from "../scope/lookup.ts";
+import { StatusContext, StatusRegistry } from "../status/status.ts";
 import {
     ObjectLookupContext,
     TelemetryContext,
@@ -53,17 +55,44 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                 get children() {
                     return mount === undefined
                         ? localized()
-                        : createComponent(ViewMountContext, {
-                              value: mount,
+                        : createComponent(MountRoot, {
+                              mount,
                               get children() {
-                                  return createComponent(ObjectLookupContext, {
-                                      value: new ObjectLookup(mount),
-                                      get children() {
-                                          return localized();
-                                      },
-                                  });
+                                  return localized();
                               },
                           });
+                },
+            });
+        },
+    });
+}
+
+/** Render a mounted view's components under its mount, its object lookup and its status items. */
+export function MountRoot(properties: {
+    /** The mounted view. */
+    readonly mount: ViewMount;
+    /** The view's components. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // tell the page framing the view, if any, of its status and sync
+    const { mount } = properties;
+    const content = () =>
+        mount.host === null
+            ? properties.children
+            : [createComponent(FrameHost, { origin: mount.host }), properties.children];
+
+    return createComponent(ViewMountContext, {
+        value: mount,
+        get children() {
+            return createComponent(ObjectLookupContext, {
+                value: new ObjectLookup(mount),
+                get children() {
+                    return createComponent(StatusContext, {
+                        value: new StatusRegistry(),
+                        get children() {
+                            return content();
+                        },
+                    });
                 },
             });
         },

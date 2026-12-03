@@ -2,7 +2,8 @@ import * as style from "@destack/style";
 import type { JSX } from "../solid/component.ts";
 import type { Address } from "@destack/object";
 import { OpenPath } from "../declare/address.ts";
-import { createEffect } from "../solid/reactive.ts";
+import { createEffect, onCleanup } from "../solid/reactive.ts";
+import type { FrameControl } from "./control.ts";
 
 /** The styles of a framed view: it fills its box, without the frame's own border. */
 const styles = style.create({
@@ -22,9 +23,15 @@ export function Frame(properties: {
     readonly revision?: string | undefined;
     /** The frame's accessible name, such as the installation's title. */
     readonly title: string;
+    /** What the page knows of the framed view and asks of it. */
+    readonly control: FrameControl;
     /** Styles beside the frame's own. */
     readonly xstyle?: style.Styles;
 }): JSX.Element {
+    // read the framed view's events until the frame goes
+    const closing = new AbortController();
+    onCleanup(() => closing.abort());
+
     // open the view again at each new revision the installation serves
     let frame: HTMLIFrameElement | undefined;
     let opened = properties.revision;
@@ -40,7 +47,10 @@ export function Frame(properties: {
 
     return (
         <iframe
-            ref={frame}
+            ref={(element) => {
+                frame = element;
+                properties.control.attach(element, closing.signal);
+            }}
             src={OpenPath.of(properties.address)}
             title={properties.title}
             allow="clipboard-read; clipboard-write; fullscreen"

@@ -20,6 +20,7 @@ import {
     BUILD_PARAMETER,
     CONTEXT_ELEMENT,
     CONTEXT_SCOPES,
+    HOST_PARAMETER,
     ScopePath,
     ViewContext,
 } from "../declare/context.ts";
@@ -194,6 +195,7 @@ export async function mount(
                 origin: call,
                 connect,
                 signal: stopping.signal,
+                host: framing(navigation.currentEntry.url),
             };
             const dispose = await instruments.span("destack.page.hydrate", {}, () =>
                 hydrate(
@@ -734,4 +736,21 @@ async function firstPresentation(
 /** Call a path below the page's origin and base, which its session cookie authenticates. */
 function pageOrigin(root: string, authorization: PageAuthorization): (path: string) => Endpoint {
     return (path) => ({ url: `${root}${path}`, fetch: (request) => authorization.fetch(request) });
+}
+
+/** Read the origin of the page framing this one, as its address names it, null for none. */
+function framing(address: string): string | null {
+    // take the host the address names only where a page frames this one
+    const named = new URL(address).searchParams.get(HOST_PARAMETER);
+    if (named === null || window.parent === window) {
+        return null;
+    }
+
+    // refuse a host that is no address
+    const host = URL.parse(named);
+    if (host === null) {
+        throw new TypeError(`host '${named}' is invalid: must be an address`);
+    }
+
+    return host.origin;
 }

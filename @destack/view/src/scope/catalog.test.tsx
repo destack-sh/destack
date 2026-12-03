@@ -134,6 +134,7 @@ test("list saved and declared views", async () => {
                 connect: (path) => {
                     throw new TypeError(`the test view connects to no '${path}'`);
                 },
+                host: null,
             },
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,

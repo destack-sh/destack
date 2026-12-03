@@ -27,6 +27,8 @@ export interface ViewMount {
     readonly connect: (path: string, scope: string) => ObjectConnection;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */
     readonly signal: AbortSignal;
+    /** The origin of the page framing the view, its space's installation, null for none. */
+    readonly host: string | null;
 }
 
 /** What an unmounted view's reads wait on: a mount that never comes, as at build. */
