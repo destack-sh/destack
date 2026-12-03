@@ -95,6 +95,12 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     static readonly interaction = machineInteraction;
     /** The settings of the worlds: SQLite in WAL with synchronous NORMAL, as in production. */
     static readonly configuration = { durability: "normal" };
+    /** Reach a scenario's start by restoring its `from`'s world image. */
+    static readonly from = "image";
+    /** Leave examples to a rendering driver. */
+    static readonly isRendering = false;
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = {};
 
     /** The managed computer serving the owner's home, a new one after each restart. */
     home: TestComputer;

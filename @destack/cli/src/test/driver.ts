@@ -16,6 +16,12 @@ export class TerminalDriver implements Driver<TerminalStep, TerminalObservation>
     static readonly interaction = terminalInteraction;
     /** The settings its worlds run with: SQLite in WAL, synchronous NORMAL, as in production. */
     static readonly configuration = { durability: "normal" };
+    /** Reach a scenario's start by restoring its `from`'s world image. */
+    static readonly from = "image";
+    /** Leave examples to a rendering driver. */
+    static readonly isRendering = false;
+    /** The observations saved when a step fails, by file name. */
+    static readonly failure = {};
 
     /** The terminal on the owner's home computer. */
     readonly #terminal: TerminalFixture;
