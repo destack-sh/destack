@@ -27,6 +27,7 @@ import {
     symlink,
     writeFile,
 } from "node:fs/promises";
+import { dlopen, ptr } from "bun:ffi";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { kill, pid } from "node:process";
@@ -58,6 +59,17 @@ const SHARED_MODE = 0o077;
 
 /** The bytes one read of an open file takes, as Node's file streams do: 64 KiB. */
 const CHUNK_BYTES = 64 * 1024;
+
+/** The clonefile flag that clones a symbolic link itself, not its target. */
+const CLONE_NOFOLLOW = 0x0001;
+
+/** The clonefile of macOS, bound once per process, which clones a directory in one call. */
+const DARWIN =
+    process.platform === "darwin"
+        ? dlopen("/usr/lib/libSystem.B.dylib", {
+              clonefile: { args: ["ptr", "ptr", "u32"], returns: "i32" },
+          })
+        : undefined;
 
 /** The files of the machine Bun runs on, through Node's file system API. */
 export class BunFileSystem implements FileSystem {
@@ -249,15 +261,34 @@ export class BunFileSystem implements FileSystem {
     }
 
     /** Copy a path to another, with everything inside a directory, copying links as written. */
-    copy(from: string, to: string): Promise<void> {
+    async copy(from: string, to: string): Promise<void> {
+        // clone the whole path in one call where macOS can
+        if (BunFileSystem.#clone(from, to)) {
+            return;
+        }
+
         // clone each file copy-on-write where the volume can, keeping links as written
-        return BunFileSystem.#run(`copy ${from} to ${to}`, () =>
+        return await BunFileSystem.#run(`copy ${from} to ${to}`, () =>
             cp(from, to, {
                 recursive: true,
                 mode: constants.COPYFILE_FICLONE,
                 verbatimSymlinks: true,
             }),
         );
+    }
+
+    /** Clone a path to a new one copy-on-write in one call, false where the volume cannot. */
+    static #clone(from: string, to: string): boolean {
+        // clone only on macOS
+        if (DARWIN === undefined) {
+            return false;
+        }
+
+        // clone through both paths as C strings
+        const source = Buffer.from(`${from}\0`);
+        const target = Buffer.from(`${to}\0`);
+
+        return DARWIN.symbols.clonefile(ptr(source), ptr(target), CLONE_NOFOLLOW) === 0;
     }
 
     /** Create a symbolic link at a path to a target. */
