@@ -139,16 +139,10 @@ test("read a window's location", () => {
             HOME,
             DOMAIN,
         ),
-        PaletteFocus.of(
-            `http://ada.space.localhost:4000/.destack/open?object=${json}`,
-            HOME,
-            DOMAIN,
-        ),
     ]).toEqual([
         { objects: [] },
         { space: HOME, installation: "notes", objects: [] },
         { space: HOME, installation: "notes", objects: [note] },
-        { space: HOME, installation: "home", objects: [note] },
     ]);
 
     // refuse a location the machine never writes

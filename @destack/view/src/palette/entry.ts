@@ -1,10 +1,10 @@
 import { Search } from "@destack/db";
 import { InstallationOrigin } from "@destack/account/address";
-import { DeclarationName, OriginPath, PackageId } from "@destack/package";
+import { DeclarationName, PackageId } from "@destack/package";
 import { type Identifier, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { Shortcut } from "@destack/locale";
-import { OBJECT_PARAMETER, TARGET_PARAMETER } from "../declare/context.ts";
+import { TARGET_PARAMETER } from "../declare/context.ts";
 
 /** How much higher an entry ranks for the focused window. */
 const BOOSTS = { space: 0.25, installation: 0.5, object: 1 } as const;
@@ -132,9 +132,8 @@ export const PaletteFocus = Object.assign(paletteFocus, {
         // read the installation of its origin
         const origin = InstallationOrigin.parse(url.hostname, domain);
 
-        // read the object of an opening or the one a view opens for
-        const parameter = url.pathname === OriginPath.open ? OBJECT_PARAMETER : TARGET_PARAMETER;
-        const object = readReference(url.searchParams.get(parameter));
+        // read the object the view opens for
+        const object = readReference(url.searchParams.get(TARGET_PARAMETER));
 
         return {
             space,

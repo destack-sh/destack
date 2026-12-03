@@ -1,35 +1,57 @@
 import { expect, test } from "@destack/test";
-import { OpenRequest, ViewAddress } from "./address.ts";
+import { Address } from "@destack/object";
+import { OpenPath, ViewAddress } from "./address.ts";
 
 test("roundtrip a view location", () => {
-    const address = ViewAddress.parse({
+    const parts = {
         space: "@ada/team",
         installation: "tasks",
         view: "board",
         path: "/task/42?tab=comments",
-    });
+    };
+    const address = ViewAddress.of(parts);
+    const path = OpenPath.of(address);
+    const read = OpenPath.read(new URL(path, "https://home.example"));
 
-    const path = OpenRequest.path({ kind: "view", address });
-    const read = OpenRequest.read(new URL(path, "https://home.example"));
-
-    expect({ path, read }).toEqual({
-        path: "/.destack/open?space=%40ada%2Fteam&installation=tasks&view=board&path=%2Ftask%2F42%3Ftab%3Dcomments",
-        read: { kind: "view", address },
-    });
-});
-
-test("roundtrip a space's front", () => {
-    const path = OpenRequest.path({ kind: "space", space: "@ada/team" });
-    const read = OpenRequest.read(new URL(path, "https://home.example"));
-
-    expect({ path, read }).toEqual({
-        path: "/.destack/open?space=%40ada%2Fteam",
-        read: { kind: "space", space: "@ada/team" },
+    expect({ address, path, read, parts: ViewAddress.parts(address) }).toEqual({
+        address: "@ada/team/tasks/board/task/42?tab=comments",
+        path: "/.destack/open?address=%40ada%2Fteam%2Ftasks%2Fboard%2Ftask%2F42%3Ftab%3Dcomments",
+        read: address,
+        parts,
     });
 });
 
-test("read nothing without a view", () => {
-    const url = new URL("https://home.example/.destack/open?space=%40ada&installation=tasks");
+test("address the main view of a home installation", () => {
+    const address = ViewAddress.of({ space: "@ada", installation: "tasks", path: "/" });
 
-    expect(OpenRequest.read(url)).toBeUndefined();
+    expect({ address, parts: ViewAddress.parts(address) }).toEqual({
+        address: "@ada/home/tasks",
+        parts: { space: "@ada", installation: "tasks", path: "/" },
+    });
+});
+
+test("address the main view of an installation with a query", () => {
+    const address = ViewAddress.of({ space: "@ada/team", installation: "tasks", path: "/?q=ship" });
+
+    expect({ address, parts: ViewAddress.parts(address) }).toEqual({
+        address: "@ada/team/tasks?q=ship",
+        parts: { space: "@ada/team", installation: "tasks", path: "/?q=ship" },
+    });
+});
+
+test("read no view from other addresses", () => {
+    const addresses = ["@ada", "@ada/team", "TRK-214", "@ada/team/TRK-214"].map((each) =>
+        ViewAddress.parts(Address.parse(each)),
+    );
+
+    expect(addresses).toEqual([undefined, undefined, undefined, undefined]);
+});
+
+test("write a view's page at its origin", () => {
+    const origin = "https://tasks--team--ada.example";
+
+    expect([
+        ViewAddress.url({ view: "board", path: "/task/42" }, origin),
+        ViewAddress.url({ path: "/" }, origin),
+    ]).toEqual([`${origin}/board/task/42`, `${origin}/`]);
 });
