@@ -1,4 +1,4 @@
-import { MemoryBucket } from "@destack/bucket/test";
+import { MemoryBucket } from "@destack/bucket";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -12,7 +12,7 @@ async function computers() {
     // share one bucket and one clock
     const host = testHost();
     const clock = new SimulatedClock(START);
-    const bucket = new MemoryBucket(clock);
+    const bucket = new MemoryBucket({ ...host, clock });
     const environment = { ...host, clock };
 
     // give each computer its own package directory
@@ -114,7 +114,7 @@ test("report refused writes", async () => {
         override async put(): Promise<never> {
             throw new Error("bucket is unreachable");
         }
-    })(clock);
+    })({ ...host, clock });
     const written: string[] = [];
     const decoder = new TextDecoder();
     const stderr = {

@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { MemoryBucket } from "@destack/bucket/test";
+import { MemoryBucket } from "@destack/bucket";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -17,7 +17,7 @@ const START = 1_795_000_000_000;
 function emptyStore(): TestStore {
     const clock = new SimulatedClock(START);
 
-    return new TestStore(new MemoryBucket(clock), { ...testHost(), clock });
+    return new TestStore(new MemoryBucket({ ...testHost(), clock }), { ...testHost(), clock });
 }
 
 test("schedule passed packages alone", async () => {
