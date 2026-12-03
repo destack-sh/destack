@@ -162,6 +162,33 @@ test("evict laid-out trees with their builds", async () => {
     });
 });
 
+test("release every lease when nothing may stay", async () => {
+    // store three files leased until three different days
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await environment.files.makeTemporaryDirectory("test-stores-");
+    await using store = await LocalBuildStore.open(directory, environment);
+    for (const day of [1, 2, 3]) {
+        const bytes = new TextEncoder().encode(`stored ${day}`);
+        const digest = await Digest.of(bytes, environment.crypto);
+        await store.write(BuildObject.files([{ digest, bytes }]));
+        await store.blobs.lease([digest], simulation.clock.now() + day * DAY_MILLISECONDS);
+    }
+    const leased = await store.blobs.leased();
+
+    // evict to nothing, which releases and deletes them all
+    await store.cache.evict(0);
+    expect({
+        leased: leased.length,
+        after: await store.blobs.leased(),
+        size: await store.size(),
+    }).toEqual({
+        leased: 3,
+        after: [],
+        size: 0,
+    });
+});
+
 test("place stored and layered files", async () => {
     // store a blob, and layer a build another store wrote to a distribution over the same store
     await using simulation = testSimulation();

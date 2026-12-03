@@ -173,16 +173,19 @@ export class BuildCache implements TransformCache {
             size > maxBytes;
             size = await this.#store.size()
         ) {
-            // take the excess share of least recently used entries, else the longest leased blobs
+            // take the excess share of least recently used entries, else of the earliest leases
+            const excess = (size - maxBytes) / size;
             const counted = await this.#store.database.select({ count: count() }).from(buildCache);
-            const total = nth(counted, 0).count;
-            const share = Math.max(1, Math.ceil((total * (size - maxBytes)) / size));
+            const share = Math.max(1, Math.ceil(nth(counted, 0).count * excess));
             const oldest = await this.#store.database
                 .select({ key: buildCache.key })
                 .from(buildCache)
                 .orderBy(asc(buildCache.usedAt))
                 .limit(share);
-            const leased = oldest.length === 0 ? await this.#store.blobs.oldestLeased() : [];
+            const leased =
+                oldest.length === 0
+                    ? BuildCache.#earliest(await this.#store.blobs.leased(), excess)
+                    : [];
             if (oldest.length === 0 && leased.length === 0) {
                 return;
             }
@@ -208,5 +211,20 @@ export class BuildCache implements TransformCache {
             // delete what nothing retains at once, as no other process reads the store
             await this.#store.prune();
         }
+    }
+
+    /** Take the excess share of the earliest leases, each lease whole. */
+    static #earliest(
+        leased: readonly { readonly digest: Digest; readonly until: number }[],
+        excess: number,
+    ): Digest[] {
+        // find the lease end the share reaches
+        const share = Math.max(1, Math.ceil(leased.length * excess));
+        const last = leased[Math.min(share, leased.length) - 1];
+        if (last === undefined) {
+            return [];
+        }
+
+        return leased.filter((each) => each.until <= last.until).map((each) => each.digest);
     }
 }
