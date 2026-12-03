@@ -4,26 +4,14 @@ Describe Destack packages, their declarations, builds and source code.
 
 ## Overview
 
-`@destack/package` is npm's package model extended for Destack: a `destack.json` beside `package.json`, declarations read back from modules, and builds addressed by digest.
+`@destack/package` is the npm package model with Destack extensions.
+Every Destack package is an npm package with a `destack.json` beside its `package.json`.
 
-You describe a package and what it may use:
+1. **Packages**: describe your package in `destack.json`, such as its role and runtimes.
+2. **Sandbox**: list what your package may use in `sandbox`, such as the network or the camera.
+3. **Declarations**: declare things in your modules, and refer to them with `DeclarationReference`.
 
-- `PackageDefinition`: a package's `destack.json`, with its id, role, runtimes, sandbox and kinds.
-- `Sandbox`: the abilities a package's workloads and views use, such as the network or the camera.
-
-Modules declare things:
-
-- `Kind`: a kind of declaration your package defines for others, declared with `defineKind`.
-- `Scenario`: a declaration in a state, or the steps it takes and the checks after them.
-- `Interaction`: the steps and observations of one kind of world.
-
-Builds are stored by digest:
-
-- `PackageManifest`: one build's files, outputs, requirements and interface.
-- `BuildImage`: a root build and the build of each package it runs with.
-- `BuildReader`: a build opened by its manifest, every file checked against its digest.
-
-Define a kind, and read the calling package's version inside a module:
+For example, this is how you define a kind and read the current package.
 
 ```ts
 import { defineKind } from "@destack/package";
@@ -36,408 +24,235 @@ export const QueueKind = defineKind({
     provisioned: { spec: schema.object({ size: schema.number() }) },
 });
 
-// read the package this module belongs to
+// read the current package
 const { id, name, version } = import.meta.destack.package;
 ```
 
 ## Reference
 
-### PackageDefinition
+### Packages
 
-`destack.json` sits beside the regular `package.json` (which keeps the name, version, dependencies, etc. as usual).
-
-| Field                 | What it is                                                                                           |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| `id`                  | the package's identity, fixed when it is created                                                     |
-| `role`                | `"app"`, `"library"` or `"builtin"`                                                                  |
-| `language`            | the source language, such as `"typescript"`                                                          |
-| `runtimes`            | the runtimes its exports compile for: `browser`, `bun`, `workerd`                                    |
-| `sandbox`             | the abilities its workloads and views always use                                                     |
-| `kinds`               | the kinds it defines for its dependents                                                              |
-| `declarations`        | the declaration constructors the build describes, by name                                            |
-| `entrypoints`         | the modules a host starts beside the bin, such as Worker scripts                                     |
-| `shares`              | the packages its programs share with the code they load                                              |
-| `build`, `extensions` | the build extension it gives dependents, such as `./build#viewExtension`, and the ones that build it |
-
-### Sandbox
-
-A workload gets only the abilities its sandbox lists.
-
-| Ability                                                     | What it allows                                              |
-| ----------------------------------------------------------- | ----------------------------------------------------------- |
-| `network: { connect }`                                      | connections to the listed hosts                             |
-| `server`                                                    | serving connections on loopback                             |
-| `files: { access }`                                         | reading or writing the directories a person grants          |
-| `env: { names }`                                            | reading the listed environment variables                    |
-| `run: { commands }`                                         | spawning the listed commands                                |
-| `process`                                                   | running in a Bun process instead of a workerd isolate       |
-| `camera`, `microphone`, `geolocation`, `display-capture`, … | the browser features of the same name in Permissions Policy |
-
-`Sandbox.merge` joins sandboxes, `Sandbox.select` keeps some abilities, and `Sandbox.policy` writes the Permissions Policy.
-
-### Declarations
-
-A module declares things by calling constructors, and the build lists them.
-
-| Constructor                                               | What it declares                                        |
-| --------------------------------------------------------- | ------------------------------------------------------- |
-| `defineKind({ name, description })`                       | a kind whose declarations are described by a schema     |
-| `defineKind({ name, provisioned: { spec, state } })`      | a kind of resource that providers provision             |
-| `defineScenario({ of, name, from, render, when, then })`  | a declaration at a point, or its steps and checks       |
-| `defineInteraction({ name, step, observation, globals })` | the steps a world takes and the observations it answers |
-
-The module transform passes each constructor its package, as `import.meta.destack.package` has it.
-`@destack/package/bun/preload` installs the transform in Bun, and `@destack/package/vite` in Vite and Vitest.
-
-### PackageManifest
-
-A manifest describes one build, and its digest is the build's address in every store.
-
-| Field         | What it is                                                                                |
-| ------------- | ----------------------------------------------------------------------------------------- |
-| `package`     | the package and version it builds, or an npm release                                      |
-| `role`        | what the package is                                                                       |
-| `destack`     | the Destack version whose toolchain built it                                              |
-| `sideEffects` | which of its modules run code on import, as its package.json declares them                |
-| `requires`    | the packages it requires, by name, at their declared ranges                               |
-| `lists`       | the digests of its file, source map and declaration lists                                 |
-| `interface`   | the digest of what dependents' compilations read, so an unchanged one skips their rebuild |
-| `outputs`     | its compiled outputs by name, each with its runtime and exports                           |
-
-### BuildImage
-
-An image is `{ root, builds }`: a root build, and one build per package it runs with.
-`BuildImage.digest` addresses it, `BuildImage.builds` lists every build, and `BuildImage.entries` reads them with their packages.
-
-### BuildReader
-
-`BuildReader.open(location, fetch, crypto, lists)` opens a build a store serves, and `openDirectory` one on disk; readers of one owner share a `BuildListCache`, which parses each listed file once per digest.
-
-| Verb                         | What it does                                           |
-| ---------------------------- | ------------------------------------------------------ |
-| `digest()`                   | reads the manifest's digest                            |
-| `files()`                    | lists the source, executable and asset files           |
-| `load(path)`, `stream(path)` | reads a file whole or as a stream, checking its digest |
-| `read(path, schema)`         | reads a JSON file with a schema                        |
-| `declarations()`             | reads the declarations the build described             |
-| `loaded(output)`             | lists the files an output's runtime loads              |
-| `writeDirectory(directory)`  | writes the build to a directory, its manifest last     |
-
-## Examples
-
-### Describe a package
-
-`destack.json` sets a package's id, role, runtimes and the abilities it always uses.
+`destack.json` sits beside `package.json`, and `package.json` keeps the name, version and dependencies as usual.
 
 ```json
 {
     "id": "package-01a0e95b-c8db-7258-a257-e7661dbc93c3",
     "role": "app",
     "language": "typescript",
-    "runtimes": ["browser", "bun", "workerd"],
-    "sandbox": {
-        "network": { "connect": ["api.github.com"] },
-        "files": { "access": "read" }
-    }
+    "runtimes": ["browser", "bun", "workerd"]
 }
 ```
 
-### Declare a scenario
-
-`defineScenario` declares a point, a declaration with set properties, here `badge.many`.
+The main fields of `destack.json` are these.
 
 ```ts
-import { t } from "@destack/locale";
-import { defineScenario } from "@destack/package/declare";
+import type {
+    DeclarationConstructorMap,
+    DeclarationKindDefinition,
+    Expectation,
+    Language,
+    PackageId,
+    Sandbox,
+    StampMap,
+    TestDatabase,
+} from "@destack/package";
 
-/** A badge with an unread count. */
-const Badge = (properties: { readonly count?: number }) => `${properties.count ?? 0}`;
-
-export const badgeMany = defineScenario({
-    of: Badge,
-    name: "many",
-    description: t`A badge counting many unread notifications.`,
-    render: Badge,
-    when: [{ set: { count: 120 } }],
-});
-```
-
-A trajectory takes steps from where another scenario ends, then checks the result.
-
-```ts
-import { t } from "@destack/locale";
-import { defineInteraction, defineScenario } from "@destack/package/declare";
-import { schema } from "@destack/schema";
-
-/** A tally of marks, starting at a count. */
-const Tally = (properties: { readonly marks?: number }) => ({ marks: properties.marks ?? 0 });
-
-/** A tally's steps: mark, or erase a mark. */
-const tallyInteraction = defineInteraction({
-    name: "tally",
-    step: schema.union([
-        schema.object({ mark: schema.object({}) }),
-        schema.object({ erase: schema.object({}) }),
-    ]),
-    observation: schema.object({ count: schema.literal("marks") }),
-    globals: schema.object({}),
-});
-
-/** A tally of two marks. */
-export const tallyTwo = defineScenario({
-    of: Tally,
-    name: "two",
-    description: t`A tally of two marks.`,
-    render: Tally,
-    when: [{ set: { marks: 2 } }],
-});
-
-/** Erase every mark, then one too many. */
-export const tallyEraseAll = defineScenario({
-    of: Tally,
-    interaction: tallyInteraction,
-    name: "eraseAll",
-    description: t`Erase every mark of a tally, refused once it is empty.`,
-    from: tallyTwo,
-    when: [
-        { erase: {}, times: 2 },
-        { erase: {}, refuses: "TALLY_EMPTY" },
-    ],
-    then: [{ count: "marks", is: 0 }],
-});
-```
-
-### Read a build's README
-
-`BuildReader.open` checks every file it reads against the manifest.
-
-```ts
-import { BuildListCache, BuildReader, type PackageLocation } from "@destack/package/manifest";
-import { BunEnvironment } from "@destack/environment/bun";
-
-/** Read the README a build ships. */
-export async function readReadme(location: PackageLocation): Promise<string> {
-    // open the build, then read the file against its digest
-    const reader = await BuildReader.open(
-        location,
-        fetch,
-        BunEnvironment.system.crypto,
-        new BuildListCache(),
-    );
-    const bytes = await reader.load("README.md");
-
-    return new TextDecoder().decode(bytes);
+interface PackageDefinition {
+    /** The fixed identity of the package. */
+    id: PackageId;
+    /** What the package is: a builtin, a library or an app. */
+    role: "builtin" | "library" | "app";
+    /** The source language, such as `"typescript"`. */
+    language: Language;
+    /** The runtimes that its exports compile for. */
+    runtimes?: ("browser" | "bun" | "workerd")[];
+    /** The abilities its workloads and views always use. */
+    sandbox?: Sandbox;
+    /** The kinds it defines for its dependents, such as `resource`. */
+    kinds?: DeclarationKindDefinition[];
+    /** The declaration constructors the build reads, by name. */
+    declarations?: DeclarationConstructorMap;
+    /** The functions and constructors that receive the calling module, by export path. */
+    stamps?: StampMap;
+    /** The modules a host starts beside the bin, such as Worker scripts. */
+    entrypoints?: string[];
+    /** The packages its programs share with the code they load. */
+    shares?: string[];
+    /** The build extension for dependent packages, such as `./build#viewExtension`. */
+    build?: string;
+    /** The packages whose build extensions compile this package. */
+    extensions?: string[];
+    /** The findings that checks accept. */
+    check?: { expect: Expectation[] };
+    /** The databases that every test runs against. */
+    test?: { databases: TestDatabase[] };
 }
 ```
+
+### Sandbox
+
+A workload gets only the abilities in its sandbox, such as connections to one host.
+
+```json
+"sandbox": { "network": { "connect": ["api.github.com"] }, "files": { "access": "read" } }
+```
+
+The browser abilities follow Permissions Policy, and the others limit workloads.
+
+| Ability                | What it allows                                        |
+| ---------------------- | ----------------------------------------------------- |
+| `network: { connect }` | connecting to the listed hosts                        |
+| `server`               | serving connections on loopback                       |
+| `files: { access }`    | reading or writing granted directories                |
+| `env: { names }`       | reading the listed environment variables              |
+| `run: { commands }`    | spawning the listed commands                          |
+| `process`              | running in a Bun process instead of a workerd isolate |
+| `camera`               | using the camera, as in Permissions Policy            |
+| `microphone`           | using the microphone, as in Permissions Policy        |
+| `geolocation`          | reading the location, as in Permissions Policy        |
+| `display-capture`      | capturing the screen, as in Permissions Policy        |
+
+`Sandbox.merge` joins sandboxes, `Sandbox.select` narrows one, and `Sandbox.policy` turns one into a Permissions Policy.
+
+```ts
+import { Sandbox } from "@destack/package";
+
+declare const definition: Sandbox;
+declare const view: Sandbox;
+
+const sandbox = Sandbox.merge(definition, view);
+const policy = Sandbox.policy(Sandbox.select(sandbox, ["camera"]));
+```
+
+### Declarations
+
+A module declares things by calling constructors, and the build lists them.
+Other packages add their own constructors, such as `defineScenario` in `@destack/scenario`.
+
+| Constructor                                          | What it declares                          |
+| ---------------------------------------------------- | ----------------------------------------- |
+| `defineKind({ name, description })`                  | a kind with a schema for its declarations |
+| `defineKind({ name, provisioned: { spec, state } })` | a kind of provisioned resource            |
+
+A `DeclarationReference` points at a declaration by package id and name.
+Bindings, permissions and events store declarations this way.
+
+```ts
+import { type Declaration, DeclarationReference } from "@destack/package/declare";
+
+declare const QueueKind: Declaration;
+
+const reference = DeclarationReference.of(QueueKind);
+const key = DeclarationReference.key(reference); // "package-01a0…/queue"
+```
+
+The module transform passes the current package to each constructor, from `import.meta.destack.package`.
+
+| Module                         | Where it installs the transform |
+| ------------------------------ | ------------------------------- |
+| `@destack/package/bun/preload` | Bun                             |
+| `@destack/package/vite`        | Vite and Vitest                 |
 
 ## Conventions
 
 ### Roles
 
-A package's role says how it ships.
+The role of a package sets how it ships and what it may import.
 
-| Role      | What it is                               |
-| --------- | ---------------------------------------- |
-| `builtin` | runtime-linked it, Destack platform only |
-| `library` | import-bundled                           |
-| `app`     | installed                                |
+| Role      | How it ships                | What it may import                                                                               |
+| --------- | --------------------------- | ------------------------------------------------------------------------------------------------ |
+| `builtin` | linked into the runtime     | builtins and libraries                                                                           |
+| `library` | bundled into each dependent | builtins and libraries                                                                           |
+| `app`     | installed into a space      | builtins, libraries, and the `object`, `declare`, `client`, `setting` and `view` exports of apps |
 
-Builtins and libraries import only builtins and other libraries; apps also get to import other apps' `object`, `declare`, `client`, `setting` and `view`.
+### Structure
 
-### Exports
+Two files at the top of `src/` are the entry points of a package.
 
-A package exports its parts by role, by declaration kind and by runtime or vendor, one subpath each.
+| File         | What it holds               |
+| ------------ | --------------------------- |
+| `index.ts`   | the model for every runtime |
+| `package.ts` | the package value           |
 
-| Subpath                                                                 | What it holds                                                         |
-| ----------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `.`                                                                     | the package's model: its types and the logic every runtime runs       |
-| `./client`                                                              | calling the package from elsewhere: connections, nodes, queries       |
-| `./device`                                                              | a person's local copy of it: its store, outbox and sync on a database |
-| `./server`                                                              | serving it: its workloads and handlers                                |
-| `./object`, `./declare`, `./setting`, `./view`, `./stack`, `./provider` | its declarations of one kind                                          |
-| `./package`, `./error`, `./inspect`, `./test`                           | its package value, errors, inspection and test kit                    |
-| `./<domain>`                                                            | one domain module, such as `./trace` or `./manifest`                  |
-| `./<runtime>`, `./<vendor>`                                             | its code for one runtime or vendor, from `src/<name>/`                |
-| `./<role>/<runtime>`                                                    | one role's code for one runtime, from `src/<role>/<runtime>.ts`       |
+A declaration folder holds one kind of declaration.
+The package of that kind sets the conventions for the folder.
 
-Each subpath loads only what its role runs, so a page importing `./client` never loads a device or a server.
+| Folder      | What it holds                      | Conventions                                    |
+| ----------- | ---------------------------------- | ---------------------------------------------- |
+| `object/`   | the object types                   | [`@destack/object`](../object#conventions)     |
+| `view/`     | the views and the parts they share | [`@destack/view`](../view#conventions)         |
+| `setting/`  | the settings                       | [`@destack/setting`](../setting)               |
+| `stack/`    | the stacks                         | [`@destack/stack`](../stack)                   |
+| `provider/` | the providers of resource kinds    | [`@destack/resource`](../resource)             |
+| `scenario/` | the interactions of its scenarios  | [`@destack/scenario`](../scenario#conventions) |
+| `declare/`  | the kinds and other declarations   | `@destack/package`                             |
 
-```json
-{
-    "exports": {
-        ".": "./src/index.ts",
-        "./client": "./src/client/index.ts",
-        "./client/browser": "./src/client/browser.ts",
-        "./device": "./src/device/index.ts",
-        "./device/browser": "./src/device/browser.ts",
-        "./server": "./src/server/index.ts",
-        "./cloudflare": "./src/cloudflare/index.ts"
-    }
-}
-```
+A role folder holds one side of the package, and its runtime files hold the code for one runtime.
+
+| Folder    | What it holds              | Runtime file        |
+| --------- | -------------------------- | ------------------- |
+| `client/` | the code for callers       | `client/browser.ts` |
+| `device/` | the local copy on a device | `device/browser.ts` |
+| `server/` | the code for servers       | `server/bun.ts`     |
+
+Every other folder is an export of the same name, of one of these kinds.
+
+| Kind    | Folders                        | What each holds                    |
+| ------- | ------------------------------ | ---------------------------------- |
+| domain  | `query/`, `text/`, `shader/`   | one domain of the package          |
+| runtime | `bun/`, `browser/`, `workerd/` | the code for one runtime           |
+| vendor  | `cloudflare/`, `s3/`           | the code for one vendor            |
+| tooling | `error/`, `inspect/`, `test/`  | its errors, inspection or test kit |
 
 ### Files
 
-Every package has the same layout, whatever its size.
-`src/package.ts` declares the package, and each kind of declaration it exports has its own folder.
-A folder's `index.ts` only re-exports.
-Each view has its own folder, with its declaration in `view.ts` and its content in `root.tsx`.
+Name each file after the one thing it holds, in one singular word, and put its tests, scenarios and examples beside it.
 
-| Path                                          | What it holds                                              | Export      |
-| --------------------------------------------- | ---------------------------------------------------------- | ----------- |
-| `src/package.ts`                              | the package: its objects, views, actions and access        | `./package` |
-| `src/object/index.ts`, `src/object/<type>.ts` | the object types, one per file                             | `./object`  |
-| `src/view/index.ts`                           | the views, re-exported                                     | `./view`    |
-| `src/view/<view>/view.ts`                     | a view's declaration                                       |             |
-| `src/view/<view>/root.tsx`                    | a view's content, next to the components only it uses      |             |
-| `src/component/<name>.tsx`                    | the components several views share                         |             |
-| `src/<kind>/index.ts`, `src/<kind>/<name>.ts` | each further kind, such as `setting`, `server` or `client` | `./<kind>`  |
-
-```text
-src/
-    package.ts
-    object/
-        index.ts
-        task.ts
-        list.ts
-    view/
-        index.ts
-        tasks/
-            view.ts
-            root.tsx
-            item.tsx
-    component/
-        header.tsx
-```
-
-Every view folder uses the same file names.
-Views use `@destack/ui` components with the queries and methods of their objects.
-Creating goes through a declared action, which the `@destack/ui` action dialog asks for.
-Packages that declare objects do not declare views for them.
-
-| File                        | Contents                                          |
-| --------------------------- | ------------------------------------------------- |
-| `view.ts`                   | The view declaration.                             |
-| `root.tsx`                  | The root component, which picks the screen.       |
-| `header.tsx`                | The bar at the top of each screen.                |
-| `toolbar.tsx`               | The places, filter and display options.           |
-| `list.tsx`, `board.tsx`     | The objects as a list and as a board.             |
-| `group.tsx`                 | The heading of one group of objects.              |
-| `item.tsx`, `card.tsx`      | One object as a list item and as a board card.    |
-| `peek.tsx`, `page.tsx`      | One object in the side panel and on its own page. |
-| `properties.tsx`            | The properties of one object.                     |
-| `activity.tsx`              | The history and comments of one object.           |
-| `read.ts`, `write.ts`       | The queries and the writes.                       |
-| `view.example.ts`           | The examples.                                     |
-| `view.browser.scenario.tsx` | The browser scenarios.                            |
-
-Component files put constants first, then styles, then components, with the main component first.
-
-### Scenarios
-
-A scenario's name is `<shown>.<member>`: the module transform writes the export its `of` shows, in camelCase, before the member its definition gives.
-
-| Definition                              | Name                       |
-| --------------------------------------- | -------------------------- |
-| `of: Tabs, name: "files"`               | `tabs.files`               |
-| `of: PaneGroup, name: "files"`          | `paneGroup.files`          |
-| `of: Tabs, name: "selectWithArrowKeys"` | `tabs.selectWithArrowKeys` |
-
-A point's member names one state, from one category, in this order in its module.
-A value a declared property takes is no example of its own: the editor's matrix and inspector lay every value out.
-
-| Category | Member                                                                                   |
-| -------- | ---------------------------------------------------------------------------------------- |
-| default  | `default`, once, first                                                                   |
-| state    | a state no declared property sets: `open`, `expanded`, `controlled`, `invalid`, `failed` |
-| content  | `empty`, `long`, `overflowing`, `many`, `partial`, or what it says: `delete`             |
-| part     | the part's name: `indicator`, `badge`, `submenu`                                         |
-| use      | what the composition is: `files`, `noteToolbar`, `tasks`                                 |
-
-A trajectory's member is what happens, verb first, then what it happens to and by what: `<verb>[<object>][With<input>]`.
-A size or count goes in `parameters`, not the member: `writeToSubscribers` with `{ subscribers: 100 }`.
-
-| Part  | Words                                                                                                                                                                              |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| verb  | `move`, `select`, `open`, `close`, `check`, `expand`, `collapse`, `choose`, `filter`, `type`, `drag`, `drop`, `dismiss`, `scroll`, `jump`, or an operation's verb such as `create` |
-| input | `ArrowKeys`, `Enter`, `Escape`, `Tab`, `Pointer`, `Touch`, `Pen`, `Shortcut`                                                                                                       |
-
-A point's description is a `t` sentence starting with what it shows, then what sets it apart: "A note's tabs, its history tab unavailable."
-A trajectory's description is a `t` sentence saying what happens, verb first: "Select tabs as the arrow keys move the focus."
-
-### Steps and checks
-
-A step is one approved verb from `VERBS`, with its argument.
-
-| Step                                                    | What it does                              |
-| ------------------------------------------------------- | ----------------------------------------- |
-| `{ set: { count: 120 } }`                               | sets properties                           |
-| `{ press: "Control+i", as: "alice" }`                   | an argument as the value, `as` the person |
-| `{ merge: { parties: 2, changes: 50 } }`                | several arguments as an object            |
-| `{ unmark: {} }`                                        | no argument                               |
-| `{ call: "notebook.create", as: "alice", input, bind }` | calls a method, binding its output        |
-| `{ query: "notebook", as: "alice" }`                    | follows a type in a person's client       |
-| `{ call: …, refuses: "PERMISSION_DENIED" }`             | expects a refusal                         |
-| `{ call: …, times, warmup, operation, then }`           | repeats, measures and checks              |
-
-A check names what it reads and the value it expects.
-
-| Check                                                        | What it reads                |
-| ------------------------------------------------------------ | ---------------------------- |
-| `{ total: "notebook", is: 2 }`                               | a type's objects             |
-| `{ rows: "instance", fields: ["status"], is: [["failed"]] }` | some fields of a type's rows |
-| `{ answer: "secret.read", as, input, is }`                   | a query method's answer      |
-
-### References
-
-A string in a step or check can refer to an earlier output, a person or a parameter.
-
-| Reference     | What it is                                   |
-| ------------- | -------------------------------------------- |
-| `$name`       | the id of the output bound as `name` last    |
-| `$name.2`     | the id of the third output bound as `name`   |
-| `$name.field` | a field of that output, along a dotted path  |
-| `@name`       | the principal of the person `name`           |
-| `{parameter}` | a parameter, or sums of products of them     |
-| `{n}`         | the repetition an operation takes, from zero |
+| File                   | What it holds              |
+| ---------------------- | -------------------------- |
+| `sidebar.tsx`          | `Sidebar`                  |
+| `sidebar.test.tsx`     | the tests of `Sidebar`     |
+| `sidebar.scenario.tsx` | the scenarios of `Sidebar` |
+| `sidebar.example.tsx`  | the examples of `Sidebar`  |
+| `index.ts`             | re-exports only            |
 
 ### README
 
 A package's README teaches a caller to use the package in a nicely standardised form
 
-| Section       | What it holds                                                                |
-| ------------- | ---------------------------------------------------------------------------- |
-| first line    | the package's description                                                    |
-| `Overview`    | what the package is beside its prior art, its key concepts, its smallest use |
-| `Reference`   | one subsection per concept: what it is, its main verbs, what its values mean |
-| `Examples`    | one subsection per task, titled verb first, with one listing                 |
-| `Conventions` | the names and files the package asks callers to write, when it has some      |
-| `Comparison`  | one subsection per prior art: theirs, ours, the difference, when it has some |
+| Section     | What it holds                                                                                                                                                                           |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| first line  | the package's description                                                                                                                                                               |
+| Overview    | what the package is beside its prior art, a numbered list of the Reference subsections as the steps a caller takes, verb first, with their code concepts in backticks, its smallest use |
+| Reference   | one subsection per item of the Overview list, in its order, with one part per concept                                                                                                   |
+| Examples    | one subsection per task, titled verb first, with one listing, ordered like the Reference, when it has some                                                                              |
+| Conventions | the names and files the package asks callers to write, when it has some                                                                                                                 |
+| Comparison  | one subsection per prior art: theirs, ours, the difference, when it has some                                                                                                            |
 
-One or multiple parts per section, one or two sentences per part (active voice preferred, natural-ish register, see other READMEs for examples), followed by some sort of listing (code, table, lists, etc.).
-Try to avoid using large code listings / prose in code listings to hack around this requirement, just work to factor the explanation properly (and if that is hard, that is backpressure on the package design itself).
+Each section has one or more parts, and each part follows these rules.
+
+- One or two sentences per part (active voice preferred, natural-ish register, see other READMEs for examples), followed by some sort of listing (code, table, lists, etc.), where a small example before a table helps most.
+- Try to avoid using large code listings / prose in code listings to hack around this requirement, just work to factor the explanation properly (and if that is hard, that is backpressure on the package design itself).
 
 ## Comparison
 
 ### npm
 
-`destack.json` adds what npm's `package.json` lacks, and images work like a flat `package-lock.json`.
+`destack.json` adds what npm's `package.json` lacks, and the folders of `src/` set the exports.
 
-| npm                  | `@destack/package`           | Difference                                                |
-| -------------------- | ---------------------------- | --------------------------------------------------------- |
-| `package.json`       | `destack.json` beside it     | Adds an id, runtimes, a sandbox and kinds.                |
-| a tarball by version | `PackageManifest`            | Addressed by its digest, with every file checked.         |
-| `package-lock.json`  | `BuildImage`                 | One build per name, each by digest.                       |
-| a dev version        | `2026.11.0-dev.<time>.<key>` | Stamped from the build's key, as in Go's pseudo-versions. |
+| npm            | `@destack/package`           | Difference                                 |
+| -------------- | ---------------------------- | ------------------------------------------ |
+| `package.json` | `destack.json` beside it     | Adds an id, runtimes, a sandbox and kinds. |
+| `exports`      | one export per `src/` folder | Each folder is an export of the same name. |
 
 ### Deno permissions
 
 `Sandbox` follows Deno's permissions, declared in the package instead of given as flags.
 
-| Deno                            | `Sandbox`              | Difference                                        |
-| ------------------------------- | ---------------------- | ------------------------------------------------- |
-| `--allow-net=host`              | `network: { connect }` | The same.                                         |
-| `--allow-read`, `--allow-write` | `files: { access }`    | Only directories a person grants.                 |
-| `--allow-env=NAME`              | `env: { names }`       | The same.                                         |
-| `--allow-run=cmd`               | `run: { commands }`    | The same.                                         |
-| none                            | `camera`, `usb`, …     | Browser features, as Permissions Policy has them. |
+| Deno                            | `Sandbox`              | Difference                                |
+| ------------------------------- | ---------------------- | ----------------------------------------- |
+| `--allow-net=host`              | `network: { connect }` | The same.                                 |
+| `--allow-read`, `--allow-write` | `files: { access }`    | Only granted directories.                 |
+| `--allow-env=NAME`              | `env: { names }`       | The same.                                 |
+| `--allow-run=cmd`               | `run: { commands }`    | The same.                                 |
+| none                            | `camera`, `usb`, …     | Browser features from Permissions Policy. |
