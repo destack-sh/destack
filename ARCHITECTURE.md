@@ -104,6 +104,7 @@ What every package uses: schemas, errors, effects, messages, telemetry, mail and
 | [`@destack/locale`](@destack/locale) | Localise messages and format numbers, money and dates for a person's language and region. | Lingui, MessageFormat 2 |
 | [`@destack/telemetry`](@destack/telemetry) | Instrument Destack packages with traces, metrics, logs, exceptions and analytics. | OpenTelemetry, Sentry |
 | [`@destack/mail`](@destack/mail) | Send email over SMTP or Amazon SES, or print it on machines without a provider. | — |
-| [`@destack/package`](@destack/package) | Describe Destack packages, their declarations, builds and source code. | Deno permissions, Storybook |
+| [`@destack/package`](@destack/package) | Describe Destack packages, their declarations, builds and source code. | Deno permissions |
+| [`@destack/scenario`](@destack/scenario) | Declare scenarios: a declaration in a state, or the steps it takes and the checks after them. | Storybook CSF, Gherkin |
 | [`@destack/resource`](@destack/resource) | Declare the resources a package uses, bind their clients in a workload, and plan their changes. | Kubernetes CRDs, Terraform |
 | [`@destack/identity`](@destack/identity) | Prove who a principal is and keep the keys proving it. | did:plc, JWK, DPoP |

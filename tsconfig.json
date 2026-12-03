@@ -68,6 +68,7 @@
         "@destack/relay",
         "@destack/resource",
         "@destack/sandbox",
+        "@destack/scenario",
         "@destack/schema",
         "@destack/setting",
         "@destack/shader",

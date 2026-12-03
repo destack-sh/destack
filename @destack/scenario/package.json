@@ -1,0 +1,22 @@
+{
+    "name": "@destack/scenario",
+    "license": "Apache-2.0",
+    "type": "module",
+    "sideEffects": false,
+    "description": "Declare scenarios: a declaration in a state, or the steps it takes and the checks after them.",
+    "exports": {
+        ".": "./src/index.ts",
+        "./error": "./src/error/index.ts"
+    },
+    "dependencies": {
+        "@destack/error": "workspace:*",
+        "@destack/package": "workspace:*",
+        "@destack/schema": "workspace:*"
+    },
+    "devDependencies": {
+        "@destack/check": "workspace:*",
+        "@destack/locale": "workspace:*",
+        "@destack/test": "workspace:*",
+        "@types/bun": "1.4.4"
+    }
+}

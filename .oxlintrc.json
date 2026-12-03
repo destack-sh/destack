@@ -432,6 +432,11 @@
                     "description": "Launch processes with operating system filesystem and network restrictions."
                 },
                 {
+                    "directory": "@destack/scenario",
+                    "name": "@destack/scenario",
+                    "description": "Declare scenarios: a declaration in a state, or the steps it takes and the checks after them."
+                },
+                {
                     "directory": "@destack/schema",
                     "name": "@destack/schema",
                     "description": "Define Destack's portable values: validation schemas, identifiers, versions, time values, digests and canonical JSON."
@@ -689,6 +694,7 @@
                 "@destack/relay": "builtin",
                 "@destack/resource": "builtin",
                 "@destack/sandbox": "library",
+                "@destack/scenario": "builtin",
                 "@destack/schema": "builtin",
                 "@destack/setting": "builtin",
                 "@destack/shader": "library",
