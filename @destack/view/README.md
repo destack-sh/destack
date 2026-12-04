@@ -867,26 +867,58 @@ export function previewOf(origin: string): string {
 
 ### Views
 
-Lay out `view/` by object type, then by view, and put views that show no object under the noun they act on.
-Every view folder holds the parts for that view only and a browser scenario of it, and a type folder holds the parts for one object of the type.
+A package's `view/` folder should mirror its `object/` folder: one folder per object type, and one folder per view.
+Screens run the queries, and the components below them take rows (of some form) - until two object types draw a component the same way and it moves into the kit (i.e. the usual).
 
-| File                                       | What it holds                  |
-| ------------------------------------------ | ------------------------------ |
-| `view/task/item.tsx`                       | a part that shows one task     |
-| `view/task/list/view.ts`                   | the declaration of the view    |
-| `view/task/list/root.tsx`                  | the root component of the view |
-| `view/task/list/toolbar.tsx`               | a part of this view only       |
-| `view/task/list/view.browser.scenario.tsx` | the scenarios of the view      |
-| `view/account/sign-in/view.ts`             | a view that shows no object    |
-| `view/component/<part>.tsx`                | a part for several types       |
+```text
+src/
+├── object/
+│   ├── project.ts
+│   └── task.ts
+└── view/
+    ├── main/
+    │   ├── view.ts                      the view's declaration, with every type's screens
+    │   └── root.tsx                     the frame, and the queries every screen shares
+    ├── project/
+    │   └── ...
+    └── task/
+        ├── screen.ts                    the screens of tasks: tasks and task
+        ├── tasks.tsx                    the screen of many tasks: reads the address, runs the queries
+        ├── task.tsx                     the screen of one task
+        ├── row.tsx                      a task as a row of a list: takes the row, runs no queries
+        ├── page.tsx                     a task as a page
+        └── tasks.browser.scenario.tsx   the journeys through the screens of tasks
+```
 
-Write each kind of view file in the same order.
+### Files
 
-| File       | Order                                                                         |
-| ---------- | ----------------------------------------------------------------------------- |
-| `view.ts`  | the declaration of the view only                                              |
-| `root.tsx` | the root component: it reads the address, runs the queries and composes parts |
-| a part     | constants, styles, properties, the part, then its functions                   |
+Write each file in the same order: constants, styles, properties, the component, then its functions.
+
+```tsx
+/** The most characters of a title a row shows: a 640px row at about 8px per character. */
+const TITLE_LENGTH = 80;
+
+/** The styles of a task's row. */
+const styles = style.create({ row: { display: "flex" } });
+
+/** The properties of a task's row. */
+export interface RowProperties {
+    /** The task. */
+    readonly task: Task;
+}
+
+/** Render a task as a row of a list. */
+export function Row(properties: RowProperties): JSX.Element {
+    return <div {...style.attrs(styles.row)}>{title(properties.task)}</div>;
+}
+
+/** Read a task's title as the row shows it, cut to the row's length. */
+function title(task: Task): string {
+    return task.title.slice(0, TITLE_LENGTH);
+}
+```
+
+### Imports
 
 Import a part of a kit by name, or the whole module as a namespace when a part has the same name.
 
