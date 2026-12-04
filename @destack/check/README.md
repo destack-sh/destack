@@ -117,6 +117,7 @@ Every rule is an error, beside Oxlint's own rules.
 | `method-signature-style`  | function members of interfaces as properties                                    |
 | `no-class-name`           | StyleX instead of class names                                                   |
 | `no-import-alias`         | no renamed imports                                                              |
+| `no-content-properties`   | ui components taking content in children as parts, never in properties          |
 | `no-index-logic`          | index modules with re-exports only                                              |
 | `no-inline-config`        | no comments changing rules, except reasoned next-line suppressions              |
 | `no-ambient-effect`       | host effects only in the environment's host modules                             |

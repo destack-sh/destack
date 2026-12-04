@@ -9,6 +9,7 @@ import { jsdocSentence } from "./jsdoc-sentence.ts";
 import { methodSignatureStyle } from "./method-signature-style.ts";
 import { noAmbientEffect } from "./no-ambient-effect.ts";
 import { noClassName } from "./no-class-name.ts";
+import { noContentProperties } from "./no-content-properties.ts";
 import { noImportAlias } from "./no-import-alias.ts";
 import { noIndexLogic } from "./no-index-logic.ts";
 import { noInlineConfiguration } from "./no-inline-config.ts";
@@ -56,6 +57,7 @@ export const rules = {
     "jsdoc-sentence": jsdocSentence,
     "method-signature-style": methodSignatureStyle,
     "no-class-name": noClassName,
+    "no-content-properties": noContentProperties,
     "no-import-alias": noImportAlias,
     "no-index-logic": noIndexLogic,
     "no-inline-config": noInlineConfiguration,
