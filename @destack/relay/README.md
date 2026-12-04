@@ -14,31 +14,36 @@ Relay HTTP requests for Destack names to the machines serving them.
 For example, this is how you install the relay in the platform's home of a region, and route the spaces' and machines' names to it.
 
 ```ts
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import relayPackage from "@destack/relay/package";
-import { defineStack } from "@destack/stack";
-import { install } from "@destack/stack/declare";
+import type { Identifier } from "@destack/schema";
+import type installationPackage from "@destack/installation/package";
 
-// install the relay, and route both domains to it
-export const region = defineStack({
-    types: [],
-    installations: { relay: install(relayPackage, {}, { name: "relay" }) },
-    routes: {
-        spaces: {
-            hostname: "*.destack.space",
+/** Install the relay in a region's home, and route both domains to it. */
+export async function region(
+    stack: ObjectClient<ObjectsOf<typeof installationPackage>>,
+    home: Identifier<"space">,
+): Promise<void> {
+    // install the relay
+    const relay = await stack.installation.create({
+        scope: home,
+        packageId: relayPackage.id,
+        name: "relay",
+        selection: { kind: "distribution" },
+    });
+
+    // route both domains to its names mount
+    for (const hostname of ["*.destack.space", "*.destack.computer"]) {
+        await stack.route.create({
+            spaceId: home,
+            hostname,
             path: "/",
             match: "prefix",
-            installation: "relay",
+            installation: { id: relay.id },
             rules: [{ entry: { kind: "mount", mount: "names" } }],
-        },
-        machines: {
-            hostname: "*.destack.computer",
-            path: "/",
-            match: "prefix",
-            installation: "relay",
-            rules: [{ entry: { kind: "mount", mount: "names" } }],
-        },
-    },
-});
+        });
+    }
+}
 ```
 
 ## Reference
@@ -46,14 +51,6 @@ export const region = defineStack({
 ### Installation
 
 The managed machine of each region hosts the relay as a `RelayHost`, which gives it the relay's `origin`, `region` and `universe`.
-
-```ts
-import relayPackage from "@destack/relay/package";
-import { install } from "@destack/stack/declare";
-
-// install the relay, whose machine gives it what it serves
-export const relay = install(relayPackage, {}, { name: "relay" });
-```
 
 `RelayHostOptions` also takes the machine's principal, publisher and environment.
 
