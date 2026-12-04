@@ -5,6 +5,7 @@ import { PackageError } from "../error/index.ts";
 import { DevelopmentPath } from "../origin/origin.ts";
 import { dirname, join } from "node:path/posix";
 import { pathToFileURL } from "node:url";
+import type { Program } from "./program.ts";
 
 /** The keys Vite's server transform reads a module's context by, in parameter order. */
 const CONTEXT_KEYS = [
@@ -56,6 +57,10 @@ export class ModuleRunner {
     readonly #send: (path: string, options: RequestInit) => Promise<Response>;
     /** The environment of the development server whose modules it runs. */
     readonly #environment: string;
+    /** The running program, whose own instances answer the packages it shares. */
+    readonly #program: Program;
+    /** The directory other packages resolve from, as a build's entry resolves them. */
+    readonly #directory: string;
     /** Each module's exports, set before it evaluates so circular imports read them. */
     readonly #exports = new Map<string, ModuleExports>();
     /** Each module's evaluation, by its identifier. */
@@ -67,9 +72,14 @@ export class ModuleRunner {
     constructor(
         send: (path: string, options: RequestInit) => Promise<Response>,
         environment: string,
+        program: Program,
+        directory: string,
     ) {
+        // set the transport, the environment and how other packages resolve
         this.#send = send;
         this.#environment = environment;
+        this.#program = program;
+        this.#directory = directory;
     }
 
     /** Run an update at each change of the environment's modules, until the signal aborts. */
@@ -171,11 +181,19 @@ export class ModuleRunner {
             return partial !== undefined && stack.includes(known) ? partial : await evaluating;
         }
 
-        // import external modules directly, else fetch the module
+        // import external modules and packages the program shares directly, else fetch the module
         const options = { cached: false, startOffset: START_OFFSET };
-        const module = ModuleRunner.#isExternal(url)
-            ? { externalize: url, type: "builtin" }
-            : Module.parse(await this.#invoke("fetchModule", [url, importer, options]));
+        const isShared = isPackage && this.#program.shares(url);
+        const fetched =
+            ModuleRunner.#isExternal(url) || isShared
+                ? { externalize: url, type: "builtin" }
+                : Module.parse(await this.#invoke("fetchModule", [url, importer, options]));
+
+        // import another package the server keeps external at its build, not at its source
+        const module =
+            isPackage && !isShared && "externalize" in fetched
+                ? { externalize: this.#resolve(url), type: fetched.type }
+                : fetched;
         const id = "externalize" in module ? module.externalize : module.id;
         this.#ids.set(url, id);
 
@@ -199,9 +217,11 @@ export class ModuleRunner {
         importer: string | undefined,
         stack: readonly string[],
     ): Promise<ModuleExports> {
-        // import a builtin, or a dependency at the file the server resolved it to from the app's root
+        // import a package the program shares as its instance, else a builtin or a build natively
         if ("externalize" in module) {
-            const imported = await ModuleRunner.#importNative(module.externalize, stack);
+            const imported = this.#program.shares(module.externalize)
+                ? await this.#program.module(module.externalize)
+                : await ModuleRunner.#importNative(module.externalize, stack);
             const exports = ModuleRunner.#exportsOf(imported, id);
             this.#exports.set(id, exports);
 
@@ -251,6 +271,11 @@ export class ModuleRunner {
         return exports;
     }
 
+    /** Resolve another package to its build, as the build's own directory finds it. */
+    #resolve(specifier: string): string {
+        return pathToFileURL(this.#program.loader.resolve(specifier, this.#directory)).href;
+    }
+
     /** Import a module natively, naming its import chain when it cannot. */
     static async #importNative(specifier: string, stack: readonly string[]): Promise<unknown> {
         try {
@@ -259,7 +284,7 @@ export class ModuleRunner {
             return imported;
         } catch (cause) {
             throw new TypeError(
-                `dependency '${specifier}' not found: imported by '${stack.slice(0, -1).join("' < '")}'`,
+                `dependency '${specifier}' did not load: imported by '${stack.slice(0, -1).join("' < '")}': '${String(cause)}'`,
                 { cause },
             );
         }
