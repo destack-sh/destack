@@ -8,7 +8,15 @@ import { Condition } from "../query/condition.ts";
 import { columnDigests } from "../query/statement.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import type { BlobEntry, BlobPlacement, BlobStorage, ContentStore } from "@destack/resource";
-import { canonicalize, Digest, type JsonValue, nth, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    Digest,
+    type DigestCrypto,
+    type JsonValue,
+    nth,
+    present,
+    schema,
+} from "@destack/schema";
 import type { Controller } from "../control/control.ts";
 import { blobTable } from "./table.ts";
 import { Now } from "../query/now.ts";
@@ -49,6 +57,17 @@ export interface BlobUpload {
     /** Read its bytes. */
     readonly open: () => Promise<AsyncIterable<Uint8Array>>;
 }
+
+/** How blobs to store are made. */
+export const BlobUpload = {
+    /** Take a JSON value's canonical form as an upload, as `BlobStore.writeJson` stores it. */
+    async json(value: JsonValue, crypto: DigestCrypto): Promise<BlobUpload> {
+        const bytes = new TextEncoder().encode(canonicalize(value));
+        const digest = await Digest.of(bytes, crypto);
+
+        return { digest, size: bytes.byteLength, open: async () => chunks(bytes) };
+    },
+};
 
 /** A partition's blobs in packs, each alive while a row's blob column or a lease references it. */
 export class BlobStore<Storage extends BlobStorage = BlobStorage> implements ContentStore {
