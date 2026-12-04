@@ -3,6 +3,7 @@ import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
 import { schema } from "@destack/schema";
 import type { ObjectType } from "./object.ts";
 import type { ObjectStore } from "../server/store.ts";
+import { ObjectError } from "../error/error.ts";
 
 /** The keys objects held before a rename, each resolving to its object until another takes it. */
 export const formerKey = defineTable(
@@ -89,18 +90,27 @@ export const FormerKey = {
         }
     },
 
-    /** Find the object that held a key before a rename, none for a key nobody held. */
-    async holder(
+    /** Find the object that held a key before a rename, in a scope if given. */
+    async find(
         view: Pick<Snapshot, "read">,
         type: ObjectType,
-        scope: string,
         key: string,
-    ): Promise<string | undefined> {
-        const found = await view
-            .read(formerKey)
-            .findFirst({ where: { scope, ...FormerKey.of(type), key } });
+        scope: string | undefined,
+    ): Promise<{ readonly scope: string; readonly id: string } | undefined> {
+        // read the holders, refusing a key several objects held
+        const found = await view.read(formerKey).findMany({
+            where: { ...(scope === undefined ? {} : { scope }), ...FormerKey.of(type), key },
+            limit: 2,
+        });
+        if (found.length > 1) {
+            throw ObjectError.of(
+                "KEY_INVALID",
+                `key '${key}' is invalid: several '${type.plural}' held it, so use an identifier`,
+            );
+        }
+        const [held] = found;
 
-        return found?.objectId;
+        return held === undefined ? undefined : { scope: held.scope, id: held.objectId };
     },
 
     /** Read a type's columns in the table. */

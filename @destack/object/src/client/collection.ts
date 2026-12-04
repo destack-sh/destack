@@ -246,7 +246,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const opened: Omit<ObjectQueryInput, "object" | "package"> = {
             ...options,
             scopes: "every",
-            where: this.object.address(reference.scope, reference.id),
+            where: this.object.match(reference.scope, reference.id),
             limit: 1,
         };
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
@@ -293,7 +293,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         options?: FindInput<Object, Objects, Options, Computed>,
     ): ObjectQuery<readonly FindResult<Object, Objects, Options>[]> {
         // read every object the references address, wherever the caller may read
-        const addressed = references.map(({ scope, id }) => this.object.address(scope, id));
+        const addressed = references.map(({ scope, id }) => this.object.match(scope, id));
         const opened: Omit<ObjectQueryInput, "object" | "package"> = {
             ...options,
             scopes: "every",

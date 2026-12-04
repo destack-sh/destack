@@ -68,6 +68,7 @@ export const ObjectError = defineErrorFamily({
         HOME_INVALID: {},
         INCLUDE_INVALID: {},
         INPUT_INVALID: { data: Issues },
+        KEY_INVALID: {},
         METHOD_INVALID: {},
         MOVE_INVALID: {},
         OBJECT_INVALID: {},

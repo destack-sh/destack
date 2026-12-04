@@ -1440,15 +1440,50 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // read the live holder of the key, else the object that held it before a rename
         const table: Table = this.table;
-        const row = await view.read(table).findFirst({ where: this.address(scope, value) });
+        const row = await view.read(table).findFirst({ where: this.match(scope, value) });
 
         return row === undefined
-            ? await FormerKey.holder(view, this, scope, value)
+            ? (await FormerKey.find(view, this, value, scope))?.id
             : schema.string().parse(row["id"]);
     }
 
+    /** Find the object a value names in any scope: by identifier, live key, or former key. */
+    async find(
+        view: Pick<Snapshot, "read">,
+        value: string,
+    ): Promise<{ readonly scope: string; readonly id: string } | undefined> {
+        // read the rows the value names live, refusing a key several scopes hold
+        const table: Table = this.table;
+        const rows = await view
+            .read(table)
+            .findMany({ where: this.match(undefined, value), limit: 2 });
+        const held = schema.array(schema.object({ scope: schema.string(), id: schema.string() }));
+        const live = held.parse(rows.map(({ scope, id }) => ({ scope, id })));
+        if (live.length > 1) {
+            throw ObjectError.of(
+                "KEY_INVALID",
+                `key '${value}' is invalid: several '${this.plural}' hold it, so use an identifier`,
+            );
+        }
+
+        // take the live holder, else the object that held a key before a rename
+        const [found] = live;
+        if (found !== undefined) {
+            return found;
+        } else if (this.identify(value) === "id") {
+            return undefined;
+        } else {
+            return await FormerKey.find(view, this, value, undefined);
+        }
+    }
+
+    /** Write the value that addresses an object: its key, else its identifier. */
+    address(row: Readonly<Record<string, unknown>>): string {
+        return this.readKey(row) ?? schema.string().parse(row["id"]);
+    }
+
     /** Match the object a value addresses, in a scope if given: by identifier, else by live key. */
-    address(scope: string | undefined, value: string): Condition {
+    match(scope: string | undefined, value: string): Condition {
         // match the identifier, a text key, or a reference key's identifier
         const field = this.identify(value);
         const isLive = field !== "id" && this.defersDeletion();

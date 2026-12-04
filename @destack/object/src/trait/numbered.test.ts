@@ -207,6 +207,28 @@ test("number issues per team", async () => {
     });
 });
 
+test("find teams by identifier, key and former key", async () => {
+    // serve alice's teams, then rename the tracker
+    await using objects = await TestObjectStore.open({
+        packages: [issuesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000321"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(issuesPackage);
+    const spaceId = objects.scope;
+    const tracker = await client.team.create({ spaceId, key: "TRK" });
+    await client.team.update({ spaceId, id: tracker.id, key: "TR" });
+
+    // find the tracker by each value that names it, and nothing by an unknown key
+    const reader = objects.database.snapshot();
+    const found = await Promise.all(
+        [tracker.id, "TR", "TRK", "ENG"].map((value) => team.find(reader, value)),
+    );
+
+    const held = { scope: spaceId, id: tracker.id };
+    expect(found).toEqual([held, held, held, undefined]);
+});
+
 test("keep imported numbers", async () => {
     // serve alice's tracker team
     await using objects = await TestObjectStore.open({
