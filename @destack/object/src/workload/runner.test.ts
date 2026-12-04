@@ -292,7 +292,12 @@ test("start and export telemetry", async () => {
     }).toEqual({
         started: [
             ["destack.workload.start"],
-            ["destack.workload.served", "destack.workload.started"],
+            [
+                "destack.health.changed",
+                "destack.health.changed",
+                "destack.workload.served",
+                "destack.workload.started",
+            ],
         ],
         settings: { [`${notes.id}/language`]: "de" },
         unauthorized: [
@@ -319,7 +324,12 @@ test("start and export telemetry", async () => {
                         "service.version": notes.version,
                     },
                 ],
-                events: ["destack.workload.served", "destack.workload.started"],
+                events: [
+                    "destack.health.changed",
+                    "destack.health.changed",
+                    "destack.workload.served",
+                    "destack.workload.started",
+                ],
             },
             {
                 url: "http://host.test/.destack/telemetry/v1/logs",
@@ -330,7 +340,13 @@ test("start and export telemetry", async () => {
                         "service.version": notes.version,
                     },
                 ],
-                events: ["destack.workload.stopped"],
+                events: [
+                    "destack.health.changed",
+                    "destack.health.changed",
+                    "destack.health.changed",
+                    "destack.health.changed",
+                    "destack.workload.stopped",
+                ],
             },
         ],
     });
