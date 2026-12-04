@@ -280,7 +280,7 @@ function ActionChoices(properties: {
             types: searched,
             limit: FOUND,
             ...(value.kind === "object" && value.where !== undefined ? { where: value.where } : {}),
-            scope: client?.$scope,
+            ...(client === undefined ? {} : { scope: () => client.$scope }),
         },
     );
     const choices = () => found.choices() ?? listed;
