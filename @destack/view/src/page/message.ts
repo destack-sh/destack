@@ -54,6 +54,8 @@ const previewRequest = schema.discriminatedUnion("destack", [
         properties: schema.jsonObject(),
         /** The axes a point's matrix lays it out along, null for the point alone. */
         matrix: MatrixAxes.nullable(),
+        /** Who plays a trajectory's start: the page itself, or its host with real input. */
+        start: schema.enum(["page", "host"]),
     }),
     schema.object({
         /** Change the shown point's properties. */

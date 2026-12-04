@@ -4,7 +4,7 @@ import type {
     Simulation,
     SimulationStep,
 } from "@destack/environment/simulation";
-import { Reference, type Scenario, type SetStep } from "@destack/scenario";
+import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
 import { JsonValue, schema } from "@destack/schema";
 import { Driver, inject } from "@destack/test";
@@ -155,8 +155,17 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
         // bind the steps to the preview's space in a preview, else to the run's space
         const address = host.kind === "preview" ? PREVIEW_ADDRESS : host.space;
+        const driver = new BrowserViewDriver(host.kind, screen, browser, simulation, address);
 
-        return new BrowserViewDriver(host.kind, screen, browser, simulation, address);
+        // take the start's steps with real input, as the scenario's own, but for the properties
+        //  and calls the view took as it opened
+        for (const step of Scenario.start(scenario)) {
+            if (!("set" in Object(step)) && !("call" in Object(step))) {
+                await driver.act(step);
+            }
+        }
+
+        return driver;
     }
 
     /** Close the page and its connection to the run's Chromium, keeping a shown page open. */
@@ -258,6 +267,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         const level = testHost().process.variables[LOG_LEVEL_VARIABLE];
         const query = new URLSearchParams({
             name: scenario.name,
+            start: "host",
             ...(scenario.globals === undefined
                 ? {}
                 : { globals: JSON.stringify(scenario.globals) }),

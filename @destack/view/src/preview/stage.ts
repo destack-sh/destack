@@ -247,6 +247,8 @@ export class Stage {
             matrix: MatrixAxes.nullable().parse(
                 JSON.parse(url.searchParams.get("matrix") ?? "null"),
             ),
+            // play the start on the page for a person's preview, unless a test's host plays it
+            start: url.searchParams.get("start") === "host" ? ("host" as const) : ("page" as const),
         };
         showing = showing.then(async () => {
             current = await show(
@@ -409,7 +411,7 @@ async function show(host: Omit<Page, "globals">, address: Address): Promise<Pres
     } else if (isPoint) {
         return showPoint(value, address.properties, page);
     } else {
-        return await showScenario(value, page);
+        return await showScenario(value, page, address.start);
     }
 }
 
@@ -501,6 +503,7 @@ function showPoint(
 async function showScenario(
     scenario: Scenario<unknown, unknown, unknown, unknown, JSX.Element>,
     page: Page,
+    player: Address["start"],
 ): Promise<Presentation> {
     // stage it with its start's properties, waiting by the page's clock
     const start = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
@@ -510,8 +513,10 @@ async function showScenario(
             page.environment.clock.setTimeout(resolve, milliseconds);
         });
 
-    // take the start's steps other than properties and opening calls, each once the page settles
-    for (const step of Scenario.start(scenario)) {
+    // take the start's steps other than properties and opening calls, each once the page settles,
+    //  unless the host takes them with real input
+    const started = player === "page" ? Scenario.start(scenario) : [];
+    for (const step of started) {
         if (!("set" in Object(step)) && !("call" in Object(step))) {
             await stage.screen.idle();
             await stage.act(StageStep.parse(step), wait);
