@@ -1,7 +1,7 @@
 import type { RevisionOptions } from "./target.ts";
 import { Caller, principal } from "@destack/access";
 import { setting, SettingValue } from "@destack/setting/object";
-import { buildRetention } from "@destack/stack/setting";
+import { buildRetention } from "@destack/installation/setting";
 import { BuildStore } from "@destack/build/store";
 import {
     type MethodContextOf,
@@ -14,14 +14,20 @@ import { ObjectError } from "@destack/object/error";
 import { account, Space, AccountReference } from "@destack/account/object";
 import { SpaceAddress } from "@destack/account/address";
 import type { GrantRequest } from "@destack/account/authentication";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import type { MountFetch, ObjectStore } from "@destack/object/server";
 import { BuildManifest } from "@destack/package/manifest";
 import type { PackageRelease } from "@destack/package";
 import { Digest, present, schema } from "@destack/schema";
 import { RequestId, Scope, Subject } from "@destack/sync";
-import { build, Build, BuildSource, compile, installationRevision } from "@destack/stack/object";
-import { StackError } from "@destack/stack/error";
+import {
+    build,
+    Build,
+    BuildSource,
+    compile,
+    installationRevision,
+} from "@destack/installation/object";
+import { InstallationError } from "@destack/installation/error";
 import { LIVE_STATES } from "@destack/workflow";
 
 /** The name of the limit on the pushes a machine sends into a space's builds. */
@@ -69,7 +75,10 @@ export function pushMount(builds: BuildStore): MountFetch {
 
         return await builds.fetch(request, mount, {
             pull: async () => {
-                throw StackError.of("BUILD_NOT_FOUND", "build for a machine to pull not found");
+                throw InstallationError.of(
+                    "BUILD_NOT_FOUND",
+                    "build for a machine to pull not found",
+                );
             },
             push: async () => {},
         });
@@ -146,7 +155,7 @@ export function implementBuild(options: BuildOptions) {
                         );
                         // refuse a release the space does not hold yet
                         if (store === undefined) {
-                            throw StackError.of(
+                            throw InstallationError.of(
                                 "RELEASE_BLOCKED",
                                 `cannot create a build of release '${image}': pull it into the build store first`,
                             );
@@ -156,7 +165,7 @@ export function implementBuild(options: BuildOptions) {
                         const root = await store.get((await store.image(image)).root);
                         const built = BuildManifest.package(root);
                         if (built.id !== source.package || built.version !== source.version) {
-                            throw StackError.of(
+                            throw InstallationError.of(
                                 "MANIFEST_INVALID",
                                 `image '${image}' is invalid: its root builds ${built.id} '${built.version}', not ${source.package} '${source.version}'`,
                             );
@@ -225,7 +234,7 @@ export function implementBuild(options: BuildOptions) {
                         image === null ||
                         (await options.space.builds.contains(image));
                     if (!isStored) {
-                        throw StackError.of(
+                        throw InstallationError.of(
                             "BUILD_NOT_FOUND",
                             `image '${image}' not found: it was not pushed to the space`,
                         );
@@ -240,7 +249,7 @@ export function implementBuild(options: BuildOptions) {
                     // refuse a release's build, as every release is built from a commit
                     const { source } = context.target;
                     if (source.kind !== "commit") {
-                        throw StackError.of(
+                        throw InstallationError.of(
                             "RELEASE_BLOCKED",
                             `cannot publish build '${context.target.id}': a release`,
                         );
@@ -285,7 +294,7 @@ async function cancel(
     // refuse a finished build
     const { target } = context;
     if (Build.isFinished(target)) {
-        throw StackError.of(
+        throw InstallationError.of(
             "BUILD_BLOCKED",
             `cannot cancel build '${target.id}': '${target.state}'`,
         );
@@ -330,7 +339,7 @@ async function publishRequest(
 
     return {
         delegate: principal.space.reference(Scope.universe.id, spaceId),
-        package: stackPackage.name,
+        package: installationPackage.name,
         space: SpaceAddress.of({ space: placed.name, handle: owner.handle }),
         permissions: [
             {

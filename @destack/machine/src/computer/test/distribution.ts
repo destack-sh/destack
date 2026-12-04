@@ -2,8 +2,7 @@ import { fixtureGraph } from "@destack/build/test";
 import { Account, account } from "@destack/account/object";
 import type { Environment } from "@destack/environment";
 import { fileURLToPath } from "node:url";
-import type { StackRelease } from "@destack/account/object";
-import type { PlatformDefinition } from "@destack/account/server";
+import type { Home } from "@destack/account/object";
 import type { ReleaseRegistry } from "@destack/universe";
 import { type LocalBuildStore, Workspace } from "@destack/build";
 import { BuildStore, RemoteBuildStore } from "@destack/build/store";
@@ -11,8 +10,9 @@ import { ObjectCollection } from "@destack/object/client";
 import { Scope } from "@destack/sync";
 import { BuildLayer } from "@destack/package/manifest";
 import { testStore } from "@destack/build/test";
-import { FORGE_INSTALLATION } from "@destack/forge/package";
-import { InstallationMount, PackageMount } from "@destack/object";
+import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
+import installationPackage from "@destack/installation/package";
+import { InstallationMount, PackageMount, SpaceMount } from "@destack/object";
 import {
     DistributionManifest,
     DistributionPlatform,
@@ -22,7 +22,7 @@ import {
 } from "@destack/package";
 import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import registryPackage from "@destack/registry/package";
-import { Digest, found, present, schema, Version } from "@destack/schema";
+import { Digest, found, type Identifier, present, schema, Version } from "@destack/schema";
 import { inject, onTestFinished } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { COMPUTER_RUNTIMES } from "../computer.ts";
@@ -66,10 +66,7 @@ export const RUNTIME_PACKAGE = "@destack/machine";
 /** The program people's computers run, which a distribution ships beside the runtime. */
 export const DESKTOP_PACKAGE = "@destack/desktop";
 
-/** The fixture package declaring the stacks spaces are born with, as the platform's does. */
-export const STACK_FIXTURE = "stack";
-
-/** The fixture start page the stack fixture installs in every person's home. */
+/** The fixture Home every space installs, which installs the services it depends on. */
 export const START_FIXTURE = "start";
 
 /** How long a machine's directory may take to list a new organization: 30 s, a few syncs. */
@@ -84,13 +81,11 @@ const FORGE_MILLISECONDS = 30_000;
 /** The publisher of a scope's packages: a person managing or publishing for its account. */
 export type TestPublisher = Pick<Machine, "fetch">;
 
-/** What a test computer ships: the platform's stacks, what they install, and other builds. */
+/** What a test computer ships: the platform, the fixture Home and other builds. */
 export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
-    /** The stacks spaces are born with by kind. */
-    readonly stacks: PlatformDefinition["stacks"];
-    /** The stack each region's home runs. */
-    readonly home: StackRelease;
-    /** The root builds of the bundled releases: the platform's members, stacks and given builds. */
+    /** The app every space installs at its creation: the fixture Home the distribution ships. */
+    readonly home: Home;
+    /** The root builds of the bundled releases: the platform's, the Home's and the given ones. */
     readonly builds: readonly BuildReader[];
     /** The manifest of the releases the distribution ships, each with its role. */
     readonly manifest: DistributionManifest;
@@ -104,18 +99,16 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     /** The layers this process writes or wrote, by their releases, each written once. */
     static readonly #distributed = new Map<string, Promise<string>>();
 
-    /** Take the stacks, the builds, the bundled releases, their platform, layer and store. */
+    /** Take the Home, the builds, the bundled releases, their platform, layer and store. */
     private constructor(
-        stacks: PlatformDefinition["stacks"],
-        home: StackRelease,
+        home: Home,
         builds: readonly BuildReader[],
         manifest: DistributionManifest,
         platform: DistributionPlatform,
         layer: BuildLayer,
         store: LocalBuildStore,
     ) {
-        // set the stacks, the region homes', the builds, the bundled releases, their layer and their store
-        this.stacks = stacks;
+        // set the Home, the builds, the bundled releases, their layer and their store
         this.home = home;
         this.builds = builds;
         this.manifest = manifest;
@@ -124,7 +117,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         this.#store = store;
     }
 
-    /** Ship the run's images of the platform and its stacks, and the builds a test adds. */
+    /** Ship the run's images of the platform and the fixture Home, and the builds a test adds. */
     static async build(
         host: Environment<"files" | "process" | "host">,
         given: readonly BuildReader[] = [],
@@ -137,15 +130,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const imageOf = (name: string) => present(built[name], `the run's image of ${name}`);
         const read = async (name: string) => store.root(imageOf(name));
 
-        // select the stacks spaces are born with
-        const stack = await read(STACK_FIXTURE);
-        const stacks = {
-            home: TestDistribution.following(stack, "HOME_STACK"),
-            space: TestDistribution.following(stack, "SPACE_STACK"),
-        };
-        const regionHome = stacks.home;
+        // install the fixture Home the distribution ships in every space
+        const start = BuildManifest.package((await read(START_FIXTURE)).manifest);
+        const home = { packageId: start.id, source: { kind: "distribution" as const } };
 
-        // ship the computers' own release, the stacks, the packages they install, and the builds the test adds
+        // ship the computers' own release, the platform's packages, the fixture Home, and the builds the test adds
         const extra = await Promise.all(
             given.map((build) => TestDistribution.#imageAt(build, store)),
         );
@@ -171,8 +160,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         opened.move();
 
         return new TestDistribution(
-            stacks,
-            regionHome,
+            home,
             builds,
             { releases, isLayered: true },
             target,
@@ -216,15 +204,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const layer = await TestDistribution.layer(images, this.#store);
         const manifest = { ...this.manifest, releases: releases.map((each) => each.release) };
 
-        return new TestDistribution(
-            this.stacks,
-            this.home,
-            builds,
-            manifest,
-            platform,
-            layer,
-            this.#store,
-        );
+        return new TestDistribution(this.home, builds, manifest, platform, layer, this.#store);
     }
 
     /** Make another image of a build at another version, with the builds it runs with. */
@@ -265,7 +245,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return await store.root(image);
     }
 
-    /** Read the digests of the run's images by name: the platform, the stacks and the fixtures. */
+    /** Read the digests of the run's images by name: the platform and the fixtures. */
     static built(
         variables: Readonly<Record<string, string>> = {},
     ): Readonly<Record<string, Digest>> {
@@ -339,6 +319,43 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return await this.#store.putImage(image);
     }
 
+    /** Install the forge in a home as a person once, as a first publish does, until served. */
+    static async forge(
+        home: Identifier<"space">,
+        person: TestPublisher,
+        machine: Machine,
+    ): Promise<void> {
+        // find the forge in the home as the person
+        const { directory, environment } = machine;
+        const endpoint = await directory.locate(home, environment.clock.now());
+        const stacks = ObjectCollection.http(
+            installationPackage,
+            {
+                url: `${SpaceMount.url(endpoint.url, home)}${PackageMount.path(installationPackage.id)}`,
+                fetch: person.fetch(installationPackage.id, { partition: home }),
+            },
+            environment,
+        );
+        const [installed] = await stacks.installation.findMany({
+            scope: home,
+            where: { name: FORGE_INSTALLATION },
+        });
+
+        // install the machine's release when missing
+        if (installed === undefined) {
+            await stacks.installation.create({
+                scope: home,
+                packageId: forgePackage.id,
+                name: FORGE_INSTALLATION,
+                source: { kind: "distribution" },
+            });
+        }
+
+        // wait until the home serves its forge
+        const space = await machine.space(home);
+        await space.waitServed(FORGE_INSTALLATION, environment.clock.timeout(FORGE_MILLISECONDS));
+    }
+
     /** Publish an image in the run's store into its root package's forge as its publisher. */
     async publish(image: Digest, publisher: TestPublisher, machine: Machine): Promise<Digest> {
         // read the image's root build
@@ -357,13 +374,12 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const located = Account.home(accountId);
         const home = schema.identifier("space").parse(located);
 
-        // wait until the home serves its forge
-        const space = await machine.space(home);
-        await space.waitServed(FORGE_INSTALLATION, environment.clock.timeout(FORGE_MILLISECONDS));
+        // install the forge in the home as the publisher, as a first publish does
+        const endpoint = await directory.locate(home, environment.clock.now());
+        await TestDistribution.forge(home, publisher, machine);
 
         // call the forge below its installation in the home as the publisher, bound to the home
         const fetch = publisher.fetch(registryPackage.id, { partition: home });
-        const endpoint = await directory.locate(home, environment.clock.now());
         const origin = InstallationMount.url(endpoint.url, home, FORGE_INSTALLATION);
         const url = `${origin}${PackageMount.path(registryPackage.id)}`;
 
@@ -380,7 +396,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return image;
     }
 
-    /** List the run's images a distribution ships: the platform, its stacks, builtins and more. */
+    /** List the run's images a distribution ships: the platform, the Home, builtins and more. */
     static async bundled(
         store: Pick<LocalBuildStore, "get" | "image">,
         built: Readonly<Record<string, Digest>>,
@@ -388,13 +404,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     ): Promise<Digest[]> {
         // take the named packages' images and the given ones
         const imageOf = (name: string) => present(built[name], `the run's image of ${name}`);
-        const named = [
-            RUNTIME_PACKAGE,
-            ...PLATFORM_PACKAGES,
-            DESKTOP_PACKAGE,
-            STACK_FIXTURE,
-            START_FIXTURE,
-        ];
+        const named = [RUNTIME_PACKAGE, ...PLATFORM_PACKAGES, DESKTOP_PACKAGE, START_FIXTURE];
         const images = [...named.map((name) => imageOf(name)), ...given];
 
         // ship every builtin's and library's image too, as a platform build does
@@ -508,19 +518,6 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const members = new Map([...imaged].map(([name, { image }]) => [name, image] as const));
 
         return { image: found(members, opened.root.name), members };
-    }
-
-    /** Follow a stack's export as the distribution ships it. */
-    static following(reader: BuildReader, exported: string): StackRelease {
-        const { id } = BuildManifest.package(reader.manifest);
-
-        return {
-            packageId: id,
-            version: { kind: "distribution" },
-            export: exported,
-            settings: {},
-            routes: {},
-        };
     }
 
     /** Close the run's build store. */

@@ -19,7 +19,7 @@ import {
     schema,
     Version,
 } from "@destack/schema";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import { Scope } from "@destack/sync";
 import { type SimulatedTelemetry, SimulationStep } from "@destack/environment/simulation";
 import type { Driver } from "@destack/test";
@@ -114,7 +114,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     readonly members: Member[] = [];
     /** The installed package's object types by name, with the stack's role. */
     readonly #objects = new Map<string, { type: ObjectType; packageId: PackageId }>([
-        [role.name, { type: role, packageId: stackPackage.id }],
+        [role.name, { type: role, packageId: installationPackage.id }],
     ]);
     /** The identifiers each call bound, by name, in call order. */
     readonly #bound = new Map<string, JsonValue[]>();
@@ -359,7 +359,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const { world } = this.home;
         const environment = world.simulation.environment(node);
         const installed = [...this.#objects.values()].filter(
-            ({ packageId }) => packageId !== stackPackage.id,
+            ({ packageId }) => packageId !== installationPackage.id,
         );
         const packages = [...new Set(installed.map(({ packageId }) => packageId))];
         const [packageId] = packages;
@@ -660,11 +660,15 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const { device, endpoint } = this.home;
         const elevated = await this.home.elevate(MOVE_STEP_UP);
         const { credential: user } = await device.session(elevated.id);
-        const token = await user.token(stackPackage.id, { partition: spaceId }, MOVE_STEP_UP);
+        const token = await user.token(
+            installationPackage.id,
+            { partition: spaceId },
+            MOVE_STEP_UP,
+        );
         const stack = ObjectCollection.http(
-            stackPackage,
+            installationPackage,
             {
-                url: `${SpaceMount.url(endpoint, spaceId)}${PackageMount.path(stackPackage.id)}`,
+                url: `${SpaceMount.url(endpoint, spaceId)}${PackageMount.path(installationPackage.id)}`,
                 headers: { authorization: `Bearer ${token}` },
             },
             device.environment,

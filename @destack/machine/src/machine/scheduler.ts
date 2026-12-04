@@ -4,7 +4,7 @@ import type { SelectRecord } from "@destack/db";
 import type { ObjectWatch, Decision } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { ObjectReference, RequestId, Scope } from "@destack/sync";
-import { transfer } from "@destack/stack/object";
+import { transfer } from "@destack/installation/object";
 
 /** The scheduler of served spaces onto the machines the universe decides for their tenancy. */
 export const Scheduler = {

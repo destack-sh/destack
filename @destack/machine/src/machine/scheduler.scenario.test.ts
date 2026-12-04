@@ -5,7 +5,7 @@ import { eq } from "@destack/db";
 import { Scope } from "@destack/sync";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { transfer } from "@destack/stack/object";
+import { transfer } from "@destack/installation/object";
 import accountPackage from "@destack/account/package";
 import { ids, TestSpace } from "../test/index.ts";
 

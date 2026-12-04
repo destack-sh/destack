@@ -1,4 +1,4 @@
-import { Installation, database } from "@destack/stack/object";
+import { database } from "@destack/installation/object";
 import type { Random } from "@destack/environment";
 import { and, type DatabaseKind, type DatabaseState } from "@destack/db";
 import {
@@ -18,7 +18,7 @@ import { PartitionName } from "./runtime/index.ts";
 import { type ContentStore, Plan, type ResourceRecord } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { Bearer } from "@destack/access/token";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 import { MachineError } from "../error/index.ts";
 
 /** The namespace of the space's database in the space object's storage. */
@@ -128,7 +128,7 @@ export class DurableObjectSpaceDatabaseHost implements DatabaseHost {
         desired: readonly DatabaseState[],
     ): Promise<DatabaseHandle> {
         if ((await this.#object(record)) !== undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "DATABASE_DENIED",
                 `database '${record.id}' is forbidden: facet workload only`,
             );
@@ -247,11 +247,7 @@ export class DurableObjectSpaceDatabaseHost implements DatabaseHost {
             .from(database.table)
             .where(and(database.inScope(scope), database.withIds([record.id])));
         const manager = row?.manager ?? null;
-        const applications =
-            manager === null
-                ? new Set<string>()
-                : await Installation.applications(this.#records.snapshot(), [manager]);
-        if (manager === null || !applications.has(manager)) {
+        if (manager === null) {
             return undefined;
         }
 

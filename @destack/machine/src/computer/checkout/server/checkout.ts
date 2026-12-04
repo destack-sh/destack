@@ -7,9 +7,9 @@ import {
 } from "@destack/environment";
 import type { Controller } from "@destack/db/database";
 import { assignment, placement } from "@destack/account/object";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import { RequestId } from "@destack/sync";
-import { type Installation, installation } from "@destack/stack/object";
+import { type Installation, installation } from "@destack/installation/object";
 import type { Builder } from "../../build.ts";
 import { type AccessContext, principal } from "@destack/access";
 import type { CommandHost } from "../../process/command.ts";
@@ -37,7 +37,7 @@ import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { DevelopmentPath, OriginPath } from "@destack/package";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 
 /** The lockfile Bun writes at a workspace's root. */
 const LOCKFILE = "bun.lock";
@@ -214,13 +214,13 @@ export class CheckoutServer {
             when: { machineId: { isNotNull: true }, deletedAt: { isNull: true } },
             concurrency: Infinity,
             follow: async (rows, following) => {
-                // develop the installation, again at each change of its selection
+                // develop the installation, again at each change of its source
                 let row: Installation | undefined = Table.record(
                     installation.table,
                     present(rows[0], "a developed installation"),
                 );
                 while (row !== undefined && !following.signal.aborted) {
-                    // develop the selected checkout until the selection changes
+                    // develop the selected checkout until the source changes
                     const current = row;
                     const stop = new AbortController();
                     const signal = AbortSignal.any([following.signal, stop.signal]);
@@ -231,11 +231,11 @@ export class CheckoutServer {
                     following.synced();
 
                     // read the row again at each change, stopping once it selects another checkout
-                    let selected = canonicalize(current.selection);
+                    let selected = canonicalize(current.source);
                     while (
                         row !== undefined &&
                         !following.signal.aborted &&
-                        selected === canonicalize(current.selection)
+                        selected === canonicalize(current.source)
                     ) {
                         await (isDeveloping
                             ? Promise.race([following.changed(), developing])
@@ -244,7 +244,7 @@ export class CheckoutServer {
                             .snapshot()
                             .read(installation.table)
                             .findFirst({ where: { id: current.id, deletedAt: { isNull: true } } });
-                        selected = row === undefined ? "" : canonicalize(row.selection);
+                        selected = row === undefined ? "" : canonicalize(row.source);
                     }
                     stop.abort();
                     await developing;
@@ -260,18 +260,18 @@ export class CheckoutServer {
         signal: AbortSignal,
     ): Promise<void> {
         // read the selected checkout of this machine, and its package's directory
-        const { selection } = installed;
-        if (selection.kind !== "checkout" || selection.machine !== this.machine.id) {
+        const { source } = installed;
+        if (source.kind !== "checkout" || source.machine !== this.machine.id) {
             return;
         }
         const row = await this.machine.database
             .snapshot()
             .read(checkout.table)
-            .findFirst({ where: { id: selection.checkout } });
+            .findFirst({ where: { id: source.checkout } });
         if (row === undefined) {
             throw MachineError.of(
                 "CHECKOUT_NOT_FOUND",
-                `checkout '${selection.checkout}' not found: installation '${installed.id}' selects it`,
+                `checkout '${source.checkout}' not found: installation '${installed.id}' selects it`,
             );
         }
         const directory = await new Git(this.host).member(row.directory, installed.packageId);
@@ -483,7 +483,7 @@ export class CheckoutServer {
             .findFirst({ where: { id: installed.id } });
         const { scope, id, generation } = present(current, `installation '${installed.id}'`);
         const space = schema.identifier("space").parse(scope);
-        const stack = await this.machine.connect(stackPackage, space);
+        const stack = await this.machine.connect(installationPackage, space);
         await stack.installation.observe({
             scope,
             id,
@@ -537,7 +537,7 @@ export class CheckoutServer {
         }
         // ask the serving machine to wait for a development server still starting
         else if (development.status === "starting") {
-            throw StackError.of(
+            throw InstallationError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation '${id.data}' is unavailable: its development server is starting`,
                 { data: { retryAfter: STARTING_RETRY_MILLISECONDS } },

@@ -1,4 +1,4 @@
-import { installation, Installation } from "@destack/stack/object";
+import { installation, Installation } from "@destack/installation/object";
 import {
     AccessContext,
     Caller,

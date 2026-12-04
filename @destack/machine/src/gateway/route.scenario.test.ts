@@ -1,7 +1,7 @@
 import { PackageId } from "@destack/package";
 import { found } from "@destack/schema";
 import { ROUTE_HEADER } from "@destack/object/workload";
-import { route } from "@destack/stack/object";
+import { route } from "@destack/installation/object";
 import { TestRoute } from "../test/route.ts";
 import { expect, refusal, test } from "@destack/test";
 import { type RouteAction, RouteRequest } from "./route.ts";
@@ -42,9 +42,9 @@ test("apply the most specific rule", async () => {
     const hostname = found(fixture.hostnames, fixture.accountId).name;
     const installation = { id: found(fixture.installations, first) };
 
-    // declare an API whose writes and previews go to their own rules, a moved blog, a docs mirror and the home view
-    await fixture.apply(first, {
-        api: {
+    // route an API whose writes and previews go to their own rules, a moved blog, a docs mirror and the home view
+    await fixture.create(first, [
+        {
             hostname,
             path: "/api",
             match: "prefix",
@@ -69,7 +69,7 @@ test("apply the most specific rule", async () => {
                 },
             ],
         },
-        old: {
+        {
             hostname,
             path: "/blog",
             match: "prefix",
@@ -87,7 +87,7 @@ test("apply the most specific rule", async () => {
                 },
             ],
         },
-        docs: {
+        {
             hostname,
             path: "/docs",
             match: "prefix",
@@ -98,20 +98,21 @@ test("apply the most specific rule", async () => {
                 },
             ],
         },
-        home: {
+        {
             hostname,
             path: "/",
             match: "prefix",
             installation,
             rules: [{ entry: { kind: "view", view: "notes" } }],
         },
-    });
+    ]);
     const rows = await fixture
         .database(first)
-        .select({ id: route.table.id, managerName: route.table.managerName })
+        .select({ id: route.table.id, path: route.table.path })
         .from(route.table);
-    const declared = (name: string) =>
-        found(new Map(rows.map((row) => [row.managerName, row.id])), name);
+    const paths = { api: "/api", old: "/blog", docs: "/docs", home: "/" } as const;
+    const declared = (name: keyof typeof paths) =>
+        found(new Map(rows.map((row) => [row.path, row.id])), paths[name]);
 
     // act on a request as routed to a route, the installation declaring the notes mount at /feed
     const mount = {
@@ -121,7 +122,7 @@ test("apply the most specific rule", async () => {
         path: "/feed",
     };
     const act = async (
-        name: string | undefined,
+        name: keyof typeof paths | undefined,
         path: string,
         init: RequestInit = {},
         mounts = [mount],

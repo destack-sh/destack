@@ -1,6 +1,6 @@
 import { testHost } from "@destack/test/host";
 import { NpmMirror } from "./npm.ts";
-import { bucket, installation, Installation, Instance } from "@destack/stack/object";
+import { bucket, installation, Installation, Instance } from "@destack/installation/object";
 import {
     type InstanceOf,
     type ObjectType,
@@ -32,7 +32,7 @@ import { ObjectCollection } from "@destack/object/client";
 import { type Digest, Identifier, nth, schema, present } from "@destack/schema";
 import type { HostListening, HostSocketAttachment, SocketRefusal } from "@destack/object/workload";
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import { Scope } from "@destack/sync";
 import { inject, onTestFinished } from "@destack/test";
 import { Universe } from "@destack/universe";
@@ -85,8 +85,8 @@ const RECEIVE_MILLISECONDS = 10_000;
 /** The wait for a space to get ready: 30 s, nine restarts of about a second, tripled under load. */
 const READY_MILLISECONDS = 30_000;
 
-/** How long an install may take to apply: 2 min, as a space pulls an app's closure in ~30 s. */
-const INSTALL_MILLISECONDS = 120_000;
+/** How long an install may take to apply: 45 s, a ~30 s pull inside a scenario's 60 s. */
+const INSTALL_MILLISECONDS = 45_000;
 
 /** What a test computer's resources live as long as: the test, or a fixture world's build. */
 type Defer = (cleanup: () => Promise<void> | void) => void;
@@ -331,7 +331,6 @@ export class TestComputer implements AsyncDisposable {
             simulation,
             distribution: distribution.distribution,
             layer: distribution.layer,
-            stacks: distribution.stacks,
             home: distribution.home,
             ...(restored.storage === undefined ? {} : { storage: restored.storage }),
             ...(restored.world === undefined ? {} : { world: restored.world }),
@@ -706,6 +705,13 @@ export class TestComputer implements AsyncDisposable {
                     await home.ready(Account.home(accountId));
                 }
 
+                // install the forge in the platform's home as its operator, as the platform's seed does
+                const platform = await world.universe.platformHome();
+                await home.ready(platform);
+                await world.simulation.wait(
+                    TestDistribution.forge(platform, await world.universe.operator(), home.machine),
+                );
+
                 // publish each fixture the host lacks, then install it in the owner's home
                 const sent = new Set<string>();
                 for (const { fixture, name } of installs) {
@@ -844,13 +850,15 @@ export class TestComputer implements AsyncDisposable {
         accountId: Identifier<"account">,
         name: string,
     ): Promise<Identifier<"space">> {
-        // create the space on the machine as the person
+        // create the space on the machine as the person, moving the world's time until it answers
         const session = await this.device.session(login);
-        const created = await session.client(accountPackage).space.create({
-            accountId,
-            name,
-            machine: this.machine.id,
-        });
+        const created = await this.world.simulation.wait(
+            session.client(accountPackage).space.create({
+                accountId,
+                name,
+                machine: this.machine.id,
+            }),
+        );
 
         // wait until the machine serves it
         await this.ready(created.id);
@@ -885,7 +893,7 @@ export class TestComputer implements AsyncDisposable {
             readonly package: Pick<PackageVersion, "id" | "version">;
         },
     ): Promise<Identifier<"bucket">> {
-        // request the bucket in the space, as the space's stack declares it
+        // request the bucket in the space, as an installation declares it
         const database = (await this.machine.space(spaceId)).database;
         const id = Identifier.create("bucket", this.environment);
         const now = this.clock.now();
@@ -935,15 +943,15 @@ export class TestComputer implements AsyncDisposable {
     ): Promise<string> {
         const { credential } = await this.device.session(login);
 
-        return await credential.token(stackPackage.id, { partition: spaceId }, stepUp);
+        return await credential.token(installationPackage.id, { partition: spaceId }, stepUp);
     }
 
     /** Connect to the stack package of a space at this computer's endpoint with an access token. */
     stack(spaceId: Identifier<"space">, token: string) {
         return ObjectCollection.http(
-            stackPackage,
+            installationPackage,
             {
-                url: `${SpaceMount.url(this.endpoint, spaceId)}${PackageMount.path(stackPackage.id)}`,
+                url: `${SpaceMount.url(this.endpoint, spaceId)}${PackageMount.path(installationPackage.id)}`,
                 headers: { authorization: `Bearer ${token}` },
             },
             this.device.environment,
@@ -952,7 +960,10 @@ export class TestComputer implements AsyncDisposable {
 
     /** Publish an image in the run's store on the computer's machine, the owner's by default. */
     async publish(image: Digest, publisher: TestPublisher = this.world.owner): Promise<void> {
-        await this.world.distribution.publish(image, publisher, this.machine);
+        // move the world's time while the publish waits on the world
+        await this.world.simulation.wait(
+            this.world.distribution.publish(image, publisher, this.machine),
+        );
     }
 
     /** Install a build's bundled or published release in a space as a person, until applied. */
@@ -961,7 +972,6 @@ export class TestComputer implements AsyncDisposable {
         spaceId: Identifier<"space">,
         build: BuildReader,
         name: string,
-        options: { readonly isolation?: "sandbox" | "host" } = {},
     ): Promise<InstanceOf<typeof installation>> {
         // follow the distribution where this build is the distribution's, else pin its release
         const released = BuildManifest.package(build.manifest);
@@ -969,7 +979,7 @@ export class TestComputer implements AsyncDisposable {
         const release = this.machine.distribution.release(released.id);
         const isDistribution =
             release !== undefined && (await this.machine.builds.image(release.image)).root === root;
-        const selection = isDistribution
+        const source = isDistribution
             ? ({ kind: "distribution" } as const)
             : ({ kind: "release", version: released.version } as const);
 
@@ -978,9 +988,8 @@ export class TestComputer implements AsyncDisposable {
         const created = await service.installation.create({
             scope: spaceId,
             packageId: released.id,
-            selection,
+            source,
             name,
-            ...options,
         });
         await this.#waitInstalled(spaceId, created.id, name);
 
@@ -1005,7 +1014,7 @@ export class TestComputer implements AsyncDisposable {
         await service.installation.update({
             scope: spaceId,
             id: installed.id,
-            selection: { kind: "release", version },
+            source: { kind: "release", version },
         });
         await this.#waitInstalled(spaceId, installed.id, name);
 
@@ -1017,9 +1026,9 @@ export class TestComputer implements AsyncDisposable {
         const { device } = this;
 
         return ObjectCollection.http(
-            stackPackage,
+            installationPackage,
             (await device.session(login)).endpoint(
-                stackPackage.id,
+                installationPackage.id,
                 await device.host({ space: spaceId }).catch((error: unknown) => {
                     throw this.#failure(`space ${spaceId} did not locate`, error);
                 }),

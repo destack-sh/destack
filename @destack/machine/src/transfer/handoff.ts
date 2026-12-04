@@ -13,11 +13,11 @@ import type { Runtime } from "../runtime/index.ts";
 import { ResourceId, type Rewrapper, type BlobEntry } from "@destack/resource";
 import { Tarball } from "@destack/package/archive";
 import { Recipient } from "@destack/identity";
-import { type Fence, snapshot, type Transfer } from "@destack/stack/object";
+import { type Fence, snapshot, type Transfer } from "@destack/installation/object";
 import { SpaceTransfer } from "./transfer.ts";
-import stackPackage, { HANDOFF_PATH } from "@destack/stack/package";
+import installationPackage, { HANDOFF_PATH } from "@destack/installation/package";
 import type { ProviderIndex } from "../resource/resource.ts";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 
 /** How a target calls a source's handoff. */
 interface HandoffCall {
@@ -97,7 +97,7 @@ export const Handoff = {
         environment: Environment,
     ): Handoff {
         // call the source's stack package and its handoff mount below it
-        const stack = ObjectCollection.http(stackPackage, { url, fetch }, environment);
+        const stack = ObjectCollection.http(installationPackage, { url, fetch }, environment);
         const mount = `${url}${HANDOFF_PATH}`;
         const send = async (request: Request): Promise<Response> => {
             // refuse a failed answer as the source answered it
@@ -270,7 +270,10 @@ export function handoffMount(options: HandoffOptions): MountFetch {
         const url = new URL(request.url);
         const parsed = HandoffPath.parse(url.pathname);
         if (parsed === undefined) {
-            throw StackError.of("HANDOFF_NOT_FOUND", `handoff at '${url.pathname}' not found`);
+            throw InstallationError.of(
+                "HANDOFF_NOT_FOUND",
+                `handoff at '${url.pathname}' not found`,
+            );
         }
         const { spaceId, part, rest } = parsed;
         const record = await SourceHandoff.requireTarget(options.database, spaceId, caller);
@@ -342,7 +345,10 @@ export function handoffMount(options: HandoffOptions): MountFetch {
         }
         // refuse any other request
         else {
-            throw StackError.of("HANDOFF_NOT_FOUND", `handoff at '${url.pathname}' not found`);
+            throw InstallationError.of(
+                "HANDOFF_NOT_FOUND",
+                `handoff at '${url.pathname}' not found`,
+            );
         }
     };
 }
@@ -365,7 +371,7 @@ class HandoffContent {
         const known = this.#read.get(record.scope);
         const isKnown = known?.transfer === record.id && known.digests.has(digest);
         if (!isKnown && !(await this.blobs(record)).has(digest)) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "BLOB_NOT_FOUND",
                 `blob '${digest}' referenced by a row of '${record.scope}' not found`,
             );
@@ -406,7 +412,7 @@ export const SourceHandoff = {
         const record = await SpaceTransfer.readActive(database, spaceId);
         const acting = new Set([caller.subject, ...caller.actors].map((subject) => subject.id));
         if (!acting.has(record.target.id)) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "TRANSFER_TO_CALLER_NOT_FOUND",
                 "transfer of this space to a machine the caller acts for not found",
             );
@@ -428,7 +434,7 @@ export const SourceHandoff = {
         // refuse a resource without a record in the space
         const found = await providers.find(context, input.spaceId, input.resourceId);
         if (found === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "RESOURCE_NOT_FOUND",
                 `resource '${input.resourceId}' of this space not found`,
             );
@@ -481,7 +487,7 @@ export const SourceHandoff = {
                     },
                 });
             if (row === undefined) {
-                throw StackError.of(
+                throw InstallationError.of(
                     "SNAPSHOT_NOT_FOUND",
                     `snapshot of '${input.resourceId}' requested for the recipient not found`,
                 );
@@ -499,7 +505,10 @@ export const SourceHandoff = {
     async requireFenced(database: DatabaseConnection, spaceId: Identifier<"space">): Promise<void> {
         const chain = await Scope.chain(database.snapshot(), spaceId);
         if (Scope.fenced(chain) === undefined) {
-            throw StackError.of("FENCE_BLOCKED", "cannot transfer the space: not fenced yet");
+            throw InstallationError.of(
+                "FENCE_BLOCKED",
+                "cannot transfer the space: not fenced yet",
+            );
         }
     },
 };

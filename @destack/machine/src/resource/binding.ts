@@ -11,14 +11,12 @@ import {
     installationRevision,
     type InstallationRevision,
     type ResourceRequirement,
-} from "@destack/stack/object";
+} from "@destack/installation/object";
 import { placement, Space, space } from "@destack/account/object";
-import { MAIN_DATABASE } from "@destack/stack/declare";
+import { MAIN_DATABASE } from "@destack/installation/declare";
 import {
     type BindingKind,
     type BindingSelection,
-    type BindingTarget,
-    type InstallationBindings,
     type MethodContext,
     type ObjectType,
     Provisioned,
@@ -40,7 +38,7 @@ import {
 } from "@destack/object/server";
 import type { BuildReader } from "@destack/package/manifest";
 import { Digest, type Identifier, type JsonObject, present, schema } from "@destack/schema";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 
 /** A resource kind bindings target, whose providers provision its objects. */
 export interface ResourceBindingKind extends BindingKind<ResourceType<typeof space>> {
@@ -138,7 +136,7 @@ export class Binder {
                         ),
                     );
                     if (isDeclared) {
-                        throw StackError.of(
+                        throw InstallationError.of(
                             "DATABASE_BLOCKED",
                             `cannot delete the data of package '${packageId}': declared by an installation`,
                         );
@@ -173,63 +171,6 @@ export class Binder {
             declaration.provisioned === true ||
             this.#kinds.some((each) => each.kind.has(declaration))
         );
-    }
-
-    /** Resolve the targets an installation's declared bindings name to the records they select. */
-    async resolve(bindings: InstallationBindings, plan: StackPlan): Promise<InstallationBindings> {
-        // resolve each binding's target with its version and state
-        const entries = await Promise.all(
-            Object.entries(bindings).map(async ([packageId, names]) => {
-                const resolved = await Promise.all(
-                    Object.entries(names).map(async ([name, declared]) => {
-                        const target = await this.#resolveTarget(declared, plan);
-
-                        return [name, { ...declared, target }] as const;
-                    }),
-                );
-
-                return [packageId, Object.fromEntries(resolved)] as const;
-            }),
-        );
-
-        return Object.fromEntries(entries);
-    }
-
-    /** Resolve a binding's target to another space's installation or a record of the space. */
-    async #resolveTarget(declared: BindingSelection, plan: StackPlan): Promise<BindingTarget> {
-        // take an installation of another space by its name as it stands there, unpinned
-        const { target } = declared;
-        if ("spaceId" in target) {
-            if (target.spaceId === plan.stack.scope || declared.version !== undefined) {
-                throw StackError.of(
-                    "DEFINITION_INVALID",
-                    `binding of '${target.name}' is invalid: must select an installation of another space by name, without a version`,
-                );
-            }
-
-            return target;
-        }
-        // resolve a record the stack declares by its name, a resource among the resource types
-        else if ("name" in target) {
-            const object = this.#object(target.type, plan);
-            const id = schema.anyIdentifier().parse(await plan.require(object, target.name));
-
-            return { type: target.type, id };
-        }
-        // require an existing target within the destination space
-        else {
-            const object = this.#object(target.type, plan);
-            const [existing] = await plan.transaction
-                .read(object.table)
-                .findMany({ where: { id: target.id, scope: plan.stack.scope } });
-            if (existing !== undefined) {
-                return target;
-            }
-            throw StackError.of(
-                "DEFINITION_INVALID",
-                `${target.type} '${target.id}' is invalid: unknown to the destination space`,
-            );
-        }
     }
 
     /** List the kinds of requirements no provider here serves yet, which wait for one. */
@@ -280,7 +221,7 @@ export class Binder {
                     "external" && isUnselected(each),
         );
         if (unbound !== undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "RESOURCE_BLOCKED",
                 `cannot install '${unbound.package.name}': needs ${unbound.kind} '${unbound.name}', so bind one at install`,
             );
@@ -323,7 +264,7 @@ export class Binder {
                 .read(kind.object.table)
                 .findFirst({ where: { id: selected.id, scope: target.scope } });
             if (row === undefined) {
-                throw StackError.of(
+                throw InstallationError.of(
                     "DEFINITION_INVALID",
                     `binding '${requirement.name}' of '${target.name}' is invalid: targets unknown ${kind.object.name} '${selected.id}'`,
                 );
@@ -332,7 +273,7 @@ export class Binder {
 
             return { target: selected, ...(version === null ? {} : { version }) };
         }
-        throw StackError.of(
+        throw InstallationError.of(
             "DEFINITION_INVALID",
             `binding '${requirement.name}' of '${target.name}' is invalid: selects an unresolved target`,
         );
@@ -607,7 +548,6 @@ export class Binder {
             document,
             applied: {},
             store,
-            isHome: false,
             ...(store.directory === undefined ? {} : { directory: store.directory }),
         });
         const planned = await StackPlan.open(stack, context.now, transaction);
@@ -708,11 +648,6 @@ export class Binder {
             managerInstallationId: target.id,
             managerPackageId: packageId,
         };
-    }
-
-    /** Read the object type of a bindable kind: a resource kind's, or an object kind's own. */
-    #object(type: string, plan: StackPlan): ObjectType {
-        return this.#resources.get(type)?.object ?? plan.object(type);
     }
 
     /** Ready the resources a revision requires at its states, answering the first not ready. */
@@ -930,7 +865,7 @@ export class Binder {
     static #kind<Kind extends BindingKind>(target: string, kinds: Iterable<Kind>): Kind {
         const kind = [...kinds].find((each) => each.object.identifies(target));
         if (kind === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "DEFINITION_INVALID",
                 `target '${target}' is invalid: not an identifier of any bindable kind`,
             );

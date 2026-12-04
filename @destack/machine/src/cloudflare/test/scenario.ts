@@ -1,4 +1,4 @@
-import { installation, database } from "@destack/stack/object";
+import { installation, database } from "@destack/installation/object";
 import { Random } from "@destack/environment";
 import { WorkerdEnvironment } from "@destack/environment/workerd";
 import { principal } from "@destack/access";
@@ -275,9 +275,9 @@ class Space {
                             scope: installed.scope,
                             packageId: installed.packageId,
                             name: `app-${name}`,
-                            selection: { kind: "release", version: MODULE.package.version },
+                            source: { kind: "release", version: MODULE.package.version },
                             version: MODULE_RELEASE,
-                            capabilities: [],
+                            allowed: [],
                             createdAt: 0,
                             updatedAt: 0,
                         }),

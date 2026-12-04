@@ -1,40 +1,13 @@
-import { accessRelationship, AccessContext, Caller } from "@destack/access";
-import { type Identifier, nth, schema } from "@destack/schema";
+import { AccessContext, Caller } from "@destack/access";
 import { expect, test, refusal } from "@destack/test";
 import { TestSpace, ids } from "../test/index.ts";
 import { space } from "@destack/account/object";
 import { Transaction } from "@destack/db/database";
 import type { Subject } from "@destack/sync";
 
-/** A person the stack relates first. */
-const carol = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000008");
-
-/** A person the stack relates once it changes. */
-const dave = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000009");
-
-test("bind roles and grant owners", async () => {
+test("grant owners", async () => {
     const fixture = await TestSpace.open();
     await fixture.serve();
-
-    // declare a reader role bound to one user through the space's stack, as its owner applies it
-    const apply = (user: Identifier<"user">) =>
-        fixture.submit([], {
-            roles: { reader: { description: "Reads installations", permissions: [] } },
-            relationships: { readers: { role: "reader", subject: { id: user } } },
-        });
-    const bound = async () =>
-        (await fixture.database.select().from(accessRelationship))
-            .filter((row) => row.managerName === "readers")
-            .map((row) => [row.id, row.subjectId]);
-
-    // bind it to one user, apply it unchanged, then rebind it to another
-    await apply(carol);
-    const first = await bound();
-    await apply(carol);
-    const kept = await bound();
-    await apply(dave);
-    const replaced = await bound();
-    const [id, subject] = nth(replaced, 0);
 
     // decide permissions on the space, with the person and the space itself as owners, and a stranger signed up
     const stranger = await fixture.universe.signIn("stranger@example.test");
@@ -49,15 +22,12 @@ test("bind roles and grant owners", async () => {
     };
 
     expect({
-        // keep the same row while unchanged and make a new one for the other user
-        rebound: [kept, replaced.length, subject, id === nth(nth(first, 0), 0)],
         // grant both owners an owner's permission, and refuse them the reserved one and a stranger both
         person: await decide(fixture.owner.subject, "update"),
         space: await decide((await fixture.space).principal, "update"),
         reserved: await decide(fixture.owner.subject, "replicate"),
         stranger: await decide(stranger.subject, "update"),
     }).toEqual({
-        rebound: [first, 1, dave, false],
         person: "done",
         space: "done",
         reserved: [

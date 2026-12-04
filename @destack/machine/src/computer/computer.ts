@@ -35,8 +35,8 @@ import { type Deriver, type Keychain, type Keyring, LocalKeyring } from "@destac
 import { BunKeychain, type KeychainStore } from "@destack/identity/bun";
 import { mailConnector } from "@destack/mail/transport";
 import { PrintTransport } from "@destack/mail/print";
-import { traceSampling } from "@destack/stack/setting";
-import { installation } from "@destack/stack/object";
+import { traceSampling } from "@destack/installation/setting";
+import { installation } from "@destack/installation/object";
 import { ResourceContext } from "@destack/resource/context";
 import { Identifier, present, schema } from "@destack/schema";
 import {
@@ -55,7 +55,7 @@ import type { Runtime } from "../runtime/runtime.ts";
 import { SeverityNumber, TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import type { DistributionHost } from "@destack/update/server";
 import {
     DRAIN_TIMEOUT_MILLISECONDS,
@@ -1365,7 +1365,7 @@ export class Computer implements AsyncDisposable {
         const home = await machine.home();
         const { url } = await machine.directory.locate(home, machine.clock.now());
         const { pathname } = new URL(request.url);
-        const send = machine.fetch(stackPackage.id, { partition: home });
+        const send = machine.fetch(installationPackage.id, { partition: home });
 
         return send(new Request(`${SpaceMount.url(url, home)}${pathname}`, request));
     }

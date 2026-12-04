@@ -9,9 +9,11 @@
     "dependencies": {
         "@destack/account": "workspace:*",
         "@destack/locale": "workspace:*",
+        "@destack/notification": "workspace:*",
         "@destack/object": "workspace:*",
+        "@destack/observability": "workspace:*",
         "@destack/setting": "workspace:*",
-        "@destack/stack": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/view": "workspace:*"
     }
 }

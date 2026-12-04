@@ -8,8 +8,8 @@ import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
 import type { GrantRequest } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
-import { Lookup } from "@destack/stack/client";
-import { StackError } from "@destack/stack/error";
+import { Lookup } from "@destack/installation/client";
+import { InstallationError } from "@destack/installation/error";
 import {
     InstallationMount,
     PackageDescription,
@@ -21,7 +21,12 @@ import {
     refusal,
     type Location,
 } from "@destack/object";
-import { Build, InstallationRevision, Installation, installation } from "@destack/stack/object";
+import {
+    Build,
+    InstallationRevision,
+    Installation,
+    installation,
+} from "@destack/installation/object";
 import type { Gateway, GatewaySpace } from "./gateway.ts";
 import { OtlpSignal } from "@destack/telemetry/otlp";
 import {
@@ -35,7 +40,7 @@ import {
 } from "@destack/access";
 import { IdentityError, Jwt, type JwtClaims, Proof, PROOF_HEADER } from "@destack/identity";
 import { copyRequest, Forwarded, HostAddress, Pipe, WebSocketUpgrade } from "@destack/environment";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import accountPackage from "@destack/account/package";
 import {
@@ -517,7 +522,7 @@ export class InstallationOriginServer {
             });
         } catch (error) {
             // ask the person for a grant the view needs, signed in already
-            if (StackError.is(error, "GRANT_DENIED")) {
+            if (InstallationError.is(error, "GRANT_DENIED")) {
                 return await this.#signIn(url.origin, attempt.path, page, {
                     grant: error.data,
                     requested: attempt.requested,
@@ -848,8 +853,8 @@ export class InstallationOriginServer {
 
         // connect to the space's store, vouching for the visitor anew at each call
         if (path === CONNECTION_PATH) {
-            return this.#space.call(stackPackage.id, called, async () =>
-                this.#authentication(page, stackPackage.id, request),
+            return this.#space.call(installationPackage.id, called, async () =>
+                this.#authentication(page, installationPackage.id, request),
             );
         }
         // refuse an installation of another space below this space's path
@@ -915,9 +920,9 @@ export class InstallationOriginServer {
                       home: { kind: "universe" as const },
                   }
                 : {
-                      package: PackageVersion.of(stackPackage),
+                      package: PackageVersion.of(installationPackage),
                       url: new URL(
-                          `${SpaceMount.path(scope)}${PackageMount.path(stackPackage.id)}`,
+                          `${SpaceMount.path(scope)}${PackageMount.path(installationPackage.id)}`,
                           located,
                       ).href,
                       home: { kind: "space" as const, origin: new URL(located).origin },
@@ -1230,8 +1235,8 @@ export class InstallationOriginServer {
         installed: Installation,
     ): Promise<Response> {
         // refuse an installation running no checkout
-        const { selection } = installed;
-        if (selection.kind !== "checkout") {
+        const { source } = installed;
+        if (source.kind !== "checkout") {
             throw MachineError.of(
                 "VIEW_NOT_FOUND",
                 `development file '${url.pathname}' of '${installed.name}' not found: it runs no checkout`,
@@ -1240,7 +1245,7 @@ export class InstallationOriginServer {
 
         // address the same path at the developing computer's mount, in its partition
         const { machine } = this.#space;
-        const partition = selection.machine;
+        const partition = source.machine;
         const computer = await machine.directory.answering(partition, machine.clock.now());
         const mount = `${PackageMount.path(machinePackage.id)}${DEVELOPMENT_PATH}/${installed.id}`;
         const target = new URL(`${mount}${url.pathname}${url.search}`, computer);
@@ -1435,7 +1440,7 @@ export class InstallationOriginServer {
         // answer a checkout's site path live, one its site has or no mounted view serves, as its build's pages go stale
         const resolved = site?.resolve(pathname);
         const live =
-            found.selection.kind === "checkout"
+            found.source.kind === "checkout"
                 ? ViewDescription.site(reader.manifest.outputs, page.mount.view)
                 : undefined;
         if (live !== undefined && (resolved !== undefined || !isMounted)) {
@@ -1586,7 +1591,7 @@ export class InstallationOriginServer {
         };
         // link a checkout's live module, else the build's entry with its stylesheets and preloads
         const head =
-            found.selection.kind === "checkout"
+            found.source.kind === "checkout"
                 ? InstallationOriginServer.#live(base, name)
                 : {
                       script: entry,

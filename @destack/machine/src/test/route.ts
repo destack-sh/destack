@@ -4,11 +4,17 @@ import { TestDns } from "@destack/account/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Simulation } from "@destack/environment/simulation";
 import { ClaimLookup, claimTable } from "@destack/object";
-import type { StackDocument } from "@destack/stack/declare";
+import type { MethodInput } from "@destack/object";
+import type { route } from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import { found, type Identifier, nth, present, schema } from "@destack/schema";
+import { single } from "@destack/test";
 import { Account } from "@destack/account/object";
 import { fixtureBuild } from "./build.ts";
 import { ids, TestSpace, type AccountSpace, type TestSpaceOptions } from "./space.ts";
+
+/** A route as its creation takes it. */
+export type RouteInput = MethodInput<typeof route, "create">;
 
 /** The resolver the universe reads DNS over HTTPS from, Cloudflare's. */
 const RESOLVER = "cloudflare-dns.com";
@@ -193,20 +199,27 @@ export class TestRoute implements AsyncDisposable {
         return found(this.#spaces, spaceId).database;
     }
 
-    /** Apply a stack's route declarations to a space, approved as its owner. */
-    async apply(
-        spaceId: Identifier<"space">,
-        routes: NonNullable<StackDocument["routes"]>,
-    ): Promise<void> {
-        await found(this.#spaces, spaceId).apply([], { routes });
+    /** Create routes in a space as its owner, settled once the world idles. */
+    async create(spaceId: Identifier<"space">, routes: readonly RouteInput[]): Promise<void> {
+        // create each as the space's owner
+        const space = found(this.#spaces, spaceId);
+        const stacks = space.as(space.owner.subject).client(installationPackage);
+        for (const each of routes) {
+            await stacks.route.create({ spaceId, ...each });
+        }
+
+        // settle the world
+        await this.simulation.idle();
     }
 
-    /** Submit a stack's route declarations to a space, answering its deploy's refusal. */
-    submit(
+    /** Create a route in a space as its owner, answering its refusal. */
+    async submit(
         spaceId: Identifier<"space">,
-        routes: NonNullable<StackDocument["routes"]>,
+        input: RouteInput,
     ): Promise<readonly [string, string, string] | undefined> {
-        return found(this.#spaces, spaceId).submit([], { routes });
+        const refusals = await TestSpace.refusals(this.create(spaceId, [input]));
+
+        return refusals.length === 0 ? undefined : single(refusals);
     }
 
     /** Create a hostname of an account as its owner, settled into each space replicating it. */

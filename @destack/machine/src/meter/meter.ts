@@ -1,7 +1,7 @@
 import { DeclarationReference } from "@destack/package/declare";
 import { EventTime } from "@destack/event";
 import { AccessContext, Caller } from "@destack/access";
-import { reading } from "@destack/stack/object";
+import { reading } from "@destack/installation/object";
 import type { ObjectStore } from "@destack/object/server";
 import { journal } from "@destack/object";
 import { TABLE } from "@destack/db";

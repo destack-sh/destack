@@ -111,6 +111,6 @@ export class TestPartition {
     /** Install the board in a space in process as its owner. */
     static async #install(fixture: TestSpace): Promise<void> {
         await fixture.serve();
-        await fixture.install(BOARD_PACKAGE.build, { isolation: "host" });
+        await fixture.install(BOARD_PACKAGE.build);
     }
 }

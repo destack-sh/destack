@@ -1,20 +1,18 @@
-import { installation, database, installationRevision } from "@destack/stack/object";
+import { installation, database, installationRevision } from "@destack/installation/object";
 import { testIdentity } from "@destack/object/test";
 import { eq } from "@destack/db";
 import { testBuild } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
-import { Digest, Identifier, nth, present, schema } from "@destack/schema";
+import { Digest, Identifier, nth, present } from "@destack/schema";
 import { type Capability, Package } from "@destack/object";
 import { implementPackage } from "@destack/object/server";
 import type { ServerContext } from "@destack/object/workload";
-import { defineKind, PackageId, PackageVersion } from "@destack/package";
-import { BuildReader, BuildListCache } from "@destack/package/manifest";
+import { PackageId, PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/test";
 import { testHost } from "@destack/test/host";
-import { STACKS } from "@destack/account/test";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
 import { describeObject } from "@destack/object/inspect";
-import { ids, insertRelease, insertInstallation, readStack, TestSpace } from "../test/index.ts";
+import { ids, insertRelease, insertInstallation, readHome, TestSpace } from "../test/index.ts";
 import { note } from "../test/schema.ts";
 import { t } from "@destack/locale";
 
@@ -156,7 +154,7 @@ test("serve once bound", async () => {
     const now = fixture.machine.clock.now();
     const record = { scope: ids.space, createdAt: now, updatedAt: now };
     const main = nth(await connection.select().from(database.table), 0);
-    const stack = await readStack(connection);
+    const home = await readHome(connection);
     await insertInstallation(
         connection,
         {
@@ -164,7 +162,7 @@ test("serve once bound", async () => {
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
-            selection: { kind: "release", version: "2026.9.0" },
+            source: { kind: "release", version: "2026.9.0" },
             version,
             installer: fixture.owner.subject,
         },
@@ -217,26 +215,10 @@ test("serve once bound", async () => {
     );
     const open = async (packageId: PackageId, image: Digest) =>
         image === release.image ? notes : space.root(packageId, image);
-    const served = async (
-        opening: (packageId: PackageId, image: Digest) => Promise<BuildReader> = open,
-    ) =>
-        (await space.installations(opening))
+    const served = async () =>
+        (await space.installations(open))
             .map((entry) => [entry.installation.id, entry.declarations.map((each) => each.name)])
             .toSorted(([left], [right]) => String(left).localeCompare(String(right)));
-
-    // open the stack's build with a vault it declares for its document, which nothing binds to it
-    const vaulted = async (packageId: PackageId, image: Digest) => {
-        const built = await open(packageId, image);
-
-        return packageId === stack.packageId
-            ? new VaultedReader(
-                  built.manifest,
-                  built.stream,
-                  fixture.environment.crypto,
-                  new BuildListCache(),
-              )
-            : built;
-    };
 
     // serve nothing while the notes' targets are not bound, though main applied their tables
     await connection.transaction(
@@ -282,7 +264,6 @@ test("serve once bound", async () => {
                 .where(eq(database.table.id, main.id)),
     );
     const waiting = await served();
-    const withVault = await served(vaulted);
 
     // serve nothing in a space without main
     await connection.transaction(
@@ -291,38 +272,12 @@ test("serve once bound", async () => {
     );
     const unborn = await served();
 
-    // serve the space's stack throughout, its document's vault unbound, and notes once bound
-    const stacked = [stack.id, [STACKS.space.export]];
-    expect({ unbound, applied, waiting, withVault, unborn }).toEqual({
-        unbound: [stacked],
-        applied: [[ids.notes, ["note"]], stacked],
-        waiting: [[ids.notes, ["note"]], stacked],
-        withVault: [
-            [ids.notes, ["note"]],
-            [stack.id, [STACKS.space.export, "credentials"]],
-        ],
+    // serve the space's Home throughout, and notes once bound
+    const homed = [home.id, []];
+    expect({ unbound, applied, waiting, unborn }).toEqual({
+        unbound: [homed],
+        applied: [[ids.notes, ["note"]], homed],
+        waiting: [[ids.notes, ["note"]], homed],
         unborn: [],
     });
 });
-
-/** Vaults, which this test's builds declare without a provider. */
-const VaultKind = defineKind(
-    { name: "vault", provisioned: { spec: schema.object({}) } },
-    { package: note.package },
-);
-
-/** A build that declares a vault besides its own declarations. */
-class VaultedReader extends BuildReader {
-    /** Read the build's declarations with a vault named credentials. */
-    override async declarations() {
-        const declarations = await super.declarations();
-        const vault = {
-            ...VaultKind.identity,
-            provisioned: true as const,
-            name: "credentials",
-            description: { name: "credentials", spec: {} },
-        };
-
-        return [...declarations, { ...nth(declarations, 0), ...vault }];
-    }
-}

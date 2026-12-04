@@ -1,7 +1,7 @@
 import { principal } from "@destack/access";
 import { present, schema } from "@destack/schema";
-import { build, compile, CompileOutput } from "@destack/stack/object";
-import { StackError } from "@destack/stack/error";
+import { build, compile, CompileOutput } from "@destack/installation/object";
+import { InstallationError } from "@destack/installation/error";
 import { Scope, Subject } from "@destack/sync";
 import { recorded } from "@destack/workflow";
 import { implementWorkflow } from "@destack/workflow/server";
@@ -36,7 +36,10 @@ export function implementCompile(space: Space) {
                             present(row.runner, `the runner of build '${row.id}'`).id,
                         );
                     } else {
-                        throw StackError.of("RELEASE_BLOCKED", "cannot compile a release: built");
+                        throw InstallationError.of(
+                            "RELEASE_BLOCKED",
+                            "cannot compile a release: built",
+                        );
                     }
                 });
                 const compiled = await step.place(

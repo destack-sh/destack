@@ -2,14 +2,14 @@ import { Recipient } from "@destack/identity";
 import { ResourceId } from "@destack/resource";
 import { type Digest, present, schema } from "@destack/schema";
 import { eq } from "@destack/db";
-import { MAIN_DATABASE } from "@destack/stack/declare";
+import { MAIN_DATABASE } from "@destack/installation/declare";
 import { Scope } from "@destack/sync";
 import { principal } from "@destack/access";
 import { ObjectCollection } from "@destack/object/client";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import * as object from "@destack/stack/object";
-import stackPackage from "@destack/stack/package";
+import * as object from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import { fixtureBuild, ids, imageOf, TestSpace } from "../test/index.ts";
 
 test("serve referenced blobs only", async () => {
@@ -19,8 +19,12 @@ test("serve referenced blobs only", async () => {
     const target = await fixture.universe.enroll(fixture.owner, ids.account, "http://target.test/");
     await fixture.serve();
     await fixture.simulation.idle();
-    const owner = fixture.as(fixture.owner.subject).stepUp().endpoint(stackPackage);
-    await ObjectCollection.http(stackPackage, owner, fixture.machine.environment).transfer.create({
+    const owner = fixture.as(fixture.owner.subject).stepUp().endpoint(installationPackage);
+    await ObjectCollection.http(
+        installationPackage,
+        owner,
+        fixture.machine.environment,
+    ).transfer.create({
         spaceId: ids.space,
         target: principal.machine.reference(Scope.universe.id, target.id),
     });
@@ -110,8 +114,12 @@ test("list stored blobs", async () => {
     const target = await fixture.universe.enroll(fixture.owner, ids.account, "http://target.test/");
     await fixture.serve();
     await fixture.simulation.idle();
-    const owner = fixture.as(fixture.owner.subject).stepUp().endpoint(stackPackage);
-    await ObjectCollection.http(stackPackage, owner, fixture.machine.environment).transfer.create({
+    const owner = fixture.as(fixture.owner.subject).stepUp().endpoint(installationPackage);
+    await ObjectCollection.http(
+        installationPackage,
+        owner,
+        fixture.machine.environment,
+    ).transfer.create({
         spaceId: ids.space,
         target: principal.machine.reference(Scope.universe.id, target.id),
     });

@@ -2,7 +2,7 @@ import { pathToFileURL } from "node:url";
 import { DatabaseKind } from "@destack/db";
 import { databaseProvider } from "@destack/db/database";
 import * as sqlite from "@destack/db/bun";
-import * as object from "@destack/stack/object";
+import * as object from "@destack/installation/object";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { ids } from "../test/index.ts";

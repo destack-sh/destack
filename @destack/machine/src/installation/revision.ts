@@ -1,4 +1,4 @@
-import { InstallationRevision, installationRevision } from "@destack/stack/object";
+import { InstallationRevision, installationRevision } from "@destack/installation/object";
 
 /** Implement revisions, reusing the revision of the same digest. */
 export function implementInstallationRevision() {

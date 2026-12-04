@@ -4,7 +4,7 @@ import {
     type Endpoint,
     Instance,
     Installation,
-} from "@destack/stack/object";
+} from "@destack/installation/object";
 import type { RenderRequest } from "@destack/view/declare";
 import type { Voucher } from "@destack/object/server";
 import type { BuildStore } from "@destack/build/store";
@@ -70,8 +70,8 @@ import { S3_PACKAGE } from "@destack/bucket/s3";
 import { ConnectionKind, ConnectionSpec } from "@destack/connection/declare";
 import type { ConnectionLease } from "@destack/connection/object";
 import { ConnectionRequest } from "@destack/connection/client";
-import stackPackage from "@destack/stack/package";
-import { StackError } from "@destack/stack/error";
+import installationPackage from "@destack/installation/package";
+import { InstallationError } from "@destack/installation/error";
 import {
     EgressCaller,
     type InstanceSpec,
@@ -224,6 +224,7 @@ export type GatewaySpace = Pick<
         | "verifier"
         | "session"
         | "fetch"
+        | "distribution"
         | "authorize"
     >;
 };
@@ -344,7 +345,7 @@ export class Gateway {
 
             return (
                 (await this.#installations(forwarded, voucher)) ??
-                (await this.#space.call(stackPackage.id, forwarded, voucher))
+                (await this.#space.call(installationPackage.id, forwarded, voucher))
             );
         } catch (error) {
             // answer a request its caller aborted as closed by the client, and refuse any other failure
@@ -547,7 +548,7 @@ export class Gateway {
 
         return token === undefined || Bearer.issuer(token) === undefined
             ? undefined
-            : this.#space.machine.authenticate(request, stackPackage.id, this.#space.id);
+            : this.#space.machine.authenticate(request, installationPackage.id, this.#space.id);
     }
 
     /** Deliver a mount's request, a routed request or a call to an installation. */
@@ -574,9 +575,9 @@ export class Gateway {
 
             return traffic.countEgress(scope, installationId, answered);
         }
-        // ask the caller to wait for a host installation the store does not serve now, such as one its stack moves
-        else if (served.isolation === "host") {
-            throw StackError.of(
+        // ask the caller to wait for an installation of a package the machine ships, which the store serves once deployed
+        else if (this.#space.machine.distribution.release(served.packageId) !== undefined) {
+            throw InstallationError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation '${served.name ?? installationId}' in this space is unavailable: not served yet`,
                 { data: { retryAfter: DEPLOYMENT_RETRY_MILLISECONDS } },
@@ -1340,7 +1341,7 @@ export class Gateway {
             kind: "remote",
             scope: spaceId,
             url: InstallationMount.url(located.url, spaceId, name),
-            audience: stackPackage.id,
+            audience: installationPackage.id,
         };
     }
 

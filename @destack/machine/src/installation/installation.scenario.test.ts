@@ -3,14 +3,14 @@ import {
     installation,
     PROCESS_RUNTIME,
     installationRevision,
-} from "@destack/stack/object";
+} from "@destack/installation/object";
 import { Plan } from "@destack/resource";
 import { Scope, Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { found, Identifier, present, Digest, nth, schema } from "@destack/schema";
+import { Identifier, present, Digest, nth, schema } from "@destack/schema";
 import { InstallationId, principal, accessRelationship } from "@destack/access";
 import { space } from "@destack/account/object";
 import {
@@ -32,7 +32,7 @@ import { defineBucket } from "@destack/bucket";
 import { describeBucket } from "@destack/bucket/inspect";
 import { testHost } from "@destack/test/host";
 import { BuildManifest } from "@destack/package/manifest";
-import * as object from "@destack/stack/object";
+import * as object from "@destack/installation/object";
 import {
     fixtureBuild,
     ids,
@@ -41,11 +41,11 @@ import {
     readInstalled,
     TestSpace,
 } from "../test/index.ts";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import { ObjectCollection } from "@destack/object/client";
 import settingPackage from "@destack/setting/package";
 import * as settingObject from "@destack/setting/object";
-import { PUBLISHER, TestComputer, TestDistribution } from "../computer/test/index.ts";
+import { TestComputer, TestDistribution } from "../computer/test/index.ts";
 
 /** The board package, linked into the machine, whose cards other linked packages refer to. */
 const BOARD = PackageVersion.parse({
@@ -148,11 +148,11 @@ test("install as the owner", async () => {
     const fixture = await TestSpace.open();
     await fixture.serve();
     await fixture.releaseRow(ids.package, "2026.9.0");
-    const version = { selection: { kind: "release", version: "2026.9.0" } } as const;
+    const version = { source: { kind: "release", version: "2026.9.0" } } as const;
     const create = (user: string | Subject, name = "notes") =>
         fixture
             .as(user)
-            .client(stackPackage)
+            .client(installationPackage)
             .installation.create({
                 scope: ids.space,
                 packageId: ids.package,
@@ -190,12 +190,12 @@ test("uninstall an installation waiting for its channel", async () => {
     // install notes following a channel with no release, which leaves it waiting
     const fixture = await TestSpace.open();
     await fixture.serve();
-    const installer = fixture.as(fixture.owner.subject).client(stackPackage);
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
     const created = await installer.installation.create({
         scope: ids.space,
         packageId: ids.package,
         name: "notes",
-        selection: { kind: "channel", channel: "beta" },
+        source: { kind: "channel", channel: "beta" },
     });
     await fixture.simulation.idle();
     const waiting = await readInstalled(fixture.database, created.id);
@@ -208,7 +208,7 @@ test("uninstall an installation waiting for its channel", async () => {
         .from(installation.table)
         .where(eq(installation.table.id, created.id));
 
-    // remove it, though its selection never resolved
+    // remove it, though its source never resolved
     expect([waiting.conditions["Ready"]?.reason, left]).toEqual(["WaitingForChannel", []]);
 });
 
@@ -222,12 +222,12 @@ test("record a person's update as its submitter", async () => {
     }
 
     // install the first as the owner
-    const owner = fixture.as(fixture.owner.subject).client(stackPackage);
+    const owner = fixture.as(fixture.owner.subject).client(installationPackage);
     const created = await owner.installation.create({
         scope: ids.space,
         packageId: ids.package,
         name: "notes",
-        selection: { kind: "release", version: "2026.9.0" },
+        source: { kind: "release", version: "2026.9.0" },
     });
     await fixture.simulation.idle();
     const installed = await owner.installation.get({ scope: ids.space, id: created.id });
@@ -237,7 +237,7 @@ test("record a person's update as its submitter", async () => {
         scope: ids.space,
         id: created.id,
         revision: installed.revision,
-        selection: { kind: "release", version: "2026.9.1" },
+        source: { kind: "release", version: "2026.9.1" },
     });
     await fixture.simulation.idle();
     const updated = await owner.installation.get({ scope: ids.space, id: created.id });
@@ -268,7 +268,7 @@ test("list enabled installations", async () => {
                 scope: ids.space,
                 packageId: Identifier.create("package", fixture.environment),
                 name,
-                selection: { kind: "distribution" },
+                source: { kind: "distribution" },
                 version: undefined,
                 installer: fixture.owner.subject,
             },
@@ -321,7 +321,7 @@ test("list enabled installations", async () => {
     await keep("tasks", { status: "suspended" });
     await keep("board", { deletedAt: now });
 
-    // open only the enabled one by its name, and list it with the space's stack
+    // open only the enabled one by its name, and list it with the space's Home
     const launchable = async (name: string) =>
         (await Installation.find(database, ids.space, name, "launchable"))?.name;
     const listed = await Installation.list(database, ids.space, "launchable");
@@ -330,21 +330,21 @@ test("list enabled installations", async () => {
         await launchable("tasks"),
         await launchable("board"),
         listed.map((entry) => entry.name),
-    ]).toEqual(["notes", undefined, undefined, ["stack", "notes"]]);
+    ]).toEqual(["notes", undefined, undefined, ["home", "notes"]]);
 });
 
 test("roll an installation back", async () => {
     // install notes as the owner following each release in turn
     const fixture = await TestSpace.open();
     await fixture.serve();
-    const owner = fixture.as(fixture.owner.subject).client(stackPackage);
-    const installer = fixture.as(fixture.owner.subject).client(stackPackage);
+    const owner = fixture.as(fixture.owner.subject).client(installationPackage);
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
     let installed: InstanceOf<typeof object.installation> | undefined;
     const install = async (version: string) => {
         // publish the release and run it
         await fixture.publish(await fixtureBuild(ids.package, version, fixture.environment.crypto));
         await fixture.releaseRow(ids.package, version);
-        const row = { selection: { kind: "release", version } } as const;
+        const row = { source: { kind: "release", version } } as const;
         installed =
             installed === undefined
                 ? await installer.installation.create({
@@ -402,7 +402,7 @@ test("roll an installation back", async () => {
             scope: ids.space,
             id,
             revision: current.revision,
-            selection: { kind: "build", build: built },
+            source: { kind: "build", build: built },
         });
         await fixture.simulation.idle();
 
@@ -514,7 +514,11 @@ test("relate an installation to its bucket", async () => {
     const serving = await consumed();
 
     // uninstall it, which stops its process deployment
-    await fixture.apply([], { installations: {} });
+    await fixture
+        .person(fixture.owner)
+        .client(installationPackage)
+        .installation.delete({ scope: fixture.id, id: installed });
+    await fixture.simulation.idle();
     expect({ bound, serving, uninstalled: await consumed() }).toEqual({
         bound: { target: present(bound, "the box binding").target, runtime: PROCESS_RUNTIME },
         serving: [{ object: present(bound, "the box binding").target, subject: installed }],
@@ -552,11 +556,11 @@ test("wait for a granted type", async () => {
     // install the board beside them as an application, touching nothing of the pins
     await fixture
         .as(fixture.owner.subject)
-        .client(stackPackage)
+        .client(installationPackage)
         .installation.create({
             scope: ids.space,
             packageId: BOARD.id,
-            selection: { kind: "distribution" },
+            source: { kind: "distribution" },
             name: "board",
         });
     await fixture.simulation.idle();
@@ -598,28 +602,9 @@ test("wait for a granted type", async () => {
 });
 
 test("serve around failing installations", async () => {
-    // publish the board, which no machine ships, and install it in process on a computer
-    const { home, organizations } = await TestComputer.home({ organizations: [PUBLISHER] });
+    // open a home computer
+    const { home } = await TestComputer.home();
     const { world } = home;
-    const served = await TestComputer.serve(world, found(organizations, PUBLISHER.handle), "board");
-    const { computer, login, space: boardSpace } = served;
-    const build = await TestDistribution.fixture("board");
-    await home.publish(TestDistribution.imageOf("board"));
-    const refused = await computer
-        .install(login.id, boardSpace, build, "board", { isolation: "host" })
-        .catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
-    await world.simulation.idle();
-
-    // fail the rollout for good, reporting why once, and serve nothing of the board in the machine's process
-    const message =
-        "@example/board runs on the host, which only releases the machine ships or links may";
-    expect({
-        refused,
-        captured: world.telemetry.take().map((captured) => captured.message),
-    }).toEqual({
-        refused: `'board' did not apply: '@destack/stack PROCESS_ISOLATION_DENIED: ${message}'`,
-        captured: [message],
-    });
 
     // place the region the regional fixture requires in a space of the owner's, then install the fixture there
     const regional = await TestComputer.serve(world, world.owner.account, "regional");

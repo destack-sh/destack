@@ -3,8 +3,8 @@ import { Bearer } from "@destack/access/token";
 import { space } from "@destack/account/object";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
-import { Installation } from "@destack/stack/object";
-import stackPackage from "@destack/stack/package";
+import { Installation } from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import type { GatewaySpace } from "./gateway.ts";
 
 /** A call another space signed with its key, as its installation calls one served here. */
@@ -41,7 +41,7 @@ export class PeerCall {
         // verify the token for the stack package receiving calls to the space's installations, before reading any
         const { machine } = receiving;
         const verified = await machine.verifier.verify(this.token, {
-            audience: stackPackage.id,
+            audience: installationPackage.id,
             partition: schema.identifier("space").parse(installed.spaceId),
             now: machine.environment.clock.now(),
         });

@@ -13,9 +13,9 @@ import {
 import type { PackageVersion } from "@destack/package";
 import type { BuildImage } from "@destack/package/manifest";
 import { Digest, type Identifier } from "@destack/schema";
-import stackPackage, { PUSH_PATH } from "@destack/stack/package";
+import installationPackage, { PUSH_PATH } from "@destack/installation/package";
 import { RemoteBuildStore } from "@destack/build/store";
-import { build, type CompileOutput } from "@destack/stack/object";
+import { build, type CompileOutput } from "@destack/installation/object";
 import { MethodContext } from "@destack/object";
 import type { CommitSource } from "../installation/build.ts";
 import type { RunnerContext } from "./runner.ts";
@@ -85,7 +85,7 @@ export class Builder {
         const image = await workspacePackage.link(built, await workspacePackage.hosted());
 
         // push the image and its graphs to the space
-        const endpoint = await this.#machine.options(stackPackage, input.scope);
+        const endpoint = await this.#machine.options(installationPackage, input.scope);
         const pushing = new RemoteBuildStore(`${endpoint.url}${PUSH_PATH}/`, endpoint.fetch);
         await pushing.push(this.#compilers.store, [image], signal);
 

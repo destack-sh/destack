@@ -3,12 +3,8 @@ import { Claim } from "@destack/object";
 import { found, present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { Route, route } from "@destack/stack/object";
-import type { StackDocument } from "@destack/stack/declare";
-import { TestRoute } from "../test/index.ts";
-
-/** A route as a stack declares it. */
-type RouteInput = NonNullable<StackDocument["routes"]>[string];
+import { Route, route } from "@destack/installation/object";
+import { type RouteInput, TestRoute } from "../test/index.ts";
 
 /** Serve each path of an account's hostnames once across the universe. */
 test("reconcile routes on hostnames", async () => {
@@ -37,50 +33,52 @@ test("reconcile routes on hostnames", async () => {
     };
 
     // serve the space's installation and a redirect on the hostname
-    await fixture.apply(first, { home: home(first), old });
+    await fixture.create(first, [home(first), old]);
 
-    // refuse another space's installation and rules that cannot serve, and declare the same path in another space of the account
+    // refuse another space's installation and rules that cannot serve, and create the same path in another space of the account
     const invalid = (rules: RouteInput["rules"]): RouteInput => ({
         ...old,
         path: "/invalid",
         rules,
     });
     const refused = {
-        installation: await fixture.submit(first, { home: home(second) }),
-        path: await fixture.submit(second, { home: home(second) }),
-        both: await fixture.submit(first, {
-            both: invalid([{ filters: [moved], entry: { kind: "origin" } }]),
-        }),
-        uninstalled: await fixture.submit(first, {
-            uninstalled: invalid([{ entry: { kind: "view", view: "notes" } }]),
-        }),
-        pattern: await fixture.submit(first, {
-            pattern: invalid([
+        installation: await fixture.submit(first, home(second)),
+        path: await fixture.submit(second, home(second)),
+        both: await fixture.submit(
+            first,
+            invalid([{ filters: [moved], entry: { kind: "origin" } }]),
+        ),
+        uninstalled: await fixture.submit(
+            first,
+            invalid([{ entry: { kind: "view", view: "notes" } }]),
+        ),
+        pattern: await fixture.submit(
+            first,
+            invalid([
                 {
                     matches: { query: [{ name: "v", value: "(", kind: "regex" }] },
                     entry: { kind: "url", url: "https://example.org/" },
                 },
             ]),
-        }),
+        ),
     };
 
     // conceal another account's hostname as an unknown one, and take the same path on the other account's own hostname
     const unknown = "missing.example.com";
     const foreign = {
-        hostname: await fixture.submit(rival, { home: home(rival) }),
-        unknown: await fixture.submit(rival, { home: home(rival, unknown) }),
+        hostname: await fixture.submit(rival, home(rival)),
+        unknown: await fixture.submit(rival, home(rival, unknown)),
     };
     const own = found(fixture.hostnames, fixture.otherId);
-    await fixture.apply(rival, { home: home(rival, own.name) });
+    await fixture.create(rival, [home(rival, own.name)]);
 
-    // allow one declared route per space and path, managed by its space's stack
+    // allow one route per space and path
     const declared = async (spaceId: string) =>
         (
             await fixture
                 .database(spaceId)
                 .select({
                     scope: route.table.scope,
-                    name: route.table.managerName,
                     hostname: route.table.hostname,
                     path: route.table.path,
                     installationId: route.table.installationId,
@@ -113,12 +111,13 @@ test("reconcile routes on hostnames", async () => {
         owners: [await owner(hostname.name), await owner(own.name)],
     }).toEqual({
         refused: {
+            // refuse an installation of another space as a missing record
             installation: [
-                "BAD_REQUEST",
-                "DECLARATION_INVALID",
-                `installation '${fixture.installations.get(second)}' is invalid: unknown`,
+                "PRECONDITION_FAILED",
+                "REFERENCE_BLOCKED",
+                "cannot change the record: the change would leave a reference to a missing record",
             ],
-            // declare the same path in another space, whose route waits for the name
+            // create the same path in another space, whose route waits for the name
             path: undefined,
             both: [
                 "BAD_REQUEST",
@@ -142,11 +141,11 @@ test("reconcile routes on hostnames", async () => {
         },
         routes: [
             [
-                [first, "home", hostname.name, "/", found(fixture.installations, first), 1],
-                [first, "old", hostname.name, "/blog", null, 1],
+                [first, hostname.name, "/", found(fixture.installations, first), 1],
+                [first, hostname.name, "/blog", null, 1],
             ],
-            [[second, "home", hostname.name, "/", found(fixture.installations, second), 1]],
-            [[rival, "home", own.name, "/", found(fixture.installations, rival), 1]],
+            [[second, hostname.name, "/", found(fixture.installations, second), 1]],
+            [[rival, own.name, "/", found(fixture.installations, rival), 1]],
         ],
         taken: ["false", "NameTaken", `'${hostname.name} / prefix' is already taken`],
         owners: [first, rival],
@@ -159,15 +158,15 @@ test("serve a route on a hostname", async () => {
     const { homeId } = fixture;
     const hostname = found(fixture.hostnames, fixture.accountId);
     const installationId = found(fixture.installations, homeId);
-    await fixture.apply(homeId, {
-        home: {
+    await fixture.create(homeId, [
+        {
             hostname: hostname.name,
             path: "/",
             match: "prefix",
             installation: { id: installationId },
             rules: [{ entry: { kind: "view", view: "notes" } }],
         },
-    });
+    ]);
 
     // expect the home's route on the hostname
     const routes = await fixture
@@ -194,8 +193,8 @@ test("refuse an unreachable route", async () => {
         rules: [{ entry: { kind: "view", view: "notes" } }],
     } as const;
 
-    // apply a route there, which no request would reach
-    expect(await fixture.submit(first, { home })).toEqual([
+    // create a route there, which no request would reach
+    expect(await fixture.submit(first, home)).toEqual([
         "PRECONDITION_FAILED",
         "HOSTNAME_BLOCKED",
         `cannot route '${hostname.name}': its requests do not reach this space's machine`,
@@ -210,36 +209,36 @@ test("locate the most specific route", async () => {
     const wildcard = await fixture.serve(fixture.accountId, "*.example.com");
     const installation = { id: found(fixture.installations, first) };
 
-    // declare a view, a view of an object, a whole origin, a redirect and a mount on the hostname, and one on its wildcard
+    // route a view, a view of an object, a whole origin, a redirect and a mount on the hostname, and one on its wildcard
     const roadmap = ObjectReference.parse({
         packageId: "package-01996ab0-0000-7000-8000-0000000000c1",
         type: "note",
         scope: first,
         id: "note-01996ab0-0000-7000-8000-0000000000aa",
     });
-    await fixture.apply(first, {
-        home: {
+    await fixture.create(first, [
+        {
             hostname: notes,
             path: "/",
             match: "prefix",
             installation,
             rules: [{ entry: { kind: "view", view: "notes" } }],
         },
-        roadmap: {
+        {
             hostname: notes,
             path: "/roadmap",
             match: "prefix",
             installation,
             rules: [{ entry: { kind: "view", view: "notes", object: roadmap } }],
         },
-        docs: {
+        {
             hostname: notes,
             path: "/docs",
             match: "prefix",
             installation,
             rules: [{ entry: { kind: "origin" } }],
         },
-        old: {
+        {
             hostname: notes,
             path: "/blog",
             match: "exact",
@@ -249,21 +248,21 @@ test("locate the most specific route", async () => {
                 },
             ],
         },
-        api: {
+        {
             hostname: notes,
             path: "/api",
             match: "prefix",
             installation,
             rules: [{ entry: { kind: "mount", mount: "notes" } }],
         },
-        names: {
+        {
             hostname: wildcard.name,
             path: "/",
             match: "prefix",
             installation,
             rules: [{ entry: { kind: "mount", mount: "notes" } }],
         },
-    });
+    ]);
 
     // read the route each host and path locate among the served spaces, none outside the hostnames
     const locate = async (host: string, path: string, served: readonly string[] = [first]) => {
@@ -277,7 +276,7 @@ test("locate the most specific route", async () => {
             "the route",
         );
 
-        return [located.scope, row.managerName];
+        return [located.scope, `${row.hostname}${row.path}`];
     };
     expect([
         await locate(notes, "/roadmap"),
@@ -289,12 +288,12 @@ test("locate the most specific route", async () => {
         await locate("example.org", "/"),
         await locate(notes, "/roadmap", []),
     ]).toEqual([
-        [first, "roadmap"],
-        [first, "docs"],
-        [first, "old"],
-        [first, "home"],
-        [first, "api"],
-        [first, "names"],
+        [first, `${notes}/roadmap`],
+        [first, `${notes}/docs`],
+        [first, `${notes}/blog`],
+        [first, `${notes}/`],
+        [first, `${notes}/api`],
+        [first, `${wildcard.name}/`],
         null,
         null,
     ]);

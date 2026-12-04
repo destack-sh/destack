@@ -1,7 +1,7 @@
 import { DURABLE_OBJECT_GIGABYTES } from "@destack/package/runtime";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
-import { type SpaceProvider, gitStorage } from "@destack/stack/object";
+import { type SpaceProvider, gitStorage } from "@destack/installation/object";
 import { MachineError } from "../error/index.ts";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import { BuildStore } from "@destack/build/store";
@@ -37,7 +37,7 @@ import { mailProvider, type MailTransport } from "@destack/mail/transport";
 import type { Keyring } from "@destack/identity";
 import type { Identifier } from "@destack/schema";
 import { DurableObjectGraphStorage } from "./graph.ts";
-import * as stackObject from "@destack/stack/object";
+import * as stackObject from "@destack/installation/object";
 import { SocketRegistry } from "../space/socket.ts";
 import type { Environment } from "@destack/environment";
 import { SpaceDatabaseHost, SpaceStorage, type Volume } from "../space/index.ts";

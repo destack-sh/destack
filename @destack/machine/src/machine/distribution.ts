@@ -1,6 +1,6 @@
 import { PackageId, PackageRelease } from "@destack/package";
 import type { Digest } from "@destack/schema";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 
 /** The releases a host ships with it, by package: a prefilled cache of its registry. */
 export class Distribution {
@@ -45,7 +45,7 @@ export class Distribution {
     require(packageId: PackageId): PackageRelease {
         const release = this.release(packageId);
         if (release === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "TARGET_BLOCKED",
                 `cannot follow the distribution's release of '${packageId}': not provided by this machine`,
             );

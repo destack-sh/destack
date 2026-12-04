@@ -1,3 +1,4 @@
+import { STATE_ATTRIBUTE } from "@destack/environment";
 import {
     installation,
     InstallationWait,
@@ -10,12 +11,11 @@ import {
     instance,
     Installation,
     type ResourceRequirement,
-    type StackEvaluation,
     type DeploymentRuntime,
     PROCESS_RUNTIME,
     InstallationPresentation,
-} from "@destack/stack/object";
-import { type RevisionOptions, InstallationTarget } from "./target.ts";
+} from "@destack/installation/object";
+import { InstallationTarget } from "./target.ts";
 import { account, space } from "@destack/account/object";
 import { planOf } from "../space/entitlement.ts";
 import {
@@ -30,13 +30,13 @@ import {
     PackageDescription,
     Status,
 } from "@destack/object";
-import { KNOWN_TYPES } from "@destack/stack/stack";
+import { KNOWN_TYPES } from "@destack/installation/stack";
 import { ObjectTypeReference } from "@destack/sync";
 import { Setting } from "@destack/setting";
 import { setting, SettingValue } from "@destack/setting/object";
 import { DeclarationReference } from "@destack/package/declare";
 import { DatabaseKind } from "@destack/db";
-import type { BlobStore, DatabaseConnection, Snapshot } from "@destack/db/database";
+import type { Snapshot } from "@destack/db/database";
 import {
     HOST_SANDBOX,
     Sandbox,
@@ -65,44 +65,22 @@ import {
     present,
     schema,
     Version,
-    type VersionRange,
 } from "@destack/schema";
 import type { FamilyError } from "@destack/error";
-import { StackError, type StackReason } from "@destack/stack/error";
+import { InstallationError, type InstallationReason } from "@destack/installation/error";
 import { ResourceError, UnreachablePlan } from "@destack/resource/error";
-import type { Runtime } from "../runtime/runtime.ts";
-import type { Binder } from "../resource/binding.ts";
 import { Approval } from "./approval.ts";
 import { planWait } from "./wait.ts";
 import type { PlanWait } from "@destack/object/server";
-import { BOOTSTRAP_PACKAGES } from "@destack/stack/declare";
+import { BOOTSTRAP_PACKAGES } from "@destack/installation/declare";
 import { InstallationAccess } from "./access.ts";
+import type { InstallationOptions } from "./installation.ts";
 
 /** The condition of an installation whose bound targets are each ready. */
 const BOUND = { status: "true", reason: "Bound", message: "every bound target is ready" } as const;
 
 /** The description of a declaration of a kind other than resource: its name and specification. */
 const OtherDescription = schema.object({ name: DeclarationName }).catchall(schema.json());
-
-/** What a machine deploys applications with: its binder, its builds and its server runtimes. */
-export interface ApplicationOptions {
-    /** The kinds of objects bindings target. */
-    readonly binder: Binder;
-    /** The space whose builds are read, through to its machine's builds and registries. */
-    readonly space: RevisionOptions["space"];
-    /** The server runtimes the machine runs, in preference order. */
-    readonly runtimes: readonly Runtime[];
-    /** The Destack versions whose releases the machine runs: its own and the oldest it supports. */
-    readonly destack: VersionRange;
-    /** Whether the machine checks capabilities' features against their accounts' entitlements. */
-    readonly isEnforcingEntitlements: boolean;
-    /** The space's database, with the replicas of its account's entitlements. */
-    readonly database: DatabaseConnection;
-    /** The space's blobs, storing the states its revisions require. */
-    readonly blobs: BlobStore;
-    /** The types every space knows beside those it serves, which descriptions refer to. */
-    readonly known: readonly ObjectType[];
-}
 
 /** What a revision deploys: its build, workloads, replaced deployments and requirements. */
 interface DeploymentPlan {
@@ -145,19 +123,18 @@ interface BuildWorkload {
 /** The workload of a server the store runs in the machine's process. */
 const PROCESS_WORKLOAD = "server";
 
-/** The ready reasons of an application refusing to deploy a build, apart from those it waits on. */
 /** Why an application refuses to deploy a build, the lasting failure its Synced records. */
-type Refusal = FamilyError<StackReason>;
+type Refusal = FamilyError<InstallationReason>;
 
-/** A space's application installation: followed by its controller, deployed by its deploy call. */
-export class ApplicationInstallation {
+/** The controller of an installation: it follows the installation's releases and deploys them. */
+export class InstallationController {
     /** The application's installation. */
     readonly #target: Installation;
     /** What the machine follows releases and deploys with. */
-    readonly #options: ApplicationOptions;
+    readonly #options: InstallationOptions;
 
-    /** Reconcile or deploy an application installation with the machine's options. */
-    constructor(target: Installation, options: ApplicationOptions) {
+    /** Reconcile or deploy an installation with the machine's options. */
+    constructor(target: Installation, options: InstallationOptions) {
         this.#target = target;
         this.#options = options;
     }
@@ -182,7 +159,7 @@ export class ApplicationInstallation {
 
         // establish the types its revision declares, before a server of the space serves them
         await this.#span("establish", () =>
-            ApplicationInstallation.establish(call, [target.id], this.#options),
+            InstallationController.establish(call, [target.id], this.#options),
         );
 
         // write the states the space's revisions require once they moved, and reconcile its own storage
@@ -200,7 +177,7 @@ export class ApplicationInstallation {
     static async establish(
         call: MethodContextOf<typeof installation, "reconcile">,
         ids: readonly Identifier<"installation">[],
-        options: ApplicationOptions,
+        options: InstallationOptions,
     ): Promise<void> {
         // read the ones targeting a revision the space does not serve yet
         const rows = await call
@@ -346,7 +323,7 @@ export class ApplicationInstallation {
         const current = await call
             .read(installation.table)
             .findFirst({ where: { id: this.#target.id } });
-        const applying = new ApplicationInstallation(
+        const applying = new InstallationController(
             present(current, `the installation ${this.#target.id}`),
             this.#options,
         );
@@ -364,7 +341,7 @@ export class ApplicationInstallation {
         const reader = await this.#options.space.builds.contents(image.root);
         const built = BuildManifest.package(reader.manifest);
         if (built.id !== target.packageId) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "PACKAGE_INVALID",
                 `build is invalid: of '${built.name}', which '${target.name}' does not install`,
             );
@@ -406,7 +383,6 @@ export class ApplicationInstallation {
         call: MethodContext,
         input: RevisionDescription & {
             readonly build: Identifier<"build">;
-            readonly evaluation?: StackEvaluation | undefined;
         },
     ): Promise<InstallationRevision> {
         // bind an application's requirements, creating and following the installation's own resources
@@ -423,7 +399,7 @@ export class ApplicationInstallation {
             this.#describeRefusal(built.image, reader, stranded, description) !== undefined ||
             (await this.#describeDatabases(reader)) !== undefined;
 
-        // bind a stack's nothing, and a refused build's selected targets alone, as it creates nothing
+        // bind a refused build's selected targets alone, as it creates nothing
         const { bindings: selected } = target;
         const declared = await this.#readRequirements(reader, []);
         const unprovided = this.#options.binder.unprovided(declared);
@@ -433,22 +409,18 @@ export class ApplicationInstallation {
                 !unprovided.includes(requirement.kind) &&
                 (!isRefused || selected[requirement.package.id]?.[requirement.name] !== undefined),
         );
-        const bindings =
-            target.export !== null
-                ? []
-                : await this.#options.binder.bind(
-                      call,
-                      target,
-                      requirements,
-                      await this.#running(call),
-                  );
+        const bindings = await this.#options.binder.bind(
+            call,
+            target,
+            requirements,
+            await this.#running(call),
+        );
 
         // retain the revision once per digest
         const [revision] = await call.mutate(call.self, [
             await new InstallationTarget(target, this.#options.space).revision(
                 { id: built.id, image: built.image },
                 input,
-                input.evaluation,
                 bindings,
                 declared,
                 call.environment.crypto,
@@ -537,11 +509,11 @@ export class ApplicationInstallation {
             // report a package with no release yet, or a pinned release not published yet
             if (
                 isUnrevised &&
-                (target.selection.kind === "release" || target.selection.kind === "channel")
+                (target.source.kind === "release" || target.source.kind === "channel")
             ) {
                 const message =
-                    target.selection.kind === "channel"
-                        ? `${target.name} has no release on channel ${target.selection.channel} yet`
+                    target.source.kind === "channel"
+                        ? `${target.name} has no release on channel ${target.source.channel} yet`
                         : `${target.name} runs a release that is not published yet`;
                 await call.observe(installation, target, {
                     conditions: {
@@ -631,10 +603,10 @@ export class ApplicationInstallation {
                 this.#options.space.machine.distribution.images,
             )
         ) {
-            const message = `waiting for the space's stack to move it to a release this machine runs`;
+            const message = `waiting for the host to move it to a release this machine runs`;
             await call.observe(installation, target, {
                 conditions: {
-                    Ready: Installation.waiting("WaitingForStack", message),
+                    Ready: Installation.waiting("WaitingForHost", message),
                 },
                 fields: InstallationWait.none,
             });
@@ -642,7 +614,7 @@ export class ApplicationInstallation {
             return;
         }
 
-        // wait for a build this machine lacks, which a pull or its stack brings, as an image pull waits
+        // wait for a build this machine lacks, which a pull brings, as an image pull waits
         if (!(await this.#options.space.isPulled(built.image))) {
             await call.observe(installation, target, {
                 conditions: { Ready: Installation.waitingForBuild(built.image) },
@@ -891,7 +863,7 @@ export class ApplicationInstallation {
                     const { name: owner, version } = requiring;
                     const message = `cannot deploy '${owner}@${version}': needs ${name} ${required} or newer, and this machine runs ${running}`;
 
-                    return StackError.of("RELEASE_BLOCKED", message);
+                    return InstallationError.of("RELEASE_BLOCKED", message);
                 }
             }
         }
@@ -913,29 +885,20 @@ export class ApplicationInstallation {
         if (Version.compare(built, newest) > 0) {
             const message = `${name} is built with Destack ${built}, newer than this machine's ${newest}`;
 
-            return StackError.of("RELEASE_UNSUPPORTED", message);
+            return InstallationError.of("RELEASE_UNSUPPORTED", message);
         }
         // refuse one built with an older Destack than the machine supports
         else if (Version.compare(built, oldest) < 0) {
             const message = `${name} is built with Destack ${built}, older than this machine supports (${oldest})`;
 
-            return StackError.of("RELEASE_UNSUPPORTED", message);
-        }
-        // refuse a host installation of a build the machine neither ships nor links
-        else if (
-            this.#target.isolation === "host" &&
-            !this.#options.space.machine.distribution.images.has(image)
-        ) {
-            const message = `${name} runs on the host, which only releases the machine ships or links may`;
-
-            return StackError.of("PROCESS_ISOLATION_DENIED", message);
+            return InstallationError.of("RELEASE_UNSUPPORTED", message);
         }
         // refuse a build with an unrunnable workload
         else if (stranded.length > 0) {
             const runtimes = this.#options.runtimes.map((runtime) => runtime.name).join(", ");
             const message = `workloads ${stranded.join(", ")} have no output on ${runtimes}`;
 
-            return StackError.of("RELEASE_UNSUPPORTED", message);
+            return InstallationError.of("RELEASE_UNSUPPORTED", message);
         }
 
         // refuse a package routing hooks that nothing serves: its build's hook workload, or the store
@@ -949,9 +912,9 @@ export class ApplicationInstallation {
                 Object.values(output.workloads).some((workload) => workload.kind === "hook"),
             );
         if (isHooked && !isServed) {
-            const message = `${build.manifest.package.name} routes hooks, but nothing serves them: declare @destack/stack`;
+            const message = `${build.manifest.package.name} routes hooks, but nothing serves them: declare @destack/installation`;
 
-            return StackError.of("HOOK_BLOCKED", message);
+            return InstallationError.of("HOOK_BLOCKED", message);
         }
 
         // refuse a package declaring mounts that nothing answers: a workload of its build, or the store
@@ -964,7 +927,7 @@ export class ApplicationInstallation {
         if (isAdapted && !isAnswered) {
             const message = `${build.manifest.package.name} declares mounts, but no workload of its build answers them`;
 
-            return StackError.of("MOUNT_BLOCKED", message);
+            return InstallationError.of("MOUNT_BLOCKED", message);
         }
 
         // refuse allowing a capability or granting a directory the build does not declare
@@ -972,7 +935,7 @@ export class ApplicationInstallation {
 
         return undeclared === undefined
             ? undefined
-            : StackError.of("CAPABILITY_BLOCKED", undeclared);
+            : InstallationError.of("CAPABILITY_BLOCKED", undeclared);
     }
 
     /** Describe an enabled capability needing a feature the space's account lacks. */
@@ -1005,7 +968,7 @@ export class ApplicationInstallation {
                 call.now,
             );
             if (condition.status !== "true") {
-                return StackError.of(
+                return InstallationError.of(
                     "CAPABILITY_BLOCKED",
                     `cannot use capability '${name}': needs '${feature.name}': ${condition.message}`,
                 );
@@ -1039,28 +1002,64 @@ export class ApplicationInstallation {
             const release = revisions.find((each) => each.id === row?.appliedRevision?.id)?.release;
             const range = build.manifest.requires[entry.package.name];
             if (release !== undefined && range !== undefined && !Version.meets(release, range)) {
-                return StackError.of(
+                return InstallationError.of(
                     "DEPENDENCY_BLOCKED",
                     `cannot deploy installation '${target.name}': needs '${entry.package.name}' at '${range}', but the space runs '${release}'`,
                 );
             }
         }
 
-        // install the missing at the requiring build's release, selected by its version, and remove the unrequired
-        const installs = resolved.missing.map((requirement) => {
+        // refuse a package of the machine's distribution at a release outside the application's range
+        const { distribution } = this.#options.space.machine;
+        for (const requirement of resolved.missing) {
             const { name } = requirement.package;
+            const distributed = distribution.release(requirement.package.id);
+            const range = build.manifest.requires[name];
+            if (
+                distributed !== undefined &&
+                range !== undefined &&
+                !Version.meets(distributed.package.version, range)
+            ) {
+                return InstallationError.of(
+                    "DEPENDENCY_BLOCKED",
+                    `cannot deploy installation '${target.name}': needs '${name}' at '${range}', but the machine provides '${distributed.package.version}'`,
+                );
+            }
+        }
+
+        // install the missing: the distribution's release of a package it has, else the requiring build's
+        const installs = resolved.missing.map((requirement) => {
+            const { id, name, version } = requirement.package;
+            const source =
+                distribution.release(id) === undefined
+                    ? ({ kind: "release", version } as const)
+                    : ({ kind: "distribution" } as const);
 
             return installation.call("create", {
                 ...installation.in(target.scope),
-                packageId: requirement.package.id,
+                packageId: id,
                 name: name.slice(name.lastIndexOf("/") + 1),
-                selection: { kind: "release", version: requirement.package.version },
-                kind: "dependency",
+                source,
+                kind: "automatic",
             });
         });
+
+        // remove the unrequired
         const removals = resolved.unrequired.map((row) =>
             installation.call("delete", installation.target(row)),
         );
+
+        // log what the space requires, installs and removes as a change of the installation's state
+        this.#options.space.machine.scope.log.info("destack.installation.resolved", {
+            [STATE_ATTRIBUTE]: `installation ${target.scope}/${target.id}`,
+            "destack.installation.requirements": requirements.map(
+                (each) => `${each.by.name} requires ${each.package.name}`,
+            ),
+            "destack.installation.missing": resolved.missing.map((each) => each.package.name),
+            "destack.installation.unrequired": resolved.unrequired.map((each) => each.name),
+        });
+
+        // apply both in one mutation
         if (installs.length + removals.length > 0) {
             await call.mutate(call.self, [...installs, ...removals]);
         }
@@ -1102,7 +1101,7 @@ export class ApplicationInstallation {
         const names = databases.map((declaration) => declaration.name).join(", ");
         const message = `${this.#target.packageId} declares the databases ${names}: the space's main database keeps every installation's tables`;
 
-        return StackError.of("DATABASE_BLOCKED", message);
+        return InstallationError.of("DATABASE_BLOCKED", message);
     }
 
     /** Stop the deploy for an unapproved upgrade or access growth, and report the stop. */
@@ -1190,7 +1189,7 @@ export class ApplicationInstallation {
             .map((requirement) => `${requirement.package.id} ${requirement.name}`)
             .join(", ");
 
-        return StackError.of(
+        return InstallationError.of(
             "BINDING_BLOCKED",
             `cannot apply installations '${names}': bind them to their addresses first`,
         );
@@ -1273,7 +1272,7 @@ export class ApplicationInstallation {
             const detail = UnreachablePlan.parse(cause.data)
                 .problems.map((problem) => `${problem.target}: ${problem.detail}`)
                 .join("; ");
-            throw StackError.of(
+            throw InstallationError.of(
                 "PLAN_BLOCKED",
                 `cannot upgrade installation '${name}' to '${release}': ${detail}`,
                 { cause },
@@ -1398,14 +1397,9 @@ export class ApplicationInstallation {
         );
     }
 
-    /** Decide whether a build runs in the store's process: linked, or a host installation's. */
+    /** Decide whether a build runs in the store's process: one the machine ships and trusts. */
     #isStored(image: Digest): boolean {
-        const installed = this.#target;
-
-        return (
-            this.#options.space.machine.distribution.builtins.get(installed.packageId)?.image ===
-                image || installed.isolation === "host"
-        );
+        return this.#options.space.machine.distribution.images.has(image);
     }
 
     /** Describe the workload of a server the store runs in the machine's process. */
@@ -1498,9 +1492,7 @@ export class ApplicationInstallation {
         const target = this.#target;
         const release = `${target.name} ${build.manifest.package.version}`;
         const declared = Object.keys(description?.capabilities ?? {});
-        const undeclared = Installation.capabilities(target).filter(
-            (name) => !declared.includes(name),
-        );
+        const undeclared = target.allowed.filter((name) => !declared.includes(name));
         if (undeclared.length > 0) {
             return `${release} declares no capabilities ${undeclared.join(", ")} to allow`;
         }
@@ -1560,7 +1552,7 @@ export class ApplicationInstallation {
             (name) => !requirements.some((entry) => entry.name === name),
         );
         if (missing.length > 0) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "DEFINITION_INVALID",
                 `build of '${build.manifest.package.name}' is invalid: missing declarations '${missing.join(", ")}' that its machine binds`,
             );

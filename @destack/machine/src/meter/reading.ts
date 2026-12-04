@@ -1,12 +1,11 @@
 import {
-    Installation,
     bucket,
     database,
     deployment,
     instance,
     reading,
     usage,
-} from "@destack/stack/object";
+} from "@destack/installation/object";
 import type { CursorPage } from "@destack/object";
 import { and, eq, gt, isNotNull, isNull, lt, or } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -98,14 +97,13 @@ export const Reading = {
             })
             .from(database.table)
             .where(isNotNull(database.table.reference));
-        const applications = await managing(records, rows);
 
         return Promise.all(
             rows.map(async (row) => ({
                 meter: databaseUsage,
                 attributes: {},
                 scope: row.scope,
-                ...applicationOf(row, applications),
+                ...managedBy(row),
                 value: await bytes(present(row.reference, "a provisioned database's reference")),
             })),
         );
@@ -130,9 +128,8 @@ export const Reading = {
             .from(database.table)
             .where(isNotNull(database.table.reference))
             .groupBy(database.table.scope, database.table.managerInstallationId);
-        const applications = await managing(records, rows);
         const owners = rows.flatMap((row) => {
-            const { installation } = applicationOf(row, applications);
+            const { installation } = managedBy(row);
 
             return installation === undefined ? [] : [{ scope: row.scope, installation }];
         });
@@ -167,14 +164,13 @@ export const Reading = {
             })
             .from(bucket.table)
             .where(isNotNull(bucket.table.reference));
-        const applications = await managing(records, rows);
 
         return Promise.all(
             rows.map(async (row) => ({
                 meter: bucketUsage,
                 attributes: {},
                 scope: row.scope,
-                ...applicationOf(row, applications),
+                ...managedBy(row),
                 value: await bytes(row.id),
             })),
         );
@@ -254,24 +250,11 @@ export const Reading = {
     },
 };
 
-/** Read which managers of some resources are application installations. */
-function managing(
-    records: DatabaseConnection,
-    rows: readonly { readonly manager: Identifier<"installation"> | null }[],
-): Promise<ReadonlySet<string>> {
-    const managers = rows.flatMap((row) => (row.manager === null ? [] : [row.manager]));
-
-    return Installation.applications(records.snapshot(), managers);
-}
-
-/** Read the application installation managing a resource, none for the space's own. */
-function applicationOf(
-    row: { readonly manager: Identifier<"installation"> | null },
-    applications: ReadonlySet<string>,
-): { readonly installation?: Identifier<"installation"> } {
-    return row.manager !== null && applications.has(row.manager)
-        ? { installation: row.manager }
-        : {};
+/** Read the installation managing a resource, none for an unmanaged one. */
+function managedBy(row: { readonly manager: Identifier<"installation"> | null }): {
+    readonly installation?: Identifier<"installation">;
+} {
+    return row.manager === null ? {} : { installation: row.manager };
 }
 
 /** Read the start of the UTC month a time falls in, in Unix milliseconds. */

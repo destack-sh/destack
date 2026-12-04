@@ -8,10 +8,10 @@ import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import { Recipient } from "@destack/identity";
 import { Scope, replica, replicaPosition } from "@destack/sync";
 import { Replica, Feed } from "@destack/sync/dataflow";
-import { type Fence, restore, snapshot, transfer } from "@destack/stack/object";
+import { type Fence, restore, snapshot, transfer } from "@destack/installation/object";
 import type { Handoff } from "./handoff.ts";
 import type {} from "@destack/package/import-meta";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 
 /** The rows one digest page reads: 5000 rows of about 500 B give a page near 2.5 MB. */
 const DIGEST_PAGE_ROWS = 5000;
@@ -133,7 +133,7 @@ export class SpaceReplica {
 
         // refuse a capture that stopped before its end
         if (!isComplete) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "CAPTURE_UNAVAILABLE",
                 "space capture is unavailable: stopped before its end",
             );
@@ -142,7 +142,7 @@ export class SpaceReplica {
         // verify the rows
         const digest = await SpaceReplica.digest(this.database, this.digestTables(), this.scopes);
         if (digest !== fenced.digest) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "REPLICA_BLOCKED",
                 "cannot finish the transfer: this space's replica differs from its fenced source",
             );

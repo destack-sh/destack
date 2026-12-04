@@ -1,3 +1,8 @@
+import type { BlobStore, DatabaseConnection } from "@destack/db/database";
+import type { VersionRange } from "@destack/schema";
+import type { Runtime } from "../runtime/runtime.ts";
+import type { Binder } from "../resource/binding.ts";
+import type { PackageId } from "@destack/package";
 import {
     Installation,
     installation,
@@ -6,8 +11,7 @@ import {
     installationRevision,
     Build,
     InstallationPresentation,
-} from "@destack/stack/object";
-import { InstallationDefinition } from "@destack/stack/declare";
+} from "@destack/installation/object";
 import type accountPackage from "@destack/account/package";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { Plan } from "@destack/resource";
@@ -36,7 +40,7 @@ import {
     type ResultOf,
     changeRequest,
     claimTable,
-    InstallationVersion,
+    InstallationSource,
     type RowShape,
     Shape,
 } from "@destack/object";
@@ -44,16 +48,29 @@ import { Account, account, claim, Space, space } from "@destack/account/object";
 import { channel } from "@destack/registry/object";
 import { quota, subscription } from "@destack/finance/object";
 import { ViewDescription } from "@destack/package/manifest";
-import { type ApplicationOptions, ApplicationInstallation } from "./application.ts";
+import { InstallationController } from "./controller.ts";
 import { Approval } from "./approval.ts";
 import { waitedTypes } from "./wait.ts";
-import { StackInstallation } from "./stack.ts";
 import type { TokenIssuer } from "@destack/access/token";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 import { InstallationTarget, type RevisionOptions } from "./target.ts";
 
 /** The options a machine serves installations with. */
-export interface InstallationOptions extends RevisionOptions, ApplicationOptions {
+export interface InstallationOptions extends RevisionOptions {
+    /** The kinds of objects bindings target. */
+    readonly binder: Binder;
+    /** The server runtimes the machine runs, in preference order. */
+    readonly runtimes: readonly Runtime[];
+    /** The Destack versions whose releases the machine runs: its own and the oldest it supports. */
+    readonly destack: VersionRange;
+    /** Whether the machine checks capabilities' features against their accounts' entitlements. */
+    readonly isEnforcingEntitlements: boolean;
+    /** The space's database, with the replicas of its account's entitlements. */
+    readonly database: DatabaseConnection;
+    /** The space's blobs, storing the states its revisions require. */
+    readonly blobs: BlobStore;
+    /** The types every space knows beside those it serves, which descriptions refer to. */
+    readonly known: readonly ObjectType[];
     /** The objects of the resource kinds the machine serves. */
     readonly resources: readonly ResourceType<typeof space>[];
     /** The account package, reading the home a person opens views in. */
@@ -67,27 +84,6 @@ export function implementInstallations(options: InstallationOptions) {
     return installation.implement({
         // reconcile each installation once its spec changes, and again once what it waits on arrives
         controllers: [reconcileController(options)],
-        // make the name other installations address a declared one by immutable, and resolve its bindings' targets
-        declaration: {
-            // follow the types its bindings target, retired before them
-            after: options.binder.targets(),
-            immutable: ["name"],
-            // read it as a stack declares it
-            schema: InstallationDefinition,
-            resolve: async (_name, declared, plan) => {
-                // declare the version it selects, which its controller resolves, and resolve the bindings
-                const { version, bindings, ...rest } = InstallationDefinition.parse(declared);
-                const selection = present(version, `the version of installation '${rest.name}'`);
-
-                return {
-                    ...rest,
-                    selection,
-                    ...(bindings === undefined
-                        ? {}
-                        : { bindings: await options.binder.resolve(bindings, plan) }),
-                };
-            },
-        },
         methods: {
             create: async (call, next) => {
                 // identify it by its scope and name, as readers derive it
@@ -96,17 +92,17 @@ export function implementInstallations(options: InstallationOptions) {
                     call.input.name,
                     call.environment.crypto,
                 );
-                const machine = machineOf(call.input.selection);
+                const machine = machineOf(call.input.source);
 
                 return await next(call.identify(id).with({ input: { ...call.input, machine } }));
             },
             update: async (call, next) => {
                 // record its spec, with the machine of a checkout it selects
-                const { selection } = call.input;
+                const { source } = call.input;
                 const updated = await next(
-                    selection === undefined
+                    source === undefined
                         ? call
-                        : call.with({ input: { ...call.input, machine: machineOf(selection) } }),
+                        : call.with({ input: { ...call.input, machine: machineOf(source) } }),
                 );
 
                 // record a person updating it as the submitter, who consents to what the revision requests
@@ -115,10 +111,10 @@ export function implementInstallations(options: InstallationOptions) {
                     ? { submittedBy: Subject.object(subject) }
                     : {};
 
-                // leave a changed selection unresolved, which its reconcile resolves again
+                // leave a changed source unresolved, which its reconcile resolves again
                 const isMoved =
-                    selection !== undefined &&
-                    canonicalize(selection) !== canonicalize(call.target.selection);
+                    source !== undefined &&
+                    canonicalize(source) !== canonicalize(call.target.source);
                 const unresolved = isMoved ? { version: null, declarations: null } : {};
                 const fields = { ...submitted, ...unresolved };
                 if (Object.keys(fields).length > 0) {
@@ -128,8 +124,20 @@ export function implementInstallations(options: InstallationOptions) {
                 return { ...updated, ...fields };
             },
             delete: async (call, next) => {
-                // refuse uninstalling one another installation requires, then remove it and what only it required
+                // uninstall anything while the space is deleted, as that removes every installation
+                const [row] = await call.read(space).findMany({
+                    where: { id: schema.identifier("space").parse(call.target.scope) },
+                });
+                const { home, deletedAt } = present(row, `the row of ${call.target.scope}`);
+                if (deletedAt !== null) {
+                    return next(call);
+                }
+
+                // refuse uninstalling the space's Home or one another requires
+                refuseHome(call.target, home.packageId);
                 await refuseDependents(call, call.target, options);
+
+                // remove it and what only it required
                 const deleted = await next(call);
                 await removeUnrequired(call, call.target.scope, options);
 
@@ -155,7 +163,7 @@ export function implementInstallations(options: InstallationOptions) {
             },
             reconcile: {
                 prepare: async (call) => {
-                    // resolve the row its selection names and pull a release it follows onto the machine
+                    // resolve the row its source names and pull a release it follows onto the machine
                     const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
                     const selected = new InstallationTarget(call.target, options.space);
                     const resolved = await selected.resolve(reader);
@@ -165,19 +173,9 @@ export function implementInstallations(options: InstallationOptions) {
                         async () => await resolved?.pull(reader),
                     );
 
-                    // evaluate a stack's export at the build it runs: the requested one, else the pulled release
-                    const evaluation =
-                        resolved === undefined || resolved.row.export === null
-                            ? undefined
-                            : await new StackInstallation(resolved.row, options).evaluate(
-                                  reader,
-                                  call.input.build ?? pulled,
-                              );
-
                     return {
                         resolved: resolved === undefined ? null : { version: resolved.row.version },
                         pulled: pulled?.image ?? null,
-                        evaluation: evaluation ?? null,
                     };
                 },
                 handle: async (call) => {
@@ -193,7 +191,7 @@ export function implementInstallations(options: InstallationOptions) {
                         });
                     }
 
-                    // run the row its selection resolved to, leaving one waiting while it is unpublished
+                    // run the row its source resolved to, leaving one waiting while it is unpublished
                     const resolved =
                         prepared.resolved === null
                             ? undefined
@@ -202,7 +200,7 @@ export function implementInstallations(options: InstallationOptions) {
                                   options.space,
                               );
 
-                    // select the target, removing a deleted one whatever its selection resolves to
+                    // select the target, removing a deleted one whatever its source resolves to
                     const target =
                         call.target.deletedAt === null
                             ? await new InstallationTarget(call.target, options.space).select(
@@ -215,39 +213,21 @@ export function implementInstallations(options: InstallationOptions) {
                     }
 
                     // record a pulled release as the space's build, which it runs unless the call requests another
-                    const application = new ApplicationInstallation(target, options);
+                    const application = new InstallationController(target, options);
                     const built =
                         pulled === null ? undefined : await application.record(call, pulled);
                     const runs = call.input.build ?? built?.id;
 
-                    // reconcile a stack with what its document declares, or an application
-                    if (target.export !== null) {
-                        await new StackInstallation(target, options).reconcile(
-                            call,
-                            runs,
-                            prepared.evaluation,
-                        );
-                    } else {
-                        await application.reconcile(call, runs);
-                    }
+                    // reconcile it at the build it runs
+                    await application.reconcile(call, runs);
 
                     return stored(call);
                 },
             },
             follow: {
                 handle: (context) => {
-                    // record its version now, a new stack dropping an owner's earlier apply
-                    const { appliedStack, hostImage } = context.input;
-
-                    return context.updateStatus({
-                        ...(hostImage === undefined ? {} : { hostImage }),
-                        ...(appliedStack === undefined
-                            ? {}
-                            : {
-                                  appliedStack,
-                                  submittedBy: null,
-                              }),
-                    });
+                    // record the host's image it follows now
+                    return context.updateStatus({ hostImage: context.input.hostImage });
                 },
             },
             approve: async (call) => {
@@ -268,7 +248,7 @@ export function followChannels(host: Subject): readonly RowShape[] {
         // follow the package's claim at the universe as the host, which finds its publisher
         Shape.per(installation, {
             shape: async (row) =>
-                InstallationVersion.channel(row.selection) === undefined
+                InstallationSource.channel(row.source) === undefined
                     ? undefined
                     : {
                           scope: Scope.universe.id,
@@ -283,7 +263,7 @@ export function followChannels(host: Subject): readonly RowShape[] {
             reads: [claimTable],
             shape: async (row, view) => {
                 // read the active claim of a followed channel's package
-                const name = InstallationVersion.channel(row.selection);
+                const name = InstallationSource.channel(row.source);
                 if (name === undefined) {
                     return undefined;
                 }
@@ -350,14 +330,6 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
             {
                 table: installation.table,
                 fields: ["declarations"],
-                isObserving: true,
-                on: { id: "id" },
-            },
-            // a stack without a target once it follows its space's stack
-            {
-                table: installation.table,
-                where: { export: { isNotNull: true }, targetRevisionId: { isNull: true } },
-                fields: ["appliedStack"],
                 isObserving: true,
                 on: { id: "id" },
             },
@@ -460,7 +432,17 @@ async function resume(
     });
 }
 
-/** Refuse uninstalling an installation another requires, unless its own stack retires both. */
+/** Refuse uninstalling the space's Home, which only deleting the space removes. */
+function refuseHome(target: Installation, home: PackageId): void {
+    if (target.packageId === home) {
+        throw InstallationError.of(
+            "HOME_BLOCKED",
+            `cannot uninstall '${target.name}': it is the space's Home, removed only with the space`,
+        );
+    }
+}
+
+/** Refuse uninstalling an installation another requires. */
 async function refuseDependents(
     call: MethodContext,
     target: Installation,
@@ -469,13 +451,10 @@ async function refuseDependents(
     const { requirements } = await options.space.requirements(call);
     const dependent = requirements.find(
         (requirement) =>
-            requirement.package.id === target.packageId &&
-            requirement.by.id !== target.id &&
-            (requirement.by.managerInstallationId === null ||
-                requirement.by.managerInstallationId !== target.managerInstallationId),
+            requirement.package.id === target.packageId && requirement.by.id !== target.id,
     )?.by;
     if (dependent !== undefined) {
-        throw StackError.of(
+        throw InstallationError.of(
             "DEPENDENT_BLOCKED",
             `cannot uninstall '${target.name}': needed by '${dependent.name}'`,
         );
@@ -498,9 +477,9 @@ async function removeUnrequired(
     }
 }
 
-/** Reference the machine whose checkout a selection names, null for another selection. */
-function machineOf(selection: InstallationVersion) {
-    const machine = InstallationVersion.machine(selection);
+/** Reference the machine whose checkout a source names, null for another source. */
+function machineOf(source: InstallationSource) {
+    const machine = InstallationSource.machine(source);
 
     return machine === undefined ? null : principal.machine.reference(Scope.universe.id, machine);
 }
@@ -619,7 +598,7 @@ function resumeWatches(waited: readonly ObjectType[]): ObjectWatch[] {
             on: { id: "id" },
         },
         // the space's installations once its row or a setting value changes
-        { table: space.table, fields: ["stack", "approval"], on: { scope: "id" } },
+        { table: space.table, fields: ["approval"], on: { scope: "id" } },
         { table: setting.table, fields: ["value"], on: { scope: "scope" } },
         // the account's installations once its plan's subscriptions or quotas change
         {
@@ -653,7 +632,7 @@ async function request(
                   .read(installationRevision)
                   .findFirst({ where: { id: target.appliedRevision.id } });
     if (revision === undefined) {
-        throw StackError.of(
+        throw InstallationError.of(
             "PERMISSION_DENIED",
             `permission '${key}' is forbidden: undeclared by '${target.name}'`,
         );
@@ -676,7 +655,7 @@ async function request(
         }),
     );
     if (Object.keys(asked).length === 0) {
-        throw StackError.of(
+        throw InstallationError.of(
             "PERMISSION_DENIED",
             `permission '${key}' is forbidden: never asked by '${target.name}'`,
         );
@@ -695,7 +674,7 @@ async function requested(
     // read the opening person's home
     const opener = present(context.caller.subject, `the person opening ${target.name}`);
     if (!principal.user.is(opener)) {
-        throw StackError.of("HOME_REQUIRED", `home of '${Subject.key(opener)}' is required`);
+        throw InstallationError.of("HOME_REQUIRED", `home of '${Subject.key(opener)}' is required`);
     }
     const { home: homed } = await options.accounts.user.get({
         scope: Scope.universe.id,
@@ -729,7 +708,7 @@ async function requested(
             return kind !== undefined && context.authorizer.schema.readsIn(entry, kind);
         });
         if (!isRead) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "DEFINITION_INVALID",
                 `permission '${first.type}.${first.name}' is invalid: its type is never read through its placement '${first.within}'`,
             );
@@ -754,7 +733,10 @@ async function open(
                   .read(installationRevision)
                   .findFirst({ where: { id: target.appliedRevision.id } });
     if (revision === undefined) {
-        throw StackError.of("VIEW_NOT_FOUND", `view '${view}' of '${target.name}' not found`);
+        throw InstallationError.of(
+            "VIEW_NOT_FOUND",
+            `view '${view}' of '${target.name}' not found`,
+        );
     }
 
     // read the revision's build and the view it mounts
@@ -762,7 +744,10 @@ async function open(
     const reader = await options.space.root(target.packageId, built.image);
     const mounted = ViewDescription.list(reader.manifest)[view];
     if (mounted === undefined) {
-        throw StackError.of("VIEW_NOT_FOUND", `view '${view}' of '${target.name}' not found`);
+        throw InstallationError.of(
+            "VIEW_NOT_FOUND",
+            `view '${view}' of '${target.name}' not found`,
+        );
     }
 
     // describe what the opening person lends the installation, as its package and enabled capabilities ask

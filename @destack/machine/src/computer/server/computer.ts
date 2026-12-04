@@ -36,7 +36,7 @@ import { ScopeReceiver } from "./scope.ts";
 import { Runner } from "../runner.ts";
 import machinePackage from "../../package.ts";
 import { CheckoutServer } from "../checkout/server/index.ts";
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import type {} from "@destack/package/import-meta";
 import accountPackage from "@destack/account/package";
 

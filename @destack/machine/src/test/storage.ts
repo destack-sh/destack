@@ -10,7 +10,7 @@ import { testEvents } from "@destack/object/test";
 import type { Connector } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import { SettingValue } from "@destack/setting/object";
-import type { SpaceProvider, StoreProvider } from "@destack/stack/object";
+import type { SpaceProvider, StoreProvider } from "@destack/installation/object";
 import { BunGraphStorage } from "../computer/graph.ts";
 import { SocketRegistry } from "../space/socket.ts";
 import type { SpaceStorage, Volume } from "../space/storage.ts";

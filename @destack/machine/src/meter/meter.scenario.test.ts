@@ -1,6 +1,6 @@
 import { DeclarationReference } from "@destack/package/declare";
 import { EventTime } from "@destack/event";
-import { reading } from "@destack/stack/object";
+import { reading } from "@destack/installation/object";
 import { computeUsage, databaseUsage } from "@destack/telemetry/meter";
 import { Identifier, Text } from "@destack/schema";
 import { TestSpace } from "../test/space.ts";

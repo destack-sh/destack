@@ -9,7 +9,7 @@ import { Plan, type ContentStore, ResourceRecord } from "@destack/resource";
 import { Recipient } from "@destack/identity";
 import { Digest, type Identifier, nth, present } from "@destack/schema";
 import { Scope, RequestId } from "@destack/sync";
-import { Restore, restore, snapshot } from "@destack/stack/object";
+import { Restore, restore, snapshot } from "@destack/installation/object";
 import { SpaceTransfer, type TransferOptions } from "../transfer/transfer.ts";
 import type { Handoff } from "../transfer/handoff.ts";
 

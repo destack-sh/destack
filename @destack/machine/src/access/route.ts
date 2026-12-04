@@ -1,9 +1,9 @@
 import type { UniverseOrigin } from "@destack/account/address";
 import { hostname } from "@destack/account/object";
 import { type MethodContext } from "@destack/object";
-import { Route, route, type RouteRule } from "@destack/stack/object";
+import { Route, route, type RouteRule } from "@destack/installation/object";
 import type {} from "@destack/package/import-meta";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 
 /** Implement the routes of a space, refusing an account's own hostname a machine does not serve. */
 export function implementRoute(isServingHostnames: boolean, universe: UniverseOrigin) {
@@ -12,7 +12,7 @@ export function implementRoute(isServingHostnames: boolean, universe: UniverseOr
             create: async (call, next) => {
                 // refuse a route on an account's own hostname no request would reach, then a hostname outside the account
                 if (!isServingHostnames && !universe.covers(call.input.hostname)) {
-                    throw StackError.of(
+                    throw InstallationError.of(
                         "HOSTNAME_BLOCKED",
                         `cannot route '${call.input.hostname}': its requests do not reach this space's machine`,
                     );
@@ -46,7 +46,7 @@ function requireRules(hasInstallation: boolean, rules: readonly RouteRule[]): vo
         // require exactly one of a redirect and an entry
         const isRedirect = (rule.filters ?? []).some((filter) => filter.kind === "redirect");
         if (isRedirect === (rule.entry !== undefined)) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "ROUTE_INVALID",
                 "route rule is invalid: must either redirect or have an entry",
             );
@@ -58,7 +58,7 @@ function requireRules(hasInstallation: boolean, rules: readonly RouteRule[]): vo
             (each) => each.kind === "regex" && Route.pattern(each.value) === undefined,
         );
         if (invalid !== undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "ROUTE_INVALID",
                 `pattern '${invalid.value}' for '${invalid.name}' is invalid: must be a URL pattern`,
             );
@@ -66,7 +66,7 @@ function requireRules(hasInstallation: boolean, rules: readonly RouteRule[]): vo
 
         // require the installation an installation's entry is served from
         if (rule.entry !== undefined && rule.entry.kind !== "url" && !hasInstallation) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "ROUTE_INVALID",
                 `route is invalid: a route serving an installation's ${rule.entry.kind} needs its installation`,
             );
@@ -79,6 +79,6 @@ async function requireHostname(call: MethodContext, name: string): Promise<void>
     // refuse a hostname the space's account lacks
     const [owned] = await call.read(hostname).findMany({ where: { name } });
     if (owned === undefined) {
-        throw StackError.of("HOSTNAME_NOT_FOUND", `hostname '${name}' not found`);
+        throw InstallationError.of("HOSTNAME_NOT_FOUND", `hostname '${name}' not found`);
     }
 }

@@ -11,9 +11,9 @@ import { Digest, found, present, schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { BunGraphStorage } from "./graph.ts";
-import { build, declaration, module, symbol } from "@destack/stack/object";
-import stackPackage from "@destack/stack/package";
-import { spaceTables } from "@destack/stack/stack";
+import { build, declaration, module, symbol } from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
+import { spaceTables } from "@destack/installation/stack";
 import { TestSpace } from "../test/index.ts";
 
 /** The notebook's package identifier. */
@@ -142,7 +142,7 @@ test("serve a build's graph", async () => {
         objects: { module, declaration },
         scope: buildId,
         caller: fixture.owner.subject,
-        remote: fixture.as(fixture.owner.subject).connect(stackPackage, { scope: buildId }),
+        remote: fixture.as(fixture.owner.subject).connect(installationPackage, { scope: buildId }),
     });
     const stopping = new AbortController();
     const running = client.$run(stopping.signal);

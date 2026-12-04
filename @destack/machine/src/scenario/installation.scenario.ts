@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
 

@@ -1,4 +1,4 @@
-import { installation, declaration, installationRevision } from "@destack/stack/object";
+import { installation, declaration, installationRevision } from "@destack/installation/object";
 import { t } from "@destack/locale";
 import { client, space, user } from "@destack/account/object";
 import { definePackage } from "@destack/object";

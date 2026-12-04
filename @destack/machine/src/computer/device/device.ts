@@ -59,8 +59,8 @@ import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import settingPackage from "@destack/setting/package";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
-import { Lookup } from "@destack/stack/client";
-import stackPackage from "@destack/stack/package";
+import { Lookup } from "@destack/installation/client";
+import installationPackage from "@destack/installation/package";
 import { LoopbackCredential } from "./credential.ts";
 import { computer, signIn, type SignInMethod, type SignInState } from "./object/index.ts";
 import { Loopback, UniverseHome } from "../process/index.ts";
@@ -740,7 +740,7 @@ export class Device<
             throw MachineError.of("OBJECTS_REQUIRED", "object to open is required");
         }
         const isSpace = "space" in location && location.installation === undefined;
-        const serving = isSpace ? stackPackage : first.package;
+        const serving = isSpace ? installationPackage : first.package;
         const scope =
             "space" in location
                 ? (await this.locate(location.space)).placement.space

@@ -1,4 +1,4 @@
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { Failure } from "@destack/error";
 import { eq } from "@destack/db";
 import { ConnectionKind, defineConnection } from "@destack/connection/declare";
@@ -39,7 +39,7 @@ import { connection } from "@destack/connection";
 import { TestConnection } from "@destack/connection/test";
 import { fixtureBuild } from "../test/build.ts";
 import type { Crypto } from "@destack/environment";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import accountPackage from "@destack/account/package";
 
 /** The image of the instance's build, which the test never reads. */
@@ -304,7 +304,7 @@ function delivery(): Request {
 function movedAnswer(): Response {
     const misdirected = new CallError("MISDIRECTED_REQUEST", {
         reason: "SCOPE_MOVED",
-        domain: "@destack/stack",
+        domain: "@destack/installation",
         message: `'${ids.space}' moved`,
         data: { scope: ids.space, machine: ids.machine },
     });
@@ -1414,7 +1414,7 @@ test("resolve workload addresses", async () => {
             kind: "remote",
             scope: example,
             url: `${exampleAt}/spaces/${example}/installations/${peer}`,
-            audience: stackPackage.id,
+            audience: installationPackage.id,
         },
         `NOT_FOUND: PACKAGE_MOUNT_NOT_FOUND: package mount '/notes/list' of installation '${peer}' not found`,
         `FORBIDDEN: INSTALLATION_DENIED: installation '${unbound}' is forbidden: unbound`,
@@ -1422,13 +1422,13 @@ test("resolve workload addresses", async () => {
             kind: "remote",
             scope: example,
             url: `${exampleAt}/spaces/${example}/installations/${unbound}`,
-            audience: stackPackage.id,
+            audience: installationPackage.id,
         },
         {
             kind: "remote",
             scope: ids.space,
             url: `${spaceAt}/spaces/${ids.space}/installations/${peer}`,
-            audience: stackPackage.id,
+            audience: installationPackage.id,
         },
         { kind: "package", audience: objectPackage.id, fetch: "function" },
         {

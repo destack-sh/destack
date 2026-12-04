@@ -1,4 +1,4 @@
-import { type SpaceProvider, dependency } from "@destack/stack/object";
+import { type SpaceProvider, dependency } from "@destack/installation/object";
 import { space } from "@destack/account/object";
 import { canonicalize, type Digest, nth, type Identifier, present, schema } from "@destack/schema";
 import type { Row, Table } from "@destack/db";
@@ -14,7 +14,7 @@ import {
 } from "@destack/object";
 import { ResourceController, type ImplementationInput } from "@destack/object/server";
 import { EGRESS_PROVIDER, ResourceRecord, type Provider, type Rewrapper } from "@destack/resource";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 import type {} from "@destack/package/import-meta";
 import type { Kind, Provisioning } from "@destack/package";
 
@@ -29,7 +29,7 @@ export const installationProvider = {
             // connect to the binding's address
             const { address } = InstallationBindingSpec.parse(resource.spec);
             if (address === undefined) {
-                throw StackError.of(
+                throw InstallationError.of(
                     "DEFINITION_INVALID",
                     `dependency '${resource.id}' is invalid: missing address, so bind it in the stack`,
                 );
@@ -171,7 +171,7 @@ export class ProviderIndex {
     snapshotting(object: ObjectType, code: string | null): SnapshotProvider {
         const provider = this.of(object).find((entry) => entry.code === code);
         if (provider?.snapshot === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "SNAPSHOT_UNSUPPORTED",
                 `snapshot by provider '${code}' of ${object.name} is not supported`,
             );
@@ -184,7 +184,7 @@ export class ProviderIndex {
     restoring(object: ObjectType, row: Resource): RestoreProvider {
         const provider = this.select(object, { ...row, provider: null });
         if (provider?.provision === undefined || provider.snapshot === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "RESTORE_UNSUPPORTED",
                 `restore of ${object.name} by a provider here is not supported`,
             );
@@ -250,7 +250,7 @@ export function appliedDigests(row: Resource): Digest[] {
     const desired = [...row.states, ...row.drainingStates];
     const isApplied = canonicalize(row.appliedStates) === canonicalize(desired);
     if (!isApplied || row.plan !== null) {
-        throw StackError.of(
+        throw InstallationError.of(
             "PLAN_BLOCKED",
             `cannot transfer resource '${row.id}': desired states not applied, so approve or reject its plan first`,
         );

@@ -10,7 +10,7 @@ import { DistributionManifest } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
 import { ServerBundle } from "./bundle.ts";
 import { ProcessRuntime } from "../runtime/process.ts";
-import { traceSampling } from "@destack/stack/setting";
+import { traceSampling } from "@destack/installation/setting";
 import type { SpaceAddress } from "@destack/account/address";
 import { Directory } from "@destack/account/client";
 import * as accountObject from "@destack/account/object";
@@ -41,7 +41,7 @@ import {
 import { RelayHost } from "@destack/relay/server";
 import { type Identifier, present, schema } from "@destack/schema";
 import { SettingValue } from "@destack/setting/object";
-import { Route } from "@destack/stack/object";
+import { Route } from "@destack/installation/object";
 import {
     type HibernatingSocket,
     FacetHost,

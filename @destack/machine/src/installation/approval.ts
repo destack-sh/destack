@@ -1,4 +1,9 @@
-import { installation, Database, installationRevision, Installation } from "@destack/stack/object";
+import {
+    installation,
+    Database,
+    installationRevision,
+    Installation,
+} from "@destack/installation/object";
 import { space } from "@destack/account/object";
 import type { Snapshot } from "@destack/db/database";
 import {
@@ -17,9 +22,9 @@ import { principal } from "@destack/access";
 import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import type { Crypto } from "@destack/environment";
 import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
-import { MAIN_DATABASE } from "@destack/stack/declare";
+import { MAIN_DATABASE } from "@destack/installation/declare";
 import type {} from "@destack/package/import-meta";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 
 /** One waiting plan and the object accepting it. */
 type PendingPlan =
@@ -171,7 +176,7 @@ export class Approval {
         // fail the pass on a rejected plan until the plan changes
         const rejected = requests.find((row) => row.state === "rejected" && asked(row) === digest);
         if (rejected !== undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "PLAN_BLOCKED",
                 `cannot approve plan '${digest}': was rejected, so change the installation for another plan`,
             );
@@ -267,13 +272,16 @@ export class Approval {
     ): Promise<string> {
         // refuse approving without a waiting plan
         if (plan === null) {
-            throw StackError.of("PLAN_BLOCKED", "cannot approve the plan: not awaiting approval");
+            throw InstallationError.of(
+                "PLAN_BLOCKED",
+                "cannot approve the plan: not awaiting approval",
+            );
         }
 
         // refuse a plan other than the reviewed one
         const digest = await Plan.digest(plan, crypto);
         if (digest !== reviewed) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "PLAN_BLOCKED",
                 `cannot approve plan '${reviewed}': plan '${digest}' is waiting for approval`,
             );

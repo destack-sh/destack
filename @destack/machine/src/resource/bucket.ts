@@ -10,7 +10,7 @@ import {
     BucketSpec,
     MAX_CUSTOM_METADATA_BYTES,
 } from "@destack/bucket";
-import { bucket, type FileMetadata } from "@destack/stack/object";
+import { bucket, type FileMetadata } from "@destack/installation/object";
 import {
     type BucketHost,
     BucketLease,
@@ -18,7 +18,7 @@ import {
     customerKeyHeaders,
 } from "@destack/bucket/s3";
 import type {} from "@destack/package/import-meta";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 
 /** Implement buckets: their files' metadata, and presigned leases on their bodies. */
 export function implementBucket(host: BucketHost) {
@@ -252,7 +252,7 @@ function requireWriter(context: BucketContext): void {
     const { subject } = context.caller;
     const isItself = subject !== undefined && Subject.same(subject, Caller.principal(context.self));
     if (BucketSpec.parse(target.spec).write === "package" && !isItself) {
-        throw StackError.of(
+        throw InstallationError.of(
             "SPACE_ONLY_DENIED",
             `bucket '${target.id}' is forbidden: space writes only`,
         );
@@ -301,7 +301,7 @@ function httpMetadata(metadata: FileMetadata["httpMetadata"]): BucketFile["httpM
 /** Refuse custom metadata beyond S3's limit, counting names and values in UTF-8 bytes. */
 function requireMetadata(metadata: Readonly<Record<string, string>>): void {
     if (BucketCustomMetadata.bytes(metadata) > MAX_CUSTOM_METADATA_BYTES) {
-        throw StackError.of(
+        throw InstallationError.of(
             "METADATA_INVALID",
             `custom metadata is invalid: must take at most ${MAX_CUSTOM_METADATA_BYTES} bytes`,
         );

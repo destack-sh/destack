@@ -7,15 +7,15 @@ import { expect, test, refusal } from "@destack/test";
 import machinePackage from "../package.ts";
 import { Computer, MACHINE_KEYS, ROOT_KEYS } from "./computer.ts";
 import { OWNER_EMAIL, TestComputer } from "./test/index.ts";
-import { installation } from "@destack/stack/object";
-import stackPackage from "@destack/stack/package";
+import { installation } from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import { ObjectCollection } from "@destack/object/client";
 import { Refusal } from "../test/refusal.ts";
 import { SpaceMount } from "@destack/object";
 import { UniverseOrigin } from "@destack/account/address";
 
 /** The fixture stack package, used as a registered checkout. */
-const stackFixture = fileURLToPath(new URL("../../tests/fixture/stack/", import.meta.url));
+const startFixture = fileURLToPath(new URL("../../tests/fixture/start/", import.meta.url));
 
 /** Another machine's entry in the system's keychains, which erasing leaves. */
 const OTHER_MACHINE = "machine-01a10f00-0000-7000-8000-000000000003";
@@ -99,7 +99,7 @@ test("list checkouts across computers", async () => {
     await relayed.enroll(await relayed.signIn(OWNER_EMAIL), world.owner.account);
     const registered = await relayed.connect(machinePackage).checkout.create({
         machineId: relayed.machine.id,
-        directory: stackFixture,
+        directory: startFixture,
         source: { kind: "existing" },
     });
 
@@ -211,8 +211,11 @@ test("deliver changes after a restart", async () => {
     const ready = world.simulation.clock.now();
     const owner = await restarted.device.session(login);
     const objects = ObjectCollection.http(
-        stackPackage,
-        owner.endpoint(stackPackage.id, await restarted.device.host({ space: world.owner.home })),
+        installationPackage,
+        owner.endpoint(
+            installationPackage.id,
+            await restarted.device.host({ space: world.owner.home }),
+        ),
         restarted.environment,
     );
     await objects.installation.update({

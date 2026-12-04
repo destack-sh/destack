@@ -1,9 +1,7 @@
 import { BucketKind } from "@destack/bucket/declare";
 import { InstallationKind } from "@destack/object";
 import type { Crypto } from "@destack/environment";
-import { StackDefinition } from "@destack/stack/declare";
-import { StackError } from "@destack/stack/error";
-import { type Digest, type JsonObject, schema, Version } from "@destack/schema";
+import { type Digest, Version } from "@destack/schema";
 import { PackageVersion, PackageId } from "@destack/package";
 import {
     type BuildReader,
@@ -215,27 +213,3 @@ export const ARCHIVE = {
     type: "note",
     method: "archive",
 };
-
-/** Evaluate a stack module's export into its stack definition. */
-export function evaluateStack(
-    module: Readonly<Record<string, unknown>>,
-    name: string,
-    parameters: Readonly<Record<string, unknown>>,
-): JsonObject {
-    // require the named export
-    const exported = module[name];
-    if (exported === undefined) {
-        throw StackError.of(
-            "DEFINITION_INVALID",
-            `stack '${name}' is invalid: missing export in the stack package`,
-        );
-    }
-
-    // call parameterised definitions with the installation's arguments
-    const declared: unknown =
-        typeof exported === "function"
-            ? Reflect.apply(exported, undefined, [parameters])
-            : exported;
-
-    return schema.looseObject({ definition: StackDefinition }).parse(declared).definition;
-}

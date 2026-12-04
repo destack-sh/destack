@@ -1,7 +1,7 @@
 import { PART_BYTES, PackageMount, SpaceMount } from "@destack/object";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import { expect, refusal, test } from "@destack/test";
 import { ScopePath } from "@destack/view/declare";
 import { ScopePrimary } from "./primary.ts";
@@ -17,7 +17,7 @@ const MACHINE = "https://machine.test";
 
 /** Forward requests to a primary, which answers where they went and how long they were. */
 function open(home: ScopePrimary["home"]) {
-    const stack = PackageVersion.of(stackPackage);
+    const stack = PackageVersion.of(installationPackage);
     const mount = `${SpaceMount.path(SPACE)}${PackageMount.path(stack.id)}`;
     const primary = new ScopePrimary(
         { scope: SPACE, package: stack, url: `${MACHINE}${mount}`, home },
@@ -45,7 +45,7 @@ function open(home: ScopePrimary["home"]) {
 
 test("forward file parts whole", async () => {
     const { send, mount } = open({ kind: "space", origin: MACHINE });
-    const below = PackageMount.path(stackPackage.id);
+    const below = PackageMount.path(installationPackage.id);
 
     expect({
         part: await send(`${below}/store/file/digest`, "PUT", PART_BYTES),
@@ -66,7 +66,7 @@ test("forward file parts whole", async () => {
 
 test("forward universe files only", async () => {
     const { send, mount } = open({ kind: "universe" });
-    const below = PackageMount.path(stackPackage.id);
+    const below = PackageMount.path(installationPackage.id);
     const denied = [
         "NOT_FOUND",
         "SCOPE_PATH_NOT_FOUND",

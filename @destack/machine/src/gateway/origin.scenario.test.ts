@@ -1,7 +1,7 @@
 import { HOME_INSTALLATION } from "@destack/account/object";
 import { PLAN_PACKAGE, TEST_UNIVERSE } from "@destack/universe/test";
 import { describedTables, testIdentity } from "@destack/object/test";
-import { KNOWN_TYPES } from "@destack/stack/stack";
+import { KNOWN_TYPES } from "@destack/installation/stack";
 import { type Crypto, Pipe, WebSocketUpgrade } from "@destack/environment";
 import { eq } from "@destack/db";
 import { testHost } from "@destack/test/host";
@@ -22,7 +22,7 @@ import {
 import type { Session, UserIdentity } from "@destack/account/client";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import type { Device } from "../computer/device/index.ts";
-import type { Lookup } from "@destack/stack/client";
+import type { Lookup } from "@destack/installation/client";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     defineObject,
@@ -48,9 +48,9 @@ import objectDefinition from "@destack/object/destack.json" with { type: "json" 
 import { RequestId, ObjectReference, Scope } from "@destack/sync";
 import { Digest, Identifier, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
-import * as stackObject from "@destack/stack/object";
+import * as stackObject from "@destack/installation/object";
 import objectPackage from "@destack/object/package";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import { expect, refusal, test } from "@destack/test";
 import {
     BUILD_PARAMETER,
@@ -228,7 +228,7 @@ function tasksBuild(
         categories: [],
         links: [],
         audience: "person" as const,
-        packages: [stackPackage.id],
+        packages: [installationPackage.id],
         render: { mode: "client" as const },
     };
 
@@ -257,7 +257,7 @@ function tasksBuild(
                 categories: [],
                 links: [],
                 audience: "person" as const,
-                packages: [stackPackage.id],
+                packages: [installationPackage.id],
                 render: { mode: "client" },
             },
         },
@@ -725,15 +725,11 @@ test("launch a view", async () => {
 
     // allow the optional camera and read the document again
     const service = ObjectCollection.http(
-        stackPackage,
-        login.endpoint(stackPackage.id, await device.host({ space: spaceId })),
+        installationPackage,
+        login.endpoint(installationPackage.id, await device.host({ space: spaceId })),
         device.environment,
     );
-    await service.installation.update({
-        scope: spaceId,
-        id: installation.id,
-        capabilities: ["camera"],
-    });
+    await service.installation.allow({ scope: spaceId, id: installation.id, capability: "camera" });
     const allowed = await listener.fetch(new Request(page, { headers: { cookie } }));
 
     // open the origin's root, which serves the main view, and load a page of no view
@@ -1247,8 +1243,8 @@ test("serve the tasks board's calls", async () => {
     // read the installation through the space's stack, which the grant does not give
     const outside = await page.fetch(
         new Request(
-            `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(stackPackage.id)}/installations/${installation.id}?scope=${home.spaceId}`,
-            { headers: { [VERSION_HEADER]: stackPackage.version, [EDITION_HEADER]: "1" } },
+            `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(installationPackage.id)}/installations/${installation.id}?scope=${home.spaceId}`,
+            { headers: { [VERSION_HEADER]: installationPackage.version, [EDITION_HEADER]: "1" } },
         ),
     );
 
@@ -1410,9 +1406,9 @@ test("retain sessions across restarts", async () => {
     const document = await send(new Request(location));
     await document.body?.cancel();
     const objects = ObjectCollection.http(
-        stackPackage,
+        installationPackage,
         {
-            url: `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(stackPackage.id)}`,
+            url: `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(installationPackage.id)}`,
             fetch: send,
         },
         restarted.environment,
@@ -1481,8 +1477,8 @@ test("scope the start page and bind clients", async () => {
         },
     });
     const stack = ObjectCollection.http(
-        stackPackage,
-        below(stackPackage.id),
+        installationPackage,
+        below(installationPackage.id),
         home.computer.environment,
     );
 
@@ -2109,8 +2105,8 @@ async function createRoute(
     const login = await device.session(served.login);
     const host = await device.host({ space: served.spaceId });
     const stacks = ObjectCollection.http(
-        stackPackage,
-        login.endpoint(stackPackage.id, host),
+        installationPackage,
+        login.endpoint(installationPackage.id, host),
         environment,
     );
     await stacks.route.create({

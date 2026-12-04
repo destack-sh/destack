@@ -2,20 +2,18 @@ import type { Environment } from "@destack/environment";
 import { connection, integration } from "@destack/connection/object";
 import connectionPackage from "@destack/connection/package";
 import connectionServer from "@destack/connection/server";
-import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
+import forgePackage from "@destack/forge/package";
 import forgeServer from "@destack/forge/server";
 import type { ObjectType } from "@destack/object";
 import { claim, space } from "@destack/account/object";
-import { credentialVault, repositoryStorage } from "@destack/forge/stack";
 import { LocalGitStorage, localGitProvider } from "@destack/git/local";
 import { testBuild } from "@destack/object/test";
-import { gitStorage } from "@destack/stack/object";
+import { gitStorage } from "@destack/installation/object";
 import { testHost } from "@destack/test/host";
 import vaultPackage from "@destack/vault/package";
 import vaultServer from "@destack/vault/server";
 import socialPackage from "@destack/social/package";
 import socialServer from "@destack/social/server";
-import { install } from "@destack/stack/declare";
 import { TestPackage } from "./package.ts";
 
 /** The vault as the machine ships it, keeping the secrets of a space's installations. */
@@ -52,24 +50,6 @@ export const SOCIAL: TestPackage = {
     server: socialServer,
     connectors: [],
     providers: [],
-};
-
-/** The packages whose types a home's forge stack declares. */
-export const FORGE_HOME_TYPES = [vaultPackage, forgePackage, socialPackage, gitStorage] as const;
-
-/** A home's forge stack: the forge with its vault and Git storage. */
-export const FORGE_HOME_STACK = {
-    vaults: { credentials: credentialVault.provision() },
-    gitStorages: { repositories: repositoryStorage.provision() },
-    installations: {
-        vault: install(vaultPackage, {}, { isolation: "host", name: "vault" }),
-        forge: install(
-            forgePackage,
-            { repositories: "repositories", credentials: "credentials" },
-            { isolation: "host", name: FORGE_INSTALLATION },
-        ),
-        social: install(socialPackage, {}, { isolation: "host", name: "social" }),
-    },
 };
 
 /** The types the forge follows as its installation: the connections, its names and its callers. */

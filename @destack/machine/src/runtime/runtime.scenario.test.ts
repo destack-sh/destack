@@ -1,8 +1,8 @@
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { log, LogData } from "@destack/observability/object";
 import { eq } from "@destack/db";
 import { found, Identifier, present } from "@destack/schema";
-import * as stackObject from "@destack/stack/object";
+import * as stackObject from "@destack/installation/object";
 import { expect, test } from "@destack/test";
 import boardPackage from "../../tests/fixture/board/src/package.ts";
 import {

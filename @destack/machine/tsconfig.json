@@ -44,7 +44,6 @@
         "tests/fixture/journal",
         "tests/fixture/mention",
         "tests/fixture/regional",
-        "tests/fixture/stack",
         "tests/fixture/start"
     ]
 }

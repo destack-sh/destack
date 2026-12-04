@@ -1,5 +1,5 @@
 import { EventTime } from "@destack/event";
-import { usage } from "@destack/stack/object";
+import { usage } from "@destack/installation/object";
 import { schema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { expect, test } from "@destack/test";

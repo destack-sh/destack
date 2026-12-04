@@ -12,7 +12,6 @@ import {
     DESKTOP_PACKAGE,
     PLATFORM_PACKAGES,
     RUNTIME_PACKAGE,
-    STACK_FIXTURE,
     START_FIXTURE,
     TestDistribution,
 } from "./distribution.ts";
@@ -64,8 +63,8 @@ async function setup(
             fileURLToPath(new URL("../../../", import.meta.url)),
             compilers,
         );
-        // ship the runtime, desktop, platform packages and stacks with their members
-        const shipping = new Set<string>([STACK_FIXTURE, START_FIXTURE]);
+        // ship the runtime, desktop, platform packages and the start fixture with their members
+        const shipping = new Set<string>([START_FIXTURE]);
 
         // stamp every build alike, so a member several packages reach is one build
         const fixtureNames = await Promise.all(
@@ -101,7 +100,7 @@ async function setup(
                         () => TestDistribution.platform(name, workspace, bundled),
                     ] as const,
             ),
-            ...[...WORLD_FIXTURES, STACK_FIXTURE, START_FIXTURE, ...SCENARIO_FIXTURES].map(
+            ...[...WORLD_FIXTURES, START_FIXTURE, ...SCENARIO_FIXTURES].map(
                 (name) =>
                     [
                         name,

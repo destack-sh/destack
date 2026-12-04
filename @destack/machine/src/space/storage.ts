@@ -1,11 +1,11 @@
 import { type Package, tablesOf, call, type ObjectType } from "@destack/object";
-import type { SpaceProvider, StoreProvider } from "@destack/stack/object";
+import type { SpaceProvider, StoreProvider } from "@destack/installation/object";
 import type { SocketRegistry } from "./socket.ts";
-import { MAIN_DATABASE } from "@destack/stack/declare";
+import { MAIN_DATABASE } from "@destack/installation/declare";
 import { claim, organization } from "@destack/account/object";
 import { Entitlement } from "@destack/finance/object";
 import { identityKey } from "@destack/account/identity";
-import { spaceReplicated, spaceTables } from "@destack/stack/stack";
+import { spaceReplicated, spaceTables } from "@destack/installation/stack";
 import { packageObject } from "@destack/registry/object";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import type { S3Credentials } from "@destack/bucket/s3";

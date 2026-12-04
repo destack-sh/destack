@@ -36,7 +36,7 @@ import {
     transfer,
     type Transfer,
     type Fence,
-} from "@destack/stack/object";
+} from "@destack/installation/object";
 import { RequestId, type Call, Scope, Subject } from "@destack/sync";
 import { Replica } from "@destack/sync/dataflow";
 import { placement, Placement, type space } from "@destack/account/object";
@@ -60,7 +60,7 @@ import { AccessContext, Caller, principal } from "@destack/access";
 import type { BuildStore } from "@destack/build/store";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 import { ObjectRemote } from "@destack/object/client";
 
 /** The spaces a machine receives at once. */
@@ -161,7 +161,7 @@ export function implementTransfer(options: TransferOptions) {
                     // refuse an ended transfer
                     const record = context.target;
                     if (record.completedAt !== null) {
-                        throw StackError.of(
+                        throw InstallationError.of(
                             "TRANSFER_BLOCKED",
                             `cannot cancel transfer '${record.id}': has ended`,
                         );
@@ -236,7 +236,7 @@ async function mark(
     const { scope, input } = call;
     const [located] = await Placement.find(call, [schema.identifier("space").parse(scope)]);
     if (located === undefined || located.machine !== options.machine) {
-        throw StackError.of(
+        throw InstallationError.of(
             "SERVING_BLOCKED",
             `cannot transfer '${scope}': served by another machine`,
         );
@@ -425,7 +425,7 @@ export class SpaceTransfer {
             // refuse a space placed elsewhere now
             const [located] = await Placement.find(options.database.snapshot(), [record.scope]);
             if (located === undefined || located.machine !== record.source.id) {
-                throw StackError.of(
+                throw InstallationError.of(
                     "PLACEMENT_CONFLICT",
                     `cannot transfer '${record.scope}': not placed on '${record.source.id}'`,
                 );
@@ -456,7 +456,7 @@ export class SpaceTransfer {
             .read(transfer.table)
             .findFirst({ where: { scope: spaceId, completedAt: { isNull: true } } });
         if (record === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "ACTIVE_TRANSFER_NOT_FOUND",
                 "active transfer of this space not found",
             );
@@ -469,7 +469,7 @@ export class SpaceTransfer {
     static async read(database: DatabaseConnection, id: Identifier<"transfer">): Promise<Transfer> {
         const record = await database.snapshot().read(transfer.table).findFirst({ where: { id } });
         if (record === undefined) {
-            throw StackError.of("TRANSFER_NOT_FOUND", `transfer '${id}' not found`);
+            throw InstallationError.of("TRANSFER_NOT_FOUND", `transfer '${id}' not found`);
         }
 
         return record;
@@ -483,7 +483,7 @@ export class SpaceTransfer {
     }) {
         // refuse handing a space to its own machine
         if (options.target === options.placement.machine) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "SERVING_BLOCKED",
                 `cannot transfer '${options.placement.space}': already placed on '${options.target}'`,
             );
@@ -781,7 +781,7 @@ export class SpaceTransfer {
             const provider = providers.select(object, { ...row, provider: null });
             // refuse a kind without a provider here
             if (provider === undefined) {
-                throw StackError.of(
+                throw InstallationError.of(
                     "RESOURCE_PROVIDER_BLOCKED",
                     `cannot transfer resource '${row.id}': missing receiving provider of ${object.name}`,
                 );
@@ -989,7 +989,7 @@ export class SpaceTransfer {
                 },
             });
             if (record === undefined) {
-                throw StackError.of(
+                throw InstallationError.of(
                     "ACTIVE_TRANSFER_NOT_FOUND",
                     `active transfer of the replica of '${this.placement.space}' not found`,
                 );

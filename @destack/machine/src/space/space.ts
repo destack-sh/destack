@@ -20,7 +20,7 @@ import {
     SPACE_PROVIDER,
     type SpaceProvider,
     StoreProvider,
-} from "@destack/stack/object";
+} from "@destack/installation/object";
 import { TelemetryScope } from "@destack/telemetry";
 import { repository } from "@destack/registry/object";
 import { findOwnerHome } from "../machine/registry.ts";
@@ -91,11 +91,11 @@ import {
     type Snapshot,
     type Transaction,
 } from "@destack/db/database";
-import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/stack/declare";
+import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
 import { DeclarationReference } from "@destack/package/declare";
 import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
-import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import {
     HostAddress,
     type Network,
@@ -141,7 +141,6 @@ import { type Credential, Session } from "@destack/account/client";
 import { graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
 import { Digest, type Identifier, type JsonValue, present, schema } from "@destack/schema";
 import {
-    ObjectReference,
     REQUEST_LIFETIME_MILLISECONDS,
     RequestId,
     Scope,
@@ -149,7 +148,7 @@ import {
     type Subscription,
 } from "@destack/sync";
 import type * as sync from "@destack/sync";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 import { GitAuthor } from "@destack/git";
 import type {
     EgressCaller,
@@ -179,18 +178,8 @@ import { Reading, SpaceMeter } from "../meter/index.ts";
 import { MachineError } from "../error/index.ts";
 import type { GrantRequest } from "@destack/account/authentication";
 import * as accountObject from "@destack/account/object";
-import { Account, AccountReference } from "@destack/account/object";
-import * as stackObject from "@destack/stack/object";
-
-/** The release a space's declared stack runs, resolved at its forge, with the stack's digest. */
-interface ResolvedStack {
-    /** The digest of the declared stack. */
-    readonly digest: Digest;
-    /** The release or tag the stack installation runs, absent for the distribution's. */
-    readonly version: ObjectReference | undefined;
-    /** The image of the distribution's release it follows, absent unless it follows it. */
-    readonly hostImage: Digest | null;
-}
+import { Account, AccountReference, HOME_INSTALLATION } from "@destack/account/object";
+import * as stackObject from "@destack/installation/object";
 
 /** An assignment's placement, whose space its change touches. */
 const ASSIGNMENT_PLACEMENT: Relation = {
@@ -413,7 +402,7 @@ export class Space {
             fields.identities,
             fields.machine.environment,
         );
-        this.health = new Health(fields.id);
+        this.health = new Health(fields.id, fields.machine.environment.telemetry);
     }
 
     /** The space's database. */
@@ -776,9 +765,9 @@ export class Space {
         const rows = await call.read(installation.table).findMany({ where: { scope: this.id } });
         const installed = rows.filter((row) => row.deletedAt === null);
 
-        // leave out stacks' requirements: a stack's image carries every package any of its stacks installs, and its declarations are the roots
+        // read the targeted revisions' requirements
         const targeted = installed.flatMap((row) =>
-            row.targetRevision === null || row.export !== null ? [] : [row.targetRevision.id],
+            row.targetRevision === null ? [] : [row.targetRevision.id],
         );
         const revisions = await call
             .read(installationRevision.table)
@@ -836,7 +825,7 @@ export class Space {
         const linked = this.machine.distribution.builtins.get(packageId);
         const target = found === undefined ? undefined : new InstallationTarget(found, this);
         if (installed.length > 1) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "TARGET_BLOCKED",
                 "cannot pick an installation: several installations in this space follow builds of this package",
             );
@@ -860,7 +849,7 @@ export class Space {
         // resolve a planned installation's release or channel, none while it is unpublished
         else if (
             target !== undefined &&
-            (target.row.selection.kind === "release" || target.row.selection.kind === "channel")
+            (target.row.source.kind === "release" || target.row.source.kind === "channel")
         ) {
             const selected = await (await target.resolve(snapshot))?.release(snapshot);
 
@@ -868,7 +857,7 @@ export class Space {
         }
 
         // refuse an installation following nothing yet
-        throw StackError.of(
+        throw InstallationError.of(
             "INSTALLATION_NOT_FOUND",
             "installation in this space following a build of this package not found",
         );
@@ -1301,7 +1290,7 @@ export class Space {
 
         return {
             delegate: principal.space.reference(Scope.universe.id, this.id),
-            package: stackPackage.name,
+            package: installationPackage.name,
             space: SpaceAddress.of({ space: placed.name, handle: owner.handle }),
             permissions,
         };
@@ -1321,7 +1310,7 @@ export class Space {
         const earlier: ReadonlyMap<string, InstallationRun> =
             this.#runs?.start === start ? this.#runs.runs : new Map();
         const keys = installed.map(({ installation: row, revisionId, image }) =>
-            Space.#key(row.id, revisionId, image, row.capabilities),
+            Space.#key(row.id, revisionId, image, row.allowed),
         );
 
         // load the server of each other installation the store runs from its build
@@ -1329,11 +1318,10 @@ export class Space {
             installed.map(async ({ installation: row, image }, index) => {
                 // take the earlier load, else load a trusted one, reporting a server that fails to load
                 const kept = earlier.get(present(keys[index], "the installation's key"));
-                const isLinked =
-                    this.machine.distribution.builtins.get(row.packageId)?.image === image;
+                const isTrusted = this.machine.distribution.images.has(image);
                 if (kept !== undefined) {
                     return kept.load;
-                } else if (row.isolation !== "host" && !isLinked) {
+                } else if (!isTrusted) {
                     return { kind: "isolate" } as const;
                 }
                 try {
@@ -1448,14 +1436,7 @@ export class Space {
             reads: [
                 {
                     table: installation.table,
-                    fields: [
-                        "status",
-                        "deletedAt",
-                        "capabilities",
-                        "allowed",
-                        "isolation",
-                        "conditions",
-                    ],
+                    fields: ["status", "deletedAt", "allowed", "conditions"],
                 },
                 { table: installation.table, fields: ["targetRevisionId", "appliedRevisionId"] },
                 { table: database.table, fields: ["appliedStates"] },
@@ -1619,8 +1600,7 @@ export class Space {
             }
             const { image, declarations } = opened;
 
-            // serve a stack at once, which runs nothing and whose resources its document instantiates
-            const isStack = entry.export !== null;
+            // serve one once it binds every resource it provisions
             const revision = revisions.find((each) => each.id === revisionId);
             const { packageId } = entry;
             const hasBindings = declarations
@@ -1633,9 +1613,7 @@ export class Space {
                         ),
                 );
 
-            return isStack || hasBindings
-                ? [{ installation: entry, revisionId, image, declarations }]
-                : [];
+            return hasBindings ? [{ installation: entry, revisionId, image, declarations }] : [];
         });
     }
 
@@ -1841,7 +1819,7 @@ export class Space {
         }
         // refuse a kind nothing here opens
         else {
-            throw StackError.of(
+            throw InstallationError.of(
                 "RESOURCE_UNSUPPORTED",
                 `in-process '${declaration.kind.name}' on this machine is not supported`,
             );
@@ -1960,7 +1938,7 @@ export class Space {
 
                     // refuse a target bound before its provider placed it, which activation rules out
                     if (found.reference === null || found.provider === null) {
-                        throw StackError.of(
+                        throw InstallationError.of(
                             "RESOURCE_NOT_FOUND",
                             `resource '${found.id}' that '${entry.name}' of '${row.name}' binds not found`,
                         );
@@ -2032,7 +2010,7 @@ export class Space {
         // refuse a resource no connector here connects to
         const connector = connectors.find((each) => each.code === code);
         if (connector === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "PROVIDER_BLOCKED",
                 `cannot open resource '${resource}': this machine does not connect to its provider '${code}'`,
             );
@@ -2070,8 +2048,8 @@ export class Space {
             websocket: (url, protocols) =>
                 host.open(
                     (upgrade) =>
-                        this.call(stackPackage.id, upgrade, async () =>
-                            this.identityOf(signer).authentication(stackPackage.id, scope),
+                        this.call(installationPackage.id, upgrade, async () =>
+                            this.identityOf(signer).authentication(installationPackage.id, scope),
                         ),
                     WebSocketUpgrade.to(url, protocols),
                 ),
@@ -2145,9 +2123,9 @@ export class Space {
                     websocket: (url, protocols) =>
                         host.open(
                             (upgrade) =>
-                                this.call(stackPackage.id, upgrade, async () =>
+                                this.call(installationPackage.id, upgrade, async () =>
                                     (await this.#current().gateway.promise).vouch(signer, subject, {
-                                        audience: stackPackage.id,
+                                        audience: installationPackage.id,
                                         scope,
                                     }),
                                 ),
@@ -2188,7 +2166,7 @@ export class Space {
             if (matched === undefined) {
                 const target =
                     "unix" in address ? address.unix : `${address.hostname}:${address.port}`;
-                throw StackError.of(
+                throw InstallationError.of(
                     "NETWORK_DENIED",
                     `network access to '${target}' is forbidden: undeclared by installation '${name}'`,
                 );
@@ -2227,7 +2205,7 @@ export class Space {
                     sent = Space.#redirected(sent, response.status, location);
                 }
 
-                throw StackError.of(
+                throw InstallationError.of(
                     "REDIRECTS_UNREACHABLE",
                     `could not fetch '${request.url}' within ${MAX_REDIRECTS} redirects`,
                 );
@@ -2241,7 +2219,7 @@ export class Space {
                 // open a WebSocket to a listed name alone, which a wildcard's public check cannot cover
                 const address = HostAddress.of(new URL(url));
                 if (allow(address)) {
-                    throw StackError.of(
+                    throw InstallationError.of(
                         "NETWORK_DENIED",
                         `WebSocket to '${address.hostname}' is forbidden: not listed by installation '${name}'`,
                     );
@@ -2250,7 +2228,7 @@ export class Space {
                 return network.websocket(url, protocols);
             },
             resolve: async (hostname) => {
-                throw StackError.of(
+                throw InstallationError.of(
                     "NETWORK_DENIED",
                     `name resolution of '${hostname}' is forbidden: fetches and connections only for installation '${name}'`,
                 );
@@ -2264,12 +2242,12 @@ export class Space {
         const isGet =
             status === 303 || ((status === 301 || status === 302) && sent.method === "POST");
         if (sent.redirect === "error") {
-            throw StackError.of(
+            throw InstallationError.of(
                 "REDIRECT_UNREACHABLE",
                 `could not fetch '${sent.url}': it redirected and the request refuses redirects`,
             );
         } else if (!isGet && sent.body !== null) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "REDIRECT_UNREACHABLE",
                 `could not follow the ${status} redirect of '${sent.url}': it would send the body again`,
             );
@@ -2310,7 +2288,7 @@ export class Space {
     async requirePartition(verified: Authentication): Promise<void> {
         const { scope } = verified.credential;
         if (scope !== undefined && !(await this.partitions()).includes(scope)) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "PARTITION_TOKEN_DENIED",
                 "partition is forbidden: the universe token is bound to another partition",
             );
@@ -2328,7 +2306,7 @@ export class Space {
             space,
         ]);
         if (placement === undefined) {
-            throw StackError.of("PLACEMENT_NOT_FOUND", `placement of '${space}' not found`);
+            throw InstallationError.of("PLACEMENT_NOT_FOUND", `placement of '${space}' not found`);
         }
 
         // add the account's chain from this space's records
@@ -2340,7 +2318,7 @@ export class Space {
         return { ...verified, caller: { ...caller, groups: [...caller.groups, ...inside] } };
     }
 
-    /** Declare the projection instantiating the space once placed here, following its stack. */
+    /** Declare the projection instantiating the space once placed here. */
     placement(store: ObjectStore, main: ReturnType<typeof defineDatabase>): Projection {
         const here = { id: this.id };
 
@@ -2350,21 +2328,16 @@ export class Space {
             result: "process",
             all: [{ table: accountObject.space.table, column: "id", where: here }],
             reads: [
-                // take the space's row, its placement and its installations, its stack's among them
+                // take the space's row and its placement
                 {
                     table: accountObject.space.table,
                     where: here,
-                    fields: ["scope", "deletedAt", "stack"],
+                    fields: ["scope", "deletedAt"],
                 },
                 {
                     table: accountObject.placement.table,
                     fields: ["machineId"],
                     on: { id: "spaceId" },
-                },
-                {
-                    table: installation.table,
-                    fields: ["export", "appliedStack"],
-                    on: { id: "scope" },
                 },
                 // take the space again once its account's scope and hostnames arrive, which its routes require
                 { table: Scope.table, where: { type: "account" }, fields: [], isListing: true },
@@ -2412,7 +2385,7 @@ export class Space {
         };
     }
 
-    /** Place the space here: instantiate it, else follow its changed stack. */
+    /** Place the space here: instantiate it once its parent's scope arrived. */
     async #place(
         key: string,
         store: ObjectStore,
@@ -2439,98 +2412,37 @@ export class Space {
             return;
         }
 
-        // resolve the release the declared stack follows at its forge, before any transaction
-        const resolved = await this.#resolveStack(spaceId);
+        // leave an instantiated space, and one whose parent's scope has not arrived
+        if (placed.instantiated !== null) {
+            return;
+        }
 
-        // instantiate the space once its parent's scope arrived
-        if (placed.instantiated === null) {
-            const [parent] = await this.database
-                .select({ ancestors: Scope.table.ancestors })
-                .from(Scope.table)
-                .where(eq(Scope.table.scope, placed.parent));
-            if (parent !== undefined) {
-                const ancestors = [placed.parent, ...parent.ancestors];
-                await this.#instantiate(store, main, spaceId, ancestors, resolved);
-            }
+        // read the parent's ancestors, leaving a space whose parent's scope has not arrived
+        const [parent] = await this.database
+            .select({ ancestors: Scope.table.ancestors })
+            .from(Scope.table)
+            .where(eq(Scope.table.scope, placed.parent));
+        if (parent === undefined) {
+            return;
         }
-        // otherwise follow the space's stack once it changed, leaving a stack its owner applied since
-        else {
-            await this.database.commit((transaction) =>
-                this.#followChangedStack(store, spaceId, transaction, resolved),
-            );
-        }
+
+        // instantiate it below its parent's ancestors
+        await this.#instantiate(store, main, spaceId, [placed.parent, ...parent.ancestors]);
     }
 
-    /** Instantiate a placed space in one transaction: its scope, main database and stack. */
+    /** Instantiate a placed space in one transaction: its scope, main database and Home. */
     async #instantiate(
         store: ObjectStore,
         main: ReturnType<typeof defineDatabase>,
         spaceId: Identifier<"space">,
         ancestors: readonly string[],
-        resolved: ResolvedStack,
     ): Promise<void> {
         await this.database.commit(async (transaction) => {
-            // receive its scope, create its main database and follow its stack
+            // receive its scope, create its main database and install its Home
             await this.#receive(store, spaceId, ancestors, transaction);
             await this.#createMain(store, main, spaceId, transaction);
-            await this.#followChangedStack(store, spaceId, transaction, resolved);
+            await this.#installHome(store, spaceId, transaction);
         });
-    }
-
-    /** Resolve what the space's declared stack follows, the distribution's when bundled. */
-    async #resolveStack(spaceId: Identifier<"space">): Promise<ResolvedStack> {
-        // read the declared stack, and resolve what it follows at its forge
-        const [declared] = await this.database
-            .snapshot()
-            .read(accountObject.space.table)
-            .findMany({ where: { id: spaceId } });
-        const { stack } = present(declared, `the row of ${spaceId}`);
-        const digest = await Digest.json(stack, this.machine.environment.crypto);
-        const { version, hostImage } = await this.machine.select(stack.packageId, stack.version);
-
-        // refuse a stack whose release is not published, as the space runs nothing without it
-        if (version === undefined && hostImage === null && stack.version.kind !== "distribution") {
-            throw StackError.of(
-                "STACK_NOT_FOUND",
-                `stack '${stack.packageId}' of '${spaceId}' not found: it has no release at its version yet`,
-            );
-        }
-
-        return { digest, version, hostImage };
-    }
-
-    /** Follow the space's stack once it changed, leaving a stack its owner applied since. */
-    async #followChangedStack(
-        store: ObjectStore,
-        spaceId: Identifier<"space">,
-        transaction: Transaction,
-        resolved: ResolvedStack,
-    ): Promise<void> {
-        // read the stack the space declares and the one its installation last followed
-        const snapshot = transaction.view();
-        const [declared] = await snapshot
-            .read(accountObject.space.table)
-            .findMany({ where: { id: spaceId } });
-        const { stack } = present(declared, `the row of ${spaceId}`);
-        const [installed] = await snapshot.read(installation.table).findMany({
-            where: { scope: spaceId, export: { isNotNull: true } },
-        });
-        const [followed] =
-            installed === undefined
-                ? []
-                : await snapshot.read(installation.table).findMany({ where: { id: installed.id } });
-        const digest = await Digest.json(stack, transaction.database.state.environment.crypto);
-        if (digest !== followed?.appliedStack && digest === resolved.digest) {
-            await this.#followStack(
-                store,
-                transaction,
-                spaceId,
-                stack,
-                resolved,
-                installed?.id ?? null,
-                installed?.packageId ?? null,
-            );
-        }
     }
 
     /** Receive a placed space at its primary below its ancestors. */
@@ -2558,7 +2470,7 @@ export class Space {
         await authorization.receive(scope, ancestors);
     }
 
-    /** Create a space's main database where its stack places it. */
+    /** Create a space's main database in its own storage. */
     async #createMain(
         store: ObjectStore,
         main: ReturnType<typeof defineDatabase>,
@@ -2588,58 +2500,30 @@ export class Space {
         );
     }
 
-    /** Create the space's stack installation following its stack, or point it at a changed one. */
-    async #followStack(
+    /** Install the package the space's row selects as its Home, which installs its dependencies. */
+    async #installHome(
         store: ObjectStore,
-        transaction: Transaction,
         spaceId: Identifier<"space">,
-        stack: accountObject.StackRelease,
-        resolved: ResolvedStack,
-        installed: Identifier<"installation"> | null,
-        installedPackage: string | null,
+        transaction: Transaction,
     ): Promise<void> {
-        // refuse moving a space to another stack package, which its installation cannot follow
-        if (installedPackage !== null && installedPackage !== stack.packageId) {
-            throw new TypeError(
-                `the stack of '${spaceId}' moved from '${installedPackage}' to '${stack.packageId}'`,
-            );
-        }
+        // read the Home the space's row selects
+        const [row] = await transaction
+            .view()
+            .read(accountObject.space.table)
+            .findMany({ where: { id: spaceId } });
+        const { home } = present(row, `the row of ${spaceId}`);
 
-        // install the stack package once at the release it selects, else follow the changed selection and export
-        const followed = { selection: stack.version, export: stack.export };
-        const [created] = await store.mutate(
-            store.as(installation),
-            {
-                id: RequestId.create(store.environment),
-                calls: [
-                    installed === null
-                        ? installation.call("create", {
-                              ...installation.in(spaceId),
-                              packageId: stack.packageId,
-                              ...followed,
-                              parameters: {},
-                              name: STACK_INSTALLATION,
-                          })
-                        : installation.call("update", {
-                              ...installation.target({ scope: spaceId, id: installed }),
-                              ...followed,
-                          }),
-                ],
-            },
-            { transaction, scope: spaceId },
-        );
-
-        // record the stack and the distribution's image it follows, dropping an owner's earlier apply
-        const id = installed ?? present(created, `the stack of ${spaceId}`).id;
+        // install it under its name, as the space
         await store.mutate(
             store.as(installation),
             {
                 id: RequestId.create(store.environment),
                 calls: [
-                    installation.call("follow", {
-                        ...installation.target({ scope: spaceId, id }),
-                        appliedStack: resolved.digest,
-                        ...(resolved.hostImage === null ? {} : { hostImage: resolved.hostImage }),
+                    installation.call("create", {
+                        ...installation.in(spaceId),
+                        packageId: home.packageId,
+                        source: home.source,
+                        name: HOME_INSTALLATION,
                     }),
                 ],
             },
@@ -2915,7 +2799,7 @@ export class Space {
 
         // retry once a build the space's forges cannot answer yet arrives, as an image pull backs off
         if (unavailable.length > 0) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "BUILD_UNAVAILABLE",
                 `space '${this.id}' is unavailable: waits for builds '${unavailable.join(", ")}'`,
             );
@@ -3093,7 +2977,7 @@ export class Space {
         return resolve().then(
             (served) => ({ served }),
             (error: unknown) => {
-                if (!StackError.is(error, "INSTALLATION_UNAVAILABLE")) {
+                if (!InstallationError.is(error, "INSTALLATION_UNAVAILABLE")) {
                     throw error;
                 }
 
@@ -3277,7 +3161,7 @@ export class Space {
     async author(subject: Subject): Promise<GitAuthor> {
         // refuse a subject who is no person
         if (!principal.user.is(subject)) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "PERMISSION_DENIED",
                 "commit is forbidden: a commit names a person",
             );
@@ -3299,7 +3183,7 @@ export class Space {
     runner(): Identifier<"machine"> {
         // refuse work no machine of the space runs
         if (!this.machine.isRunner) {
-            throw StackError.of("RUNNER_BLOCKED", "cannot run the work: missing runner");
+            throw InstallationError.of("RUNNER_BLOCKED", "cannot run the work: missing runner");
         }
 
         return this.machine.id;
@@ -3312,7 +3196,7 @@ export class Space {
         const session = this.session(this.identityOf(self));
         const place = { partition: home, url: this.machine.directory };
         const endpoint = session.endpoint(registryPackage.id, place);
-        const fetch = session.fetch(stackPackage.id, { partition: home });
+        const fetch = session.fetch(installationPackage.id, { partition: home });
 
         return ObjectCollection.http(
             registryPackage,
@@ -3383,7 +3267,7 @@ export class Space {
                 id: this.id,
             });
             const home = Account.home(payer);
-            const stack = session.client(stackPackage, { partition: home, url: directory });
+            const stack = session.client(installationPackage, { partition: home, url: directory });
             await stack.usage.append({ ...use, accountId: payer });
         }
     }

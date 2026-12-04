@@ -56,7 +56,7 @@ import {
     ClaimLookup,
     claimTable,
     type Fetch,
-    ReleaseSelection,
+    ReleaseSource,
     type KnownDeclaration,
     ObjectDescription,
     type ObjectType,
@@ -103,10 +103,10 @@ import {
     Version,
     type VersionRange,
 } from "@destack/schema";
-import * as stackObject from "@destack/stack/object";
-import stackPackage from "@destack/stack/package";
-import { KNOWN_TYPES } from "@destack/stack/stack";
-import { type BuildKey, PROCESS_RUNTIME } from "@destack/stack/object";
+import * as stackObject from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
+import { KNOWN_TYPES } from "@destack/installation/stack";
+import { type BuildKey, PROCESS_RUNTIME } from "@destack/installation/object";
 import type { Runtime } from "../runtime/runtime.ts";
 import { Handoff } from "../transfer/handoff.ts";
 import { computer, MachineEnrollment } from "../computer/device/object/index.ts";
@@ -324,7 +324,7 @@ export class Machine {
     constructor(options: MachineOptions) {
         // set the machine's identity and its storage
         this.id = options.id;
-        this.health = new Health(options.id);
+        this.health = new Health(options.id, options.environment.telemetry);
         this.health.set("starting", "it has not read its enrollment yet");
         this.environment = options.environment;
         this.scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
@@ -511,7 +511,7 @@ export class Machine {
             partition: home,
             url: this.directory,
         });
-        const found = await Release.find(registry, home, packageId, ReleaseSelection.of(named));
+        const found = await Release.find(registry, home, packageId, ReleaseSource.of(named));
 
         return found.image;
     }
@@ -663,17 +663,17 @@ export class Machine {
         return pulling;
     }
 
-    /** Resolve the release a selection names: its registry's row or the distribution's image. */
+    /** Resolve the release a source names: its registry's row or the distribution's image. */
     async select(
         packageId: PackageId,
-        selection: ReleaseSelection,
+        source: ReleaseSource,
     ): Promise<{
         readonly version: ObjectReference | undefined;
         /** The host's image it runs, absent unless this machine carries the selected release. */
         readonly hostImage: Digest | null;
     }> {
         // run the distribution's release without a registry row
-        if (selection.kind === "distribution") {
+        if (source.kind === "distribution") {
             return {
                 version: undefined,
                 hostImage: this.distribution.release(packageId)?.image ?? null,
@@ -681,13 +681,13 @@ export class Machine {
         }
 
         // find a release at its registry's home
-        return { version: await this.#published(packageId, selection), hostImage: null };
+        return { version: await this.#published(packageId, source), hostImage: null };
     }
 
     /** Find the release a version or channel selects at its registry, none if unpublished. */
     async #published(
         packageId: PackageId,
-        selection: Exclude<ReleaseSelection, { readonly kind: "distribution" }>,
+        source: Exclude<ReleaseSource, { readonly kind: "distribution" }>,
     ): Promise<ObjectReference | undefined> {
         // find the publisher's home, none while nobody has published the package yet
         const publisher = await this.directory.owner(packageObject, packageId);
@@ -702,7 +702,7 @@ export class Machine {
             partition: home,
             url: this.directory,
         });
-        const found = await Release.find(registry, home, packageId, selection).catch(
+        const found = await Release.find(registry, home, packageId, source).catch(
             (error: unknown) => {
                 // answer none for a release not published yet, and fail otherwise
                 if (Failure.of(error).reason === "RELEASE_NOT_FOUND") {
@@ -999,9 +999,9 @@ export class Machine {
             { "destack.space.id": spaceId },
             async () => {
                 // call the source machine's stack package in the space, as this machine
-                const fetch = this.fetch(stackPackage.id, { partition: spaceId });
+                const fetch = this.fetch(installationPackage.id, { partition: spaceId });
                 const answering = await this.directory.answering(machine, this.clock.now());
-                const url = `${SpaceMount.url(answering, spaceId)}${PackageMount.path(stackPackage.id)}`;
+                const url = `${SpaceMount.url(answering, spaceId)}${PackageMount.path(installationPackage.id)}`;
 
                 return Handoff.connect(url, fetch, this.environment);
             },
@@ -1050,7 +1050,7 @@ export class Machine {
             // wait until this machine serves, refusing while it pauses, then call the space as itself
             await this.health.waitUp(signal);
 
-            return this.connection(stackPackage, spaceId);
+            return this.connection(installationPackage, spaceId);
         };
         const placed = () => this.#placed(spaceId);
         const moved = (from: string | undefined, signal: AbortSignal) =>
@@ -1093,7 +1093,7 @@ export class Machine {
                 }
             },
             request: async (subscription) => {
-                await (await this.connection(stackPackage, spaceId)).request(subscription);
+                await (await this.connection(installationPackage, spaceId)).request(subscription);
             },
         };
     }
@@ -1690,7 +1690,7 @@ export class Machine {
             credential: {
                 kind: "machine",
                 id: this.id,
-                audience: stackPackage.id,
+                audience: installationPackage.id,
                 verifiedAt: now,
                 expiresAt: now + MACHINE_CALL_MILLISECONDS,
             },

@@ -5,8 +5,8 @@ import {
     installation,
     ObjectBindingKind,
     type SpaceProvider,
-} from "@destack/stack/object";
-import { KNOWN_TYPES } from "@destack/stack/stack";
+} from "@destack/installation/object";
+import { KNOWN_TYPES } from "@destack/installation/stack";
 import { and, eq, isNull } from "@destack/db";
 import type { ControllerSet } from "@destack/db/database";
 import { principal } from "@destack/access";
@@ -25,9 +25,9 @@ import { implementPackage, ObjectStore, type PackageImplementation } from "@dest
 import { bucketProvider } from "@destack/bucket/provider";
 import { implementBucket } from "../resource/bucket.ts";
 import { settingServer } from "@destack/setting/server";
-import type { BootstrapPackageName } from "@destack/stack/declare";
+import type { BootstrapPackageName } from "@destack/installation/declare";
 import objectPackage from "@destack/object/package";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import { implementRestore, implementSnapshot } from "../resource/snapshot.ts";
 import { Binder, ResourceBindingKind } from "../resource/binding.ts";
 import { implementDeployment, implementInstance } from "../deployment/deployment.ts";
@@ -78,7 +78,7 @@ function stackServer(
         ? ownObjects(space, start, providers, binder, transfers)
         : stackObjects([implementRestore(transfers), implementTransfer(transfers)]);
 
-    return implementPackage(stackPackage, {
+    return implementPackage(installationPackage, {
         objects: [...own, ...externalObjects(start, own)],
         external: start.external,
         providers: listed,
@@ -147,7 +147,7 @@ export function openStore(
                 subject,
                 () => store,
             ),
-        origin: { package: stackPackage, machineId: space.machine.id },
+        origin: { package: installationPackage, machineId: space.machine.id },
         // read by the space's jobs beside its rows, so a machine configured otherwise lists them again
         configuration: {
             runtimes: space.machine.runtimes.map((runtime) => runtime.name),
@@ -347,7 +347,7 @@ function stackObjects(served: readonly ObjectType[]): ObjectType[] {
     }
 
     // take each stored stack type as served, then the other served types
-    const own = Object.values(stackPackage.objects)
+    const own = Object.values(installationPackage.objects)
         .filter((type) => type.storage !== "external")
         .map((type) => served.find((each) => each.same(type)) ?? type);
 

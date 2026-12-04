@@ -3,7 +3,7 @@ import { type Identifier, schema } from "@destack/schema";
 import { InstallationMount, PackageMount } from "@destack/object";
 import { copyRequest } from "@destack/environment";
 import { CLIENT_HEAD_HEADER, ROUTE_HEADER } from "@destack/object/workload";
-import { Route, type RouteRule } from "@destack/stack/object";
+import { Route, type RouteRule } from "@destack/installation/object";
 import type { ViewMount } from "./origin.ts";
 import type { Mount } from "../space/space.ts";
 import type {} from "@destack/package/import-meta";

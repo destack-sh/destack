@@ -1,6 +1,6 @@
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
-import { type SpaceProvider, gitStorage } from "@destack/stack/object";
+import { type SpaceProvider, gitStorage } from "@destack/installation/object";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import type { Connector } from "@destack/resource";
 import { capRetention } from "../space/entitlement.ts";
@@ -25,7 +25,7 @@ import { mailProvider, type MailTransport } from "@destack/mail/transport";
 import type { Keyring } from "@destack/identity";
 import { type Identifier, schema } from "@destack/schema";
 import { BunGraphStorage } from "./graph.ts";
-import * as stackObject from "@destack/stack/object";
+import * as stackObject from "@destack/installation/object";
 import type { BuildStore } from "@destack/build/store";
 import { SocketRegistry } from "../space/socket.ts";
 import { Traffic } from "../gateway/index.ts";

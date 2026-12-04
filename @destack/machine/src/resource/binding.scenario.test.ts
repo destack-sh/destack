@@ -1,11 +1,11 @@
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import type { BindingSelection } from "@destack/object";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
 import { Authorizer } from "@destack/access/authorizer";
 import { Identifier, present, schema } from "@destack/schema";
-import * as object from "@destack/stack/object";
+import * as object from "@destack/installation/object";
 import * as accountObject from "@destack/account/object";
 import { eq, Table } from "@destack/db";
 import { Transaction } from "@destack/db/database";
@@ -60,7 +60,7 @@ test("capture bindings", async () => {
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
-            selection: { kind: "release", version: "2026.9.1" },
+            source: { kind: "release", version: "2026.9.1" },
             version: await fixture.releaseRow(ids.package, "2026.9.1"),
             installer: fixture.owner.subject,
         },

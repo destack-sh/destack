@@ -1,7 +1,7 @@
 import { currentLogin, currentSpace } from "@destack/account/native";
 import { PackageMount } from "@destack/object";
-import { installation } from "@destack/stack/object";
-import stackPackage from "@destack/stack/package";
+import { installation } from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import { setting } from "@destack/setting/object";
 import { Identifier, present } from "@destack/schema";
 import { Address } from "@destack/object";
@@ -100,7 +100,7 @@ test("read the owner's home through the device", async () => {
     const { home, login } = await TestComputer.home();
     const { device, world } = home;
     const session = await device.session(login);
-    const stack = session.connection(stackPackage, world.owner.home, async () =>
+    const stack = session.connection(installationPackage, world.owner.home, async () =>
         device.host({ space: world.owner.home }),
     );
     const described = await stack.describe([installation.typeReference]);
@@ -108,12 +108,12 @@ test("read the owner's home through the device", async () => {
     // reach the same package through the machine as the owner's person, and through a target of no kind
     const people = `${PackageMount.path(machinePackage.id)}${PEOPLE_PATH}/${login}`;
     const forwarded = device.loopback.connection(
-        `${people}/space/${world.owner.home}/${stackPackage.id}`,
+        `${people}/space/${world.owner.home}/${installationPackage.id}`,
         world.owner.home,
     );
     const forwardedTypes = await forwarded.describe([installation.typeReference]);
     const nowhere = device.loopback.connection(
-        `${people}/elsewhere/${stackPackage.id}`,
+        `${people}/elsewhere/${installationPackage.id}`,
         world.owner.home,
     );
 
@@ -125,11 +125,11 @@ test("read the owner's home through the device", async () => {
         await device.find(session, "home", {}),
     ];
 
-    // resolve the owner's account and the vault installed in their home, and write them back
+    // resolve the owner's account and the Home installed in their home, and write them back
     const lookup = device.lookup(session);
     const { handle } = world.owner;
     const account = await lookup.resolve(Address.parse(`@${handle}`), undefined);
-    const vault = await lookup.resolve(Address.parse(`@${handle}/home/vault`), undefined);
+    const installed = await lookup.resolve(Address.parse(`@${handle}/home/home`), undefined);
 
     expect({
         described: described.map((type) => type.name),
@@ -137,10 +137,13 @@ test("read the owner's home through the device", async () => {
         nowhere: await refusal(nowhere.describe([installation.typeReference])),
         resolved,
         noSpace: await refusal(device.find(session, "nowhere", {})),
-        types: [account.object.type, vault.object.type],
+        types: [account.object.type, installed.object.type],
         account: account.object.id,
-        written: [await lookup.address(account, undefined), await lookup.address(vault, undefined)],
-        relative: await lookup.address(vault, world.owner.home),
+        written: [
+            await lookup.address(account, undefined),
+            await lookup.address(installed, undefined),
+        ],
+        relative: await lookup.address(installed, world.owner.home),
         noAddress: await refusal(lookup.resolve(Address.parse(`@${handle}/nowhere`), undefined)),
     }).toEqual({
         // the installation type first, then the types it refers to
@@ -164,8 +167,8 @@ test("read the owner's home through the device", async () => {
         noSpace: ["NOT_FOUND", "SPACE_NOT_FOUND", "space 'nowhere' of yours not found"],
         types: ["account", "installation"],
         account: world.owner.account,
-        written: [`@${handle}`, `@${handle}/home/vault`],
-        relative: "vault",
+        written: [`@${handle}`, `@${handle}/home/home`],
+        relative: "home",
         noAddress: [
             "NOT_FOUND",
             "ADDRESS_NOT_FOUND",

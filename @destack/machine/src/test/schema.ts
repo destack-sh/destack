@@ -2,7 +2,7 @@ import { principal, relation } from "@destack/access";
 import { space } from "@destack/account/object";
 import { defineObject, field, Provisioned } from "@destack/object";
 import { schema } from "@destack/schema";
-import * as object from "@destack/stack/object";
+import * as object from "@destack/installation/object";
 import { PackageVersion } from "@destack/package";
 import { argument, plural, t } from "@destack/locale";
 

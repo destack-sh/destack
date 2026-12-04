@@ -22,7 +22,7 @@ import { expect, refusal, test } from "@destack/test";
 import { checkout } from "../checkout/index.ts";
 import { Authenticator } from "../device/authentication/index.ts";
 import { SESSIONS } from "@destack/account/native";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import machinePackage from "../../package.ts";
 import { ComputerServer } from "./computer.ts";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
@@ -34,11 +34,11 @@ import { distribution } from "@destack/update/object";
 import updatePackage from "@destack/update/package";
 import { SignedRepository } from "@destack/update/publish";
 import { createRootKey, TestUpdate } from "@destack/update/test";
-import { installation, installationRevision } from "@destack/stack/object";
+import { installation, installationRevision } from "@destack/installation/object";
 import accountPackage from "@destack/account/package";
 
 /** The fixture stack package, used as a registered checkout. */
-const stackFixture = fileURLToPath(new URL("../../../tests/fixture/stack/", import.meta.url));
+const startFixture = fileURLToPath(new URL("../../../tests/fixture/start/", import.meta.url));
 
 /** Poll a machine following its status every few milliseconds, for as long as a replica takes. */
 const PAUSE_POLL = { interval: 20 };
@@ -52,9 +52,9 @@ async function stackOf(
     const { device } = computer;
 
     return ObjectCollection.http(
-        stackPackage,
+        installationPackage,
         (await device.session(login)).endpoint(
-            stackPackage.id,
+            installationPackage.id,
             await device.host({ space: spaceId }),
         ),
         device.environment,
@@ -469,7 +469,7 @@ test("decide checkout permissions", async () => {
     const client = opened.connect(machinePackage);
     const registered = await client.checkout.create({
         machineId: machine.id,
-        directory: stackFixture,
+        directory: startFixture,
         source: { kind: "existing" },
     });
     const read = await client.checkout.get({ scope: machine.id, id: registered.id });
@@ -695,7 +695,7 @@ test("follow the distribution on restart", async () => {
             .read(installation.table)
             .findMany({ where: { scope: spaceId, deletedAt: { isNull: true } } });
     const following = present(
-        (await read(home)).find((row) => row.selection.kind === "distribution"),
+        (await read(home)).find((row) => row.source.kind === "distribution"),
         "an installation following the distribution",
     );
 

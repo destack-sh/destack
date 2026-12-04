@@ -1,26 +1,26 @@
+import { STATE_ATTRIBUTE } from "@destack/environment";
 import {
     Installation,
     installation,
     build,
     Build,
     type BuildSource,
-    StackEvaluation,
     Binding,
     InstallationRevision,
     installationRevision,
     type RevisionDescription,
     type ResourceRequirement,
-} from "@destack/stack/object";
+} from "@destack/installation/object";
 import type { Machine } from "../machine/machine.ts";
 import type { Space } from "../space/space.ts";
-import { installableBuilds, MAIN_DATABASE, StackDefinition } from "@destack/stack/declare";
+import { installableBuilds, MAIN_DATABASE } from "@destack/installation/declare";
 import { TABLE, DatabaseState, replicatedState, Table, TableState } from "@destack/db";
 import type { BlobStore, Snapshot } from "@destack/db/database";
 import {
     InstallationBindingSpec,
     type InstallationBindingState,
     InstallationKind,
-    InstallationVersion,
+    InstallationSource,
     ObjectType,
     PackageDescription,
     type MethodContextOf,
@@ -43,7 +43,7 @@ import { channel, type Release, release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import type { Binder } from "../resource/binding.ts";
 import { space } from "@destack/account/object";
-import { StackError } from "@destack/stack/error";
+import { InstallationError } from "@destack/installation/error";
 
 /** What targeting and describing revisions read: space, blobs and the known types. */
 export interface RevisionOptions {
@@ -75,7 +75,7 @@ export interface RevisionOptions {
 /** A build chosen for an installation, with what its revision records of it. */
 export interface ChosenBuild extends SelectedBuild, RevisionDescription {}
 
-/** The build a selection resolves to: the space's build, its image and source. */
+/** The build a source resolves to: the space's build, its image and its files. */
 export interface SelectedBuild {
     /** The space's build, absent for a release its apply records. */
     readonly build?: Identifier<"build">;
@@ -85,7 +85,7 @@ export interface SelectedBuild {
     readonly source: BuildSource;
 }
 
-/** An installation as its space runs it: its selection, the row it resolves to, and its build. */
+/** An installation as its space runs it: its source, the row it resolves to, and its build. */
 export class InstallationTarget {
     /** The installation. */
     readonly row: Installation;
@@ -104,18 +104,18 @@ export class InstallationTarget {
     }
 
     /** Report whether an installation's build resolves without a build here: a release or a pin. */
-    static isPinned(installed: Pick<Installation, "selection">): boolean {
-        const { selection } = installed;
+    static isPinned(installed: Pick<Installation, "source">): boolean {
+        const { source } = installed;
 
-        return selection.kind !== "checkout";
+        return source.kind !== "checkout";
     }
 
     /** Whether it runs the release its machine's distribution ships. */
     get isDistribution(): boolean {
-        return InstallationVersion.isDistribution(this.row.selection);
+        return InstallationSource.isDistribution(this.row.source);
     }
 
-    /** Whether its selection resolves to a row it does not run yet. */
+    /** Whether its source resolves to a row it does not run yet. */
     get isPending(): boolean {
         return this.row.version === null && !this.isDistribution;
     }
@@ -125,24 +125,24 @@ export class InstallationTarget {
         return { "destack.space.id": this.row.scope, "destack.id": this.row.id };
     }
 
-    /** Resolve the row its selection names: itself once it runs one, none while unbuilt. */
+    /** Resolve the row its source names: itself once it runs one, none while unbuilt. */
     async resolve(reader: Pick<Snapshot, "read">): Promise<InstallationTarget | undefined> {
-        // keep a resolved row, resolving a moving selection again
-        const { selection, packageId, scope } = this.row;
-        const isMoving = selection.kind === "channel" || selection.kind === "checkout";
+        // keep a resolved row, resolving a moving source again
+        const { source, packageId, scope } = this.row;
+        const isMoving = source.kind === "channel" || source.kind === "checkout";
         if (!this.isPending && !isMoving) {
             return this;
         }
 
         // resolve a release at the machine, a channel's by the space's replica, a build or a checkout's
         let version: ObjectReference | undefined;
-        if (selection.kind === "release" || selection.kind === "distribution") {
-            ({ version } = await this.space.machine.select(packageId, selection));
+        if (source.kind === "release" || source.kind === "distribution") {
+            ({ version } = await this.space.machine.select(packageId, source));
         }
         // take the release the followed channel points at, none before the channel arrives
-        else if (selection.kind === "channel") {
+        else if (source.kind === "channel") {
             const followed = await reader.read(channel.table).findFirst({
-                where: { parent: { id: packageId }, name: selection.channel },
+                where: { parent: { id: packageId }, name: source.channel },
             });
             version =
                 followed === undefined
@@ -150,8 +150,8 @@ export class InstallationTarget {
                     : release.reference(followed.scope, followed.release.id);
         }
         // take the named build
-        else if (selection.kind === "build") {
-            version = build.reference(scope, selection.build);
+        else if (source.kind === "build") {
+            version = build.reference(scope, source.build);
         }
         // take the checkout's succeeded build of the declarations its machine serves
         else {
@@ -166,57 +166,65 @@ export class InstallationTarget {
         return new InstallationTarget({ ...this.row, version }, this.space);
     }
 
-    /** The checkout build its machine's declarations ask for, absent for another selection. */
-    get source(): Extract<BuildSource, { readonly kind: "checkout" }> | undefined {
-        const { selection, declarations, packageId } = this.row;
+    /** The checkout build its machine's declarations ask for, absent for another source. */
+    get checkout(): Extract<BuildSource, { readonly kind: "checkout" }> | undefined {
+        const { source, declarations, packageId } = this.row;
 
-        return selection.kind === "checkout" && declarations !== null
-            ? { ...selection, package: packageId, declarations }
+        return source.kind === "checkout" && declarations !== null
+            ? { ...source, package: packageId, declarations }
             : undefined;
     }
 
     /** Find the latest build of the checkout source its machine asks for, absent before one. */
     async latest(reader: Pick<Snapshot, "read">): Promise<Build | undefined> {
-        // key the source as a development build by the newest toolchain and the mounted layer
-        const { source } = this;
-        if (source === undefined) {
+        // key the checkout as a development build by the newest toolchain and the mounted layer
+        const { checkout } = this;
+        if (checkout === undefined) {
             return undefined;
         }
-        const keyed = { source, outputs: null, version: null, ...this.space.machine.toolchain };
+        const keyed = {
+            source: checkout,
+            outputs: null,
+            version: null,
+            ...this.space.machine.toolchain,
+        };
 
         return await Build.latest(reader, space.identifier(this.row.scope), keyed);
     }
 
-    /** Record the row its selection resolved to, reporting it waiting while unpublished. */
+    /** Record the row its source resolved to, reporting it waiting while unpublished. */
     async select(
         call: MethodContextOf<typeof installation, "reconcile">,
         resolved: InstallationTarget | undefined,
     ): Promise<Installation | undefined> {
-        // wait while the selection names nothing yet
+        // wait while the source names nothing yet
         if (resolved === undefined) {
-            const { selection } = this.row;
-            const pinned = InstallationVersion.pinned(selection);
+            const { source } = this.row;
+            const pinned = InstallationSource.pinned(source);
             let waiting: Decision;
             // wait for a pinned release
             if (pinned !== undefined) {
                 waiting = Installation.waitingForRelease(pinned);
             }
             // wait for the checkout's machine to serve its declarations
-            else if (selection.kind === "checkout" && this.source === undefined) {
+            else if (source.kind === "checkout" && this.checkout === undefined) {
                 waiting = Installation.waiting(
                     "WaitingForMachine",
-                    `waiting for machine '${selection.machine}' to serve checkout '${selection.checkout}'`,
+                    `waiting for machine '${source.machine}' to serve checkout '${source.checkout}'`,
                 );
             }
             // build the declarations its checkout's machine serves once, and wait for the build
-            else if (selection.kind === "checkout") {
+            else if (source.kind === "checkout") {
                 let latest = await this.latest(call);
                 if (latest === undefined) {
-                    const source = present(this.source, "a served checkout's source");
-                    const created = build.call("create", { spaceId: this.row.scope, source });
+                    const checkout = present(this.checkout, "a served checkout's source");
+                    const created = build.call("create", {
+                        spaceId: this.row.scope,
+                        source: checkout,
+                    });
                     latest = Build.of((await call.mutate(call.self, [created]))[0]);
                 }
-                const named = `build '${latest.id}' of checkout '${selection.checkout}'`;
+                const named = `build '${latest.id}' of checkout '${source.checkout}'`;
                 waiting =
                     latest.state === "failed"
                         ? {
@@ -228,10 +236,7 @@ export class InstallationTarget {
             }
             // wait for the followed channel's first release
             else {
-                const followed = present(
-                    InstallationVersion.channel(selection),
-                    "a followed channel",
-                );
+                const followed = present(InstallationSource.channel(source), "a followed channel");
                 waiting = Installation.waitingForChannel(followed);
             }
             await call.observe(installation, this.row, { conditions: { Ready: waiting } });
@@ -263,7 +268,7 @@ export class InstallationTarget {
         const released = current.source.kind === "release" ? current.source.version : undefined;
 
         // compare its pinned or channel release's version at its registry
-        if (this.row.selection.kind === "release" || this.row.selection.kind === "channel") {
+        if (this.row.source.kind === "release" || this.row.source.kind === "channel") {
             const version = (await readRelease(this.space.machine, this.row)).version;
 
             return version === released;
@@ -351,7 +356,7 @@ export class InstallationTarget {
         // leave an installation following a build of the space
         const installed = this.row;
         const { packageId } = installed;
-        const { kind } = this.row.selection;
+        const { kind } = this.row.source;
         if (
             (kind !== "distribution" && kind !== "release" && kind !== "channel") ||
             this.isPending
@@ -373,7 +378,7 @@ export class InstallationTarget {
                 ? undefined
                 : await InstallationRevision.build(reader, this.row.targetRevision.id);
         const followed =
-            installed.selection.kind === "channel"
+            installed.source.kind === "channel"
                 ? (await readRelease(this.space.machine, this.row)).version
                 : undefined;
         if (
@@ -399,76 +404,6 @@ export class InstallationTarget {
         return { image, source: { kind: "release", package: packageId, version, image } };
     }
 
-    /** Read what its stack's evaluation reads: its export, arguments and settings. */
-    async inputs(snapshot: Pick<Snapshot, "read">): Promise<Omit<StackEvaluation, "definition">> {
-        // read the export and its arguments, which every stack installation has
-        const exported = present(this.row.export, `the export of ${this.row.packageId}`);
-        const parameters = present(this.row.parameters, `the arguments of ${exported}`);
-
-        // take the settings and routes the space's stack places while the installation follows its package
-        const [owner] = await snapshot.read(space.table).findMany({
-            where: { id: schema.identifier("space").parse(this.row.scope) },
-            limit: 1,
-        });
-        const stack = present(owner, `the space ${this.row.scope}`).stack;
-        const isFollowing = stack.packageId === this.row.packageId;
-
-        return {
-            export: exported,
-            parameters,
-            settings: isFollowing ? stack.settings : {},
-            routes: isFollowing ? stack.routes : {},
-        };
-    }
-
-    /** Evaluate its stack at a locked build's image, with the builds that image has. */
-    async evaluate(
-        inputs: Omit<StackEvaluation, "definition">,
-        image: BuildImage,
-    ): Promise<StackEvaluation> {
-        // take the builds the machine links, then the image's
-        const { machine } = this.space;
-        const images = await machine.builtinImages();
-        const linked = [...machine.distribution.builtins.values()].map((provided) => {
-            const { root } = present(
-                images.get(provided.package.name),
-                `the image of ${provided.package.name}`,
-            );
-            const entry: DependencyRelease = {
-                kind: "destack",
-                package: provided.package,
-                manifest: root,
-            };
-
-            return entry;
-        });
-        const releases = [
-            ...linked,
-            ...(await BuildImage.releases(image, (digest) => this.space.builds.get(digest))),
-        ];
-
-        // find the packages whose build here is the distribution's
-        const distribution = new Set<PackageId>();
-        for (const entry of releases.filter((each) => each.kind === "destack")) {
-            const shipped = machine.distribution.release(entry.package.id);
-            const distributionImage =
-                shipped === undefined ? undefined : await this.space.builds.image(shipped.image);
-            if (distributionImage?.root === entry.manifest) {
-                distribution.add(entry.package.id);
-            }
-        }
-
-        // read the stack the image's root declares at the export
-        const definition = await StackDefinition.of(
-            await this.space.builds.contents(image.root),
-            releases,
-            inputs.export,
-            { ...inputs, selection: this.row.selection, distribution },
-        );
-
-        return { ...inputs, definition };
-    }
-
     /** Describe a build's revision: its dependencies and the states it requires. */
     static async describe(
         image: BuildImage,
@@ -481,13 +416,22 @@ export class InstallationTarget {
         const entries = await scope.span("destack.installation.describe.entries", {}, () =>
             BuildImage.entries(image, (digest) => options.space.builds.get(digest)),
         );
+        const requires = await InstallationTarget.#requires(reader, entries, options.space.machine);
         const readBuild = (dependency: PackageId, manifest: Digest) =>
             options.space.read(dependency, manifest);
         const dependencies = await scope.span(
             "destack.installation.describe.dependencies",
             {},
-            () => installableBuilds(entries, BuildManifest.package(reader.manifest).id, readBuild),
+            () => installableBuilds(requires, BuildManifest.package(reader.manifest).id, readBuild),
         );
+
+        // log the packages the build requires and the installable ones among them
+        const built = reader.manifest.package;
+        scope.log.info("destack.installation.described", {
+            [STATE_ATTRIBUTE]: `revision ${built.name}@${built.version}`,
+            "destack.revision.requires": Object.keys(requires),
+            "destack.revision.dependencies": dependencies.map((each) => each.package.name),
+        });
 
         // describe the state each declaration requires: main's tables, an installation's release, a resource's own
         const required = new Map<string, JsonValue>();
@@ -529,11 +473,54 @@ export class InstallationTarget {
         };
     }
 
-    /** Describe the call that records a build of it and its stack evaluation as a revision. */
+    /** Read the builds of the packages a build requires, from its image or the machine. */
+    static async #requires(
+        reader: BuildReader,
+        entries: Readonly<Record<string, DependencyRelease>>,
+        machine: Pick<Machine, "builds" | "distribution">,
+    ): Promise<Record<string, DependencyRelease>> {
+        // index the machine's releases by package name
+        const { distribution } = machine;
+        const releases = new Map(
+            [...distribution.releases.values(), ...distribution.builtins.values()].map(
+                (each) => [each.package.name, each] as const,
+            ),
+        );
+
+        // take each required package's build from the image, else from the machine's release
+        const required = await Promise.all(
+            Object.keys(reader.manifest.requires).map(async (name) => {
+                const entry = entries[name];
+                const distributed = releases.get(name);
+                if (entry !== undefined) {
+                    return [name, entry] as const;
+                }
+                // read the root build of the machine's release
+                else if (distributed !== undefined) {
+                    const { root } = await machine.builds.image(distributed.image);
+
+                    return [
+                        name,
+                        { kind: "destack", package: distributed.package, manifest: root },
+                    ] as const;
+                }
+                // refuse a requirement neither the image nor the machine has
+                else {
+                    throw InstallationError.of(
+                        "DEPENDENCY_BLOCKED",
+                        `cannot describe '${reader.manifest.package.name}': requires '${name}', which neither its image nor this machine has`,
+                    );
+                }
+            }),
+        );
+
+        return Object.fromEntries(required);
+    }
+
+    /** Describe the call that records a build of it as a revision. */
     async revision(
         evaluated: { readonly id: Identifier<"build">; readonly image: Digest },
         described: RevisionDescription,
-        evaluation: StackEvaluation | undefined,
         bindings: readonly Binding[],
         requirements: readonly ResourceRequirement[],
         crypto: DigestCrypto,
@@ -547,16 +534,10 @@ export class InstallationTarget {
             states: described.states,
             release: described.release,
             declarations: described.declarations,
-            ...(evaluation === undefined ? {} : { definition: evaluation.definition }),
             bindings: [...bindings],
             requirements: [...requirements],
             generation: this.row.generation,
-            digest: await InstallationRevision.digest(
-                evaluated.image,
-                evaluation,
-                bindings,
-                crypto,
-            ),
+            digest: await InstallationRevision.digest(evaluated.image, bindings, crypto),
         });
     }
 
@@ -605,10 +586,10 @@ async function selectBuild(
 
         return { image, source: { kind: "release", package: packageId, version, image } };
     }
-    // leave a release to its pull, else take the build its selection resolved to
+    // leave a release to its pull, else take the build its source resolved to
     const { version } = installed;
     const named =
-        installed.selection.kind === "release" || version?.type !== "build"
+        installed.source.kind === "release" || version?.type !== "build"
             ? undefined
             : schema.identifier("build").parse(version.id);
     if (named === undefined) {
@@ -619,7 +600,7 @@ async function selectBuild(
         const selected = await Build.get(snapshot, Installation.space(row), named);
         if (selected.state === "failed") {
             const { message } = present(selected.failure, `the failure of build '${selected.id}'`);
-            throw StackError.of(
+            throw InstallationError.of(
                 "BUILD_BLOCKED",
                 `cannot deploy build '${selected.id}' of '${installed.name}': failed: ${message}`,
             );
@@ -637,7 +618,7 @@ async function selectedRelease(
     target: InstallationTarget,
     served: Pick<Space, "machine">,
 ): Promise<{ readonly version: string; readonly image: Digest } | undefined> {
-    // resolve nothing for a selection not published yet
+    // resolve nothing for a source not published yet
     if (target.isPending) {
         return undefined;
     }
@@ -689,7 +670,7 @@ async function mainState(
             (each) => ObjectTypeReference.key(each.typeReference) === key,
         );
         if (type === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "PACKAGE_INVALID",
                 `package '${released.name}' is invalid: follows ${followedType.type} objects of '${followedType.packageId}', which this machine does not know`,
             );
@@ -763,7 +744,7 @@ async function declaredStates(
                           (entry) => entry.kind === "destack" && entry.package.id === callee,
                       )?.package.version;
             if (version === undefined) {
-                throw StackError.of(
+                throw InstallationError.of(
                     "DEFINITION_INVALID",
                     `binding of installation '${name}' is invalid: the build binds it without requiring '${callee}'`,
                 );

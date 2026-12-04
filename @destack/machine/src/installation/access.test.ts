@@ -6,7 +6,7 @@ import { grant, role, type PackageDescription } from "@destack/object";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { ids, insertInstallation, NOTES_RELEASE, openSpaceDatabase } from "../test/index.ts";
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { InstallationAccess } from "./access.ts";
 
 /** The description of a notes release requesting reading the space and its own notes. */
@@ -50,7 +50,7 @@ async function installNotes(): ReturnType<typeof openSpaceDatabase> {
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
-            selection: { kind: "release", version: "2026.9.0" },
+            source: { kind: "release", version: "2026.9.0" },
             version: NOTES_RELEASE,
             installer: INSTALLER,
         },

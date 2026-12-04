@@ -3,15 +3,15 @@ import { Failure } from "@destack/error";
 import { Commit, Identifier, schema, Digest, present } from "@destack/schema";
 import { expect, Recording, test, refusal } from "@destack/test";
 import { TestDatabase } from "@destack/db/test";
-import { Build, build, installationRevision, BuildSource } from "@destack/stack/object";
+import { Build, build, installationRevision, BuildSource } from "@destack/installation/object";
 import { NOTES_RELEASE, fixtureSource, ids, insertInstallation, TestSpace } from "../test/index.ts";
 import { fixtureGraph } from "@destack/build/test";
 import { testHost } from "@destack/test/host";
 import { principal } from "@destack/access";
 import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/test";
-import stackPackage from "@destack/stack/package";
-import { StackError } from "@destack/stack/error";
+import installationPackage from "@destack/installation/package";
+import { InstallationError } from "@destack/installation/error";
 import { graph } from "@destack/package";
 
 /** The builds the stress test records in one space, enough that a read per build shows. */
@@ -75,7 +75,7 @@ test("retain builds by source", async () => {
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
-            selection: { kind: "release", version: "2026.9.0" },
+            source: { kind: "release", version: "2026.9.0" },
             version: NOTES_RELEASE,
             installer: fixture.owner.subject,
         },
@@ -106,13 +106,13 @@ test("retain builds by source", async () => {
     // retain two builds of each source
     const { retained, expired } = await Build.retention(database, async () => 2);
 
-    // retain the stack's applied build too, which its own revision applies
+    // retain the builds the retention keeps and Home's, and expire the dropped one
     expect([[...retained].toSorted(), expired]).toEqual([
         [
             Digest.parse("a".repeat(64)),
             Digest.parse("c".repeat(64)),
             Digest.parse("d".repeat(64)),
-            fixture.releases.sourceImage,
+            fixture.releases.homeImage,
             Digest.parse("e".repeat(64)),
         ].toSorted(),
         [{ id: dropped, scope: ids.space }],
@@ -216,7 +216,7 @@ async function digests(reader: BuildReader): Promise<string[]> {
 async function implementBuild() {
     const fixture = await TestSpace.open();
     await fixture.serve();
-    const client = (caller: string) => fixture.as(caller).client(stackPackage);
+    const client = (caller: string) => fixture.as(caller).client(installationPackage);
     const create = () =>
         client(fixture.owner.id).build.create({
             spaceId: ids.space,
@@ -361,7 +361,7 @@ test("run builds on the runner", async () => {
         unpushed: [
             "failed",
             Failure.of(
-                StackError.of(
+                InstallationError.of(
                     "BUILD_NOT_FOUND",
                     `image '${"a".repeat(64)}' not found: it was not pushed to the space`,
                 ),
@@ -387,7 +387,7 @@ test("refuse a space without a runner", async () => {
     });
     const create = async (isRunner: boolean, commit: Commit) => {
         await fixture.restart({ isRunner });
-        const owner = fixture.as(fixture.owner.subject).client(stackPackage);
+        const owner = fixture.as(fixture.owner.subject).client(installationPackage);
 
         return owner.build.create({
             spaceId: ids.space,

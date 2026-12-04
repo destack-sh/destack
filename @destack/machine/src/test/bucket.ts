@@ -1,4 +1,4 @@
-import { installation, bucket } from "@destack/stack/object";
+import { installation, bucket } from "@destack/installation/object";
 import { space, account } from "@destack/account/object";
 import { and, defineDatabase, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -15,7 +15,7 @@ import {
     Authorization,
     Relationship,
 } from "@destack/access";
-import { STACKS, TestAccount, TestDirectory } from "@destack/account/test";
+import { HOME, TestAccount, TestDirectory } from "@destack/account/test";
 import { approval, CallEvent, call, changeRequest, journal, CallError } from "@destack/object";
 import {
     Health,
@@ -27,7 +27,7 @@ import {
 import { testEvents, serversOf, testCallKey } from "@destack/object/test";
 import type { EventStore } from "@destack/event/store";
 import { LocalBucket } from "@destack/bucket/bun";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import {
     type BucketReference,
     S3Server,
@@ -157,9 +157,9 @@ export class TestBucket implements AsyncDisposable {
         this.#store = objects;
         this.server = Server.start({
             environment: this.environment,
-            ...objects.package(stackPackage),
+            ...objects.package(installationPackage),
             resources: new ResourceContext(),
-            health: new Health("files"),
+            health: new Health("files", this.environment.telemetry),
             authenticate: async (request) => {
                 if (request.headers.get("authorization") !== `Bearer ${this.userId}`) {
                     throw CallError.http("UNAUTHORIZED", {
@@ -221,7 +221,7 @@ export class TestBucket implements AsyncDisposable {
             database,
             callKey: testCallKey,
             events: this.#events,
-            origin: { package: stackPackage },
+            origin: { package: installationPackage },
         });
     }
 
@@ -253,7 +253,7 @@ export class TestBucket implements AsyncDisposable {
             credential: {
                 kind: "fixture",
                 id: "fixture-1",
-                audience: stackPackage.id,
+                audience: installationPackage.id,
                 verifiedAt: this.clock.now(),
                 expiresAt: this.clock.now() + 60_000,
             },
@@ -531,7 +531,7 @@ export class TestBucket implements AsyncDisposable {
                     id: spaceId,
                     scope: this.accountId,
                     name,
-                    stack: STACKS.space,
+                    home: HOME,
                 }),
         );
         // receive a homed scope, as its placement does

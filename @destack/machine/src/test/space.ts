@@ -1,10 +1,10 @@
-import { KNOWN_TYPES } from "@destack/stack/stack";
+import { KNOWN_TYPES } from "@destack/installation/stack";
 import {
     Installation,
     installation,
     type StoreProvider,
     type SpaceProvider,
-} from "@destack/stack/object";
+} from "@destack/installation/object";
 import { SpaceStorage } from "../space/storage.ts";
 import * as accountObject from "@destack/account/object";
 import { FORGE_INSTALLATION } from "@destack/forge/package";
@@ -19,13 +19,6 @@ import {
 } from "@destack/environment";
 import { TestTelemetry } from "@destack/telemetry/test";
 import { Refusal } from "./refusal.ts";
-import {
-    InstallationDefinition,
-    STACK_KIND,
-    StackDefinition,
-    StackDocument,
-    type StackRecordType,
-} from "@destack/stack/declare";
 import type { Connector, Plan } from "@destack/resource";
 import { join } from "node:path";
 import { LocalBucketHost } from "@destack/bucket/bun";
@@ -52,29 +45,33 @@ import {
     type FixtureWorldStorage,
     TestDatabase,
 } from "@destack/db/test";
-import { onTestFinished, single, expect } from "@destack/test";
+import { onTestFinished, expect } from "@destack/test";
 import { Failure } from "@destack/error";
-import { AccessContext, type Authentication, Caller, principal } from "@destack/access";
-import { Account, type StackRelease } from "@destack/account/object";
-import { OPERATOR_EMAIL, PLATFORM_STACK, STACKS, type TestPerson } from "@destack/account/test";
+import {
+    AccessContext,
+    type Authentication,
+    Caller,
+    type PermissionReference,
+    principal,
+} from "@destack/access";
+import { Account, type Home } from "@destack/account/object";
+import { HOME, OPERATOR_EMAIL, type TestPerson } from "@destack/account/test";
 import accountPackage from "@destack/account/package";
 import { Session } from "@destack/account/client";
 import {
     AWAITING_APPROVAL,
-    InstallationVersion,
     ObjectType,
     type Package,
     PackageMount,
     SpaceMount,
     SYNCED,
-    Status,
 } from "@destack/object";
 import { ObjectStore, type PackageImplementation } from "@destack/object/server";
 import { BunSqliteDatabaseHost } from "@destack/db/bun";
 import { graph, PackageVersion, PackageId, type PackageRelease } from "@destack/package";
 import settingPackage from "@destack/setting/package";
 import { describeSetting } from "@destack/setting/inspect";
-import { buildRetention } from "@destack/stack/setting";
+import { buildRetention } from "@destack/installation/setting";
 import {
     Digest,
     Identifier,
@@ -90,7 +87,7 @@ import {
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
 import { Simulation } from "@destack/environment/simulation";
 import { Handoff } from "../transfer/handoff.ts";
-import * as object from "@destack/stack/object";
+import * as object from "@destack/installation/object";
 import { SocketRegistry, type InstallationBuild } from "../index.ts";
 import { Machine } from "../machine/machine.ts";
 import { Space } from "../space/space.ts";
@@ -106,9 +103,9 @@ import {
 } from "@destack/universe/test";
 import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
-import stackPackage, { PUSH_PATH } from "@destack/stack/package";
+import installationPackage, { PUSH_PATH } from "@destack/installation/package";
 import { fixtureBuild, FIXTURE_VERSIONS, fixtureOutputs, imageBuild, imageOf } from "./build.ts";
-import { FORGE_HOME_OPTIONS, FORGE_HOME_STACK, FORGE_HOME_TYPES } from "./home.ts";
+import { FORGE, FORGE_HOME_OPTIONS, SOCIAL, VAULT } from "./home.ts";
 import { reference } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { TestSpaceStorage } from "./storage.ts";
@@ -133,26 +130,20 @@ export const spaceDatabase = SpaceStorage.main();
 /** Run a cleanup once a test or a fixture world's write ends. */
 type Defer = (cleanup: () => Promise<void> | void) => void;
 
-/** The releases a test machine links with the fixture's space, built in its world. */
-export interface StackReleases {
-    /** The fixture space's stack: the empty stack of a space without apps. */
-    readonly space: BuildReader;
+/** The releases a test machine ships and links, built in its world. */
+export interface TestReleases {
+    /** The empty Home every space installs at its creation. */
+    readonly home: BuildReader;
+    /** The digest of the empty Home's image. */
+    readonly homeImage: Digest;
     /** The stack package's release, declaring its settings. */
     readonly stack: BuildReader;
-    /** The stack of the fixture's space: the empty stack's release. */
-    readonly source: StackRelease;
-    /** The digest of the empty stack's release's image. */
-    readonly sourceImage: Digest;
     /** The digest of the stack package's release's image. */
     readonly image: Digest;
     /** The object package's release, with its real definition, its kinds' code in process. */
     readonly object: BuildReader;
     /** The digest of the object package's release's image. */
     readonly objectImage: Digest;
-    /** The empty platform stack the homes run, which machines ship. */
-    readonly platform: BuildReader;
-    /** The digest of the platform stack's release's image. */
-    readonly platformImage: Digest;
 }
 
 /** The options a fixture world leaves unset: those making another space or universe. */
@@ -163,11 +154,11 @@ const WORLD_OPTIONS = [
     "account",
     "id",
     "name",
-    "stack",
+    "home",
     "releases",
 ] as const satisfies readonly (keyof TestSpaceOptions)[];
 
-/** Describe a space world's state outside its databases: keys, files, stack and its own world. */
+/** Describe a space world's state outside its databases: keys, files and its own world. */
 function spaceWorldOf<World extends JsonValue>(world: schema.Schema<World>) {
     return schema.object({
         /** The universe's keys and its people's sign-ins. */
@@ -185,8 +176,6 @@ function spaceWorldOf<World extends JsonValue>(world: schema.Schema<World>) {
                 account: schema.identifier("account"),
                 /** The email of the space's owner, the operator for the platform's home. */
                 owner: schema.string(),
-                /** The stack the space declares, as the write last applied it. */
-                stack: schema.jsonObject(),
                 /** The builtin release of each server's package the write installed, by package. */
                 builtins: schema.array(schema.object({ packageId: PackageId, image: Digest })),
             }),
@@ -261,11 +250,8 @@ const BEARER_PREFIX = "Bearer ";
 /** A JSON Web Token's compact form: three base64url segments (RFC 7519 3). */
 const JWT_FORM = /^[\w-]+\.[\w-]+\.[\w-]*$/u;
 
-/** The version of the account fixture's stand-in stacks, which the fixture's space builds again. */
-const STACK_VERSION = "2026.9.0";
-
-/** The export of the bundled platform stack that every account's home runs. */
-const HOME_EXPORT = "home";
+/** The version of the empty Home every fixture space installs, which machines ship. */
+const HOME_VERSION = "2026.9.0";
 
 /** The seed of the simulated fixture worlds build and copies run in. */
 const WORLD_SEED = 1;
@@ -287,7 +273,7 @@ export const ids = {
     account: schema.identifier("account").parse("account-01996ab0-0000-7000-8000-000000000001"),
     space: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000002"),
     package: PackageId.parse("package-01996ab0-0000-7000-8000-000000000004"),
-    stackPackage: PackageId.parse("package-01996ab0-0000-7000-8000-00000000000a"),
+    homePackage: PackageId.parse("package-01996ab0-0000-7000-8000-00000000000a"),
     notes: schema
         .identifier("installation")
         .parse("installation-01996ab0-0000-7000-8000-000000000005"),
@@ -364,9 +350,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     /** The function stopping each running machine's follow of its directory, by machine. */
     readonly stops: Map<Identifier<"machine">, () => Promise<void>>;
     /** The releases the machine links with the space. */
-    readonly releases: StackReleases;
-    /** The stack the space declares, as the test last applied it. */
-    #stack: JsonObject = {};
+    readonly releases: TestReleases;
     /** The index of the builds, opened once. */
     #index: Promise<BunGraphStorage> | undefined;
     /** The store of the start the space served at its last serve, whose types callers call. */
@@ -403,7 +387,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         readonly telemetry: TestTelemetry;
         readonly servers: PackageImplementation[];
         readonly stops: Map<Identifier<"machine">, () => Promise<void>>;
-        readonly releases: StackReleases;
+        readonly releases: TestReleases;
         readonly defer: Defer;
     }) {
         // hold the space, its universe, owner and machines, and the world it runs in
@@ -679,13 +663,12 @@ export class TestSpace implements AsyncDisposable, TestScope {
     /** Describe what a copy restores of the space in addition to its database and owner. */
     #state(): Omit<SpaceWorld<null>["spaces"][number], "key" | "owner"> {
         const builtins = [...this.machine.distribution.builtins.values()]
-            .filter((release) => release.package.id !== stackPackage.id)
+            .filter((release) => release.package.id !== installationPackage.id)
             .map((release) => ({ packageId: release.package.id, image: release.image }));
 
         return {
             id: this.id,
             account: this.account,
-            stack: this.#stack,
             builtins,
         };
     }
@@ -732,7 +715,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const world = await TestSpace.#universe(options, defer, simulation);
         const { universe } = world;
         const owner = options.owner ?? (await universe.signIn(OWNER_EMAIL));
-        const { account = ids.account, id = ids.space, name = "space", stack } = options;
+        const { account = ids.account, id = ids.space, name = "space", home } = options;
         const accounts =
             options.account === undefined
                 ? await TestSpace.account(universe, owner)
@@ -749,18 +732,18 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const fixture = await TestSpace.#host(world, owner, { id, account }, options, hosting);
 
         // publish the releases the space's birth resolves at the fixtures' forge
-        const home = await TestSpace.#home(world, options, hosting);
+        const fixtures = await TestSpace.#home(world, options, hosting);
         for (const release of options.releases ?? []) {
-            await TestSpace.#publish(home, release, []);
+            await TestSpace.#publish(fixtures, release, []);
         }
 
-        // create the space in the account as the owner, born with the given stack or the universe's, leaving the account's home its creation made
+        // create the space in the account as the owner, installing the given Home or the universe's, leaving the account's home its creation made
         if (id !== Account.home(account)) {
             await accounts.space.create({
                 accountId: account,
                 id,
                 name,
-                ...(stack === undefined ? {} : { stack }),
+                ...(home === undefined ? {} : { home }),
             });
         }
 
@@ -842,7 +825,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 databases: held,
                 builtins,
             });
-            fixture.#stack = state.stack;
             spaces.set(state.id, await fixture.serve());
         }
         const first = present(spaces.values().next().value, "the first space");
@@ -932,26 +914,19 @@ export class TestSpace implements AsyncDisposable, TestScope {
     }
 
     /** Build the releases a test machine links with the fixture's space, with a world's crypto. */
-    static async releases(crypto: Crypto): Promise<StackReleases> {
-        // build the empty stack and the stack package, declaring its settings
-        const empty = await MemoryBuild.of(
+    static async releases(crypto: Crypto): Promise<TestReleases> {
+        // build the empty Home and the stack package, declaring its settings
+        const home = await MemoryBuild.of(
             PackageVersion.parse({
-                id: STACKS.space.packageId,
-                name: "@example/space",
-                version: STACK_VERSION,
+                id: HOME.packageId,
+                name: "@example/home",
+                version: HOME_VERSION,
             }),
-            [
-                {
-                    kind: "stack",
-                    kindPackageId: stackPackage.id,
-                    name: STACKS.space.export,
-                    description: { installations: {} },
-                },
-            ],
+            [],
             crypto,
         );
         const stack = await MemoryBuild.of(
-            PackageVersion.of(stackPackage),
+            PackageVersion.of(installationPackage),
             [buildRetention].map((declared) => ({
                 kind: "setting",
                 kindPackageId: settingPackage.id,
@@ -981,38 +956,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
             }),
         });
 
-        // build the empty platform stack every home runs, which machines ship
-        const platform = await MemoryBuild.of(
-            PackageVersion.parse({
-                id: PLATFORM_STACK.packageId,
-                name: "@platform/stack",
-                version: STACK_VERSION,
-            }),
-            [PLATFORM_STACK.export, HOME_EXPORT].map((name) => ({
-                kind: "stack",
-                kindPackageId: stackPackage.id,
-                name,
-                description: { installations: {} },
-            })),
-            crypto,
-        );
-
-        // follow the space stack at its release, each build identified by its image alone
-        const source = {
-            ...STACKS.space,
-            version: { kind: "release" as const, version: STACK_VERSION },
-        };
-
         return {
-            space: empty,
+            home,
+            homeImage: await imageOf(home, crypto),
             stack,
-            source,
-            sourceImage: await imageOf(empty, crypto),
             image: await imageOf(stack, crypto),
             object: objectRelease,
             objectImage: await imageOf(objectRelease, crypto),
-            platform,
-            platformImage: await imageOf(platform, crypto),
         };
     }
 
@@ -1033,20 +983,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
             return options.world;
         }
 
-        // open the universe, its spaces born with the stack the fixtures' forge publishes, the platform's home with the bundled one
+        // open the universe, its spaces installing the empty Home the machines ship
         const { storage, world } = stored;
         const environment = simulation.environment(UNIVERSE_NODE);
-        const { source } = await TestSpace.releases(environment.crypto);
         const fixtures = { opener: undefined };
         const universe = await TestUniverse.open({
-            stacks: {
-                home: { ...PLATFORM_STACK, export: HOME_EXPORT },
-                space:
-                    (options.isPublishingFixtures ?? true)
-                        ? source
-                        : { ...PLATFORM_STACK, export: HOME_EXPORT },
-            },
-            home: PLATFORM_STACK,
             // ship the forge's and the space's builtin builds, as a deploy ships its distribution
             ...(await TestSpace.#distribution(
                 TestSpace.#withForge(options).builtins ?? [],
@@ -1138,7 +1079,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         });
         // ship the system releases and the servers' builtin builds in the machine's layer, as a deploy does
         const stack = await TestSpace.releases(environment.crypto);
-        const shipping = [stack.platform, stack.stack, stack.object, ...(withForge.builtins ?? [])];
+        const shipping = [stack.home, stack.stack, stack.object, ...(withForge.builtins ?? [])];
         const { layer } = await TestSpace.#distribution(shipping, environment);
         const builds = await TestBuildStore.open(join(directory, "builds"), environment, layer);
         defer(async () => {
@@ -1194,8 +1135,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
             connectors: [...(withForge.connectors ?? []), ...(local?.connectors ?? [])],
         });
 
-        // store the system releases the machine ships and links: the platform stack, the stack and object packages, and the servers' builds
-        for (const build of [stack.platform, stack.stack, stack.object]) {
+        // store the system releases the machine ships and links: the empty Home, the stack and object packages, and the servers' builds
+        for (const build of [stack.home, stack.stack, stack.object]) {
             await imageBuild(builds, build, []);
         }
         const servers: PackageRelease[] = [];
@@ -1205,7 +1146,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         }
         const builtins = new Map<PackageId, PackageRelease>(
             [
-                { package: PackageVersion.of(stackPackage), image: stack.image },
+                { package: PackageVersion.of(installationPackage), image: stack.image },
                 { package: PackageVersion.of(objectPackage), image: stack.objectImage },
                 ...(lifetime.builtins ?? []),
                 ...servers,
@@ -1289,8 +1230,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 builtins: world.machines.get(test.id)?.distribution.builtins ?? builtins,
                 releases: [
                     {
-                        package: BuildManifest.package(stack.platform.manifest),
-                        image: stack.platformImage,
+                        package: BuildManifest.package(stack.home.manifest),
+                        image: stack.homeImage,
                     },
                     ...servers,
                 ],
@@ -1579,10 +1520,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
             return fixtures;
         }
 
-        // publish the space stack and the fixture package's versions, each once
+        // publish the fixture package's versions, each once
         const { crypto } = universe.environment;
-        const { space } = await TestSpace.releases(crypto);
-        await TestSpace.#publish(fixtures, space, []);
         for (const version of FIXTURE_VERSIONS) {
             const build = await fixtureBuild(ids.package, version, crypto);
             await TestSpace.#publish(fixtures, build, []);
@@ -1619,23 +1558,18 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return home;
     }
 
-    /** Serve an account's home, applying its forge's stack once. */
+    /** Serve an account's home, installing the vault, the forge and social once. */
     static async #serveHome(home: TestSpace): Promise<void> {
-        // serve it, then apply the stack unless the forge is installed
+        // serve it, then install them unless the forge is installed
         await home.serve();
         const installed = await home.database
             .snapshot()
             .read(installation.table)
             .findFirst({ where: { name: FORGE_INSTALLATION } });
         if (installed === undefined) {
-            await home.apply([...FORGE_HOME_TYPES], FORGE_HOME_STACK);
-        }
-        // keep the stack an earlier serving applied, so the home's next change keeps the forge and its vaults
-        else {
-            home.#stack = {
-                ...StackDocument.of([...FORGE_HOME_TYPES], FORGE_HOME_STACK),
-                ...home.#stack,
-            };
+            for (const each of [VAULT, FORGE, SOCIAL]) {
+                await home.install(each.build);
+            }
         }
     }
 
@@ -1772,8 +1706,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async releaseRow(packageId: PackageId, version: string): Promise<ObjectReference> {
         // open the forge's home, then find the release there
         await this.#openedHome();
-        const selection = { kind: "release", version } as const;
-        const { version: row } = await this.machine.select(packageId, selection);
+        const source = { kind: "release", version } as const;
+        const { version: row } = await this.machine.select(packageId, source);
 
         return present(row, `the release ${version} of ${packageId}`);
     }
@@ -1947,7 +1881,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         reader: BuildReader,
     ): Promise<readonly Digest[]> {
         // push the build to the space's builds mount, recording each file uploaded
-        const { fetch } = runner.endpoint(stackPackage);
+        const { fetch } = runner.endpoint(installationPackage);
         const uploaded: Digest[] = [];
         const pushing = new RemoteBuildStore(`${SPACE_URL}${PUSH_PATH}/`, async (request) => {
             // record the objects the space lacks, which the push writes next
@@ -2059,7 +1993,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** Describe the revision a submission of a build records for an installation. */
     async describeRevision(
-        target: Pick<Installation, "name" | "capabilities" | "allowed">,
+        target: Pick<Installation, "name" | "allowed">,
         reader: BuildReader,
     ): Promise<object.RevisionDescription> {
         // read the options a submission describes with
@@ -2129,45 +2063,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await insertBuildScope(database, this.id, id);
 
         return { kind: "build", build: id };
-    }
-
-    /** Record a space stack's build declaring a definition, in an image with its releases. */
-    async recordStack(
-        exported: string,
-        definition: JsonObject,
-        stacked: BuildReader = this.releases.space,
-    ): Promise<{ readonly kind: "build"; readonly build: Identifier<"build"> }> {
-        // pull each installed release's image
-        const { installations } = StackDefinition.collections(definition);
-        const released = Object.values(installations).flatMap(({ packageId, version }) => {
-            // image each installation's pinned release, the others running without one
-            const pinned = version === undefined ? undefined : InstallationVersion.pinned(version);
-
-            return pinned === undefined ? [] : [{ packageId, version: pinned }];
-        });
-        const builds = await this.builds();
-        const requires: Record<string, string> = {};
-        const readers: BuildReader[] = [];
-        for (const { packageId, version } of released) {
-            const image = await (
-                await this.space
-            ).pull(packageId, await this.machine.resolve(packageId, version));
-            const root = await builds.contents(image.root);
-            requires[root.manifest.package.name] = version;
-            for (const build of BuildImage.builds(image)) {
-                readers.push(await builds.contents(build));
-            }
-        }
-
-        // declare the definition at the space stack's export
-        const reader = await MemoryBuild.of(
-            BuildManifest.package(stacked.manifest),
-            [{ ...STACK_KIND.identity, name: exported, description: definition }],
-            this.machine.environment.crypto,
-            { requires },
-        );
-
-        return await this.recordBuild(reader, undefined, readers);
     }
 
     /** Put a package's fixture release in the build store, as the space's build of it. */
@@ -2323,165 +2218,48 @@ export class TestSpace implements AsyncDisposable, TestScope {
         );
     }
 
-    /** Apply the space's stack with some collections replaced, approved as its owner. */
-    async apply<const Types extends readonly StackRecordType[]>(
-        types: Types,
-        collections: StackDocument<Types>,
-    ): Promise<void> {
-        // submit it and read how far the stack came
-        const { applied, failures } = await this.#submit(types, collections);
-        const progress = Status.progress(applied);
-
-        // fail with the store's reported failures
-        if (failures.length > 0) {
-            const messages = failures.map((failure) => Failure.of(failure).message);
-            throw new AggregateError(
-                failures,
-                `the space's controllers failed: '${messages.join("', '")}'`,
-            );
-        }
-        // fail with the generation each condition was observed at unless the stack applied it
-        else if (progress !== "current") {
-            const message = Status.message(applied);
-            const observed = Object.entries(applied.conditions)
-                .map(([name, condition]) => `${name} at ${condition.observedGeneration}`)
-                .join(", ");
-            throw new Error(
-                `the space's stack at generation '${applied.generation}' is '${progress}', observed '${observed}': ${message}`,
-            );
-        }
-    }
-
-    /** Submit the space's stack with some collections replaced, answering its deploy's refusal. */
-    async submit<const Types extends readonly StackRecordType[]>(
-        types: Types,
-        collections: StackDocument<Types>,
-    ): Promise<readonly [string, string, string] | undefined> {
-        // leave the stack as it was when its deploy refuses the document
-        const stack = this.#stack;
-        const refusals = await TestSpace.refusals(this.apply(types, collections));
-        if (refusals.length === 0) {
-            return undefined;
-        }
-        this.#stack = stack;
-
-        return single(refusals);
-    }
-
-    /** Submit the space's stack as its owner, approving a waiting plan, with the failures. */
-    async #submit<const Types extends readonly StackRecordType[]>(
-        types: Types,
-        collections: StackDocument<Types>,
-    ) {
-        // read the space's stack installation and the release declaring its definition
-        await this.simulation.idle();
-        const installed = this.as(this.owner.subject).client(stackPackage);
-        const listed = await installed.installation.findMany({ scope: this.id });
-        const stack = single(listed.filter((entry) => entry.export !== null));
-        const { space, platform } = this.releases;
-        const isPlatform = stack.packageId === BuildManifest.package(platform.manifest).id;
-        const exported = present(stack.export, "the stack's export");
-
-        // replace the collections given
-        this.#stack = { ...this.#stack, ...StackDocument.of(types, collections) };
-
-        // record a build of the space's own stack package declaring the definition at its export
-        const recorded = await this.recordStack(
-            exported,
-            this.#stack,
-            isPlatform ? platform : space,
-        );
-
-        // follow the build declaring the definition, which the space evaluates and applies
-        await this.simulation.idle();
-        await installed.installation.update({
-            scope: this.id,
-            id: stack.id,
-            revision: stack.revision,
-            selection: { kind: "build", build: recorded.build },
-        });
-
-        // approve a plan waiting for its approval as the owner
-        await this.simulation.idle();
-        let failures = this.#takeFailures();
-        const submitted = await installed.installation.get({ scope: this.id, id: stack.id });
-        const owner = this.as(this.owner.subject).client(stackPackage);
-        if (submitted.conditions["Ready"]?.reason === AWAITING_APPROVAL) {
-            const { digest } = await owner.installation.plan({ scope: this.id, id: stack.id });
-            await owner.installation.approve({
-                scope: this.id,
-                id: stack.id,
-                plan: digest,
-            });
-            await this.simulation.idle();
-            failures = [...failures, ...this.#takeFailures()];
-        }
-
-        // read how the controllers left it
-        const applied = await installed.installation.get({ scope: this.id, id: stack.id });
-
-        return { applied, failures };
-    }
-
-    /** Remove an installation from the space's stack as its owner. */
-    async uninstall(name: string): Promise<void> {
-        const { [name]: removed, ...kept } = StackDefinition.collections(this.#stack).installations;
-        present(removed, `the installation ${name}`);
-        await this.apply([], { installations: kept });
-    }
-
-    /** Install a build through the space's stack as its owner, served once applied. */
+    /** Install a build as the owner, allowing capabilities and approving its plan. */
     async install(
         build: BuildReader,
         options: {
-            /** The installation's bindings, none by default. */
-            readonly bindings?: schema.Input<typeof InstallationDefinition>["bindings"];
-            /** The capabilities the installation is given, none by default. */
-            readonly capabilities?: schema.Input<typeof InstallationDefinition>["capabilities"];
-            /** Where the installation's server runs, a sandbox by default. */
-            readonly isolation?: schema.Input<typeof InstallationDefinition>["isolation"];
+            /** The targets it selects for its package's declarations, none by default. */
+            readonly bindings?: Installation["bindings"];
+            /** The optional capabilities the owner allows it, none by default. */
+            readonly allowed?: readonly string[];
         } = {},
     ): Promise<Identifier<"installation">> {
-        // follow the host's release in process or of a system package the machine links, else publish the build at the region's forge
+        // follow a release the machine ships, else publish the build at the region's forge
         const released = BuildManifest.package(build.manifest);
-        const isDistribution =
-            options.isolation === "host" || this.machine.distribution.builtins.has(released.id);
-        if (!isDistribution) {
+        const isDistributed = this.machine.distribution.builtins.has(released.id);
+        if (!isDistributed) {
             await this.publish(build);
         }
 
-        // declare it after the earlier installations
+        // create it as the owner, named by its package
+        const stacks = this.as(this.owner.subject).client(installationPackage);
         const name = released.name.slice(released.name.lastIndexOf("/") + 1);
-        const declared = {
+        const { id } = await stacks.installation.create({
+            scope: this.id,
             packageId: released.id,
-            version: isDistribution
-                ? { kind: "distribution" as const }
-                : { kind: "release" as const, version: released.version },
-            status: "enabled" as const,
             name,
+            source: isDistributed
+                ? { kind: "distribution" }
+                : { kind: "release", version: released.version },
             bindings: options.bindings ?? {},
-            compute: {},
-            capabilities: options.capabilities ?? [],
-            directories: [],
-            isolation: options.isolation ?? "sandbox",
-            labels: {},
-        };
-        const { installations } = StackDefinition.collections(this.#stack);
-        await this.apply([], { installations: { ...installations, [name]: declared } });
+        });
 
-        // wait until the machine serves the revision the stack applied
-        await this.simulation.idle();
+        // allow the capabilities asked, then approve the plan it waits on and wait until the machine serves it
+        for (const capability of options.allowed ?? []) {
+            await stacks.installation.allow({ scope: this.id, id, capability });
+        }
+        await this.approve(id);
 
-        // read the installation the stack applied, refusing one its rollout refuses to deploy
-        const listed = await this.as(this.owner.subject)
-            .client(stackPackage)
-            .installation.findMany({ scope: this.id, where: { name } });
-        const { id } = single(listed);
+        // refuse one its rollout refuses to deploy
         const [deployed] = await this.database
             .select({ conditions: installation.table.conditions })
             .from(installation.table)
             .where(eq(installation.table.id, id));
-        const synced = present(deployed, `the installation ${name}`).conditions[SYNCED];
+        const synced = present(deployed, `the installation '${name}'`).conditions[SYNCED];
         if (synced?.status === "false") {
             throw new Error(`the installation '${name}' failed: ${synced.message}`);
         }
@@ -2489,10 +2267,88 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return id;
     }
 
+    /** Uninstall an installation by its name as the owner, and let the machine settle it. */
+    async uninstall(name: string): Promise<void> {
+        // find the installation as the owner, then delete it
+        const installations = this.as(this.owner.subject).client(installationPackage).installation;
+        const [found] = await installations.findMany({ scope: this.id, where: { name } });
+        const installed = present(found, `installation '${name}'`);
+        await installations.delete({ scope: this.id, id: installed.id });
+        await this.settle();
+    }
+
+    /** Approve the plan an installation waits on as the owner, failing on the servers' failures. */
+    async approve(id: Identifier<"installation">): Promise<void> {
+        // approve a plan waiting for its approval
+        await this.simulation.idle();
+        const stacks = this.as(this.owner.subject).client(installationPackage);
+        const waiting = await stacks.installation.get({ scope: this.id, id });
+        if (waiting.conditions["Ready"]?.reason === AWAITING_APPROVAL) {
+            const { digest } = await stacks.installation.plan({ scope: this.id, id });
+            await stacks.installation.approve({ scope: this.id, id, plan: digest });
+            await this.settle();
+        }
+    }
+
+    /** Let the machine settle, failing with the failures its servers reported meanwhile. */
+    async settle(): Promise<void> {
+        // settle the machine
+        await this.simulation.idle();
+
+        // fail with the servers' reported failures
+        const failures = this.#takeFailures();
+        if (failures.length > 0) {
+            const messages = failures.map((failure) => Failure.of(failure).message);
+            throw new AggregateError(
+                failures,
+                `the space's controllers failed: '${messages.join("', '")}'`,
+            );
+        }
+    }
+
+    /** Give a role in the space exactly some permissions as its owner, relating new members. */
+    async role(
+        name: string,
+        permissions: readonly PermissionReference[],
+        members: readonly Subject[],
+    ): Promise<void> {
+        // create the role as the owner stepped up, or replace the permissions of the one of that name
+        const access = this.person(await this.universe.elevate(this.owner)).client(objectPackage);
+        const [found] = await access.role.findMany({ scope: this.id, where: { name } });
+        const granted = [...permissions];
+        const { id } =
+            found === undefined
+                ? await access.role.create({
+                      scope: this.id,
+                      name,
+                      description: name,
+                      permissions: granted,
+                  })
+                : await access.role.update({ scope: this.id, id: found.id, permissions: granted });
+
+        // relate each member not related through it yet
+        const related = await access.relationship.findMany({
+            scope: this.id,
+            where: { roleId: id },
+        });
+        const spaced = accountObject.space.reference(this.account, this.id);
+        for (const subject of members.filter(
+            (each) => !related.some((row) => row.subject.id === each.id),
+        )) {
+            await access.relationship.create({
+                scope: this.id,
+                object: spaced,
+                role: id,
+                subject,
+            });
+        }
+        await this.settle();
+    }
+
     /** Connect to a served space's handoff as a caller on this space's machine. */
     handoff(caller: TestCaller): Handoff {
         // send each request signed as the caller to the served stack package
-        const { fetch } = caller.endpoint(stackPackage);
+        const { fetch } = caller.endpoint(installationPackage);
 
         return Handoff.connect(SPACE_URL, (request) => fetch(request), this.machine.environment);
     }
@@ -2591,9 +2447,9 @@ export interface TestSpaceOptions {
     readonly id?: Identifier<"space">;
     /** The space's name in its account, `space` by default. */
     readonly name?: string;
-    /** The stack the space is born with, the universe's default stack by default. */
-    readonly stack?: StackRelease;
-    /** The builds the registry publishes before the space's birth, such as its stack's. */
+    /** The app the space installs at its creation, the universe's Home by default. */
+    readonly home?: Home;
+    /** The builds the registry publishes before the space's birth, such as its Home's. */
     readonly releases?: readonly BuildReader[];
     /** Whether the region's forge holds the fixtures' account and releases, true by default. */
     readonly isPublishingFixtures?: boolean;

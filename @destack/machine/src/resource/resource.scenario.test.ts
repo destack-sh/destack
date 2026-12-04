@@ -8,11 +8,11 @@ import * as sqlite from "@destack/db/bun";
 import { Identifier, nth, schema, present } from "@destack/schema";
 import { ids, TestSpace, fixtureBuild, imageOf } from "../test/index.ts";
 import { principal } from "@destack/access";
-import * as object from "@destack/stack/object";
+import * as object from "@destack/installation/object";
 import { fixtureGraph } from "@destack/build/test";
 import { buildManifest } from "@destack/build/table";
 import { BuildStore } from "@destack/build/store";
-import { build } from "@destack/stack/object";
+import { build } from "@destack/installation/object";
 
 /** The resources and records of the scenarios, in addition to the fixture's space. */
 const named = {

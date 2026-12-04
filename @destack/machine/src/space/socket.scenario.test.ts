@@ -3,8 +3,8 @@ import { schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { ids, TestSpace } from "../test/index.ts";
-import stackPackage from "@destack/stack/package";
-import { installation, socket } from "@destack/stack/object";
+import installationPackage from "@destack/installation/package";
+import { installation, socket } from "@destack/installation/object";
 import { client } from "@destack/account/object";
 
 /** The browser profile the owner's view runs on. */
@@ -16,7 +16,7 @@ test("list live sockets and their sessions", async () => {
     const sockets = await fixture.sockets();
     await fixture.serve();
     const listed = async (user: string | Subject) =>
-        (await fixture.as(user).client(stackPackage).socket.findMany({ scope: ids.space }))
+        (await fixture.as(user).client(installationPackage).socket.findMany({ scope: ids.space }))
             .toSorted((left, right) => left.kind.localeCompare(right.kind))
             .map((item) => [
                 item.kind,
@@ -77,15 +77,10 @@ test("list live sockets and their sessions", async () => {
         `scope '${ids.space}' not found`,
     ]);
 
-    // let a viewer read the space's sockets through its stack
+    // let a viewer read the space's sockets through a role
     const person = await fixture.universe.signIn("viewer@example.com");
     const viewer = person.subject;
-    await fixture.apply([], {
-        roles: {
-            viewer: { description: "Sees who is here", permissions: [socket.permission("read")] },
-        },
-        relationships: { viewer: { role: "viewer", subject: { id: person.id } } },
-    });
+    await fixture.role("viewer", [socket.permission("read")], [viewer]);
 
     // open a tab of the owner and one of the viewer
     const visitor = schema
@@ -105,9 +100,9 @@ test("list live sockets and their sessions", async () => {
         session: "client:9c2e",
     });
     const sessions = async (user: string | Subject) =>
-        (await fixture.as(user).client(stackPackage).socket.findMany({ scope: ids.space })).map(
-            (item) => [item.principal, item.client?.id, item.session],
-        );
+        (
+            await fixture.as(user).client(installationPackage).socket.findMany({ scope: ids.space })
+        ).map((item) => [item.principal, item.client?.id, item.session]);
 
     // show the viewer its own tab's client and the owner every tab's
     expect({ viewer: await sessions(person.id), owner: await sessions(fixture.owner.id) }).toEqual({

@@ -1,4 +1,4 @@
-import { installation, installationRevision, Installation } from "@destack/stack/object";
+import { installation, installationRevision, Installation } from "@destack/installation/object";
 import { Space, space } from "@destack/account/object";
 import { Entitlement } from "@destack/finance/object";
 import { enforceSpace } from "./entitlement.ts";
@@ -114,7 +114,7 @@ async function remove(
     reconciliation: Pick<ObjectReconciliation<typeof space>, "database" | "store" | "now">,
     options: Pick<Parameters<typeof implementSpace>[0], "remote">,
 ): Promise<void> {
-    // request the uninstall of the unmanaged installations not deleting yet as the space, the stack deleting what it manages
+    // request the uninstall of the installations not deleting yet as the space
     const { database, store, now } = reconciliation;
     const itself = principal.space.reference(Scope.universe.id, row.id);
     const installed = await database
@@ -123,7 +123,6 @@ async function remove(
             scope: installation.table.scope,
             packageId: installation.table.packageId,
             deletedAt: installation.table.deletedAt,
-            managerInstallationId: installation.table.managerInstallationId,
             dependencies: installationRevision.table.dependencies,
         })
         .from(installation.table)
@@ -132,9 +131,7 @@ async function remove(
             eq(installationRevision.table.id, installation.table.targetRevisionId),
         )
         .where(eq(installation.table.scope, row.id));
-    const live = installed.filter(
-        (entry) => entry.deletedAt === null && entry.managerInstallationId === null,
-    );
+    const live = installed.filter((entry) => entry.deletedAt === null);
     if (live.length > 0) {
         await store.mutate(
             AccessContext.of(Caller.of(itself), now),

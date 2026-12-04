@@ -15,8 +15,8 @@ import {
     beforeEach,
     vi,
 } from "@destack/test";
-import stackPackage from "@destack/stack/package";
-import * as bucketObject from "@destack/stack/object";
+import installationPackage from "@destack/installation/package";
+import * as bucketObject from "@destack/installation/object";
 import { LEASE_LIFETIME_SECONDS } from "@destack/bucket/s3";
 import { TestBucket, NOW, PRESIGNED } from "../test/index.ts";
 import { Simulation } from "@destack/environment/simulation";
@@ -422,7 +422,7 @@ test("refuse callers without the bucket permission", async () => {
                 category: "denial",
                 context: {
                     caller: { subject: member },
-                    package: PackageVersion.of(stackPackage),
+                    package: PackageVersion.of(installationPackage),
                     scope: fixture.spaceId,
                     traceId: denial.execution.context.traceId,
                 },

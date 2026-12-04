@@ -7,22 +7,22 @@ import {
     instance,
     Installation,
     type InstallationRevision,
-} from "@destack/stack/object";
+} from "@destack/installation/object";
 import type { Environment } from "@destack/environment";
-import { type Database, eq, isNotNull, Table } from "@destack/db";
+import { type Database, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { testSimulation } from "@destack/object/test";
 import { Digest, Identifier, present, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { release } from "@destack/registry/object";
-import type { InstallationVersion } from "@destack/object";
+import type { InstallationSource } from "@destack/object";
 import type { PackageId } from "@destack/package";
-import stackPackage from "@destack/stack/package";
 import { SYNCED } from "@destack/object";
-import { space } from "@destack/account/object";
+import { HOME_INSTALLATION, space } from "@destack/account/object";
 import { ids, spaceDatabase } from "./space.ts";
 import { onTestFinished } from "@destack/test";
+import { HOME } from "@destack/account/test";
 import { workload } from "./build.ts";
 import type { Machine } from "../machine/machine.ts";
 
@@ -56,13 +56,7 @@ export async function openSpaceDatabase(declared: Database = spaceDatabase): Pro
                     id: ids.space,
                     scope: ids.account,
                     name: "notes",
-                    stack: {
-                        packageId: stackPackage.id,
-                        version: { kind: "release", version: stackPackage.version },
-                        export: "default",
-                        settings: {},
-                        routes: {},
-                    },
+                    home: HOME,
                     createdAt: now,
                     updatedAt: now,
                 }),
@@ -73,7 +67,7 @@ export async function openSpaceDatabase(declared: Database = spaceDatabase): Pro
     return { database, crypto: world.crypto, now };
 }
 
-/** Record an installed package by its selection and the row it resolves to. */
+/** Record an installed package by its source and the row it resolves to. */
 export async function insertInstallation(
     database: DatabaseConnection,
     installed: {
@@ -81,24 +75,14 @@ export async function insertInstallation(
         readonly scope: Identifier<"space">;
         readonly packageId: PackageId;
         readonly name: string;
-        readonly selection: InstallationVersion;
+        readonly source: InstallationSource;
         readonly version: ObjectReference | undefined;
         readonly installer: Subject;
-        readonly capabilities?: readonly string[];
     },
     now: number,
 ): Promise<Installation> {
-    // write the installation following its selection, by the installer
-    const {
-        id,
-        scope,
-        packageId,
-        name,
-        selection,
-        version,
-        installer,
-        capabilities = [],
-    } = installed;
+    // write the installation following its source, by the installer
+    const { id, scope, packageId, name, source, version, installer } = installed;
     const record = {
         id,
         scope,
@@ -109,7 +93,7 @@ export async function insertInstallation(
     };
 
     return await database.transaction(async (transaction) => {
-        // write the selection, the row it resolves to, and a branch's directory
+        // write the source, the row it resolves to, and a branch's directory
         const [inserted] = await transaction
             .insert(installation.table)
             .values(
@@ -119,9 +103,8 @@ export async function insertInstallation(
                         ...record,
                         packageId,
                         name,
-                        selection,
+                        source,
                         version: version ?? null,
-                        capabilities: [...capabilities],
                     }),
                 ),
             )
@@ -151,21 +134,20 @@ export function refusedCondition(installed: Installation, reason: string, messag
     return {
         status: "false",
         reason: "ReconcileError",
-        message: `@destack/stack ${reason}: ${message}`,
+        message: `@destack/installation ${reason}: ${message}`,
         observedGeneration: generation,
         lastTransitionAt: conditions[SYNCED]?.lastTransitionAt,
     };
 }
 
-/** Read the space's one stack installation, the one its birth gives it. */
-export async function readStack(database: DatabaseConnection): Promise<Installation> {
-    // read the installation exporting the space's stack
-    const [stack] = await database
+/** Read the space's Home, which its creation installs. */
+export async function readHome(database: DatabaseConnection): Promise<Installation> {
+    const [home] = await database
         .select()
         .from(installation.table)
-        .where(isNotNull(installation.table.export));
+        .where(eq(installation.table.name, HOME_INSTALLATION));
 
-    return Table.record(installation.table, present(stack, "the space's stack"));
+    return Table.record(installation.table, present(home, "the space's Home"));
 }
 
 /** Record a release as a space's build, pulled and succeeded, as creating a release build does. */
@@ -260,7 +242,7 @@ export async function runNotes(
         readonly id: Identifier<"build">;
         readonly recorded: Pick<InstallationRevision, "release" | "declarations">;
     },
-    followed: { readonly selection: InstallationVersion; readonly version: ObjectReference },
+    followed: { readonly source: InstallationSource; readonly version: ObjectReference },
     installer: Subject,
     environment: Environment,
 ): Promise<Identifier<"instance">> {
@@ -278,7 +260,7 @@ async function installNotes(
         readonly id: Identifier<"build">;
         readonly recorded: Pick<InstallationRevision, "release" | "declarations">;
     },
-    followed: { readonly selection: InstallationVersion; readonly version: ObjectReference },
+    followed: { readonly source: InstallationSource; readonly version: ObjectReference },
     installer: Subject,
     environment: Environment,
 ): Promise<Identifier<"installation-revision">> {

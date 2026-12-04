@@ -2,7 +2,7 @@ import type { DatabaseKind } from "@destack/db";
 import type { DatabaseHost } from "@destack/db/database";
 import type { ResourceRecord } from "@destack/resource";
 import { type Identifier, schema } from "@destack/schema";
-import { SPACE_PROVIDER } from "@destack/stack/object";
+import { SPACE_PROVIDER } from "@destack/installation/object";
 
 /** Store each space's main database in the space's own storage on its machine. */
 export class SpaceDatabaseHost implements DatabaseHost {

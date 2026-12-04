@@ -1,5 +1,10 @@
 import { Scope } from "@destack/sync";
-import { installation, deployment, instance, installationRevision } from "@destack/stack/object";
+import {
+    installation,
+    deployment,
+    instance,
+    installationRevision,
+} from "@destack/installation/object";
 import { Identity } from "@destack/account/object";
 import { TokenVerifier, TokenIssuer } from "@destack/access/token";
 import { UniverseOrigin } from "@destack/account/address";
@@ -123,6 +128,7 @@ export function openGateway(
                 serve: refuse("serve the machine's own spaces"),
                 locate: refuse("locate spaces"),
                 environment: space.machine.environment,
+                distribution: space.machine.distribution,
                 scope: space.machine.scope,
                 verifier,
                 runtimes: options.runtimes ?? [],
@@ -174,7 +180,7 @@ export async function deployNotes(
         database,
         {
             ...notes,
-            selection: { kind: "release", version: "2026.9.0" },
+            source: { kind: "release", version: "2026.9.0" },
             version: await space.releaseRow(ids.package, "2026.9.0"),
             installer: space.owner.subject,
         },

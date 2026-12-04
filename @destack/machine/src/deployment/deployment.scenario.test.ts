@@ -1,4 +1,4 @@
-import { installation, compile } from "@destack/stack/object";
+import { installation, compile } from "@destack/installation/object";
 import {
     SERVER_EXPORT,
     InstallationKind,
@@ -19,11 +19,11 @@ import { BucketKind } from "@destack/bucket/declare";
 import {
     and,
     DatabaseKind,
-    type SelectRecord,
     eq,
     Expression,
     isNotNull,
     isNull,
+    ne,
     DatabaseState,
     sql,
     Table,
@@ -61,11 +61,11 @@ import {
     accessRole,
     accessRolePermission,
 } from "@destack/access";
-import { space, assignment, placement } from "@destack/account/object";
+import { space, assignment, HOME_INSTALLATION, placement } from "@destack/account/object";
 import type { ServerRuntime } from "@destack/package/runtime";
 import { BuildReader, BuildListCache, BuildManifest } from "@destack/package/manifest";
-import * as object from "@destack/stack/object";
-import { KNOWN_TYPES } from "@destack/stack/stack";
+import * as object from "@destack/installation/object";
+import { KNOWN_TYPES } from "@destack/installation/stack";
 import * as accountObject from "@destack/account/object";
 import { Approval } from "../index.ts";
 import type { InstanceExit, InstanceSpec } from "../runtime/index.ts";
@@ -82,7 +82,7 @@ import {
     fixtureSource,
 } from "../test/index.ts";
 import { argument, plural, t } from "@destack/locale";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 
 /** The notes package the scenarios install. */
 const notesPackage = PackageVersion.parse({
@@ -363,7 +363,7 @@ async function installNotes(
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
-            selection: { kind: "build", build: built.build },
+            source: { kind: "build", build: built.build },
             version: object.build.reference(ids.space, built.build),
             installer: fixture.owner.subject,
         },
@@ -374,25 +374,9 @@ async function installNotes(
     return notes;
 }
 
-/** Change an installation's fields as its owner writes them, at its next generation. */
-async function changeInstallation(
-    database: DatabaseConnection,
-    id: Identifier<"installation">,
-    fields: Partial<SelectRecord<typeof installation.table>>,
-): Promise<void> {
-    await database.transaction(async (transaction) => {
-        const [row] = await transaction
-            .select()
-            .from(installation.table)
-            .where(eq(installation.table.id, id));
-        await transaction
-            .update(installation.table)
-            .set({
-                ...Table.values(installation.table, fields),
-                generation: present(row, `installation ${id}`).generation + 1,
-            })
-            .where(eq(installation.table.id, id));
-    });
+/** Address the space's installations as its owner. */
+function installations(fixture: TestSpace) {
+    return fixture.as(fixture.owner.subject).client(installationPackage).installation;
 }
 
 /** Record a build that each installation of its package moves to, and let the space deploy it. */
@@ -408,16 +392,13 @@ async function recordBuild(
 
     // select it for each installation of its package at its next generation, as a pushed commit moves its followers
     const { id } = BuildManifest.package(reader.manifest);
-    const version = {
-        selection: { kind: "build", build: built.build } as const,
-        version: object.build.reference(ids.space, built.build),
-    };
-    const moved = await fixture.database
-        .select({ id: installation.table.id })
-        .from(installation.table)
-        .where(and(eq(installation.table.scope, ids.space), eq(installation.table.packageId, id)));
+    const source = { kind: "build", build: built.build } as const;
+    const moved = await installations(fixture).findMany({
+        scope: ids.space,
+        where: { packageId: id },
+    });
     for (const row of moved) {
-        await changeInstallation(fixture.database, row.id, version);
+        await installations(fixture).update({ scope: ids.space, id: row.id, source });
     }
     await fixture.simulation.idle();
 
@@ -486,35 +467,22 @@ async function serveControllers(
     };
 }
 
-/** Select a target for a notes declaration of an installation, as its stack does. */
+/** Bind a notes declaration of an installation to a target, as its owner does. */
 async function selectBinding(
-    database: DatabaseConnection,
+    fixture: TestSpace,
     id: Identifier<"installation">,
     name: string,
     target: BindingTarget,
 ) {
-    // change the installation's desired bindings, moving its generation as its update does
-    const [row] = await database
-        .select({
-            bindings: installation.table.bindings,
-            generation: installation.table.generation,
-        })
-        .from(installation.table)
-        .where(eq(installation.table.id, id));
-    const { bindings, generation } = present(row, `installation ${id}`);
-    await database.transaction(
-        async (transaction) =>
-            await transaction
-                .update(installation.table)
-                .set({
-                    bindings: {
-                        ...bindings,
-                        [ids.package]: { ...bindings[ids.package], [name]: { target } },
-                    },
-                    generation: generation + 1,
-                })
-                .where(eq(installation.table.id, id)),
-    );
+    // drop an earlier selection, as the merge patch removes it, then select the target
+    const selected = (selection: { readonly target: BindingTarget } | null) =>
+        installations(fixture).update({
+            scope: ids.space,
+            id,
+            bindings: { [ids.package]: { [name]: selection } },
+        });
+    await selected(null);
+    await selected({ target });
 }
 
 /** Read the revision a deployment runs. */
@@ -532,14 +500,47 @@ async function applications(database: DatabaseConnection): Promise<(readonly [st
     return (await applicationRows(database)).map((row) => [row.name, row.kind] as const);
 }
 
-/** Read the space's live applications, its stacks left out, ordered by name. */
+/** Read the space's live installations, its Home left out, ordered by name. */
 async function applicationRows(database: DatabaseConnection) {
     const rows = await database
         .select()
         .from(installation.table)
-        .where(and(isNull(installation.table.deletedAt), isNull(installation.table.export)));
+        .where(
+            and(
+                isNull(installation.table.deletedAt),
+                ne(installation.table.name, HOME_INSTALLATION),
+            ),
+        );
 
     return rows.toSorted((left, right) => left.name.localeCompare(right.name));
+}
+
+/** List the space's deployments as its owner, in creation order, Home's left out. */
+async function deployments(fixture: TestSpace) {
+    // find Home, then list the others' deployments
+    const stacks = fixture.as(fixture.owner.subject).client(installationPackage);
+    const [home] = await stacks.installation.findMany({
+        scope: fixture.id,
+        where: { name: HOME_INSTALLATION },
+    });
+
+    return await stacks.deployment.findMany({
+        scope: fixture.id,
+        where: { installation: { id: { ne: present(home, "the space's Home").id } } },
+        orderBy: { createdAt: "asc", id: "asc" },
+    });
+}
+
+/** List the space's instances as its owner, in creation order, Home's left out. */
+async function instances(fixture: TestSpace) {
+    // list every instance, keeping the ones of the listed deployments
+    const kept = new Set((await deployments(fixture)).map((row) => row.id));
+    const rows = await fixture
+        .as(fixture.owner.subject)
+        .client(installationPackage)
+        .instance.findMany({ scope: fixture.id, orderBy: { createdAt: "asc", id: "asc" } });
+
+    return rows.filter((row) => kept.has(row.deployment.id));
 }
 
 /** Read how far an installation is, with its failure or what its ready condition says. */
@@ -602,11 +603,11 @@ test("retire a suspended deployment", async () => {
 
     // deploy it on a bun machine, apply main, and run its instance on this machine
     await fixture.simulation.idle();
-    const deployed = await database.select().from(object.deployment.table);
+    const deployed = await deployments(fixture);
     await fixture.simulation.idle();
-    const running = nth(await database.select().from(object.instance.table), 0);
+    const running = nth(await instances(fixture), 0);
     const installed = await readInstalled(database, notes.id);
-    const revision = await revisionOf(database, nth(deployed, 0).installationRevisionId);
+    const revision = await revisionOf(database, nth(deployed, 0).installationRevision.id);
     const run = nth(runtime.started, 0);
 
     // deploy only the bun output and run it without its main database, which its revision leaves out
@@ -618,7 +619,7 @@ test("retire a suspended deployment", async () => {
             entry.workload,
             entry.description,
         ]),
-        instance: [running.status, running.machineId],
+        instance: [running.status, running.machine.id],
         run: [run.instanceId, run.deploymentId, run.scope, run.output, run.workload],
         resources: run.resources,
         bindings: revision.bindings,
@@ -633,10 +634,10 @@ test("retire a suspended deployment", async () => {
     });
 
     // suspend the application
-    await changeInstallation(database, notes.id, { status: "suspended" });
+    await installations(fixture).update({ scope: ids.space, id: notes.id, status: "suspended" });
     await fixture.simulation.idle();
-    const retired = nth(await database.select().from(object.deployment.table), 0);
-    const stopped = nth(await database.select().from(object.instance.table), 0);
+    const retired = nth(await deployments(fixture), 0);
+    const stopped = nth(await instances(fixture), 0);
     expect([retired.status, stopped.status, runtime.stopped]).toEqual([
         "retired",
         "stopped",
@@ -653,13 +654,13 @@ test("retain an uninstalled app's tables", async () => {
 
     // provision and apply main, deploy once the space serves the bound revision, and start the instance
     await fixture.simulation.idle();
-    const deployed = nth(await database.select().from(object.deployment.table), 0);
+    const deployed = nth(await deployments(fixture), 0);
     const applied = nth(await database.select().from(object.database.table), 0);
-    const running = nth(await database.select().from(object.instance.table), 0);
+    const running = nth(await instances(fixture), 0);
     const [revision] = await database
         .select({ states: object.installationRevision.table.states })
         .from(object.installationRevision.table)
-        .where(eq(object.installationRevision.table.id, deployed.installationRevisionId));
+        .where(eq(object.installationRevision.table.id, deployed.installationRevision.id));
     const required = present(
         present(revision, "the deployed revision").states["main"],
         "main's tables",
@@ -668,7 +669,7 @@ test("retain an uninstalled app's tables", async () => {
     expect({
         main: [applied.name, applied.ownerId, applied.conditions["Ready"]?.reason],
         tables: bound.tables.sqlite.map((state) => state.table.name),
-        instance: [running.deploymentId, running.status],
+        instance: [running.deployment.id, running.status],
     }).toEqual({
         main: ["main", ids.space, "Applied"],
         tables: ["example__notes__note"],
@@ -694,9 +695,7 @@ test("retain an uninstalled app's tables", async () => {
     ]);
 
     // uninstall notes: drain its deployment and remove it, keeping its tables as an uninstall keeps data
-    await changeInstallation(database, notes.id, {
-        deletedAt: fixture.machine.clock.now(),
-    });
+    await installations(fixture).delete({ scope: ids.space, id: notes.id });
     await fixture.simulation.idle();
     const retained = nth(await database.select().from(object.database.table), 0);
     const remaining = await database
@@ -716,7 +715,7 @@ test("retain an uninstalled app's tables", async () => {
         ],
         isKept: await isTable(database, "example__notes__note"),
     }).toEqual({
-        installations: [{ name: "stack" }],
+        installations: [{ name: "home" }],
         revisions: [],
         main: ["Applied", null],
         isKept: true,
@@ -748,7 +747,7 @@ test("restart a failing instance", async () => {
     const { first, early, second, recorded } = await (async () => {
         await installNotes(fixture);
         await fixture.simulation.idle();
-        const deployed = nth(await database.select().from(object.deployment.table), 0);
+        const deployed = nth(await deployments(fixture), 0);
 
         // fail, keep the instance through its backoff, then restart it once the backoff passed
         const backoff = async () => {
@@ -771,7 +770,7 @@ test("restart a failing instance", async () => {
             first: failed.backoff,
             early: retried.backoff,
             second: restarted.backoff,
-            recorded: await database.select().from(object.instance.table),
+            recorded: await instances(fixture),
         };
     })();
     expect({
@@ -794,7 +793,7 @@ test("restart a failing instance", async () => {
 test("reset restarts after a stable run", async () => {
     // deploy notes on a runtime whose first start fails
     const fixture = await TestSpace.open();
-    const { simulation, database } = fixture;
+    const { simulation } = fixture;
     const exiting = new ExitingRuntime({
         scheduler: simulation.scheduler,
         builds: await fixture.builds(),
@@ -803,7 +802,7 @@ test("reset restarts after a stable run", async () => {
     await installNotes(fixture);
     await simulation.idle();
     const read = async () => {
-        const row = nth(await database.select().from(object.instance.table), 0);
+        const row = nth(await instances(fixture), 0);
 
         return { id: row.id, status: row.status, restarts: row.restarts };
     };
@@ -842,7 +841,7 @@ test("serve again after a restart", async () => {
     await serveControllers(fixture, { runtime: after });
     await fixture.simulation.idle();
     const restarted = await readInstalled(database, notes.id);
-    const recorded = await database.select().from(object.instance.table);
+    const recorded = await instances(fixture);
 
     // keep the applied revision and its one deployment, and start its instance again
     expect({
@@ -852,7 +851,7 @@ test("serve again after a restart", async () => {
             restarted.servedRevision?.id,
             restarted.conditions["Ready"]?.status,
         ],
-        deployments: (await database.select().from(object.deployment.table)).length,
+        deployments: (await deployments(fixture)).length,
         before: before.started.map((run) => run.instanceId),
         after: after.started.map((run) => run.instanceId),
         instances: recorded.map((entry) => [entry.id, entry.status]),
@@ -873,7 +872,7 @@ test("replace a running deployment", async () => {
     const { approve } = await serveControllers(fixture);
     const notes = await installNotes(fixture);
     await fixture.simulation.idle();
-    const first = nth(await database.select().from(object.deployment.table), 0);
+    const first = nth(await deployments(fixture), 0);
     await fixture.simulation.idle();
 
     // submit a second revision a millisecond later that deploys next to the first and drains it
@@ -889,24 +888,14 @@ test("replace a running deployment", async () => {
     // approve the plan the title's wider outputs ask, as earlier readers stay on their release
     await approve(notes.id);
     await fixture.simulation.idle();
-    const replacement = nth(
-        await database
-            .select()
-            .from(object.deployment.table)
-            .where(eq(object.deployment.table.installationRevisionId, second.id)),
-        0,
+    const replacement = single(
+        (await deployments(fixture)).filter((row) => row.installationRevision.id === second.id),
     );
 
     // run the replacement and stop and retire the drained first revision as its instance's changes wake it
     await fixture.simulation.idle();
-    const deployed = await database
-        .select()
-        .from(object.deployment.table)
-        .orderBy(object.deployment.table.createdAt, object.deployment.table.id);
-    const recorded = await database
-        .select()
-        .from(object.instance.table)
-        .orderBy(object.instance.table.createdAt, object.instance.table.id);
+    const deployed = await deployments(fixture);
+    const recorded = await instances(fixture);
     const installed = await readInstalled(database, notes.id);
     const [stopped, started] = recorded;
 
@@ -916,17 +905,17 @@ test("replace a running deployment", async () => {
             present(stopped?.stoppedAt, "the first stop") >=
             present(started?.startedAt, "the replacement's start"),
         deployments: deployed.map((entry) => [
-            entry.installationRevisionId,
+            entry.installationRevision.id,
             entry.output,
             entry.workload,
             entry.status,
         ]),
-        instances: recorded.map((entry) => [entry.deploymentId, entry.status, entry.restarts]),
+        instances: recorded.map((entry) => [entry.deployment.id, entry.status, entry.restarts]),
         applied: installed.appliedRevision?.id,
     }).toEqual({
         isServedUntilReplaced: true,
         deployments: [
-            [first.installationRevisionId, "server", "main", "retired"],
+            [first.installationRevision.id, "server", "main", "retired"],
             [second.id, "server", "main", "active"],
         ],
         instances: [
@@ -940,7 +929,6 @@ test("replace a running deployment", async () => {
 test("redeploy on runtime change", async () => {
     // deploy notes on a machine running workerd
     const fixture = await TestSpace.open();
-    const { database } = fixture;
     await serveControllers(fixture, { runtimes: ["workerd"] });
     await installNotes(fixture);
     await fixture.simulation.idle();
@@ -949,10 +937,7 @@ test("redeploy on runtime change", async () => {
     await fixture.simulation.sleep(1);
     await serveControllers(fixture, { runtimes: ["bun"] });
     await fixture.simulation.idle();
-    const deployed = await database
-        .select()
-        .from(object.deployment.table)
-        .orderBy(object.deployment.table.createdAt, object.deployment.table.id);
+    const deployed = await deployments(fixture);
     expect(deployed.map((entry) => [entry.output, entry.runtime, entry.status])).toEqual([
         ["worker", "workerd", "retired"],
         ["server", "bun", "active"],
@@ -999,17 +984,14 @@ test("redeploy on binding change", async () => {
         ),
         0,
     );
-    await selectBinding(database, notes.id, "files", { type: "bucket", id: second.id });
+    await selectBinding(fixture, notes.id, "files", { type: "bucket", id: second.id });
 
     // redeploy with the new target and retire the old deployment
     await fixture.simulation.idle();
-    const deployed = await database
-        .select()
-        .from(object.deployment.table)
-        .orderBy(object.deployment.table.createdAt, object.deployment.table.id);
+    const deployed = await deployments(fixture);
     const bound = await Promise.all(
         deployed.map(async (entry) => {
-            const revision = await revisionOf(database, entry.installationRevisionId);
+            const revision = await revisionOf(database, entry.installationRevision.id);
             const taken = revision.bindings.filter((each) => each.name === "files");
 
             return [entry.id, nth(taken, 0).target];
@@ -1046,7 +1028,7 @@ async function deployBuiltWith(built: string) {
     // read its refusal, its deployments and its sync condition
     const refused = single(fixture.takeRefusals());
     const installed = await readInstalled(fixture.database, notes.id);
-    const deployed = await fixture.database.select().from(object.deployment.table);
+    const deployed = await deployments(fixture);
     const synced = installed.conditions["Synced"];
 
     return [deployed.length, refused, synced?.message];
@@ -1058,7 +1040,7 @@ test("refuse an outdated release", async () => {
     expect(await deployBuiltWith("2026.9.0")).toEqual([
         0,
         ["NOT_IMPLEMENTED", "RELEASE_UNSUPPORTED", older],
-        `@destack/stack RELEASE_UNSUPPORTED: ${older}`,
+        `@destack/installation RELEASE_UNSUPPORTED: ${older}`,
     ]);
 });
 
@@ -1081,7 +1063,7 @@ test("refuse a build without outputs", async () => {
     const refused = single(fixture.takeRefusals());
     const installed = await readInstalled(database, notes.id);
     expect({
-        deployments: await database.select().from(object.deployment.table),
+        deployments: await deployments(fixture),
         refused,
         synced: installed.conditions["Synced"],
         applied: installed.appliedRevision,
@@ -1101,13 +1083,7 @@ test("observe Ready per generation", async () => {
     const notes = await installNotes(fixture);
     await fixture.simulation.idle();
     const first = await readInstalled(database, notes.id);
-    await database.transaction(
-        async (transaction) =>
-            await transaction
-                .update(installation.table)
-                .set({ generation: first.generation + 1 })
-                .where(eq(installation.table.id, notes.id)),
-    );
+    await installations(fixture).update({ scope: ids.space, id: notes.id, status: "enabled" });
 
     // deploy it again
     await fixture.simulation.idle();
@@ -1159,7 +1135,7 @@ test("refuse a newer builtin", async () => {
     const refused = single(fixture.takeRefusals());
     const installed = await readInstalled(database, notes.id);
     expect({
-        deployments: await database.select().from(object.deployment.table),
+        deployments: await deployments(fixture),
         refused,
         synced: installed.conditions["Synced"],
     }).toEqual({
@@ -1207,7 +1183,7 @@ test("refuse undeployable builds", async () => {
         const installed = await readInstalled(database, notes.id);
 
         return {
-            deployments: await database.select().from(object.deployment.table),
+            deployments: await deployments(fixture),
             refused: single(fixture.takeRefusals()),
             installed,
         };
@@ -1254,7 +1230,7 @@ test("refuse undeployable builds", async () => {
         ),
         hooks: refusedAs(
             "HOOK_BLOCKED",
-            `${notesPackage.name} routes hooks, but nothing serves them: declare @destack/stack`,
+            `${notesPackage.name} routes hooks, but nothing serves them: declare @destack/installation`,
             hooks,
         ),
         mounts: refusedAs(
@@ -1301,20 +1277,28 @@ test("run workloads with their capabilities", async () => {
         capabilities: readonly string[],
         directories: readonly DirectoryGrant[] = [],
     ) => {
-        await changeInstallation(database, notes.id, {
-            capabilities: [...capabilities],
+        // allow exactly the capabilities, and grant the directories
+        const { allowed } = await installations(fixture).get({ scope: ids.space, id: notes.id });
+        for (const capability of allowed.filter((each) => !capabilities.includes(each))) {
+            await installations(fixture).disallow({ scope: ids.space, id: notes.id, capability });
+        }
+        for (const capability of capabilities.filter((each) => !allowed.includes(each))) {
+            await installations(fixture).allow({ scope: ids.space, id: notes.id, capability });
+        }
+        await installations(fixture).update({
+            scope: ids.space,
+            id: notes.id,
             directories: [...directories],
         });
 
         return fixture.simulation.idle();
     };
     const deployed = async () =>
-        (
-            await database
-                .select()
-                .from(object.deployment.table)
-                .orderBy(object.deployment.table.createdAt, object.deployment.table.id)
-        ).map((entry) => [entry.status, entry.description.sandbox, entry.directories]);
+        (await deployments(fixture)).map((entry) => [
+            entry.status,
+            entry.description.sandbox,
+            entry.directories,
+        ]);
 
     // refuse allowing an undeclared capability, a directory without fs, writing a directory fs reads,
     //  and a directory reaching the host's service sockets
@@ -1369,19 +1353,19 @@ test("run workloads with their capabilities", async () => {
     }).toEqual({
         undeclared: [
             "failed",
-            "@destack/stack CAPABILITY_BLOCKED: notes 2026.9.0 declares no capabilities microphone to allow",
+            "@destack/installation CAPABILITY_BLOCKED: notes 2026.9.0 declares no capabilities microphone to allow",
         ],
         unreadable: [
             "failed",
-            "@destack/stack CAPABILITY_BLOCKED: notes 2026.9.0 enables no fs ability to grant directories /Users/person/Notes",
+            "@destack/installation CAPABILITY_BLOCKED: notes 2026.9.0 enables no fs ability to grant directories /Users/person/Notes",
         ],
         overreaching: [
             "failed",
-            "@destack/stack CAPABILITY_BLOCKED: notes 2026.9.0 enables fs for reading only, refusing to grant writing /Users/person/Notes",
+            "@destack/installation CAPABILITY_BLOCKED: notes 2026.9.0 enables fs for reading only, refusing to grant writing /Users/person/Notes",
         ],
         socketed: [
             "failed",
-            "@destack/stack CAPABILITY_BLOCKED: notes 2026.9.0 may not be granted directories reaching the host's service sockets in /run, /var/run or all of /tmp: /var/run",
+            "@destack/installation CAPABILITY_BLOCKED: notes 2026.9.0 may not be granted directories reaching the host's service sockets in /run, /var/run or all of /tmp: /var/run",
         ],
         // leave the running deployment as it was through each refused grant
         refusedDeployments: [["active", base, []]],
@@ -1407,7 +1391,6 @@ test("run workloads with their capabilities", async () => {
 test("fail files on workerd", async () => {
     // deploy notes requiring files on a machine running workerd only
     const fixture = await TestSpace.open();
-    const { database } = fixture;
     await serveControllers(fixture, {
         runtimes: ["workerd"],
         runtime: new TestRuntime({
@@ -1426,7 +1409,7 @@ test("fail files on workerd", async () => {
 
     // record the refusal on the instance
     await fixture.simulation.idle();
-    const [recorded] = await database.select().from(object.instance.table);
+    const [recorded] = await instances(fixture);
     expect([
         recorded?.status,
         recorded?.conditions["Ready"]?.reason,
@@ -1488,7 +1471,7 @@ test("bind once addressed", async () => {
                     ),
                 ),
     );
-    await selectBinding(database, notes.id, "tasks", {
+    await selectBinding(fixture, notes.id, "tasks", {
         type: "dependency",
         id: declared.id,
     });
@@ -1509,7 +1492,7 @@ test("bind once addressed", async () => {
     // bind the tasks to the board installation of another space, by its name there
     const example = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000031");
     const board = "board";
-    await selectBinding(database, notes.id, "tasks", {
+    await selectBinding(fixture, notes.id, "tasks", {
         type: "installation",
         name: board,
         spaceId: example,
@@ -1518,14 +1501,11 @@ test("bind once addressed", async () => {
     // deploy it and run its instance
     await fixture.simulation.idle();
     const deployed = nth(
-        await database
-            .select()
-            .from(object.deployment.table)
-            .where(eq(object.deployment.table.status, "active")),
+        (await deployments(fixture)).filter((row) => row.status === "active"),
         0,
     );
     await fixture.simulation.idle();
-    const captured = (await revisionOf(database, deployed.installationRevisionId)).bindings.map(
+    const captured = (await revisionOf(database, deployed.installationRevision.id)).bindings.map(
         (entry) => ({
             name: entry.name,
             target: entry.target,
@@ -1546,7 +1526,7 @@ test("bind once addressed", async () => {
     }).toEqual({
         refused: [
             "failed",
-            `@destack/stack BINDING_BLOCKED: cannot apply installations '${ids.package} tasks': bind them to their addresses first`,
+            `@destack/installation BINDING_BLOCKED: cannot apply installations '${ids.package} tasks': bind them to their addresses first`,
         ],
         declared: ["true", "Applied"],
         dependency: ["tasks", "notes", "http"],
@@ -1584,10 +1564,7 @@ test("drop a retired release's columns", async () => {
     await approve(ids.notes);
     await fixture.simulation.idle();
     const [stored] = await database.select().from(object.database.table);
-    const [first] = await database
-        .select({ retiredAt: object.deployment.table.retiredAt })
-        .from(object.deployment.table)
-        .orderBy(object.deployment.table.createdAt, object.deployment.table.id);
+    const [first] = await deployments(fixture);
     const ready = present(stored?.conditions["Ready"], "main's Ready");
 
     // plan dropping the color once the first release retires
@@ -1632,7 +1609,7 @@ test("convert narrowed values", async () => {
         await notesBuild(declared, fixture.environment.crypto),
     );
     await fixture.simulation.idle();
-    const original = nth(await database.select().from(object.deployment.table), 0);
+    const original = nth(await deployments(fixture), 0);
     await fixture.simulation.idle();
 
     // follow the narrowing revision a millisecond later, and plan a recreation that waits for approval
@@ -1663,10 +1640,7 @@ test("convert narrowed values", async () => {
 
     // deploy the replacement once main applied its converted tables
     await fixture.simulation.idle();
-    const statuses = await database
-        .select({ id: object.deployment.table.id, status: object.deployment.table.status })
-        .from(object.deployment.table)
-        .orderBy(object.deployment.table.createdAt, object.deployment.table.id);
+    const statuses = (await deployments(fixture)).map(({ id, status }) => ({ id, status }));
 
     // recreate only once approved with the first release stopped before converting
     expect({
@@ -1740,9 +1714,7 @@ test("grant requested permissions", async () => {
     const granted = { roles: await roles(), grants: await grants() };
 
     // uninstall it
-    await changeInstallation(database, notes.id, {
-        deletedAt: fixture.machine.clock.now(),
-    });
+    await installations(fixture).delete({ scope: ids.space, id: notes.id });
     await fixture.simulation.idle();
     expect({
         granted,
@@ -1902,7 +1874,7 @@ test("fail a rejected plan", async () => {
         ],
         progress: [
             "failed",
-            `@destack/stack PLAN_BLOCKED: cannot approve plan '${digest}': was rejected, so change the installation for another plan`,
+            `@destack/installation PLAN_BLOCKED: cannot approve plan '${digest}': was rejected, so change the installation for another plan`,
         ],
         upgraded: false,
     });
@@ -1940,16 +1912,11 @@ test("lend an allowed capability", async () => {
     // deploy it, then allow push as its space would once it approves the request
     await fixture.simulation.idle();
     const asking = await grants();
-    await changeInstallation(database, notes.id, { allowed: ["push"] });
+    await installations(fixture).allow({ scope: ids.space, id: notes.id, capability: "push" });
     await fixture.simulation.idle();
-    const enabled = (
-        await database
-            .select({
-                enabled: object.deployment.table.enabled,
-                status: object.deployment.table.status,
-            })
-            .from(object.deployment.table)
-    ).toSorted((left, right) => left.status.localeCompare(right.status));
+    const enabled = (await deployments(fixture))
+        .map((row) => ({ enabled: row.enabled, status: row.status }))
+        .toSorted((left, right) => left.status.localeCompare(right.status));
 
     // ask for push in approval mode on its own row, then run with it
     const allow = {
@@ -1994,12 +1961,7 @@ test("deploy an entitled capability", async () => {
         ids.notes,
         await notesBuild([main, request], fixture.environment.crypto),
     );
-    const deployed = async () =>
-        (
-            await database
-                .select({ enabled: object.deployment.table.enabled })
-                .from(object.deployment.table)
-        ).map((row) => row.enabled);
+    const deployed = async () => (await deployments(fixture)).map((row) => row.enabled);
 
     // deploy with the account replicated without the feature, then once it is entitled to it
     const plan = Entitlement.shape(ids.account, Scope.universe.id);
@@ -2051,7 +2013,7 @@ test("deploy an entitled capability", async () => {
         refused: {
             ready: [
                 "failed",
-                "@destack/stack CAPABILITY_BLOCKED: cannot use capability 'sync': needs 'sync': no plan of the account grants feature sync",
+                "@destack/installation CAPABILITY_BLOCKED: cannot use capability 'sync': needs 'sync': no plan of the account grants feature sync",
             ],
             deployed: [],
         },
@@ -2068,9 +2030,11 @@ test("install required packages", async () => {
     const notes = await installNotes(fixture);
     const { crypto } = fixture.environment;
     const depend = async (dependency: PackageVersion) =>
-        await recordBuild(fixture, await notesBuild([main], crypto), [
-            await dependencyBuild(dependency, crypto),
-        ]);
+        await recordBuild(
+            fixture,
+            await notesBuild([main], crypto, {}, ["main"], { [dependency.name]: "*" }),
+            [await dependencyBuild(dependency, crypto)],
+        );
 
     // require the setting package, then the vault the space lacks
     await depend(PackageVersion.of(settingPackage));
@@ -2087,8 +2051,8 @@ test("install required packages", async () => {
     }).toEqual({
         own: ["current", "1 workloads deployed"],
         installed: [
-            ["notes", "requested"],
-            ["vault", "dependency"],
+            ["notes", "manual"],
+            ["vault", "automatic"],
         ],
         deployed: ["current", "1 workloads deployed"],
     });
@@ -2127,11 +2091,11 @@ test("refuse an excluded range", async () => {
     }).toEqual({
         ready: [
             "failed",
-            "@destack/stack DEPENDENCY_BLOCKED: cannot deploy installation 'notes': needs '@example/vault' at '>=2026.10.0', but the space runs '2026.9.0'",
+            "@destack/installation DEPENDENCY_BLOCKED: cannot deploy installation 'notes': needs '@example/vault' at '>=2026.10.0', but the space runs '2026.9.0'",
         ],
         installed: [
-            ["notes", "requested"],
-            ["vault", "dependency"],
+            ["notes", "manual"],
+            ["vault", "automatic"],
         ],
     });
 });
@@ -2143,7 +2107,8 @@ test("refuse uninstalling a required package", async () => {
     const { uninstall } = await serveControllers(fixture, {});
     await fixture.publish(await MemoryBuild.of(VAULT, [], testHost().crypto));
     const { crypto } = fixture.environment;
-    const notes = await installNotes(fixture, ids.notes, await notesBuild([main], crypto), [
+    const requiring = await notesBuild([main], crypto, {}, ["main"], { [VAULT.name]: "*" });
+    const notes = await installNotes(fixture, ids.notes, requiring, [
         await dependencyBuild(VAULT, crypto),
     ]);
     await fixture.simulation.idle();
@@ -2201,15 +2166,19 @@ test("install a capability's package", async () => {
     // deploy without the capability, then with it allowed
     await fixture.simulation.idle();
     const without = await applications(database);
-    await changeInstallation(database, notes.id, { allowed: ["vault-sync"] });
+    await installations(fixture).allow({
+        scope: ids.space,
+        id: notes.id,
+        capability: "vault-sync",
+    });
     await fixture.simulation.idle();
 
     // install the vault only once the capability requires it
     expect({ without, allowed: await applications(database) }).toEqual({
-        without: [["notes", "requested"]],
+        without: [["notes", "manual"]],
         allowed: [
-            ["notes", "requested"],
-            ["vault", "dependency"],
+            ["notes", "manual"],
+            ["vault", "automatic"],
         ],
     });
 });
@@ -2252,7 +2221,7 @@ test("wait for an object kind's provider", async () => {
         ids.notes,
         await notesBuild([main, github], fixture.environment.crypto),
     );
-    await selectBinding(database, notes.id, "github", {
+    await selectBinding(fixture, notes.id, "github", {
         type: "connection",
         id: Identifier.create("connection", fixture.environment),
     });
@@ -2288,7 +2257,7 @@ test("assign a compile's machine", async () => {
         ids.account,
         LAPTOP_ORIGIN,
     );
-    const owner = fixture.as(fixture.owner.subject).client(stackPackage);
+    const owner = fixture.as(fixture.owner.subject).client(installationPackage);
     const record = async (runner: Identifier<"machine">, directory: string) => {
         // compile a directory of the fixture's commit, its step placed on the runner
         const created = await owner.build.create({

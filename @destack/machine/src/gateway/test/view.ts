@@ -24,7 +24,7 @@ import type { JsonObject } from "@destack/schema";
 import { SecretDeclaration } from "@destack/vault/declare";
 import { TestVault } from "@destack/vault/test";
 import { VIEW_KIND, VIEW_WORKLOAD } from "@destack/view/declare";
-import { KNOWN_TYPES } from "@destack/stack/stack";
+import { KNOWN_TYPES } from "@destack/installation/stack";
 import { describedTables } from "@destack/object/test";
 
 /** The public origin a written static view declares for its pages. */

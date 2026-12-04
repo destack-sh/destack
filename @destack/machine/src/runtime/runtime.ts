@@ -23,8 +23,8 @@ import {
     type WorkloadTelemetry,
 } from "@destack/object/workload";
 import type {} from "@destack/package/import-meta";
-import { StackError } from "@destack/stack/error";
-import type { DeploymentRuntime } from "@destack/stack/object";
+import { InstallationError } from "@destack/installation/error";
+import type { DeploymentRuntime } from "@destack/installation/object";
 
 /** The bytes of an instance's or a call's secret: 256 bits, beyond guessing. */
 export const SECRET_BYTES = 32;
@@ -268,7 +268,7 @@ export const InstanceSpec = {
         const entrypoint = output?.workloads[spec.workload]?.entrypoint;
         const path = entrypoint === undefined ? undefined : output?.exports[entrypoint]?.path;
         if (output === undefined || entrypoint === undefined || path === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "OUTPUT_ENTRY_BLOCKED",
                 `cannot start workload '${spec.workload}': missing entry in output '${spec.output}'`,
             );
@@ -445,7 +445,7 @@ export class InstanceRegistry<
     exited(instanceId: Identifier<"instance">): Promise<InstanceExit> {
         const end = this.#ends.get(instanceId);
         if (end === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "INSTANCE_UNAVAILABLE",
                 `instance '${instanceId}' is unavailable: never started`,
             );
@@ -463,7 +463,7 @@ export class InstanceRegistry<
     require(instanceId: Identifier<"instance">): Running {
         const running = this.#running.get(instanceId);
         if (running === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "INSTANCE_UNAVAILABLE",
                 `instance '${instanceId}' is unavailable: not running`,
             );
@@ -532,7 +532,7 @@ function bindings(spec: InstanceSpec, egress: string, secret: string): WorkloadS
     for (const resource of spec.resources) {
         // refuse a resource of another package
         if (resource.packageId !== running.id) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "RESOURCE_BLOCKED",
                 `cannot bind resource '${resource.id}': does not bind a resource of '${running.name}'`,
             );

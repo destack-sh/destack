@@ -5,8 +5,8 @@ import type { ObjectType } from "@destack/object";
 import { EphemeralStorage } from "@destack/object/server";
 import { type Identifier, present } from "@destack/schema";
 import { type ObjectReference, Subject } from "@destack/sync";
-import { installation, socket, type SocketKind } from "@destack/stack/object";
-import stackPackage from "@destack/stack/package";
+import { installation, socket, type SocketKind } from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import type { Environment } from "@destack/environment";
 
 /** What a socket's opener knows of the socket. */
@@ -60,7 +60,7 @@ export class SocketRegistry implements AsyncDisposable {
         readonly environment: Environment;
     }): Promise<SocketRegistry> {
         const storage = await EphemeralStorage.open(
-            [...Object.values(stackPackage.objects), ...options.objects],
+            [...Object.values(installationPackage.objects), ...options.objects],
             options.tracker,
             (tables) => options.memory(tables),
         );

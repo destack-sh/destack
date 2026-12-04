@@ -1,20 +1,9 @@
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { testIdentity } from "@destack/object/test";
-import { type ResourceDeclaration, ResourceId, ResourceRecord } from "@destack/resource";
+import { type ResourceDeclaration, ResourceId } from "@destack/resource";
 import { BunWorkload } from "@destack/object/bun";
 import { MemoryBuild } from "@destack/package/test";
-import {
-    eq,
-    and,
-    defineTable,
-    integer,
-    Table,
-    TABLE,
-    text,
-    DatabaseKind,
-    defineDatabase,
-    DatabaseState,
-} from "@destack/db";
+import { eq, and, defineTable, TABLE, text, DatabaseState } from "@destack/db";
 import * as accountObject from "@destack/account/object";
 import { placement, Identity, Placement, machine } from "@destack/account/object";
 import { type Crypto, type Environment, RetryPolicy } from "@destack/environment";
@@ -35,8 +24,8 @@ import { ObjectCollection } from "@destack/object/client";
 import { Scope } from "@destack/sync";
 import { defineWorkload, type WorkloadRunnerOptions } from "@destack/object/workload";
 import { BucketError } from "@destack/bucket";
-import * as stackObject from "@destack/stack/object";
-import stackPackage from "@destack/stack/package";
+import * as stackObject from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import { StepUp, principal } from "@destack/access";
 import { expect, refusal, test } from "@destack/test";
 import machinePackage from "../package.ts";
@@ -48,12 +37,10 @@ import {
     type TestWorld,
 } from "../computer/test/index.ts";
 import { UNIVERSE_NODE } from "@destack/universe/test";
-import { MAIN_DATABASE } from "@destack/stack/declare";
+import { MAIN_DATABASE } from "@destack/installation/declare";
 import { JWS_ALGORITHMS, Jwks, Jwt, Recipient } from "@destack/identity";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { type DatabaseConnection, databaseProvider } from "@destack/db/database";
-import { BunSqliteDatabaseHost } from "@destack/db/bun";
+import type { DatabaseConnection } from "@destack/db/database";
 import { ProviderIndex, SpaceTransfer } from "../index.ts";
 import {
     fixtureBuild,
@@ -63,8 +50,8 @@ import {
     runNotes,
     TestSpace,
 } from "../test/index.ts";
-import * as object from "@destack/stack/object";
-import type { StackClient } from "@destack/stack/client";
+import * as object from "@destack/installation/object";
+import type { StackClient } from "@destack/installation/client";
 
 /** The step-up a move of a space asks for: a second factor within the last 15 minutes. */
 const MOVE_STEP_UP = StepUp.schema.parse({ assurance: 2, maxAge: 900_000 });
@@ -223,9 +210,9 @@ async function objectsOf(served: Echo) {
     const { device } = served.computer;
 
     return ObjectCollection.http(
-        stackPackage,
+        installationPackage,
         (await device.session(served.login.id)).endpoint(
-            stackPackage.id,
+            installationPackage.id,
             await device.host({ space: served.space }),
         ),
         device.environment,
@@ -241,7 +228,7 @@ async function install(served: Echo, release: BuildReader, name: string, peer?: 
     const created = await service.installation.create({
         scope: space,
         packageId: released.id,
-        selection: { kind: "release", version: released.version },
+        source: { kind: "release", version: released.version },
         name,
     });
 
@@ -527,7 +514,7 @@ test("authorize a move by step-up", async () => {
     // challenge the owner's token without a second factor for a step-up
     const { credential: user } = await computer.device.session(served.login.id);
     const challenge = await served.computer
-        .stack(space, await user.token(stackPackage.id, { partition: space }))
+        .stack(space, await user.token(installationPackage.id, { partition: space }))
         .transfer.create({
             spaceId: space,
             target: principal.machine.reference(Scope.universe.id, peer.machine.id),
@@ -561,7 +548,7 @@ test("authorize a move by step-up", async () => {
     const grant = (binding: { readonly partition?: Identifier<"space"> }) =>
         peer.machine.identity
             .at(issuer, (request) => peer.device.environment.network.fetch(request))
-            .token(stackPackage.id, binding);
+            .token(installationPackage.id, binding);
     const unbound = await grant({});
     const bound = await grant({ partition: space });
     const elsewhere = await grant({ partition: other });
@@ -645,22 +632,6 @@ const TARGET_ORIGIN = "http://target.test/";
 /** The longest a machine may take to destroy a cancelled move's copy, in milliseconds. */
 const ABANDON_MILLISECONDS = 600_000;
 
-/** The notes an installation stores in the space's database resource. */
-const note = defineTable(
-    "note",
-    {
-        /** The note's key. */
-        id: text("id").primaryKey(),
-        /** The space the note lives in. */
-        scope: text("scope").notNull(),
-        /** The note's text. */
-        body: text("body").notNull(),
-        /** Its rank. */
-        rank: integer("rank").notNull(),
-    },
-    { log: {} },
-);
-
 /** The pins an installed package stores in the space's main database, with the space's tables. */
 const pin = defineTable(
     "pin",
@@ -675,91 +646,28 @@ const pin = defineTable(
     { log: {} },
 );
 
-/** The database resource that stores the notes. */
-const notes = defineDatabase({ name: "notes", tables: [note] });
-
 test("move a space and back", async () => {
-    // place the space on the fixture's cloud machine and an empty database on the target host
+    // place the space on the fixture's cloud machine, serving a build of its own
     const { source: sourceMachine, target, targetId, universe } = await openMove();
     const built = await sourceMachine.recordBuild(
         await fixtureBuild(ids.package, "2026.9.0", sourceMachine.environment.crypto),
     );
-    // provision the notes database through the space's stack
     const world = sourceMachine.environment;
     const sourceDatabases = join(sourceMachine.files, "databases");
-    const targetDatabases = join(target.files, "databases");
-    const sourceHost = new BunSqliteDatabaseHost(pathToFileURL(`${sourceDatabases}/`), world);
     await sourceMachine.serve();
-    await sourceMachine.apply([], { databases: { notes: notes.provision() } });
-    const [declared] = await sourceMachine.database
-        .select()
-        .from(object.database.table)
-        .where(eq(object.database.table.name, "notes"));
-    const resource = present(declared, "the notes database");
-
-    // add an unbound scratch database the source deletes before its fence
-    const sources = databaseProvider(sourceHost, object.database);
-    const now = sourceMachine.machine.clock.now();
-    const scratchId = schema
-        .identifier("database")
-        .parse("database-01996ab0-0000-7000-8000-00000000000e");
-    const scratchDeclared = {
-        id: scratchId,
-        scope: ids.space,
-        name: "scratch",
-        definitionPackageId: ids.package,
-        definitionVersion: "2026.9.0",
-        definitionName: "notes",
-        spec: { replicated: [] },
-        createdAt: now,
-        updatedAt: now,
-    };
-    const scratchProvision = await sources.provision.provision(
-        ResourceRecord.of(DatabaseKind, { ...scratchDeclared, reference: null }),
-    );
-    const scratch = {
-        ...scratchDeclared,
-        owner: principal.space.reference(Scope.universe.id, ids.space),
-        reference: scratchProvision.reference,
-        provider: "sqlite",
-        appliedStates: [],
-    };
-    await sourceMachine.database.transaction(
-        async (transaction) =>
-            await transaction
-                .insert(object.database.table)
-                .values(
-                    Table.completeRow(
-                        object.database.table,
-                        Table.values(object.database.table, scratch),
-                    ),
-                ),
-    );
 
     // let the space's owner create a transfer to the target
     await sourceMachine
         .as(sourceMachine.owner.subject)
         .stepUp()
-        .client(stackPackage)
+        .client(installationPackage)
         .transfer.create({
             spaceId: ids.space,
             id: Identifier.create("transfer", sourceMachine.machine.environment),
             target: principal.machine.reference(Scope.universe.id, targetId),
         });
 
-    // receive it on the target, deleting the scratch database on the source as the target asks it to fence
-    const fencing = target.simulation.network.pause(targetId, sourceMachine.machine.id, (sent) =>
-        sent.endsWith("/fence"),
-    );
-    const deleting = fencing.waiting.then(async () => {
-        await sourceMachine.database.transaction((transaction) =>
-            transaction
-                .delete(object.database.table)
-                .where(eq(object.database.table.id, scratchId))
-                .execute(),
-        );
-        fencing.resume();
-    });
+    // receive it on the target
     await targeted(target, targetId);
     await target.serve();
     const refused = await runMove(
@@ -768,7 +676,6 @@ test("move a space and back", async () => {
         (placed) => placed?.machine === targetId,
         1,
     );
-    await deleting;
     expect(refused).toEqual([]);
 
     // let the source machine destroy the space it left: its volume, database files and blobs
@@ -779,15 +686,11 @@ test("move a space and back", async () => {
         blobs: await world.files.exists(join(sourceMachine.files, "blobs", ids.space)),
     };
 
-    // read the space, its notes and its records on the target
+    // read the space and its records on the target
     const kept = await target.database
         .select()
         .from(object.database.table)
         .orderBy(object.database.table.name);
-    const replicated = present(
-        kept.find((entry) => entry.name === "notes"),
-        "the replicated database",
-    );
     const record = nth(await target.database.select().from(object.transfer.table), 0);
     const [recorded] = await target.database
         .select({ image: object.build.table.image })
@@ -807,11 +710,7 @@ test("move a space and back", async () => {
         placement: await placementOf(universe),
         completed: [record.completedAt !== null, record.sourceId, record.targetId],
         moved: await (await target.builds()).contains(image),
-        reference: replicated.reference,
         kept: kept.map((entry) => [entry.name, entry.provider]),
-        databases: (await world.files.readDirectory(join(targetDatabases, ids.space)))
-            .map((entry) => entry.name)
-            .filter((name) => name.endsWith(".db")),
         spaces,
         signer: (
             await Jwt.verify(
@@ -831,13 +730,8 @@ test("move a space and back", async () => {
         completed: [true, sourceMachine.machine.id, targetId],
         // replicate the space's build into the target's build store
         moved: true,
-        reference: `${ids.space}/${resource.id}.db`,
-        // store the main and notes databases in the target's storage
-        kept: [
-            ["main", "space"],
-            ["notes", "sqlite"],
-        ],
-        databases: [`${resource.id}.db`],
+        // store main in the target's storage
+        kept: [["main", "space"]],
         spaces: [{ id: ids.space }],
         signer: ids.space,
     });
@@ -868,7 +762,7 @@ test("release sockets after a move", async () => {
     // connect the source machine to the space's stack over a socket it accepts
     const { source, target, targetId } = await openMove();
     await source.serve();
-    const connection = await source.machine.connection(stackPackage, ids.space);
+    const connection = await source.machine.connection(installationPackage, ids.space);
     await connection.list(object.installation, {});
 
     // move the space to the target, then close the source's socket to it
@@ -910,11 +804,13 @@ test("refuse unauthorized transfers", async () => {
     const owner = fixture.as(fixture.owner.subject);
     const refused = (target: Identifier<"machine">, isAuthenticatedNow: boolean) =>
         refusal(
-            (isAuthenticatedNow ? owner.stepUp() : owner).client(stackPackage).transfer.create({
-                spaceId: ids.space,
-                id: Identifier.create("transfer", fixture.environment),
-                target: principal.machine.reference(Scope.universe.id, target),
-            }),
+            (isAuthenticatedNow ? owner.stepUp() : owner)
+                .client(installationPackage)
+                .transfer.create({
+                    spaceId: ids.space,
+                    id: Identifier.create("transfer", fixture.environment),
+                    target: principal.machine.reference(Scope.universe.id, target),
+                }),
         );
     expect([
         await refused(UNKNOWN_MACHINE, false),
@@ -1052,7 +948,7 @@ test("stop instances at the fence", async () => {
         space.database,
         release,
         {
-            selection: { kind: "release", version: "2026.9.0" },
+            source: { kind: "release", version: "2026.9.0" },
             version: await space.releaseRow(ids.package, "2026.9.0"),
         },
         space.owner.subject,
@@ -1080,7 +976,7 @@ test("cancel a fenced transfer", async () => {
     const { database } = fixture;
     await target.stop();
     await fixture.serve();
-    const owner = fixture.as(fixture.owner.subject).stepUp().client(stackPackage);
+    const owner = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
     const created = await owner.transfer.create({
         spaceId: ids.space,
         id: Identifier.create("transfer", fixture.environment),
@@ -1095,7 +991,7 @@ test("cancel a fenced transfer", async () => {
     const moving = { spaceId: ids.space, id: created.id };
     await fixture
         .as(targetId)
-        .client(stackPackage)
+        .client(installationPackage)
         .transfer.fence({
             ...moving,
         });
@@ -1106,7 +1002,7 @@ test("cancel a fenced transfer", async () => {
         caller.transfer.cancel({
             ...moving,
         });
-    const refused = await refusal(cancel(fixture.as(targetId).client(stackPackage)));
+    const refused = await refusal(cancel(fixture.as(targetId).client(installationPackage)));
 
     // cancel as the owner
     await cancel(owner);
@@ -1160,7 +1056,7 @@ test("move again after a cancel", async () => {
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
-            selection: { kind: "release", version: "2026.9.0" },
+            source: { kind: "release", version: "2026.9.0" },
             version: await source.releaseRow(ids.package, "2026.9.0"),
             installer: source.owner.subject,
         },
@@ -1170,8 +1066,8 @@ test("move again after a cancel", async () => {
     // serve the space on the source as its owner
     await source.serve();
     const owner = ObjectCollection.http(
-        stackPackage,
-        source.as(source.owner.subject).stepUp().endpoint(stackPackage),
+        installationPackage,
+        source.as(source.owner.subject).stepUp().endpoint(installationPackage),
         source.machine.environment,
     );
 
@@ -1208,8 +1104,8 @@ test("move again after a cancel", async () => {
     // read the installation as the owner on a store of the target, refused on the abandoned target
     const read = (space: TestSpace) =>
         ObjectCollection.http(
-            stackPackage,
-            space.as(source.owner.id).endpoint(stackPackage),
+            installationPackage,
+            space.as(source.owner.id).endpoint(installationPackage),
             source.machine.environment,
         ).installation.get({ scope: ids.space, id: ids.notes });
 
@@ -1368,7 +1264,7 @@ async function moveSpace(
     await source
         .as(source.owner.subject)
         .stepUp()
-        .client(stackPackage)
+        .client(installationPackage)
         .transfer.create({
             spaceId: ids.space,
             id: Identifier.create("transfer", source.machine.environment),

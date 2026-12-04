@@ -13,7 +13,7 @@ import {
     InstallationRevision,
     dependency,
     type ObjectBindingKind,
-} from "@destack/stack/object";
+} from "@destack/installation/object";
 import type { RevisionOptions } from "../installation/target.ts";
 import {
     InstallationName,
@@ -51,8 +51,8 @@ import {
     type WorkloadServed,
 } from "../runtime/index.ts";
 import type { BuildReader } from "@destack/package/manifest";
-import { MAIN_DATABASE } from "@destack/stack/declare";
-import { StackError } from "@destack/stack/error";
+import { MAIN_DATABASE } from "@destack/installation/declare";
+import { InstallationError } from "@destack/installation/error";
 import type { ProviderIndex } from "../resource/resource.ts";
 
 /** The deployment an instance runs. */
@@ -588,11 +588,10 @@ class InstanceReconciler {
             `the installation ${this.#current.installation.id}`,
         );
         if (Installation.isSuperseded(installed, built.image, this.#options.trusted)) {
-            const message =
-                "waiting for the space's stack to move it to a release this machine runs";
+            const message = "waiting for the host to move it to a release this machine runs";
             await this.#observe(recorded, {
                 status: recorded.status === "failed" ? "starting" : recorded.status,
-                ready: ["false", "WaitingForStack", message],
+                ready: ["false", "WaitingForHost", message],
             });
             this.#reconciliation.synced();
             await this.#first([changed]);
@@ -712,7 +711,7 @@ class InstanceReconciler {
             scope: current.scope,
             deploymentId: current.id,
             build: reader,
-            code: installed.selection.kind === "checkout" ? "development" : "image",
+            code: installed.source.kind === "checkout" ? "development" : "image",
             image,
             output: current.output,
             workload: current.workload,
@@ -887,7 +886,7 @@ class InstanceReconciler {
         // require the provider of an applied resource
         const { generation: _generation, conditions: _conditions, ...entry } = bound;
         if (entry.provider === null || entry.reference === null) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "RESOURCE_UNAVAILABLE",
                 `resource '${entry.id}' is unavailable: not provisioned`,
             );
@@ -986,7 +985,7 @@ async function readServed(
 function runtimeOf(current: Deployment, options: DeploymentOptions): Runtime {
     const running = options.runtimes.get(current.runtime);
     if (running === undefined) {
-        throw StackError.of(
+        throw InstallationError.of(
             "INSTALLATION_BLOCKED",
             `cannot start the installation: missing '${current.runtime}' runtime`,
         );

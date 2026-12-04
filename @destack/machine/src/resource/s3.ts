@@ -2,7 +2,7 @@ import { and, eq } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { schema } from "@destack/schema";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
-import { bucket } from "@destack/stack/object";
+import { bucket } from "@destack/installation/object";
 import { S3Server } from "@destack/bucket/s3";
 import type { Environment } from "@destack/environment";
 

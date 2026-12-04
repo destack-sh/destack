@@ -6,7 +6,7 @@ import { testSimulation } from "@destack/object/test";
 import { nth, found, schema, zip } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { LocalBucketHost } from "@destack/bucket/bun";
-import { bucket } from "@destack/stack/object";
+import { bucket } from "@destack/installation/object";
 import { S3Credentials, S3Location, S3Signature } from "@destack/bucket/s3";
 import { bucketDatabase } from "../test/index.ts";
 import { serveS3 } from "./s3.ts";

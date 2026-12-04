@@ -11,9 +11,9 @@ import { Account, user } from "@destack/account/object";
 import { present, Identifier, schema, found } from "@destack/schema";
 import { Scope, RequestId, type ObjectTypeReference, type Page, type Subject } from "@destack/sync";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
-import stackPackage from "@destack/stack/package";
-import { ids, readStack, TestSpace, board, memo, TestPartition } from "../test/index.ts";
-import { installation } from "@destack/stack/object";
+import installationPackage from "@destack/installation/package";
+import { ids, readHome, TestSpace, board, memo, TestPartition } from "../test/index.ts";
+import { installation } from "@destack/installation/object";
 import type { DatabaseConnection } from "@destack/db/database";
 import {
     OWNER_EMAIL,
@@ -36,10 +36,7 @@ import * as accountObject from "@destack/account/object";
 import type { Login } from "@destack/account/native";
 import type { TestPerson } from "@destack/account/test";
 import { activity } from "@destack/notification/object";
-import notificationPackage from "@destack/notification/package";
-import messagePackage from "@destack/message/package";
-import vaultPackage from "@destack/vault/package";
-import * as stackObject from "@destack/stack/object";
+import * as stackObject from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
 import boardPackage from "@example/mention/package";
 
@@ -85,14 +82,14 @@ test("serve exchanged tokens", async () => {
     await fixture.serve();
     const stranger = await fixture.universe.signIn("stranger@example.test");
     const listing = (caller: ReturnType<TestSpace["person"]>) =>
-        caller.client(stackPackage).installation.findMany({ scope: fixture.id });
+        caller.client(installationPackage).installation.findMany({ scope: fixture.id });
     const owned = await listing(fixture.person(fixture.owner));
     const refused = await refusal(listing(fixture.person(stranger)));
 
-    // list the space's stack to its owner, and conceal the space from the stranger
-    const stack = await readStack(fixture.database);
+    // list the space's Home to its owner, and conceal the space from the stranger
+    const home = await readHome(fixture.database);
     expect([owned.map((item) => item.id), refused]).toEqual([
-        [stack.id],
+        [home.id],
         ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${fixture.id}' not found`],
     ]);
 });
@@ -161,7 +158,7 @@ test("refuse untracked reads", async () => {
     );
     const reason =
         "object 'sheet' records history but reads through 'binder', which has no history";
-    const failure = `@destack/stack SERVING_BLOCKED: cannot serve revision '${await targeted(served.database, installed.id)}': ${reason}`;
+    const failure = `@destack/installation SERVING_BLOCKED: cannot serve revision '${await targeted(served.database, installed.id)}': ${reason}`;
 
     // refuse it alone, naming why, and keep the space up
     expect({
@@ -255,7 +252,7 @@ test("follow home installations", async () => {
         objects: { installation },
         scope: homeId,
         caller: home.owner.subject,
-        remote: home.as(home.owner.subject).connect(stackPackage, { scope: homeId }),
+        remote: home.as(home.owner.subject).connect(installationPackage, { scope: homeId }),
     });
     const stopping = new AbortController();
     const running = client.$run(stopping.signal);
@@ -271,8 +268,8 @@ test("follow home installations", async () => {
     expect((await installed.read()).map((row) => row.name)).toEqual([
         "board",
         "forge",
+        "home",
         "social",
-        "stack",
         "vault",
     ]);
 });
@@ -327,12 +324,12 @@ async function serveInstallation() {
     // install notes in the space as its owner, and create the account's other space at the universe
     const fixture = await TestSpace.open();
     await fixture.serve();
-    const installer = fixture.as(fixture.owner.subject).client(stackPackage);
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
     await fixture.releaseRow(ids.package, "2026.9.0");
     const installed = await installer.installation.create({
         scope: ids.space,
         packageId: ids.package,
-        selection: { kind: "release", version: "2026.9.0" },
+        source: { kind: "release", version: "2026.9.0" },
         name: "notes",
     });
     const otherSpace = Identifier.create("space", fixture.environment);
@@ -351,7 +348,7 @@ async function serveInstallation() {
     const snapshot = async (as: Subject, scope: string, type?: ObjectTypeReference) => {
         const pages = await fixture
             .as(as)
-            .connect(stackPackage)
+            .connect(installationPackage)
             .store.stream({
                 name: ObjectSink.chainName(ids.space),
                 scope,
@@ -470,7 +467,7 @@ test("project mentions across computers", async () => {
     expect(await read()).toEqual([["⁨a question for you⁩", "Mentioned", "1 mention"]]);
 });
 
-/** Serve a board's space of a shared account on a computer, with its vault, messages and inbox. */
+/** Serve a board's space of a shared account on a computer, with what the board requires. */
 async function openBoard(
     home: TestComputer,
     account: Identifier<"account">,
@@ -483,39 +480,18 @@ async function openBoard(
     await computer.enroll(login, account);
     const space = await computer.space(login.id, account, "board");
 
-    // install the board and the platform packages it needs that the space's stack lacks
-    const database = (await computer.machine.space(space)).database;
-    for (const [packageId, fixture, name] of [
-        [vaultPackage.id, "vault", "vault"],
-        [messagePackage.id, "message", "message"],
-        [notificationPackage.id, "notification", "inbox"],
-        [boardPackage.id, "mention", "board"],
-    ] as const) {
-        const installed = await database
-            .snapshot()
-            .read(installation.table)
-            .findFirst({ where: { scope: space, packageId } });
-        // publish a missing package the host lacks, then install it
-        if (installed === undefined) {
-            const build = await TestDistribution.fixture(fixture);
-            if (!computer.machine.distribution.releases.has(packageId)) {
-                await home.publish(TestDistribution.imageOf(fixture));
-            }
-            await computer.install(login.id, space, build, name);
-        }
-    }
+    // publish the board, then install it, which installs what it requires
+    const build = await TestDistribution.fixture("mention");
+    await home.publish(TestDistribution.imageOf("mention"));
+    const installed = await computer.install(login.id, space, build, "board");
     const served = { computer, login, space };
+    const { database } = await computer.machine.space(space);
     await computer.waitUntil(database, async () => (await storePackage(served)) !== undefined);
 
     // wait until the board's sandboxed instance serves
-    const row = await database
-        .snapshot()
-        .read(installation.table)
-        .findFirst({ where: { scope: space, packageId: boardPackage.id } });
-    const boardId = present(row, "the board's installation").id;
     await computer.waitUntil(
         database,
-        async () => (await stackObject.Instance.endpoints(database, boardId)).length > 0,
+        async () => (await stackObject.Instance.endpoints(database, installed.id)).length > 0,
     );
 
     return served;
