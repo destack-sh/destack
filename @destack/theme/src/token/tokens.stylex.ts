@@ -502,10 +502,12 @@ export const width = defineConsts({
     sidebarIcon: "var(--destack-width-sidebar-icon)",
     /** A label's width beside its value, which lines up the values of a list. */
     label: "var(--destack-width-label)",
-    /** An inspector's width beside the page, room for a label and a value side by side. */
+    /** The width of a column beside a page, room for a value with its icon. */
     inspector: "var(--destack-width-inspector)",
     /** A toast's width. */
     toast: "var(--destack-width-toast)",
+    /** The widest a page's main column runs: about 90 characters of body text. */
+    page: "var(--destack-width-page)",
     /** The widest a block of centred text runs, such as an empty state's. */
     prose: "var(--destack-width-prose)",
     /** A vertical attachment tile's width. */
