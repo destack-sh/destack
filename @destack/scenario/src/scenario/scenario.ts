@@ -3,10 +3,12 @@ import { DeclarationName, graph, Message, ModuleMetadata } from "@destack/packag
 import type { Declaration } from "@destack/package/declare";
 import { ScenarioError } from "../error/error.ts";
 
-/** The property values a scenario sets: some of a function's properties, or JSON values. */
+/** The property values a scenario sets: a function's, its declaration's schema's, else JSON. */
 export type PropertiesOf<Of> = Of extends (properties: infer Properties) => unknown
     ? Partial<Properties>
-    : JsonObject;
+    : Of extends { readonly properties: infer Shape extends schema.Schema }
+      ? Partial<schema.Output<Shape>>
+      : JsonObject;
 
 /** Where a host puts a scenario's declaration on its stage, after Storybook's layouts. */
 export const ScenarioLayout = schema.enum(["centered", "padded", "fullscreen"]);
