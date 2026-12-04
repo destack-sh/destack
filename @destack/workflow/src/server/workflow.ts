@@ -1,7 +1,12 @@
 import { present, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference, RequestId } from "@destack/sync";
-import { now, TABLE } from "@destack/db";
-import { CallSite, type ObjectReconciliation, type ObjectType } from "@destack/object";
+import { now } from "@destack/db";
+import {
+    CallSite,
+    ObjectController,
+    type ObjectReconciliation,
+    type ObjectType,
+} from "@destack/object";
 import type { StepRecord } from "../step/step.ts";
 import {
     recorded,
@@ -53,7 +58,7 @@ export function implementWorkflow<Input, Output, Waits extends ObjectType, Name 
                     when: { state: { in: ["pending", "waiting"] } },
                     reads: waits.map((type) => ({
                         table: type.table,
-                        fields: Object.keys(type.table[TABLE].logged),
+                        fields: ObjectController.fields(type.table),
                         matches: {
                             column: "waitCondition",
                             where: {

@@ -130,7 +130,7 @@ export class TriggerServer<Input> {
                         reads: [
                             {
                                 table: TriggerServer.#table(declared),
-                                fields: Object.keys(TriggerServer.#table(declared)[TABLE].logged),
+                                fields: ObjectController.fields(TriggerServer.#table(declared)),
                                 isListing: true,
                             },
                         ],
