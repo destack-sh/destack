@@ -1,18 +1,11 @@
-import { DeclarationReference } from "@destack/package/declare";
 import { present } from "@destack/schema";
 import { UniverseDefinition } from "@destack/universe";
 import { expect, test } from "@destack/test";
-import { PLATFORM_STACK, STACKS } from "@destack/account/test";
-import type { StackRelease } from "@destack/account/object";
-
-/** A build answering the account test fixture's stacks, and its stand-in stack for every home. */
-const BUILD = { stacks: () => STACKS, following: () => PLATFORM_STACK };
 
 /** The ports of the default local universe. */
 const PORTS = LocalPorts.at(4100);
 
-import { provider } from "@destack/finance/declare";
-import { PLATFORM, REGIONS } from "@platform/stack";
+import { PLATFORM, REGIONS } from "../platform/index.ts";
 import { ProviderId } from "@destack/account/authentication";
 import { Custody, Deployment, LocalPorts } from "./index.ts";
 import { type ScriptTarget, WorkerScript } from "../cloudflare/script.ts";
@@ -35,11 +28,10 @@ test("declare each universe", async () => {
     );
 
     // declare the dev and the production universe
-    const local = Deployment.local(PORTS, host).definition("operator@destack.test", custody, BUILD);
+    const local = Deployment.local(PORTS, host).definition("operator@destack.test", custody);
     const production = Deployment.cloudflare("production", host).definition(
         "ops@destack.test",
         custody,
-        BUILD,
     );
     const keys = REGIONS.map((region) => custody.machine(region.machine.id).publicKey);
 
@@ -128,32 +120,6 @@ test("declare each universe", async () => {
     });
 });
 
-test("select the platform home stack", async () => {
-    // select the home of both universes over a build answering each export with what it places
-    const host = testSimulation().environment("deployment");
-    const build = {
-        following: (exported: string, placed: Pick<StackRelease, "settings" | "routes">) => ({
-            ...PLATFORM_STACK,
-            export: exported,
-            ...placed,
-        }),
-    };
-    const read = (deployment: Deployment) => {
-        const home = deployment.home(build);
-
-        return [home.export, Object.values(home.routes).map((route) => route["hostname"])];
-    };
-
-    // route the universe's domain to Home's start and origin, and the site's domain to the site
-    expect({
-        local: read(Deployment.local(PORTS, host)),
-        production: read(Deployment.cloudflare("production", host)),
-    }).toEqual({
-        local: ["PLATFORM_STACK", ["destack.localhost", "destack.localhost", "site.localhost"]],
-        production: ["PLATFORM_STACK", ["destack.app", "destack.app", "destack.sh"]],
-    });
-});
-
 test("refuse the local universe", () => {
     const host = testSimulation().environment("deployment");
     expect(() => Deployment.cloudflare("local", host)).toThrow(
@@ -167,7 +133,7 @@ test("charge through Stripe in production alone", () => {
     const providers = [
         Deployment.local(PORTS, host),
         Deployment.cloudflare("production", host),
-    ].map((deployment) => deployment.settings[DeclarationReference.key(provider.reference)]);
+    ].map((deployment) => deployment.payments);
 
     expect({ providers }).toEqual({
         providers: ["none", "stripe"],

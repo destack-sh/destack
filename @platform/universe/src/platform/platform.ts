@@ -1,4 +1,8 @@
 import type { PlatformDefinition } from "@destack/account/server";
+import { PackageId } from "@destack/package";
+
+/** Home's package identity, as Home's destack.json in the destack.app repository declares it. */
+const HOME_PACKAGE = PackageId.parse("package-01a205e0-f6ff-7bd0-9567-071511cd9f7c");
 
 /** The organization operating the platform, as the universe's definition declares it. */
 export const PLATFORM = {
@@ -186,7 +190,12 @@ export const PLATFORM = {
         "upsetjs",
     ],
     transfers: {},
+    // install Home in every space, following its latest release
+    home: {
+        packageId: HOME_PACKAGE,
+        source: { kind: "channel", channel: "latest" },
+    },
 } as const satisfies Pick<
     PlatformDefinition,
-    "name" | "handle" | "regionId" | "publishers" | "clients" | "reserved" | "transfers"
+    "name" | "handle" | "regionId" | "publishers" | "clients" | "reserved" | "transfers" | "home"
 >;

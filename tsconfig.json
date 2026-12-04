@@ -56,6 +56,7 @@
         "@destack/git",
         "@destack/icon",
         "@destack/identity",
+        "@destack/installation",
         "@destack/locale",
         "@destack/machine",
         "@destack/mail",
@@ -73,7 +74,6 @@
         "@destack/setting",
         "@destack/shader",
         "@destack/social",
-        "@destack/stack",
         "@destack/style",
         "@destack/sync",
         "@destack/telemetry",
@@ -88,10 +88,9 @@
         "@destack/view",
         "@destack/workflow",
         "@platform/brand",
-        "@platform/deployment",
         "@platform/distribution",
         "@platform/pricing",
         "@platform/site",
-        "@platform/stack"
+        "@platform/universe"
     ]
 }

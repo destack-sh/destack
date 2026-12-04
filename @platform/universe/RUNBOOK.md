@@ -7,8 +7,8 @@ Deploy the platform Destack operates: its universe and managed machines on Cloud
 The `just` recipes check and test the package, and run the local universe.
 
 ```sh
-just check-package @platform/deployment
-just test @platform/deployment
+just check-package @platform/universe
+just test @platform/universe
 just local serve
 just local reset
 ```
@@ -18,16 +18,16 @@ just local reset
 `src/main.ts` runs every deployment command as `<noun> <verb> [arguments]`, which the recipes and the release workflow call.
 
 ```sh
-bun run src/main.ts platform validate            # platform: validate, format, format-check, init, diff, build, deploy, publish
+bun run src/main.ts platform validate            # platform: validate, format, format-check, init, diff, build, deploy, publish, seed
 bun run src/main.ts custody seal production      # custody: seal
 bun run src/main.ts site deploy                  # site: deploy
-bun run src/main.ts local serve                  # local: serve, reset, desktop, cli
+bun run src/main.ts local serve                  # local: serve, reset, publish, seed, login, desktop, cli
 ```
 
 ## Deployments
 
 `Deployment` is the platform deployed for one universe: its address, its tag, each region's machine and relay origin, and where its mail goes.
-The address is the universe's origin with the domains of its spaces, machines and site, and each home's stack gets the routes of its hostnames from it.
+The address is the universe's origin with the domains of its spaces, machines and site, and the platform's home routes its hostnames.
 `Deployment.cloudflare` reads production, and `Deployment.local` reads a local universe on its loopback ports.
 
 ```ts
@@ -39,6 +39,9 @@ production.machineOrigin(REGIONS[0]); // https://eu-central--platform.destack.co
 
 `Cloudflare` runs a Cloudflare deployment: `deploy` applies the roots and releases the Workers, `release` deploys the Workers alone, and `seal` seals the keys the custody record lacks.
 `platform publish` then publishes the checkout's releases into the platform accounts' forges through the universe, signed in as the workflow's trusted publisher.
+`platform seed` sets up the platform's home as the operator signed in on this computer, with the same calls a person makes.
+It installs finance and the site beside Home, sells the plans of `@platform/pricing` through Stripe, routes the universe's and the site's domains, and sets the payment provider.
+Each run creates what is missing and updates what changed, and it refuses a changed price, which only archiving replaces.
 
 ## Local universe
 
@@ -58,6 +61,9 @@ just local serve --universe slice
 just local reset --universe slice
 # run the cli or the desktop app on a local universe
 just local cli --universe slice login --email ada@destack.test --handle ada --region eu
+# sign the operator in, then set up the platform's home as them
+just local login
+just local seed
 ```
 
 ## Workers
@@ -70,10 +76,10 @@ The platform region's machine serves the universe's domain: it hands the univers
 # serve the local universe and managed machines as Workers, as production runs them
 just local serve --runtime workerd
 # seal the keys custody/production.json lacks under each root's KMS key, once per key, then commit the record
-bun run --cwd @platform/deployment custody seal production
+bun run --cwd @platform/universe custody seal production
 # apply global, universe, eu and us, and deploy each Worker with the checkout's releases as its
 #  static assets, the record's sealed keys and its KMS access key
-bun run --cwd @platform/deployment deploy production
+bun run --cwd @platform/universe deploy production
 ```
 
 ### Bundles
@@ -180,5 +186,5 @@ production:
 The tests declare both deployments' universes, select the roots and their state, and seal and open custody records with disposable keys.
 
 ```sh
-just test @platform/deployment
+just test @platform/universe
 ```

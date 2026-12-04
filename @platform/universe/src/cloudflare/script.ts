@@ -21,7 +21,7 @@ import type { PlatformBuild } from "@platform/distribution";
 import type { UniverseDefinition } from "@destack/universe";
 import { DISTRIBUTION_MODULE } from "@destack/package";
 import { SERVER_BUNDLE_MODULE, VIEWS_BUNDLE_MODULE } from "@destack/machine/cloudflare";
-import { PLATFORM, type PlatformRegion, REGIONS } from "@platform/stack";
+import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import { CloudflareCredentials } from "./credential.ts";
 import { present, schema } from "@destack/schema";
 import { FileSystemError, HostAddress } from "@destack/environment";

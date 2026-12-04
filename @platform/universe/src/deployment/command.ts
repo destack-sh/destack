@@ -1,6 +1,7 @@
 import type { Environment, HostCapability } from "@destack/environment";
 import { IssuerCredential, Session } from "@destack/account/client";
 import { Bookmark } from "@destack/object/client";
+import { Device } from "@destack/machine/device";
 import {
     CHECKOUT,
     PlatformBuild,
@@ -100,6 +101,23 @@ export async function publishPlatform(
         version: releaseVersion(environment),
     });
     await build.publish(session, deployment.universe.origin, { commit });
+}
+
+/** Set up the platform's home as this computer's operator: `platform seed <universe>`. */
+export async function seedPlatform(
+    environment: Environment<HostCapability>,
+    arguments_: readonly string[],
+): Promise<void> {
+    // refuse arguments beyond the universe
+    const [name, ...rest] = arguments_;
+    if (rest.length > 0) {
+        throw new Error(`platform seed takes a universe, then nothing more: '${rest.join(" ")}'`);
+    }
+
+    // seed as the person the device signed in
+    const deployment = Deployment.cloudflare(name, environment);
+    await using device = await Device.current(environment);
+    await deployment.seed(device);
 }
 
 /** Build the checkout's first-party releases into its store. */

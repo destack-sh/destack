@@ -5,7 +5,7 @@ import { Directory, IssuerCredential, MachineKey, Session } from "@destack/accou
 import { Account } from "@destack/account/object";
 import { FORGE_INSTALLATION } from "@destack/forge/client";
 import { Status } from "@destack/object";
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { LocalBucket } from "@destack/bucket/bun";
 import { S3Server } from "@destack/bucket/s3";
 import { Toolchain } from "@destack/check/toolchain";
@@ -51,7 +51,7 @@ import {
     readCommit,
     releaseVersion,
 } from "@platform/distribution";
-import { PLATFORM, type PlatformRegion, REGIONS } from "@platform/stack";
+import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import {
     type SuppliedModules,
     WorkerScript,
@@ -349,7 +349,7 @@ export class LocalUniverse {
         stack.defer(async () => issuing.stop(true));
 
         // declare the universe trusting that client to publish
-        const declared = deployment.definition(OPERATOR.email, custody, build);
+        const declared = deployment.definition(OPERATOR.email, custody);
         const definition = {
             ...declared,
             platform: { ...declared.platform, clients: [publisher.client] },

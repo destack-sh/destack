@@ -8,6 +8,7 @@ import {
     formatPlatform,
     initializePlatform,
     publishPlatform,
+    seedPlatform,
     sealCustody,
     validatePlatform,
 } from "./deployment/command.ts";
@@ -17,6 +18,7 @@ import {
     loginLocal,
     publishLocal,
     resetLocal,
+    seedLocal,
     serveLocal,
 } from "./local/command.ts";
 import { deploySite } from "./site/site.ts";
@@ -31,6 +33,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     "platform build": buildPlatform,
     "platform deploy": deployPlatform,
     "platform publish": publishPlatform,
+    "platform seed": seedPlatform,
     "custody seal": sealCustody,
 
     "site deploy": deploySite,
@@ -38,6 +41,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     "local serve": serveLocal,
     "local reset": resetLocal,
     "local publish": publishLocal,
+    "local seed": seedLocal,
     "local desktop": desktopLocal,
     "local cli": cliLocal,
     "local login": loginLocal,

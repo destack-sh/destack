@@ -4,6 +4,7 @@ import { schema } from "@destack/schema";
 import { CHECKOUT, developDistribution } from "@platform/distribution";
 import { LocalUniverse, OPERATOR } from "./local.ts";
 import { LocalTransport } from "@destack/mail/local";
+import { Device } from "@destack/machine/device";
 
 /** The invitations the cli's `invited --json` lists, as the operator's login reads them. */
 const Invited = schema.array(
@@ -145,6 +146,22 @@ export async function publishLocal(
     local.scope.log.info(isReleased ? "platform.release.published" : "platform.release.unchanged", {
         "platform.release.universe": local.deployment.name,
     });
+}
+
+/** Set up the platform's home as the operator: `local seed [<flags of LocalUniverse>]`. */
+export async function seedLocal(
+    environment: Environment<HostCapability>,
+    arguments_: readonly string[],
+): Promise<void> {
+    // seed as the operator the universe's device signed in
+    const local = await LocalUniverse.of(arguments_, environment);
+    const { home } = local;
+    await using device = await Device.open({
+        home: home.directory,
+        environment,
+        universe: home.universe,
+    });
+    await local.deployment.seed(device);
 }
 
 /** Drop a local universe's state: `local reset [<flags of LocalUniverse>]`. */

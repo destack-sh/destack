@@ -4,7 +4,7 @@ import { CloudflareCredentials } from "../cloudflare/credential.ts";
 import type { EnvelopeConfiguration } from "@destack/identity/aws";
 import type { S3Location } from "@destack/bucket/s3";
 import { schema } from "@destack/schema";
-import { REGIONS } from "@platform/stack";
+import { REGIONS } from "../platform/index.ts";
 
 /** The release package's directory. */
 export const ROOT = resolve(import.meta.dirname, "../..");

@@ -1,7 +1,7 @@
 {
-    "name": "@platform/deployment",
+    "name": "@platform/universe",
     "type": "module",
-    "description": "Deploy the platform Destack operates: its universe and managed machines on Cloudflare, or the local universe on this computer.",
+    "description": "The universe Destack operates: its organization and regions, deployed on Cloudflare or this computer, and seeded as its operator.",
     "scripts": {
         "check": "bun run src/main.ts platform validate && bun run src/main.ts platform format-check",
         "fix": "bun run src/main.ts platform format",
@@ -31,6 +31,7 @@
         "@destack/finance": "workspace:*",
         "@destack/forge": "workspace:*",
         "@destack/identity": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/machine": "workspace:*",
         "@destack/mail": "workspace:*",
         "@destack/message": "workspace:*",
@@ -44,7 +45,6 @@
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
         "@destack/social": "workspace:*",
-        "@destack/stack": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",
         "@destack/universe": "workspace:*",
@@ -53,7 +53,7 @@
         "@platform/brand": "workspace:*",
         "@platform/distribution": "workspace:*",
         "@platform/pricing": "workspace:*",
-        "@platform/stack": "workspace:*",
+        "@platform/site": "workspace:*",
         "reflect-metadata": "0.2.2",
         "rolldown": "1.3.3",
         "wrangler": "4.158.0"

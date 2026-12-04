@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { CHECKOUT, PlatformBuild, releaseVersion } from "@platform/distribution";
-import { type PlatformRegion, REGIONS } from "@platform/stack";
+import { type PlatformRegion, REGIONS } from "../platform/index.ts";
 import { present } from "@destack/schema";
 import { Custody, type CustodyEnvelopes } from "../deployment/custody.ts";
 import { Deployment } from "../deployment/deployment.ts";
@@ -51,7 +51,7 @@ export class Cloudflare {
         await using build = await PlatformBuild.build(CHECKOUT, environment, {
             version: releaseVersion(environment),
         });
-        const definition = deployment.definition(operator, custody, build);
+        const definition = deployment.definition(operator, custody);
 
         // write the releases the Workers ship as their static assets
         const releases = await build.writeAssets(this.assets);
