@@ -6,7 +6,6 @@ import { Predicate } from "./predicate.ts";
 import { JsonKey, type JsonKeyOf } from "./json.ts";
 import { Namespace } from "./namespace.ts";
 import { Placeholder, type SQL } from "../sql/index.ts";
-import { type Moment, Now } from "./now.ts";
 import type { Table } from "../table/table.ts";
 
 /** The most terms one condition has. */
@@ -154,7 +153,10 @@ type KnownCondition<Row, Related, Composite extends PropertyKey = never> = {
 /** A condition on a composite value: on its parts, one of several, or its presence. */
 type CompositeCondition<Value> =
     | {
-          readonly [Part in keyof Value]?: Value[Part] | FieldCondition<ComparableOf<Value[Part]>>;
+          readonly [Part in keyof Value]?:
+              | Value[Part]
+              | Placeholder
+              | FieldCondition<ComparableOf<Value[Part]>>;
       }
     | { readonly in: readonly Value[] }
     | { readonly isNull: true }
@@ -207,23 +209,23 @@ export const Condition = {
     render,
     is,
     conjuncts,
-    at,
+    bind,
     json,
     matches,
     union,
 };
 
-/** Decide a condition on a table row in memory, its times bound to a moment, absence as null. */
+/** Decide a condition on a table row in memory, binding its placeholders, absence as null. */
 function matches(
     condition: OpenCondition,
     table: Table,
     row: Readonly<Record<string, JsonValue | undefined>>,
-    moment: Moment,
+    read: (name: string) => Comparable,
 ): boolean {
     const columns = Object.fromEntries(
         Object.entries(row).map(([name, value]) => [name, value ?? null]),
     );
-    const predicate = resolve(at(condition, moment), Namespace.fields(table));
+    const predicate = resolve(bind(condition, read), Namespace.fields(table));
 
     return Predicate.matches(Predicate.compile(predicate, table), columns);
 }
@@ -247,33 +249,30 @@ function encoded(entry: unknown): unknown {
     return entry;
 }
 
-/** Bind a condition's times to a moment, each `Now` as its literal, other placeholders left. */
-function at(condition: OpenCondition, moment: Moment): JsonCondition {
-    return conditionSchema.parse(bound(condition, moment));
+/** Bind each placeholder of a condition, its times among them, to the value a reader gives. */
+function bind(condition: OpenCondition, read: (name: string) => Comparable): JsonCondition {
+    return conditionSchema.parse(bound(condition, read));
 }
 
-/** Bind the times in a condition's entry to a moment. */
-function bound(entry: unknown, moment: Moment): unknown {
-    // read a placeholder in memory or in its JSON form as a time, binding it when it is one
+/** Bind the placeholders in a condition's entry to the values a reader gives. */
+function bound(entry: unknown, read: (name: string) => Comparable): unknown {
+    // read a placeholder in memory or in its JSON form by its name
     const name: string | undefined =
         entry instanceof Placeholder
             ? schema.string().parse(entry.placeholder)
             : isRecord(entry) && Object.keys(entry).length === 1 && isText(entry["placeholder"])
               ? entry["placeholder"]
               : undefined;
-    const time = entry instanceof Now ? entry : name === undefined ? undefined : Now.parse(name);
-    if (time !== undefined) {
-        return time.at(moment);
-    } else if (name !== undefined) {
-        return { placeholder: name };
+    if (name !== undefined) {
+        return read(name);
     }
 
     // bind each entry of a list or a condition
     if (Array.isArray(entry)) {
-        return entry.map((each: unknown) => bound(each, moment));
+        return entry.map((each: unknown) => bound(each, read));
     } else if (isRecord(entry)) {
         return Object.fromEntries(
-            Object.entries(entry).map(([key, each]) => [key, bound(each, moment)]),
+            Object.entries(entry).map(([key, each]) => [key, bound(each, read)]),
         );
     }
 

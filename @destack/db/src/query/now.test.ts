@@ -1,6 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Condition } from "./condition.ts";
-import { Now, now } from "./now.ts";
+import { DatabaseError } from "../error/error.ts";
+import { Moment, Now, now } from "./now.ts";
 
 /** Noon of 2026-11-19 in UTC, a Thursday. */
 const NOON = Date.UTC(2026, 10, 19, 12);
@@ -10,6 +11,11 @@ const SPRING = Date.UTC(2026, 2, 29, 12);
 
 /** The moment in Vienna. */
 const VIENNA = { now: NOON, timeZone: "Europe/Vienna" };
+
+/** Read the owner as one person, and each time at noon in Vienna. */
+function read(name: string) {
+    return name === "owner" ? "user-1" : Moment.read(VIENNA, name);
+}
 
 test("round now by zone", () => {
     expect({
@@ -51,27 +57,35 @@ test("read times by placeholder", () => {
     }).toEqual({ parsed: time, other: undefined });
 });
 
-test("bind times to a moment", () => {
+test("bind placeholders by a reader", () => {
     const condition = {
         dueAt: { lt: now.start("day") },
         OR: [{ seenAt: { gte: { placeholder: now.minus({ hours: 1 }).placeholder } } }],
         owner: { placeholder: "owner" },
     };
 
-    expect(Condition.at(condition, VIENNA)).toEqual({
+    expect(Condition.bind(condition, read)).toEqual({
         dueAt: { lt: Date.UTC(2026, 10, 18, 23) },
         OR: [{ seenAt: { gte: NOON - 3_600_000 } }],
-        owner: { placeholder: "owner" },
+        owner: "user-1",
     });
+});
+
+test("refuse a placeholder no time reads", () => {
+    const condition = { owner: { placeholder: "owner" } };
+
+    expect(() => Condition.bind(condition, (name) => Moment.read(VIENNA, name))).toThrow(
+        DatabaseError.of("QUERY_INVALID", "placeholder 'owner' is invalid: missing value"),
+    );
 });
 
 test("write placeholders as JSON", () => {
     const condition = { dueAt: { lt: now.start("day") }, owner: { placeholder: "owner" } };
     const written = Condition.json(condition);
 
-    expect({ written, bound: Condition.at(written, VIENNA) }).toEqual({
+    expect({ written, bound: Condition.bind(written, read) }).toEqual({
         written: { dueAt: { lt: { placeholder: "now1_0_day" } }, owner: { placeholder: "owner" } },
-        bound: Condition.at(condition, VIENNA),
+        bound: Condition.bind(condition, read),
     });
 });
 
@@ -104,7 +118,7 @@ test("read and bind dates by placeholder", () => {
     expect({
         parsed: Now.parse(next.placeholder),
         written: condition,
-        bound: Condition.at(condition, VIENNA),
+        bound: Condition.bind(condition, (name) => Moment.read(VIENNA, name)),
     }).toEqual({
         parsed: next,
         written: {
