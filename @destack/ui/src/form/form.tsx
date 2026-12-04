@@ -4,7 +4,6 @@ import { color, swatch } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     createContext,
-    createEffect,
     flush,
     type FormControl,
     type JSX,
@@ -13,18 +12,8 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "../alert-dialog/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** What a form asks of its draft. */
 type Draft = Pick<FormControl<never>, "status" | "error" | "isEdited" | "submit" | "reset">;
@@ -196,67 +185,6 @@ export function FormStatus(properties: FormStatusProperties): JSX.Element {
     });
 }
 
-/** What holds navigation within a page, such as `useBlocker`'s answer. */
-export interface FormBlocker {
-    /** Whether a navigation is held. */
-    readonly state: () => "unblocked" | "blocked";
-    /** Let the held navigation through. */
-    readonly proceed: () => void;
-    /** Drop the held navigation and stay. */
-    readonly reset: () => void;
-}
-
-/** Render the question that keeps a person from leaving the nearest form's edits behind. */
-export function FormGuard(properties: {
-    /** What holds navigation while there are edits, such as `useBlocker`'s answer. */
-    readonly blocker: FormBlocker;
-    /** What the question says, that the edits are lost by default. */
-    readonly children?: JSX.Element;
-}): JSX.Element {
-    // ask the browser to hold what leaves the page
-    const form = useDraft();
-    const locale = useLocale();
-    const { blocker } = properties;
-    createEffect(
-        () => form.isEdited(),
-        (isEdited) => {
-            if (isEdited) {
-                window.addEventListener("beforeunload", block);
-            }
-
-            return () => window.removeEventListener("beforeunload", block);
-        },
-    );
-
-    return (
-        <AlertDialog
-            open={blocker.state() === "blocked"}
-            onOpenChange={(isOpen) => {
-                if (!isOpen) {
-                    blocker.reset();
-                }
-            }}
-        >
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>{locale.render(t`Leave without saving?`)}</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        {contentOr(properties, () => locale.render(t`Your changes will be lost.`))}
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel>
-                        {locale.render(t.context("action")`Stay`)}
-                    </AlertDialogCancel>
-                    <AlertDialogAction variant="destructive" onClick={() => blocker.proceed()}>
-                        {locale.render(t.context("action")`Leave`)}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
-    );
-}
-
 /** Read the draft of the nearest form, refusing a part outside one. */
 function useDraft(): Draft {
     const form = useContext(FormContext);
@@ -265,9 +193,4 @@ function useDraft(): Draft {
     }
 
     return form;
-}
-
-/** Ask the browser to hold a person who leaves the page. */
-function block(event: BeforeUnloadEvent): void {
-    event.preventDefault();
 }

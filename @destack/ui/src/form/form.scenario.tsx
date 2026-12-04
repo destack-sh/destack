@@ -3,7 +3,7 @@ import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { createSignal, Repeat, useEnvironment, useForm } from "@destack/view";
+import { createSignal, FormDraft, Repeat, useEnvironment, useForm } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Checkbox } from "../checkbox/index.ts";
 import { DateField } from "../date-field/index.ts";
@@ -20,7 +20,7 @@ import { NumberField } from "../number-field/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Switch } from "../switch/index.ts";
 import { Textarea } from "../textarea/index.ts";
-import { Form, FormError, FormGuard, FormReset, FormStatus, FormSubmit } from "./form.tsx";
+import { Form, FormError, FormReset, FormStatus, FormSubmit } from "./form.tsx";
 
 /** The styles of the examples. */
 const styles = style.create({
@@ -45,6 +45,18 @@ const Trip = schema.object({
     note: schema.string().max(200),
     isInsured: schema.boolean(),
     isAgreed: schema.literal(true),
+});
+
+/** A trip's edits, as its page keeps them. */
+const TripEdits = schema.object({
+    title: schema.string().exactOptional(),
+    email: schema.string().exactOptional(),
+    guests: schema.int().exactOptional(),
+    day: schema.string().exactOptional(),
+    room: schema.string().exactOptional(),
+    note: schema.string().exactOptional(),
+    isInsured: schema.boolean().exactOptional(),
+    isAgreed: schema.boolean().exactOptional(),
 });
 
 /** A trip as a person fills it in. */
@@ -101,6 +113,7 @@ export const formTrip = defineScenario({
                 }
                 setSaved(values);
             },
+            draft: FormDraft.memory<TripDraft>(TripEdits),
         });
 
         return (
@@ -188,6 +201,14 @@ export const formGuests = defineScenario({
 
                 return undefined;
             },
+            draft: FormDraft.memory<{ readonly guests: readonly { readonly name: string }[] }>(
+                schema.object({
+                    guests: schema
+                        .array(schema.object({ name: schema.string() }).readonly())
+                        .readonly()
+                        .exactOptional(),
+                }),
+            ),
         });
         const list = form.field("guests");
 
@@ -236,6 +257,7 @@ export const formConflict = defineScenario({
 
                 return undefined;
             },
+            draft: FormDraft.memory(schema.object({ title: schema.string().exactOptional() })),
         });
 
         return (
@@ -289,17 +311,15 @@ export const formNative = defineScenario({
     ),
 });
 
-/** A note whose edits outlive the page, and which asks before it is left. */
+/** A note whose edits outlive the form, kept in its draft until they are saved. */
 export const formDraft = defineScenario({
-    of: FormGuard,
+    of: Form,
     name: "draft",
-    description: t`A note whose edits outlive the page, and which asks before it is left.`,
+    description: t`A note whose edits outlive the form, kept in its draft until they are saved.`,
     layout: "padded",
     render: () => {
-        // hold a navigation as a router does
-        const [isHeld, setHeld] = createSignal(false);
+        // keep the note and its draft
         const [note, setNote] = createSignal("");
-        const [kept, keep] = createSignal<unknown>();
         const form = useForm({
             values: () => ({ note: note() }),
             submit: (values) => {
@@ -307,7 +327,7 @@ export const formDraft = defineScenario({
 
                 return undefined;
             },
-            draft: { schema: schema.object({ note: schema.string() }), kept, keep },
+            draft: FormDraft.memory(schema.object({ note: schema.string().exactOptional() })),
         });
 
         return (
@@ -320,18 +340,8 @@ export const formDraft = defineScenario({
                     <div {...style.attrs(styles.row)}>
                         <FormSubmit>Save</FormSubmit>
                         <FormReset>Discard</FormReset>
-                        <Button variant="outline" onClick={() => setHeld(form.isEdited())}>
-                            Leave
-                        </Button>
                         <FormStatus />
                     </div>
-                    <FormGuard
-                        blocker={{
-                            state: () => (isHeld() ? "blocked" : "unblocked"),
-                            proceed: () => setHeld(false),
-                            reset: () => setHeld(false),
-                        }}
-                    />
                 </FieldGroup>
             </Form>
         );

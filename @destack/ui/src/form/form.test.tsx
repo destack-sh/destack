@@ -1,7 +1,7 @@
 import { schema } from "@destack/schema";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { createSignal, flush, Repeat, useForm } from "@destack/view";
+import { createSignal, flush, FormDraft, Repeat, useForm } from "@destack/view";
 import { render, wait } from "@destack/view/test";
 import { Checkbox } from "../checkbox/index.ts";
 import { Field, FieldConflict, FieldError, FieldLabel } from "../field/index.ts";
@@ -47,6 +47,14 @@ function draw() {
 
                 return answer.promise;
             },
+            draft: FormDraft.memory<Trip>(
+                schema.object({
+                    title: schema.string().exactOptional(),
+                    guests: schema.int().exactOptional(),
+                    isInsured: schema.boolean().exactOptional(),
+                    isAgreed: schema.boolean().exactOptional(),
+                }),
+            ),
         });
 
         return (
@@ -174,7 +182,11 @@ test("offer what someone else set meanwhile", () => {
 
 test("keep a control its caller sets", () => {
     const { container } = render(() => {
-        const form = useForm({ values: () => ({ title: "Lake" }), submit: () => undefined });
+        const form = useForm({
+            values: () => ({ title: "Lake" }),
+            submit: () => undefined,
+            draft: FormDraft.memory(schema.object({ title: schema.string().exactOptional() })),
+        });
 
         return (
             <Field field={form.field("title")}>
@@ -191,6 +203,9 @@ test("edit a growing list", () => {
         const form = useForm<{ readonly names: readonly string[] }>({
             values: () => ({ names: ["Ada", "Grace"] }),
             submit: () => undefined,
+            draft: FormDraft.memory<{ readonly names: readonly string[] }>(
+                schema.object({ names: schema.array(schema.string()).readonly().exactOptional() }),
+            ),
         });
         const names = form.field("names");
 
