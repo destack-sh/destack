@@ -116,12 +116,19 @@ const styles = style.create({
         inlineSize: "100%",
     },
     text: {
+        // show one short phrase, as an editor's status items do, the rest on hover
+        maxInlineSize: "48ch",
         overflow: "hidden",
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
     },
     value: {
+        // show a short value such as `1h 12m` or `1,204 / 3,000`, the rest on hover
         flexShrink: 0,
+        maxInlineSize: "16ch",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
         fontWeight: "normal",
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
@@ -179,7 +186,9 @@ export function StatusBarEntry(properties: StatusBarEntryProperties): JSX.Elemen
                 tone={content().tone}
                 progress={content().progress}
             />
-            <span>{content().text}</span>
+            <span title={content().text} {...style.attrs(styles.text)}>
+                {content().text}
+            </span>
         </>
     );
     const entry = () => ({ priority: properties.item.priority, label: properties.item.title });
@@ -305,9 +314,15 @@ export function StatusBarPanelRow(properties: StatusBarPanelRowProperties): JSX.
             {/* Its text and value, its bar while it has a share, and its detail */}
             <ItemContent>
                 <ItemTitle xstyle={styles.title}>
-                    <span {...style.attrs(styles.text)}>{properties.row.text}</span>
+                    <span title={properties.row.text} {...style.attrs(styles.text)}>
+                        {properties.row.text}
+                    </span>
                     <Show when={value()}>
-                        {(shown) => <span {...style.attrs(styles.value)}>{shown()}</span>}
+                        {(shown) => (
+                            <span title={shown()} {...style.attrs(styles.value)}>
+                                {shown()}
+                            </span>
+                        )}
                     </Show>
                 </ItemTitle>
                 <Show when={share()}>
