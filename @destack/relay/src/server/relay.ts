@@ -432,7 +432,7 @@ export class Relay {
                 ? []
                 : await this.#view
                       .read(machine.table)
-                      .findMany({ where: machine.address(accountId, machineName) });
+                      .findMany({ where: machine.match(accountId, machineName) });
         if (named === undefined) {
             throw RelayError.of("NAME_NOT_FOUND", `name '${name}' not found`);
         }
