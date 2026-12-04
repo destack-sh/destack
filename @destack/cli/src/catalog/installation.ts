@@ -223,7 +223,7 @@ export const uninstallCommand: CommandBody = {
             scope: space,
             id: installed.id,
         });
-        await new InstallationWatch(installed.id, space, context).removed();
+        await new InstallationWatch(installed.id, space, context).removed(json);
         if (isPurging) {
             await purge(installed.packageId, context);
         }

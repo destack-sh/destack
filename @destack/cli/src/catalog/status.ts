@@ -314,7 +314,7 @@ export class InstallationWatch {
     }
 
     /** Wait until the installation's controller removed it. */
-    async removed(): Promise<void> {
+    async removed(json: boolean): Promise<void> {
         // open the space's installations as the person until the follow ends
         const { id, space, context } = this;
         const session = await context.session();
@@ -324,14 +324,22 @@ export class InstallationWatch {
         const watching = new AbortController();
         opened.defer(() => watching.abort());
 
-        // end once the installation is gone
+        // follow the installation until it is gone
+        const live = context.terminal.live(json);
         const removal = Subscription.latest(
             { installed: objects.installation.findFirst({ where: { id } }) },
             watching.signal,
         );
         for await (const { installed } of removal) {
+            // end once it is gone
             if (installed === undefined) {
                 return;
+            }
+
+            // show the wait it reports
+            const ready = installed.conditions["Ready"];
+            if (!json && ready?.status === "false") {
+                await live.show(context.terminal.event("Removing", "running", ready.message));
             }
         }
 
