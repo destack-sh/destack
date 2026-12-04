@@ -1003,6 +1003,11 @@
             "locations": ["src/timeline/drag.ts"],
             "translation": "Al final"
         },
+        "1fkid8hxxtfdg": {
+            "source": "The sky over Zurich just after sunset, warm in the west.",
+            "locations": ["src/canvas/canvas.browser.scenario.tsx"],
+            "translation": "El cielo sobre Zúrich justo después del atardecer, cálido al oeste."
+        },
         "1foba577lfogn": {
             "source": "Disabled",
             "context": "label",
@@ -1245,6 +1250,11 @@
             "context": "label",
             "locations": ["src/dialog/dialog.tsx"],
             "translation": "Botón de cerrar"
+        },
+        "1ifejy6auvba9": {
+            "source": "The mark beside the brand's name, as a header shows it.",
+            "locations": ["src/mark/mark.scenario.tsx"],
+            "translation": "El símbolo junto al nombre de la marca, como lo muestra una cabecera."
         },
         "1ihuvqo4jj8n5": {
             "source": "States",
@@ -4921,6 +4931,11 @@
             "locations": ["src/action/action.ts"],
             "translation": "Zoom"
         },
+        "2y5yxd9xynrn9": {
+            "source": "The sky over Zurich late in the evening, its stars out.",
+            "locations": ["src/canvas/canvas.browser.scenario.tsx"],
+            "translation": "El cielo sobre Zúrich a última hora de la tarde, con sus estrellas."
+        },
         "2y6hvvikyrl1t": {
             "source": "The image size popover open beside its trigger.",
             "locations": ["src/popover/popover.scenario.tsx"],
@@ -5815,6 +5830,11 @@
             "source": "Widen the panel to its limit with Home on its splitter.",
             "locations": ["src/peek/peek.browser.scenario.tsx"],
             "translation": "Ensanchar el panel hasta su límite con Inicio en su divisor."
+        },
+        "3boo3czvdzm3p": {
+            "source": "The sky over Zurich at noon, a clean day's blue.",
+            "locations": ["src/canvas/canvas.browser.scenario.tsx"],
+            "translation": "El cielo sobre Zúrich al mediodía, de un azul diurno limpio."
         },
         "3bry4x69ubd8w": {
             "source": "Inner shadow",

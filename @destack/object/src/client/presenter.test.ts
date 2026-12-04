@@ -108,10 +108,10 @@ test("group by reference", async () => {
     const before = titled(groups);
 
     // title each group: none, then each list by its name
-    const moment = { now: 0, timeZone: "UTC" };
+    const context = { subject: undefined, moment: { now: 0, timeZone: "UTC" } };
     const localization = Localization.of(SOURCE_LOCALE, []);
     const titles = groups.map(
-        (group) => Choice.group(task, view, group, moment, localization).title,
+        (group) => Choice.group(task, view, group, context, localization).title,
     );
     const someday = await client.list.create({ name: "Someday" }).predicted;
     const after = titled(await live.read());

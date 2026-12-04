@@ -4,14 +4,7 @@ import { expect, test } from "@destack/test";
 import { Show } from "../solid/flow.ts";
 import { createSignal, flush } from "../solid/reactive.ts";
 import { render } from "../test/dom.ts";
-import {
-    STATUS_TEXT,
-    StatusContent,
-    StatusContext,
-    StatusRegistry,
-    defineStatus,
-    useStatus,
-} from "./status.ts";
+import { StatusContext, StatusRegistry, defineStatus, useStatus } from "./status.ts";
 
 /** The line of the cursor. */
 const cursor = defineStatus({ name: "cursor", title: t`Cursor`, priority: 100 });
@@ -74,13 +67,5 @@ test("show statuses while their components live, in the order they first showed"
         [cursorItem("Ln 1"), wordsItem],
         [cursorItem("Ln 4"), wordsItem],
         [cursorItem("Ln 4")],
-    ]);
-});
-
-test("refuse text longer than the bar shows", () => {
-    const long = StatusContent.safeParse({ text: "x".repeat(STATUS_TEXT + 1) });
-
-    expect(long.error?.issues.map(({ code, path }) => ({ code, path }))).toEqual([
-        { code: "too_big", path: ["text"] },
     ]);
 });

@@ -76,7 +76,7 @@ export const devCommand: CommandBody = {
         const { terminal } = context;
 
         // set how long the checkout's saves stay quiet before a sync
-        const debounce = options["debounce"];
+        const debounce = CommandOption.string(options["debounce"], "debounce");
         if (debounce !== undefined) {
             const milliseconds = Number(debounce);
             if (!Number.isInteger(milliseconds) || milliseconds < 0) {

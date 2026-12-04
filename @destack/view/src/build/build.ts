@@ -73,7 +73,14 @@ type DeclaredRender = ReturnType<typeof ViewRender.declaration.parse>;
 /** What a view build reads: the package, its declarations, scenarios and modules. */
 export type ViewPackage = Pick<
     Compilation,
-    "package" | "packages" | "directory" | "declarations" | "locate" | "definitions" | "runtime"
+    | "package"
+    | "packages"
+    | "directory"
+    | "declarations"
+    | "locate"
+    | "definitions"
+    | "runtime"
+    | "mode"
 >;
 
 /** A static view's render as its declaration describes it. */
@@ -103,10 +110,10 @@ export const viewExtension: BuildExtension = {
         }
 
         // emit the device module of a browser output with client views, which its worker imports
-        const isServed =
+        const isClientOutput =
             compilation.runtime === "browser" &&
             views.some((view) => view.render.mode !== "static");
-        if (isServed) {
+        if (isClientOutput) {
             compilation.entry(DEVICE_ENTRYPOINT, DEVICE_MODULE);
         }
 
@@ -368,18 +375,9 @@ export function locate(compilation: ViewPackage): LocatedView[] {
             );
         }
 
-        // refuse a server view
-        // TODO #Incomplete: compile server views and render them in the workload as the visitor
+        // keep the module exporting the view, the types it presents, its roles, packages and render
         const { description } = declaration;
         const render = ViewRender.declaration.parse(description["render"]);
-        if (render.mode === "server") {
-            throw ViewError.of(
-                "RENDER_INVALID",
-                `view '${declaration.name}' is invalid: renders on the server, which builds do not compile yet`,
-            );
-        }
-
-        // keep the module exporting the view, the types it presents, its roles, packages and render
         views.push({
             name: declaration.name,
             ...compilation.locate(declaration),
@@ -502,7 +500,7 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
                     return workerModule();
                 } else if (id === `\0${WORKLOAD_MODULE}`) {
                     return workloadModule(
-                        locate(compilation).filter((entry) => entry.render.mode !== "static"),
+                        locate(compilation).filter((entry) => isServed(entry, compilation)),
                         compilation,
                         declared,
                     );
@@ -526,14 +524,19 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
     };
 }
 
-/** Report whether a compilation is a server output of a package with client views. */
+/** Report whether a compilation is a server output of a package with views its workload serves. */
 function isRendering(compilation: ViewPackage): boolean {
     const isServer = compilation.runtime === "bun" || compilation.runtime === "workerd";
 
-    return isServer && locate(compilation).some((view) => view.render.mode !== "static");
+    return isServer && locate(compilation).some((view) => isServed(view, compilation));
 }
 
-/** Write the module of a package's view workload, rendering its client views. */
+/** Report whether the view workload serves a view: a client view, or any view in development. */
+function isServed(view: LocatedView, compilation: ViewPackage): boolean {
+    return view.render.mode !== "static" || compilation.mode === "development";
+}
+
+/** Write the module of a package's view workload, rendering the views it serves. */
 function workloadModule(
     views: readonly LocatedView[],
     compilation: ViewPackage,

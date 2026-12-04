@@ -35,7 +35,6 @@ import {
     inArray,
     DatabaseError,
     Key,
-    type Moment,
     type Row,
     type RowImage,
     type Select,
@@ -75,7 +74,7 @@ import { ActionInput } from "../declare/input.ts";
 import { ActionKeybinding, type ActionKeybindingDefinition } from "../declare/keybinding.ts";
 import { Comparison } from "../filter/comparison.ts";
 import { ObjectFilter } from "../filter/filter.ts";
-import { Template } from "../declare/template.ts";
+import { ActionContext, Template } from "../declare/template.ts";
 import {
     type ActionInputs,
     type ActionTemplate,
@@ -117,7 +116,13 @@ import {
     type ScopeRoute,
     type ObjectSchema,
 } from "../method/procedure.ts";
-import type { ObjectQueryInput } from "../replica/replica.ts";
+import {
+    EPHEMERAL_PUBLICATION,
+    EXTERNAL_PUBLICATION,
+    QUERIES_PUBLICATION,
+    type ObjectPublication,
+    type ObjectQueryInput,
+} from "../replica/replica.ts";
 import { record, type ManagedTable } from "../trait/record.ts";
 import { series, type SeriesMethodMap } from "../trait/series.ts";
 import {
@@ -340,6 +345,13 @@ const TABLE_VIEW: ObjectView = {
     name: "table",
     title: t.context("option")`Table`,
     layout: { kind: "table" },
+};
+
+/** The view of an events type that declares none: a feed of every event. */
+const FEED_VIEW: ObjectView = {
+    name: "feed",
+    title: t.context("option")`Feed`,
+    layout: { kind: "feed" },
 };
 
 /** The method kinds whose input writes the object's fields by name. */
@@ -1184,6 +1196,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return ObjectType.storageKind(this.declared.storage);
     }
 
+    /** The publication the objects replicate through: their own for ephemeral and external ones. */
+    get publication(): ObjectPublication {
+        // ephemeral objects
+        if (this.storage === "ephemeral") {
+            return EPHEMERAL_PUBLICATION;
+        }
+        // external objects
+        else if (this.storage === "external") {
+            return EXTERNAL_PUBLICATION;
+        }
+        // durable objects, events and local objects, each from the store serving them
+        else {
+            return QUERIES_PUBLICATION;
+        }
+    }
+
     /** The fields each object has, for objects declared by fields. */
     get fields(): Configuration["fields"] {
         return this.declared.fields;
@@ -1535,13 +1563,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ),
             isTree: this.tree !== undefined,
             hasCover: this.presentation.cover !== undefined,
+            isEvents: this.storage === "events",
             declared: (this.presentation.views ?? []).map((view) => view.layout),
         });
     }
 
-    /** The views a list of the objects offers: the declared ones, else a table of every object. */
+    /** The views a list of the objects offers: the declared ones, else a feed or a table. */
     get views(): readonly ObjectView[] {
-        return this.presentation.views ?? [TABLE_VIEW];
+        return this.presentation.views ?? [this.storage === "events" ? FEED_VIEW : TABLE_VIEW];
     }
 
     /** List the views with saved ones: each replacing the view of its name, the new ones after. */
@@ -1559,15 +1588,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return present(this.views[0], "the type's first view");
     }
 
-    /** Narrow a list query to what a view shows, in its group order, its times at a moment. */
+    /** Narrow a list query to what a view shows where it runs, in its group order. */
     viewed<Query extends { readonly where?: object; readonly orderBy?: object }>(
         view: ObjectView,
         query: Query,
-        moment: Moment,
+        context: Pick<ActionContext, "subject" | "moment">,
         window?: TimeScale,
     ): Query {
-        // meet the view's condition at the moment, and show only a tree's top objects unless it nests
-        const bound = view.where === undefined ? undefined : Condition.at(view.where, moment);
+        // meet the view's condition where it runs, and show only a tree's top objects unless it nests
+        const bound =
+            view.where === undefined ? undefined : ActionContext.bind(view.where, context);
         const { tree } = this;
         const top =
             tree === undefined || view.hasNested === true
@@ -1585,7 +1615,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ...(Object.keys(orderBy).length === 0 ? {} : { orderBy }),
         };
 
-        return ObjectLayout.query(view.layout, ordered, this.fields, moment.timeZone, window);
+        return ObjectLayout.query(
+            view.layout,
+            ordered,
+            this.fields,
+            context.moment.timeZone,
+            window,
+        );
     }
 
     /** List the values a view groups by in order, none for a reference or a subject field. */
@@ -1652,12 +1688,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     defaults(
         view: ObjectView,
         group: ObjectGroup,
-        moment: Moment,
+        context: Pick<ActionContext, "subject" | "moment">,
         properties: Readonly<Record<string, Field>> = {},
     ): JsonObject {
-        // take each field the view's filter sets to one value, at the moment
+        // take each field the view's filter sets to one value, where it runs
         const { fields = {} } = this.declared.source;
-        const bound = view.where === undefined ? undefined : Condition.at(view.where, moment);
+        const bound =
+            view.where === undefined ? undefined : ActionContext.bind(view.where, context);
         const fixed = Condition.conjuncts(bound).flatMap((conjunct) =>
             Object.entries(conjunct).flatMap(([name, entry]): [string, JsonValue][] => {
                 const value = fields[name]?.fixed(entry);
@@ -1985,10 +2022,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     appearance(
         this: ObjectType,
         row: JsonObject,
-        moment: Moment,
+        context: Pick<ActionContext, "subject" | "moment">,
         localization: Localization,
     ): ObjectAppearance {
-        return ObjectAppearance.of(this, row, moment, localization, undefined);
+        return ObjectAppearance.of(this, row, context, localization, undefined);
     }
 
     /** Write a condition on the type's objects as JSON. */
@@ -2057,14 +2094,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         this: ObjectType,
         rows: readonly JsonObject[],
         declared: readonly Action[],
-        moment: Moment,
+        context: Pick<ActionContext, "subject" | "moment">,
     ): Action[] {
         // take the declared calls on the type's objects applying to every row
         const own = declared.filter(
             (action) =>
                 action.call?.object === this &&
                 action.call.target !== undefined &&
-                rows.every((row) => action.applies(row, moment)),
+                rows.every((row) => action.applies(row, context)),
         );
 
         // derive an action per titled method clients run on an object, left out by the declared ones

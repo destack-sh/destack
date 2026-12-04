@@ -73,6 +73,8 @@ const styles = style.create({
         display: "flex",
         flexWrap: "wrap",
         alignItems: "center",
+        // start the text as every item does, also an item a button renders
+        textAlign: "start",
         borderWidth: stroke.border,
         borderColor: { default: "transparent", ":focus-visible": color.ring },
         borderRadius: radius[3],

@@ -503,7 +503,7 @@ export function matchesFilter(
 ): boolean {
     // decide it by the fields the row and the condition have
     const fields = new Set([...Object.keys(row), ...fieldsOf(where)]);
-    const predicate = Condition.resolve(Condition.at(where, moment), fields);
+    const predicate = Condition.resolve(Condition.at(where, moment, {}), fields);
     const columns = Object.fromEntries([...fields].map((name) => [name, row[name] ?? null]));
 
     return Predicate.matches(Predicate.compile(predicate), columns);

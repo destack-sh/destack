@@ -26,7 +26,6 @@ import {
     type RelationalQueryBuilder,
     type InsertRecord,
     type SelectRecord,
-    type Moment,
 } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
 import type { EventKeyFields, EventKind } from "@destack/event";
@@ -45,6 +44,7 @@ import {
 } from "@destack/schema";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
+import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { Kind, graph, PackageId } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
@@ -108,8 +108,8 @@ export class MethodContext<
 > {
     /** The object type. */
     readonly object: ObjectOf<{ table: TableOf<Configuration> }>;
-    /** Read the moment views bind their times at: the call's time in the environment's zone. */
-    readonly #moment = (): Moment => ({ now: this.now, timeZone: this.environment.timeZone });
+    /** Read where views run: for the call's caller, at the call's time. */
+    readonly #context = (): ActionContext => this.#contextOf(this.caller);
     /** The method's name. */
     readonly name: string;
     /** The method. */
@@ -193,6 +193,18 @@ export class MethodContext<
         }
     }
 
+    /** Read where actions and views run as a caller: in the scope, at the caller's time. */
+    #contextOf(caller: AccessContext): ActionContext {
+        const { packageId, type, scope, id } = caller.subject;
+
+        return {
+            subject: { packageId, type, scope, id },
+            scope: this.scope,
+            moment: { now: caller.now, timeZone: this.environment.timeZone },
+            places: [],
+        };
+    }
+
     /** Run calls in this call's transaction as a caller, returning each result in order. */
     async mutate<const Calls extends readonly sync.Call[]>(
         caller: AccessContext,
@@ -216,16 +228,10 @@ export class MethodContext<
     ): Promise<readonly unknown[]> {
         // write the calls from the transaction's rows
         const call = present(action.call, `the call of action '${action.name}'`);
-        const { packageId, type: name, scope, id } = caller.subject;
         const calls = await call.calls(
             { values: JsonValue.object(values), initial },
             {
-                context: {
-                    subject: { packageId, type: name, scope, id },
-                    scope: this.scope,
-                    moment: { now: caller.now, timeZone: this.environment.timeZone },
-                    places: [],
-                },
+                context: this.#contextOf(caller),
                 read: async (type, references) => {
                     const ids = references.map((reference) => reference.id);
                     const rows = await this.read(type).findMany({ where: { id: { in: ids } } });
@@ -479,7 +485,7 @@ export class MethodContext<
                 source,
                 this.relations,
                 (table) => this.read(table),
-                this.#moment,
+                this.#context,
             );
         }
         // read one object type with its relations as clients do
@@ -488,7 +494,7 @@ export class MethodContext<
                 { object: source },
                 this.relations,
                 (table) => this.read(table),
-                this.#moment,
+                this.#context,
             ).object;
         }
     }

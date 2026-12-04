@@ -2,8 +2,8 @@ import * as style from "@destack/style";
 
 /** The site's font sizes, from figure labels up to the closing definition. */
 export const typeScale = style.defineConsts({
-    /** The size of uppercase code labels, such as figure numbers and column heads. */
-    label: "0.6875rem",
+    /** The size of small labels, such as figure numbers and column heads. */
+    label: "0.75rem",
 
     /** The size of figure contents, notes and menus. */
     small: "0.8125rem",
@@ -27,11 +27,8 @@ export const typeScale = style.defineConsts({
     closing: "clamp(2.5rem, 5.8vw, 5rem)",
 });
 
-/** The site's two letter spacings, for uppercase labels and display text. */
+/** The site's letter spacings. */
 export const tracking = style.defineConsts({
-    /** The spacing of uppercase code labels. */
-    label: "0.1em",
-
     /** The spacing of display text. */
     display: "-0.02em",
 });

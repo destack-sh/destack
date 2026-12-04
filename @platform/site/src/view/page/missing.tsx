@@ -75,13 +75,10 @@ const styles = style.create({
     },
     label: {
         color: color.mutedForeground,
-        fontFamily: font.code,
         fontSize: typeScale.label,
         gridColumn: { default: "1 / span 3", [media.maxMd]: "1 / -1" },
-        letterSpacing: tracking.label,
         margin: 0,
         padding: measure.inset,
-        textTransform: "uppercase",
         borderRightWidth: { default: stroke.border, [media.maxMd]: 0 },
     },
     message: {

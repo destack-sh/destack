@@ -32,6 +32,7 @@ import {
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import type { Action, ActionCall, ActionContext } from "@destack/object";
 import { Frame } from "../terminal/frame.ts";
+import { FeedPage } from "../terminal/layout/feed.ts";
 import { Pager } from "../terminal/pager.ts";
 import { type Environment, FileSystemError, Pipe } from "@destack/environment";
 import { MediaType } from "@destack/package/file";
@@ -192,9 +193,10 @@ function listCommand(noun: CatalogType): CommandBody {
             const flags = FlagSet.rows(noun.type);
             const options = await identifyFlags(context, flags, call.options);
 
-            // build the condition, the order and the limit
+            // build the condition, the order and the limit, reading the person signed in
+            const person = (await context.login())?.subject;
             const filter = flags.filter(
-                await context.me(),
+                person?.id,
                 context.environment.clock.now(),
                 context.environment.timeZone,
             );
@@ -222,7 +224,12 @@ function listCommand(noun: CatalogType): CommandBody {
                         ? ObjectCalendarLayout.month(now, timeZone)
                         : undefined;
                 const drawn = { ...view, layout };
-                const laidOut = noun.type.viewed(drawn, query, { now, timeZone }, window);
+                const laidOut = noun.type.viewed(
+                    drawn,
+                    query,
+                    { subject: person, moment: { now, timeZone } },
+                    window,
+                );
 
                 return { view: drawn, window, query: laidOut };
             };
@@ -244,6 +251,17 @@ function listCommand(noun: CatalogType): CommandBody {
                           noun.type,
                           shaped.window,
                       );
+            const appended = async (rows: readonly JsonObject[]) =>
+                json
+                    ? FeedPage.ordered(rows)
+                          .map((row) => JSON.stringify(row))
+                          .join("\n")
+                    : FeedPage.draw(
+                          await Frame.of(context, noun, rows),
+                          rows,
+                          shaped.view,
+                          noun.type,
+                      );
 
             // page the rows under the keys on a terminal, else print them after every change
             const remote = await noun.client(context);
@@ -251,7 +269,27 @@ function listCommand(noun: CatalogType): CommandBody {
             if (options["watch"] === true) {
                 const live = terminal.live(json);
                 using interrupted = new Interrupt(context.environment.process);
-                if (terminal.isTerminal && terminal.process.stdin.isTerminal && !json) {
+                // append each new event of a feed as it arrives, as tail -f follows a file
+                if (shaped.view.layout.kind === "feed") {
+                    let previous = new Set<string>();
+                    for await (const rows of watch(
+                        noun,
+                        remote,
+                        shaped.query,
+                        interrupted.signal,
+                        context,
+                    )) {
+                        // print only the events outside the previous window, which held every older one printed
+                        const printed = previous;
+                        const fresh = rows.filter((row) => !printed.has(Frame.key(row["id"])));
+                        previous = new Set(rows.map((row) => Frame.key(row["id"])));
+                        if (fresh.length > 0) {
+                            await terminal.print(await appended(fresh));
+                        }
+                    }
+                }
+                // page the rows under the keys on a terminal
+                else if (terminal.isTerminal && terminal.process.stdin.isTerminal && !json) {
                     await page({
                         shaped,
                         shape,

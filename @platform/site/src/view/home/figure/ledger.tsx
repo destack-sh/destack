@@ -10,7 +10,7 @@ import { ItemBadge, type ItemMark } from "./item";
 import { InlinePicker, type Option, PickerName } from "./picker";
 import { chrome } from "./chrome.stylex";
 import { ledgerVariables } from "./ledger.stylex";
-import { typeScale, tracking } from "../../layout/type.stylex";
+import { typeScale } from "../../layout/type.stylex";
 import { cast } from "./cast";
 
 /** The size of a quiet figure, in rem, as typeScale.small sets it. */
@@ -492,13 +492,10 @@ const styles = style.create({
     },
     label: {
         color: color.mutedForeground,
-        fontFamily: font.code,
         fontSize: typeScale.label,
-        letterSpacing: { default: tracking.label, [NARROW_LEDGER]: "0.02em" },
         lineHeight: "0.875rem",
         overflow: "hidden",
         textOverflow: "ellipsis",
-        textTransform: "uppercase",
         whiteSpace: "nowrap",
     },
     nameLine: {

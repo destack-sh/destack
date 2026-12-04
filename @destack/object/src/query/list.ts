@@ -4,9 +4,8 @@ import { ObjectError } from "../error/error.ts";
 import { TABLE, Table } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { nth, canonicalize, present, schema, type JsonObject } from "@destack/schema";
-import { Dataflow, EVERYONE, View } from "@destack/sync/dataflow";
+import { type Audience, Dataflow, EVERYONE, View } from "@destack/sync/dataflow";
 import type * as sync from "@destack/sync";
-import type * as syncDataflow from "@destack/sync/dataflow";
 import { Page } from "../method/page.ts";
 import { PageFields } from "../method/procedure.ts";
 import { QueryFields, ViewFields } from "../replica/replica.ts";
@@ -176,11 +175,7 @@ async function readList<Value>(
 }
 
 /** Build the dataflow listing a call's query, materialized for the call's audience. */
-function listDataflow(
-    compiled: sync.Query,
-    audience: syncDataflow.Audience,
-    execution: Execution,
-): Dataflow {
+function listDataflow(compiled: sync.Query, audience: Audience, execution: Execution): Dataflow {
     const { database } = Execution.snapshot(execution);
 
     return new Dataflow(

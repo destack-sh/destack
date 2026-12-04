@@ -5,7 +5,7 @@ import { TestDatabase } from "@destack/db/test";
 import { type ObjectConnection } from "../../src/client/index.ts";
 import { DeviceReplica } from "../../src/device/index.ts";
 import { schema, type Identifier } from "@destack/schema";
-import { note, notebook, notesPackage } from "../../src/test/note.ts";
+import { edit, note, notebook, notesPackage } from "../../src/test/note.ts";
 import { principal } from "@destack/access";
 import { Scope, type Subject } from "@destack/sync";
 import { space } from "../../src/test/space.ts";
@@ -23,7 +23,7 @@ export const spaceId = schema
     .parse(`space-01996ab0-0000-7000-8000-00000000a00f`);
 
 /** The object types a device replicates, by key. */
-const DEVICE_OBJECTS = { notebook, note };
+const DEVICE_OBJECTS = { notebook, note, edit };
 
 /** How a device stores, pushes and runs: its storage and push budgets and its world. */
 interface DeviceOptions {
@@ -59,7 +59,7 @@ export async function serveNotes(
     const websocket = (user: Identifier<"user">) => objects.as(user).websocket(notesPackage);
     const openDevice = (
         user: Identifier<"user">,
-        queried?: readonly (typeof notebook | typeof note)[],
+        queried?: readonly (typeof notebook | typeof note | typeof edit)[],
         device: Omit<DeviceOptions, "environment"> = {},
     ) =>
         Device.open(user, connection(user), queried, {
@@ -108,7 +108,7 @@ export class Device {
     static async open(
         user: Identifier<"user">,
         remote: ObjectConnection,
-        queried: readonly (typeof notebook | typeof note)[] = [notebook, note],
+        queried: readonly (typeof notebook | typeof note | typeof edit)[] = [notebook, note],
         options: DeviceOptions,
     ) {
         // create the local database in the device's world and replicate the space's notebooks and notes in it

@@ -9,8 +9,11 @@ import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 /** The viewport of a scenario's page: a common laptop's, at 1x. */
 export const VIEWPORT = { width: 1280, height: 800 };
 
-/** The milliseconds a wheel that scrolls nothing is waited for, in real time. */
-const WHEEL_TIME = 500;
+/** The milliseconds a wheel or key that scrolls nothing is waited for, in real time. */
+const SCROLL_TIME = 500;
+
+/** The keys that scroll a page by themselves, which a press waits to end. */
+const SCROLL_KEYS: ReadonlySet<string> = new Set(["End", "Home", "PageDown", "PageUp"]);
 
 /** How a page's time passes: paused for a world's clock to drive it, or as it does for a person. */
 export type ScreenTime = "paused" | "real";
@@ -79,16 +82,18 @@ export class BrowserScreen {
         } else if ("pointerUp" in step) {
             await this.#pointer.up(this.#point);
         } else if ("wheel" in step) {
-            await this.#wheel(step.wheel.deltaX ?? 0, step.wheel.deltaY ?? 0);
+            const { deltaX = 0, deltaY = 0 } = step.wheel;
+            await this.#scroll(() => this.page.mouse.wheel(deltaX, deltaY));
         }
         // press a key, focusing its target first, or type a field's value
         else if ("press" in step) {
             if (step.target !== undefined) {
                 await this.call(SCREEN, "focus", step.target, false);
             }
-            await keyboard.press(
-                step.press.endsWith(" ") ? `${step.press.slice(0, -1)}Space` : step.press,
-            );
+            const key = step.press.endsWith(" ") ? `${step.press.slice(0, -1)}Space` : step.press;
+            await (SCROLL_KEYS.has(key)
+                ? this.#scroll(() => keyboard.press(key))
+                : keyboard.press(key));
         } else if ("fill" in step) {
             await this.call(SCREEN, "focus", step.fill, true);
             await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));
@@ -113,14 +118,15 @@ export class BrowserScreen {
 
     /** Wait for the page's work, then its transitions and animations, to end. */
     async settle(): Promise<void> {
+        // wait for every animation that ends, passing a paused page's time as it plays
         await this.call(SCREEN, "idle");
-        await this.page.evaluate(async () => {
-            // wait for every animation that ends
+        const ended = this.page.evaluate(async () => {
             const ending = document
                 .getAnimations()
                 .filter((each) => Number.isFinite(each.effect?.getComputedTiming().endTime));
             await Promise.allSettled(ending.map(async (each) => each.finished));
         });
+        await this.#pass(ended);
     }
 
     /** Refuse a page that threw or logged an error. */
@@ -157,26 +163,30 @@ export class BrowserScreen {
         );
 
         // pass a paused page's time while the verb waits for its target, as it passes for a waiting person
-        if (this.#time === "paused") {
-            const { clock } = testHost();
-            const settled = answer.then(
-                () => true,
-                () => true,
-            );
-            while (
-                !(await Promise.race([settled, clock.sleep(REACH_INTERVAL).then(() => false)]))
-            ) {
-                await this.page.clock.runFor(REACH_INTERVAL);
-            }
-        }
+        await this.#pass(answer);
         const result: unknown = await answer;
 
         return schema.json().parse(result);
     }
 
-    /** Turn the wheel where the pointer is and wait for the scroll it starts to end. */
-    async #wheel(deltaX: number, deltaY: number): Promise<void> {
-        // watch for the end of a scroll, which the browser applies after the wheel returns
+    /** Pass a paused page's time until a wait on the page ends, as it passes for a person. */
+    async #pass(waiting: Promise<unknown>): Promise<void> {
+        // pass time in steps until the wait ends, either way
+        if (this.#time === "paused") {
+            const { clock } = testHost();
+            const ended = waiting.then(
+                () => true,
+                () => true,
+            );
+            while (!(await Promise.race([ended, clock.sleep(REACH_INTERVAL).then(() => false)]))) {
+                await this.page.clock.runFor(REACH_INTERVAL);
+            }
+        }
+    }
+
+    /** Take an input that may scroll, and wait for the scroll it starts to end. */
+    async #scroll(input: () => Promise<void>): Promise<void> {
+        // watch for the end of a scroll, which the browser applies after the input returns
         const scrolled = this.page.evaluate(
             async () =>
                 new Promise<void>((resolve) => {
@@ -184,10 +194,10 @@ export class BrowserScreen {
                     document.addEventListener("scrollend", () => resolve(), options);
                 }),
         );
-        await this.page.mouse.wheel(deltaX, deltaY);
+        await input();
 
-        // go on once it ended, or once a wheel that scrolls nothing had its time
-        await Promise.race([scrolled, this.page.waitForTimeout(WHEEL_TIME)]);
+        // go on once it ended, or once an input that scrolls nothing had its time
+        await Promise.race([scrolled, this.page.waitForTimeout(SCROLL_TIME)]);
     }
 
     /** Move the pointer onto an element in steps. */

@@ -31,7 +31,7 @@ import { CallError } from "../error/call.ts";
 import type { RequestContext } from "./context.ts";
 import { RelationGraph } from "../query/query.ts";
 import * as sync from "@destack/sync";
-import * as syncDataflow from "@destack/sync/dataflow";
+import * as dataflow from "@destack/sync/dataflow";
 import {
     ACCESS_PUBLICATION,
     EPHEMERAL_PUBLICATION,
@@ -77,19 +77,21 @@ export class ObjectSource {
     /** The spans of the store's publications. */
     readonly #instruments: TelemetryScope;
 
-    /** The publication of a scope's durable objects: named queries, or every type of its level. */
+    /** The publication of a scope's queried objects: named queries, or every type it replicates. */
     readonly queriesPublication = sync.definePublication({
         name: QUERIES_PUBLICATION,
         parameters: QueriesParameters,
         audience: "caller",
         replica: ({ name, scope, parameters }) => {
-            // follow every durable table for a follower without queries
+            // follow every table of the publication the store serves for a follower without queries
             const named = parameters.queries;
             if (named === undefined) {
-                return new syncDataflow.Replica({
+                return new dataflow.Replica({
                     name,
                     scope,
-                    tables: this.store.durable.map((object) => object.table),
+                    tables: this.store.objects
+                        .filter((object) => object.publication === QUERIES_PUBLICATION)
+                        .map((object) => object.table),
                 });
             }
 
@@ -131,7 +133,7 @@ export class ObjectSource {
                 ]),
             );
 
-            return new syncDataflow.Replica({
+            return new dataflow.Replica({
                 name,
                 scope,
                 tables,
@@ -149,7 +151,7 @@ export class ObjectSource {
         parameters: EphemeralParameters,
         audience: "caller",
         replica: ({ name, scope, parameters }) =>
-            new syncDataflow.Replica({
+            new dataflow.Replica({
                 name,
                 scope,
                 tables:
@@ -165,7 +167,7 @@ export class ObjectSource {
         parameters: QueriesParameters,
         audience: "caller",
         replica: ({ name, scope, parameters }) =>
-            new syncDataflow.Replica({
+            new dataflow.Replica({
                 name,
                 scope,
                 tables:
@@ -191,8 +193,7 @@ export class ObjectSource {
         name: ACCESS_PUBLICATION,
         parameters: schema.object({}),
         audience: "caller",
-        replica: ({ name, scope }) =>
-            new syncDataflow.Replica({ name, scope, tables: decisionTables }),
+        replica: ({ name, scope }) => new dataflow.Replica({ name, scope, tables: decisionTables }),
     });
 
     /** Stream the replicas of a store's objects. */
@@ -290,7 +291,13 @@ export class ObjectSource {
     ): AsyncGenerator<sync.Page> {
         // follow a scope's durable objects
         if (publication === this.queriesPublication) {
-            yield* this.#durable(subscription, follower, context, requested);
+            yield* this.#durable(
+                subscription,
+                follower,
+                StreamLifetime.of(context),
+                context,
+                requested,
+            );
         }
         // follow a scope's ephemeral objects
         else if (publication === this.ephemeralPublication) {
@@ -667,7 +674,11 @@ export class ObjectSource {
     async *#durable(
         subscription: sync.Subscription,
         follower: ReplicaFollower,
-        context: RequestContext,
+        lifetime: StreamLifetime,
+        request: {
+            readonly access: (scope: string) => AccessContext;
+            readonly requestId?: string;
+        },
         requested: Recorded | undefined,
     ): AsyncGenerator<sync.Page> {
         // open the audience, watching for access changes from before it was decided
@@ -711,9 +722,9 @@ export class ObjectSource {
         // follow the requested queries of rows homed elsewhere upstream for as long as the stream lasts
         const demand = this.#followQueries(
             scope,
-            AbortSignal.any([context.request.signal, context.closing]),
+            AbortSignal.any([lifetime.signal, lifetime.closing]),
         );
-        const follow = (feed: syncDataflow.Feed) =>
+        const follow = (feed: dataflow.Feed) =>
             this.#replicating(feed, {
                 subscription,
                 caller: Caller.principal(reader),
@@ -724,8 +735,8 @@ export class ObjectSource {
                 after: isResumed ? after : undefined,
                 previous: isResumed ? previous : undefined,
                 requested,
-                drain: AbortSignal.any([context.closing, recompile.signal]),
-                signal: context.request.signal,
+                drain: AbortSignal.any([lifetime.closing, recompile.signal]),
+                signal: lifetime.signal,
             });
 
         // audit watching each audited object type
@@ -743,9 +754,11 @@ export class ObjectSource {
                 const { action, values } = object.auditCall("watch", {}, scope);
 
                 return this.store
-                    .audit(scope, context.access(scope), {
+                    .audit(scope, request.access(scope), {
                         package: object.package,
-                        requestId: context.requestId,
+                        ...(request.requestId === undefined
+                            ? {}
+                            : { requestId: request.requestId }),
                     })
                     .stream(action, values, source);
             },
@@ -831,7 +844,7 @@ export class ObjectSource {
 
     /** Follow queries over their scope's chain and the replicas a caller sees below it. */
     async *#replicating(
-        feed: syncDataflow.Feed,
+        feed: dataflow.Feed,
         followed: {
             readonly subscription: sync.Subscription;
             readonly caller: Subject | undefined;
@@ -857,7 +870,7 @@ export class ObjectSource {
             ObjectSource.#withReplicas(compile(requested), held);
 
         // reshape the stream once the replicas the reader holds change, or the scope's chain grows or moves
-        let stream: syncDataflow.Stream | undefined;
+        let stream: dataflow.Stream | undefined;
         const names = new Set(
             [sync.replica, sync.replicaScope, sync.replicaSubscription].map(
                 (table) => table[TABLE].sqlName,
@@ -897,7 +910,7 @@ export class ObjectSource {
 
         // follow the queries, moving to a request's changed parameters in place, until the watch fails
         const { previous } = followed;
-        const request: syncDataflow.StreamRequest | undefined =
+        const request: dataflow.StreamRequest | undefined =
             followed.requested === undefined
                 ? undefined
                 : {
@@ -1017,7 +1030,7 @@ export class ObjectSource {
             this.store.external,
             Object.values(queries ?? {}).map((query) => query.object),
         );
-        const feed = new syncDataflow.Feed(
+        const feed = new dataflow.Feed(
             await external.open(scope),
             external.objects.map((object) => object.table),
             {},
@@ -1084,7 +1097,7 @@ export class ObjectSource {
                 };
                 const options = this.#feedOptions(
                     subscription,
-                    syncDataflow.EVERYONE,
+                    dataflow.EVERYONE,
                     chain,
                     lifetime,
                     {
@@ -1237,7 +1250,7 @@ export class ObjectSource {
     }
 
     /** Build the replica a request of a served publication asks for. */
-    buildReplica(request: sync.SubscriptionRecord): syncDataflow.Replica {
+    buildReplica(request: sync.SubscriptionRecord): dataflow.Replica {
         return this.publication(request).replica(request);
     }
 
@@ -1321,9 +1334,17 @@ export class ObjectSource {
             return;
         }
 
-        // follow what the stream asks of rows homed elsewhere at their homes for as long as it lasts
+        // read the caller the stream is for, absent for the store itself
+        const { after, ...request } = subscription;
+        const subject =
+            request.subject === undefined || Subject.same(request.subject, this.store.principal)
+                ? undefined
+                : request.subject;
+
+        // follow what the stream asks of rows homed elsewhere at their homes for as long as it lasts, a caller's queries following their own
+        const isQueries = subject !== undefined && publication === this.queriesPublication;
         const demand =
-            publication === this.queriesPublication
+            publication === this.queriesPublication && !isQueries
                 ? this.#followQueries(subscription.scope, signal)
                 : publication === this.accessPublication
                   ? this.#followAccess(subscription.scope)
@@ -1356,27 +1377,21 @@ export class ObjectSource {
         );
 
         // decide the rows for a caller other than the store, else stream the store's own
-        const { after, ...request } = subscription;
-        const subject =
-            request.subject === undefined || Subject.same(request.subject, this.store.principal)
-                ? undefined
-                : request.subject;
         const follower =
             subject === undefined
                 ? { subject: this.store.principal }
                 : await this.#followerOf(publication, request, subject);
 
-        // follow a caller's access rows as a connection does, relay or decide other rows, else stream the store's own rows whole
+        // follow a caller's access rows and queries as a connection does, relay or decide other rows, else stream the store's own rows whole
+        const resumed = { ...request, ...(after === undefined ? {} : { after }) };
         const isAccess = subject !== undefined && publication === this.accessPublication;
         const pages = isAccess
-            ? this.#callerAccess(
-                  { ...request, ...(after === undefined ? {} : { after }) },
-                  follower,
-                  signal,
-              )
-            : subject !== undefined || isRelayed
-              ? this.replicate(request, after, follower, signal, demand?.take)
-              : this.#own(subscription, replica, signal, demand?.take);
+            ? this.#callerAccess(resumed, follower, signal)
+            : isQueries
+              ? this.#callerQueries(resumed, follower, signal)
+              : subject !== undefined || isRelayed
+                ? this.replicate(request, after, follower, signal, demand?.take)
+                : this.#own(subscription, replica, signal, demand?.take);
 
         // relay the events the store's followed replicas bring, and the outcomes of the follower's queued mutations, between the pages
         const arrivals: sync.Broadcast[] = [];
@@ -1502,6 +1517,23 @@ export class ObjectSource {
         yield* this.#access(subscription, follower, { signal, closing: signal }, requested);
     }
 
+    /** Follow a caller's queries in a scope, recording its request, as a connection does. */
+    async *#callerQueries(
+        subscription: sync.Subscription,
+        follower: ReplicaFollower,
+        signal: AbortSignal,
+    ): AsyncGenerator<sync.Page> {
+        const requested = await this.#record(subscription, this.#inProcessOf(subscription));
+        const access = (scope: string) => this.#reader(follower, scope);
+        yield* this.#durable(
+            subscription,
+            follower,
+            { signal, closing: signal },
+            { access },
+            requested,
+        );
+    }
+
     /** Follow a scope's ephemeral or external objects in this process, as its signing principal. */
     async *#followSeparate(
         publication: sync.Publication,
@@ -1522,7 +1554,7 @@ export class ObjectSource {
     /** Stream the store's own rows to an in-process follower, following its request. */
     async *#own(
         subscription: sync.Subscription,
-        replica: syncDataflow.Replica,
+        replica: dataflow.Replica,
         signal: AbortSignal,
         reshaped: ((parameters: JsonObject) => Promise<void>) | undefined,
     ): AsyncGenerator<sync.Page> {
@@ -1558,7 +1590,7 @@ export class ObjectSource {
         if (followed === undefined) {
             return {};
         }
-        const replica = new syncDataflow.Replica({ name, scope: subscription.scope, tables: [] });
+        const replica = new dataflow.Replica({ name, scope: subscription.scope, tables: [] });
 
         return { scopes: [...(await replica.chain(database))] };
     }
@@ -1632,7 +1664,7 @@ export class ObjectSource {
             (parameters) => publication.replica({ ...request, parameters }).queries,
             serving.reshaped,
         );
-        let stream: syncDataflow.Stream | undefined;
+        let stream: dataflow.Stream | undefined;
         const chain = await Scope.chain(this.store.database.snapshot(), request.target);
         const targeted = chain.map((link) => link.object.id);
         const pages = this.store.feed.subscribe(replica.queries, after, signal, {
@@ -1885,12 +1917,12 @@ export class ObjectSource {
         publication: sync.Publication,
         request: sync.Subscription,
         follower: ReplicaFollower,
-    ): Promise<syncDataflow.Audience> {
+    ): Promise<dataflow.Audience> {
         // relay a chain's access rows to the store's principal whole, as their source published them to it
         const isPrincipal =
             "subject" in follower && Subject.same(follower.subject, this.store.principal);
         if (publication === this.accessPublication && isPrincipal) {
-            return syncDataflow.EVERYONE;
+            return dataflow.EVERYONE;
         }
 
         // read the scopes a follower outside the chains replicas them via
@@ -2071,7 +2103,7 @@ export class ObjectSource {
     /** Build a caller's replica feed options, following its request across its chain. */
     #feedOptions(
         subscription: sync.Subscription,
-        audience: syncDataflow.Audience,
+        audience: dataflow.Audience,
         scopes: readonly string[],
         lifetime: StreamLifetime,
         serving: {
@@ -2079,7 +2111,7 @@ export class ObjectSource {
             readonly compile: (parameters: JsonObject) => Record<string, sync.Query>;
             readonly previous: Readonly<Record<string, sync.Query>> | undefined;
         },
-    ): syncDataflow.FeedOptions {
+    ): dataflow.FeedOptions {
         // follow the request, draining with the request's close
         const { refresh } = subscription;
         const { requested, compile, previous } = serving;
@@ -2101,7 +2133,7 @@ export class ObjectSource {
         parameters: JsonObject,
         compile: (parameters: JsonObject) => Record<string, sync.Query>,
         reshaped?: (parameters: JsonObject) => Promise<void>,
-    ): syncDataflow.StreamRequest | undefined {
+    ): dataflow.StreamRequest | undefined {
         return requested === undefined
             ? undefined
             : {
@@ -2190,7 +2222,7 @@ export class ObjectSource {
 }
 
 /** A follower's request as this source records it. */
-type Recorded = Pick<syncDataflow.StreamRequest, "key" | "lapsesAt">;
+type Recorded = Pick<dataflow.StreamRequest, "key" | "lapsesAt">;
 
 /** Who a relayed replica is decided for: a principal where its rows live, or the caller. */
 export type ReplicaFollower =

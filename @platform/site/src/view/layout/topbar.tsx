@@ -17,8 +17,10 @@ import { agentPrompt, product } from "../content/site";
 import { InstallList } from "../install/install";
 import { CommandPalette } from "./palette";
 import { measure } from "./measure.stylex";
-import { Sky } from "../effect/sky";
-import { Mark } from "./mark";
+import { Canvas } from "@destack/ui/canvas";
+import { Sky } from "@destack/ui/sky";
+import { Mark } from "@destack/ui/mark";
+import { clearCells } from "../effect/sky";
 import { lattice } from "./lattice.stylex";
 import { press } from "./press";
 import { type Destination, discord, github, home, menu } from "./navigation";
@@ -26,7 +28,7 @@ import { AppearanceToggle } from "./appearance";
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { createEventListener } from "@destack/view/primitives/event-listener";
 import { actionEvents } from "./action";
-import { typeScale, tracking } from "./type.stylex";
+import { typeScale } from "./type.stylex";
 
 /** Render the global site navigation. */
 export function TopBar(properties: { readonly path: string }) {
@@ -62,7 +64,7 @@ export function TopBar(properties: { readonly path: string }) {
     return (
         <header {...style.attrs(styles.root)}>
             <Sheet open={isMenuOpen()} onOpenChange={setIsMenuOpen}>
-                <Sky view="strip" xstyle={styles.band}>
+                <Canvas painter={Sky.zurich.strip} xstyle={[Sky.ground, clearCells, styles.band]}>
                     <div {...style.attrs(lattice.frame, styles.bar)}>
                         {/* run the head as a dictionary page does: the headword, its guide words, then the controls */}
                         <div {...style.attrs(styles.content)}>
@@ -134,7 +136,7 @@ export function TopBar(properties: { readonly path: string }) {
                             </div>
                         </div>
                     </div>
-                </Sky>
+                </Canvas>
                 <SheetContent
                     side="right"
                     aria-label="Site navigation"
@@ -284,10 +286,7 @@ const styles = style.create({
         color: color.foreground,
         columnGap: "1.75rem",
         display: { default: "flex", [media.maxLg]: "none" },
-        fontFamily: font.code,
-        fontSize: "0.75rem",
-        letterSpacing: tracking.label,
-        textTransform: "uppercase",
+        fontSize: typeScale.small,
         insetInlineStart: "50%",
         position: "absolute",
         transform: "translateX(-50%)",
@@ -330,7 +329,6 @@ const styles = style.create({
         marginInlineStart: "auto",
     },
     install: {
-        boxShadow: { default: `2px 2px 0 ${swatch.accentSolid}`, ":active": "none" },
         backgroundColor: {
             default: color.foreground,
             ":hover": { default: null, [media.hover]: swatch.accentSolid },

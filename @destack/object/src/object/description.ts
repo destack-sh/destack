@@ -1,7 +1,7 @@
 import { Message } from "@destack/locale";
 import * as accessExports from "@destack/access";
 import { Policy, PolicySubject } from "@destack/access";
-import { TABLE, Table, DatabaseState } from "@destack/db";
+import { TABLE, Table, DatabaseState, Placeholder } from "@destack/db";
 import {
     defineKind,
     graph,
@@ -721,6 +721,10 @@ class Position {
         // write exported code as its export path, preserving its identity
         else if (exported !== undefined) {
             return { $export: exported };
+        }
+        // write a placeholder, such as `me.id` or a time, in the JSON form conditions read
+        else if (value instanceof Placeholder) {
+            return { placeholder: schema.string().parse(value.placeholder) };
         }
         // tag fields, methods and schemas by how they were built
         else if (value instanceof Field) {

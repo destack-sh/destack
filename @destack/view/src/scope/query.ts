@@ -1,7 +1,13 @@
 import { account, space, user } from "@destack/account/object";
 import { Moment } from "@destack/db";
-import { ObjectConnectionSet, type ObjectConnectionState, type ObjectType } from "@destack/object";
-import { present } from "@destack/schema";
+import {
+    type ActionContext,
+    type ObjectAppearance,
+    ObjectConnectionSet,
+    type ObjectConnectionState,
+    type ObjectType,
+} from "@destack/object";
+import { type JsonObject, present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import {
     ObjectCollection,
@@ -27,6 +33,7 @@ import { useContext } from "solid-js";
 import { useReplica } from "./replica.ts";
 import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
 import { isServer } from "../solid/component.ts";
+import { useLocale } from "../page/locale.ts";
 
 /** The span attribute with the items a query's value shows, one for a value of another shape. */
 const ITEMS_ATTRIBUTE = "destack.view.items";
@@ -84,14 +91,41 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     return Object.assign(value, { isComplete });
 }
 
+/** Read where the view's conditions and appearances run: for its person, at the current time. */
+export function useActionContext(): () => Pick<ActionContext, "subject" | "moment"> {
+    // read the person from the mount around the view, nobody outside one
+    const environment = useEnvironment();
+    const mount = useContext(ViewMountContext);
+    const person = mount?.context.user;
+    const subject =
+        person === undefined
+            ? undefined
+            : {
+                  packageId: person.packageId,
+                  type: person.type,
+                  scope: person.scope,
+                  id: person.id,
+              };
+
+    return () => ({ subject, moment: Moment.of(environment) });
+}
+
+/** Read how a type's objects look where the view shows them, their titles in its locale. */
+export function useAppearance(type: ObjectType): (row: JsonObject) => ObjectAppearance {
+    // read the person, the time and the locale once, where the view mounts
+    const context = useActionContext();
+    const locale = useLocale();
+
+    return (row) => type.appearance(row, context(), locale);
+}
+
 /** Read and call some object types on the replicas of their scopes, opening any as needed. */
 export function useClient<const Objects extends Readonly<Record<string, ObjectType>>>(
     objects: Objects,
     options: ScopeOptions = {},
 ): ObjectClient<Objects> {
     // take each type's replica, using it once it is open
-    const environment = useEnvironment();
-    const moment = () => Moment.of(environment);
+    const context = useActionContext();
     const replicas = new Map(
         Object.values(objects).map((object) => [object, useReplica(object, options)]),
     );
@@ -144,7 +178,7 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         ask: async (object, name, input) => (await opened(object)).$ask(object, name, input),
     };
 
-    return ObjectCollection.each(source, objects, moment);
+    return ObjectCollection.each(source, objects, context);
 }
 
 /** Follow a subscription that opens later, as one opened now. */

@@ -14,6 +14,7 @@ import {
     tablesOf,
 } from "../index.ts";
 import { space } from "./space.ts";
+import { relation } from "@destack/access";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -74,11 +75,43 @@ export const note = defineObject(
     { package: NOTES },
 );
 
+/** An edit of a note, recorded once as an event and readable by its editor. */
+export const edit = defineObject(
+    {
+        name: "edit",
+        plural: "edits",
+        title: t`${plural(argument("count"), { one: "Edit", other: "Edits" })}`,
+        scope: space,
+        storage: {
+            kind: "events",
+            flush: { maxAge: { hours: 1 }, maxRows: 1000 },
+            retention: { days: 30 },
+            delivery: "at-most-once",
+        },
+        fields: {
+            /** The principal who edited the note. */
+            editor: field.subject().caller(),
+            /** The note edited. */
+            note: field.reference(note),
+            /** The note's title after the edit. */
+            title: field.string(),
+            /** Nothing beyond the keys. */
+            data: field.json(schema.object({})),
+        },
+        access: { permissions: { read: relation("editor"), record: relation("editor") } },
+    },
+    (method) => ({
+        list: method.list("read"),
+        record: method.create("record", { fields: ["note", "title", "data"] }),
+    }),
+    { package: NOTES },
+);
+
 /** Notebooks and notes, with their sharing, trash and sync. */
 export const notesPackage = definePackage(
     {
         ...testIdentity,
-        objects: [notebook, note],
+        objects: [notebook, note, edit],
     },
     { package: NOTES },
 );

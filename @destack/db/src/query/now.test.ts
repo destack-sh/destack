@@ -51,17 +51,20 @@ test("read times by placeholder", () => {
     }).toEqual({ parsed: time, other: undefined });
 });
 
-test("bind times to a moment", () => {
+test("bind times to a moment and placeholders to values", () => {
     const condition = {
         dueAt: { lt: now.start("day") },
         OR: [{ seenAt: { gte: { placeholder: now.minus({ hours: 1 }).placeholder } } }],
         owner: { placeholder: "owner" },
+        name: { placeholder: "query" },
     };
 
-    expect(Condition.at(condition, VIENNA)).toEqual({
+    // bind the owner, leaving the placeholder without a value
+    expect(Condition.at(condition, VIENNA, { owner: "user-1" })).toEqual({
         dueAt: { lt: Date.UTC(2026, 10, 18, 23) },
         OR: [{ seenAt: { gte: NOON - 3_600_000 } }],
-        owner: { placeholder: "owner" },
+        owner: "user-1",
+        name: { placeholder: "query" },
     });
 });
 
@@ -69,9 +72,9 @@ test("write placeholders as JSON", () => {
     const condition = { dueAt: { lt: now.start("day") }, owner: { placeholder: "owner" } };
     const written = Condition.json(condition);
 
-    expect({ written, bound: Condition.at(written, VIENNA) }).toEqual({
+    expect({ written, bound: Condition.at(written, VIENNA, {}) }).toEqual({
         written: { dueAt: { lt: { placeholder: "now1_0_day" } }, owner: { placeholder: "owner" } },
-        bound: Condition.at(condition, VIENNA),
+        bound: Condition.at(condition, VIENNA, {}),
     });
 });
 
@@ -104,7 +107,7 @@ test("read and bind dates by placeholder", () => {
     expect({
         parsed: Now.parse(next.placeholder),
         written: condition,
-        bound: Condition.at(condition, VIENNA),
+        bound: Condition.at(condition, VIENNA, {}),
     }).toEqual({
         parsed: next,
         written: {

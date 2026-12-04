@@ -3,12 +3,13 @@ import { media } from "@destack/style/media.stylex";
 import { color, font, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 
-import { Sky } from "../effect/sky";
-import { Mark, planet } from "./mark";
+import { brand } from "@destack/theme/brand.stylex";
+import { Canvas } from "@destack/ui/canvas";
+import { Sky } from "@destack/ui/sky";
+import { clearCells } from "../effect/sky";
 import { tagline } from "../content/site";
 import { Entry, type Form } from "../home/entry/entry";
 import { lattice, rule } from "./lattice.stylex";
-import { headwordBox, headwordDot, headwordLetters } from "../content/generated/headword";
 import InstallIsland from "../islands/install";
 import {
     type Destination,
@@ -17,22 +18,7 @@ import {
     menu,
     socialDestinations,
 } from "./navigation";
-import { typeScale, tracking } from "./type.stylex";
-
-/** The headword's letters as a mask, so their hatching has the bands' pitch at every width. */
-const LETTERS_MASK = `url("data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${headwordBox.width} ${headwordBox.height}"><path d="${headwordLetters}"/></svg>`,
-)}")`;
-
-/** The mark's box across, scaled so its planet covers the headword's dot. */
-const DOT_MARK = (headwordDot.radius / planet.radius) * 2 * planet.centre.x;
-
-/** The mark standing in for the headword's dot, placed and sized in shares of the headword. */
-const DOT_PLANET = {
-    left: `${(headwordDot.x / headwordBox.width) * 100}%`,
-    top: `${(headwordDot.y / headwordBox.height) * 100}%`,
-    width: `${(DOT_MARK / headwordBox.width) * 100}%`,
-};
+import { typeScale } from "./type.stylex";
 
 /** The verb the footer closes on, in the sense of the whole universe. */
 const closing: Form = {
@@ -42,15 +28,13 @@ const closing: Form = {
     sense: { definition: "to program the universe", highlight: [], sentence: tagline },
 };
 
-/** Close every page with a colophon in the sky, ending on the headword flush with the bottom. */
+/** Close every page with a colophon on the night, ending on the sky over Zurich. */
 export function Footer() {
     return (
-        <footer data-component="SiteFooter" {...style.attrs(styles.root)}>
+        <footer data-component="SiteFooter" {...style.attrs(styles.root, clearCells)}>
             {/* mark the rails where the footer's top edge meets them */}
             <span aria-hidden="true" {...style.attrs(lattice.crossings, lattice.crossingsTop)} />
-            <Sky view="plate" xstyle={styles.band}>
-                {/* spread hairlines down from the footer's top edge, a stack coming apart */}
-                <span aria-hidden="true" {...style.attrs(lattice.stave)} />
+            <div {...style.attrs(styles.band)}>
                 <div {...style.attrs(lattice.frame, styles.colophon)}>
                     {/* the verb's dictionary entry, as each section heads with one */}
                     <Entry form={closing} anchor={null} />
@@ -77,33 +61,10 @@ export function Footer() {
                         <InstallIsland />
                     </div>
 
-                    {/* close on the headword itself, its ink touching every edge, the planet as its dot */}
-                    <div {...style.attrs(styles.poster)}>
-                        {/* hatch the letters like a cut face, at the pitch of every band */}
-                        <span
-                            aria-hidden="true"
-                            style={{ "mask-image": LETTERS_MASK }}
-                            {...style.attrs(styles.hatch)}
-                        />
-
-                        {/* outline the letters in a hairline of one width at every size */}
-                        <svg
-                            aria-hidden="true"
-                            viewBox={`0 0 ${headwordBox.width} ${headwordBox.height}`}
-                            {...style.attrs(styles.letterbox)}
-                        >
-                            <path
-                                d={headwordLetters}
-                                vector-effect="non-scaling-stroke"
-                                {...style.attrs(styles.letters)}
-                            />
-                        </svg>
-                        <span style={DOT_PLANET} {...style.attrs(styles.planet)}>
-                            <Mark xstyle={styles.mark} />
-                        </span>
-                    </div>
+                    {/* close on the sky as it stands now */}
+                    <Canvas painter={Sky.zurich.plate} xstyle={[Sky.ground, styles.sky]} />
                 </div>
-            </Sky>
+            </div>
         </footer>
     );
 }
@@ -141,6 +102,8 @@ const styles = style.create({
         position: "relative",
         width: "100%",
         zIndex: 1,
+        backgroundColor: brand.space,
+        colorScheme: "dark",
     },
     band: {
         minHeight: measure.bar,
@@ -149,7 +112,7 @@ const styles = style.create({
         color: color.foreground,
         containerType: "inline-size",
         fontFamily: font.text,
-        paddingBlockStart: `calc(${rule.staveHeight} + 1rem)`,
+        paddingBlockStart: "2.5rem",
     },
     cell: {
         alignContent: "start",
@@ -185,13 +148,10 @@ const styles = style.create({
     },
     heading: {
         color: `color-mix(in srgb, ${color.foreground} 55%, transparent)`,
-        fontFamily: font.code,
         fontSize: typeScale.label,
         fontWeight: weight.regular,
-        letterSpacing: tracking.label,
         margin: 0,
         marginBlockEnd: "0.25rem",
-        textTransform: "uppercase",
     },
     link: {
         color: {
@@ -201,36 +161,8 @@ const styles = style.create({
         fontSize: typeScale.body,
         textDecorationLine: "none",
     },
-    poster: {
-        backgroundImage: rule.band,
-        backgroundRepeat: "no-repeat",
-        backgroundSize: `100% ${rule.bandHeight}`,
+    sky: {
         gridColumn: "1 / -1",
-        position: "relative",
-    },
-    letterbox: {
-        display: "block",
-        position: "relative",
-        width: "100%",
-    },
-    planet: {
-        position: "absolute",
-        transform: "translate(-50%, -50%)",
-    },
-    mark: {
-        height: "auto",
-        width: "100%",
-    },
-    hatch: {
-        backgroundImage: rule.band,
-        inset: 0,
-        maskRepeat: "no-repeat",
-        maskSize: "100% 100%",
-        position: "absolute",
-    },
-    letters: {
-        fill: "none",
-        stroke: color.foreground,
-        strokeWidth: stroke.border,
+        blockSize: { default: "18rem", [media.maxMd]: "12rem" },
     },
 });

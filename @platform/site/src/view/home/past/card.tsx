@@ -9,7 +9,7 @@ import { AgentAvatar, isAgent } from "../figure/agent";
 import { Glyph } from "../figure/glyph";
 import { media } from "@destack/style/media.stylex";
 import { screen } from "../../layout/screen.stylex";
-import { typeScale, tracking } from "../../layout/type.stylex";
+import { typeScale } from "../../layout/type.stylex";
 
 /** The height of a card: five hole rows, kept between a readable least and a most. */
 const cardHeight = `clamp(2.75rem, calc(${measure.cellRow} * 5), 4rem)`;
@@ -429,12 +429,9 @@ const styles = style.create({
         alignItems: { default: null, [media.maxMd]: "center" },
     },
     role: {
-        fontFamily: font.code,
         fontSize: typeScale.label,
         fontWeight: 400,
-        letterSpacing: tracking.label,
         opacity: 0.78,
-        textTransform: "uppercase",
     },
     label: {
         fontSize: { default: typeScale.small, [media.maxMd]: typeScale.label },

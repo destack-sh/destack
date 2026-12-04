@@ -71,6 +71,9 @@ const START_MILLISECONDS = 60_000;
 /** How a failed instance restarts: a second, doubling, at most a minute apart. */
 const RESTART = RetryPolicy.of({ maximumInterval: 60_000 });
 
+/** How long an instance runs before its restarts reset: ten minutes, as Kubernetes waits. */
+const STABLE_MILLISECONDS = 600_000;
+
 /** What a machine runs deployments with: its identity, its runtimes and its builds. */
 export interface DeploymentOptions {
     /** The machine serving the spaces. */
@@ -540,9 +543,15 @@ class InstanceReconciler {
                 changed.then(() => undefined),
             ]);
             if (exit !== undefined) {
+                // restart one that ran stably as if it never failed before
+                const stoppedAt = clock.now();
+                const isStable =
+                    recorded.startedAt !== null &&
+                    stoppedAt - recorded.startedAt >= STABLE_MILLISECONDS;
                 await this.#observe(recorded, {
                     status: "failed",
-                    stoppedAt: clock.now(),
+                    ...(isStable ? { restarts: 0 } : {}),
+                    stoppedAt,
                     ready: ["false", "Exited", InstanceExit.describe(exit)],
                 });
             }

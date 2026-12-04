@@ -5,6 +5,7 @@ import { PackageError } from "../error/index.ts";
 import { DevelopmentPath } from "../origin/origin.ts";
 import { dirname, join } from "node:path/posix";
 import { pathToFileURL } from "node:url";
+import type { Program } from "./program.ts";
 
 /** The keys Vite's server transform reads a module's context by, in parameter order. */
 const CONTEXT_KEYS = [
@@ -25,6 +26,9 @@ const ID_PREFIX = "/@id/";
 
 /** The lines an evaluated body starts below its function's head, which source maps count. */
 const START_OFFSET = 2;
+
+/** The HTTP status of a server not serving yet, Service Unavailable (RFC 9110). */
+const UNAVAILABLE_STATUS = 503;
 
 /** An environment's answer to an invocation: its result, or its error. */
 const Result = schema.union([
@@ -56,6 +60,10 @@ export class ModuleRunner {
     readonly #send: (path: string, options: RequestInit) => Promise<Response>;
     /** The environment of the development server whose modules it runs. */
     readonly #environment: string;
+    /** The running program, whose own instances answer the packages it shares. */
+    readonly #program: Program;
+    /** The directory other packages resolve from, as a build's entry resolves them. */
+    readonly #directory: string;
     /** Each module's exports, set before it evaluates so circular imports read them. */
     readonly #exports = new Map<string, ModuleExports>();
     /** Each module's evaluation, by its identifier. */
@@ -67,34 +75,80 @@ export class ModuleRunner {
     constructor(
         send: (path: string, options: RequestInit) => Promise<Response>,
         environment: string,
+        program: Program,
+        directory: string,
     ) {
+        // set the transport, the environment and how other packages resolve
         this.#send = send;
         this.#environment = environment;
+        this.#program = program;
+        this.#directory = directory;
     }
 
-    /** Run an update at each change of the environment's modules, until the signal aborts. */
+    /** Load at the first open of the environment's updates, then at each later open and change. */
     async follow(signal: AbortSignal, update: () => Promise<void>): Promise<void> {
-        // open the environment's update stream
+        // open before the first load, so no change between the two goes unseen
+        let isLoaded = false;
+        while (!signal.aborted) {
+            const body = await this.#open(signal);
+
+            // load at the first open, even a refused one, then at each reconnect, as Vite reloads
+            if (body !== undefined || !isLoaded) {
+                await update();
+                isLoaded = true;
+            }
+
+            // then update at each change until the stream ends
+            if (body !== undefined) {
+                await this.#read(body, update);
+            }
+        }
+    }
+
+    /** Open the environment's update stream, nothing while its server is unavailable. */
+    async #open(signal: AbortSignal): Promise<ReadableStream<Uint8Array> | undefined> {
+        // ask for the stream, after the pauses the call already waited
         const answered = await this.#call(`${DevelopmentPath.events}${this.#environment}`, {
             signal,
         });
         const { body } = answered;
-        if (!answered.ok || body === null) {
+
+        // answer nothing while its server is unavailable
+        // NOTE #Robustness: a 503 without Retry-After asks again at once; every development 503 carries one
+        if (answered.status === UNAVAILABLE_STATUS) {
+            await body?.cancel();
+
+            return undefined;
+        }
+        // refuse any other failed answer
+        else if (!answered.ok || body === null) {
             throw PackageError.of(
                 "DEVELOPMENT_BROKEN",
                 `development updates answered '${answered.status}'`,
             );
         }
 
-        // update once per chunk carrying changes
+        return body;
+    }
+
+    /** Update once per chunk carrying changes, until the stream ends or its server closes it. */
+    async #read(body: ReadableStream<Uint8Array>, update: () => Promise<void>): Promise<void> {
+        // split the stream into events
         const decoder = new TextDecoder();
         let pending = "";
-        for await (const chunk of body) {
-            pending += decoder.decode(chunk, { stream: true });
-            const events = pending.split("\n\n");
-            pending = events.pop() ?? "";
-            if (events.some((event) => event.startsWith("data:"))) {
-                await update();
+        try {
+            for await (const chunk of body) {
+                pending += decoder.decode(chunk, { stream: true });
+                const events = pending.split("\n\n");
+                pending = events.pop() ?? "";
+                if (events.some((event) => event.startsWith("data:"))) {
+                    await update();
+                }
+            }
+        } catch (error) {
+            // end at a closed socket, failing on anything else
+            if (!Failure.isUnavailable(error)) {
+                throw error;
             }
         }
     }
@@ -171,11 +225,19 @@ export class ModuleRunner {
             return partial !== undefined && stack.includes(known) ? partial : await evaluating;
         }
 
-        // import external modules directly, else fetch the module
+        // import external modules and packages the program shares directly, else fetch the module
         const options = { cached: false, startOffset: START_OFFSET };
-        const module = ModuleRunner.#isExternal(url)
-            ? { externalize: url, type: "builtin" }
-            : Module.parse(await this.#invoke("fetchModule", [url, importer, options]));
+        const isShared = isPackage && this.#program.shares(url);
+        const fetched =
+            ModuleRunner.#isExternal(url) || isShared
+                ? { externalize: url, type: "builtin" }
+                : Module.parse(await this.#invoke("fetchModule", [url, importer, options]));
+
+        // import another package the server keeps external at its build, not at its source
+        const module =
+            isPackage && !isShared && "externalize" in fetched
+                ? { externalize: this.#resolve(url), type: fetched.type }
+                : fetched;
         const id = "externalize" in module ? module.externalize : module.id;
         this.#ids.set(url, id);
 
@@ -199,9 +261,11 @@ export class ModuleRunner {
         importer: string | undefined,
         stack: readonly string[],
     ): Promise<ModuleExports> {
-        // import a builtin, or a dependency at the file the server resolved it to from the app's root
+        // import a package the program shares as its instance, else a builtin or a build natively
         if ("externalize" in module) {
-            const imported = await ModuleRunner.#importNative(module.externalize, stack);
+            const imported = this.#program.shares(module.externalize)
+                ? await this.#program.module(module.externalize)
+                : await ModuleRunner.#importNative(module.externalize, stack);
             const exports = ModuleRunner.#exportsOf(imported, id);
             this.#exports.set(id, exports);
 
@@ -251,6 +315,11 @@ export class ModuleRunner {
         return exports;
     }
 
+    /** Resolve another package to its build, as the build's own directory finds it. */
+    #resolve(specifier: string): string {
+        return pathToFileURL(this.#program.loader.resolve(specifier, this.#directory)).href;
+    }
+
     /** Import a module natively, naming its import chain when it cannot. */
     static async #importNative(specifier: string, stack: readonly string[]): Promise<unknown> {
         try {
@@ -259,7 +328,7 @@ export class ModuleRunner {
             return imported;
         } catch (cause) {
             throw new TypeError(
-                `dependency '${specifier}' not found: imported by '${stack.slice(0, -1).join("' < '")}'`,
+                `dependency '${specifier}' did not load: imported by '${stack.slice(0, -1).join("' < '")}': '${String(cause)}'`,
                 { cause },
             );
         }

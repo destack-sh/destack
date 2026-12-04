@@ -1,5 +1,5 @@
 import { media } from "@destack/style/media.stylex";
-import { color, font, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
+import { color, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 import { present } from "@destack/schema";
 import { Button } from "@destack/ui/button";
@@ -410,11 +410,8 @@ const styles = style.create({
         alignItems: "center",
         color: color.mutedForeground,
         display: "inline-flex",
-        fontFamily: font.code,
         fontSize: typeScale.label,
         gap: "0.5rem",
-        letterSpacing: tracking.label,
-        textTransform: "uppercase",
         whiteSpace: "nowrap",
     },
     card: {
@@ -493,11 +490,8 @@ const styles = style.create({
         color: color.mutedForeground,
         columnGap: "0.75rem",
         display: "flex",
-        fontFamily: font.code,
         fontSize: typeScale.label,
-        letterSpacing: tracking.label,
         margin: 0,
-        textTransform: "uppercase",
         whiteSpace: "nowrap",
         "::after": {
             borderBlockStartColor: color.border,

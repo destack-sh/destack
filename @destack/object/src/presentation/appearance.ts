@@ -1,5 +1,5 @@
 import { Hue } from "@destack/style";
-import { Condition, type Moment } from "@destack/db";
+import { ActionContext } from "../declare/template.ts";
 import { type JsonObject, schema, present } from "@destack/schema";
 import type { Localization } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
@@ -18,11 +18,11 @@ export interface ObjectAppearance {
 
 /** How an object looks, read from its row through its type's presentation. */
 export const ObjectAppearance = {
-    /** Read an object's appearance from its row at a moment, its title in a locale. */
+    /** Read an object's appearance from its row where it shows, its title in a locale. */
     of(
         type: ObjectType,
         row: JsonObject,
-        moment: Moment,
+        context: Pick<ActionContext, "subject" | "moment">,
         localization: Localization,
         key: string | undefined,
     ): ObjectAppearance {
@@ -39,7 +39,7 @@ export const ObjectAppearance = {
                 : "field" in colored
                   ? row[colored.field]
                   : colored.conditions.find((each) =>
-                        Condition.matches(each.where, type.table, row, moment),
+                        ActionContext.matches(each.where, type.table, row, context),
                     )?.swatch;
 
         return {

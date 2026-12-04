@@ -20,3 +20,19 @@ export const siteHome = defineScenario({
         },
     ],
 });
+
+/** Show the site's footer: its links on the night, then the sky at its foot. */
+export const siteFooter = defineScenario({
+    of: site,
+    interaction: viewInteraction,
+    name: "footer",
+    description: t`Show the site's footer: its links on the night, then the sky at its foot.`,
+    parameters: {},
+    when: [
+        {
+            focus: { role: "link", name: "Terms" },
+            then: [{ count: { role: "navigation", name: "Legal" }, is: 1 }],
+        },
+        { press: "End" },
+    ],
+});

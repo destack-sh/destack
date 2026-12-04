@@ -21,6 +21,7 @@ import { Page, type PageLine } from "./page.ts";
 import { BoardPage } from "./layout/board.ts";
 import { ListPage } from "./layout/list.ts";
 import { CalendarPage } from "./layout/calendar.ts";
+import { FeedPage } from "./layout/feed.ts";
 import { GalleryPage } from "./layout/gallery.ts";
 import { TablePage } from "./layout/table.ts";
 import { TimelinePage } from "./layout/timeline.ts";
@@ -116,13 +117,22 @@ export class Frame {
     readonly terminal: Surface;
     /** The moment drawn at, which near times read relative to and highlights compare with. */
     readonly now: number;
+    /** The person drawn for, whom conditions read as `me`, absent before anyone signs in. */
+    readonly person: ObjectReference | undefined;
     /** The objects the rows reference, which a person reads by title, none for a program. */
     readonly references: References;
 
-    /** Create a frame of a terminal, a moment and the referenced objects. */
-    constructor(terminal: Surface, now: number, references: References) {
+    /** Create a frame of a terminal, a moment, a person and the referenced objects. */
+    constructor(
+        terminal: Surface,
+        now: number,
+        person: ObjectReference | undefined,
+        references: References,
+    ) {
+        // draw on the terminal at the moment, for the person
         this.terminal = terminal;
         this.now = now;
+        this.person = person;
         this.references = references;
     }
 
@@ -135,9 +145,10 @@ export class Frame {
         // read no references for a program, which reads identifiers
         const { terminal } = context;
         const now = context.environment.clock.now();
+        const person = (await context.login())?.subject;
         const references = new Map<string, Map<string, Referenced>>();
         if (!terminal.isTerminal) {
-            return new Frame(terminal, now, references);
+            return new Frame(terminal, now, person, references);
         }
 
         // read each referenced type's objects through its noun, once for every column referring to it
@@ -180,7 +191,7 @@ export class Frame {
             }
         }
 
-        return new Frame(terminal, now, references);
+        return new Frame(terminal, now, person, references);
     }
 
     /** Read the identifier a reference field's value refers to, none for no value. */
@@ -274,13 +285,13 @@ export class Frame {
 
     /** Write a row's columns as cells, the title marked by its color, references titled. */
     cells(type: ObjectType, row: JsonObject, columns: readonly string[]): Cell[] {
-        // read the row's color at the frame's moment
+        // read the row's color for the frame's person at its moment
         const { terminal } = this;
         const moment = { now: this.now, timeZone: terminal.timeZone };
         const { color } = ObjectAppearance.of(
             type,
             row,
-            moment,
+            { subject: this.person, moment },
             terminal.localization,
             this.key(type, row),
         );
@@ -491,15 +502,17 @@ export class Frame {
             return this.table(rows, Frame.columns(type, layout), type);
         }
         const records =
-            layout.kind === "tree"
-                ? TreePage.records(this, rows, layout, type)
-                : layout.kind === "timeline"
-                  ? TimelinePage.records(this, rows, layout, type)
-                  : layout.kind === "board" || layout.kind === "list"
-                    ? BoardPage.records(this, rows, view, type)
-                    : layout.kind === "calendar"
-                      ? CalendarPage.records(this, rows, layout, type, window)
-                      : GalleryPage.records(this, rows, type);
+            layout.kind === "feed"
+                ? FeedPage.records(this, rows, view, type)
+                : layout.kind === "tree"
+                  ? TreePage.records(this, rows, layout, type)
+                  : layout.kind === "timeline"
+                    ? TimelinePage.records(this, rows, layout, type)
+                    : layout.kind === "board" || layout.kind === "list"
+                      ? BoardPage.records(this, rows, view, type)
+                      : layout.kind === "calendar"
+                        ? CalendarPage.records(this, rows, layout, type, window)
+                        : GalleryPage.records(this, rows, type);
 
         return records.map((record) => record.join("\t")).join("\n");
     }
@@ -528,6 +541,8 @@ export class Frame {
                 return TimelinePage.of(this, rows, layout, type);
             case "gallery":
                 return GalleryPage.of(this, rows, type);
+            case "feed":
+                return FeedPage.of(this, rows, view, type);
         }
     }
 

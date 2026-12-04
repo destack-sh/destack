@@ -1,4 +1,4 @@
-import { color, font, motion, swatch } from "@destack/theme/tokens.stylex";
+import { color, motion, swatch } from "@destack/theme/tokens.stylex";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { Icon } from "@destack/ui/icon";
@@ -16,7 +16,7 @@ import {
 import { For, type JSX } from "@destack/view";
 
 import { Favicon } from "./glyph";
-import { typeScale, tracking } from "../../layout/type.stylex";
+import { typeScale } from "../../layout/type.stylex";
 
 /** The mark of an option: a shape from the icon set in its tint, or the vendor's own picture. */
 export type OptionMark = { icon: string; tint: string } | { logo: string };
@@ -239,12 +239,9 @@ const styles = style.create({
         color: color.mutedForeground,
         display: "inline-flex",
         flexShrink: 0,
-        fontFamily: font.code,
         fontSize: typeScale.label,
         gap: "0.5rem",
-        letterSpacing: tracking.label,
         marginBlock: "-0.25rem",
-        textTransform: "uppercase",
     },
     trigger: {
         alignItems: "center",
@@ -347,9 +344,6 @@ const styles = style.create({
         gap: "0.5rem",
     },
     heading: {
-        fontFamily: font.code,
         fontSize: typeScale.label,
-        letterSpacing: tracking.label,
-        textTransform: "uppercase",
     },
 });

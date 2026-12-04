@@ -62,6 +62,9 @@ export const SHOW_VARIABLE = "DESTACK_TEST_SHOW";
 /** The variable listing the observations a run reads after each step, by file name. */
 export const OBSERVE_VARIABLE = "DESTACK_TEST_OBSERVE";
 
+/** The variable listing the axes a run plays each scenario across, as `path=value,value;...`. */
+export const MATRIX_VARIABLE = "DESTACK_TEST_MATRIX";
+
 /** The variable naming the space a run plays view scenarios in, as JSON, a preview when absent. */
 export const SPACE_VARIABLE = "DESTACK_TEST_SPACE";
 
@@ -152,6 +155,11 @@ function worldReporter(environment: Environment<"process">): Reporter {
 
     return {
         onTestCaseResult: (test: TestCase) => {
+            // report only a test that ran, as a skipped one has no diagnostic
+            if (test.result().state === "skipped") {
+                return;
+            }
+
             // read the worlds the test summarised, none when it passed in time
             const worlds: readonly WorldSummary[] = test.meta().worlds ?? [];
 

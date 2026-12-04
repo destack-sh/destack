@@ -1,4 +1,3 @@
-import { Condition, type Moment } from "@destack/db";
 import { PackageError, PackageId } from "@destack/package";
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
@@ -14,7 +13,7 @@ import {
     Variable,
 } from "./variable.ts";
 import { ActionInput, ActionInputDescription } from "./input.ts";
-import { type ActionContext, Template } from "./template.ts";
+import { ActionContext, Template } from "./template.ts";
 
 /** The input field of the object a call acts on. */
 const TARGET_FIELD = "id";
@@ -219,11 +218,11 @@ export class ActionCall {
         return taken.every(({ name }) => this.template.inputAt(name) !== undefined);
     }
 
-    /** Report whether the call applies to a row at a moment, by its target's condition. */
-    applies(row: JsonObject, moment: Moment): boolean {
+    /** Report whether the call applies to a row where it runs, by its target's condition. */
+    applies(row: JsonObject, context: Pick<ActionContext, "subject" | "moment">): boolean {
         const where = this.#where(this.target);
 
-        return where === undefined || Condition.matches(where, this.object.table, row, moment);
+        return where === undefined || ActionContext.matches(where, this.object.table, row, context);
     }
 
     /** Read the value a target has for an input, absent for one that sets no field of it. */
@@ -404,7 +403,7 @@ export class ActionCall {
                 if (
                     row === undefined ||
                     (where !== undefined &&
-                        !Condition.matches(where, type.table, row, runner.context.moment))
+                        !ActionContext.matches(where, type.table, row, runner.context))
                 ) {
                     throw ObjectError.of(
                         "CALL_BLOCKED",

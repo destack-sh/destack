@@ -13,6 +13,10 @@ import { useClient, useQuery } from "../scope/index.ts";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type ObjectReplica, ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
+import { createRouter, defineRoutes } from "../router/index.ts";
+import { httpStatus } from "../solid/component.ts";
+import { Site } from "../declare/site.ts";
+import { siteEndpoints } from "./metadata/index.ts";
 import { ViewServer } from "./server.ts";
 
 /** The package of the served view. */
@@ -48,6 +52,79 @@ const CONTEXT: ViewContext = {
     universe: "https://destack.example",
     catalogs: [],
 };
+
+/** The pages of the served site. */
+const PATHS = ["/", "/about/"];
+
+/** A static site of two pages, a not-found page and a sitemap. */
+const site = defineView(
+    {
+        name: "site",
+        title: t`Site`,
+        component: async () => ({
+            default: createRouter({
+                routes: defineRoutes([
+                    { path: "/", component: () => "Home" },
+                    { path: "/about", component: () => "About" },
+                    {
+                        path: "*path",
+                        component: () => {
+                            httpStatus(404);
+
+                            return "Missing";
+                        },
+                    },
+                ]),
+            }),
+        }),
+        render: {
+            mode: "static",
+            origin: "https://example.test",
+            pages: async () => ({
+                paths: PATHS,
+                notFound: "/missing",
+                endpoints: siteEndpoints({ sitemap: PATHS }),
+            }),
+        },
+    },
+    { package: tasks },
+);
+
+test("serve a site's paths as prerendered", async () => {
+    // render each route as the build prerenders it
+    const server = await ViewServer.open(site, {}, testHost());
+    const head = { script: "/view.js", stylesheets: [], preloads: [] };
+    const routes = Site.routes("https://example.test", await server.routes());
+    const prerendered = new Map(
+        await Promise.all(
+            routes.map(async (route) => {
+                const answer = await read(await server.respond(new Request(route.url), head, null));
+
+                return [route.path, answer] as const;
+            }),
+        ),
+    );
+
+    // serve paths as a visitor asks for them, at the installation's origin
+    const paths = ["/", "/about/", "/about", "/about/index.html", "/sitemap.xml", "/nowhere"];
+    const served = await Promise.all(
+        paths.map(async (path) =>
+            read(await server.serve(new Request(`https://site.space.example${path}`), head)),
+        ),
+    );
+
+    // answer each path with its route's prerendered page, a move, or the not-found page
+    const moved = { status: 307, location: "/about/", body: "" };
+    expect(served).toEqual([
+        prerendered.get("index.html"),
+        prerendered.get("about/index.html"),
+        moved,
+        moved,
+        prerendered.get("sitemap.xml"),
+        prerendered.get("404.html"),
+    ]);
+    expect([...prerendered.values()].map((answer) => answer.status)).toEqual([200, 200, 404, 200]);
+});
 
 test("prerender cross-origin links", async () => {
     // serve a page of Tasks
@@ -191,6 +268,15 @@ async function renderCards(
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
         mount,
     );
+}
+
+/** Read a response's status, location and body. */
+async function read(response: Response) {
+    return {
+        status: response.status,
+        location: response.headers.get("location"),
+        body: await response.text(),
+    };
 }
 
 /** Refuse what a render must not reach: another origin or store. */

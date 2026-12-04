@@ -11,6 +11,7 @@ import { Clock } from "@destack/environment";
 import {
     type SimulatedTelemetry,
     Simulation,
+    SimulationGlobals,
     type SimulationImage,
 } from "@destack/environment/simulation";
 import { type JsonValue, present, schema } from "@destack/schema";
@@ -18,12 +19,13 @@ import { dirname, join } from "node:path";
 import { Session } from "node:inspector/promises";
 import { OtlpExport } from "@destack/telemetry/otlp";
 import { isDeepStrictEqual } from "node:util";
-import { expect, inject, onTestFinished, test } from "vitest";
+import { afterAll, expect, inject, onTestFinished, test } from "vitest";
 import { testHost } from "../host/index.ts";
 import { SEED, TEST_START, testSimulationOptions } from "../world/world.ts";
 import { OBSERVE_VARIABLE } from "../config/config.ts";
 import { testImageStore } from "./image.ts";
 import type { TestTier } from "../config/tier.ts";
+import { Matrix } from "./matrix.ts";
 import { Recording } from "./recording.ts";
 
 /** The variable naming a run's baseline, the commit by default. */
@@ -86,6 +88,8 @@ export interface DriverType<Step = unknown, Observation = unknown, Instance = un
     readonly from: "image" | "replay";
     /** Whether the drivers render a scenario's `render`, such as one without an interaction. */
     readonly isRendering: boolean;
+    /** Whether drivers play side by side in one process, each in a world and a page of its own. */
+    readonly isConcurrent: boolean;
     /** The observations it saves to files, by file name such as `markup.html`. */
     readonly files: Readonly<Record<string, Observation>>;
     /** Start a driver on a scenario in a world at its start, replaying ephemeral steps. */
@@ -146,9 +150,15 @@ export const Driver = {
 
     /** Write a file of a scenario's run below the package, a data URL as its bytes. */
     async save(scenario: Scenario, name: string, value: JsonValue): Promise<string> {
-        // write below the scenario's directory
+        // write below the scenario's directory, and its matrix cell's within it
         const { files, process } = testHost();
-        const directory = join(process.workingDirectory, ARTIFACT_DIRECTORY, scenario.name);
+        const cell = Matrix.listed().cellOf(scenario);
+        const directory = join(
+            process.workingDirectory,
+            ARTIFACT_DIRECTORY,
+            scenario.name,
+            ...(cell === undefined ? [] : [cell.name]),
+        );
         await files.mkdir(directory, { recursive: true });
         const path = join(directory, name);
 
@@ -195,9 +205,12 @@ export const Driver = {
 
     /** Print how long a step or a part of a driver's start took, as the run goes. */
     report(scenario: Scenario, step: string, started: number): void {
+        // print the step with its scenario's cell, if the run has a matrix
         const { clock, process } = testHost();
         const seconds = ((clock.now() - started) / MILLISECONDS_PER_SECOND).toFixed(1);
-        process.stderr.writeSync(`${scenario.name}: ${step} ${seconds} s\n`);
+        const cell = Matrix.listed().cellOf(scenario);
+        const name = cell === undefined ? scenario.name : `${scenario.name} ${cell.name}`;
+        process.stderr.writeSync(`${name}: ${step} ${seconds} s\n`);
     },
 
     /** Start a driver of a type on a scenario, in a world restored at its start. */
@@ -206,7 +219,7 @@ export const Driver = {
         type: Type,
     ): Promise<Awaited<ReturnType<Type["start"]>>> {
         // open the world, disposed once the test finishes
-        const simulation = await worldOf(scenario, type);
+        const simulation = await worldOf(scenario, type, startOf(scenario));
         onTestFinished(() => simulation[Symbol.asyncDispose]());
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a type's start answers its own driver
@@ -294,13 +307,47 @@ export const Driver = {
     },
 };
 
-/** Play a scenario as a test, in a world restored at its start. */
+/** Play a scenario as a test in a world restored at its start, in each cell of the run's matrix. */
 export function testScenario(scenario: Scenario, types: readonly DriverType[]): void {
+    // pick its driver by its interaction, then read the run's tier and matrix
     const interaction = present(scenario.interaction, `the interaction of '${scenario.name}'`);
     const type = driverOf(interaction, scenario.name, types);
+    const tier = present(inject("tier"), "a test tier");
+    const matrix = Matrix.listed();
+
+    // play it once without a matrix
+    if (matrix.axes.length === 0) {
+        testOnce(scenario, type, tier);
+    }
+    // refuse a bench's matrix, whose measurements one cell alone compares
+    else if (tier === "bench") {
+        throw new TypeError(`scenario '${scenario.name}' is invalid: a bench plays no matrix`);
+    }
+    // play each cell as a test of its own, side by side where the drivers allow, then sheet their pictures
+    else {
+        const cells = matrix.scenarios(scenario).map((each) => ({ ...each, name: each.cell.name }));
+        const options = { concurrent: type.isConcurrent };
+        test.for(cells)(`${scenario.name} $name`, options, async (cell, context) => {
+            const played = await playthrough(cell.scenario, type, tier);
+            context.expect({ failures: played.failures, errors: played.errors }).toEqual({
+                failures: [],
+                errors: [],
+            });
+        });
+        afterAll(async () => {
+            const { process } = testHost();
+            const directory = join(process.workingDirectory, ARTIFACT_DIRECTORY);
+            for (const path of await matrix.sheet(scenario, directory)) {
+                process.stderr.writeSync(`${scenario.name}:   sheet ${path}\n`);
+            }
+        });
+    }
+}
+
+/** Play a scenario once as a test, saving a bench's results and replaying its seed when asked. */
+function testOnce(scenario: Scenario, type: DriverType, tier: TestTier): void {
     test(scenario.name, async () => {
         // play it and save a bench's results, again in a fresh world for each counted run
-        const tier = present(inject("tier"), "a test tier");
         const first = await playthrough(scenario, type, tier);
         const { variables } = testHost().process;
         if (tier === "bench") {
@@ -372,20 +419,33 @@ function renderingType(types: readonly DriverType[]): DriverType {
     return type;
 }
 
-/** Open a world at a scenario's start: its start's image restored, else a fresh world. */
-async function worldOf(scenario: Scenario, type: DriverType): Promise<Simulation> {
+/** Open a world at a scenario's start and moment: its start's image, else a fresh world. */
+async function worldOf(scenario: Scenario, type: DriverType, start: number): Promise<Simulation> {
     // start from nothing for a driver replaying the scenario it continues, else restore its image
     if (scenario.from === undefined || type.from === "replay") {
-        return new Simulation({ ...testSimulationOptions(), seed: SEED, start: TEST_START });
+        return new Simulation({ ...testSimulationOptions(), seed: SEED, start });
     }
-    const image = await imageOf(scenario.from, type);
+    const image = await imageOf(scenario.from, type, start);
 
     return Simulation.restore(image, scenario.name, testSimulationOptions());
 }
 
-/** Read a scenario's end image, playing it once into the run's store. */
-async function imageOf(scenario: Scenario, type: DriverType): Promise<SimulationImage> {
-    const key = `${scenario.package.name}/${scenario.name}`;
+/** Read the moment a scenario's world starts at: its `start` global, else the run's own. */
+function startOf(scenario: Scenario): number {
+    // read the world's globals among the display globals beside them
+    const { start } = SimulationGlobals.loose().parse(scenario.globals ?? {});
+
+    return start === undefined ? TEST_START : Date.parse(start);
+}
+
+/** Read a scenario's end image from a world at a moment, playing it once into the run's store. */
+async function imageOf(
+    scenario: Scenario,
+    type: DriverType,
+    start: number,
+): Promise<SimulationImage> {
+    // key it by the scenario and the moment its world starts at
+    const key = `${scenario.package.name}/${scenario.name}@${new Date(start).toISOString()}`;
 
     return (await testImageStore()).image(key, async (directory) => {
         // fail a build that runs past the deadline, as a stalled world never settles
@@ -398,7 +458,7 @@ async function imageOf(scenario: Scenario, type: DriverType): Promise<Simulation
                 () => new Promise<never>(() => {}),
             );
         try {
-            return await Promise.race([build(scenario, type, directory), stalled]);
+            return await Promise.race([build(scenario, type, start, directory), stalled]);
         } finally {
             deadline.abort();
         }
@@ -409,10 +469,11 @@ async function imageOf(scenario: Scenario, type: DriverType): Promise<Simulation
 async function build(
     scenario: Scenario,
     type: DriverType,
+    start: number,
     directory: string,
 ): Promise<SimulationImage> {
     // play it in a world at its start, refusing a failed play
-    await using simulation = await worldOf(scenario, type);
+    await using simulation = await worldOf(scenario, type, start);
     await using driver = await type.start(scenario, simulation);
     const played = await Driver.play(driver, scenario, {
         tier: "scenario",
@@ -434,9 +495,10 @@ async function playthrough(
     type: DriverType,
     tier: TestTier,
 ): Promise<Playthrough> {
-    // start the driver in a world at the scenario's start
+    // start the driver in a world at the scenario's start, both disposed once played
     const started = testHost().clock.now();
-    await using driver = await Driver.start(scenario, type);
+    await using simulation = await worldOf(scenario, type, startOf(scenario));
+    await using driver = await type.start(scenario, simulation);
     Driver.report(scenario, "start", started);
 
     return await Driver.play(driver, scenario, { tier, files: type.files });

@@ -16,11 +16,10 @@
         "lint": "destack-check check src build scripts content.ts",
         "test": "bun run scripts/test-markdown.ts",
         "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p build/tsconfig.json --noEmit",
-        "generate": "bun run scripts/generate-pricing.ts && bun run scripts/generate-headword.ts",
+        "generate": "bun run scripts/generate-pricing.ts",
         "generate-icons": "bun run scripts/generate-icons.ts",
-        "generate-sky": "bun run scripts/generate-sky.ts",
         "clean": "rm -rf .generated .vinxi .output dist",
-        "generate-check": "bun run scripts/generate-pricing.ts --check && bun run scripts/generate-headword.ts --check"
+        "generate-check": "bun run scripts/generate-pricing.ts --check"
     },
     "dependencies": {
         "@destack/code": "workspace:*",

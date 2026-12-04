@@ -11,12 +11,6 @@ import { useLocale } from "../page/locale.ts";
 import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
 
-/** The most characters an item's text shows, as an editor's status items stay one short phrase. */
-export const STATUS_TEXT = 48;
-
-/** The most characters a row's value at its end shows, such as `1h 12m` or `1,204 / 3,000`. */
-export const STATUS_META = 16;
-
 /** How far a status's work has come: a share from 0 to 1, or indeterminate as a spinner shows. */
 export const StatusProgress = schema.union([
     schema.number().min(0).max(1),
@@ -33,13 +27,13 @@ export type StatusTone = schema.Infer<typeof StatusTone>;
 /** One row of a status's panel, such as one running workflow. */
 export const StatusRow = schema.object({
     /** What it shows, in the person's language. */
-    text: schema.string().min(1).max(STATUS_TEXT),
+    text: schema.string().min(1),
     /** Its icon from the icon set, none without one. */
     icon: IconName.exactOptional(),
     /** One muted line below its text, such as how many items are done, none without one. */
-    detail: schema.string().min(1).max(STATUS_TEXT).exactOptional(),
+    detail: schema.string().min(1).exactOptional(),
     /** A short value at its end, such as the time it ran, else its share where it has one. */
-    meta: schema.string().min(1).max(STATUS_META).exactOptional(),
+    meta: schema.string().min(1).exactOptional(),
     /** How far its work has come, none for work without progress. */
     progress: StatusProgress.exactOptional(),
     /** How much it asks for attention, the default without one. */
@@ -53,7 +47,7 @@ export type StatusRow = schema.Infer<typeof StatusRow>;
 /** What a status shows now: its text, icon, tone and progress, and what a click does. */
 export const StatusContent = schema.object({
     /** What it shows, in the person's language. */
-    text: schema.string().min(1).max(STATUS_TEXT),
+    text: schema.string().min(1),
     /** Its icon from the icon set, none without one. */
     icon: IconName.exactOptional(),
     /** How much it asks for attention, the default without one. */

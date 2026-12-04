@@ -382,7 +382,7 @@ A status shows these fields.
 
 | Field           | What it is                                                       |
 | --------------- | ---------------------------------------------------------------- |
-| `text`          | the text, at most `STATUS_TEXT` characters                       |
+| `text`          | the text, which the bar clips to one short phrase                |
 | `icon`          | an icon of the icon set                                          |
 | `tone`          | `default`, `warning` or `danger`                                 |
 | `progress`      | a share from 0 to 1, or `indeterminate`                          |

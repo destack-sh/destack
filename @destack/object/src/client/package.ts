@@ -15,7 +15,7 @@ import type { Environment } from "@destack/environment";
 import type { ObjectType } from "../object/object.ts";
 
 /** The longest a call waits for a starting server. */
-const STARTING_WAIT_MILLISECONDS = 10_000;
+export const STARTING_WAIT_MILLISECONDS = 10_000;
 
 /** The options of a client. */
 export type ClientOptions<Context extends ClientContext = Record<never, never>> =

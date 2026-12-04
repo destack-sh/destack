@@ -2915,7 +2915,10 @@ export class Space {
 
         // retry once a build the space's forges cannot answer yet arrives, as an image pull backs off
         if (unavailable.length > 0) {
-            throw new Error(`space '${this.id}' waits for builds '${unavailable.join(", ")}'`);
+            throw StackError.of(
+                "BUILD_UNAVAILABLE",
+                `space '${this.id}' is unavailable: waits for builds '${unavailable.join(", ")}'`,
+            );
         }
     }
 
@@ -2948,6 +2951,14 @@ export class Space {
                     if (!isUnavailable) {
                         throw error;
                     }
+
+                    // log the build with its package, then note it
+                    this.machine.scope.log.info("destack.space.build.unavailable", {
+                        "destack.space.id": this.id,
+                        "destack.package.id": packageId,
+                        "destack.build.image": image,
+                        "error.message": failure.message,
+                    });
                     unavailable.push(image);
 
                     return undefined;

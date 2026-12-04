@@ -26,7 +26,6 @@ import {
     Expression,
     declareState,
     Search,
-    type Moment,
 } from "@destack/db";
 import { type DatabaseConnection, Transaction } from "@destack/db/database";
 import {
@@ -54,7 +53,7 @@ import { decisionTables } from "@destack/access";
 import { Observable } from "../client/observable.ts";
 import { RetryPolicy, type Clock, type Environment } from "@destack/environment";
 import * as sync from "@destack/sync";
-import * as syncDataflow from "@destack/sync/dataflow";
+import * as dataflow from "@destack/sync/dataflow";
 import { Failure } from "@destack/error";
 import { Branch, type BranchChange, BranchType } from "../branch/index.ts";
 import { type StoredStep, UndoStack, undoEntry } from "../client/undo.ts";
@@ -66,8 +65,9 @@ import {
     EXTERNAL_PUBLICATION,
     ObjectQueryInput,
     QUERIES_PUBLICATION,
+    type ObjectPublication,
 } from "../replica/replica.ts";
-import { ObjectKey, ObjectType, type ObjectStorage, type PermissionOf } from "../object/object.ts";
+import { ObjectKey, ObjectType, type PermissionOf } from "../object/object.ts";
 
 import type { FindResult } from "../query/item.ts";
 import { RelationGraph } from "../query/query.ts";
@@ -98,8 +98,8 @@ const CLIENT_FOLLOWER = "client";
 /** The follower of the keys a client follows forever, until released. */
 const FOREVER_FOLLOWER = "forever";
 
-/** The storages beside the durable replica: ephemeral and external replicas, and local objects. */
-const SEPARATE_STORAGES = ["ephemeral", "external", "local"] as const;
+/** The origin of a device's local objects, which no publication replicates to it. */
+const LOCAL_ORIGIN = "local";
 
 /** How long the local log retains changes: a minute, past any tab's catch-up. */
 const LOCAL_LOG_RETENTION = { minutes: 1 } as const;
@@ -157,8 +157,6 @@ class Replica<
     readonly $database: DatabaseConnection;
     /** The relations between the object types the client replicates, text types among them. */
     readonly #relations: RelationGraph;
-    /** Read the moment views bind their times at: the client's clock in its zone. */
-    readonly #moment = (): Moment => this.$context().moment;
     /** Read over the local replica and call the client's methods, for collections and tabs. */
     readonly $source: ObjectSource;
     /** The presentation of read rows' texts, each row and list presented once. */
@@ -170,13 +168,13 @@ class Replica<
     /** The principals whose partitions store the client's local objects: caller and client. */
     readonly #owners: readonly Subject[];
     /** The replica of the scope's durable objects. */
-    readonly $replica: syncDataflow.Replica;
+    readonly $replica: dataflow.Replica;
     /** The replica of the scope's ephemeral objects, absent when the client has none. */
-    readonly #ephemeral: syncDataflow.Replica | undefined;
+    readonly #ephemeral: dataflow.Replica | undefined;
     /** The replica of the scope's external objects, absent when the client has none. */
-    readonly #external: syncDataflow.Replica | undefined;
+    readonly #external: dataflow.Replica | undefined;
     /** The replica of the access rows the caller's checks read along the scope chain. */
-    readonly $access: syncDataflow.Replica;
+    readonly $access: dataflow.Replica;
     /** The node's queued mutations, predicted here and pushed to the remote. */
     readonly #outbox: Outbox;
     /** The scope's branch types, absent for a client without branches. */
@@ -194,7 +192,7 @@ class Replica<
     /** Whether the local objects live at the remote, as a tab's live at its device. */
     readonly #isLocalFollowed: boolean;
     /** The local feed of watched queries. */
-    readonly #local: syncDataflow.Feed;
+    readonly #local: dataflow.Feed;
     /** The options the client opened with, which its scope clients derive theirs from. */
     readonly #options: ObjectClientOptions<Objects>;
     /** The client whose store this client shares, absent for the client owning its store. */
@@ -258,7 +256,6 @@ class Replica<
         this.#connections = base === undefined ? new ObjectConnectionSet() : base.#connections;
         this.#connections.add(this.#remote.connection, this.#closing.signal);
         this.#isLocalFollowed = options.local === "followed";
-        const tables = Replica.#storedTables(this.$objects, "durable");
         this.$branch = options.branch;
         this.$store = base?.$store ?? this.#openStore(options);
         this.#outbox = present(this.$store.outbox, "the client's outbox");
@@ -287,37 +284,38 @@ class Replica<
         };
 
         // read the store's replicas of the scope: durable, ephemeral and external objects
-        this.$replica = new syncDataflow.Replica({
+        this.$replica = new dataflow.Replica({
             name: Shape.replicaName(QUERIES_PUBLICATION, options.scope),
             scope: options.scope,
-            tables,
+            tables: this.#tables(QUERIES_PUBLICATION),
         });
         this.#ephemeral = Replica.#separateReplica(
             EPHEMERAL_PUBLICATION,
             options.scope,
-            this.#stored("ephemeral"),
+            this.#tables(EPHEMERAL_PUBLICATION),
         );
         this.#external = Replica.#separateReplica(
             EXTERNAL_PUBLICATION,
             options.scope,
-            this.#stored("external"),
+            this.#tables(EXTERNAL_PUBLICATION),
         );
 
         // read the caller's access rows the store follows, and decide its checks over the replicas
         this.$access = this.$store.accessReplica(options.scope);
 
         // read every replica and the local objects through one local feed
-        const others = SEPARATE_STORAGES.flatMap((each) => this.#stored(each));
-        this.#local = new syncDataflow.Feed(
+        this.#local = new dataflow.Feed(
             options.database,
-            [...tables, ...others, sync.replicaResult],
+            [...this.$objects.map((object) => object.table), sync.replicaResult],
             {
                 upstream: this.#upstream(this.$objects),
             },
         );
 
         // give each object type its collection by key
-        const collections = ObjectCollection.each(this.$source, options.objects, this.#moment);
+        const collections = ObjectCollection.each(this.$source, options.objects, () =>
+            this.$context(),
+        );
         ObjectCollection.define(this, collections);
     }
 
@@ -400,36 +398,49 @@ class Replica<
         return object.storage !== "local" || this.#isLocalFollowed;
     }
 
-    /** List the tables of the client's objects of one storage. */
-    #stored(storage: ObjectStorage): Table[] {
-        return Replica.#storedTables(this.$objects, storage);
+    /** List the tables of the client's objects a publication replicates to it. */
+    #tables(publication: ObjectPublication): Table[] {
+        return this.$objects
+            .filter((object) => this.#origin(object) === publication)
+            .map((object) => object.table);
+    }
+
+    /** Read where a type's rows come from: the device for local objects, else their publication. */
+    #origin(object: ObjectType): ObjectPublication | typeof LOCAL_ORIGIN {
+        return object.storage === "local" ? LOCAL_ORIGIN : object.publication;
     }
 
     /** Measure each query through the replica with its root. */
-    #upstream(objects: readonly ObjectType[]): syncDataflow.Upstream {
-        // map tables to storages, events as durable, and storages to their replicas
-        const storages = new Map(
-            objects.map((object) => [
-                object.table,
-                object.storage === "events" ? "durable" : object.storage,
-            ]),
-        );
-        const upstreams = new Map<ObjectStorage, syncDataflow.Upstream>([
-            ["durable", this.$replica.upstream(this.$database, this.$prediction)],
+    #upstream(objects: readonly ObjectType[]): dataflow.Upstream {
+        // map tables to origins, and publications to their replicas
+        const origins = new Map(objects.map((object) => [object.table, this.#origin(object)]));
+        const upstreams = new Map<ObjectPublication, dataflow.Upstream>([
+            [QUERIES_PUBLICATION, this.$replica.upstream(this.$database, this.$prediction)],
             ...(this.#ephemeral === undefined
                 ? []
-                : [["ephemeral", this.#ephemeral.upstream(this.$database, undefined)] as const]),
+                : [
+                      [
+                          EPHEMERAL_PUBLICATION,
+                          this.#ephemeral.upstream(this.$database, undefined),
+                      ] as const,
+                  ]),
             ...(this.#external === undefined
                 ? []
-                : [["external", this.#external.upstream(this.$database, undefined)] as const]),
+                : [
+                      [
+                          EXTERNAL_PUBLICATION,
+                          this.#external.upstream(this.$database, undefined),
+                      ] as const,
+                  ]),
         ]);
         const readSource = (node: sync.Node) => {
-            // measure a root's query through its storage's replica, refusing a storage without one
-            const storage = storages.get(Replica.#rootOf(node).table) ?? "durable";
-            const upstream = upstreams.get(storage);
+            // measure a root's query through its publication's replica, refusing one without
+            const origin = origins.get(Replica.#rootOf(node).table);
+            const upstream =
+                origin === undefined || origin === LOCAL_ORIGIN ? undefined : upstreams.get(origin);
             if (upstream === undefined) {
                 throw new TypeError(
-                    `no ${storage} replica for table '${Replica.#rootOf(node).table[TABLE].sqlName}'`,
+                    `no '${origin}' replica for table '${Replica.#rootOf(node).table[TABLE].sqlName}'`,
                 );
             }
 
@@ -444,13 +455,13 @@ class Replica<
                     .map((upstream) => upstream.group(change))
                     .find((group) => group !== undefined),
             isMeasured: (node) => {
-                // measure here every node of local objects, and at the source only nodes within the root's storage
-                const storage = storages.get(Replica.#rootOf(node).table);
-                if (storage === "local") {
+                // measure here every node of local objects, and at the source only nodes within the root's origin
+                const origin = origins.get(Replica.#rootOf(node).table);
+                if (origin === LOCAL_ORIGIN) {
                     return false;
                 }
                 for (let at: sync.Node | undefined = node; at !== undefined; at = at.parent) {
-                    if (storages.get(at.table) !== storage) {
+                    if (origins.get(at.table) !== origin) {
                         return false;
                     }
                 }
@@ -546,7 +557,7 @@ class Replica<
 
     /** Write a branch's rows from the client's replica over its other rows. */
     /** What the replicas show over their homes' rows: queued mutations and the branch. */
-    get $prediction(): syncDataflow.Prediction {
+    get $prediction(): dataflow.Prediction {
         return this.#outbox.prediction;
     }
 
@@ -628,10 +639,9 @@ class Replica<
         readonly replicated: Table[];
         readonly local: Table[];
     } {
-        const local = Replica.#storedTables(
-            new RelationGraph(Object.values(objects)).objects,
-            "local",
-        );
+        const local = new RelationGraph(Object.values(objects)).objects
+            .filter((object) => object.storage === "local")
+            .map((object) => object.table);
 
         return {
             replicated: Replica.tables(objects).filter((table) => !local.includes(table)),
@@ -975,7 +985,7 @@ class Replica<
             throw new TypeError(`object '${object.name}' unknown to the client`);
         }
 
-        return ObjectCollection.of(this.$source, object, this.#moment);
+        return ObjectCollection.of(this.$source, object, () => this.$context());
     }
 
     /** Call an object type's method that reads by name at its home, refusing a local object's. */
@@ -1189,7 +1199,7 @@ class Replica<
         return name;
     }
 
-    /** Split a query of a known type by storage, and compile it whole. */
+    /** Split a query of a known type by origin, and compile it whole. */
     #prepare(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
@@ -1199,7 +1209,7 @@ class Replica<
             throw new TypeError(`object '${object.name}' unknown to the client`);
         }
 
-        // split it by storage, and compile it whole
+        // split it by origin, and compile it whole
         const split = this.#split(object, query);
         const whole = ObjectQueryInput.parse({
             object: object.name,
@@ -1235,7 +1245,7 @@ class Replica<
         // read other groups through their replica, durable ones predicted
         const isDurable = object.storage === "durable";
 
-        return await this.#pickReplica(object.storage).results(
+        return await this.#replica(object.publication).results(
             this.$database,
             name,
             query,
@@ -1568,11 +1578,8 @@ class Replica<
     async #items(name: string, query: sync.Query): Promise<readonly Item[]> {
         const read = await this.#read(query);
 
-        return await this.#local.read(
-            { [name]: read },
-            syncDataflow.EVERYONE,
-            undefined,
-            (dataflow) => dataflow.read(name),
+        return await this.#local.read({ [name]: read }, dataflow.EVERYONE, undefined, (flow) =>
+            flow.read(name),
         );
     }
 
@@ -1580,36 +1587,35 @@ class Replica<
     async #results(name: string, query: sync.Query): Promise<readonly sync.AggregateGroup[]> {
         const read = await this.#read(query);
 
-        return await this.#local.read(
-            { [name]: read },
-            syncDataflow.EVERYONE,
-            undefined,
-            (dataflow) => dataflow.results(name),
+        return await this.#local.read({ [name]: read }, dataflow.EVERYONE, undefined, (flow) =>
+            flow.results(name),
         );
     }
 
-    /** Split a query by storage: its storage's query, and key lookups of the other's rows. */
+    /** Split a query by origin: its origin's query, and key lookups of other origins' rows. */
     #split(
         object: ObjectType,
         options: Omit<ObjectQueryInput, "object" | "package">,
     ): StorageQuery {
         // require conditions relating one storage
         const { with: included, extras, columns: _columns, ...query } = options;
-        this.#requireOneStorage(object, query.where ?? {}, extras ?? {});
+        this.#requireOneOrigin(object, query.where ?? {}, extras ?? {});
         const lookups: Lookup[] = [];
 
         // take same-storage extras, and follow the rows other-storage extras measure by key
-        const sameStorage: Record<string, Expression> = {};
+        const sameOrigin: Record<string, Expression> = {};
         const measured = new Set<string>();
         for (const [name, expression] of Object.entries(extras ?? {})) {
             const vias = [...Expression.lookups(expression), ...Expression.rollups(expression)].map(
                 ({ via }) => via,
             );
             const foreign = vias.filter(
-                (via) => this.#relations.related(object, via).object.storage !== object.storage,
+                (via) =>
+                    this.#origin(this.#relations.related(object, via).object) !==
+                    this.#origin(object),
             );
             if (foreign.length === 0) {
-                sameStorage[name] = expression;
+                sameOrigin[name] = expression;
             }
             for (const via of foreign.filter((entry) => !measured.has(entry))) {
                 measured.add(via);
@@ -1622,7 +1628,7 @@ class Replica<
         const expanded = this.#relations.expand(object, included) ?? {};
         for (const [name, relation] of FindOptions.includes({ with: expanded })) {
             const joined = this.#relations.related(object, name);
-            if (joined.object.storage === object.storage) {
+            if (this.#origin(joined.object) === this.#origin(object)) {
                 const child = this.#split(joined.object, relation);
                 const { object: _object, package: _package, ...childOptions } = child.query;
                 nested[name] = childOptions;
@@ -1642,20 +1648,20 @@ class Replica<
                 object: object.name,
                 package: object.package.id,
                 ...query,
-                ...(Object.keys(sameStorage).length === 0 ? {} : { extras: sameStorage }),
+                ...(Object.keys(sameOrigin).length === 0 ? {} : { extras: sameOrigin }),
                 ...(Object.keys(nested).length === 0 ? {} : { with: nested }),
             }),
             lookups,
         };
     }
 
-    /** Look up the rows of another storage a relation joins by key. */
+    /** Look up the rows of another origin a relation joins by key. */
     #lookup(object: ObjectType, relation: string, options: FindOptions): Lookup {
         const { object: target, relation: joined } = this.#relations.related(object, relation);
         if (joined.on.kind !== "key") {
             throw ObjectError.of(
                 "RELATION_BY_KEY_INVALID",
-                `relation '${relation}' of object ${object.name} is invalid: can only relate another storage by key`,
+                `relation '${relation}' of object ${object.name} is invalid: can only relate another origin by key`,
             );
         }
 
@@ -1668,17 +1674,19 @@ class Replica<
         };
     }
 
-    /** Refuse conditions relating objects of another storage. */
-    #requireOneStorage(object: ObjectType, where: Condition, extras: Extras): void {
+    /** Refuse conditions relating objects of another origin. */
+    #requireOneOrigin(object: ObjectType, where: Condition, extras: Extras): void {
         const stored = object.table[TABLE].condition(where);
         const relations = Predicate.relations(
             Condition.resolve(stored, Namespace.fields(object.table, { extras })),
         );
         for (const { via } of relations) {
-            if (this.#relations.related(object, via).object.storage !== object.storage) {
+            if (
+                this.#origin(this.#relations.related(object, via).object) !== this.#origin(object)
+            ) {
                 throw ObjectError.of(
-                    "RELATION_ACROSS_STORAGE_INVALID",
-                    `relation '${via}' of object ${object.name} is invalid: has another storage`,
+                    "RELATION_ACROSS_ORIGIN_INVALID",
+                    `relation '${via}' of object ${object.name} is invalid: has another origin`,
                 );
             }
         }
@@ -2083,19 +2091,17 @@ class Replica<
         return { object, name: call.method, method: object.method(call.method) };
     }
 
-    /** Pick a storage's replica, events beside durable rows, refusing one the client lacks. */
-    #pickReplica(storage: ObjectStorage): syncDataflow.Replica {
-        // pick the storage's replica
-        const replicas = {
-            durable: this.$replica,
-            events: this.$replica,
-            ephemeral: this.#ephemeral,
-            external: this.#external,
-            local: undefined,
+    /** Read a publication's replica, refusing one the client lacks. */
+    #replica(publication: ObjectPublication): dataflow.Replica {
+        // read the publication's replica
+        const replicas: Readonly<Record<ObjectPublication, dataflow.Replica | undefined>> = {
+            [QUERIES_PUBLICATION]: this.$replica,
+            [EPHEMERAL_PUBLICATION]: this.#ephemeral,
+            [EXTERNAL_PUBLICATION]: this.#external,
         };
-        const replica = replicas[storage];
+        const replica = replicas[publication];
         if (replica === undefined) {
-            throw new TypeError(`the client has no replica of ${storage} objects`);
+            throw new TypeError(`the client has no replica of the '${publication}' publication`);
         }
 
         return replica;
@@ -2127,18 +2133,13 @@ class Replica<
         );
     }
 
-    /** List the tables of the object types stored in one storage. */
-    static #storedTables(objects: readonly ObjectType[], storage: ObjectStorage): Table[] {
-        return objects.filter((object) => object.storage === storage).map((object) => object.table);
-    }
-
     /** Replicate some tables in a separate replica, absent for no tables. */
     static #separateReplica(
         name: string,
         scope: string,
         tables: readonly Table[],
-    ): syncDataflow.Replica | undefined {
-        return tables.length === 0 ? undefined : new syncDataflow.Replica({ name, scope, tables });
+    ): dataflow.Replica | undefined {
+        return tables.length === 0 ? undefined : new dataflow.Replica({ name, scope, tables });
     }
 
     /** Read the distinct keys of a lookup's parent rows, in their JSON form, sorted. */
@@ -2258,9 +2259,9 @@ interface Queued<Value> {
 interface StorageQuery {
     /** The object type. */
     readonly object: ObjectType;
-    /** The query its storage follows, without the includes of the other storage. */
+    /** The query its origin follows, without the includes of other origins. */
     readonly query: ObjectQueryInput;
-    /** The lookups of the other storage below the query's rows. */
+    /** The lookups of other origins below the query's rows. */
     readonly lookups: readonly Lookup[];
 }
 

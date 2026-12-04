@@ -1270,8 +1270,6 @@ const styles = style.create({
         color: chat.muted,
         fontSize: "0.625rem",
         fontWeight: 600,
-        letterSpacing: "0.04em",
-        textTransform: "uppercase",
     },
     code: {
         fontFamily: font.code,

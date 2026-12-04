@@ -100,7 +100,7 @@ import { type MountDeclaration, Package } from "../declare/package.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import * as sync from "@destack/sync";
-import * as syncDataflow from "@destack/sync/dataflow";
+import * as dataflow from "@destack/sync/dataflow";
 import { Shape, type RowShape } from "../replica/shape.ts";
 import { shapeFollower, STORE_FOLLOWER } from "../replica/follower.ts";
 import {
@@ -513,7 +513,7 @@ export class ObjectStore {
     /** What the process's jobs read beyond the database, which names the loop's position. */
     readonly #configuration: JsonValue;
     /** The feed serving every sync. */
-    readonly feed: syncDataflow.Feed;
+    readonly feed: dataflow.Feed;
     /** The claim type recording the names of the served objects' unique indexes. */
     readonly directory: UniverseDirectory | undefined;
     /** The memory store with the served ephemeral objects. */
@@ -710,7 +710,7 @@ export class ObjectStore {
             servers: given.servers,
             isolates: given.isolates ?? [],
         });
-        this.feed = new syncDataflow.Feed(given.database, this.#catalog.tables, {});
+        this.feed = new dataflow.Feed(given.database, this.#catalog.tables, {});
         this.#declare();
 
         // place the followed replicas, write ephemeral rows as one writer, and bound the replicas by the budget
@@ -1192,8 +1192,8 @@ export class ObjectStore {
     }
 
     /** The replica of the principal's access rows in a scope, which a predicting store follows. */
-    accessReplica(scope: string): syncDataflow.Replica {
-        return new syncDataflow.Replica({
+    accessReplica(scope: string): dataflow.Replica {
+        return new dataflow.Replica({
             name: `${ACCESS_PUBLICATION}:${scope}`,
             scope,
             tables: decisionTables,
@@ -4994,7 +4994,7 @@ export class ObjectStore {
             const subject = this.#follower(shape.subject);
             for (const query of shape.queries) {
                 const type = Shape.typeOf(query, this.#types);
-                const name = Shape.replicaName(Shape.publicationOf(type), shape.scope, subject);
+                const name = Shape.replicaName(type.publication, shape.scope, subject);
                 const group = groups.get(name) ?? new Map<string, Shape>();
                 group.set(canonicalize(query), {
                     scope: shape.scope,

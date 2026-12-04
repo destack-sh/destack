@@ -52,8 +52,8 @@ export function metadata(paths: readonly string[]): SiteMetadata {
             shortName: "Destack",
             description: tagline,
             display: "standalone",
-            backgroundColor: "#0b2029",
-            themeColor: "#0b2029",
+            backgroundColor: "#0f191e",
+            themeColor: "#0f191e",
             icons: [
                 { src: brand.icon180, sizes: "180x180", type: "image/png" },
                 { src: brand.icon256, sizes: "256x256", type: "image/png" },

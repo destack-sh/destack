@@ -1,4 +1,4 @@
-import { Now } from "@destack/db";
+import { Condition, type JsonCondition, Now, type OpenCondition, type Table } from "@destack/db";
 import { type JsonObject, JsonValue, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type { Moment } from "@destack/db";
@@ -7,6 +7,9 @@ import { type ActionValues, ME, SPACE, Variable } from "./variable.ts";
 
 /** The separator between an input's name and a field of its object in a variable's name. */
 const FIELD_SEPARATOR = ".";
+
+/** The name of the variable that reads the person's identifier, which conditions compare. */
+const ME_ID = `${ME}${FIELD_SEPARATOR}id`;
 
 /** The fields of an object that its reference has, which need no row. */
 const REFERENCE_FIELDS: ReadonlySet<string> = new Set(["packageId", "type", "scope", "id"]);
@@ -25,6 +28,40 @@ export interface ActionContext {
     /** The places around, the nearest first, none on a server. */
     readonly places: readonly Place[];
 }
+
+/** Bind and decide conditions where an action runs, reading its person and its time. */
+export const ActionContext = {
+    /** Bind a condition's times and the person's identifier, refusing `me` without a person. */
+    bind(
+        condition: OpenCondition,
+        context: Pick<ActionContext, "subject" | "moment">,
+    ): JsonCondition {
+        // bind the person's identifier where somebody is signed in
+        const { subject, moment } = context;
+        const values = subject === undefined ? {} : { [ME_ID]: subject.id };
+        const bound = Condition.at(condition, moment, values);
+
+        // refuse a condition still reading the person
+        const isPersonal = new Template(bound).variables.some((name) => Template.root(name) === ME);
+        if (isPersonal) {
+            throw new TypeError("variable 'me' has no person: nobody is signed in");
+        }
+
+        return bound;
+    },
+
+    /** Decide a condition on a row of a table where an action runs. */
+    matches(
+        condition: OpenCondition,
+        table: Table,
+        row: JsonObject,
+        context: Pick<ActionContext, "subject" | "moment">,
+    ): boolean {
+        const bound = ActionContext.bind(condition, context);
+
+        return Condition.matches(bound, table, row, context.moment, {});
+    },
+};
 
 /** What a template's variables read: the inputs' values, their objects' rows, and the context. */
 export interface TemplateContext {
@@ -61,24 +98,29 @@ export class Template {
         );
     }
 
+    /** List the names of the variables the template reads, times included. */
+    get variables(): string[] {
+        return Template.#variables(this.value);
+    }
+
     /** List the names of the inputs the template reads. */
     get inputs(): string[] {
-        const names = Template.#variables(this.value)
+        const names = this.variables
             .filter((variable) => Now.parse(variable) === undefined)
-            .map((variable) => Template.#root(variable));
+            .map((variable) => Template.root(variable));
 
         return [...new Set(names)].filter((name) => name !== ME && name !== SPACE);
     }
 
     /** List the names of the inputs whose objects' rows the template reads. */
     get reads(): string[] {
-        const names = Template.#variables(this.value)
+        const names = this.variables
             .filter((variable) => {
                 const field = Template.#field(variable);
 
                 return field !== undefined && !REFERENCE_FIELDS.has(field);
             })
-            .map((variable) => Template.#root(variable));
+            .map((variable) => Template.root(variable));
 
         return [...new Set(names)].filter((name) => name !== ME);
     }
@@ -114,7 +156,7 @@ export class Template {
     static #encoded(value: unknown): unknown {
         // write a variable or a time by its name, and each entry of a list or an object
         if (value instanceof Variable) {
-            return { placeholder: Variable.nameOf(value) };
+            return { placeholder: value.placeholder };
         } else if (value instanceof Now) {
             return { placeholder: value.placeholder };
         } else if (Array.isArray(value)) {
@@ -168,7 +210,7 @@ export class Template {
         const { values, rows } = context;
         const { subject, scope, moment } = context.context;
         const time = Now.parse(variable);
-        const root = Template.#root(variable);
+        const root = Template.root(variable);
         const value = root === ME ? subject : root === SPACE ? scope : values[root];
         const field = Template.#field(variable);
         if (time !== undefined) {
@@ -200,7 +242,7 @@ export class Template {
     }
 
     /** Read the name of the input a variable reads. */
-    static #root(variable: string): string {
+    static root(variable: string): string {
         return variable.split(FIELD_SEPARATOR, 1)[0] ?? variable;
     }
 

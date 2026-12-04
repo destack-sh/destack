@@ -4,6 +4,7 @@ export {
     RESULTS_VARIABLE,
     SHOW_VARIABLE,
     SPACE_VARIABLE,
+    MATRIX_VARIABLE,
     OBSERVE_VARIABLE,
     scenarioPlugin,
     type ProjectConfiguration,

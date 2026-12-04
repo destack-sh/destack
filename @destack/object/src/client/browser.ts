@@ -1,6 +1,5 @@
 import { type JsonObject, schema } from "@destack/schema";
 import { broadcastChannel } from "@destack/db/channel";
-import type { Moment } from "@destack/db";
 import { type Environment, waitAborted } from "@destack/environment";
 import type {} from "@destack/environment/browser";
 import { RequestId, type Subject } from "@destack/sync";
@@ -48,8 +47,6 @@ export class ChannelReplica<
     readonly $environment: Environment;
     /** Where the tab's collections read live at the device and call, predictions included. */
     readonly $source: ObjectSource;
-    /** Read the moment views bind their times at: the tab's clock in its zone. */
-    readonly #moment = (): Moment => this.$context().moment;
 
     /** The person's undo and redo at the device. */
     readonly $undoStack: ObjectReplica["$undoStack"];
@@ -105,7 +102,9 @@ export class ChannelReplica<
         this.$ready.catch(() => {});
 
         // give each object type its collection by key
-        const collections = ObjectCollection.each(this.$source, options.objects, this.#moment);
+        const collections = ObjectCollection.each(this.$source, options.objects, () =>
+            this.$context(),
+        );
         ObjectCollection.define(this, collections);
     }
 
@@ -148,7 +147,7 @@ export class ChannelReplica<
             throw new TypeError(`object '${object.name}' unknown to the tab`);
         }
 
-        return ObjectCollection.of(this.$source, object, this.#moment);
+        return ObjectCollection.of(this.$source, object, () => this.$context());
     }
 
     /** Call an object type's mutating method by name as one mutation, predicted at the device. */

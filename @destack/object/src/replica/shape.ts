@@ -6,7 +6,6 @@ import type { ObjectType } from "../object/object.ts";
 import {
     EPHEMERAL_PUBLICATION,
     EphemeralParameters,
-    EXTERNAL_PUBLICATION,
     QUERIES_PUBLICATION,
     QueriesParameters,
     type ObjectQueryInput,
@@ -74,18 +73,6 @@ export const Shape = {
         return found;
     },
 
-    /** Read the publication a type's rows replicate through, by its storage. */
-    publicationOf(type: ObjectType): string {
-        // replicate ephemeral and external rows through their own publications, the rest as queries
-        if (type.storage === "ephemeral") {
-            return EPHEMERAL_PUBLICATION;
-        } else if (type.storage === "external") {
-            return EXTERNAL_PUBLICATION;
-        }
-
-        return QUERIES_PUBLICATION;
-    },
-
     /** Name the replica of a publication's queries at a scope for a principal. */
     replicaName(publication: string, scope: string, subject?: Subject): string {
         return [
@@ -116,7 +103,7 @@ export const Shape = {
         const replicas = new Set(
             queries.map(({ shape, query }) =>
                 Shape.replicaName(
-                    Shape.publicationOf(Shape.typeOf(query, types)),
+                    Shape.typeOf(query, types).publication,
                     shape.scope,
                     shape.subject,
                 ),
@@ -129,7 +116,7 @@ export const Shape = {
             );
         }
         const { scope, subject } = first.shape;
-        const publication = Shape.publicationOf(Shape.typeOf(first.query, types));
+        const publication = Shape.typeOf(first.query, types).publication;
 
         // name each query, naming the writer of ephemeral rows
         const named = Object.fromEntries(
@@ -158,8 +145,9 @@ export const Shape = {
         types: readonly ObjectType[],
     ): Promise<boolean> {
         // group the queries by the publication they follow through
-        const publications = Map.groupBy(shape.queries, (query) =>
-            Shape.publicationOf(Shape.typeOf(query, types)),
+        const publications = Map.groupBy(
+            shape.queries,
+            (query) => Shape.typeOf(query, types).publication,
         );
         const synced = await Promise.all(
             [...publications].map(async ([publication, queries]) => {

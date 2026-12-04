@@ -9,7 +9,7 @@ import {
     type Workload,
     jobWorkloads,
 } from "../figure/price";
-import { color, font, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { color, stroke, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 import { Toggle } from "@destack/ui/toggle";
 import { createEffect, createSignal, useEnvironment } from "@destack/view";
@@ -27,7 +27,7 @@ import { chrome } from "../figure/chrome.stylex";
 import { browserStyles } from "../figure/browser";
 import { isMotionReduced } from "@destack/view/motion";
 import { type Category, type Tool, toolOf, tools } from "../tool/tool";
-import { typeScale, tracking } from "../../layout/type.stylex";
+import { typeScale } from "../../layout/type.stylex";
 import { requestFrame } from "@destack/view/primitives/raf";
 import { Cast } from "../figure/cast";
 
@@ -562,11 +562,8 @@ const styles = style.create({
     },
     label: {
         color: color.mutedForeground,
-        fontFamily: font.code,
         fontSize: typeScale.label,
-        letterSpacing: tracking.label,
         lineHeight: "0.875rem",
-        textTransform: "uppercase",
     },
     head: {
         alignItems: "center",

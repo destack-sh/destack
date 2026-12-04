@@ -28,6 +28,8 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     static readonly from = "replay";
     /** Render a scenario's `render`, which plays scenarios without an interaction. */
     static readonly isRendering = true;
+    /** Play one scenario at a time, as each mounts into the one shared document. */
+    static readonly isConcurrent = false;
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = { "markup.html": { markup: {} } };
 

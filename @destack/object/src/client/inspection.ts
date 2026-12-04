@@ -1,4 +1,4 @@
-import type * as syncDataflow from "@destack/sync/dataflow";
+import type * as dataflow from "@destack/sync/dataflow";
 
 /** What a client replicates and follows. */
 export interface ClientInspection {
@@ -18,7 +18,7 @@ export interface ClientInspection {
         readonly expiresAt: number | null;
     }[];
     /** The replica of the scope. */
-    readonly replica: syncDataflow.ReplicaInspection;
+    readonly replica: dataflow.ReplicaInspection;
     /** The queued mutations by outcome. */
     readonly mutations: {
         /** The mutations waiting for the server. */
@@ -29,5 +29,5 @@ export interface ClientInspection {
         readonly rejected: number;
     };
     /** The local feed serving live queries. */
-    readonly feed: syncDataflow.FeedInspection;
+    readonly feed: dataflow.FeedInspection;
 }

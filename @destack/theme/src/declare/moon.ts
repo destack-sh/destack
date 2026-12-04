@@ -25,7 +25,7 @@ export const enceladusTheme = defineTheme({
     text: DESTACK_TEXT,
 });
 
-/** Umbriel: Uranus's dark moon, in true black and near-white with blue. */
+/** Umbriel: Uranus's dark moon, in near-black and near-white with blue. */
 export const umbrielTheme = defineTheme({
     name: "umbriel",
     base: "#8a8a8a",
@@ -43,13 +43,13 @@ export const umbrielTheme = defineTheme({
     },
     ground: {
         light: { background: "#fbfbfa", foreground: "#24292f", muted: "#ececec" },
-        dark: { background: "#000000", foreground: "#ededed", muted: "#151515" },
+        dark: { background: "#0d0d0d", foreground: "#ededed", muted: "#181818" },
     },
     fonts: DESTACK_FONTS,
     text: DESTACK_TEXT,
 });
 
-/** Triton: Neptune's pink ice moon, in Yaru's aubergine and Horizon's blush with orange. */
+/** Triton: Neptune's pink ice moon, in a calm aubergine and a warm blush with orange. */
 export const tritonTheme = defineTheme({
     name: "triton",
     base: "#a18993",
@@ -67,7 +67,7 @@ export const tritonTheme = defineTheme({
     },
     ground: {
         light: { background: "#fdf0ed", foreground: "#16161d", muted: "#ede1de" },
-        dark: { background: "#300a24", foreground: "#eeeeec", muted: "#411f36" },
+        dark: { background: "#2e1625", foreground: "#eeeeec", muted: "#3b2231" },
     },
     fonts: DESTACK_FONTS,
     text: DESTACK_TEXT,
@@ -121,7 +121,7 @@ export const pandoraTheme = defineTheme({
     text: DESTACK_TEXT,
 });
 
-/** Titan: Saturn's hazy moon of methane seas, in Solarized's cream and deep teal. */
+/** Titan: Saturn's hazy moon of methane seas, in a warm cream and deep teal. */
 export const titanTheme = defineTheme({
     name: "titan",
     base: "#839496",
@@ -145,7 +145,7 @@ export const titanTheme = defineTheme({
     text: DESTACK_TEXT,
 });
 
-/** Europa: Jupiter's ice moon over an ocean, in Nord's snow, slate and aurora. */
+/** Europa: Jupiter's ice moon over an ocean, in snow, slate and aurora. */
 export const europaTheme = defineTheme({
     name: "europa",
     base: "#4c566a",
@@ -169,7 +169,7 @@ export const europaTheme = defineTheme({
     text: DESTACK_TEXT,
 });
 
-/** Charon: Pluto's moon named for the ferryman of the dead, in Dracula's night and Alucard. */
+/** Charon: Pluto's moon named for the ferryman of the dead, in violet night and pale lavender. */
 export const charonTheme = defineTheme({
     name: "charon",
     base: "#6272a4",
@@ -194,7 +194,7 @@ export const charonTheme = defineTheme({
     text: DESTACK_TEXT,
 });
 
-/** Ariel: Uranus's moon named for an airy spirit, in Catppuccin's latte and mocha. */
+/** Ariel: Uranus's moon named for an airy spirit, in a milky latte and a dark mocha. */
 export const arielTheme = defineTheme({
     name: "ariel",
     base: "#7f849c",

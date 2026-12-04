@@ -151,7 +151,7 @@ test("offer tag actions", async () => {
 
     // read the tag actions the selected tasks offer, and the calls each makes on them
     const moment = { now: objects.environment.clock.now(), timeZone: "UTC" };
-    const offered = task.actions([post, run], [], moment);
+    const offered = task.actions([post, run], [], { subject: undefined, moment });
     const actionOf = (name: string) =>
         present(
             offered.find((each) => each.name === name),

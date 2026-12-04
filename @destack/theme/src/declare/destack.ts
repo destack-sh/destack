@@ -32,7 +32,7 @@ export const destackTheme = defineTheme({
     radius: "medium",
     ground: {
         light: { background: "#fbfaf7", foreground: "#12313c", muted: "#f2efe9" },
-        dark: { background: "#0b2029", foreground: "#eeeae1", muted: "#122a33" },
+        dark: { background: "#0f191e", foreground: "#eeeae1", muted: "#182228" },
     },
     fonts: DESTACK_FONTS,
     text: DESTACK_TEXT,

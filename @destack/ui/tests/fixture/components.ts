@@ -1,6 +1,6 @@
 import manifest from "../../package.json" with { type: "json" };
 
-/** The state units and element builders the package exports, which show no examples. */
+/** The state units, element builders and painters the package exports, which show no examples. */
 const STATE = new Set([
     "action",
     "build",
@@ -12,12 +12,16 @@ const STATE = new Set([
     "position",
     "render",
     "selection",
+    "sky",
     "toggle-state",
     "virtualizer",
 ]);
 
-/** The component directories the package exports, leaving out stylesheets and state units. */
+/** The components whose examples all paint, which only browser scenarios show. */
+const PAINTED: ReadonlySet<string> = new Set(["canvas"]);
+
+/** The component directories the package exports with examples, outside stylesheets. */
 export const DIRECTORIES = Object.keys(manifest.exports)
     .filter((path) => !path.includes("*") && !path.endsWith(".css"))
     .map((path) => path.slice(2))
-    .filter((name) => !STATE.has(name));
+    .filter((name) => !STATE.has(name) && !PAINTED.has(name));

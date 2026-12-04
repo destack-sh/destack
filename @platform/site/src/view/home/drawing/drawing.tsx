@@ -15,7 +15,7 @@ import { createVisibilityObserver } from "@destack/view/primitives/intersection-
 import { loopFrames } from "@destack/view/primitives/raf";
 
 import { measure } from "../../layout/measure.stylex";
-import { planet } from "../../layout/mark";
+import { planet } from "@destack/theme/mark";
 
 /** The seconds every drawing takes to change between stacked and de-stacked. */
 export const CHANGE = 2.2;

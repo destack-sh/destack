@@ -154,7 +154,10 @@ type KnownCondition<Row, Related, Composite extends PropertyKey = never> = {
 /** A condition on a composite value: on its parts, one of several, or its presence. */
 type CompositeCondition<Value> =
     | {
-          readonly [Part in keyof Value]?: Value[Part] | FieldCondition<ComparableOf<Value[Part]>>;
+          readonly [Part in keyof Value]?:
+              | Value[Part]
+              | Placeholder
+              | FieldCondition<ComparableOf<Value[Part]>>;
       }
     | { readonly in: readonly Value[] }
     | { readonly isNull: true }
@@ -213,17 +216,18 @@ export const Condition = {
     union,
 };
 
-/** Decide a condition on a table row in memory, its times bound to a moment, absence as null. */
+/** Decide a condition on a table row in memory, its placeholders bound, absence as null. */
 function matches(
     condition: OpenCondition,
     table: Table,
     row: Readonly<Record<string, JsonValue | undefined>>,
     moment: Moment,
+    values: Readonly<Record<string, Comparable>>,
 ): boolean {
     const columns = Object.fromEntries(
         Object.entries(row).map(([name, value]) => [name, value ?? null]),
     );
-    const predicate = resolve(at(condition, moment), Namespace.fields(table));
+    const predicate = resolve(at(condition, moment, values), Namespace.fields(table));
 
     return Predicate.matches(Predicate.compile(predicate, table), columns);
 }
@@ -247,14 +251,22 @@ function encoded(entry: unknown): unknown {
     return entry;
 }
 
-/** Bind a condition's times to a moment, each `Now` as its literal, other placeholders left. */
-function at(condition: OpenCondition, moment: Moment): JsonCondition {
-    return conditionSchema.parse(bound(condition, moment));
+/** Bind a condition's times to a moment and named placeholders to values, leaving the rest. */
+function at(
+    condition: OpenCondition,
+    moment: Moment,
+    values: Readonly<Record<string, Comparable>>,
+): JsonCondition {
+    return conditionSchema.parse(bound(condition, moment, values));
 }
 
-/** Bind the times in a condition's entry to a moment. */
-function bound(entry: unknown, moment: Moment): unknown {
-    // read a placeholder in memory or in its JSON form as a time, binding it when it is one
+/** Bind the times in a condition's entry to a moment and its named placeholders to values. */
+function bound(
+    entry: unknown,
+    moment: Moment,
+    values: Readonly<Record<string, Comparable>>,
+): unknown {
+    // read a placeholder in memory or in its JSON form, binding a time or a named value
     const name: string | undefined =
         entry instanceof Placeholder
             ? schema.string().parse(entry.placeholder)
@@ -262,18 +274,21 @@ function bound(entry: unknown, moment: Moment): unknown {
               ? entry["placeholder"]
               : undefined;
     const time = entry instanceof Now ? entry : name === undefined ? undefined : Now.parse(name);
+    const value = name === undefined || !Object.hasOwn(values, name) ? undefined : values[name];
     if (time !== undefined) {
         return time.at(moment);
+    } else if (value !== undefined) {
+        return value;
     } else if (name !== undefined) {
         return { placeholder: name };
     }
 
     // bind each entry of a list or a condition
     if (Array.isArray(entry)) {
-        return entry.map((each: unknown) => bound(each, moment));
+        return entry.map((each: unknown) => bound(each, moment, values));
     } else if (isRecord(entry)) {
         return Object.fromEntries(
-            Object.entries(entry).map(([key, each]) => [key, bound(each, moment)]),
+            Object.entries(entry).map(([key, each]) => [key, bound(each, moment, values)]),
         );
     }
 

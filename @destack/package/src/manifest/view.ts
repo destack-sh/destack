@@ -76,15 +76,9 @@ const viewRender = schema.discriminatedUnion("mode", [
         /** Prerendered at build into its pages directory, its pages hydrating in the browser. */
         mode: schema.literal("static"),
     }),
-    schema.object({
-        /** Rendered per request by the package's workload, as the visitor. */
-        mode: schema.literal("server"),
-        /** The export of the package's server output rendering the view. */
-        entrypoint: PackagePath,
-    }),
 ]);
 
-/** How a view renders: in the browser, prerendered at build, or on the server per request. */
+/** How a view renders: in the browser after its server render, or prerendered at build. */
 export const ViewRender = Object.assign(viewRender, {
     /** How a view's declaration says it renders, before its build. */
     declaration: schema.discriminatedUnion("mode", [
@@ -99,10 +93,6 @@ export const ViewRender = Object.assign(viewRender, {
             origin: schema.url(),
             /** How its pages hydrate: whole, or only their islands. */
             hydrate: schema.enum(["page", "islands"]),
-        }),
-        schema.object({
-            /** Rendered per request on the server. */
-            mode: schema.literal("server"),
         }),
     ]),
 });

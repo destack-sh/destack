@@ -183,13 +183,8 @@ const CodeSignedIn = schema.looseObject({ twoFactorRedirect: schema.boolean().ex
 /** A provider sign-in's answer: the provider's page the browser goes to. */
 const ProviderRedirect = schema.looseObject({ url: schema.string() });
 
-/** How a person signs in: with a mailed code, or through a provider that sends the browser back. */
-export type SignIn =
-    | { readonly email: string; readonly code: string }
-    | { readonly provider: ProviderId; readonly callback: string; readonly refused: string };
-
-/** Where a sign-in stands: done, waiting for a second factor, or at the provider's page. */
-export type SignInStep = "signed-in" | "second-factor" | { readonly redirect: string };
+/** Where a sign-in with a mailed code stands: done, or waiting for a second factor. */
+export type SignInStep = "signed-in" | "second-factor";
 
 /** A request a person reviews and decides, answering its review and the decision's outcome. */
 export interface IssuerRequest<Review, Outcome> {
@@ -545,22 +540,19 @@ export class Issuer {
         );
     }
 
-    /** Sign a person in with a mailed code, or start a sign-in through a provider. */
-    async signIn(signIn: SignIn): Promise<SignInStep> {
-        // send the browser to the provider's page
-        if ("provider" in signIn) {
-            const { provider, callback, refused } = signIn;
-            const body = { provider, callbackURL: callback, errorCallbackURL: refused };
-            const { url } = await this.#call(PROVIDER_SIGN_IN_PATH, ProviderRedirect, body);
-
-            return { redirect: url };
-        }
-
-        // sign in with the code, a second factor following where the person set one
-        const body = { email: signIn.email, otp: signIn.code };
-        const answer = await this.#call(CODE_SIGN_IN_PATH, CodeSignedIn, body);
+    /** Sign a person in with a mailed code, a second factor following where they set one. */
+    async signIn(email: string, code: string): Promise<SignInStep> {
+        const answer = await this.#call(CODE_SIGN_IN_PATH, CodeSignedIn, { email, otp: code });
 
         return answer.twoFactorRedirect === true ? "second-factor" : "signed-in";
+    }
+
+    /** Start a sign-in through a provider, answering the provider's page the browser goes to. */
+    async signInWith(provider: ProviderId, callback: string, refused: string): Promise<string> {
+        const body = { provider, callbackURL: callback, errorCallbackURL: refused };
+        const { url } = await this.#call(PROVIDER_SIGN_IN_PATH, ProviderRedirect, body);
+
+        return url;
     }
 
     /** Sign a new person up with a mailed code and their profile. */

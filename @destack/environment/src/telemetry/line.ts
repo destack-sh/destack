@@ -214,12 +214,14 @@ export class LineExporter {
 
     /** Format a line: time of day, severity, name, attributes as key=value, and any exception. */
     static format(at: number, severity: string, name: string, attributes: Attributes): string {
-        // stamp the time of day and list the attributes beside the exception's, quoting text with spaces
+        // stamp the time of day and list the attributes beside the exception's
         const time = new Date(at).toISOString().slice(11, 19);
-        const pairs = Object.entries(attributes)
-            .filter(([key]) => !key.startsWith("exception."))
-            .map(([key, value]) => `${key}=${valueOf(value)}`);
-        const listed = pairs.length === 0 ? "" : ` ${pairs.join(" ")}`;
+        const listed = LineExporter.attributes(
+            Object.fromEntries(
+                Object.entries(attributes).filter(([key]) => !key.startsWith("exception.")),
+            ),
+        );
+        const separated = listed === "" ? "" : ` ${listed}`;
 
         // add an exception's type, message and stack
         const message = attributes["exception.message"];
@@ -228,7 +230,14 @@ export class LineExporter {
         const thrown = message === undefined ? "" : ` ${type}: ${textOf(message)}`;
         const trace = stack === undefined ? "" : `\n${textOf(stack)}`;
 
-        return `${time} ${severity.padEnd(SEVERITY_WIDTH)} ${name}${listed}${thrown}${trace}`;
+        return `${time} ${severity.padEnd(SEVERITY_WIDTH)} ${name}${separated}${thrown}${trace}`;
+    }
+
+    /** Write a line's attributes as logfmt key=value text, quoting text with spaces or quotes. */
+    static attributes(attributes: Readonly<Record<string, unknown>>): string {
+        return Object.entries(attributes)
+            .map(([key, value]) => `${key}=${valueOf(value)}`)
+            .join(" ");
     }
 }
 

@@ -16,7 +16,7 @@ export class Program {
     /** Read how the program loads a module, absent for one it does not share. */
     readonly #load: (specifier: string) => ModuleLoad | undefined;
     /** The program's module loader, which defines its shared modules for the code it loads. */
-    readonly #loader: ModuleLoader;
+    readonly loader: ModuleLoader;
     /** The program's own instance of each module read so far, by specifier. */
     readonly #namespaces = new Map<string, Promise<Namespace>>();
     /** The definition of each linked specifier as a module answering the program's instance. */
@@ -29,7 +29,7 @@ export class Program {
         specifiers: readonly string[] = [],
     ) {
         this.#load = load;
-        this.#loader = loader;
+        this.loader = loader;
         this.specifiers = specifiers;
     }
 
@@ -102,7 +102,7 @@ export class Program {
     /** Define a specifier as a module answering the program's own instance. */
     async #define(specifier: string): Promise<void> {
         // read the instance before defining, as a defined specifier answers itself
-        this.#loader.define(specifier, await this.module(specifier));
+        this.loader.define(specifier, await this.module(specifier));
     }
 }
 

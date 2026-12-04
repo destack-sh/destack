@@ -171,6 +171,7 @@ test("bind own resources by name", async () => {
         telemetry: { sampling: 1, delay: 5000 },
         identity: await testKeys(world),
         random: world.random,
+        development: null,
     };
 
     // start it, then refuse a spec binding a resource of another package
