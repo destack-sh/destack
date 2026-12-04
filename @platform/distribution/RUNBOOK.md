@@ -31,7 +31,7 @@ bun run src/main.ts github credential            # github: credential
 
 ## Publication
 
-`release.yml` releases main once a day when it moved and its checks pass, or now on `release`, as the month's next `vYYYY.M.N`; it tags the release, records it as a GitHub Release listing the commits since the previous tag, and deploys production with `@platform/deployment`.
+`release.yml` releases main once a day when it moved and its checks pass, or now on `release`, as the month's next `vYYYY.M.N`; it tags the release, records it as a GitHub Release listing the commits since the previous tag, and deploys production with `@platform/universe`.
 
 ```yaml
 jobs:
@@ -126,7 +126,7 @@ bun run @platform/distribution/src/main.ts update expiry
 
 ## Environments
 
-Each GitHub environment holds only the secrets and variables its jobs sign and upload with; `@platform/deployment` lists `production`'s.
+Each GitHub environment holds only the secrets and variables its jobs sign and upload with; `@platform/universe` lists `production`'s.
 
 ```yaml
 release:
@@ -211,7 +211,7 @@ ls /Volumes/F/destack/backup/release /Volumes/F/destack/backup/apple
 
 ### Recovery
 
-Each backup recovers through its own record; the Workers' root keys recover through `@platform/deployment`'s custody record.
+Each backup recovers through its own record; the Workers' root keys recover through `@platform/universe`'s custody record.
 
 | Backup           | Recovers through                                    |
 | ---------------- | --------------------------------------------------- |

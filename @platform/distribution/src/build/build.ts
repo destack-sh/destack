@@ -1,9 +1,7 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { join, resolve } from "node:path";
-import { Account, account, type StackRelease } from "@destack/account/object";
+import { Account, account } from "@destack/account/object";
 import type { Session } from "@destack/account/client";
-import type { PlatformDefinition } from "@destack/account/server";
-import * as stacks from "@platform/stack";
 import {
     LATEST_CHANNEL,
     Claim,
@@ -13,7 +11,6 @@ import {
     SpaceMount,
 } from "@destack/object";
 import { VIEW_EXPORT } from "@destack/view/declare";
-import { InstallationDefinition } from "@destack/stack/declare";
 import {
     CompilerPool,
     LocalBuildStore,
@@ -44,20 +41,20 @@ import accountPackage from "@destack/account/package";
 /** The prefix of a layer written beside the asset layers before it moves under its digest. */
 const ASSETS_STAGING = ".staging";
 
-/** The package declaring the platform's stacks, by its directory below the checkout's root. */
-const STACK = "@platform/stack";
-
-/** The export declaring the stack of each kind of space people create. */
-const EXPORTS = {
-    home: "HOME_STACK",
-    space: "SPACE_STACK",
-} as const satisfies Record<keyof PlatformDefinition["stacks"], keyof typeof stacks>;
-
-/** The export declaring the platform home's stack, the same on every universe. */
-const STACK_EXPORTS = ["PLATFORM_STACK"] as const satisfies readonly (keyof typeof stacks)[];
-
-/** A stack definition's installations, by name. */
-const INSTALLATIONS = schema.record(schema.string(), InstallationDefinition);
+/** The service packages every machine ships, whose closures bring the libraries they use. */
+const SERVICES = [
+    "@destack/account",
+    "@destack/connection",
+    "@destack/finance",
+    "@destack/forge",
+    "@destack/installation",
+    "@destack/message",
+    "@destack/notification",
+    "@destack/observability",
+    "@destack/social",
+    "@destack/vault",
+    "@platform/site",
+];
 
 /** The desktop package, whose workspace builds the release of the program computers run. */
 const DESKTOP = "@destack/desktop";
@@ -153,7 +150,7 @@ export class PlatformBuild implements AsyncDisposable {
         const { version } = options;
         const shared: WorkspaceMemberOptions = { isUnreleased: !Version.isRelease(version) };
 
-        // read the workspace once at the release's version, and the packages of the stacks, the desktop and the template
+        // read the workspace once at the release's version, and the packages of the services, the desktop and the template
         const workspace = await Workspace.open(root, compilers, { version });
         const packages = await PlatformBuild.#packages(workspace, root, host.files);
 
@@ -190,8 +187,8 @@ export class PlatformBuild implements AsyncDisposable {
         root: string,
         files: Environment<"files">["files"],
     ): Promise<WorkspacePackage[]> {
-        // take the closures of the stacks, the desktop and the template
-        const roots = [STACK, DESKTOP, TEMPLATE];
+        // take the closures of the services, the desktop and the template
+        const roots = [...SERVICES, DESKTOP, TEMPLATE];
         const packages = await Promise.all(
             roots.map((name) => workspace.package(join(root, name))),
         );
@@ -546,17 +543,7 @@ export class PlatformBuild implements AsyncDisposable {
 
     /** Map each shipped package a machine runs in its process to its server's specifier. */
     serverBundle(): Readonly<Record<string, string>> {
-        // refuse a package installed on the host without a server
-        const bundled = this.#bundle(SERVER_EXPORT);
-        const { inProcess } = PlatformBuild.#installed();
-        for (const { manifest } of this.readers) {
-            const { id, name } = BuildManifest.package(manifest);
-            if (inProcess.has(id) && bundled[name] === undefined) {
-                throw new Error(`'${name}' is installed on the host but exports no server`);
-            }
-        }
-
-        return bundled;
+        return this.#bundle(SERVER_EXPORT);
     }
 
     /** Map each package a machine runs in its process to its renderer's specifier. */
@@ -564,43 +551,21 @@ export class PlatformBuild implements AsyncDisposable {
         return this.#bundle(VIEW_EXPORT);
     }
 
-    /** Map each package a machine runs in its process to the specifier of one of its exports. */
+    /** Map each shipped package, which a machine trusts and runs in its process, to an export. */
     #bundle(subpath: string): Record<string, string> {
-        // take the packages the stacks install, each on the host or as a builtin machines link
-        const { inProcess, installed } = PlatformBuild.#installed();
-
-        // map each such release exporting the subpath
+        // map each release exporting the subpath
         const bundled: Record<string, string> = {};
         for (const { manifest } of this.readers) {
-            const { id, name } = BuildManifest.package(manifest);
+            const { name } = BuildManifest.package(manifest);
             const isExporting = Object.values(manifest.outputs).some(
                 (output) => output.exports[subpath] !== undefined,
             );
-            const isInProcess =
-                inProcess.has(id) || (installed.has(id) && manifest.role === "builtin");
-            if (isExporting && isInProcess) {
+            if (isExporting) {
                 bundled[name] = `${name}${subpath.slice(1)}`;
             }
         }
 
         return bundled;
-    }
-
-    /** Read the packages the platform's stacks install, and those they install on the host. */
-    static #installed(): { readonly inProcess: Set<string>; readonly installed: Set<string> } {
-        const declared = [...Object.values(EXPORTS), ...STACK_EXPORTS].map((name) => stacks[name]);
-        const installations = declared.flatMap((stack) =>
-            Object.values(INSTALLATIONS.parse(stack.definition["installations"] ?? {})),
-        );
-
-        return {
-            inProcess: new Set(
-                installations
-                    .filter((each) => each.isolation === "host")
-                    .map((each) => each.packageId),
-            ),
-            installed: new Set(installations.map((each) => each.packageId)),
-        };
     }
 
     /** Write the releases cloud Workers run as assets once per layer, answering its directory. */
@@ -654,29 +619,5 @@ export class PlatformBuild implements AsyncDisposable {
         const written = `${manifest}.${Uuid.v4(random)}`;
         await files.writeTextFile(written, text);
         await files.rename(written, manifest);
-    }
-
-    /** List the stacks spaces people create are born with, as their host ships them. */
-    stacks(): PlatformDefinition["stacks"] {
-        return {
-            home: this.following(EXPORTS.home),
-            space: this.following(EXPORTS.space),
-        };
-    }
-
-    /** Follow an export of the stack package as its host ships it, with what a home places. */
-    following(
-        exported: keyof typeof stacks,
-        placed: Pick<StackRelease, "settings" | "routes"> = { settings: {}, routes: {} },
-    ): StackRelease {
-        const stack = present(this.releases.get(STACK), `the release of ${STACK}`);
-
-        return {
-            packageId: BuildManifest.package(stack.manifest).id,
-            version: { kind: "distribution" },
-            export: exported,
-            settings: { ...placed.settings },
-            routes: { ...placed.routes },
-        };
     }
 }
