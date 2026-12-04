@@ -118,21 +118,23 @@ export class BunWorkload {
         let current = load();
         await current;
 
-        // swap in a fresh workload at each update
+        // swap in a fresh workload at each update, a broken one answering requests until the next
         const swap = async () => {
-            const previous = await current;
+            const previous = await current.catch(() => undefined);
             current = (async () => {
                 // drain the previous workload, then load the modules anew
                 isSwapping = true;
-                previous.shutdown();
-                await previous.close();
-                modules.clear();
-                const next = await load();
-                isSwapping = false;
+                try {
+                    previous?.shutdown();
+                    await previous?.close();
+                    modules.clear();
 
-                return next;
+                    return await load();
+                } finally {
+                    isSwapping = false;
+                }
             })();
-            await current;
+            await current.catch(report);
         };
         void modules.follow(stopped.signal, swap).catch((error: unknown) => {
             // report a failure unless the workload stopped
@@ -146,15 +148,18 @@ export class BunWorkload {
             signal: stopped.signal,
             shutdown: () => {
                 stopped.abort();
-                void current.then((running) => running.shutdown());
+                void current.then(
+                    (running) => running.shutdown(),
+                    () => undefined,
+                );
             },
-            close: async () => await (await current).close(),
+            close: async () => await (await current.catch(() => undefined))?.close(),
             [Symbol.asyncDispose]: async () => {
-                // stop following, then drain the current workload
+                // stop following, then drain the current workload unless it broke
                 stopped.abort();
-                const running = await current;
-                running.shutdown();
-                await running.close();
+                const running = await current.catch(() => undefined);
+                running?.shutdown();
+                await running?.close();
             },
         };
     }
