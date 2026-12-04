@@ -647,10 +647,12 @@ export class PlatformBuild implements AsyncDisposable {
             await this.store.link(layer, join(directory, DISTRIBUTION_LAYER));
         }
 
-        // write the platform's manifest
+        // write the platform's manifest beside it, then move it in place, so its readers see it whole
         const distribution = { ...this.distribution(platform), isLayered };
         const text = JSON.stringify(DistributionManifest.parse(distribution));
-        await files.writeTextFile(join(directory, DISTRIBUTION_MANIFEST), text);
+        const manifest = join(directory, DISTRIBUTION_MANIFEST);
+        await files.writeTextFile(`${manifest}.next`, text);
+        await files.rename(`${manifest}.next`, manifest);
     }
 
     /** List the stacks spaces people create are born with, as their host ships them. */
