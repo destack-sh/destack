@@ -17,6 +17,7 @@ import { type Localization, type Message, Shortcut, t } from "@destack/locale";
 import {
     type Action,
     type ActionCall,
+    type ActionContext,
     ActionInput,
     ActionKeybinding,
     type ActionInputs,
@@ -34,7 +35,7 @@ import {
 import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError } from "@destack/error";
 import { type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
-import type { JsonCondition, Moment } from "@destack/db";
+import type { JsonCondition } from "@destack/db";
 import { ActionRegistryContext } from "./context.ts";
 import { isModifier, type ShortcutBinding, ShortcutSequence } from "./sequence.ts";
 
@@ -395,7 +396,7 @@ export class ActionRegistry {
             const references = selected(type).read(places);
             const known: JsonObject[] = [];
             const held: { readonly client: ObjectReplica; readonly id: string }[] = [];
-            let moment: Moment | undefined;
+            let context: ActionContext | undefined;
             for (const scope of new Set(references.map((each) => each.scope))) {
                 const client = this.#host?.clients.get(scope);
                 if (client !== undefined) {
@@ -403,14 +404,14 @@ export class ActionRegistry {
                     const rows = await client.$collection(type).getMany(inScope);
                     known.push(...rows.map((row) => JsonValue.object(row)));
                     held.push(...inScope.map(({ id }) => ({ client, id })));
-                    moment ??= client.$context().moment;
+                    context ??= client.$context();
                 }
             }
 
             // list the actions the rows allow and the caller may run on every one of them
-            if (moment !== undefined && known.length > 0) {
+            if (context !== undefined && known.length > 0) {
                 listed.add(type);
-                const actions = type.actions(known, running, moment);
+                const actions = type.actions(known, running, context);
                 const allowed = await permitted(type, actions, held);
                 lists.push(...actions.filter((action) => allowed(action)));
             }
@@ -614,9 +615,9 @@ export class ActionRegistry {
             limit: CHOICES,
         });
         const { hits } = await this.#read(live, client.$connection);
-        const { moment } = client.$context();
+        const context = client.$context();
 
-        return hits.map((hit) => Choice.hit(hit, moment, localization));
+        return hits.map((hit) => Choice.hit(hit, context, localization));
     }
 
     /** Find the replica of an input's objects: the one its action is on, else the page's. */
@@ -742,7 +743,7 @@ export class ActionRegistry {
 
         return row === undefined || client === undefined
             ? undefined
-            : type.appearance(row, client.$context().moment, localization).title;
+            : type.appearance(row, client.$context(), localization).title;
     }
 
     /** Find where an action runs for an element: there, else where the person last was. */
