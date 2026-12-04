@@ -17,15 +17,16 @@ import {
     workload,
 } from "@destack/machine/test";
 import { testHost } from "@destack/test/host";
-import { HOOK_WORKLOAD } from "@destack/stack/workload";
+import { HOOK_WORKLOAD } from "@destack/installation/workload";
 import { ObjectReference } from "@destack/sync";
 import { defineVault } from "@destack/vault/declare";
-import { secret, vault } from "@destack/vault/object";
+import { secret } from "@destack/vault/object";
 import vaultPackage from "@destack/vault/package";
+import { APPLICATION, TestVault } from "@destack/vault/test";
 import { VAULT } from "@destack/machine/test";
 import { mailConnector, mailProvider } from "@destack/mail/transport";
 import { type TestMailAnswer, TestMailTransport } from "@destack/mail/test";
-import { mail } from "@destack/stack/object";
+import { mail } from "@destack/installation/object";
 import {
     type Content,
     type Destination,
@@ -35,7 +36,7 @@ import {
     messageConditions,
     MessageKey,
 } from "../object/index.ts";
-import messagePackage, { DELIVER_CAPABILITY } from "../package.ts";
+import messagePackage from "../package.ts";
 import messageServer from "../server.ts";
 import { documentsPackage, documentsServer } from "./document.ts";
 import { type Browser, subscribeBrowser } from "./browser.ts";
@@ -94,8 +95,8 @@ const MessageWorld = schema.object({
 /** The world the fixture writes on its space once. */
 type MessageWorld = schema.Infer<typeof MessageWorld>;
 
-/** The vault the space's stack declares for the endpoints' secrets. */
-const SECRETS = defineVault({ name: "secrets" });
+/** The vault an application declares for the endpoints' secrets. */
+const SECRETS = defineVault({ name: "secrets" }, { package: APPLICATION });
 
 /** A request a receiver answered. */
 export interface TestRequest {
@@ -263,15 +264,16 @@ export class TestMessage {
         });
     }
 
-    /** Install the vault, message and documents in the space. */
+    /** Install the vault, message, documents and the application declaring the secrets vault. */
     static async #write(hosted: TestSpace): Promise<MessageWorld> {
-        // install the vault, message and documents, then stop serving, as the machine does once installations change
+        // install the vault, message, documents and the secrets' application
         await hosted.serve();
-        await hosted.install(VAULT.build, { isolation: "host" });
-        const installation = await hosted.install(MESSAGE.build, {
-            capabilities: [DELIVER_CAPABILITY],
-        });
+        await hosted.install(VAULT.build);
+        const installation = await hosted.install(MESSAGE.build);
         await hosted.install(DOCUMENTS.build);
+        await hosted.install(
+            await TestVault.build(APPLICATION, [SECRETS], [], hosted.environment.crypto),
+        );
 
         return { installation };
     }
@@ -289,7 +291,7 @@ export class TestMessage {
         };
     }
 
-    /** Sign the member in, allowed exactly some permissions through the space's stack. */
+    /** Sign the member in, allowed exactly some permissions through a role. */
     async member(permissions: readonly PermissionReference[]): Promise<TestPerson> {
         const person = await this.space.universe.signIn(MEMBER_EMAIL);
         await this.allow(person, permissions);
@@ -297,12 +299,9 @@ export class TestMessage {
         return person;
     }
 
-    /** Grant a person exactly some permissions through a role the space's stack declares. */
+    /** Grant a person exactly some permissions through a role in the space. */
     async allow(person: TestPerson, permissions: readonly PermissionReference[]): Promise<void> {
-        await this.space.apply([], {
-            roles: { member: { description: "Use messages", permissions: [...permissions] } },
-            relationships: { member: { role: "member", subject: { id: person.id } } },
-        });
+        await this.space.role("member", permissions, [person.subject]);
     }
 
     /** Seal a message's content to the space's message key, as a producer does. */
@@ -387,16 +386,16 @@ export class TestMessage {
         return { to: { channel: "push", client: created.id, user: owner.id }, browser };
     }
 
-    /** Store a text as a secret of the vault the space's stack declares, as its owner writes it. */
+    /** Store a text as a secret of the application's vault, as the space's owner writes it. */
     async secret(value: string): Promise<ObjectReference> {
-        // declare the vault through the space's stack
-        await this.space.apply([vaultPackage], {
-            vaults: { secrets: SECRETS.provision({ retention: "delete" }) },
-        });
+        // find the vault the application declares, once the machine provisioned it
+        await this.space.settle();
         const client = this.owner.client(vaultPackage);
-        const [declared] = await this.space.database
-            .select({ id: vault.table.id })
-            .from(vault.table);
+        const [declared] = await client.vault.findMany({
+            scope: this.space.id,
+            where: { definitionPackageId: APPLICATION.id, definitionName: SECRETS.name },
+            limit: 1,
+        });
 
         // create the secret with the value as its first version, current
         const created = await client.secret.create({

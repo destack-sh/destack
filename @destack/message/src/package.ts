@@ -39,7 +39,6 @@ export default definePackage({
         {
             name: DELIVER_CAPABILITY,
             reason: t`Deliver messages to the webhooks, push services and mail providers they go to`,
-            optional: true,
             sandbox: { network: { connect: ["*"] } },
             permissions: {
                 space: {
