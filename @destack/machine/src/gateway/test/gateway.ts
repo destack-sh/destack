@@ -79,6 +79,7 @@ export function openGateway(
             database,
             call: options.call ?? refuse("serve calls"),
             installation: refuse("find installations"),
+            find: refuse("find objects"),
             // route without holding, as these routes reach installations served already
             waitServing: (resolve) => resolve(),
             observe: options.observe ?? refuse("receive telemetry"),

@@ -59,7 +59,7 @@ import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import settingPackage from "@destack/setting/package";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
-import { Lookup } from "@destack/installation/client";
+import { Launcher } from "@destack/installation/client";
 import installationPackage from "@destack/installation/package";
 import { LoopbackCredential } from "./credential.ts";
 import { computer, signIn, type SignInMethod, type SignInState } from "./object/index.ts";
@@ -766,14 +766,14 @@ export class Device<
         session: Session<UserIdentity>,
         address: Address,
     ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
-        const lookup = this.lookup(session);
+        const location = await session.resolve(address, undefined, (space) => this.locate(space));
 
-        return await lookup.url(await lookup.resolve(address, undefined));
+        return await this.launcher(session).url(location);
     }
 
-    /** Look up as a person from this device, finding spaces through its machine's directory. */
-    lookup(session: Session<UserIdentity>): Lookup {
-        return new Lookup(session, (space) => this.locate(space));
+    /** Launch a person's pages from this device, finding spaces through its machine. */
+    launcher(session: Session<UserIdentity>): Launcher {
+        return new Launcher(session, (space) => this.locate(space));
     }
 
     /** Read the host of a location: the universe for a scope, else its space or installation. */

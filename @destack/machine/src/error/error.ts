@@ -21,6 +21,7 @@ const machineError = defineErrorFamily({
         PACKAGE_MOUNT_NOT_FOUND: {},
         PACKAGE_NOT_FOUND: {},
         ROUTE_NOT_FOUND: {},
+        SCREEN_NOT_FOUND: {},
         SIGNAL_NOT_FOUND: {},
         SOCKET_HANDLER_NOT_FOUND: {},
         SPACE_NOT_FOUND: {},

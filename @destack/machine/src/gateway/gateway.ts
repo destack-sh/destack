@@ -184,6 +184,7 @@ export type GatewaySpace = Pick<
     Space,
     | "id"
     | "database"
+    | "find"
     | "universe"
     | "call"
     | "installation"

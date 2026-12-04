@@ -8,7 +8,7 @@ import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
 import type { GrantRequest } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
-import { Lookup } from "@destack/installation/client";
+import { Launcher } from "@destack/installation/client";
 import { InstallationError } from "@destack/installation/error";
 import {
     InstallationMount,
@@ -50,6 +50,7 @@ import {
     ModuleResolution,
     BuildManifest,
     ViewDescription,
+    ViewScreen,
     ViewPath,
 } from "@destack/package/manifest";
 import type { PackageFile } from "@destack/package/file";
@@ -60,12 +61,9 @@ import {
     LINK_PARAMETER,
     RELOAD_EVENT,
     ScopePath,
-    TARGET_PARAMETER,
     TOKEN_PARAMETER,
     ADDRESS_PARAMETER,
     OpenPath,
-    PATH_PARAMETER,
-    VIEW_PARAMETER,
     ViewAddress,
     PageHead,
     PREVIEW_VIEW,
@@ -509,8 +507,8 @@ export class InstallationOriginServer {
         try {
             // send the person on to trade the launch for the origin's session, forgetting the attempt
             const location = this.#launched(found, page, attempt.path);
-            const lookup = new Lookup(session, (space) => machine.locate(space));
-            const launched = await lookup.open(location, attempt.requested);
+            const launcher = new Launcher(session, (space) => machine.locate(space));
+            const launched = await launcher.open(location, attempt.requested);
 
             return new Response(null, {
                 status: 303,
@@ -547,23 +545,24 @@ export class InstallationOriginServer {
         );
     }
 
-    /** Launch for a person from this machine, serving its own spaces in process. */
     /** Locate the view a page's path asks for: its first segment's view, else the main view. */
     #launched(found: Installation, page: Page, asked: string): Location {
         // read the views the installation serves, and the one the path's first segment names
+        const url = new URL(asked, LAUNCH_BASE);
         const views = ViewDescription.list(page.reader.manifest);
-        const [, segment = ""] = asked.split(/[/?]/u);
+        const [, segment = ""] = url.pathname.split("/");
         const isNamed = Object.hasOwn(views, segment);
         const view = isNamed ? segment : ViewDescription.main(views);
         if (view === undefined) {
             throw MachineError.of("VIEW_NOT_FOUND", `view '${asked}' of '${found.name}' not found`);
         }
-        const rest = isNamed ? asked.slice(segment.length + 1) : asked;
-        const path = rest.startsWith("/") ? rest : `/${rest}`;
+        const rest = isNamed ? url.pathname.slice(segment.length + 1) : url.pathname;
 
         return {
             object: installation.reference(this.#space.id, found.id),
-            state: { [VIEW_PARAMETER]: view, ...(path === "/" ? {} : { [PATH_PARAMETER]: path }) },
+            view,
+            path: rest === "" ? "/" : rest,
+            state: Object.fromEntries(url.searchParams),
         };
     }
 
@@ -1343,13 +1342,8 @@ export class InstallationOriginServer {
 
         // redirect as the static site's host configuration has it, before serving any file
         const files = StaticHost.publicFiles(reader.manifest, await reader.files());
-        const site = await InstallationOriginServer.#memo(
-            this.#sites,
-            `${page.image} ${page.mount.view}`,
-            () =>
-                StaticHost.open(reader.manifest, files, page.mount.view, (file) =>
-                    reader.load(file.path),
-                ),
+        const site = await InstallationOriginServer.#memo(this.#sites, page.image, () =>
+            StaticHost.open(reader.manifest, files, undefined, (file) => reader.load(file.path)),
         );
         const redirected = site?.redirect(pathname);
         if (redirected !== undefined) {
@@ -1426,13 +1420,19 @@ export class InstallationOriginServer {
                 );
             }
 
-            return this.#document(opened, { name: PREVIEW_VIEW, audience: "person", ...preview });
+            return this.#document(opened, {
+                name: PREVIEW_VIEW,
+                audience: "person",
+                screens: [],
+                path: "/",
+                ...preview,
+            });
         }
 
-        // find the view a route fixes, else the one the path's first segment names, the main view at the root
+        // find the view the path's first segment names, the main view at the root
         const [, segment = ""] = pathname.split("/");
         const views = ViewDescription.list(reader.manifest);
-        const name = page.mount.view ?? (segment === "" ? ViewDescription.main(views) : segment);
+        const name = segment === "" ? ViewDescription.main(views) : segment;
         const view = name === undefined ? undefined : views[name];
         const missing = site?.missing;
         const isMounted = view?.render.mode === "client";
@@ -1441,7 +1441,7 @@ export class InstallationOriginServer {
         const resolved = site?.resolve(pathname);
         const live =
             found.source.kind === "checkout"
-                ? ViewDescription.site(reader.manifest.outputs, page.mount.view)
+                ? ViewDescription.site(reader.manifest.outputs, undefined)
                 : undefined;
         if (live !== undefined && (resolved !== undefined || !isMounted)) {
             return await this.#site(request, url, page, live.name, siteHeaders);
@@ -1496,7 +1496,10 @@ export class InstallationOriginServer {
             );
         }
 
-        return this.#document(opened, { name, ...view });
+        // show the path below the view, its root for the main view at the origin's root
+        const below = pathname.slice(`/${segment}`.length);
+
+        return this.#document(opened, { name, ...view, path: below === "" ? "/" : below });
     }
 
     /** Read the modules a build's entry imports, which its page preloads. */
@@ -1537,6 +1540,8 @@ export class InstallationOriginServer {
             readonly audience: ViewDescription["audience"];
             readonly entrypoint: string;
             readonly stylesheets: readonly string[];
+            readonly screens: readonly ViewScreen[];
+            readonly path: string;
         },
     ): Promise<Response> {
         // read the page and what it shows
@@ -1555,7 +1560,7 @@ export class InstallationOriginServer {
                 requested: [],
             });
         }
-        const target = InstallationOriginServer.#targetOf(url) ?? page.mount.target;
+        const objects = await this.#objects(view.screens, view.path);
 
         // mount it in its context, for the person in their home or for an anonymous visitor
         const { visitor } = page;
@@ -1569,6 +1574,7 @@ export class InstallationOriginServer {
             account: space.scope,
             address: SpaceAddress.of({ space: space.name, handle: owner.handle }),
             view: name,
+            objects,
             build: page.image,
             base,
             universe: this.#space.universe.origin,
@@ -1587,7 +1593,6 @@ export class InstallationOriginServer {
                       ),
                   }
                 : { user: ANONYMOUS }),
-            ...(target === undefined ? {} : { target }),
         };
         // link a checkout's live module, else the build's entry with its stylesheets and preloads
         const head =
@@ -2000,36 +2005,20 @@ export class InstallationOriginServer {
         }
     }
 
-    /** Read the object a view's address opens it for, absent for none, refusing an invalid one. */
-    static #targetOf(url: URL): ObjectReference | undefined {
-        // take an absent parameter as no object
-        const json = url.searchParams.get(TARGET_PARAMETER);
-        if (json === null) {
-            return undefined;
+    /** Read the objects a path below a view opens on the first screen that reads it. */
+    async #objects(
+        screens: readonly ViewScreen[],
+        path: string,
+    ): Promise<Record<string, ObjectReference>> {
+        // find each object in the space, refusing a path no screen reads
+        const found = await ViewScreen.objects(screens, path, (type, text) =>
+            this.#space.find(type, text),
+        );
+        if (found === null) {
+            throw MachineError.of("SCREEN_NOT_FOUND", `screen of '${path}' not found`);
         }
 
-        // parse the reference, refusing anything else
-        let value: unknown;
-        try {
-            value = JSON.parse(json);
-        } catch (error) {
-            throw MachineError.of(
-                "TARGET_INVALID",
-                `the '${TARGET_PARAMETER}' parameter is invalid: not JSON`,
-                {
-                    cause: error,
-                },
-            );
-        }
-        const parsed = ObjectReference.safeParse(value);
-        if (!parsed.success) {
-            throw MachineError.of(
-                "TARGET_INVALID",
-                `the '${TARGET_PARAMETER}' parameter is invalid: not an object`,
-            );
-        }
-
-        return parsed.data;
+        return found;
     }
 }
 
@@ -2054,14 +2043,10 @@ export type ServedAt =
     | { readonly kind: "origin"; readonly origin: InstallationOrigin }
     | { readonly kind: "mount"; readonly mount: ViewMount };
 
-/** Where an origin's pages sit: below a base, for a view and an object a route fixes. */
+/** Where an origin's pages sit: below a base. */
 export interface ViewMount {
     /** The path the pages serve below, empty at the installation's own origin. */
     readonly base: string;
-    /** The view a route serves, else the one the path's first segment names. */
-    readonly view?: string;
-    /** The object a route opens the view for, unless its address names one. */
-    readonly target?: ObjectReference;
 }
 
 /** A person a page serves, within the session or client that launched it. */
@@ -2077,6 +2062,9 @@ type PageVisitor = PagePerson | { readonly kind: "anonymous" };
 
 /** The anonymous visitor, whom a route and an origin without a session serve. */
 const ANONYMOUS_VISITOR: PageVisitor = { kind: "anonymous" };
+
+/** The base a launch's path is read against, a reserved name per RFC 2606 that nothing answers. */
+const LAUNCH_BASE = "https://launch.invalid";
 
 /** The mount of an installation's own origin, its pages at the root. */
 const ROOT: ViewMount = { base: "" };

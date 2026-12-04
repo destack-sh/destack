@@ -1,10 +1,11 @@
 import { currentLogin, currentSpace } from "@destack/account/native";
-import { PackageMount } from "@destack/object";
+import { Address, Location, PackageMount } from "@destack/object";
+import { SpaceAddress } from "@destack/account/address";
+import { PlacementEndpoint } from "@destack/account/object";
 import { installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { setting } from "@destack/setting/object";
 import { Identifier, present } from "@destack/schema";
-import { Address } from "@destack/object";
 import { expect, refusal, test } from "@destack/test";
 import { focus } from "@destack/notification/setting";
 import { OWNER_EMAIL, TestComputer } from "../test/index.ts";
@@ -118,7 +119,9 @@ test("read the owner's home through the device", async () => {
     );
 
     // resolve the owner's home three ways, and a space they have none of
-    const address = await session.address(await device.locate(world.owner.home));
+    const locate = (spaceId: Identifier<"space">) => device.locate(spaceId);
+    const homeLocation = Location.of(PlacementEndpoint.space(await locate(world.owner.home)));
+    const address = SpaceAddress.parse(await session.address(homeLocation, undefined, locate));
     const resolved = [
         await device.find(session, address, {}),
         await device.find(session, world.owner.home, {}),
@@ -126,10 +129,13 @@ test("read the owner's home through the device", async () => {
     ];
 
     // resolve the owner's account and the Home installed in their home, and write them back
-    const lookup = device.lookup(session);
     const { handle } = world.owner;
-    const account = await lookup.resolve(Address.parse(`@${handle}`), undefined);
-    const installed = await lookup.resolve(Address.parse(`@${handle}/home/home`), undefined);
+    const account = await session.resolve(Address.parse(`@${handle}`), undefined, locate);
+    const installed = await session.resolve(
+        Address.parse(`@${handle}/home/home`),
+        undefined,
+        locate,
+    );
 
     expect({
         described: described.map((type) => type.name),
@@ -140,11 +146,13 @@ test("read the owner's home through the device", async () => {
         types: [account.object.type, installed.object.type],
         account: account.object.id,
         written: [
-            await lookup.address(account, undefined),
-            await lookup.address(installed, undefined),
+            await session.address(account, undefined, locate),
+            await session.address(installed, undefined, locate),
         ],
-        relative: await lookup.address(installed, world.owner.home),
-        noAddress: await refusal(lookup.resolve(Address.parse(`@${handle}/nowhere`), undefined)),
+        relative: await session.address(installed, world.owner.home, locate),
+        noAddress: await refusal(
+            session.resolve(Address.parse(`@${handle}/nowhere`), undefined, locate),
+        ),
     }).toEqual({
         // the installation type first, then the types it refers to
         described: [
@@ -172,7 +180,7 @@ test("read the owner's home through the device", async () => {
         noAddress: [
             "NOT_FOUND",
             "ADDRESS_NOT_FOUND",
-            `address '@${handle}/nowhere' not found: no space or package of that name`,
+            `address '@${handle}/nowhere' not found: no space, installation or object of that name`,
         ],
     });
 });

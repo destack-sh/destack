@@ -22,7 +22,7 @@ import {
 import type { Session, UserIdentity } from "@destack/account/client";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import type { Device } from "../computer/device/index.ts";
-import type { Lookup } from "@destack/installation/client";
+import type { Launcher } from "@destack/installation/client";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     defineObject,
@@ -91,13 +91,44 @@ const notes = PackageVersion.parse({
     version: "2026.9.0",
 });
 
+/** A note in a space, which the notes package's views list and edit. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        scope: space,
+        key: "slug",
+        fields: {
+            /** The person who wrote the note. */
+            owner: field.subject().caller(),
+            /** The name its address writes. */
+            slug: field.string(schema.string().min(1)),
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+        },
+        access: {
+            permissions: { read: relation("owner"), manage: relation("owner") },
+        },
+    },
+    (method) => ({
+        get: method.get("read"),
+        create: method.create("manage", { fields: ["slug", "title"] }),
+    }),
+    { package: notes },
+);
+
 /** The notes package: it reads the person's settings, writes them once asked, and scans notes. */
 const notesPackage = definePackage(
     {
         ...testIdentity,
+        objects: [note],
         access: {
             permissions: {
-                user: { home: [setting.permission("read")] },
+                user: {
+                    home: [setting.permission("read")],
+                    space: [note.permission("read"), note.permission("manage")],
+                },
                 optional: { home: [setting.permission("write")] },
             },
         },
@@ -107,6 +138,16 @@ const notesPackage = definePackage(
     },
     { package: notes },
 );
+
+/** The drafts package, whose editor view also opens notes. */
+const drafts = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000e2",
+    name: "@example/drafts",
+    version: "2026.9.0",
+});
+
+/** The drafts package, declaring no objects of its own. */
+const draftsPackage = definePackage({ ...testIdentity, objects: [] }, { package: drafts });
 
 /** The tasks package, whose objects its own installation serves: tasks their owner completes. */
 const tasks = PackageVersion.parse({
@@ -177,7 +218,10 @@ const Identified = schema.looseObject({ id: schema.string() });
 const Titled = schema.looseObject({ title: schema.string() });
 
 /** The launch in a view's document, in the parts a scenario reads. */
-const Launched = schema.looseObject({ view: schema.string(), target: ObjectReference });
+const Launched = schema.looseObject({
+    view: schema.string(),
+    objects: schema.record(schema.string(), ObjectReference),
+});
 
 /** Write a notes build with a home view listing notes and an editor presenting them. */
 function notesBuild(crypto: Crypto, built: PackageVersion = notes): Promise<BuildReader> {
@@ -188,10 +232,16 @@ function notesBuild(crypto: Crypto, built: PackageVersion = notes): Promise<Buil
                 entrypoint: "browser/home.js",
                 stylesheets: [],
                 sandbox: { "clipboard-write": {} },
-                presents: [{ packageId: notes.id, type: "note", priority: "option" }],
+                screens: [
+                    { path: "/", objects: {}, priority: "default" },
+                    {
+                        path: "/:note",
+                        objects: { note: { packageId: notes.id, type: "note" } },
+                        priority: "option",
+                    },
+                ],
                 opens: [],
                 categories: ["main"],
-                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "client" },
@@ -200,16 +250,49 @@ function notesBuild(crypto: Crypto, built: PackageVersion = notes): Promise<Buil
                 entrypoint: "browser/editor.js",
                 stylesheets: [],
                 sandbox: {},
-                presents: [{ packageId: notes.id, type: "note", priority: "default" }],
+                screens: [
+                    {
+                        path: "/:note",
+                        objects: { note: { packageId: notes.id, type: "note" } },
+                        priority: "default",
+                    },
+                ],
                 opens: [],
                 categories: [],
-                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "client" },
             },
         },
         { package: notesPackage },
+        crypto,
+    );
+}
+
+/** Write a drafts build with an editor view of notes, named as the notes build's editor. */
+function draftsBuild(crypto: Crypto): Promise<BuildReader> {
+    return TestViewBuild.of(
+        drafts,
+        {
+            editor: {
+                entrypoint: "browser/editor.js",
+                stylesheets: [],
+                sandbox: {},
+                screens: [
+                    {
+                        path: "/:note",
+                        objects: { note: { packageId: notes.id, type: "note" } },
+                        priority: "default",
+                    },
+                ],
+                opens: [],
+                categories: [],
+                audience: "person" as const,
+                packages: [],
+                render: { mode: "client" },
+            },
+        },
+        { package: draftsPackage },
         crypto,
     );
 }
@@ -223,10 +306,9 @@ function tasksBuild(
         entrypoint: "browser/board.js",
         stylesheets: [],
         sandbox: {},
-        presents: [],
+        screens: [],
         opens: [],
         categories: [],
-        links: [],
         audience: "person" as const,
         packages: [installationPackage.id],
         render: { mode: "client" as const },
@@ -252,10 +334,9 @@ function tasksBuild(
             description: {
                 name: "board",
                 title: t`Board`,
-                presents: [],
+                screens: [],
                 opens: [],
                 categories: [],
-                links: [],
                 audience: "person" as const,
                 packages: [installationPackage.id],
                 render: { mode: "client" },
@@ -341,10 +422,9 @@ function articlesBuild(crypto: Crypto): Promise<BuildReader> {
         entrypoint: "browser/reader.js",
         stylesheets: [],
         sandbox: {},
-        presents: [],
+        screens: [],
         opens: [],
         categories: [],
-        links: [],
         audience: "person" as const,
         packages: [],
         render: { mode: "client" as const },
@@ -370,10 +450,9 @@ function articlesBuild(crypto: Crypto): Promise<BuildReader> {
             description: {
                 name: "reader",
                 title: t`Reader`,
-                presents: [],
+                screens: [],
                 opens: [],
                 categories: [],
-                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "client" },
@@ -612,14 +691,14 @@ function notesLabel(address: SpaceAddress): string {
 
 /** Open the view an address locates as a person from a device. */
 async function launch(
-    device: Pick<Device, "lookup">,
+    device: Pick<Device, "launcher" | "locate">,
     session: Session<UserIdentity>,
     address: Address,
     further: readonly PermissionReference[] = [],
-): ReturnType<Lookup["open"]> {
-    const lookup = device.lookup(session);
+): ReturnType<Launcher["open"]> {
+    const location = await session.resolve(address, undefined, (each) => device.locate(each));
 
-    return await lookup.open(await lookup.resolve(address, undefined), further);
+    return await device.launcher(session).open(location, further);
 }
 
 test("reload pages on a new build", async () => {
@@ -743,17 +822,22 @@ test("launch a view", async () => {
         }),
     );
 
-    // open a note in the view presenting notes most strongly and in the view asked for
-    const note = ObjectReference.parse({
-        packageId: notes.id,
-        type: "note",
-        scope: spaceId,
-        id: "note-01996ab0-0000-7000-8000-0000000000aa",
-    });
+    // write a note from the home view, then open it in the view presenting notes most strongly and in the view asked for
+    const writer = await openPage(opened, address);
+    const written = Identified.parse(
+        await writer
+            .connect(spaceId)
+            .run(note, "create", { slug: "groceries", title: "Groceries" }),
+    );
+    const groceries = ObjectReference.parse(note.reference(spaceId, written.id));
+    const launcher = device.launcher(login);
     const openIn = async (view?: string) => {
-        const object = await device
-            .lookup(login)
-            .open({ object: note, state: view === undefined ? {} : { view } });
+        const object = await launcher.open({
+            object: groceries,
+            view: view ?? null,
+            path: "/",
+            state: {},
+        });
         const objectTraded = await listener.fetch(new Request(object.url));
         const objectCookie = nth(header(objectTraded, "set-cookie").split(";"), 0);
         const location = new URL(header(objectTraded, "location"), object.url);
@@ -762,20 +846,33 @@ test("launch a view", async () => {
         );
         const objectContext = Launched.parse(await contextOf(objectDocument));
 
-        return [location.pathname, objectContext.view, objectContext.target];
+        return [location.pathname, objectContext.view, objectContext.objects];
     };
     const strongest = await openIn();
     const asked = await openIn("home");
 
+    // refuse the editor view once drafts serves an editor of notes too
+    await install(opened, await draftsBuild(computer.environment.crypto), "drafts");
+    const ambiguous = await refusal(
+        launcher.open({ object: groceries, view: "editor", path: "/", state: {} }),
+    );
+
     // refuse a type no view presents
     const unpresented = await refusal(
-        device.lookup(login).open({ object: { ...note, type: "folder" }, state: {} }),
+        launcher.open({
+            object: { ...groceries, type: "folder" },
+            view: null,
+            path: "/",
+            state: {},
+        }),
     );
     const person = principal.user.reference(Scope.universe.id, owner.id);
-    const permissions = [owner.id, spaceId].map((scope) => ({
-        ...setting.permission("read"),
-        scope,
-    }));
+    const permissions = [
+        { ...note.permission("read"), scope: spaceId },
+        { ...note.permission("manage"), scope: spaceId },
+        { ...setting.permission("read"), scope: owner.id },
+        { ...setting.permission("read"), scope: spaceId },
+    ];
     expect({
         granted: { ...granted, id: "grant" },
         url: launched.url.replace(/token=[^&]+/u, "token=…"),
@@ -789,6 +886,7 @@ test("launch a view", async () => {
         missing: [missing.status, missing.headers.get("content-type")],
         strongest,
         asked,
+        ambiguous,
         unpresented,
     }).toEqual({
         granted: { id: "grant", scope: owner.id, permissions },
@@ -804,6 +902,7 @@ test("launch a view", async () => {
             address: `@${owner.handle}`,
             home: owner.home,
             view: "home",
+            objects: {},
             build: image,
             base: "",
             universe: computer.world.universe.origin,
@@ -816,12 +915,17 @@ test("launch a view", async () => {
         ],
         root: [200, "home"],
         missing: [404, "text/html; charset=utf-8"],
-        strongest: ["/editor/", "editor", note],
-        asked: ["/home/", "home", note],
+        strongest: ["/editor/groceries", "editor", { note: groceries }],
+        asked: ["/home/groceries", "home", { note: groceries }],
+        ambiguous: [
+            "BAD_REQUEST",
+            "VIEW_INVALID",
+            "view 'editor' is invalid: served by installations 'drafts', 'notes'",
+        ],
         unpresented: [
             "NOT_FOUND",
-            "PRESENTER_NOT_FOUND",
-            `presenter 'no view' for folder objects of '${spaceId}' not found`,
+            "SCREEN_NOT_FOUND",
+            `screen of folder objects of '${spaceId}' not found`,
         ],
     });
 });
@@ -885,7 +989,7 @@ test("serve notes' origin by session", async () => {
     );
     const redirected = await listener.fetch(new Request(`${origin}${path}`));
 
-    // open the space's front, and refuse an object's address, which only a person's lookup resolves
+    // open the space's front, and refuse an object's address, which only a person's resolver resolves
     const front = await listener.fetch(
         new Request(`${origin}${OpenPath.of(Address.parse(opened.address))}`),
     );
@@ -929,6 +1033,7 @@ test("serve notes' origin by session", async () => {
                 base: "",
                 universe: computer.world.universe.origin,
                 catalogs: [],
+                objects: {},
                 user: ANONYMOUS,
             },
         ],
@@ -1037,7 +1142,7 @@ test("ask for consent at the issuer", async () => {
         completed: 303,
         page: [200, "home"],
         asked: [302, "/oauth/oauth2/authorize"],
-        permissions: ["read", "read", "write", "write"],
+        permissions: ["read", "manage", "read", "read", "write", "write"],
         returned: "/editor",
     });
 });
@@ -1747,10 +1852,9 @@ test("serve a view's modules and assets", async () => {
                 entrypoint: "browser/greeting.js",
                 stylesheets: [],
                 sandbox: {},
-                presents: [],
+                screens: [],
                 opens: [],
                 categories: [],
-                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "client" },
@@ -1917,10 +2021,9 @@ test("serve development previews", async () => {
                 entrypoint: "browser/greeting.js",
                 stylesheets: [],
                 sandbox: {},
-                presents: [],
+                screens: [],
                 opens: [],
                 categories: [],
-                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "client" },
@@ -2039,10 +2142,9 @@ function siteBuild(crypto: Crypto): Promise<BuildReader> {
                 entrypoint: "browser/assets/hydrate.js",
                 stylesheets: [],
                 sandbox: {},
-                presents: [],
+                screens: [],
                 opens: [],
                 categories: [],
-                links: [],
                 audience: "person" as const,
                 packages: [],
                 render: { mode: "static" },

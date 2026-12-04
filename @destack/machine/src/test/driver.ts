@@ -632,8 +632,8 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const session = await device.session(this.login);
         const home = SpaceAddress.parse(`@${world.owner.handle}`);
         const address = ViewAddress.of({ space: home, installation, view, path: "/" });
-        const lookup = device.lookup(session);
-        const launched = await lookup.open(await lookup.resolve(address, undefined));
+        const located = await session.resolve(address, undefined, (each) => device.locate(each));
+        const launched = await device.launcher(session).open(located);
         const traded = await computer.fetch(new Request(launched.url));
         const location = traded.headers.get("location");
         const cookie = traded.headers.get("set-cookie")?.split(";")[0];

@@ -141,6 +141,8 @@ import { type Credential, Session } from "@destack/account/client";
 import { graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
 import { Digest, type Identifier, type JsonValue, present, schema } from "@destack/schema";
 import {
+    type ObjectReference,
+    type ObjectTypeReference,
     REQUEST_LIFETIME_MILLISECONDS,
     RequestId,
     Scope,
@@ -1261,6 +1263,14 @@ export class Space {
         const space = principal.space.reference(Scope.universe.id, this.id);
 
         return this.identityOf(space).onBehalfOf(subject, requested);
+    }
+
+    /** Find the object a value names in the space: by identifier, live key, or former key. */
+    async find(type: ObjectTypeReference, value: string): Promise<ObjectReference | undefined> {
+        // find it in the space's current store
+        const store = await this.#current().store.promise;
+
+        return await store.find(type, value);
     }
 
     /** Describe the grant some calls need from a person: each method's permission on its target. */
