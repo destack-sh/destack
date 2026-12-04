@@ -315,6 +315,24 @@ export class OtlpExport {
         return new OtlpExport("logs", JSON.parse(new TextDecoder().decode(bytes)));
     }
 
+    /** Read an OTLP/JSON request body, its top field telling its signal. */
+    static read(body: Readonly<Record<string, unknown>>): OtlpExport {
+        // tell the signal by the request's one top field
+        const signal =
+            "resourceSpans" in body
+                ? "traces"
+                : "resourceLogs" in body
+                  ? "logs"
+                  : "resourceMetrics" in body
+                    ? "metrics"
+                    : undefined;
+        if (signal === undefined) {
+            throw new TypeError(`an OTLP request has no signal: '${Object.keys(body).join(", ")}'`);
+        }
+
+        return new OtlpExport(signal, body);
+    }
+
     /** Read a traces export's spans as ended spans. */
     spans(): ReadableSpan[] {
         // read each scope's spans
