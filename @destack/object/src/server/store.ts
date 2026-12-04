@@ -922,6 +922,13 @@ export class ObjectStore {
         return this.#catalog.objects;
     }
 
+    /** Read every row of a type the store holds in its scope. */
+    async rows(object: ObjectType): Promise<Row[]> {
+        const database = await this.#databaseOf(object, this.scope);
+
+        return await database.snapshot().read(object.table).findMany({});
+    }
+
     /** The types whose queries run over rows replicated here, never followed nor changed here. */
     get replicas(): readonly ObjectType[] {
         return this.#catalog.replicas;
