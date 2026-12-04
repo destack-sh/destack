@@ -182,7 +182,7 @@ The package of that kind sets the conventions for the folder.
 | `object/`   | the object types                   | [`@destack/object`](../object#conventions)     |
 | `view/`     | the views and the parts they share | [`@destack/view`](../view#conventions)         |
 | `setting/`  | the settings                       | [`@destack/setting`](../setting)               |
-| `stack/`    | the stacks                         | [`@destack/stack`](../stack)                   |
+| `stack/`    | the stacks                         | [`@destack/installation`](../stack)                   |
 | `provider/` | the providers of resource kinds    | [`@destack/resource`](../resource)             |
 | `scenario/` | the interactions of its scenarios  | [`@destack/scenario`](../scenario#conventions) |
 | `declare/`  | the kinds and other declarations   | `@destack/package`                             |
