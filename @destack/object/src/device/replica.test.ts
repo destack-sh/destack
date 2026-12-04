@@ -1515,68 +1515,101 @@ test("perform an action as one", async () => {
     expect(worldTelemetry(client.$environment).exceptions()).toEqual([]);
 });
 
-test("roll up issues into each type they refer to", async () => {
-    // serve the tracker, and plan two issues of a team toward a milestone and into a cycle
-    const objects = await TestObjectStore.open({
-        packages: [trackerPackage],
-        scope: space.reference(Scope.universe.id, spaceId),
-    });
-    onTestFinished(() => objects[Symbol.asyncDispose]());
-    const alice = objects.as(users.alice).client(trackerPackage);
-    const trk = await alice.team.create({ spaceId, key: "TRK" });
-    const beta = await alice.milestone.create({ spaceId, team: { id: trk.id }, name: "Beta" });
-    const now = await alice.cycle.create({ spaceId, name: "Now" });
-    for (const title of ["Plan", "Ship"]) {
-        await alice.issue.create({
-            spaceId,
-            team: { id: trk.id },
-            milestone: { id: beta.id },
-            cycle: { id: now.id },
-            title,
+test.for([
+    { reached: "connection", written: "before" },
+    { reached: "connection", written: "while" },
+    { reached: "store", written: "before" },
+    { reached: "store", written: "while" },
+] as const)(
+    "roll up issues over a $reached, written $written following",
+    async ({ reached, written }) => {
+        // serve the tracker
+        const objects = await TestObjectStore.open({
+            packages: [trackerPackage],
+            scope: space.reference(Scope.universe.id, spaceId),
         });
-    }
+        onTestFinished(() => objects[Symbol.asyncDispose]());
+        const alice = objects.as(users.alice).client(trackerPackage);
 
-    // follow the space on a device, its teams, milestones, cycles and issues read
-    const { environment } = objects;
-    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
-    onTestFinished(() => storage.close());
-    const client = await DeviceReplica.open({
-        environment,
-        database: storage.database,
-        objects: { issue, team, milestone, cycle },
-        scope: spaceId,
-        caller: principal.user.reference("universe", users.alice),
-        remote: objects.as(users.alice).connect(trackerPackage),
-    });
-    const controller = new AbortController();
-    const following = client.$follow(controller.signal);
-    onTestFinished(async () => {
-        controller.abort();
-        await following;
-        await client.$close();
-    });
-    for (const object of [team, milestone, cycle, issue]) {
-        client.$collection(object).findMany().subscribe();
-    }
+        // plan two issues of a team toward a milestone and into a cycle
+        const plan = async () => {
+            const trk = await alice.team.create({ spaceId, key: "TRK" });
+            const beta = await alice.milestone.create({
+                spaceId,
+                team: { id: trk.id },
+                name: "Beta",
+            });
+            const now = await alice.cycle.create({ spaceId, name: "Now" });
+            for (const title of ["Plan", "Ship"]) {
+                await alice.issue.create({
+                    spaceId,
+                    team: { id: trk.id },
+                    milestone: { id: beta.id },
+                    cycle: { id: now.id },
+                    title,
+                });
+            }
+        };
+        if (written === "before") {
+            await plan();
+        }
 
-    // count the issues of each parent at the server, and on the device once it has the issues
-    const server = {
-        teams: (await alice.team.findMany({ scope: spaceId })).map((row) => row.issueCount),
-        milestones: (await alice.milestone.findMany({ scope: spaceId })).map(
-            (row) => row.issueCount,
-        ),
-        cycles: (await alice.cycle.findMany({ scope: spaceId })).map((row) => row.issueCount),
-    };
-    const counted = async () => ({
-        issues: (await client.issue.findMany()).length,
-        teams: (await client.team.findMany()).map((row) => row.issueCount),
-        milestones: (await client.milestone.findMany()).map((row) => row.issueCount),
-        cycles: (await client.cycle.findMany()).map((row) => row.issueCount),
-    });
-    const isFollowed = async () => (await counted()).issues === 2;
-    await storage.database.log.waitUntil(isFollowed, environment.clock.timeout(60_000));
-    expect({ server, device: await counted() }).toEqual({
-        server: { teams: [2], milestones: [2], cycles: [2] },
-        device: { issues: 2, teams: [2], milestones: [2], cycles: [2] },
-    });
-});
+        // follow the space on a device over a connection or the store in process
+        const { environment } = objects;
+        const caller = principal.user.reference("universe", users.alice);
+        const remote =
+            reached === "connection"
+                ? objects.as(users.alice).connect(trackerPackage)
+                : objects.store.asRemote(Caller.of(caller));
+        const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+        onTestFinished(() => storage.close());
+        const client = await DeviceReplica.open({
+            environment,
+            database: storage.database,
+            objects: { issue, team, milestone, cycle },
+            scope: spaceId,
+            caller,
+            remote,
+        });
+        const controller = new AbortController();
+        const following = client.$follow(controller.signal);
+        onTestFinished(async () => {
+            controller.abort();
+            await following;
+            await client.$close();
+        });
+
+        // read its teams, milestones, cycles and issues, planned now if not before
+        for (const object of [team, milestone, cycle, issue]) {
+            await client.$collection(object).findMany().subscribe().ready;
+        }
+        if (written === "while") {
+            await plan();
+        }
+
+        // count the issues of each parent at the server, and on the device once it has them all
+        const server = {
+            teams: (await alice.team.findMany({ scope: spaceId })).map((row) => row.issueCount),
+            milestones: (await alice.milestone.findMany({ scope: spaceId })).map(
+                (row) => row.issueCount,
+            ),
+            cycles: (await alice.cycle.findMany({ scope: spaceId })).map((row) => row.issueCount),
+        };
+        const counted = async () => ({
+            issues: (await client.issue.findMany()).length,
+            teams: (await client.team.findMany()).map((row) => row.issueCount),
+            milestones: (await client.milestone.findMany()).map((row) => row.issueCount),
+            cycles: (await client.cycle.findMany()).map((row) => row.issueCount),
+        });
+        const isFollowed = async () => {
+            const { issues, teams, milestones, cycles } = await counted();
+
+            return issues === 2 && teams.length + milestones.length + cycles.length === 3;
+        };
+        await storage.database.log.waitUntil(isFollowed, environment.clock.timeout(60_000));
+        expect({ server, device: await counted() }).toEqual({
+            server: { teams: [2], milestones: [2], cycles: [2] },
+            device: { issues: 2, teams: [2], milestones: [2], cycles: [2] },
+        });
+    },
+);

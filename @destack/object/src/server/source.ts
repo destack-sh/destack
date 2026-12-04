@@ -291,7 +291,13 @@ export class ObjectSource {
     ): AsyncGenerator<sync.Page> {
         // follow a scope's durable objects
         if (publication === this.queriesPublication) {
-            yield* this.#durable(subscription, follower, context, requested);
+            yield* this.#durable(
+                subscription,
+                follower,
+                StreamLifetime.of(context),
+                context,
+                requested,
+            );
         }
         // follow a scope's ephemeral objects
         else if (publication === this.ephemeralPublication) {
@@ -668,7 +674,11 @@ export class ObjectSource {
     async *#durable(
         subscription: sync.Subscription,
         follower: ReplicaFollower,
-        context: RequestContext,
+        lifetime: StreamLifetime,
+        request: {
+            readonly access: (scope: string) => AccessContext;
+            readonly requestId?: string;
+        },
         requested: Recorded | undefined,
     ): AsyncGenerator<sync.Page> {
         // open the audience, watching for access changes from before it was decided
@@ -712,7 +722,7 @@ export class ObjectSource {
         // follow the requested queries of rows homed elsewhere upstream for as long as the stream lasts
         const demand = this.#followQueries(
             scope,
-            AbortSignal.any([context.request.signal, context.closing]),
+            AbortSignal.any([lifetime.signal, lifetime.closing]),
         );
         const follow = (feed: dataflow.Feed) =>
             this.#replicating(feed, {
@@ -725,8 +735,8 @@ export class ObjectSource {
                 after: isResumed ? after : undefined,
                 previous: isResumed ? previous : undefined,
                 requested,
-                drain: AbortSignal.any([context.closing, recompile.signal]),
-                signal: context.request.signal,
+                drain: AbortSignal.any([lifetime.closing, recompile.signal]),
+                signal: lifetime.signal,
             });
 
         // audit watching each audited object type
@@ -744,9 +754,11 @@ export class ObjectSource {
                 const { action, values } = object.auditCall("watch", {}, scope);
 
                 return this.store
-                    .audit(scope, context.access(scope), {
+                    .audit(scope, request.access(scope), {
                         package: object.package,
-                        requestId: context.requestId,
+                        ...(request.requestId === undefined
+                            ? {}
+                            : { requestId: request.requestId }),
                     })
                     .stream(action, values, source);
             },
@@ -1322,9 +1334,17 @@ export class ObjectSource {
             return;
         }
 
-        // follow what the stream asks of rows homed elsewhere at their homes for as long as it lasts
+        // read the caller the stream is for, absent for the store itself
+        const { after, ...request } = subscription;
+        const subject =
+            request.subject === undefined || Subject.same(request.subject, this.store.principal)
+                ? undefined
+                : request.subject;
+
+        // follow what the stream asks of rows homed elsewhere at their homes for as long as it lasts, a caller's queries following their own
+        const isQueries = subject !== undefined && publication === this.queriesPublication;
         const demand =
-            publication === this.queriesPublication
+            publication === this.queriesPublication && !isQueries
                 ? this.#followQueries(subscription.scope, signal)
                 : publication === this.accessPublication
                   ? this.#followAccess(subscription.scope)
@@ -1357,27 +1377,21 @@ export class ObjectSource {
         );
 
         // decide the rows for a caller other than the store, else stream the store's own
-        const { after, ...request } = subscription;
-        const subject =
-            request.subject === undefined || Subject.same(request.subject, this.store.principal)
-                ? undefined
-                : request.subject;
         const follower =
             subject === undefined
                 ? { subject: this.store.principal }
                 : await this.#followerOf(publication, request, subject);
 
-        // follow a caller's access rows as a connection does, relay or decide other rows, else stream the store's own rows whole
+        // follow a caller's access rows and queries as a connection does, relay or decide other rows, else stream the store's own rows whole
+        const resumed = { ...request, ...(after === undefined ? {} : { after }) };
         const isAccess = subject !== undefined && publication === this.accessPublication;
         const pages = isAccess
-            ? this.#callerAccess(
-                  { ...request, ...(after === undefined ? {} : { after }) },
-                  follower,
-                  signal,
-              )
-            : subject !== undefined || isRelayed
-              ? this.replicate(request, after, follower, signal, demand?.take)
-              : this.#own(subscription, replica, signal, demand?.take);
+            ? this.#callerAccess(resumed, follower, signal)
+            : isQueries
+              ? this.#callerQueries(resumed, follower, signal)
+              : subject !== undefined || isRelayed
+                ? this.replicate(request, after, follower, signal, demand?.take)
+                : this.#own(subscription, replica, signal, demand?.take);
 
         // relay the events the store's followed replicas bring, and the outcomes of the follower's queued mutations, between the pages
         const arrivals: sync.Broadcast[] = [];
@@ -1501,6 +1515,23 @@ export class ObjectSource {
     ): AsyncGenerator<sync.Page> {
         const requested = await this.#record(subscription, this.#inProcessOf(subscription));
         yield* this.#access(subscription, follower, { signal, closing: signal }, requested);
+    }
+
+    /** Follow a caller's queries in a scope, recording its request, as a connection does. */
+    async *#callerQueries(
+        subscription: sync.Subscription,
+        follower: ReplicaFollower,
+        signal: AbortSignal,
+    ): AsyncGenerator<sync.Page> {
+        const requested = await this.#record(subscription, this.#inProcessOf(subscription));
+        const access = (scope: string) => this.#reader(follower, scope);
+        yield* this.#durable(
+            subscription,
+            follower,
+            { signal, closing: signal },
+            { access },
+            requested,
+        );
     }
 
     /** Follow a scope's ephemeral or external objects in this process, as its signing principal. */
