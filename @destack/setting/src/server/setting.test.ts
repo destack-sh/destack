@@ -10,7 +10,7 @@ import type { PackageId } from "@destack/package";
 import { editor, notes } from "../../tests/fixture/setting/index.ts";
 import { openSettings } from "../../tests/fixture/store.ts";
 
-/** A space-wide template the space's stack selects. */
+/** A space-wide template a space selects. */
 const template = defineSetting(
     { ...editor.definition, name: "template", scope: "space", overrides: ["installation"] },
     { package: notes },
@@ -35,7 +35,6 @@ test("declare space values", async () => {
         const document = { settings };
         const plan = await new Stack({
             database: served.database,
-            isHome: false,
             objects,
             store: served.store,
             as: served.store.principal,
@@ -154,7 +153,6 @@ test("stamp declared releases", async () => {
     await using served = await openSettings({ settings: [editor], opened });
     await new Stack({
         database: served.database,
-        isHome: false,
         objects: served.store.objects.filter((type) => type.same(setting)),
         store: served.store,
         as: served.store.principal,
@@ -191,7 +189,6 @@ test("keep unchanged releases", async () => {
         };
         await new Stack({
             database: served.database,
-            isHome: false,
             objects: served.store.objects.filter((type) => type.same(setting)),
             store: served.store,
             as: served.store.principal,
