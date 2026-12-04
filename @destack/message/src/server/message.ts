@@ -8,7 +8,14 @@ import type { ObjectStore } from "@destack/object/server";
 import { nth, present, schema } from "@destack/schema";
 import { endpoint } from "../object/endpoint.ts";
 import { RetryPolicy } from "@destack/environment";
-import { type Message, message, messageAttempt, MessageKey, task } from "../object/index.ts";
+import {
+    type Message,
+    message,
+    messageAttempt,
+    MessageKey,
+    RETRYING,
+    task,
+} from "../object/index.ts";
 import type { Delivery, MessageProvider, Outcome } from "../provider/index.ts";
 import type { PushProvider } from "../push/index.ts";
 import { MessageError } from "../error/error.ts";
@@ -151,7 +158,7 @@ async function reconcile(
     await observe(reconciliation, whole, outcome, settled);
 }
 
-/** Record a try of a message with the controller's observation: its fields and Sent condition. */
+/** Record a try of a message with the controller's observation: its fields and its reason. */
 async function observe(
     reconciliation: ObjectReconciliation<typeof message>,
     row: Message,
@@ -160,7 +167,7 @@ async function observe(
 ): Promise<void> {
     // forget a browser its push service forgot, as the space its recipient lets read its clients
     const { to } = row;
-    const isGone = to.channel === "push" && observed.fields.reason === "RECIPIENT_GONE_NOT_FOUND";
+    const isGone = to.channel === "push" && observed.judged.reason === "RECIPIENT_GONE_NOT_FOUND";
     const forget = isGone
         ? [
               task.start(
@@ -186,7 +193,7 @@ async function observe(
             message.call("observe", {
                 ...message.target(row),
                 observedGeneration: row.generation,
-                conditions: { Sent: observed.sent },
+                ...observed.judged,
                 fields: observed.fields,
             }),
             ...forget,
@@ -272,7 +279,7 @@ async function countAttempts(
     return present(tried, "a count's row").count;
 }
 
-/** Decide a message's fields and Sent condition after a try. */
+/** Decide a message's fields and reason after a try. */
 function settle(
     outcome: Outcome,
     retry: RetryPolicy,
@@ -284,7 +291,7 @@ function settle(
     if (outcome.kind === "sent") {
         return {
             fields: { status: "sent" as const, settledAt: time, retryAt: null, ciphertext: null },
-            sent: { status: "true" as const, reason: "Sent", message: "" },
+            judged: { reason: null, message: "", isSynced: true },
         };
     }
     // try again after the provider's wait or the policy's interval, while the policy allows
@@ -297,11 +304,7 @@ function settle(
 
         return {
             fields: { retryAt },
-            sent: {
-                status: "unknown" as const,
-                reason: "Retrying",
-                message: outcome.refusal.message,
-            },
+            judged: { reason: RETRYING, message: outcome.refusal.message },
         };
     }
     // fail a refusal for good or one the policy no longer retries
@@ -309,16 +312,11 @@ function settle(
         return {
             fields: {
                 status: "failed" as const,
-                reason: outcome.refusal.reason,
                 settledAt: time,
                 retryAt: null,
                 ciphertext: null,
             },
-            sent: {
-                status: "false" as const,
-                reason: "Failed",
-                message: `${outcome.refusal.reason}: ${outcome.refusal.message}`,
-            },
+            judged: { reason: outcome.refusal.reason, message: outcome.refusal.message },
         };
     }
 }

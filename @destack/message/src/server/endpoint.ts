@@ -3,7 +3,13 @@ import { ObjectReference, RequestId, Subject } from "@destack/sync";
 import { Caller } from "@destack/access";
 import { and, desc, eq, inArray, ne } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { CallEvent, call, type MethodContext, type ObjectReconciliation } from "@destack/object";
+import {
+    CallEvent,
+    call,
+    type MethodContext,
+    type ObjectReconciliation,
+    Observation,
+} from "@destack/object";
 import { secret } from "@destack/vault/object";
 import { type DigestCrypto, nth, Identifier, present } from "@destack/schema";
 import {
@@ -12,15 +18,10 @@ import {
     type WebhookContent,
 } from "../webhook/message.ts";
 import { MessageError } from "../error/error.ts";
-import {
-    Endpoint,
-    endpoint,
-    endpointConditions,
-    type Message,
-    message,
-    messageConditions,
-    MessageKey,
-} from "../object/index.ts";
+import { Endpoint, endpoint, type Message, message, MessageKey } from "../object/index.ts";
+
+/** The reason of an endpoint whose last settled message failed. */
+const FAILING = "Failing";
 
 /** The calls on one page of an endpoint's history: a hundred 1 KB calls post one 100 KB batch. */
 const PAGE_CALLS = 100;
@@ -170,30 +171,26 @@ async function deliver(
     return items.length === PAGE_CALLS;
 }
 
-/** Mark an endpoint's Delivered condition by its last settled message, once that changes it. */
+/** Mark an endpoint failing by its last settled message's failure, once that changes it. */
 async function mark(
     reconciliation: ObjectReconciliation<typeof endpoint>,
     row: Endpoint,
 ): Promise<void> {
-    // describe the condition its last settled message sets
+    // describe the reason its last settled message sets
     const settled = await lastSettled(reconciliation.database, row);
     if (settled === undefined) {
         return;
     }
-    const delivered = deliveredCondition(settled);
-    const current = endpointConditions.read(row, "Delivered");
-    if (current?.status === delivered.status && current.message === delivered.message) {
+    const delivered =
+        settled.status === "failed"
+            ? { reason: FAILING, message: `${settled.reason}: ${settled.message}` }
+            : { reason: null, message: "" };
+    if (Observation.isRecorded(row, delivered)) {
         return;
     }
 
-    // observe the changed condition
-    await reconciliation.mutate([
-        endpoint.call("observe", {
-            ...endpoint.target(row),
-            observedGeneration: row.generation,
-            conditions: { Delivered: delivered },
-        }),
-    ]);
+    // observe the changed reason
+    await reconciliation.mutate([Observation.call(endpoint, row, delivered)]);
 }
 
 /** Report whether an endpoint receives a call: one of its events, by anyone but its deliverer. */
@@ -292,11 +289,15 @@ async function describeMessage(
 async function lastSettled(
     database: DatabaseConnection,
     row: Endpoint,
-): Promise<Pick<Message, "status" | "conditions"> | undefined> {
+): Promise<Pick<Message, "status" | "reason" | "message"> | undefined> {
     // read the newest settled message on the source index
     const source = endpoint.reference(row.scope, row.id);
     const [last] = await database
-        .select({ status: message.table.status, conditions: message.table.conditions })
+        .select({
+            status: message.table.status,
+            reason: message.table.reason,
+            message: message.table.message,
+        })
         .from(message.table)
         .where(
             and(
@@ -311,23 +312,6 @@ async function lastSettled(
         .limit(1);
 
     return last;
-}
-
-/** Describe an endpoint's Delivered condition after its last settled message. */
-function deliveredCondition(last: Pick<Message, "status" | "conditions">) {
-    // deliver after a sent message
-    if (last.status === "sent") {
-        return { status: "true" as const, reason: "Delivered", message: "" };
-    }
-
-    // fail with the failed message's Sent condition
-    const sent = messageConditions.read(last, "Sent");
-
-    return {
-        status: "false" as const,
-        reason: "Failing",
-        message: present(sent, "a failed message's Sent condition").message,
-    };
 }
 
 /** Refuse a secret header every webhook post sets itself. */

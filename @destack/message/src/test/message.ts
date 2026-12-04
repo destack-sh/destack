@@ -33,7 +33,6 @@ import {
     type Endpoint,
     message,
     messageAttempt,
-    messageConditions,
     MessageKey,
 } from "../object/index.ts";
 import messagePackage from "../package.ts";
@@ -155,14 +154,12 @@ export class TestReceiver {
 export interface TestSending {
     /** Whether it sends, went out, reached its client, or failed. */
     readonly status: string;
-    /** Why it failed, null unless it failed. */
+    /** Why it is not sent: a retry or a refusal's reason, null once sent or before a try. */
     readonly reason: string | null;
     /** Whether its sealed content is dropped. */
     readonly isErased: boolean;
     /** Each attempt's outcome kind, oldest first. */
     readonly attempts: readonly string[];
-    /** Its Sent condition's status and reason, absent before a first attempt. */
-    readonly sent?: readonly [string, string];
 }
 
 /** The owner's home with message and documents installed, beside a webhook and a push service. */
@@ -342,7 +339,7 @@ export class TestMessage {
         );
     }
 
-    /** Read a message's sending: its status, its erasure, its attempts and its Sent condition. */
+    /** Read a message's sending: its status, its reason, its erasure and its attempts. */
     async sending(id: Identifier<"message">): Promise<TestSending> {
         // read the message and its attempts
         const { database } = this.space;
@@ -354,15 +351,11 @@ export class TestMessage {
             .where(eq(messageAttempt.table.parentId, id))
             .orderBy(messageAttempt.table.createdAt, messageAttempt.table.id);
 
-        // read the Sent condition's status and reason
-        const sent = messageConditions.read(found, "Sent");
-
         return {
             status: found.status,
             reason: found.reason,
             isErased: found.ciphertext === null,
             attempts: attempts.map(({ outcome }) => outcome.kind),
-            ...(sent === undefined ? {} : { sent: [sent.status, sent.reason] as const }),
         };
     }
 

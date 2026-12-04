@@ -38,21 +38,20 @@ function documents(fixture: TestMessage) {
     };
 }
 
-/** Read an endpoint's message count and Delivered condition. */
+/** Read an endpoint's message count and its reason. */
 async function delivery(fixture: TestMessage, id: string) {
     const [row] = await fixture.space.database
-        .select({ conditions: endpoint.table.conditions })
+        .select({ reason: endpoint.table.reason, message: endpoint.table.message })
         .from(endpoint.table)
         .where(eq(endpoint.table.id, endpoint.identifier(id)));
     const sent = await fixture.space.database
         .select({ id: message.table.id })
         .from(message.table)
         .where(eq(message.table.sourceId, id));
-    const delivered = row?.conditions["Delivered"];
 
     return {
         messages: sent.length,
-        delivered: delivered && [delivered.status, delivered.reason, delivered.message],
+        delivered: row && [row.reason, row.message],
     };
 }
 
@@ -210,7 +209,7 @@ test("post subscribed calls", async () => {
             ),
         ],
     }).toEqual({
-        delivery: { messages: 2, delivered: ["true", "Delivered", ""] },
+        delivery: { messages: 2, delivered: [null, ""] },
         events: ["document.update", "document.update"],
         methods: ["document.create", "document.delete"],
         headers: [JSON.stringify([SECRET_VALUE, null, "application/x-ndjson"])],
@@ -250,9 +249,9 @@ test("deliver after re-enabling", async () => {
         after: await delivery(fixture, id),
         types: await readPosts(fixture, fixture.hooks.requests),
     }).toEqual({
-        before: { messages: 1, delivered: ["true", "Delivered", ""] },
+        before: { messages: 1, delivered: [null, ""] },
         resting: 1,
-        after: { messages: 2, delivered: ["true", "Delivered", ""] },
+        after: { messages: 2, delivered: [null, ""] },
         types: ["document.create", "document.delete"],
     });
 });
@@ -312,6 +311,6 @@ test("fail rejected webhooks", async () => {
         deleted: ["failed", "RECIPIENT_GONE_NOT_FOUND", ["deferred", "failed"]],
         redirected: ["failed", "MESSAGE_INVALID", ["failed"]],
         posts: 3,
-        marked: { messages: 1, delivered: ["false", "Failing", "MESSAGE_INVALID: answered 302"] },
+        marked: { messages: 1, delivered: ["Failing", "MESSAGE_INVALID: answered 302"] },
     });
 });

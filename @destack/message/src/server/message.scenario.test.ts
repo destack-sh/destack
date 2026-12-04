@@ -94,10 +94,9 @@ test("settle provider outcomes", async () => {
     }).toEqual({
         retrying: {
             status: "pending",
-            reason: null,
+            reason: "Retrying",
             isErased: false,
             attempts: ["deferred"],
-            sent: ["unknown", "Retrying"],
         },
         sendings: [
             {
@@ -105,21 +104,18 @@ test("settle provider outcomes", async () => {
                 reason: null,
                 isErased: true,
                 attempts: ["deferred", "sent"],
-                sent: ["true", "Sent"],
             },
             {
                 status: "failed",
                 reason: "MESSAGE_INVALID",
                 isErased: true,
                 attempts: ["failed"],
-                sent: ["false", "Failed"],
             },
             {
                 status: "failed",
                 reason: "PROVIDER_EXHAUSTED",
                 isErased: true,
                 attempts: Array.from({ length: 8 }, () => "deferred"),
-                sent: ["false", "Failed"],
             },
         ],
         texts: Array.from({ length: 11 }, () => TEXT),
@@ -149,7 +145,6 @@ test("unsubscribe gone browsers", async () => {
             reason: "RECIPIENT_GONE_NOT_FOUND",
             isErased: true,
             attempts: ["failed"],
-            sent: ["false", "Failed"],
         },
         started: [
             {

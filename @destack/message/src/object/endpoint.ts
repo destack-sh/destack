@@ -1,11 +1,4 @@
-import {
-    AuditActionName,
-    call,
-    ConditionSet,
-    defineObject,
-    field,
-    controlled,
-} from "@destack/object";
+import { AuditActionName, call, defineObject, field, controlled } from "@destack/object";
 import { LogPosition, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, LogCursor } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
@@ -116,6 +109,3 @@ export const Endpoint = {
         return { name: `${endpoint.name}/${row.id}`, tables: [call.table] };
     },
 };
-
-/** The conditions the endpoint controller reports: Delivered, by the last settled message. */
-export const endpointConditions = new ConditionSet(["Delivered"]);

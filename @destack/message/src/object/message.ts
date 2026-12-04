@@ -1,6 +1,6 @@
 import type { Environment } from "@destack/environment";
 import { type SelectRecord } from "@destack/db";
-import { ConditionSet, defineObject, field } from "@destack/object";
+import { defineObject, field } from "@destack/object";
 import * as identity from "@destack/identity";
 import { schema } from "@destack/schema";
 import { EmailContent, EmailDestination } from "../email/message.ts";
@@ -127,6 +127,9 @@ export const Refusal = schema.object({
 /** Why a provider refused a message. */
 export type Refusal = schema.Infer<typeof Refusal>;
 
+/** The reason of a message a provider deferred, which its controller tries again. */
+export const RETRYING = "Retrying";
+
 /** One message on one channel to one recipient, which the channel's provider sends at once. */
 export const message = defineObject(
     {
@@ -142,8 +145,6 @@ export const message = defineObject(
             // sending
             /** Whether it is sending, went out, reached its client, or failed. */
             status: field.enum(MESSAGE_STATES).default("pending"),
-            /** Why it failed, absent unless it failed. */
-            reason: field.string(RefusalReason).optional(),
             /** The content sealed to the installation's message key, absent for a desktop. */
             ciphertext: field.string(identity.Ciphertext).sensitive().optional(),
             /** When it settled, absent while it sends. */
@@ -174,21 +175,13 @@ export const message = defineObject(
                     ],
                 },
             },
-            reason: {
-                kind: "check",
-                condition: {
-                    OR: [
-                        { status: "failed", reason: { isNotNull: true } },
-                        { status: { ne: "failed" }, reason: { isNull: true } },
-                    ],
-                },
-            },
         },
         access: {
             permissions: ["read", "send"],
         },
         traits: [
-            controlled(),
+            // wait on a retry, and fail with a refusal's reason
+            controlled({ waiting: [RETRYING] }),
             // expire a settled message 7 days after it settles
             expiring([
                 {
@@ -257,6 +250,3 @@ export const message = defineObject(
 });
 /** A message as its table stores it. */
 export type Message = SelectRecord<typeof message.table>;
-
-/** The conditions the message controller reports: Sent, once settled or while retrying. */
-export const messageConditions = new ConditionSet(["Sent"]);
