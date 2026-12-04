@@ -138,7 +138,10 @@ export class Launcher {
                     Text.compare(left.name, right.name),
             );
         if (found === undefined) {
-            throw InstallationError.of("VIEW_NOT_FOUND", `'${category}' view of '${address}' not found`);
+            throw InstallationError.of(
+                "VIEW_NOT_FOUND",
+                `'${category}' view of '${address}' not found`,
+            );
         }
 
         return ViewAddress.of({
