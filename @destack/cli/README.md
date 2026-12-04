@@ -91,6 +91,7 @@ destack approve notes --plan 9a2e…
 #### Development
 
 `new` makes a package from a template, `dev` pushes its working tree on each save to the installation following it, and `publish` releases it as its package's latest.
+A failed or slow test writes its trace below `.destack/test/trace`, and `test trace` sums it by owner against an earlier run.
 
 ```sh
 destack new @example/notebooks
@@ -98,6 +99,7 @@ destack dev ./notebooks
 destack check ./notebooks
 destack test ./notebooks --tier unit
 destack test ./notebooks --matrix theme.name=destack,enceladus --matrix theme.appearance=light,dark
+destack test trace .destack/test/trace/open-a-notebook-0.otlp.jsonl --baseline before.otlp.jsonl
 destack publish ./notebooks
 ```
 
@@ -229,11 +231,11 @@ Ideas	grace	notebook-01a31b7a-1d2e-7f40-8c6b-5a9e0d3f7c12
 
 Plural listings and `--watch` follow kubectl.
 
-| kubectl                          | `destack`                  | Difference                                             |
-| -------------------------------- | -------------------------- | ------------------------------------------------------ |
-| `kubectl get <kind>`             | `destack <nouns>`          | Types come from the space's packages, without plugins. |
-| `--selector`, `--field-selector` | `--where <filter>`         | One filter language over any field and relation.       |
-| kubeconfig contexts              | `switch`                   | The machine keeps the session and its tokens.          |
+| kubectl                          | `destack`          | Difference                                             |
+| -------------------------------- | ------------------ | ------------------------------------------------------ |
+| `kubectl get <kind>`             | `destack <nouns>`  | Types come from the space's packages, without plugins. |
+| `--selector`, `--field-selector` | `--where <filter>` | One filter language over any field and relation.       |
+| kubeconfig contexts              | `switch`           | The machine keeps the session and its tokens.          |
 
 ### cargo
 

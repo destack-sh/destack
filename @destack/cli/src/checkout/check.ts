@@ -44,6 +44,14 @@ export const fixCommand: CommandBody = {
 
 /** Run a checkout's package's tests, its files' names deriving their tiers and environments. */
 export const testCommand: CommandBody = {
+    commands: {
+        trace: {
+            description:
+                "Summarize a test run's telemetry: statements and passes by owner, against a baseline",
+            load: async (context) =>
+                (await context.module(() => import("./trace.ts"))).traceCommand,
+        },
+    },
     arguments: [{ name: "package", default: ".", isDirectory: true }],
     rest: { name: "files", usage: "file" },
     options: {

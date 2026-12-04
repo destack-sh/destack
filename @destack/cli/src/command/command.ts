@@ -250,8 +250,13 @@ export class CommandTree {
             if (name.startsWith("-")) {
                 break;
             }
+            // take a word no subcommand matches as an argument of a command that runs
             const child = await this.child(command, name);
-            if (child === undefined) {
+            if (child === undefined && command.run !== undefined) {
+                break;
+            }
+            // refuse it otherwise
+            else if (child === undefined) {
                 const unknown = `unknown command ${[...path, name].join(" ")}`;
                 const reason = await command.unavailable?.(this.context);
                 throw CliError.of(
