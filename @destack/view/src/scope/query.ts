@@ -1,7 +1,13 @@
 import { account, space, user } from "@destack/account/object";
 import { Moment } from "@destack/db";
-import { ObjectConnectionSet, type ObjectConnectionState, type ObjectType } from "@destack/object";
-import { present } from "@destack/schema";
+import {
+    type ActionContext,
+    type ObjectAppearance,
+    ObjectConnectionSet,
+    type ObjectConnectionState,
+    type ObjectType,
+} from "@destack/object";
+import { type JsonObject, mapValues, present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import {
     ObjectCollection,
@@ -20,13 +26,15 @@ import { ViewError } from "../error/error.ts";
 import {
     ActionRegistryContext,
     useEnvironment,
+    type ViewMount,
     useMount,
-    ViewMountContext,
 } from "../page/context.ts";
+import type { BrowserEnvironment } from "@destack/environment/browser";
 import { useContext } from "solid-js";
 import { useReplica } from "./replica.ts";
 import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
 import { isServer } from "../solid/component.ts";
+import { useLocale } from "../page/locale.ts";
 
 /** The span attribute with the items a query's value shows, one for a value of another shape. */
 const ITEMS_ATTRIBUTE = "destack.view.items";
@@ -84,21 +92,39 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     return Object.assign(value, { isComplete });
 }
 
+/** Read where the view's conditions and appearances run: for its person, in its space, now. */
+export function useActionContext(): () => ActionContext {
+    const mount = useMount();
+    const environment = useEnvironment();
+
+    return () => contextOf(mount, ViewContext.scope(mount.context, "space"), environment);
+}
+
+/** Read how a type's objects look where the view shows them, their titles in its locale. */
+export function useAppearance(type: ObjectType): (row: JsonObject) => ObjectAppearance {
+    // read the person, the type's scope and the locale once, where the view mounts
+    const mount = useMount();
+    const environment = useEnvironment();
+    const scope = scopeOf(mount.context, type, {});
+    const locale = useLocale();
+
+    return (row) => type.appearance(row, contextOf(mount, scope, environment), locale);
+}
+
 /** Read and call some object types on the replicas of their scopes, opening any as needed. */
 export function useClient<const Objects extends Readonly<Record<string, ObjectType>>>(
     objects: Objects,
     options: ScopeOptions = {},
 ): ObjectClient<Objects> {
     // take each type's replica, using it once it is open
+    const mount = useMount();
     const environment = useEnvironment();
-    const moment = () => Moment.of(environment);
     const replicas = new Map(
         Object.values(objects).map((object) => [object, useReplica(object, options)]),
     );
 
     // follow the opened replicas' connections until the mount ends, and tell of refused calls
     const actions = useContext(ActionRegistryContext);
-    const mount = useContext(ViewMountContext);
     const connections = new ObjectConnectionSet();
 
     // open each type's replica on first use
@@ -106,7 +132,7 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         // wait for the replica, then follow its connection
         const { replica } = present(replicas.get(object), `the replica of ${object.name}`)();
         const node = await replica;
-        connections.add(node.$connection, present(mount, "the mount of an opened replica").signal);
+        connections.add(node.$connection, mount.signal);
 
         return node;
     };
@@ -144,7 +170,12 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         ask: async (object, name, input) => (await opened(object)).$ask(object, name, input),
     };
 
-    return ObjectCollection.each(source, objects, moment);
+    // bind each type's views for the person, in the type's scope
+    return mapValues<Objects, ObjectClient<Objects>>(objects, (object) => {
+        const scope = scopeOf(mount.context, object, options);
+
+        return ObjectCollection.of(source, object, () => contextOf(mount, scope, environment));
+    });
 }
 
 /** Follow a subscription that opens later, as one opened now. */
@@ -184,6 +215,17 @@ export function scopeOf(view: ViewContext, object: ObjectType, options: ScopeOpt
     } else {
         return ViewContext.scope(view, "space");
     }
+}
+
+/** Read where a mount's views run in a scope: for its person, now. */
+function contextOf(
+    mount: ViewMount,
+    scope: string,
+    environment: BrowserEnvironment,
+): ActionContext {
+    const { packageId, type, scope: home, id } = mount.context.user;
+
+    return { subject: { packageId, type, scope: home, id }, scope, moment: Moment.of(environment) };
 }
 
 /** Follow one query until the signal aborts, or read it once complete in a server render. */
