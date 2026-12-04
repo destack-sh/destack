@@ -44,13 +44,16 @@ export function useDraft(key: Accessor<string>): DraftState {
         release = undefined;
         const next = pending();
         setPending(undefined);
-        const row = found()[0];
+        if (next === undefined) {
+            return;
+        }
 
         // keep edits under the key, or drop the draft without any
-        if (next !== undefined && next.edits !== undefined) {
+        const row = next.edits === undefined ? found()[0] : undefined;
+        if (next.edits !== undefined) {
             const value = schema.json().parse(next.edits);
             void client.draft.set({ installation, key: key(), value });
-        } else if (next !== undefined && row !== undefined) {
+        } else if (row !== undefined) {
             void client.draft.delete({ id: row.id });
         }
     };
