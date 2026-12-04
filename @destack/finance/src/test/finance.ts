@@ -14,10 +14,9 @@ import { publishBuild } from "@destack/forge/test";
 import { notification } from "@destack/notification/object";
 import { TestNotification } from "@destack/notification/test";
 import { EventView, implementPackage, type ObjectStore } from "@destack/object/server";
-import type { ServerContext } from "@destack/object/workload";
 import { describeMeter } from "@destack/telemetry/inspect";
 import { Meter, METER_KIND } from "@destack/telemetry/meter";
-import { PackageVersion } from "@destack/package";
+import { PackageName, PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import type { BuildReader } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/test";
@@ -124,7 +123,7 @@ const FINANCE: TestPackage = {
         ],
         outputs: {},
     }),
-    server: financeServer(new Map(), undefined),
+    server: financeServer(undefined),
     connectors: [],
     providers: [],
 };
@@ -137,6 +136,9 @@ const PACKAGES: readonly TestPackage[] = [
     ...(await TestNotification.packages(testHost().crypto)),
     FINANCE,
 ];
+
+/** The handle of the platform's account, whose home the fixture serves finance in. */
+const PLATFORM_HANDLE = "destack";
 
 /** The protocol the platform's Stripe connection sends its key with. */
 const STRIPE_PROTOCOL = { kind: "key", header: "authorization", scheme: "Bearer" } as const;
@@ -184,8 +186,6 @@ export class TestFinance {
     readonly platformAccount: AccountReference;
     /** The accounts the scenarios bill, each in its organization's or person's scope. */
     readonly accounts: FinanceWorld["accounts"];
-    /** The published builds the metering reads, by package and version. */
-    readonly #published: Map<string, BuildReader>;
     /** What finance's server implements in the home, which the test builds its readers from. */
     readonly #implementation: FinanceDefinition;
 
@@ -197,7 +197,6 @@ export class TestFinance {
         readonly provider: PaymentProvider | undefined;
         readonly telemetry: TestTelemetry;
         readonly world: FinanceWorld;
-        readonly published: Map<string, BuildReader>;
     }) {
         // keep the home, its metering and its payment provider
         this.space = fields.space;
@@ -205,11 +204,10 @@ export class TestFinance {
         this.provider = fields.provider;
         this.telemetry = fields.telemetry;
 
-        // keep the world's accounts and machines, and the published builds
+        // keep the world's accounts and machines
         this.platform = fields.world.platform;
         this.platformAccount = fields.world.platformAccount;
         this.accounts = fields.world.accounts;
-        this.#published = fields.published;
         this.#implementation = fields.implementation;
     }
 
@@ -218,20 +216,10 @@ export class TestFinance {
         releases: readonly (readonly [PackageVersion, readonly (Feature | Meter | Sku)[]])[],
         options: FinanceFixtureOptions = {},
     ): Promise<TestFinance> {
-        // build each release
-        const published = new Map<string, BuildReader>();
-        const { crypto } = testHost();
-        for (const [owner, declared] of releases) {
-            const build = await TestFinance.release(owner, declared, crypto);
-            published.set(releaseKey(owner.id, owner.version), build);
-        }
-
         // copy the home with finance billing through the provider and metering against the releases
         const charging = options.provider;
         const implemented = Promise.withResolvers<FinanceDefinition>();
-        const server = financeServer(published, charging, (definition) =>
-            implemented.resolve(definition),
-        );
+        const server = financeServer(charging, (definition) => implemented.resolve(definition));
         const { space: home, world } = await TestSpace.copy(TestFinance.fixture(), {
             ...HOME_OPTIONS,
             servers: HOME_OPTIONS.servers.map((each) =>
@@ -239,20 +227,17 @@ export class TestFinance {
             ),
         });
 
-        // read the store the copy serves, start at the test's start, and publish the releases as the platform
+        // read the store the copy serves, and publish the releases while the fixture's sign-ins last
         const store = await home.store();
         const implementation = await implemented.promise;
+        for (const [owner, declared] of releases) {
+            const build = await TestFinance.release(owner, declared, home.environment.crypto);
+            await TestFinance.#publish(home, world.platformAccount, world.accounts.shop, build);
+        }
+
+        // start at the test's start
         if (options.start !== undefined) {
             await home.simulation.jump(options.start);
-        }
-        for (const build of published.values()) {
-            await publishBuild(
-                home.database,
-                home.id,
-                world.platformAccount,
-                build,
-                home.environment,
-            );
         }
 
         return new TestFinance({
@@ -262,7 +247,6 @@ export class TestFinance {
             provider: charging === undefined ? undefined : charging(home.id),
             telemetry: TestTelemetry.of(home.simulation.telemetry),
             world,
-            published,
         });
     }
 
@@ -381,7 +365,7 @@ export class TestFinance {
         const platform = await home.database
             .snapshot()
             .read(account.table)
-            .findFirst({ where: { handle: "destack" } });
+            .findFirst({ where: { handle: PLATFORM_HANDLE } });
         const found = present(platform, "the platform's account");
 
         return {
@@ -596,8 +580,27 @@ export class TestFinance {
         declared: readonly (Feature | Meter | Sku)[],
     ): Promise<void> {
         const build = await TestFinance.release(owner, declared, this.environment.crypto);
-        await publishBuild(this.database, this.home, this.platformAccount, build, this.environment);
-        this.#published.set(releaseKey(owner.id, owner.version), build);
+        await TestFinance.#publish(this.space, this.platformAccount, this.accounts.shop, build);
+    }
+
+    /** Publish a build at its handle's home: the platform's own, or carol's shop's. */
+    static async #publish(
+        home: TestSpace,
+        platform: AccountReference,
+        shop: AccountReference,
+        build: BuildReader,
+    ): Promise<void> {
+        // publish the platform's packages in its home as its owner
+        const { handle } = PackageName.split(build.manifest.package.name);
+        if (handle === PLATFORM_HANDLE) {
+            await publishBuild(home, home.owner, platform, build);
+        }
+        // publish the shop's at the shop's home as carol
+        else {
+            const carol = home.universe.person(TestFinance.#email("carol"));
+            const shopHome = await home.home(account.identifier(shop.id), carol);
+            await publishBuild(shopHome, carol, shop, build);
+        }
     }
 
     /** Build a package release declaring some features, meters and SKUs, as its build does. */
@@ -654,34 +657,16 @@ interface FinanceDefinition {
 
 /** Implement finance in a home, billing through a provider and metering published releases. */
 function financeServer(
-    published: ReadonlyMap<string, BuildReader>,
     charging: FinanceFixtureOptions["provider"],
     implemented: (definition: FinanceDefinition) => void = () => {},
 ) {
     return implementPackage(financePackage, (context) => {
         // implement finance, handing the definition to the fixture that steps its cursors
         const provider = charging === undefined ? undefined : charging(context.scope);
-        const metered = metering(context, published);
+        const metered = new Metering(context);
         const definition = implementFinance(context.scope, metered, provider, context);
         implemented({ definition, home: context.scope, metering: metered });
 
         return definition;
     });
-}
-
-/** Meter usage in a home against the published releases. */
-function metering(context: ServerContext, published: ReadonlyMap<string, BuildReader>): Metering {
-    return new Metering(
-        async (packageId, version) =>
-            present(
-                published.get(releaseKey(packageId, version)),
-                `the published build ${version}`,
-            ),
-        context.environment.telemetry,
-    );
-}
-
-/** Key a published build by its package and version. */
-function releaseKey(packageId: string, version: string): string {
-    return `${packageId}@${version}`;
 }

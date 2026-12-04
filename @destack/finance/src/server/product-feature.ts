@@ -5,13 +5,8 @@ import type { Metering } from "./metering.ts";
 export function implementProductFeature(metering: Metering): typeof productFeature {
     return productFeature.implement({
         declaration: {
-            // apply after the product once the feature's package is published
+            // apply after the product
             after: [product],
-            resolve: async (_name, declared, plan) => {
-                await metering.requirePublished(plan, declared.packageId);
-
-                return declared;
-            },
         },
         methods: {
             create: async (context, next) => {
@@ -19,7 +14,7 @@ export function implementProductFeature(metering: Metering): typeof productFeatu
                 const declared = await ProductFeature.requireGrant(
                     context.input,
                     context,
-                    metering.reader(context, context.self, context.scope),
+                    metering.reader(context, context.self),
                     metering.publisher(context),
                 );
 
@@ -30,7 +25,7 @@ export function implementProductFeature(metering: Metering): typeof productFeatu
                 const declared = await ProductFeature.requireGrant(
                     { ...context.target, ...context.input },
                     context,
-                    metering.reader(context, context.self, context.scope),
+                    metering.reader(context, context.self),
                     metering.publisher(context),
                 );
 

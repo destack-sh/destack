@@ -26,7 +26,7 @@ export class CustomerQuota {
     resolve(scope: string): Promise<Resolution[]> {
         // read the catalogs, replicas and usage series the account's grants read from
         const caller = this.#store.as(customer);
-        const releases = this.#metering.reader(this.#store, caller, this.#home);
+        const releases = this.#metering.reader(this.#store, caller);
         const reader = this.#store.database.snapshot();
         const events = new EventView(usage.eventKind(), { store: this.#store.events });
 
