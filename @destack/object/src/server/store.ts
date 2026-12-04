@@ -978,6 +978,15 @@ export class ObjectStore {
         return ObjectType.find(this.#types, call);
     }
 
+    /** Find the object a value names in the store: by identifier, live key, or former key. */
+    async find(type: ObjectTypeReference, value: string): Promise<ObjectReference | undefined> {
+        // find it through its type, in a snapshot of the database
+        const found = present(this.typeOf({ type }), `the type '${type.type}'`);
+        const held = await found.find(this.database.snapshot(), value);
+
+        return held === undefined ? undefined : { ...type, ...held };
+    }
+
     /** The types the store serves, replicates or follows. */
     get #types(): readonly ObjectType[] {
         return [...this.objects, ...this.#replicating, ...this.#followed];
