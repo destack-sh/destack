@@ -19,7 +19,7 @@ import {
     claimTable,
     LATEST_CHANNEL,
     type MethodInput,
-    ReleaseSelection,
+    ReleaseSource,
 } from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
 import registryPackage from "@destack/registry/package";
@@ -27,7 +27,7 @@ import objectPackage from "@destack/object/package";
 import { PackageName, type PackageId, type PackageRelease } from "@destack/package";
 import { type Digest, Identifier, present, schema } from "@destack/schema";
 import { join } from "node:path";
-import { installationRevision } from "@destack/stack/object";
+import { installationRevision } from "@destack/installation/object";
 import { FORGE_HOME_OPTIONS, OWNER_EMAIL, TestSpace, ids } from "@destack/machine/test";
 import { type Subject, Scope } from "@destack/sync";
 import { LocalGitStorage } from "@destack/git/local";
@@ -554,8 +554,8 @@ export class TestForge {
     /** Read the build of a package's release, by version or channel, as an anonymous reader. */
     async read(packageId: PackageId, release: string): Promise<BuildReader> {
         // find the release the version or channel selects
-        const selection = ReleaseSelection.of(release);
-        const resolved = await Release.find(this.client(), this.space, packageId, selection);
+        const source = ReleaseSource.of(release);
+        const resolved = await Release.find(this.client(), this.space, packageId, source);
 
         // read its root build from the forge's store
         const store = await this.store();

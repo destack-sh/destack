@@ -33,7 +33,7 @@
         "@destack/check": "workspace:*",
         "@destack/machine": "workspace:*",
         "@destack/resource": "workspace:*",
-        "@destack/stack": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",
         "@destack/test": "workspace:*",
@@ -41,7 +41,7 @@
     },
     "peerDependencies": {
         "@destack/resource": "workspace:*",
-        "@destack/stack": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*"
     },
@@ -49,7 +49,7 @@
         "@destack/resource": {
             "optional": true
         },
-        "@destack/stack": {
+        "@destack/installation": {
             "optional": true
         },
         "@destack/sync": {

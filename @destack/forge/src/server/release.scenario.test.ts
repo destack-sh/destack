@@ -11,7 +11,7 @@ import { MemoryBuild } from "@destack/package/test";
 import { RemoteBuildStore } from "@destack/build/store";
 import registryPackage from "@destack/registry/package";
 import { packageObject, Release } from "@destack/registry/object";
-import { LATEST_CHANNEL, ReleaseSelection } from "@destack/object";
+import { LATEST_CHANNEL, ReleaseSource } from "@destack/object";
 import { UNRELEASED_VERSION } from "../../tests/fixture/package.ts";
 import { Claim } from "@destack/object";
 import { Account, account } from "@destack/account/object";
@@ -69,14 +69,8 @@ test("publish pushed images", async () => {
                 ...created,
             })
         ).id,
-        (
-            await Release.find(
-                owner,
-                forge.space,
-                answer.packageId,
-                ReleaseSelection.of(LATEST_CHANNEL),
-            )
-        ).version,
+        (await Release.find(owner, forge.space, answer.packageId, ReleaseSource.of(LATEST_CHANNEL)))
+            .version,
     ]).toEqual([
         ["2026.9.0", TEST_COMMIT, answer.image],
         ["2026.9.1", TEST_COMMIT, created.image],
@@ -120,7 +114,7 @@ test("find a release", async () => {
     const { packageId } = answer;
     const spaceId = forge.space;
     const resolve = async (release: string) =>
-        (await Release.find(owner, spaceId, packageId, ReleaseSelection.of(release))).image;
+        (await Release.find(owner, spaceId, packageId, ReleaseSource.of(release))).image;
     const { url, fetch } = forge.registry();
     const builds = `${url}${registryPackage.mounts.builds.path}`;
     const reader = await RemoteBuildStore.open(
@@ -133,7 +127,7 @@ test("find a release", async () => {
         await resolve("2026.9.0"),
         await resolve(LATEST_CHANNEL),
         await reader.references(),
-        await refusal(Release.find(owner, spaceId, packageId, ReleaseSelection.of("next"))),
+        await refusal(Release.find(owner, spaceId, packageId, ReleaseSource.of("next"))),
     ]).toEqual([
         answer.image,
         answer.image,
@@ -196,7 +190,7 @@ test("release a version once", async () => {
     await forge.publishImage(store, released, { commit: TEST_COMMIT });
     const refused = await refusal(forge.publishImage(store, other, { commit: TEST_COMMIT }));
     const resolve = async (release: string) =>
-        (await Release.find(owner, forge.space, id, ReleaseSelection.of(release))).image;
+        (await Release.find(owner, forge.space, id, ReleaseSource.of(release))).image;
 
     // keep one release of the released image, which is latest
     expect([
@@ -206,7 +200,7 @@ test("release a version once", async () => {
             entry.version,
             entry.image,
         ]),
-        (await Release.find(owner, forge.space, id, ReleaseSelection.of(LATEST_CHANNEL))).version,
+        (await Release.find(owner, forge.space, id, ReleaseSource.of(LATEST_CHANNEL))).version,
         await resolve(UNRELEASED_VERSION),
         await resolve(LATEST_CHANNEL),
     ]).toEqual([
@@ -279,7 +273,7 @@ test("retain a version's first release", async () => {
         (await owner.release.findMany({ scope: forge.space, where: { parent: { id } } })).map(
             (entry) => [entry.parent.id, entry.version, entry.image],
         ),
-        (await Release.find(owner, forge.space, id, ReleaseSelection.of(UNRELEASED_VERSION))).image,
+        (await Release.find(owner, forge.space, id, ReleaseSource.of(UNRELEASED_VERSION))).image,
     ]).toEqual([[[id, UNRELEASED_VERSION, first]], first]);
 });
 
@@ -314,7 +308,7 @@ test("publish an image with its requirement", async () => {
                 owner,
                 forge.space,
                 id,
-                ReleaseSelection.of(LATEST_CHANNEL),
+                ReleaseSource.of(LATEST_CHANNEL),
             );
 
             return resolved.version;
@@ -493,7 +487,7 @@ test("deprecate and yank releases", async () => {
 
     // deprecate the first version and withdraw the deprecation of the second
     const resolve = (selected: string) =>
-        Release.find(owner, forge.space, answer.packageId, ReleaseSelection.of(selected));
+        Release.find(owner, forge.space, answer.packageId, ReleaseSource.of(selected));
     const deprecated = await deprecate("answer@2026.9.0", "use 2026.9.1");
     await deprecate("answer@2026.9.1", "broken");
     await deprecate("answer@2026.9.1", null);
@@ -623,7 +617,7 @@ test("show packages by visibility", async () => {
     const read = (user: TestPerson, id: PackageId) => forge.client(user).package.get({ scope, id });
     const stranger = forge.stranger();
     const find = (named: string) =>
-        Release.find(forge.client(stranger), scope, answer.packageId, ReleaseSelection.of(named));
+        Release.find(forge.client(stranger), scope, answer.packageId, ReleaseSource.of(named));
 
     // read the package, its release by tag and by version, and refuse missing releases and hidden packages
     const answered = await read(stranger, answer.packageId);
