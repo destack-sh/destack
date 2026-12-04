@@ -68,6 +68,7 @@ import * as object from "@destack/stack/object";
 import { KNOWN_TYPES } from "@destack/stack/stack";
 import * as accountObject from "@destack/account/object";
 import { Approval } from "../index.ts";
+import type { InstanceExit, InstanceSpec } from "../runtime/index.ts";
 import {
     readInstalled,
     refusedCondition,
@@ -315,6 +316,35 @@ class FailingRuntime extends TestRuntime {
     override async start(): Promise<void> {
         this.attempts += 1;
         throw new Error("runner exited before serving");
+    }
+}
+
+/** A runtime whose first start fails, and whose running instances exit when told. */
+class ExitingRuntime extends TestRuntime {
+    /** The starts attempted. */
+    attempts = 0;
+    /** The exit of each running instance. */
+    readonly #exits = new Map<string, PromiseWithResolvers<InstanceExit>>();
+
+    /** Fail the first start, and run the later ones until they exit. */
+    override async start(run: InstanceSpec): Promise<void> {
+        this.attempts += 1;
+        if (this.attempts === 1) {
+            throw new Error("runner exited before serving");
+        }
+        await super.start(run);
+        this.#exits.set(run.instanceId, Promise.withResolvers());
+    }
+
+    /** Wait for a running instance's exit. */
+    override exited(instanceId?: string): Promise<InstanceExit> {
+        return present(this.#exits.get(instanceId ?? ""), `the exit of ${instanceId}`).promise;
+    }
+
+    /** Exit a running instance with a failing code. */
+    async exit(instanceId: string): Promise<void> {
+        await this.stop(instanceId);
+        present(this.#exits.get(instanceId), `the exit of ${instanceId}`).resolve({ code: 1 });
     }
 }
 
@@ -759,6 +789,41 @@ test("restart a failing instance", async () => {
         attempts: 2,
         instances: [["failed", 1, "false", "StartFailed", "runner exited before serving"]],
     });
+});
+
+test("reset restarts after a stable run", async () => {
+    // deploy notes on a runtime whose first start fails
+    const fixture = await TestSpace.open();
+    const { simulation, database } = fixture;
+    const exiting = new ExitingRuntime({
+        scheduler: simulation.scheduler,
+        builds: await fixture.builds(),
+    });
+    await serveControllers(fixture, { runtime: exiting });
+    await installNotes(fixture);
+    await simulation.idle();
+    const read = async () => {
+        const row = nth(await database.select().from(object.instance.table), 0);
+
+        return { id: row.id, status: row.status, restarts: row.restarts };
+    };
+    const failed = await read();
+
+    // restart it after its backoff, run it ten minutes, then let it exit
+    await simulation.sleep(1000);
+    await simulation.idle();
+    const running = await read();
+    await simulation.sleep(600_000);
+    await exiting.exit(running.id);
+    await simulation.idle();
+    const restarted = await read();
+
+    // count the restart after the stable run from zero again
+    expect([failed, running, restarted].map(({ status, restarts }) => [status, restarts])).toEqual([
+        ["failed", 0],
+        ["running", 1],
+        ["running", 1],
+    ]);
 });
 
 test("serve again after a restart", async () => {
