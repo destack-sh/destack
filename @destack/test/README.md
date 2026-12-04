@@ -10,7 +10,8 @@ A test runs the same way on every run, because its world takes its time and rand
 1. **Tests**: write tests with Vitest's `test` and `expect`, and check refusals with `refusal`.
 2. **Worlds**: run a test in a world from `testSimulation`, or on the real host from `testHost`.
 3. **Drivers**: play scenarios as tests with `testModule`, through a `Driver` for each kind of world.
-4. **Plans**: name test files by suffix, and `destack test` finds and runs them.
+4. **Matrix**: play each scenario across values of its globals with `destack test --matrix`.
+5. **Plans**: name test files by suffix, and `destack test` finds and runs them.
 
 For example, this is how you sleep a minute of simulated time in a test.
 
@@ -121,14 +122,21 @@ declare function testImages(
 
 ### Matrix
 
-`destack test --matrix` plays each scenario across values of its globals, and each combination is a cell.
-An axis is a global's dotted path with its values, and every cell must pass.
-Each cell plays as a test of its own, named like `busy triton-dark`, side by side where its driver type is `isConcurrent`.
-Each cell saves its observations below `.destack/test/<scenario>/<cell>/`, and each step's screenshots join into one sheet, `<step>.screenshot.svg`.
+`destack test --matrix` plays each scenario once for each combination of global values.
+Each axis is a global's dotted path with its values.
 
 ```sh
 destack test ./notebooks --matrix theme.name=destack,enceladus --matrix theme.appearance=light,dark
 ```
+
+Each combination is a cell, and every cell must pass.
+
+| Cell                  | What it is                                                    |
+| --------------------- | ------------------------------------------------------------- |
+| name                  | the scenario and the values, such as `busy triton-dark`       |
+| test                  | its own, side by side where the driver type is `isConcurrent` |
+| observations          | below `.destack/test/<scenario>/<cell>/`                      |
+| screenshots of a step | one sheet, `<step>.screenshot.svg`                            |
 
 ### Plans
 
