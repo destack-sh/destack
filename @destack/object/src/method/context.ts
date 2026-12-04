@@ -1,4 +1,4 @@
-import type { Environment } from "@destack/environment";
+import { type Environment, STATE_ATTRIBUTE } from "@destack/environment";
 import { ObjectReference, type ObjectTypeReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import {
@@ -321,6 +321,21 @@ export class MethodContext<
         const [written] = await this.mutate(this.self, [
             Observation.call(object, row, observation),
         ]);
+
+        // log each condition's decision as a change of the record's state
+        const decisions = Object.entries(observation.conditions).map(
+            ([name, decision]) =>
+                `${name}=${decision.status} ${decision.reason}: ${decision.message}`,
+        );
+        const { name, version } = object.package;
+        this.environment.telemetry.loggers.getLogger(name, version).emit({
+            eventName: "destack.condition.observed",
+            timestamp: this.environment.clock.now(),
+            attributes: {
+                [STATE_ATTRIBUTE]: `${object.name} ${row.scope}/${row.id}`,
+                "destack.condition.decisions": decisions,
+            },
+        });
 
         return written;
     }

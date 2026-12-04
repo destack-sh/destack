@@ -81,7 +81,7 @@ test("enforce access over HTTP", async () => {
     });
 
     // report the server's health
-    const health = new Health("notes");
+    const health = new Health("notes", world.telemetry);
 
     // reject missing enforcement
     expect(
@@ -316,7 +316,7 @@ test("withhold streamed values after access revocation", async () => {
     const handler = new RequestHandler(router, {
         package: fixturePackage,
         environment: world,
-        health: new Health("watch"),
+        health: new Health("watch", world.telemetry),
         authorize: async () => {
             if (!isAllowed) {
                 throw CallError.http("FORBIDDEN", {
@@ -380,7 +380,7 @@ test("answer by error code", async () => {
     const handler = new RequestHandler(router, {
         package: fixturePackage,
         environment: world,
-        health: new Health("read"),
+        health: new Health("read", world.telemetry),
     });
 
     // answer 503 Service Unavailable with the code and message
@@ -448,7 +448,7 @@ test("answer lower package failures", async () => {
     const handler = new RequestHandler(router, {
         package: fixturePackage,
         environment: world,
-        health: new Health("read"),
+        health: new Health("read", world.telemetry),
     });
     const client = createClient(
         { router: procedures },
@@ -564,7 +564,7 @@ test("capture unknown failures once", async ({ onTestFinished }) => {
     const handler = new RequestHandler(router, {
         package: fixturePackage,
         environment,
-        health: new Health("read"),
+        health: new Health("read", world.telemetry),
     });
     const client = createClient(
         { router: procedures },
@@ -645,7 +645,7 @@ test("hide host failures", async ({ onTestFinished }) => {
     const handler = new RequestHandler(router, {
         package: fixturePackage,
         environment,
-        health: new Health("read"),
+        health: new Health("read", world.telemetry),
     });
     const client = createClient(
         { router: procedures },

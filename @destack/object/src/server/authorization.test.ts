@@ -529,7 +529,7 @@ test("challenge elevated procedures", async () => {
     await using server = Server.start({
         environment: world,
         ...hosting,
-        health: new Health("vault"),
+        health: new Health("vault", world.telemetry),
         drainTimeout: 100,
         authenticate: async () => {
             const subject = principal.user.reference("universe", "alice");

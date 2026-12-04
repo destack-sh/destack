@@ -45,7 +45,7 @@ test("reauthenticate snapshot subscriptions", async () => {
     const server = Server.start({
         environment: world,
         ...hosting,
-        health: new Health("snapshot"),
+        health: new Health("snapshot", world.telemetry),
         drainTimeout: 1000,
         authenticate: async (request) => {
             requests++;
@@ -132,7 +132,7 @@ test.for([
         const server = Server.start({
             environment: simulation.environment("server"),
             ...hosting,
-            health: new Health("lapse"),
+            health: new Health("lapse", world.telemetry),
             drainTimeout: 1000,
             authenticate: async () => {
                 const alice = authenticateUser("alice", clock.now());
@@ -200,7 +200,7 @@ test("drain streams before stopping", async () => {
     const world = testSimulation().environment("test");
     // declare health and an open stream
     const release = Promise.withResolvers<void>();
-    const readiness = new Health("reader");
+    const readiness = new Health("reader", world.telemetry);
     const procedures = {
         health,
         read: Procedure.of({
@@ -371,7 +371,7 @@ test("end streams on drain", async () => {
         ...hosting,
         authenticate: authenticateByName(world.clock),
         router,
-        health: new Health("follower"),
+        health: new Health("follower", world.telemetry),
         drainTimeout: 5000,
     });
 
@@ -426,7 +426,7 @@ test("end request signals", async () => {
         ...hosting,
         authenticate: authenticateByName(world.clock),
         router,
-        health: new Health("answerer"),
+        health: new Health("answerer", world.telemetry),
         drainTimeout: 5000,
     });
     onTestFinished(() => server.close());
@@ -485,7 +485,7 @@ test("serialize authentication failures", async () => {
         ...hosting,
         authenticate: authenticateByName(world.clock),
         router,
-        health: new Health("work"),
+        health: new Health("work", world.telemetry),
         drainTimeout: 5,
     });
     void server.stopped.then(() => {
@@ -576,7 +576,7 @@ test("return observed watermarks", async () => {
         environment: world,
         ...hosting,
         authenticate: authenticateByName(world.clock),
-        health: new Health("bookmark"),
+        health: new Health("bookmark", world.telemetry),
         drainTimeout: 1000,
         router: implementation.router({
             write: implementation.write.handler(({ context }) => {
@@ -649,7 +649,7 @@ test("require credential watermarks", async () => {
                 credential: { ...authentication.credential, watermarks: [granted] },
             };
         },
-        health: new Health("bookmark"),
+        health: new Health("bookmark", world.telemetry),
         drainTimeout: 1000,
         router: implementation.router({
             read: implementation.read.handler(({ context }) => [...context.bookmark.watermarks]),
@@ -704,7 +704,7 @@ test.for(["before the call", "during the call", "between events"] as const)(
             environment: world,
             ...hosting,
             authenticate: authenticateByName(world.clock),
-            health: new Health("follow"),
+            health: new Health("follow", world.telemetry),
             drainTimeout: 1000,
             router: implementation.router({
                 follow: implementation.follow.handler(async function* ({ context }) {
@@ -806,7 +806,7 @@ test("classify invalid input and output", async () => {
         environment: world,
         ...hosting,
         authenticate: authenticateByName(world.clock),
-        health: new Health("echo"),
+        health: new Health("echo", world.telemetry),
         drainTimeout: 1000,
         router: implementation.router({
             echo: implementation.echo.handler(() => ({ text: "no" })),
@@ -854,7 +854,7 @@ test("delay requests while starting", async () => {
         environment: world,
         ...hosting,
         authenticate: authenticateByName(world.clock),
-        health: new Health("echo"),
+        health: new Health("echo", world.telemetry),
         drainTimeout: 1000,
         ready: () => opened.promise,
         router: implementation.router({
@@ -897,7 +897,7 @@ test("end waits on stop", async () => {
         environment: world,
         ...hosting,
         authenticate: authenticateByName(world.clock),
-        health: new Health("waiting"),
+        health: new Health("waiting", world.telemetry),
         drainTimeout: 1000,
         ready: (signal) =>
             new Promise<void>((_resolve, reject) => {
@@ -940,7 +940,7 @@ test("refuse foreign package callers", async () => {
         environment: world,
         ...hosting,
         router: implementation.router({ get: implementation.get.handler(() => "complete") }),
-        health: new Health("work"),
+        health: new Health("work", world.telemetry),
         drainTimeout: 5,
         authenticate: async () => ({
             ...alice,
@@ -977,14 +977,16 @@ test("refuse during drain", async () => {
     const server = Server.start({
         environment: world,
         ...hosting,
-        health: new Health("connections"),
+        health: new Health("connections", world.telemetry),
         drainTimeout: 1000,
         authenticate: async (request) => {
             await release.promise;
 
             return authenticateByName(world.clock)(request);
         },
-        router: implementation.router({ health: implementHealth(new Health("connections")) }),
+        router: implementation.router({
+            health: implementHealth(new Health("connections", world.telemetry)),
+        }),
     });
     await server.health.waitUp(world.clock.timeout(1000));
 

@@ -384,7 +384,7 @@ class WorkloadStart {
             ...options.serverOptions(handle),
             ...served,
             ...(options.hibernation === undefined ? {} : { hibernation: options.hibernation }),
-            health: running?.health ?? new Health(handle.name),
+            health: running?.health ?? new Health(handle.name, options.environment.telemetry),
             resources: options.resources,
             environment: options.environment,
         };

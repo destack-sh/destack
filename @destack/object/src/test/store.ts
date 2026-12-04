@@ -209,7 +209,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
             // serve the store's scopes, or every scope as the universe's store does
             ...(this.#scopes === undefined ? {} : { scopes: this.#scopes }),
             resources: new ResourceContext(),
-            health: new Health(handler.package.name),
+            health: new Health(handler.package.name, this.store.environment.telemetry),
             drainTimeout: DRAIN_MILLISECONDS,
             hibernation: this.#sockets.hibernation,
             // add no host requirement, as a host serving no machines or installations

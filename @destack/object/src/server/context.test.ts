@@ -58,7 +58,7 @@ test.each(["universe", "host-local", "account-personal", "space-personal"])(
             environment: world,
             ...hosting,
             scopes: [scope],
-            health: new Health("scope"),
+            health: new Health("scope", world.telemetry),
             drainTimeout: 100,
             authenticate: async () => {
                 const alice = authenticateUser("alice", world.clock.now());
@@ -124,7 +124,7 @@ test("serve handed-over callers", async () => {
         environment: world,
         ...hosting,
         authenticate: authenticateByName(world.clock),
-        health: new Health("handed"),
+        health: new Health("handed", world.telemetry),
         drainTimeout: 100,
         router: implementation.router({
             me: implementation.me.handler(({ context }) => Caller.sender(context.caller()).id),
@@ -394,7 +394,7 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
                 yield "second";
             }),
         }),
-        health: new Health("notes"),
+        health: new Health("notes", world.telemetry),
         drainTimeout: 1000,
         audit: async (event) => {
             outcomes.push(event.outcome);

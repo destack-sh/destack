@@ -1,3 +1,5 @@
+import { type Environment, STATE_ATTRIBUTE } from "@destack/environment";
+import { TelemetryScope } from "@destack/telemetry";
 import { implement } from "./handler.ts";
 import { health, HealthDescription, HealthStatus } from "../health/index.ts";
 import type { schema } from "@destack/schema";
@@ -22,14 +24,17 @@ export class Health {
     readonly name: string;
     /** The current status and its reason. */
     readonly #state: Observable<HealthState>;
+    /** The instruments each change logs on. */
+    readonly #instruments: TelemetryScope;
 
     /** Create the health of a server that has not started yet. */
-    constructor(name: string) {
+    constructor(name: string, telemetry: Environment["telemetry"]) {
         this.name = name;
         this.#state = new Observable<HealthState>({
             status: "starting",
             reason: "the server has not started yet",
         });
+        this.#instruments = TelemetryScope.of(import.meta.destack.package, telemetry);
     }
 
     /** Read the current status. */
@@ -44,8 +49,14 @@ export class Health {
 
     /** Set the status and its reason. */
     set(status: HealthStatus, reason: string): void {
+        // log each change, which a failed test's world lists
         if (status !== this.status || reason !== this.reason) {
             this.#state.set({ status, reason });
+            this.#instruments.log.info("destack.health.changed", {
+                [STATE_ATTRIBUTE]: `health ${this.name}`,
+                "destack.health.status": status,
+                "destack.health.reason": reason,
+            });
         }
     }
 

@@ -10,7 +10,7 @@ import { fixturePackage } from "../test/fixture.ts";
 test("stream health changes", async () => {
     const world = testSimulation().environment("test");
     // serve the health procedures
-    const readiness = new Health("notes");
+    const readiness = new Health("notes", world.telemetry);
     const handler = new RequestHandler<{ caller: string; request: Request }>(
         {
             health: implementHealth(readiness),
@@ -73,8 +73,9 @@ test("stream health changes", async () => {
 
 test("wait for serving", async () => {
     // wait on a server that serves, and on one that fails before serving
-    const serving = new Health("notes");
-    const failing = new Health("files");
+    const world = testSimulation().environment("test");
+    const serving = new Health("notes", world.telemetry);
+    const failing = new Health("files", world.telemetry);
     const served = serving.waitUp();
     const refused = refusal(failing.waitUp());
     serving.set("up", "the notes are open");
@@ -99,8 +100,9 @@ test("wait for serving", async () => {
 
 test("answer starting readiness probes", () => {
     // probe a server still starting, and one that is down
-    const starting = new Health("notes");
-    const down = new Health("files");
+    const world = testSimulation().environment("test");
+    const starting = new Health("notes", world.telemetry);
+    const down = new Health("files", world.telemetry);
     starting.set("starting", "the notes open");
     down.set("down", "the files' database is missing");
     // ask the starting one to retry after a second, and the down one never

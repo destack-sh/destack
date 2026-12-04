@@ -50,7 +50,7 @@ test("convert earlier release inputs", async () => {
                 limit: input.limit,
             })),
         }),
-        health: new Health("search"),
+        health: new Health("search", world.telemetry),
         drainTimeout: 1000,
     });
     const call = async (release: string | undefined, input: unknown, edition = 2) => {
@@ -130,7 +130,7 @@ test("speak the defining release", async () => {
         router: implementation.router({
             echo: implementation.echo.handler(({ input }) => input),
         }),
-        health: new Health("echo"),
+        health: new Health("echo", world.telemetry),
         drainTimeout: 1000,
     });
     const call = async (release: string) => {
