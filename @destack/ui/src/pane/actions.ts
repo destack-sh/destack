@@ -20,7 +20,7 @@ export const splitDown = defineAction({
     name: "pane.splitDown",
     title: t.context("action")`Split down`,
     category: t.context("title")`Panes`,
-    keybinding: "mod+shift+\\",
+    keybinding: "mod+|",
     input: { items: items.exactOptional() },
 });
 

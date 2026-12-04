@@ -63,7 +63,7 @@ const styles = style.create({
         height: space[2],
         overflow: "hidden",
         borderRadius: radius.full,
-        backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 20%, transparent)`,
+        backgroundColor: color.muted,
     },
     range: {
         display: "block",
@@ -94,8 +94,10 @@ const styles = style.create({
         animationTimingFunction: "linear",
         animationIterationCount: "infinite",
     },
+    // the whole ring, in its range's color, faint enough to set the range apart on any surface
     circleTrack: {
-        opacity: 0.2,
+        stroke: { default: "currentColor", [media.forcedColors]: "GrayText" },
+        strokeOpacity: { default: 0.25, [media.forcedColors]: 1 },
     },
     circleRange: {
         transitionProperty: "stroke-dashoffset",
