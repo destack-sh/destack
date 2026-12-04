@@ -2,10 +2,10 @@ import { join } from "node:path";
 import { readSourceLayout } from "./sources.ts";
 import type { CheckOptions } from "./check.ts";
 
-/** The manifests of a package beside its sources: its package file and its Destack definition. */
-const MANIFESTS = ["package.json", "destack.json"];
+/** The files at a package's root beside its sources: its manifests and its README. */
+const ROOT_FILES = ["package.json", "destack.json", "README.md"];
 
-/** Select a call's files, else the package's source folders, root modules and manifests. */
+/** Select a call's files, else the package's source folders, root modules and root files. */
 export async function selectFiles(
     options: Pick<CheckOptions, "directory" | "files" | "environment">,
 ): Promise<string[]> {
@@ -15,14 +15,14 @@ export async function selectFiles(
     }
     const roots = await readSourceLayout(options.directory, options.environment.files);
 
-    // add the manifests the package has, which the formatter formats as it formats the sources
+    // add the root files the package has, which the formatter formats as it formats the sources
     const { files } = options.environment;
-    const manifests = [];
-    for (const manifest of MANIFESTS) {
-        if (await files.exists(join(options.directory, manifest))) {
-            manifests.push(manifest);
+    const present = [];
+    for (const file of ROOT_FILES) {
+        if (await files.exists(join(options.directory, file))) {
+            present.push(file);
         }
     }
 
-    return [...roots.folders, ...roots.modules, ...manifests];
+    return [...roots.folders, ...roots.modules, ...present];
 }
