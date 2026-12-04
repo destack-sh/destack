@@ -27,8 +27,8 @@ export interface FormOptions<Values extends object> {
     ) => Submission<unknown> | Promise<unknown> | undefined;
     /** When the form submits, as it is asked to by default. */
     readonly mode?: FormMode | undefined;
-    /** Where the edits outlive the page until they are saved, nowhere by default. */
-    readonly draft?: FormDraft<Values> | undefined;
+    /** Where the edits outlive the page until they are saved, such as `useDraft`'s synced draft. */
+    readonly draft: FormDraft<Values>;
 }
 
 /** The edits of a form its owner keeps, such as in a synced draft. */
@@ -38,10 +38,39 @@ export interface FormDraft<Values extends object> {
     /** Read the kept edits and the values they started from, none without any. */
     readonly kept: () => unknown;
     /** Keep the edits and the values they started from, none once there are none. */
-    readonly keep: (
-        kept: { readonly edits: Partial<Values>; readonly base: Partial<Values> } | undefined,
-    ) => void;
+    readonly keep: (kept: FormKept<Values> | undefined) => void;
 }
+
+/** A form's edits and the values they started from, as JSON writes them. */
+export interface FormKept<Values extends object> {
+    /** The edited values, the fields edited to nothing left out. */
+    readonly edits: Partial<Values>;
+    /** The values the edits started from, the fields that started from nothing left out. */
+    readonly base: Partial<Values>;
+    /** The fields whose value is nothing, which JSON cannot write as a value. */
+    readonly absent: {
+        /** The fields edited to nothing. */
+        readonly edits: readonly string[];
+        /** The fields that started from nothing. */
+        readonly base: readonly string[];
+    };
+}
+
+/** The edits of a form its owner keeps. */
+export const FormDraft = {
+    /** Keep a form's edits in the page's memory, which outlives the form but not the page. */
+    memory<Values extends object>(shape: schema.Schema<Partial<Values>>): FormDraft<Values> {
+        let kept: unknown;
+
+        return {
+            schema: shape,
+            kept: () => kept,
+            keep: (next) => {
+                kept = next;
+            },
+        };
+    },
+};
 
 /** A value someone else set while a person edits it. */
 export interface FormConflict<Value> {
@@ -332,24 +361,35 @@ export class FormControl<Values extends object> {
     /** Take the edits the draft kept, leaving those of another shape. */
     restore(): void {
         // read them as their schema does
-        const draft = this.#options.draft;
-        const parsed =
-            draft === undefined
-                ? undefined
-                : schema
-                      .object({ edits: draft.schema, base: draft.schema })
-                      .safeParse(draft.kept());
-        if (parsed?.success === true) {
-            this.#edits = parsed.data.edits;
-            this.#base = parsed.data.base;
+        const { draft } = this.#options;
+        const names = schema.array(schema.string());
+        const parsed = schema
+            .object({
+                edits: draft.schema,
+                base: draft.schema,
+                absent: schema.object({ edits: names, base: names }),
+            })
+            .safeParse(draft.kept());
+        if (parsed.success) {
+            const { edits, base, absent } = parsed.data;
+            this.#edits = withAbsent(edits, absent.edits);
+            this.#base = withAbsent(base, absent.base);
             this.#setRevision((count) => count + 1);
         }
     }
 
     /** Keep the edits in the draft, or none without any. */
     #store(): void {
+        // write the fields whose value is nothing by name, as JSON leaves them out
         const isEdited = Object.keys(this.#edits).length > 0;
-        this.#options.draft?.keep(isEdited ? { edits: this.#edits, base: this.#base } : undefined);
+        const edits = absentOf(this.#edits);
+        const base = absentOf(this.#base);
+        const kept = {
+            edits: without(this.#edits, edits),
+            base: without(this.#base, base),
+            absent: { edits, base },
+        };
+        this.#options.draft.keep(isEdited ? kept : undefined);
     }
 
     /** Edit a field's value, and submit it in change mode. */
@@ -539,6 +579,21 @@ function without<Values extends object>(values: Values, names: readonly string[]
     }
 
     return kept;
+}
+
+/** Set the named fields to nothing, as a form keeps a field edited to nothing. */
+function withAbsent<Values extends object>(values: Values, names: readonly string[]): Values {
+    const set = { ...values };
+    for (const name of names) {
+        Reflect.set(set, name, undefined);
+    }
+
+    return set;
+}
+
+/** List the fields whose value is nothing. */
+function absentOf(values: object): string[] {
+    return Object.entries(values).flatMap(([name, value]) => (value === undefined ? [name] : []));
 }
 
 /** Report whether a pointer is at another one or inside it. */

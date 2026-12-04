@@ -4,7 +4,7 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "../solid/reactive.ts";
 import { wait } from "../test/index.ts";
-import { FormControl, type FormOptions } from "./form.ts";
+import { FormControl, FormDraft, type FormOptions } from "./form.ts";
 
 /** The first strong isolate MessageFormat 2 places around a placeholder's value. */
 const OPEN = String.fromCodePoint(0x2068);
@@ -45,6 +45,13 @@ function open(options: Partial<FormOptions<Shopping>> = {}) {
 
                 return answer.promise;
             },
+            draft: FormDraft.memory<Shopping>(
+                schema.object({
+                    title: schema.string().exactOptional(),
+                    count: schema.int().exactOptional(),
+                    items: schema.array(schema.object({ name: schema.string() })).exactOptional(),
+                }),
+            ),
             ...options,
         },
         ENGLISH,
@@ -246,6 +253,15 @@ test("submit cleared optionals as absent", () => {
                 title: schema.string(),
                 count: schema.int().exactOptional(),
             }),
+            draft: FormDraft.memory<{
+                readonly title: string;
+                readonly count?: number | undefined;
+            }>(
+                schema.object({
+                    title: schema.string().exactOptional(),
+                    count: schema.int().exactOptional(),
+                }),
+            ),
             submit: (values) => {
                 submitted.push(values);
 
@@ -267,6 +283,35 @@ test("submit cleared optionals as absent", () => {
     ]);
 });
 
+test("keep a cleared field through a JSON draft", () => {
+    // keep the draft as JSON, as a synced draft writes it
+    type Order = { readonly title: string; readonly count?: number | undefined };
+    let kept: unknown;
+    const draft: FormDraft<Order> = {
+        schema: schema.object({
+            title: schema.string().exactOptional(),
+            count: schema.int().exactOptional(),
+        }),
+        kept: () => kept,
+        keep: (next) => {
+            kept = JSON.parse(JSON.stringify(next ?? null));
+        },
+    };
+    const edit = () =>
+        new FormControl<Order>(
+            { values: () => ({ title: "Milk", count: 2 }), submit: () => undefined, draft },
+            ENGLISH,
+        );
+
+    // clear the count, then read the draft back in another form
+    edit().field("count").set(undefined);
+    const restored = edit();
+    restored.restore();
+    flush();
+
+    expect([restored.isEdited(), restored.field("count").value()]).toEqual([true, undefined]);
+});
+
 test("refuse unions by closest member", () => {
     const form = new FormControl<{ readonly shape: unknown }>(
         {
@@ -277,6 +322,9 @@ test("refuse unions by closest member", () => {
                     schema.object({ kind: schema.literal("square"), side: schema.number() }),
                 ]),
             }),
+            draft: FormDraft.memory<{ readonly shape: unknown }>(
+                schema.object({ shape: schema.unknown() }),
+            ),
             submit: () => undefined,
         },
         ENGLISH,
@@ -311,7 +359,11 @@ test("keep drafts across pages", async () => {
     third.form.restore();
 
     expect([edited, restored, saved, third.title.value()]).toEqual([
-        { edits: { title: "Market" }, base: { title: "Groceries" } },
+        {
+            edits: { title: "Market" },
+            base: { title: "Groceries" },
+            absent: { edits: [], base: [] },
+        },
         ["Market", true],
         undefined,
         "Groceries",
@@ -326,6 +378,12 @@ test("explain by the schema", () => {
                 title: schema.string().min(1, "Give the trip a title"),
                 count: schema.int().min(1),
             }),
+            draft: FormDraft.memory<{ readonly title: string; readonly count: number }>(
+                schema.object({
+                    title: schema.string().exactOptional(),
+                    count: schema.int().exactOptional(),
+                }),
+            ),
             submit: () => undefined,
         },
         ENGLISH,
