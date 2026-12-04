@@ -1,5 +1,4 @@
 import type { DeviceReplica } from "@destack/object/device";
-import { type Decision, Status } from "@destack/object";
 import type { Address } from "@destack/object";
 import { Link } from "../link/index.ts";
 import { type DESKTOP_OBJECTS, type WindowBounds, type WindowRow } from "../object/index.ts";
@@ -10,12 +9,6 @@ export const PERSON_PROFILE = "4a1f3c2e-6b0d-4c7e-9f21-0d5e8a7b3c19";
 
 /** How long a window rests after a move before the desktop writes its place: half a second. */
 const PLACE_DELAY_MILLISECONDS = 500;
-
-/** The condition a window reports: shown. */
-const READY = "Ready";
-
-/** A shown window's ready condition. */
-const SHOWN: Decision = { status: "true", reason: "Shown", message: "" };
 
 /** One change a set of window rows asks of the shell and the device. */
 export type WindowStep =
@@ -168,7 +161,7 @@ export class Window {
             return [{ kind: "focus", row }];
         }
         // observe a shown window's change the shell already shows, such as its place
-        else if (!Status.isCurrent(row, READY)) {
+        else if (row.syncedGeneration < row.generation) {
             return [{ kind: "settle", row }];
         }
         // leave a shown window as it is
@@ -267,7 +260,7 @@ export class Window {
         return Link.beside(new URL(this.url), new URL(href));
     }
 
-    /** Observe the window's ready condition at the row's generation, with what it shows. */
+    /** Observe the window synced at the row's generation, with what it shows. */
     async observe(
         row: WindowRow,
         fields?: { readonly title: string; readonly profile: string },
@@ -275,7 +268,7 @@ export class Window {
         await this.#context.objects.window.observe({
             id: row.id,
             observedGeneration: row.generation,
-            conditions: { [READY]: SHOWN },
+            isSynced: true,
             ...(fields === undefined ? {} : { fields }),
         });
     }
