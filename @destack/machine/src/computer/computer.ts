@@ -309,6 +309,12 @@ export class Computer implements AsyncDisposable {
                 const releases = DistributionManifest.releases(options.manifest, platform);
                 const builtins = DistributionManifest.builtins(options.manifest, platform);
 
+                // run at the Destack version the distribution ships the machine at, as a deployed machine does
+                const shipped = present(
+                    builtins.get(MACHINE_PACKAGE.id),
+                    "the distribution's release of the machine",
+                );
+
                 // open the machine's builds over the distribution's builds read in place, the compilers and the spaces' storage
                 const builds = stack.use(await Computer.#openBuilds(options, database));
 
@@ -424,7 +430,7 @@ export class Computer implements AsyncDisposable {
                     builtins,
                     releases,
                     endpoint,
-                    destack: { oldest: OLDEST_DESTACK, newest: MACHINE_PACKAGE.version },
+                    destack: { oldest: OLDEST_DESTACK, newest: shipped.package.version },
                     ...(options.relay === undefined
                         ? {}
                         : {
