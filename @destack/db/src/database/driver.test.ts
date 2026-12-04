@@ -69,6 +69,39 @@ test("count statements and waits", async () => {
     expect(grown).toEqual(statements);
 });
 
+test("show each statement's text on its span, not a script's", async () => {
+    // open a database on a recorded telemetry, then read and run a script inside a span
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    const telemetry = new SimulatedTelemetry(world);
+    const storage = await TestDatabase.create([note], {
+        environment: { ...world, telemetry },
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const scope = TelemetryScope.of(import.meta.destack.package, telemetry);
+    await scope.span("test.read", {}, async () => {
+        await database
+            .select({ id: note.id })
+            .from(note)
+            .where(sql`${note.id} = ${"a"}`);
+        await database.executeScript("SELECT 1");
+    });
+
+    // expect the select's text with its value as a marker, and no text on the script
+    const texts = telemetry.spans
+        .filter((span) => span.name === "SELECT" || span.name === "SCRIPT")
+        .map((span) => [span.name, span.attributes["db.query.text"]]);
+    const { schema } = database.state;
+    const table = `${schema === undefined ? "" : `"${schema}".`}"${note[TABLE].sqlName}"`;
+    const marker = database.dialect === "sqlite" ? "?1" : "$1";
+    expect(texts).toEqual([
+        ["SELECT", `SELECT ${table}."id" FROM ${table} WHERE ${table}."id" = ${marker}`],
+        ["SCRIPT", undefined],
+    ]);
+});
+
 test("announce every write", async () => {
     // open a database with two notes, its commit watch listening
     await using simulation = testSimulation();

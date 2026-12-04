@@ -150,8 +150,14 @@ export class DatabaseDriver {
         const isRunning = SpanPath.of(context.active()) !== undefined;
         const isSpanned = operation === "TRANSACTION" ? !isRunning : isRunning;
 
+        // show each statement's text on its span, except a script's megabytes
+        const spanned =
+            statement.operation === "SCRIPT"
+                ? attributes
+                : { ...attributes, "db.query.text": statement.text };
+
         return isSpanned
-            ? state.scope.span(operation ?? "QUERY", attributes, measured, {
+            ? state.scope.span(operation ?? "QUERY", spanned, measured, {
                   kind: "client",
                   duration: false,
               })
