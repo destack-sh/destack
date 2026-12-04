@@ -380,15 +380,10 @@ async function createUser(
     // write the user with its account and home, whose names the store claims before the commit
     return await database
         .commit(async (transaction) => {
-            // write the user's completed row, its home its personal account's
+            // write the user's row, its home its personal account's
             const userId = schema.identifier("user").parse(values["id"]);
             const personal = Account.personal(userId);
-            const homed = {
-                ...values,
-                homeId: Account.home(personal),
-            };
-            const row = Table.record(source, Table.completeRow(source, homed));
-            await transaction.write({ table: source, before: null, after: row });
+            const row = await User.signUp(transaction, values, Account.home(personal), now);
 
             // create its scope, its public profile shown to anyone
             const self = principal.user.reference(Scope.universe.id, userId);

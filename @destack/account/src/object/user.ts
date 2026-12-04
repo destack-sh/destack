@@ -1,6 +1,6 @@
 import { anyone, Contact, none, principal, relation, union, Invitation } from "@destack/access";
-import { and, eq, isNull, type SQL, type SelectRecord } from "@destack/db";
-import type { DatabaseConnection } from "@destack/db/database";
+import { and, eq, isNull, type Row, type SQL, type SelectRecord, Table } from "@destack/db";
+import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import { defineObject, field, recoverable, shareable } from "@destack/object";
 import { argument, LocaleTag, plural, t } from "@destack/locale";
 import { type Identifier, schema, TimeZone } from "@destack/schema";
@@ -148,6 +148,18 @@ export const User = {
     /** Build a person's access at birth: shown to anyone, owning their scope as its principal. */
     creation() {
         return { relationships: [{ relation: "public", subject: anyone.reference("*", "*") }] };
+    },
+
+    /** Write a person's row as they sign up: completed, stamped now and homed at their home. */
+    async signUp(transaction: Transaction, person: Row, home: string, now: number): Promise<Row> {
+        // complete the row with its defaults, its times and its home
+        const stamped = { ...person, homeId: home, createdAt: now, updatedAt: now };
+        const row = Table.record(user.table, Table.completeRow(user.table, stamped));
+
+        // write it through the log, as the person's replicas follow
+        await transaction.write({ table: user.table, before: null, after: row });
+
+        return row;
     },
 
     /** Read the user of a subject key, refusing another principal's key. */
