@@ -69,3 +69,36 @@ test("show statuses while their components live, in the order they first showed"
         [cursorItem("Ln 4")],
     ]);
 });
+
+test("hide a status while it has no content, and show it again once it has", () => {
+    // count words only while there are any
+    const registry = new StatusRegistry();
+    const [count, setCount] = createSignal(0);
+    const Words = () => {
+        useStatus(words, () => (count() === 0 ? undefined : { text: `${count()} words` }));
+
+        return null;
+    };
+    render(() => (
+        <StatusContext value={registry}>
+            <Words />
+        </StatusContext>
+    ));
+    flush();
+    const shown = [registry.items()];
+    setCount(3);
+    flush();
+    shown.push(registry.items());
+    setCount(0);
+    flush();
+    shown.push(registry.items());
+
+    // show nothing at none, the count at three, then nothing again
+    const wordsItem = {
+        status: DeclarationReference.of(words),
+        title: "Words",
+        priority: 10,
+        content: { text: "3 words" },
+    };
+    expect(shown).toEqual([[], [wordsItem], []]);
+});

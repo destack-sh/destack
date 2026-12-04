@@ -166,18 +166,25 @@ export class StatusRegistry {
 /** The statuses of the nearest mounted view, null outside one. */
 export const StatusContext = createContext<StatusRegistry | null>(null);
 
-/** Show a status in the status bar while the component lives, following its content's changes. */
-export function useStatus(status: Status, content: Accessor<StatusContent>): void {
+/** Show a status in the status bar while the component lives and it has content. */
+export function useStatus(status: Status, content: Accessor<StatusContent | undefined>): void {
     // refuse a component outside a mounted view, which has no bar to show it in
     const registry = useContext(StatusContext);
     if (registry === null) {
         throw new TypeError("a status needs a mounted view around it");
     }
 
-    // show each change in the person's language, and hide the status on cleanup
+    // show each change in the person's language, hide it while it has no content and on cleanup
     const locale = useLocale();
-    createEffect(content, (next) =>
-        registry.show(status.item(next, (message) => locale.render(message))),
-    );
+    createEffect(content, (next) => {
+        // show the content
+        if (next !== undefined) {
+            registry.show(status.item(next, (message) => locale.render(message)));
+        }
+        // hide it without content
+        else {
+            registry.hide(DeclarationReference.of(status));
+        }
+    });
     onCleanup(() => registry.hide(DeclarationReference.of(status)));
 }
