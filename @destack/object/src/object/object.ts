@@ -71,7 +71,6 @@ import type { AuditAction } from "../audit/action.ts";
 import { Action } from "../declare/action.ts";
 import { ActionCall, type ActionCallDescription } from "../declare/call.ts";
 import { ActionInput } from "../declare/input.ts";
-import { ActionKeybinding, type ActionKeybindingDefinition } from "../declare/keybinding.ts";
 import { Comparison } from "../filter/comparison.ts";
 import { ObjectFilter } from "../filter/filter.ts";
 import { ActionContext, Template } from "../declare/template.ts";
@@ -2176,7 +2175,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
 
         // derive an action per titled method attachments take under each selected object
-        const attached = this.#attached().filter((action) => !named.has(action.name));
+        const attached = this.attachers().filter((action) => !named.has(action.name));
 
         return [...own, ...derived, ...set, ...attached];
     }
@@ -2184,7 +2183,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Build the action calling an attachment's titled method under each selected object. */
     #attaching(
         this: ObjectType,
-        { object: attachment, keybinding }: Attachment,
+        { object: attachment }: Attachment,
         name: string,
     ): Action | undefined {
         // take a titled method clients call under a parent: a creation, or one its parent finds
@@ -2221,16 +2220,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             parent: this.plural,
         });
 
-        // bind the attachment's key to its creation
-        const isBound = keybinding !== undefined && method.kind === "create";
-
         return new Action(
             attachment.package,
-            {
-                name: Action.nameOf(attachment, name),
-                title: method.title,
-                ...(isBound ? { keybinding } : {}),
-            },
+            { name: Action.nameOf(attachment, name), title: method.title },
             call,
         );
     }
@@ -2246,20 +2238,35 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#setter(input, method);
     }
 
+    /** Build a titled method's action, under each selected object of a host where given. */
+    action(this: ObjectType, method: string, host?: ObjectType): Action {
+        // call the method on its own, by its title
+        if (host === undefined) {
+            const { title } = this.method(method);
+            if (title === undefined) {
+                throw new TypeError(`method '${method}' of object '${this.name}' has no title`);
+            }
+
+            return this.#action(method, title);
+        }
+
+        // call it under the host's selected objects, where the host attaches the type
+        const attachment = host.attachments.find((each) => each.object.same(this));
+        const action = attachment === undefined ? undefined : host.#attaching(attachment, method);
+        if (action === undefined) {
+            throw new TypeError(`object '${host.name}' attaches no '${this.name}.${method}'`);
+        }
+
+        return action;
+    }
+
     /** List the action setting each input people set one value of. */
     setters(this: ObjectType): Action[] {
         return [...this.#settable()].map(([input, method]) => this.#setter(input, method));
     }
 
-    /** List the actions with a keybinding: the setters, and the creations of attachments. */
-    shortcuts(this: ObjectType): Action[] {
-        return [...this.setters(), ...this.#attached()].filter(
-            (action) => action.keybinding !== undefined,
-        );
-    }
-
     /** List the actions calling the attachments' titled methods under each selected object. */
-    #attached(this: ObjectType): Action[] {
+    attachers(this: ObjectType): Action[] {
         return this.attachments.flatMap((attachment) =>
             Object.keys(attachment.object.methods).flatMap((name) => {
                 const action = this.#attaching(attachment, name);
@@ -2313,7 +2320,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             {
                 name,
                 title: { ...title, values: { field: label } },
-                ...(field?.keybinding === undefined ? {} : { keybinding: field.keybinding }),
             },
             ActionCall.field(this, method, input),
         );
@@ -2750,7 +2756,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     attach(options: {
         readonly by: string;
         readonly label?: Message | string;
-        readonly keybinding?: ActionKeybindingDefinition;
     }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host has once, which extends it instead
         if (this.parent?.object !== "any") {
@@ -2763,10 +2768,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             object: this,
             by: options.by,
             label: options.label,
-            keybinding:
-                options.keybinding === undefined
-                    ? undefined
-                    : ActionKeybinding.of(options.keybinding),
         };
     }
 
@@ -2774,7 +2775,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     extend(options: {
         readonly by: string;
         readonly label?: Message | string;
-        readonly keybinding?: ActionKeybindingDefinition;
     }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host may have many of, which attaches to it instead
         if (this.parent?.object !== "any") {
@@ -2787,10 +2787,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             object: this,
             by: options.by,
             label: options.label,
-            keybinding:
-                options.keybinding === undefined
-                    ? undefined
-                    : ActionKeybinding.of(options.keybinding),
         };
     }
 
@@ -4578,8 +4574,6 @@ export interface Attachment<Object extends ObjectType = ObjectType> {
     readonly by: string;
     /** What people call the attachments on a host, absent where they show as no property. */
     readonly label: Message | string | undefined;
-    /** The key combinations that add an attachment to the selected hosts, absent for none. */
-    readonly keybinding: ActionKeybinding | undefined;
 }
 
 /** The builder of a definition's declared methods, typed by its table, fields and permissions. */

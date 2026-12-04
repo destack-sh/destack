@@ -27,7 +27,7 @@ export class Place {
     }
 
     /** Give a variable's value too. */
-    with<Value extends JsonValue>(variable: PlaceVariable<Value>, value: Value): Place {
+    with<Value>(variable: PlaceVariable<Value>, value: Readonly<Value> & JsonValue): Place {
         return new Place(new Map([...this.#values, [variable.key, value]]));
     }
 

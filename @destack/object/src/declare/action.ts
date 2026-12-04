@@ -144,7 +144,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     }
 
     /** The input the place gives with what it acts on, absent for an action on nothing there. */
-    get subject(): ActionInput | undefined {
+    get target(): ActionInput | undefined {
         // take what a call is on, else the first input a place gives
         const { target } = this.call ?? {};
 
