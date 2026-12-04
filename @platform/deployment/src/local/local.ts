@@ -13,9 +13,9 @@ import { PostgresPool } from "@destack/db/postgres";
 import { DESKTOP_OBJECTS } from "@destack/desktop/object";
 import {
     type Environment,
+    type FileEvent,
     FileSystemError,
     type HostCapability,
-    waitAborted,
 } from "@destack/environment";
 import { LOG_FORMAT_VARIABLE, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { type Keychain, KeyPair, LocalKeyring, MemoryKeychain } from "@destack/identity";
@@ -32,7 +32,12 @@ import { Device, type MachineEnrollment } from "@destack/machine/device";
 import { PrintTransport } from "@destack/mail/print";
 import { Bookmark } from "@destack/object/client";
 import type { HostListening } from "@destack/object/workload";
-import { DISTRIBUTION_LAYER, DistributionManifest, DistributionPlatform } from "@destack/package";
+import {
+    DISTRIBUTION_LAYER,
+    DISTRIBUTION_MANIFEST,
+    DistributionManifest,
+    DistributionPlatform,
+} from "@destack/package";
 import { BunDistribution } from "@destack/package/bun";
 import { BuildLayer } from "@destack/package/manifest";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -343,37 +348,103 @@ export class LocalUniverse {
         });
         stack.defer(async () => issuing.stop(true));
 
-        // declare the universe trusting that client to publish, and write the distribution its machines ship
+        // declare the universe trusting that client to publish
         const declared = deployment.definition(OPERATOR.email, custody, build);
         const definition = {
             ...declared,
             platform: { ...declared.platform, clients: [publisher.client] },
         };
-        await build.writeDistribution(
-            this.distribution,
-            DistributionPlatform.of(environment.host),
-            true,
-        );
-        this.scope.log.info("platform.distribution.written", { "file.path": this.distribution });
-
-        // start the universe and its machines in full, even when a signal comes, so the stack stops them
         const mail = LocalTransport.file(this.mail, environment.files);
+
+        // reuse the distribution the last publish wrote, as a restart reuses a deploy's images
+        const manifest = join(this.distribution, DISTRIBUTION_MANIFEST);
+        if (await environment.files.exists(manifest)) {
+            this.scope.log.info("platform.distribution.reused", { "file.path": this.distribution });
+        }
+        // write this build's where no distribution exists yet
+        else {
+            await this.#writeDistribution(build);
+        }
+
+        // watch the distribution before starting, so a publish while it starts rolls it too
+        const watched = await environment.files.watch(this.distribution, { signal });
+        const changes = watched[Symbol.asyncIterator]();
+        let shipped = await this.#manifest();
+
+        // serve the stage, and roll it onto each new distribution a publish writes, until a signal
+        while (!signal.aborted) {
+            await using stage = await this.#stage(build, definition, custody, mail);
+            if (signal.aborted) {
+                break;
+            }
+            this.printReady();
+
+            // wait for a manifest that ships other releases, which rolls the stage, until the watch ends
+            const next = await this.#nextManifest(changes, shipped);
+            if (next === undefined) {
+                break;
+            }
+            shipped = next;
+            this.scope.log.info("platform.stage.rolled", { "file.path": this.distribution });
+        }
+        this.scope.log.info("platform.universe.signaled", {
+            "platform.signal": String(signal.reason),
+        });
+    }
+
+    /** Start the universe, its machines and this computer's machine on the distribution. */
+    async #stage(
+        build: PlatformBuild,
+        definition: UniverseDefinition,
+        custody: Custody,
+        mail: LocalTransport,
+    ): Promise<AsyncDisposableStack> {
+        // start the universe and its machines in full, even when a signal comes, so the stack stops them
+        // NOTE #Incomplete: workerd serves the scripts built at start, so its roll runs no new platform code
+        await using stack = new AsyncDisposableStack();
         stack.use(
             this.runtime === "bun"
                 ? await this.#startBun(build, definition, custody, mail)
                 : await this.#startWorkerd(build, definition, custody, mail),
         );
-        if (signal.aborted) {
-            return;
+
+        // start this computer's machine against the universe
+        stack.use(await this.#startMachine());
+
+        return stack.move();
+    }
+
+    /** Wait for a manifest other than the one shipped, absent once the watch ends. */
+    async #nextManifest(
+        changes: AsyncIterator<FileEvent>,
+        shipped: string,
+    ): Promise<string | undefined> {
+        // read the manifest on each change of it until it differs, stepping by hand so the watch stays open
+        for (
+            let change = await changes.next();
+            change.done !== true;
+            change = await changes.next()
+        ) {
+            const manifest =
+                change.value.path === DISTRIBUTION_MANIFEST ? await this.#manifest() : shipped;
+            if (manifest !== shipped) {
+                return manifest;
+            }
         }
 
-        // start this computer's machine against the universe, and serve until a signal
-        stack.use(await this.#startMachine());
-        this.printReady();
-        await waitAborted(signal);
-        this.scope.log.info("platform.universe.signaled", {
-            "platform.signal": String(signal.reason),
-        });
+        return undefined;
+    }
+
+    /** Read the distribution's manifest as written. */
+    #manifest(): Promise<string> {
+        return this.environment.files.readTextFile(join(this.distribution, DISTRIBUTION_MANIFEST));
+    }
+
+    /** Write the distribution a build ships, as a deploy writes the machines' images. */
+    async #writeDistribution(build: PlatformBuild): Promise<void> {
+        const platform = DistributionPlatform.of(this.environment.host);
+        await build.writeDistribution(this.distribution, platform, true);
+        this.scope.log.info("platform.distribution.written", { "file.path": this.distribution });
     }
 
     /** Publish the checkout's releases as a deploy does, answering whether it released any. */
@@ -399,10 +470,13 @@ export class LocalUniverse {
             version,
         });
 
-        // publish the changed ones at the checkout's commit
-        return await build.publish(session, deployment.universe.origin, {
+        // publish the changed ones at the checkout's commit, then ship them to the serving stage
+        const isReleased = await build.publish(session, deployment.universe.origin, {
             commit: await readCommit(CHECKOUT, environment),
         });
+        await this.#writeDistribution(build);
+
+        return isReleased;
     }
 
     /** Open the local release client's issuer at its loopback port. */
