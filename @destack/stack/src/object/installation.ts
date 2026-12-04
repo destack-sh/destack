@@ -468,6 +468,7 @@ export const WaitingReason = schema.enum([
     "WaitingForBuild",
     "WaitingForChannel",
     "WaitingForRelease",
+    "WaitingForFinalizers",
 ]);
 /** Why an installation is not ready yet. */
 export type WaitingReason = schema.Infer<typeof WaitingReason>;
@@ -532,6 +533,14 @@ export const Installation = {
         return Installation.waiting(
             "WaitingForRelease",
             `waiting for release '${version}' to be published`,
+        );
+    },
+
+    /** Describe a deleted installation's condition waiting for its code to finalize its records. */
+    waitingForFinalizers(name: string): Decision {
+        return Installation.waiting(
+            "WaitingForFinalizers",
+            `waiting for '${name}' to finalize the records it declared before it is removed`,
         );
     },
 
