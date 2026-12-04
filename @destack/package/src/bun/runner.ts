@@ -85,34 +85,40 @@ export class ModuleRunner {
         this.#directory = directory;
     }
 
-    /** Run an update at each change of the environment's modules, until the signal aborts. */
+    /** Load at the first open of the environment's updates, then at each later open and change. */
     async follow(signal: AbortSignal, update: () => Promise<void>): Promise<void> {
-        // reconnect once the stream ends, as EventSource does, updating after a server restart
-        let isReconnecting = false;
+        // open before the first load, so no change between the two goes unseen
+        let isLoaded = false;
         while (!signal.aborted) {
-            await this.#stream(signal, update, isReconnecting);
-            isReconnecting = true;
+            const body = await this.#open(signal);
+
+            // load at the first open, even a refused one, then at each reconnect, as Vite reloads
+            if (body !== undefined || !isLoaded) {
+                await update();
+                isLoaded = true;
+            }
+
+            // then update at each change until the stream ends
+            if (body !== undefined) {
+                await this.#read(body, update);
+            }
         }
     }
 
-    /** Follow one update stream until it ends, updating first when it reconnects. */
-    async #stream(
-        signal: AbortSignal,
-        update: () => Promise<void>,
-        isReconnecting: boolean,
-    ): Promise<void> {
-        // open the environment's update stream
+    /** Open the environment's update stream, nothing while its server is unavailable. */
+    async #open(signal: AbortSignal): Promise<ReadableStream<Uint8Array> | undefined> {
+        // ask for the stream, after the pauses the call already waited
         const answered = await this.#call(`${DevelopmentPath.events}${this.#environment}`, {
             signal,
         });
         const { body } = answered;
 
-        // ask again while its server is unavailable, after the pauses the call already waited
+        // answer nothing while its server is unavailable
         // NOTE #Robustness: a 503 without Retry-After asks again at once; every development 503 carries one
         if (answered.status === UNAVAILABLE_STATUS) {
             await body?.cancel();
 
-            return;
+            return undefined;
         }
         // refuse any other failed answer
         else if (!answered.ok || body === null) {
@@ -122,12 +128,12 @@ export class ModuleRunner {
             );
         }
 
-        // load the modules anew from a restarted server, as Vite reloads after a reconnect
-        if (isReconnecting) {
-            await update();
-        }
+        return body;
+    }
 
-        // update once per chunk carrying changes, ending with a stream its server closed
+    /** Update once per chunk carrying changes, until the stream ends or its server closes it. */
+    async #read(body: ReadableStream<Uint8Array>, update: () => Promise<void>): Promise<void> {
+        // split the stream into events
         const decoder = new TextDecoder();
         let pending = "";
         try {

@@ -6,12 +6,13 @@ import { Program } from "./program.ts";
 /** An update event of a development server's stream. */
 const EVENT = new TextEncoder().encode('data: {"type":"update"}\n\n');
 
-test("follow updates across a closed stream", async () => {
-    // answer a stream closed after one event, then a server starting, then a stream with one more event
+test("load at each open and change of the update stream", async () => {
+    // answer a server starting, a stream closed after one event, the server starting, then a stream with one event
     const following = new AbortController();
     let isSent = false;
     const opened: string[] = [];
     const answers = [
+        () => new Response(null, { status: 503 }),
         () =>
             new Response(
                 new ReadableStream<Uint8Array>({
@@ -43,26 +44,26 @@ test("follow updates across a closed stream", async () => {
         opened.push(path);
         const answer = answers[opened.length - 1];
         if (answer === undefined) {
-            throw new Error(`request '${path}' is invalid: the server answers three`);
+            throw new Error(`request '${path}' is invalid: the server answers four`);
         }
 
         return answer();
     };
 
-    // follow until three updates ran
+    // follow until five updates ran
     const host = testHost();
     const runner = new ModuleRunner(send, "view", Program.of({}, host.process.loader), "/");
-    let updates = 0;
+    const updates: number[] = [];
     await runner.follow(following.signal, async () => {
-        updates += 1;
-        if (updates === 3) {
+        updates.push(opened.length);
+        if (updates.length === 5) {
             following.abort();
         }
     });
 
-    // update at the first event, once after reconnecting, and at the second event
+    // load at the refused first open, at each open, and at each event, skipping the later refusal
     expect({ updates, opened }).toEqual({
-        updates: 3,
-        opened: ["@events/view", "@events/view", "@events/view"],
+        updates: [1, 2, 2, 4, 4],
+        opened: ["@events/view", "@events/view", "@events/view", "@events/view"],
     });
 });
