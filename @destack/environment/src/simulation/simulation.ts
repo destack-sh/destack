@@ -31,8 +31,8 @@ const LIVELOCK_TURNS = 200_000;
 /** The real time a short operation may stall in flight before a run fails, ten seconds. */
 const STALL_TIMEOUT = 10_000;
 
-/** The real time long work may run without progress before a run fails: past a build. */
-const LONG_STALL_TIMEOUT = 120_000;
+/** The real time long work may stall before a run fails: past a build, inside a scenario's 60 s. */
+const LONG_STALL_TIMEOUT = 50_000;
 
 /** The turns a livelock's report records the call sites of. */
 const RECORDED_TURNS = 100;
@@ -708,6 +708,33 @@ export class Simulation {
         }
     }
 
+    /** Warn once the world stalls: a timer due, and nothing moving time to it. */
+    async #warnStalled(signal: AbortSignal): Promise<void> {
+        // wait on the host's clock, as the world's stands still
+        await Clock.system.sleep(STALL_TIMEOUT, signal).catch(() => undefined);
+
+        // record the stall with the work in flight and the running spans, unless work came meanwhile
+        if (!signal.aborted) {
+            const at = this.clock.now();
+            this.telemetry.loggers.getLogger(SIMULATION_SCOPE).emit({
+                eventName: `${SIMULATION_SCOPE}.stalled`,
+                timestamp: at,
+                observedTimestamp: at,
+                severityNumber: SeverityNumber.WARN,
+                body: "a timer is due and nothing moves time to it",
+                attributes: this.#inFlight(),
+            });
+        }
+    }
+
+    /** List the work in flight and the running spans, as a stall or a failure records them. */
+    #inFlight(): Record<string, string[]> {
+        return {
+            [`${SIMULATION_SCOPE}.pending`]: this.scheduler.pending(),
+            [`${SIMULATION_SCOPE}.running`]: this.telemetry.running(),
+        };
+    }
+
     /** Wait for the world's next idle point: nothing left to do before its next timer. */
     idle(): Promise<void> {
         // refuse a wait on a failed world
@@ -856,16 +883,21 @@ export class Simulation {
                         step.answer.reject(error);
                     }
                 }
-                // wait for new work with no timer pending, unless disposed meanwhile
+                // wait for new work unless disposed, warning of a stall while a timer is due
                 else if (this.#isRunning) {
                     const woken = new Promise<void>((resolve) => {
                         this.#wake = resolve;
                     });
+                    const waited = new AbortController();
+                    if (next !== undefined) {
+                        void this.#warnStalled(waited.signal);
+                    }
                     await Promise.race([
                         woken,
                         this.clock.nextActivity(),
                         this.scheduler.nextActivity(),
                     ]);
+                    waited.abort();
                     this.#wake = undefined;
                 }
             }
@@ -878,7 +910,7 @@ export class Simulation {
                 observedTimestamp: at,
                 severityNumber: SeverityNumber.ERROR,
                 exception: error,
-                attributes: { [`${SIMULATION_SCOPE}.pending`]: this.scheduler.pending() },
+                attributes: this.#inFlight(),
             });
 
             // fail the clock's waits, the idle waits and the jump with the loop, keeping the failure
