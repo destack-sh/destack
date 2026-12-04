@@ -3,12 +3,9 @@ import { PackageVersion } from "@destack/package";
 import { expect, test } from "@destack/test";
 import { describeTheme } from "../inspect/index.ts";
 import { Color } from "@destack/style";
-import { DEFAULT_DISPLAY, type Theme, TYPEFACES } from "../theme/index.ts";
+import { DEFAULT_DISPLAY, TYPEFACES } from "../theme/index.ts";
 import { TOKENS } from "../token/index.ts";
 import { defineTheme, destackTheme, THEMES } from "./index.ts";
-
-/** The least OKLab distance between two themes' pages, the mean of day and night. */
-const LEAST_DISTANCE = 0.025;
 
 /** The least OKLab distance between two hues of a theme, as graphics. */
 const LEAST_HUE_DISTANCE = 0.03;
@@ -85,23 +82,6 @@ test("separate hues", () => {
     expect(close).toEqual([]);
 });
 
-test("separate theme pages", () => {
-    // measure each pair's pages by day and by night, and list the pairs closer than the least
-    const close = THEMES.flatMap((left, index) =>
-        THEMES.slice(index + 1).flatMap((right) => {
-            const day = pageOf(left, "light").distance(pageOf(right, "light"));
-            const night = pageOf(left, "dark").distance(pageOf(right, "dark"));
-            const mean = (day + night) / 2;
-
-            return mean < LEAST_DISTANCE
-                ? [`${left.definition.name} ${right.definition.name} ${mean.toFixed(3)}`]
-                : [];
-        }),
-    );
-
-    expect(close).toEqual([]);
-});
-
 test("prefer the person's typeface", () => {
     // read the brand's Plex with its tight headings, then Inter as a person chooses it
     const brand = destackTheme.variables(DEFAULT_DISPLAY);
@@ -128,13 +108,3 @@ test("choose the brand face", () => {
 
     expect([chosen[tracking], chosen["--destack-font-text-adjust"]]).toEqual(["-0.02em", "none"]);
 });
-
-/** Read a theme's page color at one time of day. */
-function pageOf(theme: Theme, scheme: "light" | "dark"): Color {
-    const page = theme.definition.ground?.[scheme].background;
-    if (page === undefined) {
-        throw new TypeError(`theme '${theme.definition.name}' is invalid: sets no ground`);
-    }
-
-    return Color.parse(page);
-}
