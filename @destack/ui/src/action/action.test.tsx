@@ -1,5 +1,7 @@
 import { argument, plural, t } from "@destack/locale";
-import { defineAction, field } from "@destack/object";
+import { none } from "@destack/access";
+import { defineAction, defineObject, field } from "@destack/object";
+import { Scope } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { present } from "@destack/schema";
@@ -122,6 +124,99 @@ test("ask several inputs by form", async () => {
         before: true,
         between: true,
         ran: [{ title: "Lisbon", color: "blue", isShared: false }],
+    });
+});
+
+/** A project notes start in. */
+const project = defineObject({
+    name: "project",
+    plural: "projects",
+    title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+    scope: Scope.universe.id,
+    fields: { name: field.string(schema.string()).labeled(t`Name`) },
+});
+
+/** A note, with a title, a stage, a due date and a project. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        scope: Scope.universe.id,
+        fields: {
+            title: field.string(schema.string()).labeled(t`Title`),
+            stage: field
+                .enum(["idea", "draft"])
+                .default("idea")
+                .labeled(t`Stage`),
+            dueOn: field
+                .date()
+                .optional()
+                .labeled(t`Due`),
+            project: field
+                .reference(project, { delete: "keep" })
+                .optional()
+                .labeled(t`Project`),
+        },
+        access: { permissions: { create: none() } },
+    },
+    (method) => ({
+        create: method.create("create", {
+            fields: ["title", "stage", "dueOn", "project"],
+            title: t`New note`,
+        }),
+    }),
+);
+
+test("create from a title and chips", async () => {
+    // start a note, and run what the person creates
+    stubPopovers();
+    const ran: unknown[] = [];
+    const create = note.action("create");
+    render(
+        () => {
+            handleOnPage(create, { run: ({ values }) => void ran.push(values) });
+
+            return (
+                <>
+                    <ActionButton action={create} />
+                    <ActionDialog />
+                </>
+            );
+        },
+        { actions: new ActionRegistry() },
+    );
+    flush();
+    document.querySelector<HTMLButtonElement>("[data-action='note.create']")?.click();
+    await wait(0);
+    flush();
+
+    // read the form, type the title, and create
+    const form = document.querySelector("form");
+    const chips = [...(form?.querySelectorAll("[data-slot=action-chips] button") ?? [])];
+    const heading = form?.querySelector<HTMLInputElement>("input[type=text]");
+    const submit = form?.querySelector<HTMLButtonElement>("button[type=submit]");
+    const before = submit?.disabled;
+    if (heading === null || heading === undefined) {
+        throw new TypeError("the form has no title");
+    }
+    heading.value = "Plan";
+    heading.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    submit?.click();
+    await wait(0);
+
+    expect({
+        placeholder: heading.placeholder,
+        chips: chips.map((chip) => chip.textContent),
+        before,
+        ran,
+    }).toEqual({
+        placeholder: "Title",
+        // show the stage's default, and the others by their labels
+        chips: ["idea", "Due", "Project"],
+        before: true,
+        ran: [{ title: "Plan" }],
     });
 });
 
@@ -396,7 +491,7 @@ function drawTask() {
                     { value: "done", title: "Done" },
                 ],
                 chosen: () => [status()],
-                subject: () => "Pack",
+                target: () => "Pack",
                 run: ({ values }) => void setStatus(values.status),
             });
 

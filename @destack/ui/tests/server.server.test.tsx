@@ -1,9 +1,11 @@
+import { principal } from "@destack/access";
 import typescript from "@destack/code/grammar/typescript";
 import { testSimulation } from "@destack/test/world";
 import { afterAll, expect, test, vi } from "@destack/test";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { ActionRegistry, type JSX, PageRoot, renderToString } from "@destack/view";
 import { Scenario } from "@destack/scenario";
+import { Scope } from "@destack/sync";
 import { CodeBlockContent } from "@destack/ui/code-block";
 import { Diff } from "@destack/ui/diff";
 import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@destack/ui/sidebar";
@@ -15,6 +17,15 @@ const CLASS_ATTRIBUTE = / class="[^"]*"/gu;
 
 /** The bodies of inline icons. */
 const ICON_BODY = /(<svg[^>]*>).*?(<\/svg>)/gu;
+
+/** The space the scenarios' page is in. */
+const SPACE = "space-01996ab0-0000-7000-8000-000000000001";
+
+/** The person at the scenarios' page. */
+const PERSON = principal.user.reference(
+    Scope.universe.id,
+    "user-01996ab0-0000-7000-8000-000000000002",
+);
 
 /** The scenarios module of each component, loaded once before the tests run. */
 const SCENARIOS: readonly (readonly [string, object])[] = await Promise.all(
@@ -107,10 +118,12 @@ test("render every scenario to strings", async () => {
                 continue;
             }
 
-            // render the scenario, recording an empty result or an error by its export
+            // render the scenario on a page for a person, recording an empty result or an error
+            const actions = new ActionRegistry();
+            actions.attach({ clients: new Map(), scope: SPACE, person: PERSON });
             try {
                 const html = renderToString(() => (
-                    <PageRoot environment={server} actions={new ActionRegistry()}>
+                    <PageRoot environment={server} actions={actions}>
                         {scenario.render?.(Scenario.properties(scenario))}
                     </PageRoot>
                 ));
