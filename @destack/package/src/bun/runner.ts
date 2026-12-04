@@ -27,6 +27,9 @@ const ID_PREFIX = "/@id/";
 /** The lines an evaluated body starts below its function's head, which source maps count. */
 const START_OFFSET = 2;
 
+/** The HTTP status of a server not serving yet, Service Unavailable (RFC 9110). */
+const UNAVAILABLE_STATUS = 503;
+
 /** An environment's answer to an invocation: its result, or its error. */
 const Result = schema.union([
     schema.object({ result: schema.unknown() }),
@@ -82,29 +85,70 @@ export class ModuleRunner {
         this.#directory = directory;
     }
 
-    /** Run an update at each change of the environment's modules, until the signal aborts. */
+    /** Load at the first open of the environment's updates, then at each later open and change. */
     async follow(signal: AbortSignal, update: () => Promise<void>): Promise<void> {
-        // open the environment's update stream
+        // open before the first load, so no change between the two goes unseen
+        let isLoaded = false;
+        while (!signal.aborted) {
+            const body = await this.#open(signal);
+
+            // load at the first open, even a refused one, then at each reconnect, as Vite reloads
+            if (body !== undefined || !isLoaded) {
+                await update();
+                isLoaded = true;
+            }
+
+            // then update at each change until the stream ends
+            if (body !== undefined) {
+                await this.#read(body, update);
+            }
+        }
+    }
+
+    /** Open the environment's update stream, nothing while its server is unavailable. */
+    async #open(signal: AbortSignal): Promise<ReadableStream<Uint8Array> | undefined> {
+        // ask for the stream, after the pauses the call already waited
         const answered = await this.#call(`${DevelopmentPath.events}${this.#environment}`, {
             signal,
         });
         const { body } = answered;
-        if (!answered.ok || body === null) {
+
+        // answer nothing while its server is unavailable
+        // NOTE #Robustness: a 503 without Retry-After asks again at once; every development 503 carries one
+        if (answered.status === UNAVAILABLE_STATUS) {
+            await body?.cancel();
+
+            return undefined;
+        }
+        // refuse any other failed answer
+        else if (!answered.ok || body === null) {
             throw PackageError.of(
                 "DEVELOPMENT_BROKEN",
                 `development updates answered '${answered.status}'`,
             );
         }
 
-        // update once per chunk carrying changes
+        return body;
+    }
+
+    /** Update once per chunk carrying changes, until the stream ends or its server closes it. */
+    async #read(body: ReadableStream<Uint8Array>, update: () => Promise<void>): Promise<void> {
+        // split the stream into events
         const decoder = new TextDecoder();
         let pending = "";
-        for await (const chunk of body) {
-            pending += decoder.decode(chunk, { stream: true });
-            const events = pending.split("\n\n");
-            pending = events.pop() ?? "";
-            if (events.some((event) => event.startsWith("data:"))) {
-                await update();
+        try {
+            for await (const chunk of body) {
+                pending += decoder.decode(chunk, { stream: true });
+                const events = pending.split("\n\n");
+                pending = events.pop() ?? "";
+                if (events.some((event) => event.startsWith("data:"))) {
+                    await update();
+                }
+            }
+        } catch (error) {
+            // end at a closed socket, failing on anything else
+            if (!Failure.isUnavailable(error)) {
+                throw error;
             }
         }
     }
