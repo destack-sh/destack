@@ -40,7 +40,7 @@ import { CallKey } from "../audit/key.ts";
 const DRAIN_MILLISECONDS = 10_000;
 
 /** The address of the stack package of a workload's holder, relaying the space's access. */
-const STACK_ADDRESS = "@destack/stack";
+const STACK_ADDRESS = "@destack/installation";
 
 /** What a runner runs: one workload, its package's resources, and the clients of its space. */
 export interface WorkloadRunnerOptions {

@@ -18,7 +18,6 @@ import { ObjectError } from "../error/error.ts";
 import { type ObjectOf, ObjectType } from "../object/object.ts";
 import { Provisioned } from "../trait/provisioned.ts";
 import {
-    STACK_SCOPES,
     type StackScope,
     type StackSuppliedOf,
     StackObjectReference,
@@ -111,13 +110,6 @@ export interface StackOptions {
         ObjectStore,
         "mutate" | "query" | "authorizeHere" | "isReplica" | "environment" | "release"
     >;
-    /** Whether the stack's scope is the enclosing scope's home, which it may declare into. */
-    readonly isHome: boolean;
-    /** Read the types the stack's installations declare, and whether one waits for its build. */
-    readonly installing?: (snapshot: Snapshot) => Promise<{
-        readonly types: readonly ObjectType[];
-        readonly isPending: boolean;
-    }>;
     /** What a plan waits for until the scope installs a package, or serves the stack's own. */
     readonly installed?: (packageId: PackageId | undefined) => PlanWait;
 }
@@ -151,8 +143,6 @@ export class Stack {
     readonly options: StackOptions;
     /** The declared object types in dependency order. */
     readonly ordered: readonly TypeDeclaration[];
-    /** The document's collections no served type declares, left to the types the stack installs. */
-    readonly installing: readonly string[];
 
     /** Create a stack, ordering its declarations and refusing undeclarable collections. */
     constructor(options: StackOptions) {
@@ -165,9 +155,7 @@ export class Stack {
         this.options = options;
 
         // order the declarations under the declared object types' policies
-        const declared = Stack.#declare(options);
-        this.ordered = declared.ordered;
-        this.installing = declared.installing;
+        this.ordered = Stack.#declare(options);
         this.authorizer = new Authorizer([
             ...options.objects.map((object) => object.policy),
             ...(options.policies ?? []),
@@ -192,8 +180,8 @@ export class Stack {
         });
     }
 
-    /** Order a stack's declarations, refusing collections no type declares or installs. */
-    static #declare(options: StackOptions): DeclarationOrder {
+    /** Order a stack's declarations, refusing collections no type declares. */
+    static #declare(options: StackOptions): readonly TypeDeclaration[] {
         // pair each object type with its declaration
         const declared = options.objects.map((object) => {
             // require a managed type
@@ -229,20 +217,20 @@ export class Stack {
             ),
         ];
 
-        // leave the collections no served type declares to the types the stack installs
-        const installing = Object.keys(options.document).filter(
+        // refuse a collection no served type declares
+        const unserved = Object.keys(options.document).filter(
             (key) =>
                 !MANAGEMENT_KEYS.has(key) &&
                 !ordered.some((entry) => entry.object.collection === key),
         );
-        if (installing.length > 0 && options.installing === undefined) {
+        if (unserved.length > 0) {
             throw ObjectError.of(
                 "DECLARATION_BROKEN",
-                `this server cannot apply '${nth(installing, 0)}'`,
+                `this server cannot apply '${nth(unserved, 0)}'`,
             );
         }
 
-        return { ordered, installing };
+        return ordered;
     }
 
     /** Order declarations so each follows the object types it references. */
@@ -694,7 +682,7 @@ export class StackPlan {
         throw new DependencyWait(message, { object, condition });
     }
 
-    /** Stop applying until the scope installs a package, or serves the stack's installations. */
+    /** Stop applying until the scope installs a package. */
     waitInstalled(message: string, packageId?: PackageId): never {
         const { object, condition } = this.#installed(packageId);
 
@@ -801,22 +789,6 @@ export class StackPlan {
             return { steps, deferred: waiting.message };
         }
 
-        // plan the declarations of the types the stack installs and wait until the store serves them
-        if (this.stack.installing.length > 0) {
-            // defer the whole plan while an installation still waits for its build
-            const installing = this.stack.installing.join(", ");
-            const planned = await StackPlan.#unlessWaiting(() => this.#planInstalling());
-            if (planned.kind === "waiting") {
-                this.#waiting = planned.wait.wait;
-
-                return { steps, deferred: planned.wait.message };
-            }
-            steps.push(...planned.value);
-            this.#waiting = this.#installed();
-
-            return { steps, deferred: `${installing} wait for the store to serve their types` };
-        }
-
         // retire in reverse order, planning the types a controlled type follows until its deletions finished
         let blocking: string | undefined;
         let deferred: string | undefined;
@@ -866,33 +838,6 @@ export class StackPlan {
             .map(([name]) => name);
     }
 
-    /** Plan creating the declarations of the types the stack installs. */
-    async #planInstalling(): Promise<Step[]> {
-        // read the types the applied declarations install, and the ones stacks declare by collection
-        const installing = present(
-            this.stack.options.installing,
-            "the reader of the installed types",
-        );
-        const installed = await installing(this.transaction.view());
-        const types = installed.types.filter((type) => type.declaration !== undefined);
-
-        // plan each declaration of a collection one of them declares, waiting for an installation still without its build
-        const steps: Step[] = [];
-        for (const key of this.stack.installing) {
-            const type = types.find((each) => each.collection === key);
-            if (type === undefined && installed.isPending) {
-                this.waitInstalled(`${key} wait for an installation's build`);
-            } else if (type === undefined) {
-                throw ObjectError.of("DECLARATION_BROKEN", `this server cannot apply '${key}'`);
-            }
-            for (const name of Object.keys(DECLARED.parse(this.stack.document[key]))) {
-                steps.push(StackPlan.#creation(type.name, name));
-            }
-        }
-
-        return steps;
-    }
-
     /** Run a resolution, answering the wait it stops at instead of its value. */
     static async #unlessWaiting<Value>(
         resolve: () => Promise<Value>,
@@ -915,10 +860,7 @@ export class StackPlan {
         const target = this.stack.ordered.find((entry) =>
             typeof object === "string" ? entry.object.name === object : entry.object.same(object),
         );
-        if (!target && this.stack.installing.length > 0) {
-            const plural = typeof object === "string" ? object : object.collection;
-            this.waitInstalled(`${plural} wait for the store to serve the installed types`);
-        } else if (!target) {
+        if (!target) {
             const plural = typeof object === "string" ? object : object.collection;
             throw ObjectError.of("DECLARATION_BROKEN", `this server cannot apply '${plural}'`);
         }
@@ -930,12 +872,9 @@ export class StackPlan {
     async #records(declaration: TypeDeclaration): Promise<Map<string, Select<ManagedTable>>> {
         // read the records the manager declared, leaving out purged ones
         const table = declaration.object.table;
-        const scopes = this.stack.options.isHome
-            ? [this.stack.scope, await this.enclosing()]
-            : [this.stack.scope];
         const rows = await this.transaction.read(table).findMany({
             where: {
-                scope: { in: scopes },
+                scope: this.stack.scope,
                 managerInstallationId: this.stack.manager.installationId,
                 managerPackageId: this.stack.manager.packageId,
                 ...("purgedAt" in table[TABLE].columns ? { purgedAt: { isNull: true } } : {}),
@@ -1101,8 +1040,7 @@ export class StackPlan {
             });
             const row = existing.get(name);
             if (row === undefined) {
-                const scope = await this.#placed(declaration, name);
-                steps.push(await this.#create(declaration, name, scope, input));
+                steps.push(await this.#create(declaration, name, this.stack.scope, input));
             }
             // leave a record detached from its declaration to whoever changes it
             else if (!Manager.isManaged(row)) {
@@ -1144,24 +1082,6 @@ export class StackPlan {
         await this.mutate(object, [object.call("create", created)], name);
 
         return StackPlan.#creation(object.name, name);
-    }
-
-    /** Read the scope a declaration places its record in, the enclosing one from its home alone. */
-    async #placed(declaration: TypeDeclaration, name: string): Promise<string> {
-        // place it in the stack's scope by default
-        const placement = StackPlan.#placements(declaration, this.stack.document).get(name);
-        if (placement !== "enclosing") {
-            return this.stack.scope;
-        }
-        // refuse the enclosing scope to a stack outside that scope's home
-        else if (!this.stack.options.isHome) {
-            throw ObjectError.of(
-                "DECLARATION_INVALID",
-                `${declaration.object.name} '${name}' is invalid: declared in the enclosing scope, which only its home's stack declares into`,
-            );
-        }
-
-        return this.enclosing();
     }
 
     /** Read a record's declared fields: through the type's declared read, else its get. */
@@ -1417,23 +1337,6 @@ export class StackPlan {
         );
     }
 
-    /** Read the scope each declaration of a type places its record in. */
-    static #placements(
-        declaration: TypeDeclaration,
-        document: JsonObject,
-    ): ReadonlyMap<string, StackScope> {
-        const entries = Object.entries(
-            DECLARED.parse(document[declaration.object.collection] ?? {}),
-        );
-
-        return new Map(
-            entries.map(([name, value]) => [
-                name,
-                schema.enum(STACK_SCOPES).default("self").parse(DECLARED.parse(value)["scope"]),
-            ]),
-        );
-    }
-
     /** Write a column value in its JSON form, null for a missing one. */
     static #jsonOf(table: Table, column: string, value: ColumnValue | undefined): JsonValue {
         return value === undefined || value === null
@@ -1457,12 +1360,4 @@ class DependencyWait extends Error {
         super(message);
         this.wait = wait;
     }
-}
-
-/** A stack's declarations in dependency order, and the entries left to the types it installs. */
-interface DeclarationOrder {
-    /** The declared object types in dependency order. */
-    readonly ordered: readonly TypeDeclaration[];
-    /** The document's collections no served type declares. */
-    readonly installing: readonly string[];
 }

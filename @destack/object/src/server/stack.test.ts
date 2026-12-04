@@ -27,7 +27,6 @@ import {
     tablesOf,
     archivable,
     controlled,
-    provisioned,
     recoverable,
 } from "../index.ts";
 import { type StackOptions, Stack, ObjectStore } from "./index.ts";
@@ -37,7 +36,6 @@ import { argument, plural, t } from "@destack/locale";
 import type { Environment } from "@destack/environment";
 import type { DatabaseConnection } from "@destack/db/database";
 import { installation } from "../test/installed.ts";
-import { defineKind } from "@destack/package";
 import { ObjectDescription } from "../object/description.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
@@ -196,7 +194,6 @@ test("declare records in reference order", async () => {
         // apply the document against the one applied last
         const plan = await new Stack({
             database,
-            isHome: false,
             objects: types,
             policies: [crate.policy],
             manager,
@@ -389,7 +386,6 @@ test("read releases while applying", async () => {
     ];
     const applied = new Stack({
         database,
-        isHome: false,
         objects,
         manager: manager,
         as: spacePrincipal(spaceId),
@@ -449,7 +445,6 @@ test("apply in dependency order", async () => {
         // apply the document against the one applied last
         const plan = await new Stack({
             database,
-            isHome: false,
             objects,
             manager: manager,
             as: spacePrincipal(spaceId),
@@ -552,7 +547,6 @@ test("plan nothing for unchanged documents", async () => {
     const apply = (applied: JsonObject) =>
         new Stack({
             database,
-            isHome: false,
             objects: [label, note],
             manager: manager,
             as: spacePrincipal(spaceId),
@@ -568,21 +562,7 @@ test("plan nothing for unchanged documents", async () => {
     expect(await apply(document)).toEqual({ steps: [] });
 });
 
-/** Vaults of a space, a resource kind only an installed package provisions. */
-const vault = defineObject({
-    name: "vault",
-    plural: "vaults",
-    title: t`${plural(argument("count"), { one: "Vault", other: "Vaults" })}`,
-    scope: space,
-    fields: {},
-    traits: [
-        provisioned({
-            kind: defineKind({ name: "vault", provisioned: { spec: schema.object({}) } }),
-        }),
-    ],
-});
-
-test("place uncollected collections", async () => {
+test("refuse collections no served type declares", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -603,16 +583,10 @@ test("place uncollected collections", async () => {
             }),
     );
 
-    // declare a note the store serves and a vault only an installed package does
-    const apply = async (
-        installing?: () => Promise<{
-            readonly types: readonly ObjectType[];
-            readonly isPending: boolean;
-        }>,
-    ) =>
+    // declare a note the store serves and a vault it does not
+    const applying = (async () =>
         new Stack({
             database,
-            isHome: false,
             objects: [note],
             manager: manager,
             as: spacePrincipal(spaceId),
@@ -621,26 +595,13 @@ test("place uncollected collections", async () => {
             document: { notes: { draft: { title: "Draft" } }, vaults: { secrets: {} } },
             applied: {},
             store: await serve(world, database),
-            ...(installing === undefined
-                ? {}
-                : {
-                      installing,
-                      installed: () => ({ object: note, condition: { scope: spaceId } }),
-                  }),
-        }).apply(world.clock.now());
+        }).apply(world.clock.now()))();
 
-    // refuse the vaults without installed types, then plan them under the installed vault type
-    const refused = await refusal(apply());
-    const planned = await apply(async () => ({ types: [vault], isPending: false }));
-    expect([refused, planned]).toEqual([
-        ["INTERNAL_SERVER_ERROR", "DECLARATION_BROKEN", "this server cannot apply 'vaults'"],
-        {
-            steps: [
-                { action: "create", target: "note/draft", risk: "safe", detail: "declare" },
-                { action: "create", target: "vault/secrets", risk: "safe", detail: "declare" },
-            ],
-            deferred: "vaults wait for the store to serve their types",
-        },
+    // refuse the vaults
+    expect(await refusal(applying)).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "DECLARATION_BROKEN",
+        "this server cannot apply 'vaults'",
     ]);
 });
 
@@ -736,7 +697,6 @@ test("refuse self-dependent declarations", async () => {
             () =>
                 new Stack({
                     database: storage.database,
-                    isHome: false,
                     objects,
                     manager: manager,
                     as: spacePrincipal(spaceId),
@@ -798,7 +758,6 @@ test("adopt and release records", async () => {
         // apply the document against the one applied last
         const plan = await new Stack({
             database,
-            isHome: false,
             objects: [card],
             manager: declaring,
             as: spacePrincipal(spaceId),
@@ -928,7 +887,6 @@ test("detach and attach a note", async () => {
         // apply the document against the one applied last
         const plan = await new Stack({
             database,
-            isHome: false,
             objects: [note],
             manager: manager,
             as: spacePrincipal(spaceId),
@@ -1011,7 +969,6 @@ test("detach and attach a field", async () => {
         // apply the document against the one applied last
         const plan = await new Stack({
             database,
-            isHome: false,
             objects: [note],
             manager: manager,
             as: spacePrincipal(spaceId),
@@ -1154,7 +1111,6 @@ test("restore declared records", async () => {
         // apply the document against the one applied last, listing each step's action and fields
         const plan = await new Stack({
             database,
-            isHome: false,
             objects: [boards, badges],
             manager: manager,
             as: spacePrincipal(spaceId),
@@ -1410,7 +1366,6 @@ test("retire a controlled object first", async () => {
     const apply = async (document: JsonObject) => {
         const plan = await new Stack({
             database,
-            isHome: false,
             objects,
             manager: manager,
             as: spacePrincipal(spaceId),

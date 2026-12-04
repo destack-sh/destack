@@ -27,7 +27,7 @@ export const ChannelName = schema
     .regex(/^[a-z][a-z0-9._-]*$/u);
 
 /** The schema of a release a package runs. */
-const releaseSelections = schema.discriminatedUnion("kind", [
+const releaseSources = schema.discriminatedUnion("kind", [
     schema.object({
         /** Run one release of the package. */
         kind: schema.literal("release"),
@@ -45,21 +45,21 @@ const releaseSelections = schema.discriminatedUnion("kind", [
         kind: schema.literal("distribution"),
     }),
 ]);
-/** A release a package runs: a version, a channel's, or its machine's distribution's. */
-export const ReleaseSelection = Object.assign(releaseSelections, {
+/** A source that is a release: a version, a channel's, or the distribution's. */
+export const ReleaseSource = Object.assign(releaseSources, {
     /** Read the release a specifier such as next or 2026.10.1 selects: a channel's or a version. */
-    of(specifier: string): Exclude<ReleaseSelection, { readonly kind: "distribution" }> {
+    of(specifier: string): Exclude<ReleaseSource, { readonly kind: "distribution" }> {
         return ChannelName.safeParse(specifier).success
             ? { kind: "channel", channel: specifier }
             : { kind: "release", version: Version.parse(specifier) };
     },
 });
-/** A selection of a release of the package. */
-export type ReleaseSelection = schema.Infer<typeof releaseSelections>;
+/** A source that is a release: a version, a channel's, or the distribution's. */
+export type ReleaseSource = schema.Infer<typeof releaseSources>;
 
-/** The schema of the version an installation runs. */
-const versions = schema.discriminatedUnion("kind", [
-    ...ReleaseSelection.options,
+/** The schema of where an installation's code comes from. */
+const sources = schema.discriminatedUnion("kind", [
+    ...ReleaseSource.options,
     schema.object({
         /** Run a build of the installation's space. */
         kind: schema.literal("build"),
@@ -75,44 +75,38 @@ const versions = schema.discriminatedUnion("kind", [
         checkout: schema.identifier("checkout"),
     }),
 ]);
-/** The version an installation runs: a release, a channel's, the host's, a build or a checkout. */
-export const InstallationVersion = Object.assign(versions, {
+/** Where an installation's code comes from: a release, channel, distribution, build or checkout. */
+export const InstallationSource = Object.assign(sources, {
     /** Read the channel a version follows, none for another. */
-    channel(version: InstallationVersion): string | undefined {
-        return version.kind === "channel" ? version.channel : undefined;
+    channel(source: InstallationSource): string | undefined {
+        return source.kind === "channel" ? source.channel : undefined;
     },
 
     /** Read the version a release pins, none for any other selection. */
-    pinned(version: InstallationVersion): string | undefined {
-        return version.kind === "release" ? version.version : undefined;
+    pinned(source: InstallationSource): string | undefined {
+        return source.kind === "release" ? source.version : undefined;
     },
 
     /** Read the build a version names, none for a release or a checkout. */
-    build(version: InstallationVersion): Identifier<"build"> | undefined {
-        return version.kind === "build" ? version.build : undefined;
+    build(source: InstallationSource): Identifier<"build"> | undefined {
+        return source.kind === "build" ? source.build : undefined;
     },
 
     /** Read the machine whose checkout a version names, none for a release or a build. */
-    machine(version: InstallationVersion): Identifier<"machine"> | undefined {
-        return version.kind === "checkout" ? version.machine : undefined;
+    machine(source: InstallationSource): Identifier<"machine"> | undefined {
+        return source.kind === "checkout" ? source.machine : undefined;
     },
 
     /** Report whether a version follows the release its machine's distribution ships. */
-    isDistribution(version: InstallationVersion): boolean {
-        return version.kind === "distribution";
+    isDistribution(source: InstallationSource): boolean {
+        return source.kind === "distribution";
     },
 });
-/** The version an installation runs. */
-export type InstallationVersion = schema.Infer<typeof versions>;
+/** Where an installation's code comes from. */
+export type InstallationSource = schema.Infer<typeof sources>;
 
 /** A bindable object a binding targets. */
 export const BindingTarget = schema.union([
-    schema.object({
-        /** The bindable kind: a resource kind such as database, or a served kind such as secret. */
-        type: AccessName,
-        /** The object's key in this configuration. */
-        name: DeclarationName,
-    }),
     schema.object({
         /** The bindable kind: a resource kind such as database, or a served kind such as secret. */
         type: AccessName,

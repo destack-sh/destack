@@ -1,7 +1,6 @@
 import { DeclarationName } from "@destack/package";
-import type { MethodInput, MethodName, ScopeField } from "../method/procedure.ts";
-import type { ObjectConfiguration, ObjectType } from "../object/object.ts";
-import type { Field } from "../field/field.ts";
+import type { ScopeField } from "../method/procedure.ts";
+import type { ObjectType } from "../object/object.ts";
 import { schema } from "@destack/schema";
 import { AccessName } from "@destack/sync";
 
@@ -72,60 +71,6 @@ export const StackSubject = schema.union([
 /** A subject a declaration relates. */
 export type StackSubject = schema.Infer<typeof StackSubject>;
 
-/** How a stack document writes a reference field: an object, a subject, or one type's record. */
-type ReferenceInputOf<Reference> = Reference extends "object"
-    ? StackObjectReference
-    : Reference extends "subject"
-      ? StackSubject
-      : DeclarationName | { readonly id: string };
-
-/** A declaration as a stack document writes it: its create input, references by name. */
-export type StackInputOf<Object extends ObjectType> =
-    Object extends ObjectType<infer Configuration>
-        ? StackCreateInputOf<
-              MethodInput<Object, "create" & MethodName<Object>>,
-              "name" | StackSuppliedOf<Object>,
-              ReferencesOf<Configuration>
-          > &
-              NameInputOf<MethodInput<Object, "create" & MethodName<Object>>> & {
-                  /** The scope the record goes in, the stack's own by default. */
-                  readonly scope?: StackScope;
-              }
-        : never;
-
-/** A create input's name, which the declaration's name fills when absent. */
-type NameInputOf<Input> = "name" extends keyof Input
-    ? { readonly name?: Input["name" & keyof Input] }
-    : {};
-
-/** The create fields a declaration refers to other records by: references, parent and listed. */
-type ReferencesOf<Configuration extends ObjectConfiguration> = FieldReferencesOf<
-    Configuration["fields"]
-> &
-    (Configuration["parent"] extends "any" | undefined ? {} : { readonly parent: ObjectType }) &
-    InputReferencesOf<CreateInputSchemaOf<Configuration>>;
-
-/** The input schema of an object type's create method, never for a type without one. */
-type CreateInputSchemaOf<Configuration extends ObjectConfiguration> =
-    Configuration["methods"] extends { readonly create: { readonly input?: infer Input } }
-        ? Input
-        : never;
-
-/** The reference fields of some fields keyed by column, by create field: a record, or a subject. */
-type FieldReferencesOf<Fields> = {
-    readonly [
-        Name in keyof Fields as Fields[Name] extends Field<infer Configuration>
-            ? Configuration["reference"] extends "identifier" | "object"
-                ? Name
-                : never
-            : never
-    ]: Fields[Name] extends Field<infer Configuration>
-        ? Configuration["reference"] extends "identifier"
-            ? ObjectType
-            : "subject"
-        : never;
-};
-
 /** The create fields the stack fills for a declaration: its identity, scope and owner. */
 export type StackSuppliedOf<Object extends ObjectType> =
     Object extends ObjectType<infer Configuration>
@@ -135,37 +80,6 @@ export type StackSuppliedOf<Object extends ObjectType> =
               | (Configuration["owner"] extends string ? Configuration["owner"] : never)
               | Configuration["supplied"]
         : never;
-
-/** A create input as a stack document writes it, without its key and its supplied fields. */
-type StackCreateInputOf<Input, Omitted, References> = Omit<
-    Input,
-    (Omitted & string) | keyof References
-> & {
-    readonly [
-        Key in Extract<
-            Exclude<keyof References, Omitted>,
-            keyof Input
-        > as References[Key] extends "object"
-            ? never
-            : undefined extends Input[Key & keyof Input]
-              ? never
-              : DeclaredField<Key & string>
-    ]: ReferenceInputOf<References[Key]>;
-} & {
-    readonly [
-        Key in Extract<
-            Exclude<keyof References, Omitted>,
-            keyof Input
-        > as References[Key] extends "object"
-            ? DeclaredField<Key & string>
-            : undefined extends Input[Key & keyof Input]
-              ? DeclaredField<Key & string>
-              : never
-    ]?: ReferenceInputOf<References[Key]>;
-};
-
-/** A reference field as a declaration writes it, without its `Id` suffix. */
-type DeclaredField<Name extends string> = Name extends `${infer Base}Id` ? Base : Name;
 
 /** What a stack document's reference resolves to: one type's records, any object, or a subject. */
 export type StackTarget = ObjectType | "object" | "subject";
@@ -205,23 +119,3 @@ export const StackTarget = {
         return tag instanceof StackTargetTag ? tag.resolve() : undefined;
     },
 };
-
-/** What an input field's schema declares its values refer to, never for other fields. */
-type StackTargetOf<Input> = 0 extends 1 & Input
-    ? never
-    : Input extends { readonly [TARGET]: StackTargetTag<infer Target> }
-      ? Target
-      : never;
-
-/** The fields of a create input schema that declare what they refer to. */
-type InputReferencesOf<Input> = [Input] extends [never]
-    ? {}
-    : 0 extends 1 & Input
-      ? {}
-      : [Input] extends [schema.Object<infer Shape>]
-        ? {
-              readonly [
-                  Key in keyof Shape as [StackTargetOf<Shape[Key]>] extends [never] ? never : Key
-              ]: StackTargetOf<Shape[Key]>;
-          }
-        : {};
