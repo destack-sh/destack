@@ -1,10 +1,11 @@
 import { principal } from "@destack/access";
-import { and, desc, eq, ne, type SelectRecord } from "@destack/db";
+import { and, desc, eq, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { type ObjectOf, defineObject, field } from "@destack/object";
 import type { Identifier, Version } from "@destack/schema";
 import type { WorkloadKind } from "@destack/package/manifest";
-import { type DeploymentRuntime, PROCESS_RUNTIME, deployment } from "./deployment.ts";
+import { deployment } from "./deployment.ts";
+import type { ServerRuntime } from "@destack/package/runtime";
 import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -110,7 +111,7 @@ export interface Endpoint {
     /** The requests the workload answers. */
     readonly kind: WorkloadKind;
     /** The server runtime it runs on. */
-    readonly runtime: DeploymentRuntime;
+    readonly runtime: ServerRuntime;
     /** The package release the deployment runs. */
     readonly release: Version;
     /** The oldest caller release it serves, every earlier one when absent. */
@@ -144,7 +145,6 @@ export const Instance = {
                 and(
                     eq(deployment.table.installationId, installationId),
                     eq(instance.table.status, "running"),
-                    ne(deployment.table.runtime, PROCESS_RUNTIME),
                 ),
             );
 
@@ -176,7 +176,6 @@ export const Instance = {
                 and(
                     eq(deployment.table.installationId, installationId),
                     eq(deployment.table.status, "active"),
-                    ne(deployment.table.runtime, PROCESS_RUNTIME),
                 ),
             );
         const states = await database

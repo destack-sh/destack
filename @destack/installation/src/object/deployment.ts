@@ -10,15 +10,6 @@ import { installationRevision } from "./revision.ts";
 import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
 
-/** The runtime of a deployment the machine serves in its own process: a shipped server's. */
-export const PROCESS_RUNTIME = "process";
-
-/** The runtimes a deployment runs on: a server runtime, or the machine's own process. */
-export const DEPLOYMENT_RUNTIMES = [...SERVER_RUNTIMES, PROCESS_RUNTIME] as const;
-
-/** A runtime a deployment runs on. */
-export type DeploymentRuntime = (typeof DEPLOYMENT_RUNTIMES)[number];
-
 /** One workload of an installation revision deployed from one build output. */
 export const deployment = defineObject(
     {
@@ -44,7 +35,7 @@ export const deployment = defineObject(
             /** The package-local workload name. */
             workload: field.string(),
             /** The runtime of the selected build output. */
-            runtime: field.enum(DEPLOYMENT_RUNTIMES),
+            runtime: field.enum(SERVER_RUNTIMES),
             /** The package release the build runs. */
             release: field.string(Version),
             /** The oldest caller release the package serves. */
