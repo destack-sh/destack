@@ -1,4 +1,4 @@
-import { BuildLayer, type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
+import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import {
     Account,
     account,
@@ -394,10 +394,13 @@ export class TestForge {
 
     /** Open the store of builds and npm archives in the forge home's blobs. */
     async store(): Promise<BuildStore> {
+        // open it over the machine's layer, as the forge's server does
+        const { blobs, machine } = await this.home.space;
+
         return Forge.openStore({
-            blobs: (await this.home.store()).blobs,
+            blobs,
             environment: this.environment,
-            distribution: BuildLayer.empty(),
+            distribution: machine.builds.layer,
         });
     }
 
