@@ -1,6 +1,5 @@
 import { type JsonObject, schema } from "@destack/schema";
 import { broadcastChannel } from "@destack/db/channel";
-import type { Moment } from "@destack/db";
 import { type Environment, waitAborted } from "@destack/environment";
 import type {} from "@destack/environment/browser";
 import { RequestId, type Subject } from "@destack/sync";
@@ -13,7 +12,6 @@ import type { Subscription } from "./query.ts";
 import { TextDocument } from "./text.ts";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
-import type { Place } from "../declare/place.ts";
 import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
@@ -48,8 +46,6 @@ export class ChannelReplica<
     readonly $environment: Environment;
     /** Where the tab's collections read live at the device and call, predictions included. */
     readonly $source: ObjectSource;
-    /** Read the moment views bind their times at: the tab's clock in its zone. */
-    readonly #moment = (): Moment => this.$context().moment;
 
     /** The person's undo and redo at the device. */
     readonly $undoStack: ObjectReplica["$undoStack"];
@@ -105,7 +101,9 @@ export class ChannelReplica<
         this.$ready.catch(() => {});
 
         // give each object type its collection by key
-        const collections = ObjectCollection.each(this.$source, options.objects, this.#moment);
+        const collections = ObjectCollection.each(this.$source, options.objects, () =>
+            this.$context(),
+        );
         ObjectCollection.define(this, collections);
     }
 
@@ -148,7 +146,7 @@ export class ChannelReplica<
             throw new TypeError(`object '${object.name}' unknown to the tab`);
         }
 
-        return ObjectCollection.of(this.$source, object, this.#moment);
+        return ObjectCollection.of(this.$source, object, () => this.$context());
     }
 
     /** Call an object type's mutating method by name as one mutation, predicted at the device. */
@@ -174,9 +172,9 @@ export class ChannelReplica<
         return ObjectReplica.perform(this, action, values, (run) => this.$mutation(run));
     }
 
-    /** Read what actions read here: who the tab is for, its scope, the time, and some places. */
-    $context(places: readonly Place[] = []): ActionContext {
-        return ObjectReplica.context(this, places);
+    /** Read what actions read here: who the tab is for, its scope and the time. */
+    $context(): ActionContext {
+        return ObjectReplica.context(this);
     }
 
     /** Follow one text field of an object as an editor edits it. */

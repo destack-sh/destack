@@ -1,3 +1,4 @@
+import type { ActionContext } from "../declare/template.ts";
 import {
     type RelationalQueryBuilder,
     Comparable,
@@ -19,7 +20,6 @@ import { present } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
 import { included, type Item, Node, type Query } from "@destack/sync";
 import { Tally } from "@destack/sync/dataflow";
-import type { Moment } from "@destack/db";
 import { ObjectQuery, Subscription } from "../client/query.ts";
 import type { FindResult } from "../query/item.ts";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "../client/collection.ts";
@@ -68,9 +68,9 @@ export class ViewSource implements ObjectSource {
         objects: Objects,
         relations: RelationGraph,
         read: TableReader,
-        moment: () => Moment,
+        context: () => ActionContext,
     ): ObjectClient<Objects> {
-        return ObjectCollection.each(new ViewSource(relations, read), objects, moment);
+        return ObjectCollection.each(new ViewSource(relations, read), objects, context);
     }
 
     /** Follow a query's objects in the view, read once since the view stays the same. */

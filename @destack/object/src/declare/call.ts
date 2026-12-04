@@ -1,4 +1,3 @@
-import { Condition, type Moment } from "@destack/db";
 import { PackageError, PackageId } from "@destack/package";
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
@@ -8,13 +7,13 @@ import type { ConditionOf } from "../query/index.ts";
 import {
     type ActionInputs,
     type ActionTemplate,
-    type ActionValues,
     creating,
     type ValuesOf,
     Variable,
 } from "./variable.ts";
 import { ActionInput, ActionInputDescription } from "./input.ts";
-import { type ActionContext, Template } from "./template.ts";
+import { ActionContext, Template } from "./template.ts";
+import type { Place } from "./place.ts";
 
 /** The input field of the object a call acts on. */
 const TARGET_FIELD = "id";
@@ -28,7 +27,7 @@ const TARGET_INPUT = "target";
 /** An action's input as far as it resolves, and the inputs left to ask for. */
 export interface ActionResolution {
     /** The inputs' values so far. */
-    readonly values: ActionValues;
+    readonly values: JsonObject;
     /** The values a created object starts with, beyond what the action sets. */
     readonly initial: JsonObject;
     /** The inputs the person still gives. */
@@ -219,11 +218,11 @@ export class ActionCall {
         return taken.every(({ name }) => this.template.inputAt(name) !== undefined);
     }
 
-    /** Report whether the call applies to a row at a moment, by its target's condition. */
-    applies(row: JsonObject, moment: Moment): boolean {
+    /** Report whether the call applies to a row where it runs, by its target's condition. */
+    applies(row: JsonObject, context: ActionContext): boolean {
         const where = this.#where(this.target);
 
-        return where === undefined || Condition.matches(where, this.object.table, row, moment);
+        return where === undefined || ActionContext.matches(where, this.object.table, row, context);
     }
 
     /** Read the value a target has for an input, absent for one that sets no field of it. */
@@ -251,7 +250,7 @@ export class ActionCall {
     }
 
     /** Resolve the inputs from what is given and the places around, the nearest first. */
-    resolve({ places }: Pick<ActionContext, "places">, given: ActionValues): ActionResolution {
+    resolve(places: readonly Place[], given: JsonObject): ActionResolution {
         // give what a created object starts with to the inputs setting it, and the rest to the object
         const starting = Object.entries(
             this.target === undefined ? creating(this.object).read(places) : {},
@@ -377,7 +376,7 @@ export class ActionCall {
     /** Read the rows of an input's objects, refusing those its condition leaves out. */
     async #load(
         input: ActionInput,
-        values: ActionValues,
+        values: JsonObject,
         rows: Map<string, JsonObject>,
         runner: ActionRunner,
     ): Promise<void> {
@@ -404,7 +403,7 @@ export class ActionCall {
                 if (
                     row === undefined ||
                     (where !== undefined &&
-                        !Condition.matches(where, type.table, row, runner.context.moment))
+                        !ActionContext.matches(where, type.table, row, runner.context))
                 ) {
                     throw ObjectError.of(
                         "CALL_BLOCKED",

@@ -60,8 +60,12 @@ const app = defineObject({
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
 });
 
-/** The moment views read their times at: noon of 2026-11-19 in Vienna. */
-const MOMENT = { now: Date.UTC(2026, 10, 19, 12), timeZone: "Europe/Vienna" };
+/** Where views show: for nobody, at noon of 2026-11-19 in Vienna. */
+const CONTEXT = {
+    subject: undefined,
+    scope: "space-1",
+    moment: { now: Date.UTC(2026, 10, 19, 12), timeZone: "Europe/Vienna" },
+};
 
 /** A space's project, as a record. */
 const PROJECT = { id: "project-1", scope: "space-1", name: "Launch", lead: null, icon: null };
@@ -85,7 +89,7 @@ test("offer declared views first", () => {
     const query = task.viewed(
         ObjectView.parse(open),
         { where: { project: { id: "project-1" } } },
-        MOMENT,
+        CONTEXT,
     );
 
     expect({
@@ -104,8 +108,8 @@ test("offer declared views first", () => {
 
 test("read appearance and card", () => {
     expect({
-        appearance: ObjectAppearance.of(task, TASK, MOMENT, SOURCE, undefined),
-        projectAppearance: ObjectAppearance.of(project, PROJECT, MOMENT, SOURCE, undefined),
+        appearance: ObjectAppearance.of(task, TASK, CONTEXT, SOURCE, undefined),
+        projectAppearance: ObjectAppearance.of(project, PROJECT, CONTEXT, SOURCE, undefined),
         cards: [task.card, project.card],
         shown: [task.shown, project.shown],
     }).toEqual({
@@ -149,7 +153,9 @@ test("color by first condition", () => {
     ];
 
     expect({
-        colors: rows.map((row) => ObjectAppearance.of(chore, row, MOMENT, SOURCE, undefined).color),
+        colors: rows.map(
+            (row) => ObjectAppearance.of(chore, row, CONTEXT, SOURCE, undefined).color,
+        ),
         stored: Object.hasOwn(chore.fields, "color"),
     }).toEqual({ colors: ["red", "yellow", undefined], stored: false });
 });
@@ -203,10 +209,15 @@ test("title every type", () => {
 
     // read each title, and no decoration fields without the trait
     expect({
-        named: ObjectAppearance.of(named, { ...row, name: "Archive" }, MOMENT, SOURCE, undefined),
-        labelled: ObjectAppearance.of(labelled, { ...row, name: t`Pro` }, MOMENT, SOURCE, undefined)
-            .title,
-        bare: ObjectAppearance.of(bare, { ...row, at: 1 }, MOMENT, SOURCE, undefined).title,
+        named: ObjectAppearance.of(named, { ...row, name: "Archive" }, CONTEXT, SOURCE, undefined),
+        labelled: ObjectAppearance.of(
+            labelled,
+            { ...row, name: t`Pro` },
+            CONTEXT,
+            SOURCE,
+            undefined,
+        ).title,
+        bare: ObjectAppearance.of(bare, { ...row, at: 1 }, CONTEXT, SOURCE, undefined).title,
         counted: ObjectAppearance.title(counted, { ...row, at: 1, number: 7 }, SOURCE, undefined),
         cycled: ObjectAppearance.title(cycled, { ...row, at: 1, number: 3 }, SOURCE, undefined),
         fields: [named, labelled, bare].map((type) => type.presentation.title),

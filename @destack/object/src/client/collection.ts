@@ -1,5 +1,5 @@
-import type * as db from "@destack/db";
-import { type Extras, Moment } from "@destack/db";
+import type { ActionContext } from "../declare/template.ts";
+import type { Extras } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import { type JsonObject, mapValues, type TimeScale } from "@destack/schema";
 import type * as sync from "@destack/sync";
@@ -114,15 +114,15 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     readonly object: Object;
     /** Where the reads and calls go. */
     readonly #source: ObjectSource;
-    /** Read the moment a view's times are bound at. */
-    readonly #moment: () => db.Moment;
+    /** Read where views bind their conditions: the person and the time. */
+    readonly #context: () => ActionContext;
 
     /** Read one object type through a source, and call each method a client may call. */
-    private constructor(source: ObjectSource, object: Object, moment: () => db.Moment) {
-        // read through the source, binding views at the moment
+    private constructor(source: ObjectSource, object: Object, context: () => ActionContext) {
+        // read through the source, binding views where they run
         this.#source = source;
         this.object = object;
-        this.#moment = moment;
+        this.#context = context;
 
         // define each routed method other than the reads: a write submitted, a read asked
         const callable = Object.entries(object.methods).filter(
@@ -152,10 +152,10 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     static of<Object extends ObjectType, Objects extends ObjectType = Object>(
         source: ObjectSource,
         object: Object,
-        moment: () => db.Moment,
+        context: () => ActionContext,
     ): ObjectCollection<Object, Objects> {
         // read the collection with the methods its constructor defined
-        const collection = new Collection<Object, Objects>(source, object, moment);
+        const collection = new Collection<Object, Objects>(source, object, context);
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the constructor defines each method
         return collection as ObjectCollection<Object, Objects>;
@@ -165,10 +165,10 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     static each<const Objects extends Readonly<Record<string, ObjectType>>>(
         source: ObjectSource,
         objects: Objects,
-        moment: () => db.Moment,
+        context: () => ActionContext,
     ): ObjectClient<Objects> {
         return mapValues<Objects, ObjectClient<Objects>>(objects, (object) =>
-            Collection.of(source, object, moment),
+            Collection.of(source, object, context),
         );
     }
 
@@ -346,7 +346,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
         // group by a reference in its objects' order, read live beside the rows
         if (listed === undefined && target !== undefined) {
-            const referenced = Collection.of(this.#source, target, this.#moment).findMany();
+            const referenced = Collection.of(this.#source, target, this.#context).findMany();
 
             return new ObjectQuery(
                 this.object,
@@ -409,14 +409,16 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         );
     }
 
-    /** Narrow a read to what its view shows at the moment, leaving it as it is without one. */
+    /** Narrow a read to what its view shows where it runs, leaving it as it is without one. */
     #narrowed(
         options: Omit<ObjectQueryInput, "object" | "package"> & ReadOptions,
     ): Omit<ObjectQueryInput, "object" | "package"> {
-        // narrow to what the view shows at the moment, leaving the scope to the reads
+        // narrow to what the view shows where it runs, leaving the scope to the reads
         const { scope: _scope, view, window, ...query } = options;
 
-        return view === undefined ? query : this.object.viewed(view, query, this.#moment(), window);
+        return view === undefined
+            ? query
+            : this.object.viewed(view, query, this.#context(), window);
     }
 
     /** Narrow a query to the rows living in a scope, for a replica holding several scopes. */
@@ -451,12 +453,17 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         options: ClientOptions,
         environment: Environment,
     ): ObjectClient<ObjectsOf<Handle>> {
-        // read and call through the package's procedures, binding views at the environment's moment
+        // read and call through the package's procedures, refusing views, as nobody here is signed in to any space
         const link = new ObjectLink(target, options, environment);
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a package's objects are its object types by route key
         const objects = target.objects as ObjectsOf<Handle>;
 
-        return Collection.each(link, objects, () => Moment.of(environment));
+        return Collection.each(link, objects, () => {
+            throw ObjectError.of(
+                "VIEW_INVALID",
+                "view is invalid: a link reads no views, as it runs for nobody in no space",
+            );
+        });
     }
 }
 

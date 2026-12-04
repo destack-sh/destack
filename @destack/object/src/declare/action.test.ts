@@ -25,7 +25,7 @@ import { ActionCall } from "./call.ts";
 import type { ActionKeybindingDefinition } from "./keybinding.ts";
 import { Place } from "./place.ts";
 import { ActionDescription } from "./description.ts";
-import { type ActionContext, Template } from "./template.ts";
+import { ActionContext, Template } from "./template.ts";
 import {
     creating,
     current,
@@ -40,6 +40,7 @@ import {
     type VariablesOf,
 } from "./variable.ts";
 import type { CallInput } from "../method/index.ts";
+import type { ConditionOf } from "../query/index.ts";
 import type { ObjectType } from "../object/index.ts";
 import { definePackage } from "./package.ts";
 import { archivable, controlled, recoverable } from "../index.ts";
@@ -59,8 +60,14 @@ const PERSON: ActionContext & { readonly subject: ObjectReference } = {
     ),
     scope: "device-1",
     moment: { now: 1_767_268_800_000, timeZone: "UTC" },
-    places: [],
 };
+
+/** The refusal of an action reading the person while nobody is signed in. */
+const UNAUTHENTICATED = [
+    "UNAUTHORIZED",
+    "CALLER_UNAUTHENTICATED",
+    "authentication required: variable 'me' has no person signed in",
+];
 
 /** The notes of a space, which open, mark, archive and purge. */
 const note = defineObject(
@@ -510,7 +517,13 @@ test("offer available actions", () => {
     const todo = { id: "ticket-1", title: "Write", state: "todo" };
     const started = { id: "ticket-2", title: "Ship", state: "started" };
     const names = (rows: readonly (typeof todo)[]) =>
-        ticket.actions(rows, [escalate], { now: 0, timeZone: "UTC" }).map((each) => each.name);
+        ticket
+            .actions(rows, [escalate], {
+                subject: undefined,
+                scope: "space-1",
+                moment: { now: 0, timeZone: "UTC" },
+            })
+            .map((each) => each.name);
 
     expect({
         todo: names([todo]),
@@ -692,9 +705,19 @@ test("give the person", async () => {
     expect(await invoked(taken, values)).toEqual([
         { scope: "device-1", input: { id: "review-1", reviewer: PERSON.subject } },
     ]);
-    await expect(invoked(taken, values, [], { ...PERSON, subject: undefined })).rejects.toThrow(
-        new TypeError("variable 'me' has no person: nobody is signed in"),
-    );
+    expect(
+        await refusal(() => invoked(taken, values, [], { ...PERSON, subject: undefined })),
+    ).toEqual(UNAUTHENTICATED);
+});
+
+test("find one's own", async () => {
+    // find the reviews of the person, as a view's condition finds them
+    const where: ConditionOf<typeof review, typeof review> = { reviewer: { id: me.id } };
+
+    expect(ActionContext.bind(where, PERSON)).toEqual({ reviewer: { id: PERSON.subject.id } });
+    expect(
+        await refusal(() => ActionContext.bind(where, { ...PERSON, subject: undefined })),
+    ).toEqual(UNAUTHENTICATED);
 });
 
 test("read selection and creation", () => {
@@ -724,7 +747,7 @@ test("read selection and creation", () => {
 /** Fill an action from places, reading what it still asks as each input's name and kind. */
 function filled(action: Action, places: readonly Place[], given: JsonObject = {}) {
     const { values, initial, asked } = present(action.call, "the action's call").resolve(
-        { places },
+        places,
         given,
     );
 
@@ -788,7 +811,7 @@ test("fill from places", () => {
     );
 
     // fill the issues' own edit, a method's
-    const { asked: offered } = ActionCall.of(issue, "edit").resolve({ places: [single] }, {});
+    const { asked: offered } = ActionCall.of(issue, "edit").resolve([single], {});
     expect({
         moveOne: filled(move, [single, column, page]),
         moveSelection: filled(move, [several, single, page]),
@@ -877,9 +900,7 @@ const team = defineObject(
 test("offer field setters", () => {
     // read the action setting a team's status
     const action = present(
-        team
-            .actions([{ id: "team-1" }], [], PERSON.moment)
-            .find(({ name }) => name === "team.setStatus"),
+        team.actions([{ id: "team-1" }], [], PERSON).find(({ name }) => name === "team.setStatus"),
         "the action setting a team's status",
     );
 
@@ -929,7 +950,7 @@ test("offer setters of a replicated type", () => {
 test("offer input setters", () => {
     // read the setters an issue offers, then each one by the input its update takes
     const offered = issue
-        .actions([{ id: "issue-1" }], [], PERSON.moment)
+        .actions([{ id: "issue-1" }], [], PERSON)
         .filter(({ name }) => name.startsWith("issue.set"))
         .map(({ name }) => name);
     const named = ["status", "project", "assignee"].map((input) => issue.setter(input).name);
@@ -963,7 +984,7 @@ test("read variables by name", async () => {
     const place = new Place()
         .with(current(team), source)
         .with(creating(team), { status: "closed" });
-    const resolved = call.resolve({ places: [place] }, {});
+    const resolved = call.resolve([place], {});
     const row = { id: "team-1", name: "Atlas" };
 
     expect({
@@ -1022,7 +1043,7 @@ test("offer by object state", () => {
         (method) => ({ update: method.update("write") }),
     );
     const names = (row: JsonObject) =>
-        page.actions([{ id: "page-1", ...row }], [], PERSON.moment).map(({ name }) => name);
+        page.actions([{ id: "page-1", ...row }], [], PERSON).map(({ name }) => name);
 
     expect({
         used: names({}),
@@ -1061,7 +1082,7 @@ test("offer preset actions", () => {
         owner,
     );
     const names = (declared: readonly Action[]) =>
-        team.actions([{ id: "team-1" }], declared, PERSON.moment).map((action) => action.name);
+        team.actions([{ id: "team-1" }], declared, PERSON).map((action) => action.name);
 
     // expect the edit beside both, and the methods every object takes
     expect([names([close]), names([rename])]).toEqual([
@@ -1189,7 +1210,7 @@ test("read declared variables", async () => {
     const call = present(plan.call, "the action's call");
     const calendar = new Place().with(visibleWeek, { start: 1, end: 2 });
     const page = new Place().with(visibleWeek, { start: 3, end: 4 });
-    const resolved = call.resolve({ places: [calendar, page] }, {});
+    const resolved = call.resolve([calendar, page], {});
 
     expect({
         described: call.describe().inputs,

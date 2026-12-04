@@ -1,4 +1,4 @@
-import type { Now } from "@destack/db";
+import { type Now, Placeholder } from "@destack/db";
 import type { Message } from "@destack/locale";
 import { ModuleMetadata, type PackageVersion } from "@destack/package";
 import { type Identifier, type JsonObject, JsonValue, schema } from "@destack/schema";
@@ -18,25 +18,13 @@ export const SPACE = "space";
 /** The value a variable reads, as a type only. */
 declare const VALUE: unique symbol;
 
-/** A value of an action's call, read by name when the action runs. */
-export class Variable<Value = unknown> {
-    /** The value read, as a type only. */
-    declare readonly [VALUE]?: Value;
-    /** The name: an input's, a field of an input's object as `issue.title`, or the person's. */
-    readonly #name: string;
-
-    /** Create the variable. */
-    constructor(name: string) {
-        this.#name = name;
-    }
-
-    /** Read a variable's name, apart from the fields of its object. */
-    static nameOf(variable: Variable): string {
-        return variable.#name;
-    }
+/** A value of an action's call or of a condition, read by its name where it runs. */
+export class Variable<Value = unknown> extends Placeholder {
+    /** The value read, as a type only, in a list so the type parameter counts as used. */
+    declare readonly [VALUE]?: readonly Value[];
 }
 
-/** The person an action runs for, such as `assignee: me` to assign an object to oneself. */
+/** The person an action runs for, as in `assignee: me` or a condition's `{ id: me.id }`. */
 export const me: Variable<ObjectReference & { readonly id: Identifier<"user"> }> & {
     readonly id: Variable<Identifier<"user">>;
 } = Object.assign(new Variable<ObjectReference & { readonly id: Identifier<"user"> }>(ME), {
@@ -347,9 +335,6 @@ export type VariablesOf<Inputs extends ActionInputs> = {
     readonly [Name in keyof Inputs]: VariableOf<Inputs[Name]>;
 };
 
-/** The values of an action's inputs, by name, an object's by its reference. */
-export type ActionValues = JsonObject;
-
 /** The value of an input, by what the input takes. */
 type ValueOf<Definition> =
     Definition extends ObjectInput<ObjectType, infer Source>
@@ -384,7 +369,7 @@ type IsOptional<Definition> =
 
 /** The values of an action's inputs, by name, the optional ones left out as they may be. */
 export type ValuesOf<Inputs extends ActionInputs> = string extends keyof Inputs
-    ? ActionValues
+    ? JsonObject
     : {
           readonly [
               Name in keyof Inputs as IsOptional<Inputs[Name]> extends false ? Name : never

@@ -10,5 +10,5 @@ export * from "./number.ts";
 export * from "./call.ts";
 export * from "./variable.ts";
 export * from "./input.ts";
-export { type ActionContext, Template } from "./template.ts";
+export { ActionContext, Template } from "./template.ts";
 export * from "./place.ts";

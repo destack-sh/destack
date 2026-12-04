@@ -4,7 +4,6 @@ import { type JsonObject, JsonValue, present } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
-import type { Place } from "../declare/place.ts";
 import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
@@ -58,8 +57,8 @@ export interface ObjectReplica<
         action: Action<Inputs>,
         values: ActionArguments<Inputs>,
     ) => Submission<readonly unknown[]>;
-    /** Read what actions read here: the caller, the scope, the time, and some places. */
-    readonly $context: (places?: readonly Place[]) => ActionContext;
+    /** Read what actions read here: the caller, the scope and the time. */
+    readonly $context: () => ActionContext;
     /** Search the objects of some types live, the best and newest first. */
     readonly $search: (text: string, options: SearchOptions) => Subscription<SearchResult>;
     /** Follow one text field of an object as an editor edits it. */
@@ -78,18 +77,14 @@ export interface ObjectReplica<
 
 /** The verbs every replica runs over its own reads and writes. */
 export const ObjectReplica = {
-    /** Read what actions read on a replica: who it is for, its scope, the time, and some places. */
-    context(
-        replica: Pick<ObjectReplica, "$caller" | "$scope" | "$environment">,
-        places: readonly Place[],
-    ): ActionContext {
+    /** Read what actions read on a replica: who it is for, its scope and the time. */
+    context(replica: Pick<ObjectReplica, "$caller" | "$scope" | "$environment">): ActionContext {
         const { packageId, type, scope, id } = replica.$caller;
 
         return {
             subject: { packageId, type, scope, id },
             scope: replica.$scope,
             moment: Moment.of(replica.$environment),
-            places,
         };
     },
 

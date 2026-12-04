@@ -1,7 +1,6 @@
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionInputs } from "../declare/variable.ts";
-import type { Place } from "../declare/place.ts";
 import type { ActionContext } from "../declare/template.ts";
 import { ObjectReplica } from "../client/replica.ts";
 import { TextSpan } from "../sequence/index.ts";
@@ -26,7 +25,6 @@ import {
     Expression,
     declareState,
     Search,
-    type Moment,
 } from "@destack/db";
 import { type DatabaseConnection, Transaction } from "@destack/db/database";
 import {
@@ -158,8 +156,6 @@ class Replica<
     readonly $database: DatabaseConnection;
     /** The relations between the object types the client replicates, text types among them. */
     readonly #relations: RelationGraph;
-    /** Read the moment views bind their times at: the client's clock in its zone. */
-    readonly #moment = (): Moment => this.$context().moment;
     /** Read over the local replica and call the client's methods, for collections and tabs. */
     readonly $source: ObjectSource;
     /** The presentation of read rows' texts, each row and list presented once. */
@@ -316,7 +312,9 @@ class Replica<
         );
 
         // give each object type its collection by key
-        const collections = ObjectCollection.each(this.$source, options.objects, this.#moment);
+        const collections = ObjectCollection.each(this.$source, options.objects, () =>
+            this.$context(),
+        );
         ObjectCollection.define(this, collections);
     }
 
@@ -699,9 +697,9 @@ class Replica<
         );
     }
 
-    /** Read what actions read here: who the client is for, its scope, the time, and some places. */
-    $context(places: readonly Place[] = []): ActionContext {
-        return ObjectReplica.context(this, places);
+    /** Read what actions read here: who the client is for, its scope and the time. */
+    $context(): ActionContext {
+        return ObjectReplica.context(this);
     }
 
     /** Open one text field of an object for editing. */
@@ -986,7 +984,7 @@ class Replica<
             throw new TypeError(`object '${object.name}' unknown to the client`);
         }
 
-        return ObjectCollection.of(this.$source, object, this.#moment);
+        return ObjectCollection.of(this.$source, object, () => this.$context());
     }
 
     /** Call an object type's method that reads by name at its home, refusing a local object's. */
