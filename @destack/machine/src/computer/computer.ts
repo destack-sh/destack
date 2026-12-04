@@ -50,7 +50,6 @@ import { serveProcess } from "@destack/object/bun";
 import { type Hibernation, HibernationHost, WorkloadInstance } from "@destack/object/workload";
 import { deviceSetting, SettingValue } from "@destack/setting/object";
 import { type BunIsolation, BunRuntime } from "../bun/index.ts";
-import { ProcessRuntime } from "../runtime/process.ts";
 import type { Runtime } from "../runtime/runtime.ts";
 import { SeverityNumber, TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/bun";
@@ -396,19 +395,15 @@ export class Computer implements AsyncDisposable {
                     isEnforcingEntitlements: false,
                     // serve accounts' hostnames on a managed machine, which their DNS points at
                     isServingHostnames: options.enrollment?.kind === "managed",
-                    // keep the region's relay a managed machine hosts in this process's memory
-                    ...(options.enrollment?.kind === "managed"
-                        ? {
-                              relayMemory: () => ({
-                                  open: (tables) =>
-                                      connectBunSqlite(":memory:", tables, {
-                                          environment: options.environment,
-                                      }),
-                              }),
-                          }
-                        : {}),
+                    // keep the memory of its spaces and its region's relay in this process
+                    memory: () => ({
+                        open: (tables) =>
+                            connectBunSqlite(":memory:", tables, {
+                                environment: options.environment,
+                            }),
+                    }),
                     domain: LOOPBACK_DOMAIN,
-                    runtimes: [runtime, new ProcessRuntime()],
+                    runtimes: [runtime],
                     instances: async (instanceId, path, request) => {
                         // hand a partition's socket event to its servers, and an installation's to its runtime
                         const partition = partitions.get(instanceId);

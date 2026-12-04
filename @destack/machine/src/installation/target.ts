@@ -13,20 +13,22 @@ import {
 } from "@destack/installation/object";
 import type { Machine } from "../machine/machine.ts";
 import type { Space } from "../space/space.ts";
-import { installableBuilds, MAIN_DATABASE } from "@destack/installation/declare";
+import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
 import { TABLE, DatabaseState, replicatedState, Table, TableState } from "@destack/db";
-import type { BlobStore, Snapshot } from "@destack/db/database";
+import { type BlobStore, BlobUpload, type Snapshot } from "@destack/db/database";
 import {
     InstallationBindingSpec,
     type InstallationBindingState,
     InstallationKind,
     InstallationSource,
+    ObjectDescription,
     ObjectType,
     PackageDescription,
+    SERVER_EXPORT,
     type MethodContextOf,
-    type Decision,
+    type Observation,
 } from "@destack/object";
-import { type DependencyRelease, PackageId } from "@destack/package";
+import { type DependencyRelease, type PackageBuild, PackageId } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { ResourceDescription } from "@destack/resource";
 import {
@@ -201,7 +203,7 @@ export class InstallationTarget {
         if (resolved === undefined) {
             const { source } = this.row;
             const pinned = InstallationSource.pinned(source);
-            let waiting: Decision;
+            let waiting: Observation;
             // wait for a pinned release
             if (pinned !== undefined) {
                 waiting = Installation.waitingForRelease(pinned);
@@ -228,7 +230,6 @@ export class InstallationTarget {
                 waiting =
                     latest.state === "failed"
                         ? {
-                              status: "false",
                               reason: "BuildFailed",
                               message: `${named} failed: ${latest.failure.message}`,
                           }
@@ -239,7 +240,7 @@ export class InstallationTarget {
                 const followed = present(InstallationSource.channel(source), "a followed channel");
                 waiting = Installation.waitingForChannel(followed);
             }
-            await call.observe(installation, this.row, { conditions: { Ready: waiting } });
+            await call.observe(installation, this.row, waiting);
 
             return undefined;
         }
@@ -247,7 +248,6 @@ export class InstallationTarget {
         else if (resolved.row.version?.id !== this.row.version?.id) {
             const { version } = resolved;
             await call.observe(installation, this.row, {
-                conditions: {},
                 fields: { version },
             });
         }
@@ -335,7 +335,6 @@ export class InstallationTarget {
         }
 
         // describe its revision, reusing the targeted one's for the same build
-        const image = await this.space.builds.image(chosen.image);
         const described =
             revision !== undefined && revision.build.id === chosen.build
                 ? {
@@ -345,7 +344,10 @@ export class InstallationTarget {
                       declarations: revision.declarations,
                   }
                 : await scope.span("destack.installation.describe", attributes, () =>
-                      InstallationTarget.describe(image, { space: this.space, ...describing }),
+                      InstallationTarget.describe(chosen.image, {
+                          space: this.space,
+                          ...describing,
+                      }),
                   );
 
         return { ...chosen, ...described };
@@ -404,25 +406,24 @@ export class InstallationTarget {
         return { image, source: { kind: "release", package: packageId, version, image } };
     }
 
-    /** Describe a build's revision: its dependencies and the states it requires. */
+    /** Describe an image's revision: its dependencies and the states it requires. */
     static async describe(
-        image: BuildImage,
+        image: Digest,
         options: Pick<RevisionOptions, "space" | "blobs" | "known">,
     ): Promise<RevisionDescription> {
         // read the image's root and the builds of the installable packages the image has
-        const { blobs } = options;
         const { scope } = options.space.machine;
-        const reader = await options.space.builds.contents(image.root);
+        const opened = await options.space.builds.image(image);
+        const reader = await options.space.builds.contents(opened.root);
         const entries = await scope.span("destack.installation.describe.entries", {}, () =>
-            BuildImage.entries(image, (digest) => options.space.builds.get(digest)),
+            BuildImage.entries(opened, (digest) => options.space.builds.get(digest)),
         );
         const requires = await InstallationTarget.#requires(reader, entries, options.space.machine);
-        const readBuild = (dependency: PackageId, manifest: Digest) =>
-            options.space.read(dependency, manifest);
+        const root = BuildManifest.package(reader.manifest).id;
         const dependencies = await scope.span(
             "destack.installation.describe.dependencies",
             {},
-            () => installableBuilds(requires, BuildManifest.package(reader.manifest).id, readBuild),
+            () => InstallationTarget.#dependencies(requires, root, options.space),
         );
 
         // log the packages the build requires and the installable ones among them
@@ -448,29 +449,99 @@ export class InstallationTarget {
             required.set(name, state);
         }
 
-        // write each state as a blob, keyed by its declaration
-        const states = await scope.span("destack.installation.describe.write", {}, () =>
-            Promise.all(
-                [...required].map(
-                    async ([name, state]) => [name, await blobs.writeJson(state)] as const,
-                ),
+        // take each state as a blob, keyed by its declaration
+        const { crypto } = options.space.machine.environment;
+        const states = await Promise.all(
+            [...required].map(
+                async ([name, state]) => [name, await BlobUpload.json(state, crypto)] as const,
             ),
         );
 
-        // record the release and declarations the next upgrade plans from
+        // take the release and declarations the next upgrade plans from
         const read = await scope.span("destack.installation.describe.declarations", {}, () =>
             reader.declarations(),
         );
-        const declarations = await scope.span("destack.installation.describe.record", {}, () =>
-            blobs.writeJson(read),
-        );
+        const declarations = await BlobUpload.json(read, crypto);
+
+        // store the states and declarations in one pack
+        await options.blobs.put([...states.map(([, blob]) => blob), declarations]);
 
         return {
             dependencies,
-            states: Object.fromEntries(states),
-            release: reader.manifest.package.version,
-            declarations,
+            states: Object.fromEntries(states.map(([name, blob]) => [name, blob.digest])),
+            release: built.version,
+            declarations: declarations.digest,
         };
+    }
+
+    /** List the builds a space installs for an image's requirements, a protocol's by its server. */
+    static async #dependencies(
+        requires: Readonly<Record<string, DependencyRelease>>,
+        root: PackageId,
+        reading: Pick<Space, "machine" | "read">,
+    ): Promise<PackageBuild[]> {
+        // list the Destack builds other than the root's and the space's own packages
+        const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
+        const destack = Object.values(requires).flatMap((entry) =>
+            entry.kind === "destack" && entry.package.id !== root && !own.has(entry.package.id)
+                ? [{ package: entry.package, manifest: entry.manifest }]
+                : [],
+        );
+
+        // read each build's description, types and server export
+        const installable = await Promise.all(
+            destack.map(async (built) => {
+                // read whether it stores types in a space and serves them
+                const dependency = await reading.read(built.package.id, built.manifest);
+                const declared = await PackageDescription.of(dependency);
+                const types = await ObjectDescription.read(dependency);
+                const isServing = Object.values(dependency.manifest.outputs).some((output) =>
+                    Object.hasOwn(output.exports, SERVER_EXPORT),
+                );
+                const isStoring =
+                    declared !== undefined &&
+                    types.some((type) => ObjectDescription.isInSpace(type));
+
+                // take one that serves its types
+                if (isStoring && isServing) {
+                    return [built];
+                }
+                // take the build serving a protocol's types
+                else if (isStoring) {
+                    return [await InstallationTarget.#serving(built.package.id, reading)];
+                }
+                // skip a library
+                else {
+                    return [];
+                }
+            }),
+        );
+
+        // keep each build once, as several protocols may share a server
+        return [...new Map(installable.flat().map((built) => [built.package.id, built])).values()];
+    }
+
+    /** Find the machine's release serving a protocol, failing for one none serves. */
+    static async #serving(
+        protocol: PackageId,
+        reading: Pick<Space, "machine" | "read">,
+    ): Promise<PackageBuild> {
+        // read each release's description until one implements the protocol
+        const { distribution, builds } = reading.machine;
+        for (const each of [...distribution.releases.values(), ...distribution.builtins.values()]) {
+            const { root } = await builds.image(each.image);
+            const described = await PackageDescription.of(
+                await reading.read(each.package.id, root),
+            );
+            if (described?.protocols.includes(protocol) === true) {
+                return { package: each.package, manifest: root };
+            }
+        }
+
+        throw InstallationError.of(
+            "DEPENDENCY_BLOCKED",
+            `cannot install protocol '${protocol}': no release of this machine serves it`,
+        );
     }
 
     /** Read the builds of the packages a build requires, from its image or the machine. */

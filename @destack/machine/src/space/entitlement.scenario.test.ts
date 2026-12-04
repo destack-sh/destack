@@ -13,19 +13,15 @@ async function open() {
     const fixture = await TestSpace.open({ isEnforcingEntitlements: true });
     await fixture.serve();
 
-    // read the space's conditions once its replicas of the account's entitlements settle
+    // read the space's exceeded resources once its replicas of the account's entitlements settle
     const control = async () => {
         await fixture.simulation.idle();
         const [row] = await fixture.database
-            .select({ conditions: space.table.conditions })
+            .select({ exceeded: space.table.exceeded })
             .from(space.table)
             .where(eq(space.table.id, ids.space));
 
-        return Object.fromEntries(
-            Object.entries(row?.conditions ?? {})
-                .filter(([name]) => SPACE_RESOURCES.some((resource) => resource === name))
-                .map(([name, condition]) => [name, [condition.status, condition.reason]]),
-        );
+        return SPACE_RESOURCES.filter((resource) => row?.exceeded[resource] !== undefined);
     };
 
     // grant the account a metered feature per resource, within its plan until a test moves its quota, as finance's home does
@@ -72,13 +68,11 @@ test("block exceeded resources", async () => {
     const within = await control();
     const lifted = await isCapped();
 
-    const allowed = ["true", "Within"];
-    const blocked = ["false", "Blocked"];
     expect({ database, capped: [cappedOnce, cappedAgain], compute, within, lifted }).toEqual({
-        database: { database: blocked, bucket: allowed, compute: allowed, network: allowed },
+        database: ["database"],
         capped: [true, true],
-        compute: { database: blocked, bucket: allowed, compute: blocked, network: allowed },
-        within: { database: allowed, bucket: allowed, compute: allowed, network: allowed },
+        compute: ["database", "compute"],
+        within: [],
         lifted: false,
     });
 });

@@ -1,3 +1,4 @@
+import { ObjectListing } from "./listing.ts";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import {
     Installation,
@@ -64,10 +65,9 @@ import {
     type Package,
     PackageMount,
     SpaceMount,
-    SYNCED,
 } from "@destack/object";
 import { ObjectStore, type PackageImplementation } from "@destack/object/server";
-import { BunSqliteDatabaseHost } from "@destack/db/bun";
+import { BunSqliteDatabaseHost, connectBunSqlite } from "@destack/db/bun";
 import { graph, PackageVersion, PackageId, type PackageRelease } from "@destack/package";
 import settingPackage from "@destack/setting/package";
 import { describeSetting } from "@destack/setting/inspect";
@@ -111,7 +111,7 @@ import registryPackage from "@destack/registry/package";
 import { TestSpaceStorage } from "./storage.ts";
 import { TestGateway } from "./gateway.ts";
 import { TestRuntime } from "./runtime.ts";
-import { ProcessRuntime, type Runtime } from "../runtime/index.ts";
+import type { Runtime } from "../runtime/index.ts";
 import { insertBuildScope, insertRelease } from "./install.ts";
 import { BunGraphStorage } from "../computer/graph.ts";
 import { MemoryBuild } from "@destack/package/test";
@@ -119,7 +119,7 @@ import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store"
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { InstallationTarget } from "../installation/target.ts";
-import { testSimulation } from "@destack/test/world";
+import { reportObjects, testSimulation } from "@destack/test/world";
 
 /** The Destack version the fixture machine runs: this checkout's. */
 const DESTACK_VERSION = import.meta.destack.package.version;
@@ -462,14 +462,32 @@ export class TestSpace implements AsyncDisposable, TestScope {
             const fixture = TestSpace.fixture(options, BORN_SPACE);
             const copy = await TestSpace.copy(fixture, options);
 
-            return copy.space;
+            return copy.space.#reported();
         }
 
         // make it in the test's world, else in the fixture's own, run through the world's simulation
         const simulation = TestSpace.#simulation(options);
         const defer = TestSpace.#afterTest();
 
-        return await TestSpace.#create(options, { defer, simulation });
+        return (await TestSpace.#create(options, { defer, simulation })).#reported();
+    }
+
+    /** List the space's objects in its test's report once the test fails. */
+    #reported(): this {
+        reportObjects(async () => {
+            // write each type the space holds objects of as a summary table
+            const store = present(this.#store, `the store of ${this.id}`);
+            const listings = await ObjectListing.list(store);
+            const tables = listings.filter((listing) => listing.rows.length > 0);
+            const text = [`== space ${this.id}`, ...tables.map((listing) => listing.text())];
+            const rows = Object.fromEntries(
+                tables.map((listing) => [listing.type.name, listing.json()]),
+            );
+
+            return { text: text.join("\n"), rows: { space: this.id, objects: rows } };
+        });
+
+        return this;
     }
 
     /** Host the platform's home on its managed machine as the operator. */
@@ -481,14 +499,14 @@ export class TestSpace implements AsyncDisposable, TestScope {
             const fixture = TestSpace.fixture(options, PLATFORM_HOME);
             const copy = await TestSpace.copy(fixture, options);
 
-            return copy.space;
+            return copy.space.#reported();
         }
 
         // host it in the test's world, run through the world's simulation
         const simulation = TestSpace.#simulation(options);
         const defer = TestSpace.#afterTest();
 
-        return await TestSpace.#platform(options, { defer, simulation });
+        return (await TestSpace.#platform(options, { defer, simulation })).#reported();
     }
 
     /** Host the platform's home as the operator, born as at its first start. */
@@ -1177,7 +1195,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
             const changed = { ...options, ...changes };
             const runtimes = changed.runtimes?.({ scheduler: simulation.scheduler, builds }) ?? [
                 new TestRuntime({ scheduler: simulation.scheduler, builds }),
-                new ProcessRuntime(),
             ];
             const machine: Machine = new Machine({
                 id: test.id,
@@ -1221,6 +1238,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
                         new Request(`http://instance${path}`, request),
                     ),
                 alarm: undefined,
+                // keep the memory of its spaces in this process
+                memory: () => ({
+                    open: (tables) =>
+                        connectBunSqlite(":memory:", tables, {
+                            environment: simulation.environment(test.id),
+                        }),
+                }),
                 server: async (image) =>
                     world.servers.find(
                         (server) =>
@@ -2003,7 +2027,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // make an image of the build alone in the space's store
         const { image } = await this.#image(reader, []);
 
-        return InstallationTarget.describe(await space.builds.image(image), options);
+        return InstallationTarget.describe(image, options);
     }
 
     /** Store a build in an image with the builds it runs with, answering its image and root. */
@@ -2254,14 +2278,15 @@ export class TestSpace implements AsyncDisposable, TestScope {
         }
         await this.approve(id);
 
-        // refuse one its rollout refuses to deploy
+        // fail with the refusals its servers reported, else one its rollout refuses to deploy
+        await this.settle();
         const [deployed] = await this.database
-            .select({ conditions: installation.table.conditions })
+            .select()
             .from(installation.table)
             .where(eq(installation.table.id, id));
-        const synced = present(deployed, `the installation '${name}'`).conditions[SYNCED];
-        if (synced?.status === "false") {
-            throw new Error(`the installation '${name}' failed: ${synced.message}`);
+        const installed = present(deployed, `the installation '${name}'`);
+        if (installation.progress(installed) === "failed") {
+            throw new Error(`the installation '${name}' failed: ${installed.message}`);
         }
 
         return id;
@@ -2283,7 +2308,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await this.simulation.idle();
         const stacks = this.as(this.owner.subject).client(installationPackage);
         const waiting = await stacks.installation.get({ scope: this.id, id });
-        if (waiting.conditions["Ready"]?.reason === AWAITING_APPROVAL) {
+        if (waiting.reason === AWAITING_APPROVAL) {
             const { digest } = await stacks.installation.plan({ scope: this.id, id });
             await stacks.installation.approve({ scope: this.id, id, plan: digest });
             await this.settle();

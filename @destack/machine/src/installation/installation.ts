@@ -7,7 +7,6 @@ import {
     Installation,
     installation,
     build,
-    deployment,
     installationRevision,
     Build,
     InstallationPresentation,
@@ -25,20 +24,19 @@ import {
     type PermissionSet,
     principal,
 } from "@destack/access";
-import { type Relation, TABLE } from "@destack/db";
+import type { Relation } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
+import { STATE_ATTRIBUTE } from "@destack/environment";
 import {
     type MethodContext,
     type MethodContextOf,
-    type ObjectController,
+    ObjectController,
     type ObjectReconciliation,
-    type ObjectReport,
     type ObjectType,
     type ObjectWatch,
     PackageDescription,
     type ResourceType,
     type ResultOf,
-    changeRequest,
     claimTable,
     InstallationSource,
     type RowShape,
@@ -50,7 +48,6 @@ import { quota, subscription } from "@destack/finance/object";
 import { ViewDescription } from "@destack/package/manifest";
 import { InstallationController } from "./controller.ts";
 import { Approval } from "./approval.ts";
-import { waitedTypes } from "./wait.ts";
 import type { TokenIssuer } from "@destack/access/token";
 import { InstallationError } from "@destack/installation/error";
 import { InstallationTarget, type RevisionOptions } from "./target.ts";
@@ -82,8 +79,8 @@ export interface InstallationOptions extends RevisionOptions {
 /** Implement installations: create, update and delete them, allow capabilities, grant tokens. */
 export function implementInstallations(options: InstallationOptions) {
     return installation.implement({
-        // reconcile each installation once its spec changes, and again once what it waits on arrives
-        controllers: [reconcileController(options)],
+        // plan each space's installations once their specs or what they follow change
+        controllers: [planController(options)],
         methods: {
             create: async (call, next) => {
                 // identify it by its scope and name, as readers derive it
@@ -118,7 +115,7 @@ export function implementInstallations(options: InstallationOptions) {
                 const unresolved = isMoved ? { version: null, declarations: null } : {};
                 const fields = { ...submitted, ...unresolved };
                 if (Object.keys(fields).length > 0) {
-                    await call.observe(installation, updated, { conditions: {}, fields });
+                    await call.observe(installation, updated, { fields });
                 }
 
                 return { ...updated, ...fields };
@@ -137,11 +134,8 @@ export function implementInstallations(options: InstallationOptions) {
                 refuseHome(call.target, home.packageId);
                 await refuseDependents(call, call.target, options);
 
-                // remove it and what only it required
-                const deleted = await next(call);
-                await removeUnrequired(call, call.target.scope, options);
-
-                return deleted;
+                // remove it, which its space's plan follows by removing what only it required
+                return await next(call);
             },
             allow: (call) =>
                 call.update({
@@ -186,7 +180,6 @@ export function implementInstallations(options: InstallationOptions) {
                         const root = await options.space.root(call.target.packageId, pulled);
                         const presentation = await InstallationPresentation.of(root);
                         await call.observe(installation, call.target, {
-                            conditions: {},
                             fields: { ...presentation },
                         });
                     }
@@ -224,12 +217,14 @@ export function implementInstallations(options: InstallationOptions) {
                     return stored(call);
                 },
             },
-            follow: {
-                handle: (context) => {
-                    // record the host's image it follows now
-                    return context.updateStatus({ hostImage: context.input.hostImage });
-                },
+            deploy: async (call) => {
+                // apply the revision it targets
+                await new InstallationController(call.target, options).deploy(call);
+
+                return stored(call);
             },
+            declare: (call) => call.update({ declarations: call.input.declarations }),
+            follow: (call) => call.update({ hostImage: call.input.hostImage }),
             approve: async (call) => {
                 // accept each plan waiting as the approver reviewed them
                 await (
@@ -298,138 +293,111 @@ async function stored(
     return read ?? call.target;
 }
 
-/** The installations a pass reports Synced on: all but those their space refuses. */
-const REPORTS: ObjectReport<typeof installation> = {
-    object: installation,
-    identifiers: (rows) =>
-        rows.filter((row) => Installation.servingFailure(row) === undefined).map((row) => row.id),
-};
-
-/** Reconcile an installation once its spec changes or something it waits on arrives. */
-function reconcileController(options: InstallationOptions): ObjectController<typeof installation> {
+/** Plan each installation once its spec, what it follows or its space's limits change. */
+function planController(options: InstallationOptions): ObjectController<typeof installation> {
     return {
-        name: "reconcile",
-        // key by identifier, as a name addresses an installation only within its space
-        by: ["id"],
-        reads: [
-            // the installation once its spec changes
-            {
-                table: installation.table,
-                where: { generation: { gt: { field: "syncedGeneration" } } },
-                fields: ["generation", "syncedGeneration"],
-                on: { id: "id" },
-            },
-            // the installation once its version resolves to another row, which its pull reads
-            {
-                table: installation.table,
-                fields: ["versionId"],
-                isObserving: true,
-                on: { id: "id" },
-            },
-            // the installation once its checkout's machine serves other declarations, which it builds
-            {
-                table: installation.table,
-                fields: ["declarations"],
-                isObserving: true,
-                on: { id: "id" },
-            },
-            // an installation once a record it manages arrives, detaches or attaches, which it binds or applies again
-            ...managedTypes(options).map((object): ObjectWatch => ({
-                table: object.table,
-                fields: ["managerInstallationId", "detachedAt", "detachedFields"],
-                isObserving: true,
-                on: { id: "managerInstallationId" },
-            })),
-            // an installation following a channel once the channel moves to another release
-            {
-                table: channel.table,
-                fields: ["releaseId"],
-                isObserving: true,
-                path: [CHANNEL_FOLLOWERS],
-                on: { id: "id" },
-            },
-            // an installation following the host once the host's image of its package changes
-            {
-                table: installation.table,
-                where: { hostImage: { isNotNull: true } },
-                fields: ["hostImage"],
-                isObserving: true,
-                on: { id: "id" },
-            },
-            ...resumeWatches(waitedTypes(options)),
-        ],
-        reports: REPORTS,
-        reconcile: async (reconciliation) => {
-            // leave an uninstalled one
-            const id = reconciliation.key;
-            const [target] = reconciliation.rows;
-            if (target === undefined) {
-                return;
-            }
-
-            // reconcile it, leaving a failure of one uninstalled meanwhile, as nothing is left to reconcile
-            try {
-                await resume(target, reconciliation, options);
-            } catch (error) {
-                const left = await reconciliation.database
-                    .snapshot()
-                    .read(installation.table)
-                    .findFirst({ where: { id: installation.identifier(id) } });
-                if (left !== undefined) {
-                    throw error;
-                }
-            }
-        },
+        name: "plan",
+        reads: planWatches(),
+        // report on no installation, as its deploy records it synced once its revision applies
+        // NOTE #Cleanup: an empty report only turns off the default one on the planned rows
+        reports: { object: installation, identifiers: () => [] },
+        reconcile: async (reconciliation) => planInstallation(reconciliation, options),
     };
 }
 
-/** Reconcile an installation in one call, then record how it left it and ask approval. */
-async function resume(
-    target: Installation,
+/** Plan an installation: target its revision, then install what its space requires. */
+async function planInstallation(
     reconciliation: ObjectReconciliation<typeof installation>,
     options: InstallationOptions,
 ): Promise<void> {
-    // span each step by its space and installation
+    // plan it, leaving one removed since
+    const [row] = reconciliation.rows;
+    if (row === undefined) {
+        return;
+    }
+    const failure = await planOne(row, reconciliation, options);
+
+    // install the missing and remove the unrequired, whose own changes plan them
+    await resolve(row.scope, reconciliation, options);
+
+    // fail the pass by a transient failure, so the loop retries it
+    if (failure !== undefined) {
+        throw failure;
+    }
+}
+
+/** Plan one installation, recording its plan or lasting failure, and answer a transient one. */
+async function planOne(
+    target: Installation,
+    reconciliation: ObjectReconciliation<typeof installation>,
+    options: InstallationOptions,
+): Promise<Error | undefined> {
+    // target its revision in one call, spanned by its space and installation
     const { scope: telemetry } = options.space.machine;
     const { attributes } = new InstallationTarget(target, options.space);
+    try {
+        await telemetry.span("destack.installation.plan", attributes, () =>
+            reconciliation.mutate([installation.call("reconcile", installation.target(target))]),
+        );
+        await InstallationController.observe(target, reconciliation, (left) => ({
+            fields: { plannedGeneration: target.generation },
+            // clear a failed plan of this generation, never a deploy's failure after its plan
+            ...(Installation.isPlanned(left) || installation.progress(left) !== "failed"
+                ? {}
+                : { reason: null, message: "" }),
+        }));
 
-    // reconcile it in one call, recording how it left it
-    const reconciled = installation.target({ scope: target.scope, id: target.id });
-    const current = await telemetry.span(
-        "destack.installation.reconcile",
-        attributes,
-        async (span) => {
-            // reconcile it
-            await reconciliation.mutate([installation.call("reconcile", reconciled)]);
+        return undefined;
+    } catch (error) {
+        return await InstallationController.fail(error, target, reconciliation, telemetry);
+    }
+}
 
-            // record its readiness and what it waits for
-            const left = await reconciliation.database
-                .snapshot()
-                .read(installation.table)
-                .findFirst({ where: { id: target.id } });
-            span.setAttributes({
-                "destack.installation.ready": left?.conditions["Ready"]?.reason ?? "",
-                "destack.installation.wait": left?.waitType ?? "",
-            });
-
-            return left;
-        },
-    );
-
-    // leave a removed installation
-    if (current === undefined) {
+/** Install the packages a space's installations require, and remove the ones nothing requires. */
+async function resolve(
+    scope: string,
+    reconciliation: ObjectReconciliation<typeof installation>,
+    options: InstallationOptions,
+): Promise<void> {
+    // read the space's installations, what they require, and what is missing or unrequired
+    const snapshot = reconciliation.database.snapshot();
+    const { installed, requirements } = await options.space.requirements(snapshot);
+    const resolved = Installation.resolve(installed, requirements);
+    if (resolved.missing.length + resolved.unrequired.length === 0) {
         return;
     }
 
-    // keep one change request open for the plan it waits on now, none once none waits
-    await telemetry.span("destack.installation.approval", attributes, async () => {
-        const waiting = await Approval.of(
-            reconciliation.database.snapshot(),
-            options.resources,
-            current,
-        );
-        await waiting.request(current, reconciliation);
+    // install the missing: the distribution's release of a package it has, else the requiring build's
+    const { distribution } = options.space.machine;
+    const installs = resolved.missing.map((requirement) => {
+        const { id, name, version } = requirement.package;
+        const source =
+            distribution.release(id) === undefined
+                ? ({ kind: "release", version } as const)
+                : ({ kind: "distribution" } as const);
+
+        return installation.call("create", {
+            ...installation.in(scope),
+            packageId: id,
+            name: name.slice(name.lastIndexOf("/") + 1),
+            source,
+            kind: "automatic",
+        });
     });
+    const removals = resolved.unrequired.map((row) =>
+        installation.call("delete", installation.target(row)),
+    );
+
+    // log what the space installs and removes as a change of its state, then apply both in one mutation
+    options.space.machine.scope.log.info("destack.installation.resolved", {
+        [STATE_ATTRIBUTE]: `space ${scope}`,
+        "destack.installation.requirements": requirements.map(
+            (each) => `${each.by.name} requires ${each.package.name}`,
+        ),
+        "destack.installation.missing": resolved.missing.map((each) => each.package.name),
+        "destack.installation.unrequired": resolved.unrequired.map((each) => each.name),
+    });
+    await reconciliation.mutate([...installs, ...removals]);
 }
 
 /** Refuse uninstalling the space's Home, which only deleting the space removes. */
@@ -448,7 +416,9 @@ async function refuseDependents(
     target: Installation,
     options: Pick<InstallationOptions, "space">,
 ): Promise<void> {
-    const { requirements } = await options.space.requirements(call);
+    const { requirements } = await options.space.requirements({
+        read: (table) => call.read(table),
+    });
     const dependent = requirements.find(
         (requirement) =>
             requirement.package.id === target.packageId && requirement.by.id !== target.id,
@@ -457,22 +427,6 @@ async function refuseDependents(
         throw InstallationError.of(
             "DEPENDENT_BLOCKED",
             `cannot uninstall '${target.name}': needed by '${dependent.name}'`,
-        );
-    }
-}
-
-/** Uninstall the installations no one chose and nothing requires any more. */
-async function removeUnrequired(
-    call: MethodContext,
-    scope: string,
-    options: Pick<InstallationOptions, "space">,
-): Promise<void> {
-    const { installed, requirements } = await options.space.requirements(call);
-    const unrequired = Installation.resolve(installed, requirements).unrequired;
-    if (unrequired.length > 0) {
-        await call.mutate(
-            call.self,
-            unrequired.map((row) => installation.call("delete", installation.target(row))),
         );
     }
 }
@@ -505,102 +459,35 @@ const PLANNED_SPACES: Relation = {
     on: { kind: "key", column: "scope", parent: "accountId" },
 };
 
-/** The installations of a build's space that have not applied the revision they target. */
-const UNAPPLIED: Relation = {
-    table: installation.table,
-    cardinality: "many",
-    on: { kind: "key", column: "scope", parent: "scope" },
-    where: {
-        OR: [
-            { appliedRevision: { isNull: true } },
-            { appliedRevision: { id: { ne: { field: "targetRevision.id" } } } },
-        ],
-    },
-};
-
-/** The types whose records installations manage: installations and the types they bind. */
-function managedTypes(options: InstallationOptions): ObjectType[] {
-    const managed = [installation, ...options.binder.targets()];
-
-    return managed.filter(
-        (object, index) => managed.findIndex((each) => each.same(object)) === index,
-    );
-}
-
-/** Wake an installation once something outside it that it waits on arrives. */
-function resumeWatches(waited: readonly ObjectType[]): ObjectWatch[] {
+/** List what an installation's plan reads: its spec, what it follows and its space's limits. */
+function planWatches(): ObjectWatch[] {
     return [
-        // the installations waiting for a row of a type once a row meeting what one waits for changes
-        ...waited
-            .filter((object) => !object.same(installation))
-            .map((object): ObjectWatch => ({
-                table: object.table,
-                fields: Object.keys(object.table[TABLE].logged),
-                isObserving: true,
-                matches: {
-                    column: "waitCondition",
-                    where: { waitType: ObjectTypeReference.key(object.typeReference) },
-                },
-            })),
-        // the installations waiting for another once that one targets a revision or the space serves it
+        // the installation once its spec changes, or it is uninstalled
+        { table: installation.table, fields: ["generation", "deletedAt"] },
+        // the installations following a channel once it moves to another release
         {
-            table: installation.table,
-            fields: ["targetRevisionId", "servedRevisionId"],
-            isObserving: true,
-            matches: {
-                column: "waitCondition",
-                where: { waitType: ObjectTypeReference.key(installation.typeReference) },
-            },
+            table: channel.table,
+            fields: ["releaseId"],
+            path: [CHANNEL_FOLLOWERS],
         },
-        // the installation once its change request is decided
-        {
-            table: changeRequest.table,
-            where: { parentType: installation.name },
-            fields: ["state"],
-            on: { id: "parentId" },
-        },
-        // the installation once one of its deployments retires, as a drained or uninstalled one waits for it
-        {
-            table: deployment.table,
-            where: { status: "retired" },
-            fields: ["status"],
-            on: { id: "installationId" },
-        },
-        // the installations selecting a build once it succeeds or fails
+        // the installations selecting a build once it ends
         {
             table: build.table,
             where: { state: { in: ["succeeded", "failed"] } },
             fields: ["state"],
             path: [FOLLOWERS],
-            on: { id: "id" },
         },
-        // the space's installations selecting a checkout once a build of a checkout ends
+        // a space's installations once a build of its checkouts, or any build they may target, ends
         {
             table: build.table,
-            where: { state: { in: ["succeeded", "failed"] }, checkout: { isNotNull: true } },
+            where: { state: { in: ["succeeded", "failed"] } },
             fields: ["state"],
-            path: [
-                {
-                    table: installation.table,
-                    cardinality: "many",
-                    on: { kind: "key", column: "scope", parent: "scope" },
-                    where: { machine: { isNotNull: true } },
-                },
-            ],
-            on: { id: "id" },
+            on: { scope: "scope" },
         },
-        // the space's unapplied installations once a build succeeds
-        {
-            table: build.table,
-            where: { state: "succeeded" },
-            fields: ["state"],
-            path: [UNAPPLIED],
-            on: { id: "id" },
-        },
-        // the space's installations once its row or a setting value changes
+        // a space's installations once its row or a setting value changes
         { table: space.table, fields: ["approval"], on: { scope: "id" } },
         { table: setting.table, fields: ["value"], on: { scope: "scope" } },
-        // the account's installations once its plan's subscriptions or quotas change
+        // the account's spaces once its plan's subscriptions or quotas change
         {
             table: subscription.table,
             fields: ["status"],

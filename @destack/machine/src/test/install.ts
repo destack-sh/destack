@@ -18,7 +18,6 @@ import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { release } from "@destack/registry/object";
 import type { InstallationSource } from "@destack/object";
 import type { PackageId } from "@destack/package";
-import { SYNCED } from "@destack/object";
 import { HOME_INSTALLATION, space } from "@destack/account/object";
 import { ids, spaceDatabase } from "./space.ts";
 import { onTestFinished } from "@destack/test";
@@ -127,17 +126,9 @@ export async function readInstalled(
     return Table.record(installation.table, present(row, `the installation ${id}`));
 }
 
-/** The Synced condition a stack refusal records on an installation at its generation. */
-export function refusedCondition(installed: Installation, reason: string, message: string) {
-    const { generation, conditions } = installed;
-
-    return {
-        status: "false",
-        reason: "ReconcileError",
-        message: `@destack/installation ${reason}: ${message}`,
-        observedGeneration: generation,
-        lastTransitionAt: conditions[SYNCED]?.lastTransitionAt,
-    };
+/** The reason and message a stack refusal records on an installation. */
+export function refusedWith(reason: string, message: string): readonly [string, string] {
+    return [reason, `@destack/installation ${reason}: ${message}`];
 }
 
 /** Read the space's Home, which its creation installs. */

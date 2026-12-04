@@ -168,14 +168,14 @@ export function implementTransfer(options: TransferOptions) {
                     }
 
                     // place the space at the next epoch
-                    const moving = await SpaceTransfer.plan(options, record);
-                    const next = { ...moving.placement, epoch: moving.placement.epoch + 1 };
+                    const located = await SpaceTransfer.locate(options, record);
+                    const next = { ...located, epoch: located.epoch + 1 };
                     await ObjectRemote.mutate(options.remote, next.scope, {
                         id: RequestId.create(context.environment),
                         calls: [SpaceTransfer.placing(next)],
                     });
 
-                    return moving.placement;
+                    return located;
                 },
                 // serve the space again, end the transfer and retire its snapshots
                 handle: async (context) => {
@@ -423,13 +423,7 @@ export class SpaceTransfer {
             options.database.state.environment.telemetry,
         ).span("destack.transfer.plan", {}, async () => {
             // refuse a space placed elsewhere now
-            const [located] = await Placement.find(options.database.snapshot(), [record.scope]);
-            if (located === undefined || located.machine !== record.source.id) {
-                throw InstallationError.of(
-                    "PLACEMENT_CONFLICT",
-                    `cannot transfer '${record.scope}': not placed on '${record.source.id}'`,
-                );
-            }
+            const located = await SpaceTransfer.locate(options, record);
 
             // plan its move with its main database's tables, refusing a plan waiting for approval
             const main = await Database.mainMaybe(options.database.snapshot(), located.space);
@@ -444,6 +438,22 @@ export class SpaceTransfer {
 
             return SpaceTransfer.of(options, located, record.target.id, states);
         });
+    }
+
+    /** Read where a transfer's space is placed, refusing a space its source no longer serves. */
+    static async locate(
+        options: Pick<HandoffOptions, "database">,
+        record: Transfer,
+    ): Promise<Placement> {
+        const [located] = await Placement.find(options.database.snapshot(), [record.scope]);
+        if (located === undefined || located.machine !== record.source.id) {
+            throw InstallationError.of(
+                "PLACEMENT_CONFLICT",
+                `cannot transfer '${record.scope}': not placed on '${record.source.id}'`,
+            );
+        }
+
+        return located;
     }
 
     /** Read a space's active transfer, refusing a space without one. */

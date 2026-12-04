@@ -1,10 +1,5 @@
-import {
-    installation,
-    type DeploymentRuntime,
-    type Endpoint,
-    Instance,
-    Installation,
-} from "@destack/installation/object";
+import type { ServerRuntime } from "@destack/package/runtime";
+import { installation, type Endpoint, Instance, Installation } from "@destack/installation/object";
 import type { RenderRequest } from "@destack/view/declare";
 import type { Voucher } from "@destack/object/server";
 import type { BuildStore } from "@destack/build/store";
@@ -42,7 +37,6 @@ import {
     RequestBody,
     SpaceMount,
     VERSION_HEADER,
-    Status,
 } from "@destack/object";
 import { PeerCall } from "./peer.ts";
 import type { IdentityKeystore } from "@destack/account/identity";
@@ -901,7 +895,7 @@ export class Gateway {
             .snapshot()
             .read(installation.table)
             .findFirst({ where: { id: installationId } });
-        if (installed !== undefined && Status.progress(installed) === "waiting") {
+        if (installed !== undefined && installation.progress(installed) === "waiting") {
             throw MachineError.of(
                 "DEPLOYMENT_UNAVAILABLE",
                 `deployment of installation '${installationId}' is unavailable: starting`,
@@ -1176,9 +1170,14 @@ export class Gateway {
                 this.#space.machine.clock.now(),
             );
             const url = SpaceMount.url(located.url, spaceAddress.data);
-            const audience = PackageId.parse(mount.packageId);
 
-            return { kind: "remote", scope: spaceAddress.data, url, audience };
+            // sign for the space's installation package, which receives every call of another space's installation
+            return {
+                kind: "remote",
+                scope: spaceAddress.data,
+                url,
+                audience: installationPackage.id,
+            };
         }
 
         // take an installation at its address: its object APIs from anyone, its procedures once bound
@@ -1426,10 +1425,13 @@ export class Gateway {
         destination: Exclude<Destination, { kind: "external" }>,
         now: number,
     ): Authentication {
-        // act as the installation, by its instance in its deployment, or by itself in its store
+        // act as the installation, bound to its instance's deployment or its store's revision
         const subject = principal.installation.reference(caller.scope, caller.installationId);
         const { runs } = caller;
-        const id = runs.kind === "instance" ? runs.instanceId : caller.installationId;
+        const [id, workload] =
+            runs.kind === "instance"
+                ? [runs.instanceId, runs.deploymentId]
+                : [caller.installationId, runs.revisionId];
 
         return {
             caller: Caller.of(subject),
@@ -1440,10 +1442,11 @@ export class Gateway {
                 ...Gateway.#scope(caller, destination),
                 verifiedAt: now,
                 expiresAt: now + TOKEN_LIFETIME_MILLISECONDS,
-                deployments: [{ subject, id: runs.deploymentId }],
+                runs: [{ subject, id: workload }],
             },
         };
     }
+
     /** Take an instance's telemetry by its secret, a page's or a machine's by its caller. */
     async #telemetry(request: Request, subject: Subject | undefined): Promise<Response> {
         // read the export by its signal's path
@@ -1561,7 +1564,7 @@ export class Gateway {
     }
 
     /** Find the runtime of a server runtime, refusing one the machine does not run. */
-    #runtime(name: DeploymentRuntime): Runtime {
+    #runtime(name: ServerRuntime): Runtime {
         const runtime = this.#runtimes.get(name);
         if (runtime === undefined) {
             throw MachineError.of(

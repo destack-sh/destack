@@ -93,9 +93,8 @@ test("reconcile routes on hostnames", async () => {
     await fixture.simulation.idle();
     const [taken] = await fixture
         .database(second)
-        .select({ conditions: route.table.conditions })
+        .select({ reason: route.table.reason, message: route.table.message })
         .from(route.table);
-    const ready = taken?.conditions["Ready"];
 
     // key each hostname path in the universe's index
     const owner = async (on: string) => {
@@ -107,7 +106,7 @@ test("reconcile routes on hostnames", async () => {
         refused,
         foreign,
         routes,
-        taken: [ready?.status, ready?.reason, ready?.message],
+        taken: [taken?.reason, taken?.message],
         owners: [await owner(hostname.name), await owner(own.name)],
     }).toEqual({
         refused: {
@@ -147,7 +146,7 @@ test("reconcile routes on hostnames", async () => {
             [[second, hostname.name, "/", found(fixture.installations, second), 1]],
             [[rival, own.name, "/", found(fixture.installations, rival), 1]],
         ],
-        taken: ["false", "NameTaken", `'${hostname.name} / prefix' is already taken`],
+        taken: ["NameTaken", `'${hostname.name} / prefix' is already taken`],
         owners: [first, rival],
     });
 });

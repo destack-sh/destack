@@ -4,6 +4,7 @@ import { canonicalize, type Digest, nth, type Identifier, present, schema } from
 import type { Row, Table } from "@destack/db";
 import { Snapshot } from "@destack/db/database";
 import {
+    AWAITING_APPROVAL,
     type ObjectType,
     Provisioned,
     type ResourceType,
@@ -246,13 +247,20 @@ export class ProviderIndex {
 
 /** List the digests of the states a resource applied, refusing one that has not applied them. */
 export function appliedDigests(row: Resource): Digest[] {
-    // require its applied states to be its desired ones, blocking a transfer while a plan waits for approval
+    // block a transfer while a plan waits for a person's approval
     const desired = [...row.states, ...row.drainingStates];
     const isApplied = canonicalize(row.appliedStates) === canonicalize(desired);
-    if (!isApplied || row.plan !== null) {
+    if (row.reason === AWAITING_APPROVAL) {
         throw InstallationError.of(
             "PLAN_BLOCKED",
-            `cannot transfer resource '${row.id}': desired states not applied, so approve or reject its plan first`,
+            `cannot transfer resource '${row.id}': its plan waits for approval, so approve or reject it first`,
+        );
+    }
+    // wait while its desired states still apply
+    else if (!isApplied || row.plan !== null) {
+        throw InstallationError.of(
+            "RESOURCE_UNAVAILABLE",
+            `resource '${row.id}' is unavailable: its desired states are still applying`,
         );
     }
 

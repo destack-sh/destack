@@ -696,18 +696,11 @@ test("refuse over-entitlement writes", async () => {
     const { client, bucket } = fixture;
 
     // cap the space's bucket, as its machine records the account's blocked entitlement
-    const capped = {
-        status: "false",
-        observedGeneration: 1,
-        reason: "Blocked",
-        message: "bucket is at its limit of 1000",
-        lastTransitionAt: NOW,
-    } as const;
     await fixture.database.transaction(
         async (transaction) =>
             await transaction
                 .update(space.table)
-                .set({ conditions: { bucket: capped } })
+                .set({ exceeded: { bucket: "bucket is at its limit of 1000" } })
                 .where(eq(space.table.id, fixture.spaceId)),
     );
 
@@ -735,7 +728,7 @@ test("refuse over-entitlement writes", async () => {
         keys: ["a.txt"],
     });
 
-    const message = `space '${fixture.spaceId}' exceeds its entitlement: bucket is at its limit of 1000`;
+    const message = `space '${fixture.spaceId}' exceeds its entitlement: 'bucket is at its limit of 1000'`;
     expect({ refused, multipart, listed: listed.files, removed }).toEqual({
         refused: ["TOO_MANY_REQUESTS", "ENTITLEMENT_EXHAUSTED", message],
         multipart: ["TOO_MANY_REQUESTS", "ENTITLEMENT_EXHAUSTED", message],

@@ -1,9 +1,4 @@
-import {
-    Installation,
-    installation,
-    PROCESS_RUNTIME,
-    installationRevision,
-} from "@destack/installation/object";
+import { Installation, installation, installationRevision } from "@destack/installation/object";
 import { Plan } from "@destack/resource";
 import { Scope, Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
@@ -124,19 +119,13 @@ async function openLinked(pins: typeof pinsPackage | typeof grantedPinsPackage) 
     return { fixture, builds };
 }
 
-/** Read an installation's conditions, its rollout's revisions, and how its served package looks. */
+/** Read an installation's status, its rollout's revisions, and how its served package looks. */
 async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
     // read the installation with its rollout
     const rolled = await readInstalled(fixture.database, id);
-    const conditions = Object.fromEntries(
-        Object.entries(rolled.conditions).map(([name, { status, reason, message }]) => [
-            name,
-            [status, reason, message],
-        ]),
-    );
 
     return {
-        conditions,
+        status: [installation.progress(rolled), rolled.reason, rolled.message],
         target: present(rolled.targetRevision?.id, "the targeted revision"),
         applied: rolled.appliedRevision?.id ?? null,
         served: rolled.servedRevision?.id ?? null,
@@ -209,7 +198,7 @@ test("uninstall an installation waiting for its channel", async () => {
         .where(eq(installation.table.id, created.id));
 
     // remove it, though its source never resolved
-    expect([waiting.conditions["Ready"]?.reason, left]).toEqual(["WaitingForChannel", []]);
+    expect([waiting.reason, left]).toEqual(["WaitingForChannel", []]);
 });
 
 test("record a person's update as its submitter", async () => {
@@ -498,29 +487,30 @@ test("relate an installation to its bucket", async () => {
 
         return rows.filter((row) => row.subject === installed);
     };
-    const [deployed] = await fixture.database
+    const [applied] = await fixture.database
         .select()
-        .from(object.deployment.table)
-        .where(eq(object.deployment.table.installationId, installed));
-    const live = present(deployed, "the installation's deployment");
+        .from(object.installation.table)
+        .where(eq(object.installation.table.id, installed));
     const [revision] = await fixture.database
         .select()
         .from(object.installationRevision.table)
-        .where(eq(object.installationRevision.table.id, live.installationRevisionId));
-    const bound = {
-        target: nth(present(revision, "its revision").bindings, 0).target,
-        runtime: live.runtime,
-    };
+        .where(
+            eq(
+                object.installationRevision.table.id,
+                present(present(applied, "the installation").appliedRevisionId, "its revision"),
+            ),
+        );
+    const bound = { target: nth(present(revision, "its revision").bindings, 0).target };
     const serving = await consumed();
 
-    // uninstall it, which stops its process deployment
+    // uninstall it, which stops serving it
     await fixture
         .person(fixture.owner)
         .client(installationPackage)
         .installation.delete({ scope: fixture.id, id: installed });
     await fixture.simulation.idle();
     expect({ bound, serving, uninstalled: await consumed() }).toEqual({
-        bound: { target: present(bound, "the box binding").target, runtime: PROCESS_RUNTIME },
+        bound: { target: present(bound, "the box binding").target },
         serving: [{ object: present(bound, "the box binding").target, subject: installed }],
         uninstalled: [],
     });
@@ -534,12 +524,7 @@ test("deploy across linked packages", async () => {
     // apply and serve the pins' revision, reading the board's card from its linked release
     const { target, ...rolled } = await readRolled(fixture, installed);
     expect(rolled).toEqual({
-        conditions: {
-            Bound: ["true", "Bound", "every bound target is ready"],
-            Ready: ["true", "Deployed", "1 workloads deployed"],
-            Synced: ["true", "ReconcileSuccess", ""],
-            Serving: ["true", "Served", `serving revision ${target}`],
-        },
+        status: ["current", null, ""],
         applied: target,
         served: target,
         // present it as its package declares itself, a service without a main view
@@ -570,16 +555,11 @@ test("wait for a granted type", async () => {
     const { target } = waiting;
     expect({ waiting, deployed }).toEqual({
         waiting: {
-            conditions: {
-                Bound: ["true", "Bound", "every bound target is ready"],
-                Ready: [
-                    "false",
-                    "WaitingForSpace",
-                    `waiting for the space to serve ${BOARD.id}/card`,
-                ],
-                Synced: ["true", "ReconcileSuccess", ""],
-                Serving: ["true", "Served", `serving revision ${target}`],
-            },
+            status: [
+                "waiting",
+                "WaitingForSpace",
+                `waiting for the space to serve ${BOARD.id}/card`,
+            ],
             target,
             applied: null,
             served: target,
@@ -587,12 +567,7 @@ test("wait for a granted type", async () => {
             presented: [null, null, null, null],
         },
         deployed: {
-            conditions: {
-                Bound: ["true", "Bound", "every bound target is ready"],
-                Ready: ["true", "Deployed", "1 workloads deployed"],
-                Synced: ["true", "ReconcileSuccess", ""],
-                Serving: ["true", "Served", `serving revision ${target}`],
-            },
+            status: ["current", null, ""],
             target,
             applied: target,
             served: target,
@@ -664,11 +639,10 @@ test("serve around failing installations", async () => {
         );
     await restarted.waitUntil(
         started.database,
-        async () => (await read()).conditions["Synced"]?.status === "false",
+        async () => installation.progress(await read()) === "failed",
     );
     await world.simulation.idle();
     const installed = await read();
-    const condition = present(installed.conditions["Serving"], "the installation's Serving");
 
     // ask the installation, which answers not served yet with when to retry
     const answered = await world.simulation.wait(
@@ -683,14 +657,14 @@ test("serve around failing installations", async () => {
     expect({
         status: settled.status,
         reason: settled.reason,
-        serving: [condition.status, condition.reason],
+        serving: installed.reason,
         reported: (await restarted.refused()).attributes["exception.message"],
         answered: [answered.status, answered.headers.get("retry-after")],
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
         status: "up",
-        reason: `every installation serves its revision but regional (StartFailed: ${condition.message})`,
-        serving: ["false", "StartFailed"],
+        reason: `every installation serves its revision but regional (StartFailed: ${installed.message})`,
+        serving: "StartFailed",
         reported: "installation 'regional' serves nothing: its server did not start",
         answered: [503, "1"],
         // capture the failed start at the machine, then the reconcile the removed setting refuses

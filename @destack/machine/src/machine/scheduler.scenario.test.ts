@@ -46,13 +46,12 @@ async function choose(fixture: TestSpace, chosen: Tenancy | null): Promise<void>
     });
 }
 
-/** Read the space's placement condition and the transfers started from the cloud machine. */
+/** Read the space's placement reason and the transfers started from the cloud machine. */
 async function placement(fixture: TestSpace) {
     const [row] = await fixture.database
-        .select({ conditions: space.table.conditions })
+        .select({ reason: space.table.reason, message: space.table.message })
         .from(space.table)
         .where(eq(space.table.id, ids.space));
-    const condition = row?.conditions["placement"];
     const recorded = await fixture.database.snapshot().read(transfer.table).findMany();
     const transfers = recorded.map((entry) => ({
         sourceId: entry.source.id,
@@ -62,7 +61,7 @@ async function placement(fixture: TestSpace) {
     }));
 
     return {
-        condition: [condition?.status, condition?.reason, condition?.message],
+        condition: [row?.reason, row?.message],
         transfers,
     };
 }
@@ -85,11 +84,11 @@ test("follow the universe's placement", async () => {
 
     expect({ placed, moving }).toEqual({
         placed: {
-            condition: ["true", "Unset", `placed shared on ${fixture.machine.id}`],
+            condition: [null, ""],
             transfers: [],
         },
         moving: {
-            condition: ["unknown", "Moving", `moving to ${laptop}`],
+            condition: ["Moving", `moving to ${laptop}`],
             transfers: [
                 {
                     sourceId: fixture.machine.id,
@@ -114,7 +113,7 @@ test("cancel a move the universe reverts", async () => {
     const kept = await placement(fixture);
 
     expect(kept).toEqual({
-        condition: ["true", "Unset", `placed shared on ${fixture.machine.id}`],
+        condition: [null, ""],
         transfers: [
             {
                 sourceId: fixture.machine.id,

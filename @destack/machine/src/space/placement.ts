@@ -1,18 +1,20 @@
 import { installation, installationRevision, Installation } from "@destack/installation/object";
-import { Space, space } from "@destack/account/object";
+import { Space, space, SPACE_RESOURCES, type SpaceResource } from "@destack/account/object";
 import { Entitlement } from "@destack/finance/object";
 import { enforceSpace } from "./entitlement.ts";
 import { eq } from "@destack/db";
-import type { ObjectController, ObjectReconciliation, Observation } from "@destack/object";
+import {
+    type Decision,
+    type ObjectController,
+    type ObjectReconciliation,
+    Observation,
+} from "@destack/object";
 import { present, type UuidEnvironment } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { ObjectRemote } from "@destack/object/client";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
 import { Failure } from "@destack/error";
 import { Scheduler } from "../machine/scheduler.ts";
-
-/** The condition a space records its placement under, next to its entitlements' conditions. */
-const PLACEMENT_CONDITION = "placement";
 
 /** A space's role on a machine: placed here, moving here, or leaving. */
 export type SpaceRole = "primary" | "standby" | "leaving";
@@ -62,19 +64,14 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
             // suspend or resume the space's scope here as its row asks
             await mirrorSuspension(row, { database, store, now });
 
-            // decide the entitlements' conditions and schedule the space
+            // decide the entitlements and schedule the space
             const allowed = isEnforcingEntitlements ? await enforceSpace(row, database, now) : {};
             const placed = await Scheduler.schedule(row, store);
-            const conditions = { ...allowed, [PLACEMENT_CONDITION]: placed };
+            const report = observe(placed, allowed);
 
-            // report the conditions the space lacks to the universe, as the space itself
-            if (!isObserved(row, conditions)) {
-                await report(
-                    options.remote,
-                    row,
-                    { observedGeneration: row.generation, conditions },
-                    store.environment,
-                );
+            // report the status to the universe as the space itself, unless its row has it already
+            if (!Observation.isRecorded(row, report)) {
+                await send(options.remote, row, report, store.environment);
             }
         },
     };
@@ -164,37 +161,47 @@ function refuseUnlessRemoved(error: unknown): void {
     }
 }
 
-/** Record a space's conditions on its row at its home, the universe, as the space itself. */
-async function report(
+/** Describe a space's status: its placement or pending plan, and its exceeded resources. */
+function observe(
+    placed: Decision,
+    allowed: Partial<Readonly<Record<SpaceResource, Decision>>>,
+): Observation {
+    // take the placement's reason, else a pending plan's, as what keeps the space from current
+    const decided = SPACE_RESOURCES.flatMap((resource) => {
+        const decision = allowed[resource];
+
+        return decision === undefined ? [] : [{ resource, ...decision }];
+    });
+    const pending = decided.find((decision) => decision.status === "unknown");
+    const held = placed.status !== "true" ? placed : pending;
+    const exceeded = Object.fromEntries(
+        decided
+            .filter((decision) => decision.status === "false")
+            .map((decision) => [decision.resource, decision.message]),
+    );
+
+    return held === undefined
+        ? { reason: null, message: "", isSynced: true, fields: { exceeded } }
+        : { reason: held.reason, message: held.message, fields: { exceeded } };
+}
+
+/** Record a space's status on its row at its home, the universe, as the space itself. */
+async function send(
     remote: ObjectRemote,
-    row: Pick<Space, "id" | "scope">,
-    observation: {
-        readonly observedGeneration: number;
-        readonly conditions: Observation["conditions"];
-    },
+    row: Pick<Space, "id" | "scope" | "generation">,
+    report: Observation,
     environment: UuidEnvironment,
 ): Promise<void> {
-    const call = space.call("observe", { accountId: row.scope, id: row.id, ...observation });
+    const call = space.call("observe", {
+        accountId: row.scope,
+        id: row.id,
+        observedGeneration: row.generation,
+        ...report,
+    });
     await ObjectRemote.mutate(
         remote,
         row.scope,
         { id: RequestId.create(environment), calls: [call] },
         Caller.of(principal.space.reference(Scope.universe.id, row.id)),
     );
-}
-
-/** Report whether a space records some conditions already. */
-function isObserved(
-    row: Pick<Space, "conditions">,
-    conditions: Observation["conditions"],
-): boolean {
-    return Object.entries(conditions).every(([name, wanted]) => {
-        const current = row.conditions[name];
-
-        return (
-            current?.status === wanted.status &&
-            current.reason === wanted.reason &&
-            current.message === wanted.message
-        );
-    });
 }

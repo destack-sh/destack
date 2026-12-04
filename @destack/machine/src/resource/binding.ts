@@ -20,22 +20,17 @@ import {
     type MethodContext,
     type ObjectType,
     Provisioned,
+    RECREATING,
     type Resource,
     type ResourceType,
     ObjectController,
 } from "@destack/object";
 import { AccessContext, Caller, principal } from "@destack/access";
 import { and, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
-import type { Projection, Snapshot } from "@destack/db/database";
+import type { Controller, Projection, Snapshot } from "@destack/db/database";
 import { PackageId, Kind, type Provisioning } from "@destack/package";
 import { RequestId } from "@destack/sync";
-import {
-    DRAINING,
-    type ObjectStore,
-    type PlanWait,
-    Stack,
-    StackPlan,
-} from "@destack/object/server";
+import { type ObjectStore, type PlanWait, Stack, StackPlan } from "@destack/object/server";
 import type { BuildReader } from "@destack/package/manifest";
 import { Digest, type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import { InstallationError } from "@destack/installation/error";
@@ -798,7 +793,7 @@ export class Binder {
         target: Installation,
         related: Digest | null,
     ): Promise<Digest> {
-        // read the bindings of its live deployments' revisions to targets in its own space
+        // read the revisions it runs: its live deployments', and the applied one of a live installation
         const live = await context.read(deployment.table).findMany({
             where: {
                 ...Deployment.live(),
@@ -806,8 +801,18 @@ export class Binder {
                 installation: { id: target.id },
             },
         });
+        const current = await context
+            .read(installation.table)
+            .findFirst({ where: { id: target.id } });
+        const applied =
+            current?.deletedAt === null && current.status === "enabled"
+                ? [current.appliedRevision?.id].filter((id) => id !== undefined)
+                : [];
+        const running = [...live.map((entry) => entry.installationRevision.id), ...applied];
+
+        // read the bindings of those revisions to targets in its own space
         const revisions = await context.read(installationRevision.table).findMany({
-            where: { id: { in: [...new Set(live.map((entry) => entry.installationRevision.id))] } },
+            where: { id: { in: [...new Set(running)] } },
         });
         const bound = revisions
             .flatMap((revision) => revision.bindings)
@@ -900,12 +905,8 @@ export class Binder {
             result: "process",
             all: [{ table: object.table, column: "id" }],
             reads: [
-                // take a resource itself
-                {
-                    table: object.table,
-                    fields: Object.keys(object.table[TABLE].logged),
-                    isObserving: true,
-                },
+                // take a resource once its spec changes
+                { table: object.table, fields: ObjectController.fields(object.table) },
                 // take the space's resources once an installation targets another revision
                 {
                     table: installation.table,
@@ -958,8 +959,7 @@ export class Binder {
             return;
         }
 
-        // write the states its consumers requirement and its space's approval threshold once they changed
-        const isMain = object === database && row.name === MAIN_DATABASE;
+        // write the states its consumers require and its space's approval threshold once they changed
         const input = await this.#specification(
             connection.snapshot(),
             store,
@@ -977,11 +977,25 @@ export class Binder {
                 { scope: row.scope, component: "specification" },
             );
         }
+    }
 
-        // stop the draining deployments whose revision binds a draining resource
-        if (row.conditions[DRAINING]?.status === "true") {
-            await this.#stopDraining(row, isMain, store);
-        }
+    /** Declare a controller per bindable kind, stopping what a draining resource drains. */
+    drains(store: ObjectStore): Controller[] {
+        return this.#resourceObjects().map((object) => ({
+            name: ObjectController.job(object, "drain"),
+            table: object.table,
+            // take the resources waiting on a plan, as a draining one does
+            when: object.table[TABLE].condition({ plan: { isNotNull: true } }),
+            reconcile: async (rows) => {
+                // stop the deployments whose revision binds a draining resource
+                for (const row of rows.map((each) => Table.record(object.table, each))) {
+                    if (row.reason === RECREATING) {
+                        const isMain = object === database && row.name === MAIN_DATABASE;
+                        await this.#stopDraining(row, isMain, store);
+                    }
+                }
+            },
+        }));
     }
 
     /** Write the states a space's revisions require of its resources, in the call's transaction. */
@@ -1025,7 +1039,8 @@ export class Binder {
                 const isApplied =
                     row.reference !== null &&
                     desired.join() === row.appliedStates.join() &&
-                    row.conditions["Ready"]?.reason === "Applied";
+                    row.observedGeneration === row.generation &&
+                    row.reason === null;
                 const isOwn = (row.provider ?? row.placement?.provider) === SPACE_PROVIDER;
                 if (!isApplied && isOwn) {
                     await store.reconcileResource(call, object, row, async (record, states) => {

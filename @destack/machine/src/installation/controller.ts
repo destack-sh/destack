@@ -1,7 +1,5 @@
-import { STATE_ATTRIBUTE } from "@destack/environment";
 import {
     installation,
-    InstallationWait,
     Build,
     Deployment,
     deployment,
@@ -11,29 +9,26 @@ import {
     instance,
     Installation,
     type ResourceRequirement,
-    type DeploymentRuntime,
-    PROCESS_RUNTIME,
     InstallationPresentation,
 } from "@destack/installation/object";
 import { InstallationTarget } from "./target.ts";
 import { account, space } from "@destack/account/object";
 import { planOf } from "../space/entitlement.ts";
 import {
+    ObjectController,
+    type ObjectReconciliation,
     ObjectType,
     Observation,
-    SYNCED,
-    SYNCED_DECISION,
     InstallationBindingSpec,
     InstallationKind,
     type MethodContext,
     type MethodContextOf,
     PackageDescription,
-    Status,
 } from "@destack/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import { ObjectTypeReference } from "@destack/sync";
 import { Setting } from "@destack/setting";
-import { setting, SettingValue } from "@destack/setting/object";
+import { SettingValue } from "@destack/setting/object";
 import { DeclarationReference } from "@destack/package/declare";
 import { DatabaseKind } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
@@ -70,14 +65,12 @@ import type { FamilyError } from "@destack/error";
 import { InstallationError, type InstallationReason } from "@destack/installation/error";
 import { ResourceError, UnreachablePlan } from "@destack/resource/error";
 import { Approval } from "./approval.ts";
-import { planWait } from "./wait.ts";
+import { Failure } from "@destack/error";
+import type { TelemetryScope } from "@destack/telemetry";
 import type { PlanWait } from "@destack/object/server";
 import { BOOTSTRAP_PACKAGES } from "@destack/installation/declare";
 import { InstallationAccess } from "./access.ts";
 import type { InstallationOptions } from "./installation.ts";
-
-/** The condition of an installation whose bound targets are each ready. */
-const BOUND = { status: "true", reason: "Bound", message: "every bound target is ready" } as const;
 
 /** The description of a declaration of a kind other than resource: its name and specification. */
 const OtherDescription = schema.object({ name: DeclarationName }).catchall(schema.json());
@@ -111,7 +104,7 @@ interface BuildWorkload {
     /** The package-local workload name. */
     readonly name: string;
     /** The output's runtime, or the machine's process for a server the store runs. */
-    readonly runtime: DeploymentRuntime;
+    readonly runtime: ServerRuntime;
     /** The workload's description, with the sandbox it runs with. */
     readonly description: (typeof deployment.table.$inferSelect)["description"];
     /** The directories its `fs` capability runs with, none without the capability. */
@@ -120,8 +113,10 @@ interface BuildWorkload {
     readonly enabled: readonly string[];
 }
 
-/** The workload of a server the store runs in the machine's process. */
-const PROCESS_WORKLOAD = "server";
+/** A call planning or deploying an installation. */
+type InstallationCall =
+    | MethodContextOf<typeof installation, "reconcile">
+    | MethodContextOf<typeof installation, "deploy">;
 
 /** Why an application refuses to deploy a build, the lasting failure its Synced records. */
 type Refusal = FamilyError<InstallationReason>;
@@ -148,23 +143,25 @@ export class InstallationController {
         );
     }
 
-    /** Target the build the installation runs, establish its types and deploy its revision. */
+    /** Target the revision of the build the installation runs. */
     async reconcile(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         requested: Identifier<"build"> | undefined,
     ): Promise<void> {
-        // target the revision of the requested build, else of its version
-        const target = this.#target;
-        const isMoved = await this.#span("target", () => this.target(call, requested));
+        await this.#span("target", () => this.target(call, requested));
+    }
 
+    /** Establish its revision's types, write the states it requires and deploy it. */
+    async deploy(call: InstallationCall): Promise<void> {
         // establish the types its revision declares, before a server of the space serves them
+        const target = this.#target;
         await this.#span("establish", () =>
             InstallationController.establish(call, [target.id], this.#options),
         );
 
-        // write the states the space's revisions require once they moved, and reconcile its own storage
+        // write the states the space's revisions require while it moves, and reconcile its own storage
         const scope = space.identifier(target.scope);
-        if (isMoved) {
+        if (target.targetRevision?.id !== target.appliedRevision?.id) {
             await this.#span("specify", () => this.#options.binder.specify(call, scope));
         }
         await this.#span("storage", () => this.#options.binder.reconcilePure(call, scope));
@@ -173,9 +170,51 @@ export class InstallationController {
         await this.#span("deploy", () => this.deployTargeted(call));
     }
 
+    /** Observe an installation as a call left it, none once it is removed. */
+    static async observe(
+        target: Installation,
+        reconciliation: ObjectReconciliation,
+        judge: (left: Installation) => Observation,
+    ): Promise<void> {
+        const left = await reconciliation.database
+            .snapshot()
+            .read(installation.table)
+            .findFirst({ where: { id: target.id } });
+        if (left !== undefined) {
+            await reconciliation.observe(installation, left, judge(left));
+        }
+    }
+
+    /** Record a lasting failure of a plan or deploy, and answer a transient one to retry. */
+    static async fail(
+        error: unknown,
+        target: Installation,
+        reconciliation: ObjectReconciliation,
+        scope: TelemetryScope,
+    ): Promise<Error | undefined> {
+        // rethrow what is no error
+        if (!(error instanceof Error)) {
+            throw error;
+        }
+
+        // answer an undeclared or transient failure, which a retry may resolve
+        const failure = Failure.of(error);
+        if (!Failure.isDeclared(error) || Failure.isTransient(failure)) {
+            return error;
+        }
+
+        // record a lasting one until the installation's next change, a refusal as it stands
+        await InstallationController.observe(target, reconciliation, (left) =>
+            Installation.isRefused(left) ? {} : ObjectController.failed(failure),
+        );
+        scope.captureException(error, { isEscaped: true });
+
+        return undefined;
+    }
+
     /** Establish the policies of the types some installations' targeted revisions declare. */
     static async establish(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         ids: readonly Identifier<"installation">[],
         options: InstallationOptions,
     ): Promise<void> {
@@ -244,7 +283,7 @@ export class InstallationController {
 
     /** Target the revision of the build it runs, answering whether its states moved. */
     async target(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         requested: Identifier<"build"> | undefined,
     ): Promise<boolean> {
         // choose the build a live installation runs: the requested one, else its version's
@@ -303,7 +342,6 @@ export class InstallationController {
                 isRetargeted = true;
                 await call.mutate(call.self, [
                     Observation.call(installation, target, {
-                        conditions: {},
                         fields: {
                             targetRevision: installationRevision.reference(
                                 target.scope,
@@ -319,7 +357,7 @@ export class InstallationController {
     }
 
     /** Deploy the revision the installation targets now, read as the call left it. */
-    async deployTargeted(call: MethodContextOf<typeof installation, "reconcile">): Promise<void> {
+    async deployTargeted(call: InstallationCall): Promise<void> {
         const current = await call
             .read(installation.table)
             .findFirst({ where: { id: this.#target.id } });
@@ -331,10 +369,7 @@ export class InstallationController {
     }
 
     /** Refuse a build of another package, or one whose required space settings are unset. */
-    async requireDeployable(
-        call: MethodContextOf<typeof installation, "reconcile">,
-        digest: Digest,
-    ): Promise<void> {
+    async requireDeployable(call: InstallationCall, digest: Digest): Promise<void> {
         // require a build of the installation's package
         const target = this.#target;
         const image = await this.#options.space.builds.image(digest);
@@ -359,7 +394,7 @@ export class InstallationController {
 
     /** Record a release of its package on the machine as the space's build, by its image. */
     async record(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         image: Digest,
     ): Promise<{ readonly id: Identifier<"build"> }> {
         // read the version the image's root package records
@@ -461,7 +496,7 @@ export class InstallationController {
     }
 
     /** Deploy the revision of an enabled application, and drain a suspended one. */
-    async #deployRevision(call: MethodContextOf<typeof installation, "reconcile">): Promise<void> {
+    async #deployRevision(call: InstallationCall): Promise<void> {
         // read the revision it targets and its live deployments
         const target = this.#target;
         const revision =
@@ -490,7 +525,7 @@ export class InstallationController {
             if (await this.#options.binder.isFinalizing(call, target)) {
                 await this.#relate(call);
                 await call.observe(installation, target, {
-                    conditions: { Ready: Installation.waitingForFinalizers(target.name) },
+                    ...Installation.waitingForFinalizers(target.name),
                 });
 
                 return;
@@ -504,23 +539,6 @@ export class InstallationController {
                 call.self,
                 active.map((entry) => Deployment.drain(entry)),
             );
-
-            const isUnrevised = !isDeleted && target.status === "enabled" && revision === undefined;
-            // report a package with no release yet, or a pinned release not published yet
-            if (
-                isUnrevised &&
-                (target.source.kind === "release" || target.source.kind === "channel")
-            ) {
-                const message =
-                    target.source.kind === "channel"
-                        ? `${target.name} has no release on channel ${target.source.channel} yet`
-                        : `${target.name} runs a release that is not published yet`;
-                await call.observe(installation, target, {
-                    conditions: {
-                        Ready: { status: "false", reason: "ReleaseNotPublished", message },
-                    },
-                });
-            }
 
             // remove a deleted application once none of its deployments runs and nothing it consumed relates it
             if (isDeleted && live.length === 0) {
@@ -543,7 +561,7 @@ export class InstallationController {
     }
 
     /** Release a drained application's resources, delete its deployments and drop its grants. */
-    async #finalize(call: MethodContextOf<typeof installation, "reconcile">): Promise<void> {
+    async #finalize(call: InstallationCall): Promise<void> {
         // retire every record it declares, and let go of the ones their types keep, such as retained resources
         const target = this.#target;
         await this.#options.binder.retire(call, target, [], []);
@@ -567,7 +585,7 @@ export class InstallationController {
     }
 
     /** Relate the application as consumer of exactly what its live deployments' revisions bind. */
-    async #relate(call: MethodContextOf<typeof installation, "reconcile">): Promise<void> {
+    async #relate(call: InstallationCall): Promise<void> {
         // relate it as consumer of what its live deployments' revisions bind
         const target = this.#target;
         const digest = await this.#options.binder.relate(call, target, target.bound);
@@ -576,7 +594,6 @@ export class InstallationController {
         if (digest !== target.bound) {
             await call.mutate(call.self, [
                 Observation.call(installation, target, {
-                    conditions: {},
                     fields: { bound: digest },
                 }),
             ]);
@@ -585,7 +602,7 @@ export class InstallationController {
 
     /** Deploy each new workload output of a revision's build and drain the replaced deployments. */
     async #deploy(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         revision: InstallationRevision,
         live: readonly Deployment[],
     ): Promise<void> {
@@ -605,10 +622,7 @@ export class InstallationController {
         ) {
             const message = `waiting for the host to move it to a release this machine runs`;
             await call.observe(installation, target, {
-                conditions: {
-                    Ready: Installation.waiting("WaitingForHost", message),
-                },
-                fields: InstallationWait.none,
+                ...Installation.waiting("WaitingForHost", message),
             });
 
             return;
@@ -617,8 +631,7 @@ export class InstallationController {
         // wait for a build this machine lacks, which a pull brings, as an image pull waits
         if (!(await this.#options.space.isPulled(built.image))) {
             await call.observe(installation, target, {
-                conditions: { Ready: Installation.waitingForBuild(built.image) },
-                fields: InstallationWait.none,
+                ...Installation.waitingForBuild(built.image),
             });
 
             return;
@@ -640,8 +653,8 @@ export class InstallationController {
                 (await this.#span("refuse.unentitled", () =>
                     this.#describeUnentitled(call, description),
                 )) ??
-                (await this.#span("refuse.resolve", () =>
-                    this.#resolve(call, revision, description, build),
+                (await this.#span("refuse.range", () =>
+                    this.#describeRange(call, revision, description, build),
                 )) ??
                 (await this.#span("refuse.databases", () => this.#describeDatabases(build))),
         );
@@ -668,8 +681,7 @@ export class InstallationController {
             replaced.length === 0
         ) {
             // leave a revision the installation observed deployed
-            const ready = target.conditions["Ready"];
-            if (Status.isCurrent(target, "Ready") && ready?.reason === "Deployed") {
+            if (target.observedGeneration === target.generation && target.reason === null) {
                 return;
             }
 
@@ -679,7 +691,7 @@ export class InstallationController {
             }
             await InstallationAccess.upsert(call, target, description);
             await this.#redeclare(call, revision);
-            await this.#observeApplied(call, workloads.length);
+            await this.#observeApplied(call);
 
             return;
         }
@@ -706,23 +718,19 @@ export class InstallationController {
 
     /** Attach the application's requirements, wait for its space, grant, drain and activate. */
     async #deployPlan(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         revision: InstallationRevision,
         plan: DeploymentPlan,
     ): Promise<void> {
         // wait for a provider of each kind no provider here serves yet
         const target = this.#target;
-        const { build, workloads, fresh, replaced, requirements, description } = plan;
+        const { build, fresh, replaced, requirements, description } = plan;
         const unprovided = this.#options.binder.unprovided(requirements);
         if (unprovided.length > 0) {
             // wait for the space to serve another installation, as one brings the provider
             const message = `waiting for a provider of ${unprovided.join(", ")} resources`;
             await call.observe(installation, target, {
-                conditions: {
-                    Bound: Installation.waiting("WaitingForResources", message),
-                    Ready: Installation.waiting("WaitingForResources", message),
-                },
-                fields: InstallationWait.of(installation, { scope: target.scope }),
+                ...Installation.waiting("WaitingForResources", message),
             });
 
             return;
@@ -740,11 +748,7 @@ export class InstallationController {
         if (unready !== undefined) {
             const message = `waiting for a ${unready.object.name} to be ready`;
             await call.observe(installation, target, {
-                conditions: {
-                    Bound: Installation.waiting("WaitingForResources", message),
-                    Ready: Installation.waiting("WaitingForResources", message),
-                },
-                fields: planWait(unready, this.#options),
+                ...Installation.waiting("WaitingForResources", message),
             });
 
             return;
@@ -762,11 +766,7 @@ export class InstallationController {
             const keys = unset.map((declared) => DeclarationReference.key(declared.reference));
             const message = `waiting for settings ${keys.join(", ")}`;
             await call.observe(installation, target, {
-                conditions: {
-                    Bound: Installation.waiting("WaitingForSettings", message),
-                    Ready: Installation.waiting("WaitingForSettings", message),
-                },
-                fields: InstallationWait.of(setting, { scope: target.scope }),
+                ...Installation.waiting("WaitingForSettings", message),
             });
 
             return;
@@ -800,11 +800,10 @@ export class InstallationController {
         await this.#span("declare", () => this.#redeclare(call, revision));
 
         // observe the revision applied, presenting the installation as its build's package does
-        await this.#observeApplied(call, workloads.length);
+        await this.#observeApplied(call);
         const presentation = await InstallationPresentation.of(build);
         await call.mutate(call.self, [
             Observation.call(installation, target, {
-                conditions: {},
                 fields: {
                     appliedRevision: installationRevision.reference(target.scope, revision.id),
                     ...presentation,
@@ -814,29 +813,19 @@ export class InstallationController {
     }
 
     /** Observe the applied revision deployed at the installation's generation. */
-    async #observeApplied(
-        call: MethodContextOf<typeof installation, "reconcile">,
-        workloads: number,
-    ): Promise<void> {
+    async #observeApplied(call: InstallationCall): Promise<void> {
         // record it synced once it runs its version, unless its space refuses it
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
-        const isRefused = Installation.servingFailure(this.#target) !== undefined;
+        const isRefused = Installation.isRefused(this.#target);
         const isSynced =
             !isRefused &&
             (await new InstallationTarget(this.#target, this.#options.space).isCurrent(reader));
 
-        // observe it deployed, bound, and waiting for nothing
+        // observe it deployed and waiting for nothing, keeping a refusal its space recorded
         await call.observe(installation, this.#target, {
-            conditions: {
-                Bound: BOUND,
-                Ready: {
-                    status: "true",
-                    reason: "Deployed",
-                    message: `${workloads} workloads deployed`,
-                },
-                ...(isSynced ? { [SYNCED]: SYNCED_DECISION } : {}),
-            },
-            fields: { plan: null, approvedPlan: null, ...InstallationWait.none },
+            ...(isRefused ? {} : { reason: null, message: "" }),
+            ...(isSynced ? { isSynced: true } : {}),
+            fields: { plan: null, approvedPlan: null, boundGeneration: this.#target.generation },
         });
     }
 
@@ -940,7 +929,7 @@ export class InstallationController {
 
     /** Describe an enabled capability needing a feature the space's account lacks. */
     async #describeUnentitled(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         description: PackageDescription | undefined,
     ): Promise<Refusal | undefined> {
         // check nothing on a machine enforcing no entitlements
@@ -978,16 +967,18 @@ export class InstallationController {
         return undefined;
     }
 
-    /** Resolve the space's installations: add the missing, drop the unrequired. */
-    async #resolve(
-        call: MethodContextOf<typeof installation, "reconcile">,
+    /** Refuse a package the application requires at a release outside the range it requires. */
+    async #describeRange(
+        call: InstallationCall,
         revision: InstallationRevision,
         description: PackageDescription | undefined,
         build: BuildReader,
     ): Promise<Refusal | undefined> {
         // read the space's installations, what they require, and the releases they run
         const target = this.#target;
-        const { installed, requirements } = await this.#options.space.requirements(call);
+        const { installed, requirements } = await this.#options.space.requirements({
+            read: (table) => call.read(table),
+        });
         const resolved = Installation.resolve(installed, requirements);
         const applied = installed.flatMap((row) =>
             row.appliedRevision === null ? [] : [row.appliedRevision.id],
@@ -1027,49 +1018,12 @@ export class InstallationController {
             }
         }
 
-        // install the missing: the distribution's release of a package it has, else the requiring build's
-        const installs = resolved.missing.map((requirement) => {
-            const { id, name, version } = requirement.package;
-            const source =
-                distribution.release(id) === undefined
-                    ? ({ kind: "release", version } as const)
-                    : ({ kind: "distribution" } as const);
-
-            return installation.call("create", {
-                ...installation.in(target.scope),
-                packageId: id,
-                name: name.slice(name.lastIndexOf("/") + 1),
-                source,
-                kind: "automatic",
-            });
-        });
-
-        // remove the unrequired
-        const removals = resolved.unrequired.map((row) =>
-            installation.call("delete", installation.target(row)),
-        );
-
-        // log what the space requires, installs and removes as a change of the installation's state
-        this.#options.space.machine.scope.log.info("destack.installation.resolved", {
-            [STATE_ATTRIBUTE]: `installation ${target.scope}/${target.id}`,
-            "destack.installation.requirements": requirements.map(
-                (each) => `${each.by.name} requires ${each.package.name}`,
-            ),
-            "destack.installation.missing": resolved.missing.map((each) => each.package.name),
-            "destack.installation.unrequired": resolved.unrequired.map((each) => each.name),
-        });
-
-        // apply both in one mutation
-        if (installs.length + removals.length > 0) {
-            await call.mutate(call.self, [...installs, ...removals]);
-        }
-
         return undefined;
     }
 
     /** Wait while the space does not serve a package it requires or a type it is granted. */
     async #waitForSpace(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         description: PackageDescription | undefined,
         revision: InstallationRevision,
     ): Promise<boolean> {
@@ -1077,11 +1031,8 @@ export class InstallationController {
         const unserved = await describeUngranted(call, this.#target, revision, description);
         if (unserved !== undefined) {
             await call.observe(installation, this.#target, {
-                conditions: {
-                    Bound: BOUND,
-                    Ready: Installation.waiting("WaitingForSpace", unserved),
-                },
-                fields: InstallationWait.of(installation, { scope: this.#target.scope }),
+                ...Installation.waiting("WaitingForSpace", unserved),
+                fields: { boundGeneration: this.#target.generation },
             });
         }
 
@@ -1106,7 +1057,7 @@ export class InstallationController {
 
     /** Stop the deploy for an unapproved upgrade or access growth, and report the stop. */
     async #holdForUpgrade(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         revision: InstallationRevision,
         build: BuildReader,
         image: Digest,
@@ -1139,7 +1090,7 @@ export class InstallationController {
 
     /** Split a revision's workloads into fresh ones and the active deployments they replace. */
     async #partition(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         revision: InstallationRevision,
         workloads: readonly BuildWorkload[],
         live: readonly Deployment[],
@@ -1197,7 +1148,7 @@ export class InstallationController {
 
     /** Activate a fresh workload's deployment of a revision. */
     async #activate(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         revision: InstallationRevision,
         workload: BuildWorkload,
         releases: Releases,
@@ -1221,7 +1172,7 @@ export class InstallationController {
 
     /** Open the build a revision evaluated from the build store. */
     #open(
-        call: MethodContextOf<typeof installation, "reconcile">,
+        call: InstallationCall,
         revision: Pick<InstallationRevision, "id">,
     ): Promise<BuildReader> {
         const { packageId } = this.#target;
@@ -1402,27 +1353,7 @@ export class InstallationController {
         return this.#options.space.machine.distribution.images.has(image);
     }
 
-    /** Describe the workload of a server the store runs in the machine's process. */
-    #processWorkload(description: PackageDescription | undefined): BuildWorkload {
-        return {
-            output: PROCESS_RUNTIME,
-            name: PROCESS_WORKLOAD,
-            runtime: PROCESS_RUNTIME,
-            description: {
-                kind: "call",
-                entrypoint: ".",
-                packages: [],
-                resources: [],
-                secrets: [],
-                compute: {},
-                sandbox: {},
-            },
-            directories: [],
-            enabled: Installation.enabled(this.#target, description),
-        };
-    }
-
-    /** Select a build's workloads: one in the store for a linked or process build, else its own. */
+    /** Select a build's workloads: none for a build the store serves, else its own. */
     #selectWorkloads(
         image: Digest,
         build: BuildReader,
@@ -1431,9 +1362,9 @@ export class InstallationController {
         readonly workloads: BuildWorkload[];
         readonly stranded: string[];
     } {
-        // serve a linked release or a host installation's build in the store
+        // run nothing for a build the store serves in the machine's process
         if (this.#isStored(image)) {
-            return { workloads: [this.#processWorkload(description)], stranded: [] };
+            return { workloads: [], stranded: [] };
         }
 
         // list the workloads of the emitted server outputs, each sandbox joined with what the enabled capabilities unlock
@@ -1564,7 +1495,7 @@ export class InstallationController {
 
 /** Describe what an installation's grant waits for: a package it requires, or a type it lists. */
 export async function describeUngranted(
-    call: Pick<MethodContextOf<typeof installation, "reconcile">, "read" | "authorizer">,
+    call: Pick<InstallationCall, "read" | "authorizer">,
     target: Installation,
     revision: InstallationRevision,
     description: PackageDescription | undefined,

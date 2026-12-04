@@ -8,7 +8,6 @@ import {
     deployment,
     type Instance,
     instance,
-    type InstanceCondition,
     installationRevision,
     InstallationRevision,
     dependency,
@@ -20,7 +19,6 @@ import {
     type ObjectFollowing,
     type ObjectReconciliation,
     type ObjectWatch,
-    type Status,
     InstallationBindingState,
     InstallationKind,
 } from "@destack/object";
@@ -110,8 +108,10 @@ interface BoundResource {
     readonly provider: string | null;
     /** The desired state's generation. */
     readonly generation: number;
-    /** The conditions the controller reports. */
-    readonly conditions: Status["conditions"];
+    /** The generation its reason was judged at. */
+    readonly observedGeneration: number;
+    /** Why it is not applied, null once it is. */
+    readonly reason: string | null;
 }
 
 /** Implement deployments: roll each out on this machine's runtimes. */
@@ -161,15 +161,8 @@ export function implementInstance(options: DeploymentOptions) {
                     status: "stopped",
                     stoppedAt: call.now,
                     observedAt: call.now,
-                    conditions: {
-                        ...call.target.conditions,
-                        Ready: {
-                            status: "false",
-                            reason: "Stopped",
-                            message: "",
-                            lastTransitionAt: call.now,
-                        },
-                    },
+                    reason: "Stopped",
+                    message: "",
                 }),
         },
         controllers: [
@@ -185,7 +178,14 @@ export function implementInstance(options: DeploymentOptions) {
                 // see each change of a resource of the space
                 reads: options.providers.objects().map((object): ObjectWatch => ({
                     table: object.table,
-                    fields: ["spec", "reference", "provider", "generation", "conditions"],
+                    fields: [
+                        "spec",
+                        "reference",
+                        "provider",
+                        "generation",
+                        "appliedStates",
+                        "syncedGeneration",
+                    ],
                     on: { scope: "scope" },
                 })),
                 follow: async (following) => {
@@ -534,7 +534,7 @@ class InstanceReconciler {
                     status: "running",
                     startedAt: clock.now(),
                     stoppedAt: null,
-                    ready: ["true", "Running", ""],
+                    ready: [null, ""],
                 });
             }
             this.#reconciliation.synced();
@@ -552,7 +552,7 @@ class InstanceReconciler {
                     status: "failed",
                     ...(isStable ? { restarts: 0 } : {}),
                     stoppedAt,
-                    ready: ["false", "Exited", InstanceExit.describe(exit)],
+                    ready: ["Exited", InstanceExit.describe(exit)],
                 });
             }
 
@@ -567,7 +567,7 @@ class InstanceReconciler {
             const names = waiting.map((entry) => entry.id).join(", ");
             await this.#observe(recorded, {
                 status: recorded.status === "failed" ? "starting" : recorded.status,
-                ready: ["false", "WaitingForResources", `resources ${names} are not applied`],
+                ready: ["WaitingForResources", `resources ${names} are not applied`],
             });
             this.#reconciliation.synced();
             await this.#first([changed]);
@@ -591,7 +591,7 @@ class InstanceReconciler {
             const message = "waiting for the host to move it to a release this machine runs";
             await this.#observe(recorded, {
                 status: recorded.status === "failed" ? "starting" : recorded.status,
-                ready: ["false", "WaitingForHost", message],
+                ready: ["WaitingForHost", message],
             });
             this.#reconciliation.synced();
             await this.#first([changed]);
@@ -600,14 +600,13 @@ class InstanceReconciler {
         }
 
         // record the instance starting, restarting a failed one in place, its deadline counting from then
-        const isStarting =
-            recorded.status === "starting" && recorded.conditions["Ready"]?.reason === "Starting";
+        const isStarting = recorded.status === "starting" && recorded.reason === "Starting";
         const since = isStarting ? recorded.observedAt : clock.now();
         const restarts = recorded.status === "failed" ? recorded.restarts + 1 : recorded.restarts;
         await this.#observe(recorded, {
             status: "starting",
             restarts,
-            ready: ["false", "Starting", "its workload starts"],
+            ready: ["Starting", "its workload starts"],
         });
 
         // describe the start, recording a start it refuses
@@ -675,16 +674,14 @@ class InstanceReconciler {
             restarts,
             stoppedAt,
             restartAt: stoppedAt + backoff,
-            ready: ["false", reason, message],
+            ready: [reason, message],
         });
     }
 
     /** List the bound resources yet to apply their current generation. */
     static #waiting(resources: readonly BoundResource[]): BoundResource[] {
         return resources.filter(
-            (entry) =>
-                entry.conditions["Ready"]?.status !== "true" ||
-                entry.conditions["Ready"].observedGeneration !== entry.generation,
+            (entry) => entry.observedGeneration !== entry.generation || entry.reason !== null,
         );
     }
 
@@ -788,7 +785,8 @@ class InstanceReconciler {
                     reference: row.reference,
                     provider: row.provider,
                     generation: row.generation,
-                    conditions: row.conditions,
+                    observedGeneration: row.observedGeneration,
+                    reason: row.reason,
                 });
             }
         }
@@ -884,7 +882,12 @@ class InstanceReconciler {
     /** Read a bound resource as a workload binds it, refusing one not provisioned. */
     #workloadResource(bound: BoundResource): WorkloadResource {
         // require the provider of an applied resource
-        const { generation: _generation, conditions: _conditions, ...entry } = bound;
+        const {
+            generation: _generation,
+            observedGeneration: _observedGeneration,
+            reason: _reason,
+            ...entry
+        } = bound;
         if (entry.provider === null || entry.reference === null) {
             throw InstallationError.of(
                 "RESOURCE_UNAVAILABLE",
@@ -902,14 +905,14 @@ class InstanceReconciler {
         };
     }
 
-    /** Record an instance's fields and ready condition, unless it has them already. */
+    /** Record an instance's fields and reason, unless it has them already. */
     async #observe(
         recorded: Instance,
         observed: {
             /** The instance status. */
             readonly status: Instance["status"];
-            /** The ready condition's status, reason and message. */
-            readonly ready: readonly [InstanceCondition["status"], string, string];
+            /** Why it is not running, null while it runs, and the reason's text. */
+            readonly ready: readonly [string | null, string];
             /** The restarts after failures. */
             readonly restarts?: number;
             /** The start time. */
@@ -922,33 +925,26 @@ class InstanceReconciler {
     ): Promise<void> {
         // skip an observation the instance has
         const {
-            ready: [status, reason, message],
+            ready: [reason, message],
             ...fields
         } = observed;
-        const previous = recorded.conditions["Ready"];
         const columns: Readonly<Record<string, unknown>> = recorded;
         const isRecorded =
-            previous?.status === status &&
-            previous.reason === reason &&
-            previous.message === message &&
+            recorded.reason === reason &&
+            recorded.message === message &&
             Object.entries(fields).every(([name, value]) => columns[name] === value);
         if (isRecorded) {
             return;
         }
 
-        // record the fields and the condition, with a transition time that stays while the status stays
+        // record the fields and the reason
         const time = this.#reconciliation.store.clock.now();
-        const ready: InstanceCondition = {
-            status,
-            reason,
-            message,
-            lastTransitionAt: previous?.status === status ? previous.lastTransitionAt : time,
-        };
         await this.#reconciliation.mutate([
             instance.call("update", {
                 ...instance.target(recorded),
                 ...fields,
-                conditions: { ...recorded.conditions, Ready: ready },
+                reason,
+                message,
                 observedAt: time,
             }),
         ]);

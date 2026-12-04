@@ -118,11 +118,11 @@ test("provision a space's databases", async () => {
     const fenced = await stored();
     expect([
         provisioned.provider,
-        provisioned.conditions["Ready"]?.observedGeneration,
-        provisioned.conditions["Ready"]?.reason,
-        fenced.conditions["Ready"]?.reason,
-        changed?.conditions["Ready"]?.reason,
-    ]).toEqual(["sqlite", 2, "Applied", "Applied", "Applied"]);
+        provisioned.observedGeneration,
+        provisioned.reason,
+        fenced.reason,
+        changed?.reason,
+    ]).toEqual(["sqlite", 2, null, null, null]);
 });
 
 test("retry failed provisioning", async () => {
@@ -184,11 +184,15 @@ test("retry failed provisioning", async () => {
 
     // retry the provider's failure as unavailable, and provision on the next attempt
     await fixture.simulation.idle();
-    const failure = (await read())?.conditions;
-    const isApplied = async () => (await read())?.conditions["Ready"]?.reason === "Applied";
+    const failure = (await read())?.reason;
+    const isApplied = async () => {
+        const row = await read();
+
+        return row?.observedGeneration === row?.generation && row?.reason === null;
+    };
     await fixture.simulation.waitUntil(isApplied);
     fixture.expectRefusals([]);
-    expect(failure).toEqual({});
+    expect(failure).toEqual(null);
 });
 
 /** The builds of a source a space retains by default, the build retention setting's default. */

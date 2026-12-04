@@ -1,11 +1,6 @@
 import accountPackage from "@destack/account/package";
 import { Entitlement } from "@destack/finance/object";
-import {
-    PROCESS_RUNTIME,
-    installation,
-    ObjectBindingKind,
-    type SpaceProvider,
-} from "@destack/installation/object";
+import { installation, ObjectBindingKind, type SpaceProvider } from "@destack/installation/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import { and, eq, isNull } from "@destack/db";
 import type { ControllerSet } from "@destack/db/database";
@@ -254,6 +249,7 @@ function spaceControl(
     return {
         controllers: [
             ...(isPrimary ? providers.flatMap((provider) => provider.controllers ?? []) : []),
+            ...(isPrimary ? binder.drains(store) : []),
             ...(isStandby ? [SpaceTransfer.controller(transfers, store)] : []),
             ...start.controllers.map((controller) => controller(store)),
         ],
@@ -326,7 +322,7 @@ function installationOptions(
         space,
         blobs: space.blobs,
         binder,
-        runtimes: space.machine.runtimes.filter((runtime) => runtime.name !== PROCESS_RUNTIME),
+        runtimes: space.machine.runtimes,
         destack: space.machine.destack,
         accounts: space.session(space.machine.credential).client(accountPackage),
         known: KNOWN_TYPES,

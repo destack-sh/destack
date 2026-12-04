@@ -234,18 +234,11 @@ test("serve once bound", async () => {
     const unbound = await served();
 
     // serve notes once they are bound, which their resources holding their states decides
-    const isBound = {
-        status: "true" as const,
-        reason: "Bound",
-        message: "",
-        observedGeneration: 1,
-        lastTransitionAt: now,
-    };
     await connection.transaction(
         async (transaction) =>
             await transaction
                 .update(installation.table)
-                .set({ conditions: { Bound: isBound } })
+                .set({ boundGeneration: 1 })
                 .where(eq(installation.table.id, ids.notes)),
     );
     const applied = await served();

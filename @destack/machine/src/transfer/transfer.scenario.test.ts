@@ -259,14 +259,13 @@ async function serving(
                 ).length === workloadCount,
         )
         .catch(async (error: unknown) => {
-            // name the installation's ready condition beside the wait's failure
+            // show the installation's reason beside the wait's failure
             const [row] = await database
-                .select({ conditions: installation.table.conditions })
+                .select({ reason: installation.table.reason, message: installation.table.message })
                 .from(installation.table)
                 .where(eq(installation.table.id, installationId));
-            const ready = row?.conditions["Ready"];
             throw new Error(
-                `'${installationId}' runs no instance: '${ready?.reason}' ${ready?.message}`,
+                `'${installationId}' runs no instance: '${row?.reason}' ${row?.message}`,
                 {
                     cause: error,
                 },
@@ -854,7 +853,7 @@ test("move a space's tables", async () => {
         unscoped: first.filter((name) => !scoped.includes(name)),
         left: scoped.filter((name) => !first.includes(name)).toSorted(),
     }).toEqual({
-        first: "destack__stack__transfer",
+        first: "destack__installation__transfer",
         isMovedOnce: true,
         unscoped: [],
         left: [
@@ -877,15 +876,15 @@ test("move a space's tables", async () => {
             "destack__finance__seller",
             "destack__finance__subscription",
             "destack__finance__subscription_item",
+            "destack__installation__restore",
+            "destack__installation__snapshot",
+            "destack__installation__usage",
             "destack__object__claim",
             "destack__object__journal",
             "destack__object__replica_request",
             "destack__object__settlement",
             "destack__object__shape_follower",
             "destack__registry__package",
-            "destack__stack__restore",
-            "destack__stack__snapshot",
-            "destack__stack__usage",
             "destack__sync__replica",
             "destack__sync__replica_key",
             "destack__sync__replica_page",

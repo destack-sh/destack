@@ -117,18 +117,13 @@ test("serve tracked types", async () => {
             .findFirst({ where: { scope: space, packageId: journalPackage.id } }),
         "the journal's installation",
     );
-    const serving = installed.conditions["Serving"];
     expect({
         isServed: store.objects.some((type) => type.same(entry)),
-        serving: [serving?.status, serving?.reason, serving?.message],
+        serving: [installed.reason, installed.message],
         health: served.health.status,
     }).toEqual({
         isServed: true,
-        serving: [
-            "true",
-            "Served",
-            `serving revision ${await targeted(served.database, installed.id)}`,
-        ],
+        serving: [null, ""],
         health: "up",
     });
 });
@@ -147,7 +142,7 @@ test("refuse untracked reads", async () => {
         .install(login.id, space, build, "binder")
         .catch((error: unknown) => error);
 
-    // read the installation's Serving and its failure
+    // read the installation's reason
     const served = await home.machine.space(space);
     const snapshot = served.database.snapshot();
     const installed = present(
@@ -156,28 +151,21 @@ test("refuse untracked reads", async () => {
             .findFirst({ where: { scope: space, packageId: binderPackage.id } }),
         "the binders' installation",
     );
-    const reason =
+    const message =
         "object 'sheet' records history but reads through 'binder', which has no history";
-    const failure = `@destack/installation SERVING_BLOCKED: cannot serve revision '${await targeted(served.database, installed.id)}': ${reason}`;
 
     // refuse it alone, naming why, and keep the space up
     expect({
         installing,
-        serving: [
-            installed.conditions["Serving"]?.status,
-            installed.conditions["Serving"]?.reason,
-            installed.conditions["Serving"]?.message,
-        ],
-        synced: installed.conditions["Synced"]?.message,
+        serving: [installed.reason, installed.message],
         health: served.health.status,
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
-        installing: new TypeError(`'binder' did not apply: '${failure}'`),
-        serving: ["false", "Refused", reason],
-        synced: failure,
+        installing: new TypeError(`'binder' did not apply: ${message}`),
+        serving: ["Refused", message],
         health: "up",
         captured: [
-            `cannot serve revision '${await targeted(served.database, installed.id)}': ${reason}`,
+            `cannot serve revision '${await targeted(served.database, installed.id)}': ${message}`,
         ],
     });
 });

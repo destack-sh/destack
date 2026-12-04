@@ -20,15 +20,7 @@ import { canonicalize, Commit, Digest, Identifier, present, schema } from "@dest
 import { type Checkout, checkout, WorkingTree, type WorkingTreeSource } from "../object/index.ts";
 import { Git } from "./git.ts";
 import { type CompilerPool, type DevelopmentServer, Workspace } from "@destack/build";
-import {
-    type Decision,
-    Observation,
-    ObjectController,
-    type RowShape,
-    Shape,
-    SYNCED,
-    SYNCED_DECISION,
-} from "@destack/object";
+import { Observation, ObjectController, type RowShape, Shape } from "@destack/object";
 import { type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { Failure } from "@destack/error";
 import { Template } from "@destack/build/template";
@@ -319,7 +311,11 @@ export class CheckoutServer {
                         signal,
                     );
                     ({ server, dependencies, modules } = synced);
-                    await CheckoutServer.#observe(store, row.id, SYNCED_DECISION);
+                    await CheckoutServer.#observe(store, row.id, {
+                        reason: null,
+                        message: "",
+                        isSynced: true,
+                    });
                 } catch (error) {
                     // forget the server the failed sync stopped
                     server = undefined;
@@ -333,11 +329,7 @@ export class CheckoutServer {
                     }
 
                     // record it, then sync from scratch at the next save
-                    await CheckoutServer.#observe(
-                        store,
-                        row.id,
-                        ObjectController.failedCondition(failure),
-                    );
+                    await CheckoutServer.#observe(store, row.id, ObjectController.failed(failure));
                 }
             }
         } finally {
@@ -361,14 +353,13 @@ export class CheckoutServer {
     static async #observe(
         store: ObjectStore,
         id: Identifier<"checkout">,
-        decision: Decision,
+        observation: Observation,
     ): Promise<void> {
         // read the checkout as it stands, leaving one already recorded
         const row = await store.database
             .snapshot()
             .read(checkout.table)
             .findFirst({ where: { id } });
-        const observation = { conditions: { [SYNCED]: decision } };
         if (row === undefined || Observation.isRecorded(row, observation)) {
             return;
         }
@@ -470,27 +461,17 @@ export class CheckoutServer {
         });
     }
 
-    /** Observe the declarations a server serves on its installation, which the space builds. */
+    /** Declare the declarations a server serves on its installation, which the space builds. */
     async #declare(installed: Installation, server: DevelopmentServer): Promise<void> {
         // digest the declarations
         const descriptions = server.declarations.map((each) => each.description);
         const declarations = await Digest.json(descriptions, this.machine.environment.crypto);
 
-        // observe it on the installation as it stands, calling the space as this machine
-        const current = await this.machine.database
-            .snapshot()
-            .read(installation.table)
-            .findFirst({ where: { id: installed.id } });
-        const { scope, id, generation } = present(current, `installation '${installed.id}'`);
+        // declare them on the installation, calling the space as this machine
+        const { scope, id } = installed;
         const space = schema.identifier("space").parse(scope);
         const stack = await this.machine.connect(installationPackage, space);
-        await stack.installation.observe({
-            scope,
-            id,
-            observedGeneration: generation,
-            conditions: {},
-            fields: { declarations },
-        });
+        await stack.installation.declare({ scope, id, declarations });
     }
 
     /** Forward a development request to the installation's development server. */

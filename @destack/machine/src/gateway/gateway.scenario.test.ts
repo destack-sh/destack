@@ -489,7 +489,7 @@ test("send notes' egress", async () => {
             sent: [
                 [
                     `${SpaceMount.url(located.url, ids.space)}${remote}?limit=1`,
-                    `Bearer signed ${caller} for ${PackageId.resource(REMOTE_PACKAGE)}`,
+                    `Bearer signed ${caller} for ${PackageId.resource(installationPackage.id)}`,
                     null,
                 ],
             ],
@@ -720,7 +720,7 @@ test("send notes' egress", async () => {
                 [
                     principal.installation.reference(tasks.scope, tasks.installationId),
                     asked,
-                    { audience: REMOTE_PACKAGE, scope: ids.space },
+                    { audience: installationPackage.id, scope: ids.space },
                 ],
             ],
             sent: [
@@ -775,7 +775,7 @@ test("wait for a deploying installation", async () => {
         async (transaction) =>
             await transaction
                 .update(installation.table)
-                .set({ conditions: {} })
+                .set({ observedGeneration: 0, syncedGeneration: 0 })
                 .where(eq(installation.table.id, ids.notes)),
     );
 
@@ -948,32 +948,24 @@ test("serve S3 at the signed host", async () => {
     ]);
 });
 
-/** Open the fixture's space, its resources' conditions set as a test says. */
+/** Open the fixture's space, its resources' entitlements set as a test says. */
 async function open() {
     const fixture = await TestSpace.open();
 
-    // record each resource's condition on the space's row, as its conditions controller does
-    const conditions = new Map<SpaceResource, "within" | "blocked">();
+    // record each exceeded resource on the space's row, as its machine's placement does
+    const states = new Map<SpaceResource, "within" | "blocked">();
     const entitlement = async (target: SpaceResource, state: "within" | "blocked") => {
-        conditions.set(target, state);
-        const now = fixture.machine.clock.now();
-        const recorded = Object.fromEntries(
-            [...conditions].map(([name, value]) => [
-                name,
-                {
-                    status: value === "within" ? ("true" as const) : ("false" as const),
-                    reason: value === "within" ? "Within" : "Blocked",
-                    message: `${name} is ${value}`,
-                    observedGeneration: 1,
-                    lastTransitionAt: now,
-                },
-            ]),
+        states.set(target, state);
+        const exceeded = Object.fromEntries(
+            [...states]
+                .filter(([, value]) => value === "blocked")
+                .map(([name, value]) => [name, `${name} is ${value}`]),
         );
         await fixture.database.transaction(
             async (transaction) =>
                 await transaction
                     .update(accountObject.space.table)
-                    .set({ conditions: recorded })
+                    .set({ exceeded })
                     .where(eq(accountObject.space.table.id, ids.space)),
         );
     };
@@ -1226,7 +1218,13 @@ test("lend a connection's key", async () => {
 
     // call it again as the installation's code in its store, through the same egress
     const stored = await gateway.send(
-        { ...EgressCaller.of(spec), runs: { kind: "store", deploymentId: spec.deploymentId } },
+        {
+            ...EgressCaller.of(spec),
+            runs: {
+                kind: "store",
+                revisionId: Identifier.create("installation-revision", testHost()),
+            },
+        },
         new Request(
             `http://egress.localhost${Egress.path}/${boundResource.reference}/repos/example/app/issues`,
         ),
@@ -1435,7 +1433,7 @@ test("resolve workload addresses", async () => {
             kind: "remote",
             scope: example,
             url: `${exampleAt}/spaces/${example}`,
-            audience: ACCOUNT_PACKAGE,
+            audience: installationPackage.id,
         },
         {
             kind: "installation",

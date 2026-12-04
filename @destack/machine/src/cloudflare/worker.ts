@@ -9,7 +9,6 @@ import {
 import { DistributionManifest } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
 import { ServerBundle } from "./bundle.ts";
-import { ProcessRuntime } from "../runtime/process.ts";
 import { traceSampling } from "@destack/installation/setting";
 import type { SpaceAddress } from "@destack/account/address";
 import { Directory } from "@destack/account/client";
@@ -541,7 +540,7 @@ export class PartitionObject {
             // TODO #Incomplete: serve accounts' own hostnames once Cloudflare for SaaS provisions their certificates, after launch
             isServingHostnames: false,
             domain: bindings.DESTACK_SPACE_DOMAIN,
-            runtimes: [runtime, new ProcessRuntime()],
+            runtimes: [runtime],
             // keep the space store's sockets at the machine's host, installations' facets keeping their own
             instances: (instanceId) => {
                 throw MachineError.of(

@@ -106,7 +106,7 @@ import {
 import * as stackObject from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { KNOWN_TYPES } from "@destack/installation/stack";
-import { type BuildKey, PROCESS_RUNTIME } from "@destack/installation/object";
+import type { BuildKey } from "@destack/installation/object";
 import type { Runtime } from "../runtime/runtime.ts";
 import { Handoff } from "../transfer/handoff.ts";
 import { computer, MachineEnrollment } from "../computer/device/object/index.ts";
@@ -177,8 +177,8 @@ export type MachineOptions = Pick<
 > & {
     /** Hand an instance's socket event to its runtime, absent where the runtime keeps them. */
     readonly instances: SocketDelivery | undefined;
-    /** Open the memory of each instance of the region's relay this machine hosts, if any. */
-    readonly relayMemory?: (partition: string | undefined) => EphemeralHost;
+    /** Open the memory of the instances this machine runs in its process, by partition. */
+    readonly memory?: (partition: string | undefined) => EphemeralHost;
     /** The releases the machine runs in its own process and provides its apps, by package. */
     readonly builtins: ReadonlyMap<PackageId, PackageRelease>;
     /** Read the machine's enrollment, through a controller's view when given. */
@@ -269,8 +269,8 @@ export class Machine {
     readonly views: (image: Digest) => Promise<Workload | undefined>;
     /** The releases the machine ships with it, some of them builtins it runs in its process. */
     readonly distribution: Distribution;
-    /** Open each instance's memory of the region's relay, absent where this machine hosts none. */
-    readonly #relayMemory: MachineOptions["relayMemory"];
+    /** Open the memory of the instances it runs in its process, absent where its host has none. */
+    readonly memory: MachineOptions["memory"];
     /** The region's relay this machine hosts, started on first use, absent where it hosts none. */
     readonly #relay = new Once<ProcessRelay | undefined>();
     /** The images of the linked releases, pulled once, by package name. */
@@ -374,7 +374,7 @@ export class Machine {
         this.alarm = options.alarm;
         this.server = options.server;
         this.views = options.views;
-        this.#relayMemory = options.relayMemory;
+        this.memory = options.memory;
         this.distribution = new Distribution(options.releases, options.builtins);
         this.#mirror = new NpmMirror(
             options.builds.cache,
@@ -931,9 +931,7 @@ export class Machine {
                 accountId: enrollment.accountId,
                 id: this.id,
                 version: this.destack.newest,
-                runtimes: this.runtimes.flatMap((runtime) =>
-                    runtime.name === PROCESS_RUNTIME ? [] : [runtime.name],
-                ),
+                runtimes: this.runtimes.map((runtime) => runtime.name),
                 ...(await this.#describe()),
             });
     }
@@ -1156,6 +1154,11 @@ export class Machine {
     }
 
     // spaces
+
+    /** List the spaces it started, the closing ones too. */
+    spaces(): Promise<Space[]> {
+        return Promise.all(this.#started.values());
+    }
 
     /** Start a space once while serving, trying again after a failed start. */
     space(space: Identifier<"space">): Promise<Space> {
@@ -1469,9 +1472,8 @@ export class Machine {
 
     /** Start the region's relay on a managed machine serving hostnames, at its region's relay. */
     async #startRelay(): Promise<ProcessRelay | undefined> {
-        // host none on a machine without hostnames, sockets or relay memory
-        const memory = this.#relayMemory;
-        const { hibernation } = this;
+        // host none on a machine without hostnames, sockets or memory
+        const { memory, hibernation } = this;
         if (!this.isServingHostnames || hibernation === undefined || memory === undefined) {
             return undefined;
         }

@@ -7,7 +7,6 @@ import {
     type Package,
     PackageMount,
     SpaceMount,
-    Status,
 } from "@destack/object";
 import {
     type Environment,
@@ -1058,20 +1057,21 @@ export class TestComputer implements AsyncDisposable {
 
             return (
                 row !== undefined &&
-                (Installation.isServed(row) || Status.progress(row) === "failed")
+                (Installation.isServed(row) || installation.progress(row) === "failed")
             );
         };
         await this.waitUntil(database, isDone, INSTALL_MILLISECONDS).catch(
             async (error: unknown) => {
-                const conditions = JSON.stringify((await read())?.conditions);
-                throw this.#failure(`${name} did not apply: ${conditions}`, error);
+                const row = await read();
+                const status = row === undefined ? "gone" : `${row.reason}: ${row.message}`;
+                throw this.#failure(`${name} did not apply: ${status}`, error);
             },
         );
 
-        // refuse an installation whose rollout failed for good, with its conditions
+        // refuse an installation whose rollout failed for good, with its reason
         const row = await read();
-        if (row !== undefined && Status.progress(row) === "failed") {
-            throw new TypeError(`'${name}' did not apply: '${Status.message(row)}'`);
+        if (row !== undefined && installation.progress(row) === "failed") {
+            throw new TypeError(`'${name}' did not apply: ${row.message}`);
         }
 
         // wait until no instance of it still starts, as a rollout's status waits for its pods
@@ -1091,18 +1091,12 @@ export class TestComputer implements AsyncDisposable {
                     .then(async () => (await this.machine.space(spaceId)).health.waitUp(deadline)),
             )
             .catch(async (error: unknown) => {
-                // name each installation not ready with its ready condition, beside the machine's reports
+                // list each installation not current with its reason, beside the machine's reports
                 const space = await this.machine.space(spaceId);
-                const rows = await space.database
-                    .select({
-                        name: installation.table.name,
-                        conditions: installation.table.conditions,
-                    })
-                    .from(installation.table);
+                const rows = await space.database.select().from(installation.table);
                 const unready = rows
-                    .map((row) => ({ name: row.name, ready: row.conditions["Ready"] }))
-                    .filter(({ ready }) => ready?.status !== "true")
-                    .map(({ name, ready }) => `${name}: ${ready?.reason} ${ready?.message}`);
+                    .filter((row) => installation.progress(row) !== "current")
+                    .map((row) => `${row.name}: ${row.reason} ${row.message}`);
                 const reports = this.captured().map((record) =>
                     String(record.attributes["exception.message"]),
                 );

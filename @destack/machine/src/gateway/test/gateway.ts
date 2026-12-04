@@ -212,19 +212,14 @@ export async function deployNotes(
             .select({ generation: installation.table.generation })
             .from(installation.table)
             .where(eq(installation.table.id, ids.notes));
-        const observed = {
-            status: "true" as const,
-            observedGeneration: present(installed, "the notes installation").generation,
-            message: "",
-            lastTransitionAt: now,
-        };
+        const { generation } = present(installed, "the notes installation");
         await transaction
             .update(installation.table)
             .set({
-                conditions: {
-                    Synced: { ...observed, reason: "ReconcileSuccess" },
-                    Ready: { ...observed, reason: "Deployed" },
-                },
+                observedGeneration: generation,
+                syncedGeneration: generation,
+                reason: null,
+                message: "",
             })
             .where(eq(installation.table.id, ids.notes));
         await transaction

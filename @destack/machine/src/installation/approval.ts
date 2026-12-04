@@ -84,7 +84,7 @@ export class Approval {
 
             // take its own waiting plan
             const installed = entry;
-            const isAwaiting = installed.conditions["Ready"]?.reason === AWAITING_APPROVAL;
+            const isAwaiting = installed.reason === AWAITING_APPROVAL;
             if (installed.plan !== null && isAwaiting) {
                 const { plan } = installed;
                 waiting.push({
@@ -98,7 +98,7 @@ export class Approval {
             // take the waiting plans of its managed, owned or bound resources
             for (const { object, row } of await readResources(view, resources, entry)) {
                 const plan = row.plan;
-                const isWaiting = row.conditions["Ready"]?.reason === AWAITING_APPROVAL;
+                const isWaiting = row.reason === AWAITING_APPROVAL;
                 if (isWaiting && plan !== null && !seen.has(row.id)) {
                     seen.add(row.id);
                     const address = Address.join(object.name, row.name);
@@ -317,7 +317,8 @@ export class Approval {
         const message = `waiting for approval of ${String(plan.steps.length)} steps`;
 
         return {
-            conditions: { Ready: { status: "false", reason: AWAITING_APPROVAL, message } },
+            reason: AWAITING_APPROVAL,
+            message,
             fields: { plan },
         };
     }

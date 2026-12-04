@@ -11,7 +11,6 @@ import {
     Deployment,
     installationRevision,
     InstallationRevision,
-    PROCESS_RUNTIME,
     Installation,
     type PackageRequirement,
     ObjectBindingKind,
@@ -54,7 +53,6 @@ import {
     ObjectType,
     CallKey,
     type CursorPage,
-    type MethodContext,
     Egress,
     Isolate,
     InstallationBinding,
@@ -66,7 +64,9 @@ import {
     type ProcedureRouter,
     Provisioned,
     SpaceMount,
-    Status,
+    changeRequest,
+    ObjectController,
+    type ResourceType,
 } from "@destack/object";
 import {
     AccessContext,
@@ -88,13 +88,14 @@ import {
     type Cursor,
     type DatabaseConnection,
     type Projection,
+    type Reconciliation,
     type Snapshot,
     type Transaction,
 } from "@destack/db/database";
 import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
 import { DeclarationReference } from "@destack/package/declare";
 import { Setting } from "@destack/setting";
-import { SettingValue } from "@destack/setting/object";
+import { setting, SettingValue } from "@destack/setting/object";
 import installationPackage from "@destack/installation/package";
 import {
     HostAddress,
@@ -128,6 +129,7 @@ import {
 import { BucketKind } from "@destack/bucket";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import { ResourceContext } from "@destack/resource/context";
+import { Entitlement } from "@destack/finance/object";
 import {
     Bookmark,
     type ObjectClient,
@@ -172,6 +174,8 @@ import { serveS3 } from "../resource/s3.ts";
 import { ProviderIndex } from "../resource/resource.ts";
 import { SpaceTransfer } from "../transfer/transfer.ts";
 import { stopInstances } from "../deployment/deployment.ts";
+import { Approval } from "../installation/approval.ts";
+import { InstallationController } from "../installation/controller.ts";
 import type { SpaceRole } from "./placement.ts";
 import type { OtlpSignal } from "@destack/telemetry/otlp";
 import { Gateway } from "../gateway/index.ts";
@@ -267,7 +271,12 @@ interface InstallationRun {
               /** What renders its views in the store's process, absent without client views. */
               readonly views: WorkloadImplementation["view"];
           }
-        | { readonly kind: "isolate"; readonly isolate: Isolate }
+        | {
+              readonly kind: "isolate";
+              readonly isolate: Isolate;
+              /** What renders a trusted package's views in the store's process. */
+              readonly views: WorkloadImplementation["view"];
+          }
         | {
               readonly kind: "failed";
               readonly reason: Extract<ServingReason, "LoadFailed" | "StartFailed">;
@@ -452,6 +461,9 @@ export class Space {
                             resources: new ResourceContext().bind(machineSpace, space),
                             callKey: () => space.callKey(),
                             ...(machine.alarm === undefined ? {} : { alarm: machine.alarm }),
+                            ...(machine.memory === undefined
+                                ? {}
+                                : { ephemeral: machine.memory(id) }),
                             serverOptions: (handle) => ({
                                 environment,
                                 authenticate: (request) =>
@@ -522,7 +534,7 @@ export class Space {
                     },
                     external: volume.graphs(this.builds),
                     controllers: [
-                        () => this.controller(),
+                        (store) => this.controller(store),
                         () => this.builds.cache.controller(),
                         ...(isMetered
                             ? [
@@ -759,19 +771,19 @@ export class Space {
     }
 
     /** Read the space's live installations and what each one's targeted revision requires. */
-    async requirements(call: Pick<MethodContext, "read">): Promise<{
+    async requirements(reader: Pick<Snapshot, "read">): Promise<{
         readonly installed: readonly Installation[];
         readonly requirements: readonly PackageRequirement[];
     }> {
         // read the live installations and their targeted revisions
-        const rows = await call.read(installation.table).findMany({ where: { scope: this.id } });
+        const rows = await reader.read(installation.table).findMany({ where: { scope: this.id } });
         const installed = rows.filter((row) => row.deletedAt === null);
 
         // read the targeted revisions' requirements
         const targeted = installed.flatMap((row) =>
             row.targetRevision === null ? [] : [row.targetRevision.id],
         );
-        const revisions = await call
+        const revisions = await reader
             .read(installationRevision.table)
             .findMany({ where: { id: { in: targeted } } });
 
@@ -874,13 +886,13 @@ export class Space {
         // resolve each space setting the build declares for the installation
         const target = { scope: this.id, installation: installationId };
         const declared = await Setting.list(reader);
-        const placed = declared.filter((setting) => setting.definition.scope === "space");
+        const placed = declared.filter((each) => each.definition.scope === "space");
         const resolved = await Promise.all(
-            placed.map(async (setting): Promise<[string, JsonValue]> => [
-                DeclarationReference.key(setting.reference),
+            placed.map(async (each): Promise<[string, JsonValue]> => [
+                DeclarationReference.key(each.reference),
                 schema
                     .json()
-                    .parse(await SettingValue.resolve(connection.snapshot(), setting, target)),
+                    .parse(await SettingValue.resolve(connection.snapshot(), each, target)),
             ]),
         );
 
@@ -1427,7 +1439,9 @@ export class Space {
             installed.flatMap(({ installation: row }, index) => {
                 const outcome = runs.get(present(keys[index], "the installation's key"))?.outcome;
 
-                return outcome?.kind === "server" && outcome.views !== undefined
+                return outcome !== undefined &&
+                    outcome.kind !== "failed" &&
+                    outcome.views !== undefined
                     ? [[row.id, outcome.views] as const]
                     : [];
             }),
@@ -1436,23 +1450,129 @@ export class Space {
         return { servers, isolates, serving };
     }
 
-    /** Build the controller applying the space's installed set at each start and change of it. */
-    controller(): Controller<typeof Scope.table> {
+    /** Build the controller applying the space's installations at each start and change of them. */
+    controller(store: ObjectStore): Controller<typeof Scope.table> {
+        // watch the resources this machine provides the space, whose readiness deploys wait for
+        const resources = this.#provided().map((object) => ({
+            table: object.table,
+            fields: [
+                "reference",
+                "appliedStates",
+                "drainingStates",
+                "plan",
+                "syncedGeneration",
+                "managerInstallationId",
+                "detachedAt",
+            ],
+        }));
+
         return {
-            name: "destack.space.serve",
+            name: "destack.space.apply",
             table: Scope.table,
             when: { scope: this.id },
-            // apply again as the installed set or the main database's status move
+            // apply again as the plan targets, the space serves, or what deploys wait for moves
             reads: [
                 {
                     table: installation.table,
-                    fields: ["status", "deletedAt", "allowed", "conditions"],
+                    fields: [
+                        "plannedGeneration",
+                        "targetRevisionId",
+                        "servedRevisionId",
+                        "deletedAt",
+                    ],
                 },
-                { table: installation.table, fields: ["targetRevisionId", "appliedRevisionId"] },
                 { table: database.table, fields: ["appliedStates"] },
-            ].map((watch) => ({ ...watch, isObserving: true, keys: () => [{ scope: this.id }] })),
-            reconcile: () => this.reconcile(),
+                { table: setting.table, fields: ["value"] },
+                { table: changeRequest.table, fields: ["state"] },
+                { table: deployment.table, fields: ["status"] },
+                // the approval risk, and the account's plan, whose rows lie in its home
+                { table: accountObject.space.table, fields: ["approval"], on: { scope: "id" } },
+                ...Entitlement.watches.map(({ table, fields }) => ({
+                    table,
+                    fields,
+                    isListing: true,
+                })),
+                ...resources,
+            ].map((watch) => ({ ...watch, isObserving: true })),
+            reconcile: (_rows, reconciliation) => this.apply(store, reconciliation),
         };
+    }
+
+    /** Deploy the revisions the plan targets on a primary, then serve them in this start. */
+    async apply(store: ObjectStore, reconciliation: Reconciliation): Promise<void> {
+        // deploy, serving what deployed even when one failed
+        const serving = present(this.#start, `the serving of ${this.id}`);
+        const failures =
+            serving.role === "primary"
+                ? await this.machine.scope.span("destack.space.apply.deploy", {}, () =>
+                      this.#deploy(store, reconciliation),
+                  )
+                : [];
+        await this.#reconcile();
+
+        // fail the pass by the first failure, its reason telling the loop whether to retry
+        const [failure] = failures;
+        if (failure !== undefined) {
+            throw failure;
+        }
+    }
+
+    /** Deploy each planned installation, the automatic ones first, answering transient failures. */
+    async #deploy(store: ObjectStore, reconciliation: Reconciliation): Promise<Error[]> {
+        // read the planned installations, the ones others require first
+        const rows = await store.database
+            .snapshot()
+            .read(installation.table)
+            .findMany({ where: { scope: this.id } });
+        const ordered = rows
+            .filter((row) => Installation.isPlanned(row))
+            .toSorted(
+                (left, right) => Number(left.kind === "manual") - Number(right.kind === "manual"),
+            );
+
+        // deploy each one
+        const context = ObjectController.context(store, installation, ordered, reconciliation);
+        const resources = this.#provided();
+        const failures: Error[] = [];
+        for (const row of ordered) {
+            // deploy it, then ask for the approval its plan waits on
+            try {
+                await context.mutate([installation.call("deploy", installation.target(row))]);
+                const current = await store.database
+                    .snapshot()
+                    .read(installation.table)
+                    .findFirst({ where: { id: row.id } });
+                if (current !== undefined) {
+                    const waiting = await Approval.of(
+                        store.database.snapshot(),
+                        resources,
+                        current,
+                    );
+                    await waiting.request(current, context);
+                }
+            }
+            // record a lasting failure, and collect a transient one to retry
+            catch (error) {
+                const failure = await InstallationController.fail(
+                    error,
+                    row,
+                    context,
+                    this.machine.scope,
+                );
+                if (failure !== undefined) {
+                    failures.push(failure);
+                }
+            }
+        }
+
+        return failures;
+    }
+
+    /** List the resource types this machine provides the space. */
+    #provided(): ResourceType<typeof accountObject.space>[] {
+        return this.volume.providers.flatMap((provider) =>
+            "connect" in provider ? [] : [provider.object],
+        );
     }
 
     /** Serve an installed set in this start, recording what it serves of each installation. */
@@ -1593,8 +1713,7 @@ export class Space {
                 const isBound =
                     entry.targetRevision !== null &&
                     declared.has(entry.targetRevision.id) &&
-                    Status.isCurrent(entry, "Bound") &&
-                    entry.conditions["Bound"]?.status === "true";
+                    Installation.isBound(entry);
                 const revision = isBound ? entry.targetRevision : entry.appliedRevision;
 
                 return revision === null ? [] : [{ installation: entry, revisionId: revision.id }];
@@ -1677,17 +1796,7 @@ export class Space {
                 this.#activate(row, revisionId, isLent, AbortSignal.any([signal, stopped]));
 
             // render its views in the store's process too, on the store's memory databases
-            const views = await this.machine.scope.span(
-                "destack.space.serve.views",
-                {},
-                async () => {
-                    const workload = await this.machine.views(image);
-
-                    return workload === undefined
-                        ? undefined
-                        : (await workload.start({ ...run.context, server: context })).view;
-                },
-            );
+            const views = await this.#startViews(image, context, run.context);
 
             return { kind: "server", server: stored.at({ ...context, activation }), views };
         }
@@ -1702,8 +1811,29 @@ export class Space {
                 connections,
             );
 
-            return { kind: "isolate", isolate: this.#isolate(row, context, declarations) };
+            // render a trusted package's views in the store's process, as a server's
+            const views =
+                load.kind === "host"
+                    ? await this.#startViews(image, context, run.context)
+                    : undefined;
+
+            return { kind: "isolate", isolate: this.#isolate(row, context, declarations), views };
         }
+    }
+
+    /** Start the views of an image in the store's process, absent without client views. */
+    #startViews(
+        image: Digest,
+        server: ServerContext,
+        context: WorkloadContext,
+    ): Promise<WorkloadImplementation["view"]> {
+        return this.machine.scope.span("destack.space.serve.views", {}, async () => {
+            const workload = await this.machine.views(image);
+
+            return workload === undefined
+                ? undefined
+                : (await workload.start({ ...context, server })).view;
+        });
     }
 
     /** Activate an installation once it applied its revision and has any grant it borrows by. */
@@ -1904,24 +2034,6 @@ export class Space {
         handle: Pick<Package, "resources">,
         bindings: readonly Binding[],
     ): Promise<EgressCaller> {
-        // read the process deployment the store runs the installation's server as
-        const [deployed] = await this.database
-            .snapshot()
-            .read(deployment.table)
-            .findMany({
-                where: {
-                    ...Deployment.live(),
-                    scope: Installation.space(row),
-                    installation: { id: row.id },
-                    installationRevision: {
-                        id: present(row.targetRevision, `the revision of ${row.name}`).id,
-                    },
-                    runtime: PROCESS_RUNTIME,
-                },
-                limit: 1,
-            });
-        const served = present(deployed, `the process deployment of ${row.name}`);
-
         // take the served revision's bindings to targets here, and the resources they target
         const local = bindings.filter((each) => each.targetSpaceId === null);
         const provided = this.volume.providers.filter(
@@ -1994,7 +2106,10 @@ export class Space {
             installationId: row.id,
             resources: resources.flat(),
             installations,
-            runs: { kind: "store", deploymentId: served.id },
+            runs: {
+                kind: "store",
+                revisionId: present(row.targetRevision, `the revision of ${row.name}`).id,
+            },
         };
     }
 
@@ -2778,7 +2893,7 @@ export class Space {
     }
 
     /** Apply a primary's installed set in place, then report whether it serves each revision. */
-    async reconcile(): Promise<void> {
+    async #reconcile(): Promise<void> {
         // apply a primary's installed set in this start, recording its served revisions
         const serving = present(this.#start, `the serving of ${this.id}`);
         let unavailable: readonly Digest[] = [];
@@ -2892,40 +3007,30 @@ export class Space {
             return ["up", "it follows its primary as standby"];
         }
 
-        // read the installations with their conditions
+        // read the installations with their status
         const snapshot = this.database.snapshot();
         const rows = await snapshot
             .read(installation.table)
             .findMany({ where: { scope: this.id } });
         const lagging = rows.find(
-            (row) => Installation.servingFailure(row) === undefined && !Installation.isServed(row),
+            (row) => !Installation.isRefused(row) && !Installation.isServed(row),
         );
 
-        // wait for a first installation, then for each to serve its revision, naming its open condition
+        // wait for a first installation, then for each to serve its revision, with its reason
         if (rows.length === 0) {
             return ["starting", "no installation is applied yet"];
         } else if (lagging !== undefined) {
             const installed = lagging.name;
-            const open = Object.entries(lagging.conditions).find(
-                ([, condition]) => condition.status !== "true",
-            );
-            const condition =
-                open === undefined ? "" : `: ${open[0]} ${open[1].reason}, ${open[1].message}`;
+            const { reason, message } = lagging;
+            const why = reason === null ? "" : `: ${reason}, ${message}`;
 
-            return [
-                "starting",
-                `installation ${installed} does not serve its revision yet${condition}`,
-            ];
+            return ["starting", `installation ${installed} does not serve its revision yet${why}`];
         }
-        // serve the rest, naming each installation the space fails to serve
+        // serve the rest, listing each installation the space fails to serve
         else {
-            const failed = rows.flatMap((row) => {
-                const failure = Installation.servingFailure(row);
-
-                return failure === undefined
-                    ? []
-                    : [`${row.name} (${failure.reason}: ${failure.message})`];
-            });
+            const failed = rows
+                .filter((row) => Installation.isRefused(row))
+                .map((row) => `${row.name} (${row.reason}: ${row.message})`);
 
             return [
                 "up",
@@ -3014,7 +3119,7 @@ export class Space {
 
             return (
                 installed !== undefined &&
-                Status.progress(installed) === "current" &&
+                installation.progress(installed) === "current" &&
                 Installation.isServed(installed)
             );
         }, signal);
