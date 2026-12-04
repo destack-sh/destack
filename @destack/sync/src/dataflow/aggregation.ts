@@ -169,7 +169,9 @@ export class Aggregation extends Pipeline {
                 const group = node.rowGroup(resolved, value);
                 const name = JSON.stringify(group);
                 if (!this.tallies.has(name) && sign < 0) {
-                    throw new TypeError(`tally of '${node.name}' lost group '${name}'`);
+                    throw new TypeError(
+                        `tally of '${node.name}' lost group '${name}' at change ${change.sequence}, counted at ${sequence}`,
+                    );
                 }
                 this.#note(name, group);
                 const tally = this.#tally(name, group, sequence);
