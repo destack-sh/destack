@@ -2,7 +2,8 @@ import { type Environment, MemoryWebSocket } from "@destack/environment";
 import { MemoryNavigation } from "@destack/environment/browser";
 import { ViewScreen } from "@destack/package/manifest";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
-import { account, claim, space, User } from "@destack/account/object";
+import { account, claim, space, User, user } from "@destack/account/object";
+import { SOURCE_LOCALE } from "@destack/locale";
 import { MemoryBucket } from "@destack/bucket";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalKeyring } from "@destack/identity";
@@ -19,7 +20,7 @@ import { PackageVersion } from "@destack/package";
 import settingPackage from "@destack/setting/package";
 import { WasmClient } from "@destack/db/browser";
 import { SqliteDatabase } from "@destack/db/sqlite";
-import { call, CallKey, CallStep, ObjectType, Package } from "@destack/object";
+import { call, CallKey, CallStep, ObjectType, Package, Published } from "@destack/object";
 import { ObjectConnection, ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Digest, type JsonValue, nth, present, type schema } from "@destack/schema";
@@ -56,6 +57,15 @@ const PREVIEW_ACCOUNT = "account-01996ab0-0000-7000-8000-00000000e003";
 
 /** The previewing person. */
 const PREVIEW_USER = "user-01996ab0-0000-7000-8000-00000000e004";
+
+/** The previewing person's name, after the fixtures' handle. */
+const PREVIEW_NAME = "Example";
+
+/** The previewing person's email, the fixtures' owner's. */
+const PREVIEW_EMAIL = "example@example.test";
+
+/** The previewing person's time zone, the fixtures' people's. */
+const PREVIEW_TIME_ZONE = "Europe/Vienna";
 
 /** The installation serving the previewed view. */
 const PREVIEW_INSTALLATION = "installation-01996ab0-0000-7000-8000-00000000e005";
@@ -167,10 +177,15 @@ export class Preview {
         // close what the preview opens in reverse once the signal aborts
         const lifetime = Preview.#disposedOn(signal);
 
-        // serve the settings, the names the preview claims and the view's types, as the universe serves every published type
-        const served = objects.filter((object) => object.package.id !== settingPackage.id);
+        // serve the settings, the claims and the people, then the view's other types the universe holds
+        const always = [claim, user];
+        const served = Preview.#universal(objects).filter(
+            (object) =>
+                object.package.id !== settingPackage.id &&
+                !always.some((other) => other.same(object)),
+        );
         const memory = await Preview.#memory(
-            [settingPackage, ...Preview.#packages([claim, ...served])],
+            [settingPackage, ...Preview.#packages([...always, ...served])],
             environment,
             lifetime,
         );
@@ -187,6 +202,7 @@ export class Preview {
         // create the person's scope as a person is born, opening it as a browser does on its device
         const preview = new Preview(person, objects, universe, lifetime);
         await preview.#create(person, User.creation());
+        await preview.#signUp();
         const own = Object.values(DeviceRole.objects([], ["user"]));
         preview.clients.set(person.id, await preview.replica(universe, person.id, own));
 
@@ -311,15 +327,23 @@ export class Preview {
 
     /** Open the person's replica of a scope the view reaches later. */
     async reach(scope: string, closing: AbortSignal): Promise<DeviceReplica> {
-        // open the universe at its home and another space at a new home
-        const opened = this.objects.filter((object) => object.livesInType(space));
+        // open the universe's types at its home, else a space's types at a new home
         const reached = Preview.#disposedOn(closing);
-        const home =
-            scope === Scope.universe.id
-                ? this.universe
-                : await this.#home(scope, space, opened, reached);
+        if (scope === Scope.universe.id) {
+            const opened = [
+                user,
+                ...Preview.#universal(this.objects).filter((object) => !object.same(user)),
+            ];
 
-        return await this.replica(home, scope, opened, reached);
+            return await this.replica(this.universe, scope, opened, reached);
+        }
+        // open another space
+        else {
+            const opened = this.objects.filter((object) => object.livesInType(space));
+            const home = await this.#home(scope, space, opened, reached);
+
+            return await this.replica(home, scope, opened, reached);
+        }
     }
 
     /** Make a scenario's call as the person, at the home of the scope with its type. */
@@ -444,6 +468,32 @@ export class Preview {
             );
             await authorization.create(reference, creation);
         });
+    }
+
+    /** Sign the person up at the universe's home, writing their row. */
+    async #signUp(): Promise<void> {
+        // write the person's row through the universe's log, as its replicas follow
+        const person = {
+            id: PREVIEW_USER,
+            name: PREVIEW_NAME,
+            email: PREVIEW_EMAIL,
+            timeZone: PREVIEW_TIME_ZONE,
+            locale: SOURCE_LOCALE,
+        };
+        const now = this.universe.environment.clock.now();
+        await this.universe.database.commit(
+            async (transaction) => await User.signUp(transaction, person, PREVIEW_HOME, now),
+        );
+    }
+
+    /** Pick the types the universe holds: its own, any-scope ones, and those published to it. */
+    static #universal(objects: readonly ObjectType[]): ObjectType[] {
+        return objects.filter(
+            (object) =>
+                object.isGlobal ||
+                object.scopes.length === 0 ||
+                (Published.is(object) && Published.of(object).to === "universe"),
+        );
     }
 
     /** Group object types into a handle per package declaring them, which a home serves. */
