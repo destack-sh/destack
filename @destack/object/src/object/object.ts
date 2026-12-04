@@ -5041,6 +5041,15 @@ export type TextFieldName<Fields extends Readonly<Record<string, Field>>> = {
     [Name in keyof Fields & string]: Fields[Name] extends TextField ? Name : never;
 }[keyof Fields & string];
 
+/** The names of the fields an update writes as merge patches. */
+export type PatchedFieldName<Fields extends Readonly<Record<string, Field>>> = {
+    [Name in keyof Fields & string]: Fields[Name] extends Field<infer Configuration>
+        ? Configuration["patched"] extends true
+            ? Name
+            : never
+        : never;
+}[keyof Fields & string];
+
 /** The values of the rollup fields: a count always, another measure absent without objects. */
 export type RollupValues<Fields extends Readonly<Record<string, Field>>> = {
     readonly [

@@ -356,6 +356,8 @@ export interface FieldConfiguration {
     readonly local: boolean;
     /** The state machine the value follows, none for a field that follows none. */
     readonly machine: StateMachine | undefined;
+    /** Whether an update writes the value as a merge patch. */
+    readonly patched: boolean;
 }
 
 /** A field's flags as the values it stores, each typed by its signature's flag. */
@@ -406,6 +408,7 @@ type FieldConfigurationOf<
     readonly machine: Options extends { readonly machine: infer Machine extends StateMachine }
         ? Machine
         : undefined;
+    readonly patched: Options extends { readonly patched: infer Flag } ? Flag : false;
 };
 
 /** A field of a declared signature, each absent flag at its default. */
@@ -437,6 +440,7 @@ type FlagConfiguration<Configuration extends FieldConfiguration, Flags extends F
     readonly open: Configuration["open"];
     readonly local: Configuration["local"];
     readonly machine: Configuration["machine"];
+    readonly patched: Configuration["patched"];
 };
 
 /** What a structured value keeps alive. */
@@ -1973,15 +1977,26 @@ export const field = {
         return new StateField(machine);
     },
 
-    /** A structured value validated by a schema, keeping alive the blobs at a path in it. */
-    json<Value extends JsonValue>(validator: schema.Schema<Value>, options?: JsonOptions) {
-        return options === undefined
-            ? Field.required({ builder: "json", arguments: [validator] }, (name) =>
-                  json(name, validator),
-              )
-            : Field.required({ builder: "json", arguments: [validator, options] }, (name) =>
-                  json(name, validator, { blobs: options.blobs }),
-              );
+    /** A structured value validated by a schema, which an update merge patches. */
+    json<Value extends JsonValue>(
+        validator: schema.Schema<Value>,
+        options?: JsonOptions,
+    ): FieldOf<{ value: Value; patched: true }> {
+        // build the column, keeping alive the blobs at a path in it
+        const source: FieldSource = {
+            builder: "json",
+            arguments: options === undefined ? [validator] : [validator, options],
+        };
+        const build: BuildColumn<Value> = (name) =>
+            options === undefined
+                ? json(name, validator)
+                : json(name, validator, { blobs: options.blobs });
+
+        return new Field<FieldConfigurationOf<{ value: Value; patched: true }>>({
+            source,
+            build,
+            ...WRITTEN,
+        });
     },
 
     /** A message the declaring package's catalogs translate, with its identifier and source. */
