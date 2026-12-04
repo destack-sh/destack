@@ -9,3 +9,12 @@ export const page = defineView({
     audience: "anyone",
     component: () => import("./page.tsx"),
 });
+
+/** A static page about the viewer. */
+export const site = defineView({
+    name: "site",
+    title: t`Site`,
+    audience: "anyone",
+    component: () => import("./site.tsx"),
+    render: { mode: "static", origin: "https://viewer.example", pages: () => import("./pages.ts") },
+});
