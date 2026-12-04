@@ -16,6 +16,7 @@ import { Denial } from "@destack/access";
 export const ObjectError = defineErrorFamily({
     reasons: {
         // not found
+        ADDRESS_NOT_FOUND: {},
         BINDING_NOT_FOUND: {},
         BRANCH_NOT_FOUND: {},
         CONNECTION_NOT_FOUND: {},
@@ -30,10 +31,12 @@ export const ObjectError = defineErrorFamily({
         PUBLICATION_NOT_FOUND: {},
         REFERENCE_NOT_FOUND: {},
         ROUTE_NOT_FOUND: {},
+        SCREEN_NOT_FOUND: {},
         SCOPE_NOT_FOUND: {},
         SCOPE_OUTSIDE_REQUEST_NOT_FOUND: {},
         SOCKET_HANDLER_NOT_FOUND: {},
         TYPE_NOT_FOUND: {},
+        VIEW_NOT_FOUND: {},
 
         // exists
         ID_EXISTS: {},
@@ -46,6 +49,7 @@ export const ObjectError = defineErrorFamily({
         REVISION_CONFLICT: {},
 
         // invalid
+        ADDRESS_INVALID: {},
         AGGREGATE_AT_POSITION_INVALID: {},
         APPROVERS_INVALID: {},
         ARCHIVE_INVALID: {},

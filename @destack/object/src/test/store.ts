@@ -31,6 +31,7 @@ import {
 import { EphemeralStorage } from "../server/ephemeral.ts";
 import type { TestTelemetry } from "@destack/telemetry/test";
 import { type MemoryStoreOptions, ObjectStore } from "../server/store.ts";
+import type { Isolate } from "../hook/isolate.ts";
 import objectPackage from "../package.ts";
 import { TestBearer } from "./bearer.ts";
 import { TestCaller, type TestScope } from "./caller.ts";
@@ -94,6 +95,8 @@ export interface TestObjectStoreOptions {
     readonly publisher?: (scope: string) => Publisher;
     /** Open the release of a package a scope runs, none by default. */
     readonly release?: ObjectStore["release"];
+    /** The installations whose packages run here without a workload, none by default. */
+    readonly isolates?: readonly Isolate[];
 }
 
 /** An object store serving packages in one space over a test database, called as its users. */
@@ -313,6 +316,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
             ...(ephemeral === undefined ? {} : { ephemeral }),
             ...(options.publisher === undefined ? {} : { publisher: options.publisher }),
             ...(options.release === undefined ? {} : { release: options.release }),
+            ...(options.isolates === undefined ? {} : { isolates: options.isolates }),
             environment,
         });
 

@@ -17,6 +17,7 @@ import {
     controlled,
     definePackage,
     shareable,
+    type Location,
 } from "../index.ts";
 import {
     TestObjectStore,
@@ -1605,3 +1606,248 @@ async function openClient(world: Environment, name: Identifier<"user">, remote: 
 
     return client;
 }
+
+/** The handle of the addresses package. */
+const ADDRESSES = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000f8",
+    name: "@example/addresses",
+    version: "2026.9.0",
+});
+
+/** The fields of a type addressed by its name. */
+const NAMED = { name: field.string(schema.string().min(1)) };
+
+/** A tag of a space, addressed by its name. */
+const tag = defineObject(
+    {
+        name: "tag",
+        plural: "tags",
+        title: t`${plural(argument("count"), { one: "Tag", other: "Tags" })}`,
+        scope: space,
+        key: "name",
+        fields: NAMED,
+        traits: [shareable({})],
+    },
+    undefined,
+    { package: ADDRESSES },
+);
+
+/** A badge of a space, addressed by its name as tags are. */
+const badge = defineObject(
+    {
+        name: "badge",
+        plural: "badges",
+        title: t`${plural(argument("count"), { one: "Badge", other: "Badges" })}`,
+        scope: space,
+        key: "name",
+        fields: NAMED,
+        traits: [shareable({})],
+    },
+    undefined,
+    { package: ADDRESSES },
+);
+
+/** A memo of a space, addressed by its identifier alone. */
+const memo = defineObject(
+    {
+        name: "memo",
+        plural: "memos",
+        title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        traits: [shareable({})],
+    },
+    undefined,
+    { package: ADDRESSES },
+);
+
+/** The package of tags, badges and memos. */
+const addressesPackage = definePackage(
+    { ...testIdentity, objects: [tag, badge, memo] },
+    { package: ADDRESSES },
+);
+
+/** The module an app's editor view mounts. */
+const EDITOR_ENTRY = "browser/editor.js";
+
+/** Serve an app installed under a name, whose build compiles an editor of memos at a screen. */
+async function editorApp(
+    name: string,
+    installation: string,
+    screen: { readonly path: string; readonly priority: "default" | "option" },
+    categories: readonly "main"[],
+    environment: Environment,
+): Promise<Isolate> {
+    // compile the editor into the app's browser output
+    const version = PackageVersion.parse({
+        ...ADDRESSES,
+        id: OTHER_PACKAGE,
+        name: `@example/${name}`,
+    });
+    const editor = {
+        entrypoint: EDITOR_ENTRY,
+        stylesheets: [],
+        sandbox: {},
+        screens: [{ ...screen, objects: { memo: { packageId: ADDRESSES.id, type: "memo" } } }],
+        opens: [],
+        categories: [...categories],
+        audience: "person" as const,
+        packages: [],
+        render: { mode: "client" as const },
+    };
+    const build = await MemoryBuild.of(version, [], environment.crypto, {
+        files: new Map([[EDITOR_ENTRY, new TextEncoder().encode("export {};\n")]]),
+        outputs: {
+            browser: {
+                runtime: "browser",
+                emit: true,
+                workloads: {},
+                views: { editor },
+                directory: "browser",
+                exports: {},
+                peers: {},
+            },
+        },
+    });
+
+    // serve it isolated, under its name
+    const server = {
+        ...(await testServerContext(version, spaceId, environment)),
+        installation: schema.identifier("installation").parse(installation),
+        name,
+        build,
+    };
+
+    return new Isolate({
+        server,
+        declarations: [],
+        send: () => Promise.reject(new TypeError(`'${name}' has no hooks`)),
+    });
+}
+
+test("resolve, page and address a space's paths", async () => {
+    // serve the addresses beside two apps editing memos, writer's the stronger screen and main
+    const simulation = testSimulation();
+    const world = simulation.environment("apps");
+    const writerId = "installation-019f5530-8000-7000-8000-00000000f101";
+    const sketchId = "installation-019f5530-8000-7000-8000-00000000f102";
+    await using objects = await TestObjectStore.open({
+        packages: [addressesPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        simulation,
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+        isolates: [
+            await editorApp(
+                "writer",
+                writerId,
+                { path: "/:memo", priority: "default" },
+                ["main"],
+                world,
+            ),
+            await editorApp(
+                "sketch",
+                sketchId,
+                { path: "/memos/:memo", priority: "option" },
+                [],
+                world,
+            ),
+        ],
+    });
+
+    // store a tag, a tag and a badge sharing a name, and a memo
+    const alice = objects.as(users.alice).client(addressesPackage);
+    const scope = objects.scope;
+    const urgent = await alice.tag.create({ spaceId: scope, name: "urgent" });
+    await alice.tag.create({ spaceId: scope, name: "shared" });
+    await alice.badge.create({ spaceId: scope, name: "shared" });
+    const packing = await alice.memo.create({ spaceId: scope, text: "Packing list" });
+
+    // resolve each kind of path as alice
+    const context = userContext(users.alice, scope, { environment: objects.environment });
+    const { store } = objects;
+    const at = (id: string, type: ObjectType) => ({ ...type.typeReference, scope, id });
+    const writer = principal.installation.reference(scope, writerId);
+    const sketch = principal.installation.reference(scope, sketchId);
+    const located = (path: [string, ...string[]]) =>
+        refusal(store.resolve(scope, path, {}, context));
+    expect(
+        await Promise.all([
+            store.resolve(scope, ["writer"], { tab: "recent" }, context),
+            store.resolve(scope, ["writer", "editor", "drafts", "today"], {}, context),
+            store.resolve(scope, ["urgent"], {}, context),
+            store.resolve(scope, [packing.id], {}, context),
+        ]),
+    ).toEqual([
+        { object: writer, view: null, path: "/", state: { tab: "recent" } },
+        { object: writer, view: "editor", path: "/drafts/today", state: {} },
+        { object: at(urgent.id, tag), view: null, path: "/", state: {} },
+        { object: at(packing.id, memo), view: null, path: "/", state: {} },
+    ]);
+
+    // refuse a path naming nothing, a name two types hold, and a path below an object
+    expect(
+        await Promise.all([located(["nowhere"]), located(["shared"]), located(["urgent", "more"])]),
+    ).toEqual([
+        [
+            "NOT_FOUND",
+            "ADDRESS_NOT_FOUND",
+            `address 'nowhere' of '${scope}' not found: no installation or object of that name`,
+        ],
+        [
+            "BAD_REQUEST",
+            "ADDRESS_INVALID",
+            "address 'shared' is invalid: names objects of 'tag, badge', so use a typed identifier",
+        ],
+        [
+            "NOT_FOUND",
+            "ADDRESS_NOT_FOUND",
+            `address 'urgent/more' of '${scope}' not found: nothing lies below 'urgent'`,
+        ],
+    ]);
+
+    // open the memo at the strongest screen and an app at its main view
+    const memoAt = { object: at(packing.id, memo), view: null, path: "/", state: {} };
+    const paged = (location: Location) => refusal(store.page(scope, location, context));
+    expect(
+        await Promise.all([
+            store.page(scope, memoAt, context),
+            store.page(scope, { ...memoAt, object: writer }, context),
+        ]),
+    ).toEqual([
+        { installation: "writer", view: "editor", path: `/${packing.id}` },
+        { installation: "writer", view: "editor", path: "/" },
+    ]);
+
+    // refuse a view two apps serve, an app without a main view, and a view an app lacks
+    expect(
+        await Promise.all([
+            paged({ ...memoAt, view: "editor" }),
+            paged({ ...memoAt, object: sketch }),
+            paged({ ...memoAt, object: writer, view: "board" }),
+        ]),
+    ).toEqual([
+        [
+            "BAD_REQUEST",
+            "VIEW_INVALID",
+            "view 'editor' is invalid: served by installations 'sketch', 'writer'",
+        ],
+        ["NOT_FOUND", "VIEW_NOT_FOUND", "main view of 'sketch' not found"],
+        ["NOT_FOUND", "VIEW_NOT_FOUND", "view 'board' of 'writer' not found"],
+    ]);
+
+    // address each location
+    const locations: Location[] = [
+        { object: at(urgent.id, tag), view: null, path: "/", state: {} },
+        memoAt,
+        { object: writer, view: null, path: "/drafts/today", state: {} },
+        { object: writer, view: "editor", path: "/drafts", state: {} },
+    ];
+    expect(
+        await Promise.all(locations.map((location) => store.address(scope, location, context))),
+    ).toEqual([
+        ["urgent"],
+        [packing.id],
+        ["writer", "drafts", "today"],
+        ["writer", "editor", "drafts"],
+    ]);
+});

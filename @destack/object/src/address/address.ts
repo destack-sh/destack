@@ -1,4 +1,5 @@
 import { DeclarationName } from "@destack/package";
+import { InstallationName } from "../installation/name.ts";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 
@@ -69,7 +70,7 @@ export interface AddressParts {
 }
 
 /** What a person looks at: an object, its view, the path below that, and the view's state. */
-export const Location = schema.object({
+const location = schema.object({
     /** The object: an account, a space, an installation, a saved view or a task. */
     object: ObjectReference,
     /** The view showing it, null for its installation's main view or its strongest screen. */
@@ -79,5 +80,28 @@ export const Location = schema.object({
     /** The view's own state, as its query writes it. */
     state: schema.record(schema.string(), schema.string()),
 });
+
+/** What a person looks at: an object, its view, the path below that, and the view's state. */
+export const Location = Object.assign(location, {
+    /** Locate an object alone, at no view, with the state its address carries. */
+    of(
+        object: ObjectReference,
+        state: Readonly<Record<string, string>> = {},
+    ): schema.Infer<typeof location> {
+        return { object, view: null, path: "/", state };
+    },
+});
 /** What a person looks at. */
 export type Location = schema.Infer<typeof Location>;
+
+/** The page that shows a location: an installation's view and the path below it. */
+export const ViewPage = schema.object({
+    /** The installation's name in its space. */
+    installation: InstallationName,
+    /** The view's name. */
+    view: DeclarationName,
+    /** The path below the view. */
+    path: schema.string().regex(/^\/[^?#]*$/u),
+});
+/** The page that shows a location. */
+export type ViewPage = schema.Infer<typeof ViewPage>;

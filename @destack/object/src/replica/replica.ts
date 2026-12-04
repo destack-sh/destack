@@ -1,6 +1,7 @@
 import { schema } from "@destack/schema";
 import { DeclarationName, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
+import { Location, ViewPage } from "../address/address.ts";
 import { Expression, Condition, OrderBy, Scalar, type FindOptions, LogPosition } from "@destack/db";
 import { eventIterator, Procedure } from "../procedure/index.ts";
 import {
@@ -389,6 +390,53 @@ export const storeProcedures = {
                 packages: schema.array(PackageImplementationDescription),
             }),
         ),
+    resolve: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "identity",
+        permission: "rows",
+        audit: false,
+    })
+        .input(
+            schema.object({
+                /** The space whose path to resolve. */
+                scope: schema.string().min(1),
+                /** The segments below the space, such as `["notes", "editor", "groceries"]`. */
+                path: schema.array(schema.string().min(1)).min(1),
+                /** The view's state, as the address's query writes it. */
+                state: schema.record(schema.string(), schema.string()),
+            }),
+        )
+        .output(Location),
+    page: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "identity",
+        permission: "rows",
+        audit: false,
+    })
+        .input(
+            schema.object({
+                /** The space showing the location. */
+                scope: schema.string().min(1),
+                /** The location: an installation, else an object in a view or its strongest. */
+                location: Location,
+            }),
+        )
+        .output(ViewPage),
+    address: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "identity",
+        permission: "rows",
+        audit: false,
+    })
+        .input(
+            schema.object({
+                /** The space holding the location. */
+                scope: schema.string().min(1),
+                /** The location: an installation, an object in a view, or an object alone. */
+                location: Location,
+            }),
+        )
+        .output(schema.array(schema.string().min(1)).min(1)),
 };
 
 /** The procedures a client replica or a database replicating the served one uses. */

@@ -8,7 +8,14 @@ import { type BlobStorage, MemoryBlobStorage } from "@destack/resource";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { CallError } from "../error/call.ts";
 import { PackageVersion, type PackageId } from "@destack/package";
-import { type BuildReader, BuildManifest } from "@destack/package/manifest";
+import {
+    type BuildReader,
+    BuildManifest,
+    ViewDescription,
+    ViewScreen,
+    ViewScreenPriority,
+} from "@destack/package/manifest";
+import { type Location, ViewPage } from "../address/address.ts";
 import type { EventStore } from "@destack/event/store";
 import {
     AccessContext,
@@ -84,6 +91,7 @@ import {
     present,
     Edition,
     schema,
+    Text,
     Uuid,
     type UuidEnvironment,
     zip,
@@ -173,6 +181,9 @@ const POSITION_PREFIX = "control:";
 
 /** The recent pages sharing grant readers: 64 readers of a few KiB, well under a megabyte. */
 const SHARED_READERS = 64;
+
+/** A row read by its identifier alone. */
+const Identified = schema.looseObject({ id: schema.string() });
 
 /** The input of a procedure call, by field. */
 const PROCEDURE_INPUT = schema.record(schema.string(), schema.unknown());
@@ -1145,6 +1156,300 @@ export class ObjectStore {
         return [...served, ...unserved];
     }
 
+    /** Resolve a path below a space to what it locates, as the request's caller reads it. */
+    async resolve(
+        scope: string,
+        path: readonly [string, ...string[]],
+        state: Readonly<Record<string, string>>,
+        context: RequestContext,
+    ): Promise<Location> {
+        // take an installation by its name, at the view and the path below it
+        const [segment, ...deeper] = path;
+        const installed = this.#installations().find((server) => server.name === segment);
+        if (installed !== undefined) {
+            const [view, ...rest] = deeper;
+            const object = principal.installation.reference(scope, installed.installation);
+
+            return { object, view: view ?? null, path: `/${rest.join("/")}`, state };
+        }
+        // refuse segments below any other object
+        else if (deeper.length > 0) {
+            throw ObjectError.of(
+                "ADDRESS_NOT_FOUND",
+                `address '${path.join("/")}' of '${scope}' not found: nothing lies below '${segment}'`,
+            );
+        }
+
+        // take the one object the segment identifies or keys
+        const object = await this.#object(scope, segment, context);
+        if (object === undefined) {
+            throw ObjectError.of(
+                "ADDRESS_NOT_FOUND",
+                `address '${segment}' of '${scope}' not found: no installation or object of that name`,
+            );
+        }
+
+        return { object, view: null, path: "/", state };
+    }
+
+    /** Find the page that shows a location: an installation's view, else its object's screen. */
+    async page(scope: string, location: Location, context: RequestContext): Promise<ViewPage> {
+        // open an installation at the view it names, else its main view
+        const { object } = location;
+        if (principal.installation.is(object)) {
+            const { name } = this.#installation(object);
+            const declared = this.#views().filter((each) => each.installation === name);
+            const main = ViewDescription.main(
+                Object.fromEntries(declared.map((each) => [each.view, each.description])),
+            );
+            const view = location.view ?? main;
+            // refuse an installation without a main view when none is asked
+            if (view === undefined) {
+                throw ObjectError.of("VIEW_NOT_FOUND", `main view of '${name}' not found`);
+            }
+            // refuse a view the installation does not declare
+            else if (!declared.some((each) => each.view === view)) {
+                throw ObjectError.of("VIEW_NOT_FOUND", `view '${view}' of '${name}' not found`);
+            }
+
+            return { installation: name, view, path: location.path };
+        }
+
+        // open the object's strongest screen, in the view the location names if any
+        const { screen, parameter, ...shown } = ObjectStore.#strongest(
+            this.#views(),
+            object,
+            location.view,
+        );
+        const key = await this.#key(scope, object, context);
+
+        return { ...shown, path: ViewScreen.write(screen, { [parameter]: key }) };
+    }
+
+    /** Write the segments below a space that address a location, as the caller reads it. */
+    async address(scope: string, location: Location, context: RequestContext): Promise<string[]> {
+        // write an object alone by its key, else its identifier
+        const { object } = location;
+        const isInstallation = principal.installation.is(object);
+        if (!isInstallation && location.view === null) {
+            return [await this.#key(scope, object, context)];
+        }
+        // write an installation without a view by its name and the path below it
+        else if (isInstallation && location.view === null) {
+            const { name } = this.#installation(object);
+
+            return [name, ...ObjectStore.#segments(location.path)];
+        }
+
+        // write the page that shows it otherwise
+        const page = await this.page(scope, location, context);
+
+        return [page.installation, page.view, ...ObjectStore.#segments(page.path)];
+    }
+
+    /** List the installations the store serves, each once: with a package here, or isolated. */
+    #installations(): ServerContext[] {
+        // take the served packages' installations, then the isolated ones serving none
+        const served = this.#catalog.served.flatMap(({ server }) =>
+            server === undefined ? [] : [server],
+        );
+        const known = new Set(served.map((server) => server.installation));
+        const isolated = this.#catalog.isolates
+            .map(({ server }) => server)
+            .filter((server) => !known.has(server.installation));
+
+        return [...served, ...isolated];
+    }
+
+    /** Find the served installation an object references, refusing one the store does not serve. */
+    #installation(object: ObjectReference): ServerContext {
+        const found = this.#installations().find((server) => server.installation === object.id);
+        if (found === undefined) {
+            throw ObjectError.of(
+                "INSTALLATION_NOT_FOUND",
+                `installation '${object.id}' of '${object.scope}' not found`,
+            );
+        }
+
+        return found;
+    }
+
+    /** List the views the served installations' builds compile. */
+    #views(): StoreView[] {
+        return this.#installations().flatMap((server) =>
+            Object.entries(ViewDescription.list(server.build.manifest)).map(
+                ([view, description]) => ({
+                    installation: server.name,
+                    view,
+                    description,
+                }),
+            ),
+        );
+    }
+
+    /** Find the one object a segment identifies or keys among the listed types, as the caller. */
+    async #object(
+        scope: string,
+        segment: string,
+        context: RequestContext,
+    ): Promise<ObjectReference | undefined> {
+        // ask the served listed types living in the scope
+        const types = this.#catalog.served
+            .flatMap((served) => served.objects)
+            .filter((type) => type.listing !== undefined)
+            .filter(
+                (type) =>
+                    type.scopes.length === 0 || type.scopes.some((each) => each.identifies(scope)),
+            );
+
+        // ask the types a typed identifier names, else the keyed types whose key reads the segment
+        const identifying = types.filter((type) => type.identifies(segment));
+        const keyed = types.filter(
+            (type) => type.keyed !== undefined && type.addressSchema.safeParse(segment).success,
+        );
+        const candidates = identifying.length > 0 ? identifying : keyed;
+
+        // get the object each candidate finds by the segment, none for one it does not know
+        const found = await Promise.all(
+            candidates.map(async (type) => {
+                // read the row its get method finds as the caller, and take its identifier
+                const get = ObjectStore.#get(type);
+                const row = await CallError.found(
+                    this.#lookup(type, get, { id: segment }, scope, context),
+                );
+                const held = row === undefined ? undefined : Identified.parse(row);
+
+                return held === undefined ? [] : [{ ...type.typeReference, scope, id: held.id }];
+            }),
+        );
+
+        // take the one object, refusing several
+        const [first, ...others] = found.flat();
+        if (others.length > 0) {
+            const kinds = found
+                .flat()
+                .map((each) => each.type)
+                .join(", ");
+            throw ObjectError.of(
+                "ADDRESS_INVALID",
+                `address '${segment}' is invalid: names objects of '${kinds}', so use a typed identifier`,
+            );
+        }
+
+        return first;
+    }
+
+    /** Write the segment that addresses an object in its space: its key, else its identifier. */
+    async #key(scope: string, object: ObjectReference, context: RequestContext): Promise<string> {
+        // write the identifier of a type without a key
+        const type = present(this.typeOf({ type: object }), `the type '${object.type}'`);
+        if (type.keyed === undefined) {
+            return object.id;
+        }
+
+        // write the key of the row its get method reads
+        const get = ObjectStore.#get(type);
+        const row = await this.#lookup(type, get, { id: object.id }, scope, context);
+
+        return type.address(schema.looseObject({}).parse(row));
+    }
+
+    /** Read a type's method in a scope as the caller, filling the scope as the type routes it. */
+    async #lookup(
+        type: ObjectType,
+        name: string,
+        input: JsonObject,
+        scope: string,
+        context: RequestContext,
+    ): Promise<unknown> {
+        // build the call as a client does, refusing a method that writes
+        const built = type.callFrom(name, input, scope, this.environment);
+        if (built.kind !== "query") {
+            throw new TypeError(`'${type.name}.${name}' writes, so it reads no address`);
+        }
+
+        // answer it in its scope as the caller
+        await this.enter(context, scope, false);
+
+        return await this.query(context.access(scope), built.call);
+    }
+
+    /** Find the name of a type's get method. */
+    static #get(type: ObjectType): string {
+        const [name] =
+            Object.entries(type.describeMethods()).find(([, method]) => method.kind === "get") ??
+            [];
+
+        return present(name, `the get method of ${type.name}`);
+    }
+
+    /** Split a path below a view into its segments, none for the root. */
+    static #segments(path: string): string[] {
+        return path.split("/").filter((segment) => segment !== "");
+    }
+
+    /** Choose the strongest screen of an object among the views, in the view asked for if any. */
+    static #strongest(
+        views: readonly StoreView[],
+        object: ObjectReference,
+        asked: string | null,
+    ): {
+        readonly installation: string;
+        readonly view: string;
+        readonly screen: ViewScreen;
+        readonly parameter: string;
+    } {
+        // list each parameter of a screen of the asked view taking the object's type
+        const screens = views
+            .filter(({ view }) => asked === null || view === asked)
+            .flatMap(({ installation, view, description }) =>
+                description.screens.flatMap((screen) =>
+                    Object.entries(screen.objects)
+                        .filter(
+                            ([, type]) =>
+                                type.packageId === object.packageId && type.type === object.type,
+                        )
+                        .map(([parameter]) => ({ installation, view, screen, parameter })),
+                ),
+            );
+
+        // refuse a view name that several installations serve
+        const installations = [...new Set(screens.map((each) => each.installation))].toSorted(
+            (left, right) => Text.compare(left, right),
+        );
+        if (asked !== null && installations.length > 1) {
+            throw ObjectError.of(
+                "VIEW_INVALID",
+                `view '${asked}' is invalid: served by installations '${installations.join("', '")}'`,
+            );
+        }
+
+        // choose the strongest
+        const [chosen] = screens.toSorted(
+            (left, right) =>
+                ViewScreenPriority.compare(left.screen.priority, right.screen.priority) ||
+                Text.compare(left.installation, right.installation) ||
+                Text.compare(left.view, right.view),
+        );
+
+        // refuse an object no view shows
+        if (chosen === undefined && asked === null) {
+            throw ObjectError.of(
+                "SCREEN_NOT_FOUND",
+                `screen of ${object.type} objects of '${object.scope}' not found`,
+            );
+        }
+        // refuse a view showing no screen of the object
+        else if (chosen === undefined) {
+            throw ObjectError.of(
+                "SCREEN_NOT_FOUND",
+                `screen of ${object.type} objects in view '${asked}' of '${object.scope}' not found`,
+            );
+        }
+
+        return chosen;
+    }
+
     /** Read an installed build's declarations as a description lists them. */
     static async #declarations(
         installation: ServerContext,
@@ -1908,6 +2213,22 @@ export class ObjectStore {
                     }),
                 };
             }),
+            resolve: store.resolve.handler(async ({ input, context }) => {
+                const [first, ...rest] = input.path;
+                const path: [string, ...string[]] = [
+                    present(first, "the path's first segment"),
+                    ...rest,
+                ];
+
+                return await this.resolve(input.scope, path, input.state, context);
+            }),
+            page: store.page.handler(
+                async ({ input, context }) => await this.page(input.scope, input.location, context),
+            ),
+            address: store.address.handler(
+                async ({ input, context }) =>
+                    await this.address(input.scope, input.location, context),
+            ),
         });
     }
 
@@ -5103,4 +5424,14 @@ export class ObjectStore {
 
         return { shape, reads };
     }
+}
+
+/** A view a served installation's build compiles. */
+interface StoreView {
+    /** The installation's name. */
+    readonly installation: string;
+    /** The view's name. */
+    readonly view: string;
+    /** The view as its build describes it. */
+    readonly description: ViewDescription;
 }
