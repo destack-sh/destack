@@ -72,7 +72,7 @@ test("match one shortcut", () => {
         plus: press("+", {}, "BracketRight"),
         shiftedPlus: press("+", { shiftKey: true }, "Equal"),
     };
-    const shortcuts = ["backspace", "delete", "=", "shift+=", "plus"];
+    const shortcuts = ["backspace", "delete", "=", "plus"];
     const matched = Object.entries(presses).map(([name, event]) => [
         name,
         shortcuts.filter((each) => Shortcut.matches(each, event, true)),
@@ -85,6 +85,38 @@ test("match one shortcut", () => {
         plus: ["plus"],
         shiftedPlus: ["plus"],
     });
+});
+
+test("match symbols by the character typed on any layout", () => {
+    // german keys: / is Shift+7, \\ is Option+Shift+7 on Macs, [ is AltGr+8 on Windows, ? is Shift+ß
+    expect([
+        Shortcut.matches("mod+/", press("/", { metaKey: true }, "Slash"), true),
+        Shortcut.matches("mod+/", press("/", { metaKey: true, shiftKey: true }, "Digit7"), true),
+        Shortcut.matches(
+            "mod+\\",
+            press("\\", { metaKey: true, altKey: true, shiftKey: true }, "Digit7"),
+            true,
+        ),
+        Shortcut.matches("[", press("[", { ctrlKey: true, altKey: true }, "Digit8"), false),
+        Shortcut.matches("[", press("[", { altKey: true }, "Digit5"), true),
+        Shortcut.matches("?", press("?", { shiftKey: true }, "Minus"), true),
+        Shortcut.matches("mod+/", press("?", { metaKey: true, shiftKey: true }, "Slash"), true),
+        Shortcut.matches("mod+/", press("7", { metaKey: true }, "Digit7"), true),
+    ]).toEqual([true, true, true, true, true, true, false, false]);
+});
+
+test("refuse shift and alt before a symbol", () => {
+    expect([
+        Shortcut.safeParse("mod+?").success,
+        Shortcut.safeParse("mod+|").success,
+        Shortcut.safeParse("shift+=").success,
+        Shortcut.safeParse("mod+shift+\\").success,
+        Shortcut.safeParse("alt+[").success,
+        Shortcut.safeParse("mod+shift+k").success,
+    ]).toEqual([true, true, false, false, false, true]);
+    expectTypeOf<ShortcutText<"mod+?">>().toEqualTypeOf<"mod+?">();
+    expectTypeOf<ShortcutText<"shift+=">>().toEqualTypeOf<never>();
+    expectTypeOf<ShortcutText<"mod+alt+[">>().toEqualTypeOf<never>();
 });
 
 test("write plus as a key", () => {

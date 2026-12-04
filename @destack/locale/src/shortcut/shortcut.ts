@@ -133,23 +133,55 @@ type ShortcutKey =
     | "right"
     | `f${Digit}`
     | `f${Digit}${Digit}`
+    | SymbolKey;
+
+/** A symbol key: the character typed, whatever Shift or Option it takes on the person's layout. */
+type SymbolKey =
+    | "!"
+    | '"'
+    | "#"
+    | "$"
+    | "%"
+    | "&"
+    | "'"
+    | "("
+    | ")"
+    | "*"
     | ","
+    | "-"
     | "."
     | "/"
+    | ":"
     | ";"
-    | "'"
-    | "["
-    | "]"
-    | "\\"
-    | "`"
+    | "<"
     | "="
-    | "-";
+    | ">"
+    | "?"
+    | "@"
+    | "["
+    | "\\"
+    | "]"
+    | "^"
+    | "_"
+    | "`"
+    | "{"
+    | "|"
+    | "}"
+    | "~"
+    | "plus";
+
+/** The key at the end of a stroke. */
+type KeyOf<Text extends string> = Text extends `${string}+${infer Rest}` ? KeyOf<Rest> : Text;
 
 /** A literal stroke the compiler checks, never for one the syntax refuses. */
 type StrokeText<Text extends string> = Text extends `${ShortcutModifier}+${infer Rest}`
     ? [StrokeText<Rest>] extends [never]
         ? never
-        : Text
+        : Text extends `${"shift" | "alt"}+${string}`
+          ? KeyOf<Text> extends SymbolKey
+              ? never
+              : Text
+          : Text
     : Text extends ShortcutKey
       ? Text
       : never;
@@ -163,9 +195,14 @@ export type ShortcutText<Text extends string> = Text extends `${infer First} ${i
           : Text
     : StrokeText<Text>;
 
-/** A stroke of a shortcut: a key with the modifiers held. */
-const STROKE =
-    "(?:(?:(?:mod|ctrl|alt|shift|meta)\\+)*(?:[a-z0-9]|space|enter|escape|tab|backspace|delete|up|down|left|right|f[0-9]{1,2}|[,./;'[\\]\\\\`=-])|(?:(?:mod|ctrl|alt|meta)\\+)*plus)";
+/** The symbol keys, each the character typed: ASCII punctuation but `+`, which is `plus`. */
+const SYMBOL = "[!-*,-/:-@[-`{-~]";
+
+/** A stroke of a shortcut: a key with the modifiers held, a symbol without Shift or Option. */
+const STROKE = `(?:(?:(?:mod|ctrl|alt|shift|meta)\\+)*(?:[a-z0-9]|space|enter|escape|tab|backspace|delete|up|down|left|right|f[0-9]{1,2})|(?:(?:mod|ctrl|meta)\\+)*(?:${SYMBOL}|plus))`;
+
+/** A symbol key of a stroke, matched by the character the layout types. */
+const SYMBOL_KEY = new RegExp(`^(?:${SYMBOL}|plus)$`, "u");
 
 /** A key combination, or several pressed after one another, in the syntax editors write. */
 export const Shortcut = Object.assign(
@@ -233,14 +270,19 @@ export const Shortcut = Object.assign(
             const modifiers = new Set(parts.slice(0, -1));
             const hasMod = modifiers.has("mod");
 
-            // require exactly the named modifiers and the key, leaving out the shift that types plus
-            const key = parts.at(-1);
+            // match a symbol by the character typed, leaving out the Shift, Option or AltGr typing it
+            const key = parts.at(-1) ?? stroke;
+            const isSymbol = SYMBOL_KEY.test(key);
+            const isAltGraph = isSymbol && !isCommand && event.ctrlKey && event.altKey;
+            const isTyped = isSymbol ? key === typedName(event) : key === keyName(event);
 
+            // require exactly the named modifiers otherwise
             return (
-                key === keyName(event) &&
-                event.altKey === modifiers.has("alt") &&
-                (key === "plus" || event.shiftKey === modifiers.has("shift")) &&
-                event.ctrlKey === (modifiers.has("ctrl") || (hasMod && !isCommand)) &&
+                isTyped &&
+                (isSymbol || event.altKey === modifiers.has("alt")) &&
+                (isSymbol || event.shiftKey === modifiers.has("shift")) &&
+                (isAltGraph ||
+                    event.ctrlKey === (modifiers.has("ctrl") || (hasMod && !isCommand))) &&
                 event.metaKey === (modifiers.has("meta") || (hasMod && isCommand))
             );
         },
@@ -265,10 +307,15 @@ export interface KeyPress {
     readonly shiftKey: boolean;
 }
 
+/** Name the character a press typed as shortcuts do, with named keys spelled out. */
+function typedName(press: KeyPress): string {
+    return EVENT_KEY_NAMES[press.key] ?? press.key;
+}
+
 /** Name a pressed key as shortcuts do: lowercase, with named keys spelled out. */
 function keyName(press: KeyPress): string {
     // read the key the layout produced
-    const key = EVENT_KEY_NAMES[press.key] ?? press.key.toLowerCase();
+    const key = typedName(press).toLowerCase();
 
     // read the letter or digit from the physical key where Option typed another character
     const physical = /^(?:Key([A-Z])|Digit([0-9]))$/u.exec(press.code);
