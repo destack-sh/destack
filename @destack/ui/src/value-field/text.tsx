@@ -23,11 +23,12 @@ import { type JSX, Show, useLocale } from "@destack/view";
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { NumberInput, DimensionInput } from "./dimension.tsx";
-import { ValueNone, ValueSet, valueStyles, choices } from "./group.tsx";
+import { ValueNone, ValueSet, ValueSetActions, valueStyles, choices } from "./group.tsx";
 import { type InputProperties, ChoiceInput } from "./input.tsx";
 import { ColorInput } from "./color.tsx";
 import { ValueField } from "./value-field.tsx";
 import { FieldGroup, FieldSizeContext } from "../field/field.tsx";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The choices of the value's parts. */
 const CHOICES = {
@@ -67,10 +68,8 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
     };
 
     return (
-        <ValueSet
-            label={properties.label}
-            aria-label={properties["aria-label"]}
-            actions={
+        <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
+            <ValueSetActions>
                 <Popover>
                     <PopoverTrigger
                         render={(attributes) => (
@@ -143,7 +142,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                                 aria-label={locale.render(
                                                     t.context("label")`Lines`,
                                                 )}
-                                                start={<Icon icon={linesIcon} />}
+
                                                 min={1}
                                                 step={1}
                                                 disabled={properties.disabled}
@@ -153,7 +152,12 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                                         truncation: { kind: "lines", count: next },
                                                     })
                                                 }
-                                            />
+                                            >
+                                                <NumberFieldPrefix>
+                                                    <Icon icon={linesIcon} />
+                                                </NumberFieldPrefix>
+                                                <NumberFieldInput />
+                                            </NumberInput>
                                         </FieldGroup>
                                     )}
                                 </Show>
@@ -161,8 +165,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                         </FieldSizeContext>
                     </PopoverContent>
                 </Popover>
-            }
-        >
+            </ValueSetActions>
             {/* Alignment */}
             <FieldGroup columns={1}>
                 <ChoiceInput

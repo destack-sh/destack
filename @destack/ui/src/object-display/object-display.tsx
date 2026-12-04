@@ -198,7 +198,7 @@ export function ObjectDisplayContent(properties: { readonly children: JSX.Elemen
 }
 
 /** Render a section of the options, such as the grouping and the ordering. */
-export function ObjectDisplaySection(properties: { readonly children: JSX.Element }): JSX.Element {
+export function ObjectDisplayGroup(properties: { readonly children: JSX.Element }): JSX.Element {
     return (
         <FieldSet size="sm" xstyle={styles.section}>
             {properties.children}

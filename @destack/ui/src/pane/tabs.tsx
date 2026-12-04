@@ -3,59 +3,38 @@ import { media } from "@destack/style/media.stylex";
 import { color } from "@destack/theme/tokens.stylex";
 import { For, type JSX, omit, untrack } from "@destack/view";
 import { contentOr, mergeProperties, type RenderAttributes } from "../render/index.ts";
-import { Overflow, OverflowMenu } from "../overflow/index.ts";
 import { SortableContainer, SortableItem } from "../sortable/index.ts";
 import {
-    Tabs,
     TabsClose,
     TabsItem,
-    useTabs,
     type TabsItemProperties,
     TabsList,
     type TabsListProperties,
-    tabsListVariants,
-    type TabsProperties,
     TabsTitle,
     TabsTrigger,
-    type TabsVariant,
 } from "../tabs/index.ts";
 import { usePane } from "./control.ts";
 import { PANE_TYPE, TAB_TYPE } from "./drag.ts";
 import { type PaneItem, PaneLayout } from "./layout.ts";
-import { PaneBar } from "./pane.tsx";
 
 /** The styles of a pane's tabs. */
 const styles = style.create({
-    tabs: {
-        flexShrink: 0,
-        gap: 0,
-    },
     // step back as the selected tab of a pane the person is not in
     quiet: {
         color: { default: color.mutedForeground, [media.forcedColors]: "HighlightText" },
     },
 });
 
-/** The properties of a pane's tabs. */
-export type PaneTabsProperties = Omit<
-    TabsProperties,
-    "value" | "defaultValue" | "onValueChange" | "onClose" | "idPrefix" | "children"
-> &
-    Pick<TabsListProperties, "variant" | "sizing"> & {
-        /** Render an item's tab, the standard one by default. */
-        readonly children?: (item: () => PaneItem) => JSX.Element;
-        /** What comes after the tabs, such as a button that opens another. */
-        readonly end?: JSX.Element;
-    };
+/** The properties of the list of a pane's tabs. */
+export type PaneTabsListProperties = Pick<TabsListProperties, "variant" | "sizing"> & {
+    /** Render an item's tab, the standard one by default. */
+    readonly children?: (item: () => PaneItem) => JSX.Element;
+};
 
-/** Render the items of a pane as tabs, which move within it and to others. */
-export function PaneTabs(properties: PaneTabsProperties): JSX.Element {
-    // select and close in the layout
-    const { pane, group } = usePane();
-    const rest = omit(properties, "children", "end", "variant", "sizing");
-    const variant = (): TabsVariant => properties.variant ?? "card";
-
+/** Render the tabs of a pane's items, which move within it and to others. */
+export function PaneTabsList(properties: PaneTabsListProperties): JSX.Element {
     // take what the pane takes among its tabs, besides panes
+    const { pane, group } = usePane();
     const types = (): readonly string[] =>
         [TAB_TYPE, ...(group.entry(pane().id)?.accepts() ?? [])].filter(
             (type, index, all) => type !== PANE_TYPE && all.indexOf(type) === index,
@@ -73,68 +52,30 @@ export function PaneTabs(properties: PaneTabsProperties): JSX.Element {
     };
 
     return (
-        <Tabs
-            xstyle={styles.tabs}
-            {...rest}
-            idPrefix={group.prefix}
-            value={PaneLayout.selected(pane())?.id ?? ""}
-            onValueChange={(item) => group.select(item)}
-            reference={(item) => group.options.reference?.(item)}
-            onClose={(item) => group.close(item)}
-            onMove={(item, index) =>
-                group.move({
-                    id: item,
-                    type: TAB_TYPE,
-                    place: { kind: "item", pane: untrack(pane).id, index },
-                    isCopied: false,
-                    items: [],
-                })
-            }
-            onReopen={group.closed().length === 0 ? undefined : () => group.reopen()}
+        <SortableContainer
+            id={untrack(() => pane().id)}
+            orientation="horizontal"
+            accepts={types()}
+            height={group.placement(pane().id)?.height ?? 0}
+            render={(list) => (
+                <TabsList
+                    {...list}
+                    variant={properties.variant ?? "card"}
+                    sizing={properties.sizing ?? "shrink"}
+                />
+            )}
         >
-            <TabsBinding />
-            <PaneBar
-                render={(bar) => (
-                    <Overflow {...bar} xstyle={tabsListVariants({ variant: variant() })}>
-                        <SortableContainer
-                            id={untrack(() => pane().id)}
-                            orientation="horizontal"
-                            accepts={types()}
-                            height={group.placement(pane().id)?.height ?? 0}
-                            render={(list) => (
-                                <TabsList
-                                    {...list}
-                                    variant={variant()}
-                                    sizing={properties.sizing ?? "shrink"}
-                                />
-                            )}
-                        >
-                            <For each={items()} keyed={(item) => item.id}>
-                                {(item) =>
-                                    properties.children === undefined ? (
-                                        <PaneTab item={item()} />
-                                    ) : (
-                                        properties.children(item)
-                                    )
-                                }
-                            </For>
-                        </SortableContainer>
-                        <OverflowMenu />
-                        {properties.end}
-                    </Overflow>
-                )}
-            />
-        </Tabs>
+            <For each={items()} keyed={(item) => item.id}>
+                {(item) =>
+                    properties.children === undefined ? (
+                        <PaneTab item={item()} />
+                    ) : (
+                        properties.children(item)
+                    )
+                }
+            </For>
+        </SortableContainer>
     );
-}
-
-/** Give a pane its tabs. */
-function TabsBinding(): JSX.Element {
-    // read both, as it is in both
-    const { setTabs } = usePane();
-    setTabs(useTabs());
-
-    return null;
 }
 
 /** The properties of a pane's tab. */

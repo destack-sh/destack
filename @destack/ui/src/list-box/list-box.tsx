@@ -39,7 +39,7 @@ const UNSECTIONED = "";
 export const ListBoxContext = createContext<ListBoxControl | null>(null);
 
 /** The section of the nearest list box section, null outside one. */
-const ListBoxSectionContext = createContext<ListBoxSectionControl | null>(null);
+const ListBoxGroupContext = createContext<ListBoxGroupControl | null>(null);
 
 /** Describe the nearest option by an element's id, null outside one. */
 const ListBoxItemContext = createContext<((id: string) => void) | null>(null);
@@ -294,7 +294,7 @@ export class ListBoxControl {
 }
 
 /** The id and heading of a list box section, which its options and heading read. */
-interface ListBoxSectionControl {
+interface ListBoxGroupControl {
     /** The key of the section, the id of its element. */
     readonly key: string;
     /** Whether a heading labels the section. */
@@ -362,11 +362,9 @@ export interface ListBoxItemAttributes extends ListBoxElementProperties<
 }
 
 /** The properties of a section of a list box, the native element's attributes included. */
-export interface ListBoxSectionProperties extends ListBoxElementProperties<
+export interface ListBoxGroupProperties extends ListBoxElementProperties<
     JSX.HTMLAttributes<HTMLDivElement>
 > {
-    /** The heading that names the section, rendered as its heading part. */
-    readonly heading?: JSX.Element;
     /** Whether the section shows whatever the search. */
     readonly forceMount?: boolean;
 }
@@ -453,22 +451,22 @@ export const ListBox = defineComponent({
 export type ListBoxProperties = ComponentProperties<typeof ListBox>;
 
 /** Render a section of options under a heading, hidden while the search shows none of them. */
-export function ListBoxSection(properties: ListBoxSectionProperties): JSX.Element {
+export function ListBoxGroup(properties: ListBoxGroupProperties): JSX.Element {
     // label the section by its heading and hide it once none of its options show
     const control = useListBox();
     const headings = new CollectionBuilder<string>();
-    const section: ListBoxSectionControl = {
+    const section: ListBoxGroupControl = {
         key: createUniqueId(),
         isLabelled: () => headings.size() > 0,
         label: (id) => {
             headings.add(id);
         },
     };
-    const rest = omit(properties, "heading", "forceMount", "children");
+    const rest = omit(properties, "forceMount");
 
     return (
-        <ListBoxSectionContext value={section}>
-            {renderElement("div", "list-box-section", rest, null, {
+        <ListBoxGroupContext value={section}>
+            {renderElement("div", "list-box-group", rest, null, {
                 role: "group" as const,
                 get "aria-labelledby"() {
                     return section.isLabelled() ? `${section.key}-heading` : undefined;
@@ -476,33 +474,23 @@ export function ListBoxSection(properties: ListBoxSectionProperties): JSX.Elemen
                 get hidden() {
                     return properties.forceMount !== true && !control.isSectionShown(section.key);
                 },
-                get children() {
-                    return (
-                        <>
-                            <Show when={"heading" in properties}>
-                                <ListBoxSectionHeading>{properties.heading}</ListBoxSectionHeading>
-                            </Show>
-                            {properties.children}
-                        </>
-                    );
-                },
             })}
-        </ListBoxSectionContext>
+        </ListBoxGroupContext>
     );
 }
 
 /** Render the heading that labels the nearest list box section. */
-export function ListBoxSectionHeading(
+export function ListBoxGroupLabel(
     properties: ListBoxElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // label the section for as long as the heading renders
-    const section = useContext(ListBoxSectionContext);
+    const section = useContext(ListBoxGroupContext);
     if (section === null) {
         throw new TypeError("a list box section heading needs a list box section around it");
     }
     section.label(`${section.key}-heading`);
 
-    return renderElement("div", "list-box-section-heading", properties, [text.xs, styles.heading], {
+    return renderElement("div", "list-box-group-label", properties, [text.xs, styles.heading], {
         get id() {
             return `${section.key}-heading`;
         },
@@ -537,7 +525,7 @@ export const ListBoxItem = defineComponent({
         const descriptions = new CollectionBuilder<string>();
         const option: ListBoxOption = {
             key: createUniqueId(),
-            section: useContext(ListBoxSectionContext)?.key ?? UNSECTIONED,
+            section: useContext(ListBoxGroupContext)?.key ?? UNSECTIONED,
             value: () => properties.value ?? content(),
             text: () => properties.textValue ?? content(),
             keywords: () => properties.keywords ?? [],

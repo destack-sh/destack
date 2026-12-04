@@ -11,7 +11,7 @@ import { For, type JSX, useLocale } from "@destack/view";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { Label } from "../label/index.ts";
 import { Switch } from "../switch/index.ts";
-import { ValueStack, ValueSet, valueStyles, choices } from "./group.tsx";
+import { ValueStack, ValueSet, ValueSetActions, valueStyles, choices } from "./group.tsx";
 import { DimensionInput } from "./dimension.tsx";
 import { ColorInput } from "./color.tsx";
 import { ChoiceInput, type InputProperties } from "./input.tsx";
@@ -111,11 +111,8 @@ export function ShadowStackInput(properties: InputProperties<Bindable<Shadow[]>>
             onValueChange={properties.onValueChange}
             detach={(probe, reference) => probe.shadow(reference)}
             bound={(token, unbind) => (
-                <ValueSet
-                    label={properties.label}
-                    aria-label={properties["aria-label"]}
-                    actions={unbind}
-                >
+                <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
+                    <ValueSetActions>{unbind}</ValueSetActions>
                     <InputGroup>{token}</InputGroup>
                 </ValueSet>
             )}
@@ -147,8 +144,8 @@ function ShadowList(
     const write = (next: readonly Shadow[]): void => properties.onValueChange([...next]);
 
     return (
-        <ValueSet
-            actions={
+        <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
+            <ValueSetActions>
                 <>
                     <Button
                         variant="ghost"
@@ -162,10 +159,7 @@ function ShadowList(
                     </Button>
                     {properties.bind}
                 </>
-            }
-            label={properties.label}
-            aria-label={properties["aria-label"]}
-        >
+            </ValueSetActions>
             {/* Shadows, first on top */}
             <ValueStack
                 items={shadows()}

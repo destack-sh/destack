@@ -19,7 +19,7 @@ import {
     ObjectDisplayNested,
     ObjectDisplayNote,
     ObjectDisplayOrdering,
-    ObjectDisplaySection,
+    ObjectDisplayGroup,
     ObjectDisplayTrigger,
 } from "./object-display.tsx";
 
@@ -78,23 +78,23 @@ export const objectDisplayNotes = defineScenario({
                 <Popover open={isOpen()} onOpenChange={setOpen}>
                     <ObjectDisplayTrigger />
                     <ObjectDisplayContent>
-                        <ObjectDisplaySection>
+                        <ObjectDisplayGroup>
                             <ObjectDisplayLayout layouts={["list", "board"]} />
-                        </ObjectDisplaySection>
+                        </ObjectDisplayGroup>
                         <Separator />
-                        <ObjectDisplaySection>
+                        <ObjectDisplayGroup>
                             <ObjectDisplayGrouping />
                             <ObjectDisplayOrdering />
-                        </ObjectDisplaySection>
+                        </ObjectDisplayGroup>
                         <Separator />
-                        <ObjectDisplaySection>
+                        <ObjectDisplayGroup>
                             <ObjectDisplayEmptyGroups />
                             <ObjectDisplayNested />
-                        </ObjectDisplaySection>
+                        </ObjectDisplayGroup>
                         <Separator />
-                        <ObjectDisplaySection>
+                        <ObjectDisplayGroup>
                             <ObjectDisplayFields fields={["priority", "dueOn"]} />
-                        </ObjectDisplaySection>
+                        </ObjectDisplayGroup>
                         <Show when={view() !== VIEW}>
                             <Separator />
                             <ObjectDisplayFooter>

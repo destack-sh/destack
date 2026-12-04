@@ -279,8 +279,6 @@ export interface ButtonAttributes extends Omit<
     readonly xstyle?: style.Styles;
     /** Render another element with the button's attributes, such as a link. */
     readonly render?: Render;
-    /** What its tooltip says, its label where it shows only its icon, and no tooltip otherwise. */
-    readonly tooltip?: JSX.Element;
 }
 
 /** The look of a button: its variant, size, shape and whether it shows only its icon. */
@@ -325,7 +323,6 @@ export const Button = Object.assign(
                 "loading",
                 "disabled",
                 "children",
-                "tooltip",
             );
             const isBusy = (): boolean => properties.loading === true;
             const isWaiting = untrack(() => "loading" in properties);
@@ -417,14 +414,9 @@ export const Button = Object.assign(
                     },
                 );
 
-            // name an icon by its label in a hint, or hint what the caller gives
+            // name an icon by its label in a hint
             return (
-                <Hint
-                    text={
-                        properties.tooltip ??
-                        (properties.isIconOnly ? properties["aria-label"] : undefined)
-                    }
-                >
+                <Hint text={properties.isIconOnly ? properties["aria-label"] : undefined}>
                     {button}
                 </Hint>
             );

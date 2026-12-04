@@ -274,7 +274,7 @@ export function readChoices(value: unknown): string | readonly string[] | undefi
         : readChoice(value);
 }
 
-/** Where a fieldset without a legend of its own shows its actions: in the legend around it. */
-export const FieldActionsContext = createContext<
-    ((actions: Accessor<JSX.Element> | undefined) => void) | null
->(null);
+/** Add actions to the nearest legend, the one around a fieldset without its own. */
+export const FieldActionsContext = createContext<((actions: Accessor<JSX.Element>) => void) | null>(
+    null,
+);

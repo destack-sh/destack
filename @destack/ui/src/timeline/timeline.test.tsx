@@ -18,6 +18,7 @@ import {
     type TimelineControl,
     TimelineColumn,
     TimelineGrid,
+    TimelineCorner,
     TimelineHeader,
     TimelineLinkLayer,
     TimelineNow,
@@ -1189,6 +1190,7 @@ test("zoom and shade weekends", () => {
             <TimelineToday />
             <TimelineZoom />
             <TimelineHeader>
+                <TimelineCorner />
                 <TimelineAxis />
             </TimelineHeader>
             <TimelineBody>
@@ -1284,7 +1286,8 @@ test("lay out label columns", () => {
     measureElements();
     const { container } = render(() => (
         <Timeline items={PLAN} timeZone="UTC" rowHeight={32}>
-            <TimelineHeader corner="Task">
+            <TimelineHeader>
+                <TimelineCorner>Task</TimelineCorner>
                 <TimelineColumn width="6rem">Lead</TimelineColumn>
                 <TimelineAxis />
             </TimelineHeader>
@@ -1945,6 +1948,7 @@ test("move markers and ranges", () => {
     const { container } = render(() => (
         <Timeline axis={FRAMES} items={CLIPS} defaultWindow={{ start: 0, end: 80 }}>
             <TimelineHeader>
+                <TimelineCorner />
                 <TimelineAxis>
                     <TimelineRange {...loop()} onRangeChange={setLoop} aria-label="Loop" />
                 </TimelineAxis>

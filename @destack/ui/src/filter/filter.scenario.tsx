@@ -4,7 +4,7 @@ import { Condition, type JsonCondition, Moment, now } from "@destack/db";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { createSignal, For, useEnvironment } from "@destack/view";
+import { createSignal, For, type JSX, useEnvironment } from "@destack/view";
 import { Cluster } from "../cluster/index.ts";
 import { Item, ItemContent, ItemTitle } from "../item/index.ts";
 import { matchesFilter } from "./control.ts";
@@ -22,6 +22,11 @@ import {
     FilterAdd,
     FilterRemove,
     FilterValue,
+    FilterValueContent,
+    FilterValueIcons,
+    FilterValueTrigger,
+    FilterValueWords,
+    useFilterValue,
 } from "./filter.tsx";
 
 /** The styles of the examples. */
@@ -258,9 +263,15 @@ export const filterParts = defineScenario({
                 <FilterList>
                     {() => (
                         <FilterItem>
-                            <FilterValue
-                                words={(values) => <b>{values.map(String).join(" or ")}</b>}
-                            />
+                            <FilterValue>
+                                <FilterValueTrigger>
+                                    <FilterValueIcons />
+                                    <FilterValueWords>
+                                        <OrWords />
+                                    </FilterValueWords>
+                                </FilterValueTrigger>
+                                <FilterValueContent />
+                            </FilterValue>
                             <FilterField />
                             <FilterRemove />
                         </FilterItem>
@@ -274,4 +285,11 @@ export const filterParts = defineScenario({
 /** Filter a task's field by what it holds. */
 function filterOf(name: string, label: Message, value: ActionValue): ObjectFilter {
     return new ObjectFilter(new ActionInput({ name, label, presence: "optional", value }));
+}
+
+/** Write a condition's values joined by "or", in bold. */
+function OrWords(): JSX.Element {
+    const rule = useFilterValue();
+
+    return <b>{rule().values.map(String).join(" or ")}</b>;
 }

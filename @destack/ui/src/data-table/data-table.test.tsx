@@ -29,7 +29,7 @@ import { SearchField } from "../search-field/index.ts";
 import {
     createTable,
     DataTable,
-    DataTableBulkBar,
+    DataTableActionBar,
     type DataTableCellChange,
     DataTableColumnHeader,
     DataTableEditor,
@@ -486,9 +486,9 @@ function drawSheet(options: { readonly pageSize?: number; readonly isReadOnly?: 
 
         return (
             <>
-                <DataTableBulkBar table={table}>
+                <DataTableActionBar table={table}>
                     <ActionButton action={water} />
-                </DataTableBulkBar>
+                </DataTableActionBar>
                 <ActionMenu />
                 <DataTable
                     table={table}
@@ -734,7 +734,7 @@ test("act on rows and selections", async () => {
         .find((item) => item.textContent === "Water")
         ?.click();
     flush();
-    const bar = sheet.container.querySelector("[data-slot=data-table-bulk-bar]");
+    const bar = sheet.container.querySelector("[data-slot=data-table-action-bar]");
     const count = (bar?.querySelector("span")?.textContent ?? "").replaceAll(ISOLATES, "");
     [...(bar?.querySelectorAll<HTMLElement>("button") ?? [])]
         .find((button) => button.textContent === "Water")

@@ -19,6 +19,7 @@ import {
     CommandItem,
     CommandItemMeta,
     CommandList,
+    CommandGroupLabel,
 } from "../command/index.ts";
 import { useFieldControl } from "../field/control.ts";
 import { Icon } from "../icon/index.ts";
@@ -360,7 +361,8 @@ export function TokenList(properties: {
                 <CommandEmpty>{locale.render(t.context("title")`No tokens.`)}</CommandEmpty>
                 <For each={groups()}>
                     {(family) => (
-                        <CommandGroup heading={family.name}>
+                        <CommandGroup>
+                            <CommandGroupLabel>{family.name}</CommandGroupLabel>
                             <For each={family.entries}>
                                 {(entry) => {
                                     const reference = Reference.to(entry.path);

@@ -8,7 +8,7 @@ import { Gallery, GalleryItem, GridLayout } from "../gallery/index.ts";
 import { GridList, GridListControl, GridListProvider } from "../grid-list/index.ts";
 import { PaneGroup, PaneLayout } from "../pane/index.ts";
 import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
-import { Tree, TreeItem } from "../tree/index.ts";
+import { Tree, TreeItem, TreeItemLabel } from "../tree/index.ts";
 
 /** Reference the note an item stands for. */
 function noteOf(id: string): ObjectReference {
@@ -45,7 +45,9 @@ test.for<readonly [name: string, selector: string, draw: () => JSX.Element]>([
         "[data-value=a]",
         () => (
             <Tree aria-label="Notes" reference={noteOf}>
-                <TreeItem value="a" label="A" />
+                <TreeItem value="a">
+                    <TreeItemLabel>A</TreeItemLabel>
+                </TreeItem>
             </Tree>
         ),
     ],

@@ -172,8 +172,6 @@ export interface EmojiPickerControl {
     readonly grid: GridListControl<EmojiEntry>;
     /** Render a cell of the grid. */
     readonly cell: (properties: GridListCellProperties<EmojiEntry>) => JSX.Element;
-    /** Render the active emoji where the footer shows it. */
-    readonly activeCell: (entry: EmojiEntry | undefined) => JSX.Element;
 }
 
 /** The nearest emoji picker's skin tone, null outside one. */
@@ -248,8 +246,6 @@ export interface EmojiPickerAttributes extends GridListElementProperties<
     readonly onEmojiSelect: (entry: EmojiEntry) => void;
     /** Render an emoji of the grid, the picker's own by default. */
     readonly cell?: (properties: GridListCellProperties<EmojiEntry>) => JSX.Element;
-    /** Render the active emoji where the footer shows it, undefined while none is. */
-    readonly activeCell?: (entry: EmojiEntry | undefined) => JSX.Element;
     /** The skin tone, which makes it controlled. */
     readonly skinTone?: SkinTone;
     /** The skin tone at first while uncontrolled, the default yellow by default. */
@@ -287,7 +283,6 @@ export const EmojiPicker = defineComponent({
             "onEmojiSelect",
             "columns",
             "cell",
-            "activeCell",
             "skinTone",
             "defaultSkinTone",
             "onSkinToneChange",
@@ -317,12 +312,6 @@ export const EmojiPicker = defineComponent({
             setSkinTone,
             grid,
             cell: (cell) => (properties.cell ?? EmojiPickerEmoji)(cell),
-            activeCell: (entry) =>
-                properties.activeCell === undefined ? (
-                    <ActiveEmoji entry={entry} />
-                ) : (
-                    properties.activeCell(entry)
-                ),
         };
 
         return (
@@ -413,17 +402,11 @@ export function EmojiPickerContent(
 export function EmojiPickerFooter(
     properties: GridListElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const picker = useEmojiPicker();
     const rest = omit(properties, "children");
 
     return renderElement("div", "emoji-picker-footer", rest, layout.footer, {
         get children() {
-            return (
-                <>
-                    {picker.activeCell(picker.grid.active())}
-                    {properties.children}
-                </>
-            );
+            return contentOr(properties, () => <EmojiPickerActive />);
         },
     });
 }
@@ -508,7 +491,14 @@ export function EmojiPickerSkinToneSelector(
     );
 }
 
-/** Render the active emoji and its name, or a prompt to pick one while none is active. */
+/** Render the nearest picker's active emoji and its name, or a prompt while none is active. */
+export function EmojiPickerActive(): JSX.Element {
+    const picker = useEmojiPicker();
+
+    return <ActiveEmoji entry={picker.grid.active()} />;
+}
+
+/** Render an active emoji and its name, or a prompt to pick one while none is active. */
 function ActiveEmoji(properties: {
     /** The active emoji, undefined while none is. */
     readonly entry: EmojiEntry | undefined;

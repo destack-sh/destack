@@ -9,16 +9,8 @@ import type { FieldChoice } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import {
-    type Accessor,
-    createEffect,
-    createSignal,
-    For,
-    type JSX,
-    Show,
-    useContext,
-    useLocale,
-} from "@destack/view";
+import { type Accessor, For, type JSX, Show, untrack, useContext, useLocale } from "@destack/view";
+import { CollectionBuilder } from "../collection/index.ts";
 import { Button } from "../button/index.ts";
 import { FieldActionsContext, FieldContext, useFieldControl } from "../field/control.ts";
 import { FieldAction, FieldLegend, FieldSet, FieldSetContext } from "../field/field.tsx";
@@ -93,8 +85,6 @@ export interface ValueSetProperties {
     readonly "aria-label"?: string | undefined;
     /** The id of the element describing the value, none without one. */
     readonly "aria-describedby"?: string | undefined;
-    /** The actions on the whole value, at the end of its legend, such as one to add a fill. */
-    readonly actions?: JSX.Element;
     /** The StyleX styles applied after the set's styles, such as a row's. */
     readonly xstyle?: style.Styles;
     /** The rows of parts, each part named on its own. */
@@ -108,37 +98,13 @@ export function ValueSet(properties: ValueSetProperties): JSX.Element {
     field?.group();
     const isNested = useContext(FieldSetContext);
 
-    // gather the actions of the sets inside without a legend, and hand them on without one too
+    // gather the actions inside, which a set without a legend hands on to the legend around it
     const outer = useContext(FieldActionsContext);
-    const [inner, setInner] = createSignal<{ readonly actions: Accessor<JSX.Element> } | undefined>(
-        undefined,
-    );
-    const actions = (): JSX.Element => (
-        <>
-            {properties.actions}
-            {inner()?.actions()}
-        </>
-    );
-    const isHanded = (): boolean => properties.label === undefined && outer !== null;
-    const hasActions = (): boolean => properties.actions !== undefined || inner() !== undefined;
-    createEffect(
-        () => isHanded() && hasActions(),
-        (handed) => {
-            // hand the actions on while the set has some and no legend, taking them back otherwise
-            if (handed) {
-                outer?.(actions);
-
-                return () => outer?.(undefined);
-            }
-
-            return undefined;
-        },
-    );
+    const isHanded = untrack(() => properties.label === undefined) && outer !== null;
+    const actions = new CollectionBuilder<Accessor<JSX.Element>>();
+    const add = isHanded ? outer : (each: Accessor<JSX.Element>) => void actions.add(each);
     const isLegend = (): boolean =>
-        !isHanded() &&
-        (properties.label !== undefined ||
-            properties.actions !== undefined ||
-            inner() !== undefined);
+        !isHanded && (properties.label !== undefined || actions.size() > 0);
 
     // take the state and reset of the value's field, which no set inside takes again
     const heading = useValueHeading();
@@ -161,7 +127,7 @@ export function ValueSet(properties: ValueSetProperties): JSX.Element {
                 >
                     {properties.label}
                     <FieldAction>
-                        {actions()}
+                        <For each={actions.items()}>{(each) => each()}</For>
                         {heading?.reset}
                     </FieldAction>
                 </FieldLegend>
@@ -169,14 +135,24 @@ export function ValueSet(properties: ValueSetProperties): JSX.Element {
 
             {/* Rows, outside the field so no part takes its id */}
             <ValueHeadingContext value={null}>
-                <FieldActionsContext
-                    value={(next) => setInner(next === undefined ? undefined : { actions: next })}
-                >
+                <FieldActionsContext value={add}>
                     <FieldContext value={null}>{properties.children}</FieldContext>
                 </FieldActionsContext>
             </ValueHeadingContext>
         </FieldSet>
     );
+}
+
+/** Render actions on the whole value at the end of the nearest legend, such as an add button. */
+export function ValueSetActions(properties: { readonly children: JSX.Element }): JSX.Element {
+    // add them to the nearest legend, rendering nothing here
+    const add = useContext(FieldActionsContext);
+    if (add === null) {
+        throw new TypeError("value set actions need a value set around them");
+    }
+    add(() => properties.children);
+
+    return null;
 }
 
 /** Render a value that is none, such as no stroke: its legend and a button to add one. */
@@ -188,7 +164,7 @@ export function ValueNone(properties: {
     /** Whether it takes no input. */
     readonly disabled: boolean | undefined;
     /** The actions before the add button, such as binding to a token. */
-    readonly actions?: JSX.Element;
+    readonly children?: JSX.Element;
     /** Add a value, as the input starts a new one. */
     readonly onAdd: () => void;
 }): JSX.Element {
@@ -196,26 +172,20 @@ export function ValueNone(properties: {
     const name = (): string => properties.label ?? properties["aria-label"] ?? "";
 
     return (
-        <ValueSet
-            label={properties.label}
-            aria-label={properties["aria-label"]}
-            actions={
-                <>
-                    {properties.actions}
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        isIconOnly
-                        aria-label={locale.render(t.context("action")`Add ${name()}`)}
-                        disabled={properties.disabled}
-                        onClick={() => properties.onAdd()}
-                    >
-                        <Icon icon={plusIcon} />
-                    </Button>
-                </>
-            }
-        >
-            {undefined}
+        <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
+            <ValueSetActions>
+                {properties.children}
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    isIconOnly
+                    aria-label={locale.render(t.context("action")`Add ${name()}`)}
+                    disabled={properties.disabled}
+                    onClick={() => properties.onAdd()}
+                >
+                    <Icon icon={plusIcon} />
+                </Button>
+            </ValueSetActions>
         </ValueSet>
     );
 }

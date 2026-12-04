@@ -435,8 +435,8 @@ export interface DataTableProperties<
 > extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> {
     /** The headless table, from `createTable`. */
     readonly table: DataTableInstance<Features, Row>;
-    /** The content shown while no row matches, a message by default. */
-    readonly empty?: JSX.Element;
+    /** What shows while no row matches, a message by default, as Solid's For takes it. */
+    readonly fallback?: JSX.Element;
     /** Whether only the rows in view render, the table scrolling inside its box, read once. */
     readonly isVirtual?: boolean | undefined;
     /** Take changed cells from an edit or a paste, in one call each. */
@@ -462,7 +462,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
     const rest = omit(
         properties,
         "table",
-        "empty",
+        "fallback",
         "isVirtual",
         "onCellsChange",
         "onRowMove",
@@ -720,7 +720,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
                                                         colspan={width()}
                                                         xstyle={styles.empty}
                                                     >
-                                                        {properties.empty ??
+                                                        {properties.fallback ??
                                                             locale.render(
                                                                 t.context("title")`No results.`,
                                                             )}
@@ -1608,7 +1608,7 @@ function PageStep(properties: {
 }
 
 /** The properties of a data table's bulk bar. */
-export interface DataTableBulkBarProperties<Features extends TableFeatures, Row extends RowData> {
+export interface DataTableActionBarProperties<Features extends TableFeatures, Row extends RowData> {
     /** The table whose selected rows the bar acts on. */
     readonly table: Table_RowSelection<Features, Row> & {
         /** The table's state, read to track it. */
@@ -1621,8 +1621,8 @@ export interface DataTableBulkBarProperties<Features extends TableFeatures, Row 
 }
 
 /** Render the selected rows' count and actions while rows are selected. */
-export function DataTableBulkBar<Features extends TableFeatures, Row extends RowData>(
-    properties: DataTableBulkBarProperties<Features, Row>,
+export function DataTableActionBar<Features extends TableFeatures, Row extends RowData>(
+    properties: DataTableActionBarProperties<Features, Row>,
 ): JSX.Element {
     // read the selected rows as the table changes
     const locale = useLocale();
@@ -1638,7 +1638,7 @@ export function DataTableBulkBar<Features extends TableFeatures, Row extends Row
             onClear={() => properties.table.resetRowSelection()}
             placement="inline"
             aria-label={locale.render(t.context("title")`Selected rows`)}
-            data-slot="data-table-bulk-bar"
+            data-slot="data-table-action-bar"
         >
             <ActionBarCount xstyle={styles.count}>
                 {locale.render(

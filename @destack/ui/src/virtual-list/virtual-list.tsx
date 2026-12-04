@@ -16,7 +16,6 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import type { Axis } from "../position/index.ts";
 import {
@@ -47,9 +46,6 @@ const styles = style.create({
     },
     roomDown: {
         marginBlock: REACH,
-    },
-    roomAround: {
-        padding: REACH,
     },
     item: {
         position: "absolute",
@@ -276,10 +272,6 @@ export interface VirtualListProperties<Item> extends Omit<
     readonly scrollEndThreshold?: number;
     /** The size the list is taken to have before it is measured. */
     readonly initialRect?: VirtualRect;
-    /** What scrolls before the items, such as a heading. */
-    readonly before?: JSX.Element;
-    /** What scrolls after the items, such as a loading indicator. */
-    readonly after?: JSX.Element;
     /** Read the attributes of an item's element, such as its role. */
     readonly itemProperties?:
         | ((item: Item, index: number) => JSX.HTMLAttributes<HTMLDivElement>)
@@ -292,19 +284,11 @@ export interface VirtualListProperties<Item> extends Omit<
 
 /** Render a long list that scrolls, with only the items in view in the document. */
 export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.Element {
-    // follow the scrolling element and the room taken before the items
+    // follow the scrolling element
     const locale = useLocale();
     const environment = useEnvironment();
     const [scroller, setScroller] = createSignal<HTMLElement>();
-    const [lead, setLead] = createSignal<HTMLElement>();
-    const leadSize = createElementSize(lead);
     const orientation = untrack(() => properties.orientation ?? "vertical");
-    const scrollMargin = () => {
-        // take no room before a lead is given, and none until it is measured
-        const size = orientation === "vertical" ? leadSize.height : leadSize.width;
-
-        return properties.before === undefined || size === null ? 0 : size;
-    };
 
     // read the list around, which needs every item's key
     const host = useContext(VirtualHostContext);
@@ -363,7 +347,6 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
         scrollElement: scroller,
         orientation,
         lanes: () => properties.lanes ?? 1,
-        scrollMargin,
         direction: () => locale.direction,
         itemKey:
             itemKey === undefined
@@ -437,8 +420,6 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
         "followOnAppend",
         "scrollEndThreshold",
         "initialRect",
-        "before",
-        "after",
         "itemProperties",
         "children",
     );
@@ -465,24 +446,10 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
                                     </Show>
                                     {reachLength.render()}
 
-                                    {/* Before */}
-                                    <Show when={properties.before}>
-                                        {(before) => (
-                                            <div
-                                                data-slot="virtual-list-before"
-                                                ref={setLead}
-                                                {...style.attrs(styles.roomAround)}
-                                            >
-                                                {before()}
-                                            </div>
-                                        )}
-                                    </Show>
-
                                     {/* Items */}
                                     <VirtualItems
                                         virtualizer={virtualizer}
                                         each={properties.each}
-                                        scrollMargin={scrollMargin()}
                                         itemProperties={properties.itemProperties}
                                         {...(properties.gap === undefined
                                             ? {}
@@ -490,18 +457,6 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
                                     >
                                         {properties.children}
                                     </VirtualItems>
-
-                                    {/* After */}
-                                    <Show when={properties.after}>
-                                        {(after) => (
-                                            <div
-                                                data-slot="virtual-list-after"
-                                                {...style.attrs(styles.roomAround)}
-                                            >
-                                                {after()}
-                                            </div>
-                                        )}
-                                    </Show>
                                 </>
                             );
                         },

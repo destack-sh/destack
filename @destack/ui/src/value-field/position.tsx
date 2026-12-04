@@ -16,6 +16,7 @@ import { ConstraintField } from "../constraint-field/index.ts";
 import { DimensionInput, NumberInput } from "./dimension.tsx";
 import { ValueSet, valueStyles, choices } from "./group.tsx";
 import { type InputProperties, ChoiceInput } from "./input.tsx";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The choices of the value's parts. */
 const CHOICES = {
@@ -152,11 +153,13 @@ function OffsetsInput(properties: {
                 {(edge) => (
                     <DimensionInput
                         aria-label={name(edge().kind)}
-                        start={mark(edge().kind)}
                         disabled={properties.disabled}
                         value={edge().offset}
                         onValueChange={(offset) => properties.onValueChange({ ...edge(), offset })}
-                    />
+                    >
+                        <NumberFieldPrefix>{mark(edge().kind)}</NumberFieldPrefix>
+                        <NumberFieldInput />
+                    </DimensionInput>
                 )}
             </Show>
 
@@ -165,13 +168,15 @@ function OffsetsInput(properties: {
                 {(middle) => (
                     <DimensionInput
                         aria-label={name("center")}
-                        start={mark("center")}
                         disabled={properties.disabled}
                         value={middle().offset}
                         onValueChange={(offset) =>
                             properties.onValueChange({ ...middle(), offset })
                         }
-                    />
+                    >
+                        <NumberFieldPrefix>{mark("center")}</NumberFieldPrefix>
+                        <NumberFieldInput />
+                    </DimensionInput>
                 )}
             </Show>
 
@@ -181,20 +186,24 @@ function OffsetsInput(properties: {
                     <>
                         <DimensionInput
                             aria-label={name("start")}
-                            start={mark("start")}
                             disabled={properties.disabled}
                             value={insets().start}
                             onValueChange={(start) =>
                                 properties.onValueChange({ ...insets(), start })
                             }
-                        />
+                        >
+                            <NumberFieldPrefix>{mark("start")}</NumberFieldPrefix>
+                            <NumberFieldInput />
+                        </DimensionInput>
                         <DimensionInput
                             aria-label={name("end")}
-                            start={mark("end")}
                             disabled={properties.disabled}
                             value={insets().end}
                             onValueChange={(end) => properties.onValueChange({ ...insets(), end })}
-                        />
+                        >
+                            <NumberFieldPrefix>{mark("end")}</NumberFieldPrefix>
+                            <NumberFieldInput />
+                        </DimensionInput>
                     </>
                 )}
             </Show>
@@ -205,7 +214,6 @@ function OffsetsInput(properties: {
                     <>
                         <NumberInput
                             aria-label={name("start")}
-                            start={mark("start")}
                             min={0}
                             max={1}
                             step={0.01}
@@ -215,10 +223,12 @@ function OffsetsInput(properties: {
                             onValueChange={(start) =>
                                 properties.onValueChange({ ...scale(), start })
                             }
-                        />
+                        >
+                            <NumberFieldPrefix>{mark("start")}</NumberFieldPrefix>
+                            <NumberFieldInput />
+                        </NumberInput>
                         <NumberInput
                             aria-label={name("end")}
-                            start={mark("end")}
                             min={0}
                             max={1}
                             step={0.01}
@@ -226,7 +236,10 @@ function OffsetsInput(properties: {
                             disabled={properties.disabled}
                             value={scale().end}
                             onValueChange={(end) => properties.onValueChange({ ...scale(), end })}
-                        />
+                        >
+                            <NumberFieldPrefix>{mark("end")}</NumberFieldPrefix>
+                            <NumberFieldInput />
+                        </NumberInput>
                     </>
                 )}
             </Show>

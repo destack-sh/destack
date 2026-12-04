@@ -15,11 +15,12 @@ import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
 import { InputGroup } from "../input-group/index.ts";
 import { TokenBinding } from "./bindable.tsx";
-import { ValueNone, ValueSet } from "./group.tsx";
+import { ValueNone, ValueSet, ValueSetActions } from "./group.tsx";
 import { TypefaceCatalog, TypefaceContext } from "./typeface.ts";
 import { DimensionInput, NumberInput } from "./dimension.tsx";
 import { FontFamilyInput, FontWeightInput } from "./font.tsx";
 import type { InputProperties } from "./input.tsx";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The typography a person adds, the browser's body text. */
 const NEW_TYPOGRAPHY: Typography = {
@@ -58,11 +59,8 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
             onValueChange={properties.onValueChange}
             detach={(probe, reference) => probe.typography(reference)}
             bound={(token, unbind) => (
-                <ValueSet
-                    label={properties.label}
-                    aria-label={properties["aria-label"]}
-                    actions={unbind}
-                >
+                <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
+                    <ValueSetActions>{unbind}</ValueSetActions>
                     <InputGroup>{token}</InputGroup>
                 </ValueSet>
             )}
@@ -75,9 +73,10 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                             label={properties.label}
                             aria-label={properties["aria-label"]}
                             disabled={properties.disabled}
-                            actions={bind}
                             onAdd={() => properties.onValueChange(NEW_TYPOGRAPHY)}
-                        />
+                        >
+                            {bind}
+                        </ValueNone>
                     }
                 >
                     {(shown) => (
@@ -85,8 +84,8 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                             <ValueSet
                                 label={properties.label}
                                 aria-label={properties["aria-label"]}
-                                actions={bind}
                             >
+                                <ValueSetActions>{bind}</ValueSetActions>
                                 {/* Fonts */}
                                 <FieldGroup columns={1}>
                                     <FontFamilyInput
@@ -107,36 +106,49 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                                     />
                                     <DimensionInput
                                         aria-label={locale.render(t.context("label")`Size`)}
-                                        start={<Icon icon={sizeIcon} />}
                                         units={["px", "rem", "em"]}
                                         disabled={properties.disabled}
                                         value={shown().fontSize}
                                         onValueChange={(fontSize) => change({ fontSize })}
-                                    />
+                                    >
+                                        <NumberFieldPrefix>
+                                            <Icon icon={sizeIcon} />
+                                        </NumberFieldPrefix>
+                                        <NumberFieldInput />
+                                    </DimensionInput>
                                 </FieldGroup>
 
                                 {/* Line height and letter spacing */}
                                 <FieldGroup columns={2}>
                                     <NumberInput
                                         aria-label={locale.render(t.context("label")`Line height`)}
-                                        start={<Icon icon={lineHeightIcon} />}
                                         min={0.5}
                                         max={4}
                                         step={0.05}
                                         disabled={properties.disabled}
                                         value={shown().lineHeight}
                                         onValueChange={(lineHeight) => change({ lineHeight })}
-                                    />
+                                    >
+                                        <NumberFieldPrefix>
+                                            <Icon icon={lineHeightIcon} />
+                                        </NumberFieldPrefix>
+                                        <NumberFieldInput />
+                                    </NumberInput>
                                     <DimensionInput
                                         aria-label={locale.render(
                                             t.context("label")`Letter spacing`,
                                         )}
-                                        start={<Icon icon={spacingIcon} />}
+
                                         units={["px", "em"]}
                                         disabled={properties.disabled}
                                         value={shown().letterSpacing}
                                         onValueChange={(letterSpacing) => change({ letterSpacing })}
-                                    />
+                                    >
+                                        <NumberFieldPrefix>
+                                            <Icon icon={spacingIcon} />
+                                        </NumberFieldPrefix>
+                                        <NumberFieldInput />
+                                    </DimensionInput>
                                 </FieldGroup>
                             </ValueSet>
                         </TypefaceContext>

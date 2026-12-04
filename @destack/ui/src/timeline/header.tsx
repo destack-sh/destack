@@ -4,7 +4,17 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { createSignal, For, type JSX, omit, Show, useEnvironment, useLocale } from "@destack/view";
+import {
+    createContext,
+    createSignal,
+    For,
+    type JSX,
+    omit,
+    Show,
+    useContext,
+    useEnvironment,
+    useLocale,
+} from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { Move, Sweep } from "../interaction/index.ts";
 import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
@@ -146,17 +156,15 @@ const styles = style.create({
     },
 });
 
-/** Render the header: a corner above the labels, and the axis by default. */
-export function TimelineHeader(
-    properties: TimelinePartProperties & {
-        /** What stands above the labels' column. */
-        readonly corner?: JSX.Element;
-    },
-): JSX.Element {
+/** The corner of the nearest header, which sets the labels' column it measures. */
+const CornerContext = createContext<((element: HTMLElement) => void) | null>(null);
+
+/** Render the header: its corner and axis, those by default, and the edge of the labels' column. */
+export function TimelineHeader(properties: TimelinePartProperties): JSX.Element {
     // lay the corner and the axis out beside the labels' column
     const control = useTimeline();
     const locale = useLocale();
-    const rest = omit(properties, "corner", "children");
+    const rest = omit(properties, "children");
 
     // measure the labels' column and the header, which the edge reports and is bounded by
     const [corner, setCorner] = createSignal<HTMLElement | undefined>(undefined, {
@@ -174,7 +182,12 @@ export function TimelineHeader(
         {
             orientation: "horizontal",
             onMoveStart: () => {
-                start = widthOf(corner());
+                // refuse a header without the corner that holds the labels' column
+                const labels = corner();
+                if (labels === undefined) {
+                    throw new TypeError("a timeline header needs a TimelineCorner");
+                }
+                start = widthOf(labels);
             },
             onMove: (event) => {
                 const travel = locale.direction === "rtl" ? -event.offsetX : event.offsetX;
@@ -194,16 +207,12 @@ export function TimelineHeader(
             ref: setHeader,
             get children() {
                 return (
-                    <>
-                        <div
-                            data-slot="timeline-corner"
-                            ref={setCorner}
-                            {...style.attrs(text.xs, styles.corner)}
-                        >
-                            {properties.corner}
-                        </div>
+                    <CornerContext value={setCorner}>
                         {contentOr(properties, () => (
-                            <TimelineAxis />
+                            <>
+                                <TimelineCorner />
+                                <TimelineAxis />
+                            </>
                         ))}
 
                         {/* The edge of the labels' column, dragged or stepped by the arrow keys */}
@@ -229,11 +238,23 @@ export function TimelineHeader(
                                 places.after(control.labelWidth()),
                             )}
                         />
-                    </>
+                    </CornerContext>
                 );
             },
         },
     );
+}
+
+/** Render the corner above the labels' column, whose width the header measures. */
+export function TimelineCorner(properties: TimelinePartProperties): JSX.Element {
+    const setCorner = useContext(CornerContext);
+    if (setCorner === null) {
+        throw new TypeError("a timeline corner needs a timeline header around it");
+    }
+
+    return renderElement("div", "timeline-corner", properties, [text.xs, styles.corner], {
+        ref: setCorner,
+    });
 }
 
 /** Render a bar of controls above the axis, such as Today and the zoom presets. */

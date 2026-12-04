@@ -25,12 +25,13 @@ import { For, type JSX, Show, useLocale } from "@destack/view";
 import { Field, FieldLabel, FieldSeparator } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
 import { NumberInput } from "../value-field/dimension.tsx";
-import { ValueSet, choices } from "../value-field/group.tsx";
+import { ValueSet, ValueSetActions, choices } from "../value-field/group.tsx";
 import { TimeInput } from "../value-field/time.tsx";
 import { PropertyMenu } from "./frame.tsx";
 import { TrackField } from "./track.tsx";
 import { ChoiceInput } from "../value-field/input.tsx";
 import { ValueField } from "../value-field/value-field.tsx";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The timelines a person picks from, titled, each starting as it is first picked. */
 export const TIMELINES = {
@@ -176,7 +177,6 @@ export function AnimationField(properties: {
                 <div {...style.attrs(styles.iterations)}>
                     <NumberInput
                         aria-label={locale.render(t.context("label")`Iterations`)}
-                        start={<Icon icon={repeatIcon} />}
                         min={1}
                         step={1}
                         disabled={
@@ -185,7 +185,12 @@ export function AnimationField(properties: {
                         }
                         value={iterations() ?? 1}
                         onValueChange={(count) => change({ iterations: count })}
-                    />
+                    >
+                        <NumberFieldPrefix>
+                            <Icon icon={repeatIcon} />
+                        </NumberFieldPrefix>
+                        <NumberFieldInput />
+                    </NumberInput>
                     <Toggle
                         size="sm"
                         isIconOnly
@@ -324,9 +329,8 @@ export function AnimationField(properties: {
             <FieldSeparator />
 
             {/* Its tracks, one per property, a menu adding the others */}
-            <ValueSet
-                label={locale.render(t.context("label")`Tracks`)}
-                actions={
+            <ValueSet label={locale.render(t.context("label")`Tracks`)}>
+                <ValueSetActions>
                     <PropertyMenu
                         label={locale.render(t.context("action")`Add track`)}
                         properties={free()}
@@ -337,8 +341,7 @@ export function AnimationField(properties: {
                             })
                         }
                     />
-                }
-            >
+                </ValueSetActions>
                 <For each={properties.value.tracks}>
                     {(track, index) => (
                         <TrackField
@@ -392,13 +395,17 @@ function RangeOffsetInput(properties: {
                 />
                 <NumberInput
                     aria-label={locale.render(properties.offsetLabel)}
-                    start={<Icon icon={offsetIcon} />}
                     disabled={properties.disabled}
                     value={properties.value.percent}
                     onValueChange={(percent) =>
                         properties.onValueChange({ ...properties.value, percent })
                     }
-                />
+                >
+                    <NumberFieldPrefix>
+                        <Icon icon={offsetIcon} />
+                    </NumberFieldPrefix>
+                    <NumberFieldInput />
+                </NumberInput>
             </ValueSet>
         </Field>
     );

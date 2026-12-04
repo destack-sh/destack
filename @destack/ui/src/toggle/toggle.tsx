@@ -165,8 +165,6 @@ export interface ToggleAttributes extends Omit<
     readonly xstyle?: style.Styles;
     /** Render another element with the toggle's attributes, the native button by default. */
     readonly render?: Render;
-    /** What its tooltip says, its label where it shows only its icon, and no tooltip otherwise. */
-    readonly tooltip?: JSX.Element;
 }
 
 /** Return the StyleX styles of a toggle in its look. */
@@ -205,7 +203,6 @@ export const Toggle = Object.assign(
                 "pressed",
                 "defaultPressed",
                 "onPressedChange",
-                "tooltip",
             );
             const [isPressed, setPressed] = createControllableSignal({
                 isControlled: () => properties.pressed !== undefined,
@@ -243,12 +240,7 @@ export const Toggle = Object.assign(
                 );
 
             return (
-                <Hint
-                    text={
-                        properties.tooltip ??
-                        (properties.isIconOnly ? properties["aria-label"] : undefined)
-                    }
-                >
+                <Hint text={properties.isIconOnly ? properties["aria-label"] : undefined}>
                     {toggle}
                 </Hint>
             );

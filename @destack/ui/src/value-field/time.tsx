@@ -48,7 +48,7 @@ export function TimeInput(
                     onValueCommitted={() => (typed = undefined)}
                 >
                     <InputGroup>
-                        <NumberFieldPrefix label={properties["aria-label"] ?? ""}>
+                        <NumberFieldPrefix>
                             <Icon icon={properties.icon} />
                         </NumberFieldPrefix>
                         <NumberFieldInput />

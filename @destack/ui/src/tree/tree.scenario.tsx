@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal } from "@destack/view";
-import { Tree, TreeItem } from "./tree.tsx";
+import { Tree, TreeItem, TreeItemLabel, TreeItemGroup } from "./tree.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
 /** Notebooks and their notes as a tree, opening a note on selection. */
@@ -14,11 +14,20 @@ export const treeNotebooks = defineScenario({
 
         return (
             <Tree aria-label="Notebooks" value={note()} onValueChange={setNote}>
-                <TreeItem value="trips" label="Trips" defaultExpanded>
-                    <TreeItem value="lisbon" label="Lisbon" />
-                    <TreeItem value="porto" label="Porto" />
+                <TreeItem value="trips" defaultExpanded>
+                    <TreeItemLabel>Trips</TreeItemLabel>
+                    <TreeItemGroup>
+                        <TreeItem value="lisbon">
+                            <TreeItemLabel>Lisbon</TreeItemLabel>
+                        </TreeItem>
+                        <TreeItem value="porto">
+                            <TreeItemLabel>Porto</TreeItemLabel>
+                        </TreeItem>
+                    </TreeItemGroup>
                 </TreeItem>
-                <TreeItem value="recipes" label="Recipes" />
+                <TreeItem value="recipes">
+                    <TreeItemLabel>Recipes</TreeItemLabel>
+                </TreeItem>
             </Tree>
         );
     },
@@ -35,14 +44,28 @@ export const treeWorkExpanded = defineScenario({
         return (
             <>
                 <Tree aria-label="Notebooks" onValueChange={setSelected}>
-                    <TreeItem value="trips" label="Trips">
-                        <TreeItem value="lisbon" label="Lisbon" />
-                        <TreeItem value="porto" label="Porto" />
+                    <TreeItem value="trips">
+                        <TreeItemLabel>Trips</TreeItemLabel>
+                        <TreeItemGroup>
+                            <TreeItem value="lisbon">
+                                <TreeItemLabel>Lisbon</TreeItemLabel>
+                            </TreeItem>
+                            <TreeItem value="porto">
+                                <TreeItemLabel>Porto</TreeItemLabel>
+                            </TreeItem>
+                        </TreeItemGroup>
                     </TreeItem>
-                    <TreeItem value="work" label="Work" defaultExpanded>
-                        <TreeItem value="plans" label="Plans" />
+                    <TreeItem value="work" defaultExpanded>
+                        <TreeItemLabel>Work</TreeItemLabel>
+                        <TreeItemGroup>
+                            <TreeItem value="plans">
+                                <TreeItemLabel>Plans</TreeItemLabel>
+                            </TreeItem>
+                        </TreeItemGroup>
                     </TreeItem>
-                    <TreeItem value="recipes" label="Recipes" />
+                    <TreeItem value="recipes">
+                        <TreeItemLabel>Recipes</TreeItemLabel>
+                    </TreeItem>
                 </Tree>
                 <output>{selected()}</output>
             </>
@@ -57,11 +80,20 @@ export const treeLisbonSelected = defineScenario({
     description: t`Notebooks as a tree with the Lisbon note selected inside its expanded notebook.`,
     render: (properties) => (
         <Tree {...properties}>
-            <TreeItem value="trips" label="Trips" defaultExpanded>
-                <TreeItem value="lisbon" label="Lisbon" />
-                <TreeItem value="porto" label="Porto" />
+            <TreeItem value="trips" defaultExpanded>
+                <TreeItemLabel>Trips</TreeItemLabel>
+                <TreeItemGroup>
+                    <TreeItem value="lisbon">
+                        <TreeItemLabel>Lisbon</TreeItemLabel>
+                    </TreeItem>
+                    <TreeItem value="porto">
+                        <TreeItemLabel>Porto</TreeItemLabel>
+                    </TreeItem>
+                </TreeItemGroup>
             </TreeItem>
-            <TreeItem value="recipes" label="Recipes" />
+            <TreeItem value="recipes">
+                <TreeItemLabel>Recipes</TreeItemLabel>
+            </TreeItem>
         </Tree>
     ),
     when: [

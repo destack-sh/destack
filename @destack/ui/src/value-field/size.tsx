@@ -30,8 +30,9 @@ import {
 import { FieldGroup } from "../field/field.tsx";
 import { InputGroup, InputGroupAddon, InputGroupText } from "../input-group/index.ts";
 import { DimensionInput } from "./dimension.tsx";
-import { ValueSet, choices } from "./group.tsx";
+import { ValueSet, ValueSetActions, choices } from "./group.tsx";
 import { type InputProperties, ChoiceInput } from "./input.tsx";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** No limit. */
 const NO_LIMIT: SizeLimit = { kind: "none" };
@@ -111,10 +112,8 @@ export function SizeInput(properties: InputProperties<Size>): JSX.Element {
     };
 
     return (
-        <ValueSet
-            label={properties.label}
-            aria-label={properties["aria-label"]}
-            actions={
+        <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
+            <ValueSetActions>
                 <Toggle
                     size="sm"
                     isIconOnly
@@ -125,8 +124,7 @@ export function SizeInput(properties: InputProperties<Size>): JSX.Element {
                 >
                     <Icon icon={lockIcon} />
                 </Toggle>
-            }
-        >
+            </ValueSetActions>
             {/* Width and height */}
             <FieldGroup columns={2}>
                 <For each={["width", "height"] as const}>
@@ -270,14 +268,16 @@ function SideInput(properties: {
             {(fixed) => (
                 <DimensionInput
                     aria-label={label()}
-                    start={side().mark}
-                    end={menu}
                     disabled={properties.disabled}
                     value={fixed()}
                     onValueChange={(next) =>
                         properties.onSizingChange({ kind: "fixed", length: next })
                     }
-                />
+                >
+                    <NumberFieldPrefix>{side().mark}</NumberFieldPrefix>
+                    <NumberFieldInput />
+                    <InputGroupAddon align="inline-end">{menu}</InputGroupAddon>
+                </DimensionInput>
             )}
         </Show>
     );
@@ -391,7 +391,6 @@ function LimitInput(properties: {
             {(set) => (
                 <DimensionInput
                     aria-label={locale.render(properties.limit.title)}
-                    start={properties.limit.mark}
                     disabled={properties.disabled}
                     value={set()}
                     onValueChange={(next) =>
@@ -400,7 +399,10 @@ function LimitInput(properties: {
                             length: next,
                         })
                     }
-                />
+                >
+                    <NumberFieldPrefix>{properties.limit.mark}</NumberFieldPrefix>
+                    <NumberFieldInput />
+                </DimensionInput>
             )}
         </Show>
     );

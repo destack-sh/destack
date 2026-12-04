@@ -9,20 +9,22 @@ import { createSignal, type JSX } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
-import { TabsClose, TabsTitle, TabsTrigger } from "../tabs/index.ts";
+import { Tabs, TabsClose, tabsListVariants, TabsTitle, TabsTrigger } from "../tabs/index.ts";
 import { FILES_TYPE } from "../drag/index.ts";
 import {
     PANE_TYPE,
-    PaneBar,
+    PaneHeader,
     PaneContent,
     PaneGroup,
     PaneLayout,
     PaneMove,
     PaneTab,
-    PaneTabs,
+    usePane,
+    PaneTabsList,
     Pane,
     TAB_TYPE,
 } from "./index.ts";
+import { Overflow, OverflowMenu } from "../overflow/index.ts";
 
 /** The styles of the examples' windows. */
 const styles = style.create({
@@ -137,12 +139,7 @@ function Files(): JSX.Element {
                 </textarea>
             )}
         >
-            {() => (
-                <Pane accepts={[TAB_TYPE, PANE_TYPE, FILES_TYPE]}>
-                    <PaneTabs />
-                    <PaneContent />
-                </Pane>
-            )}
+            {() => <Pane accepts={[TAB_TYPE, PANE_TYPE, FILES_TYPE]} />}
         </PaneGroup>
     );
 }
@@ -173,9 +170,9 @@ function Tiles(): JSX.Element {
         >
             {(pane) => (
                 <Pane>
-                    <PaneBar xstyle={[text.sm, styles.bar]}>
+                    <PaneHeader xstyle={[text.sm, styles.bar]}>
                         {PaneLayout.selected(pane())?.value}
-                    </PaneBar>
+                    </PaneHeader>
                     <PaneContent />
                 </Pane>
             )}
@@ -213,30 +210,37 @@ function Custom(): JSX.Element {
         >
             {(pane) => (
                 <Pane>
-                    <PaneTabs
-                        variant="subtle"
-                        end={
+                    <Tabs control={usePane().tabs}>
+                        <PaneHeader
+                            render={(bar) => (
+                                <Overflow
+                                    {...bar}
+                                    xstyle={tabsListVariants({ variant: "subtle" })}
+                                />
+                            )}
+                        >
+                            <PaneTabsList variant="subtle">
+                                {(item) => (
+                                    <PaneTab item={item()}>
+                                        <TabsTrigger>
+                                            <Icon icon={fileIcon} />
+                                            <TabsTitle>{item().value}</TabsTitle>
+                                        </TabsTrigger>
+                                        <TabsClose />
+                                    </PaneTab>
+                                )}
+                            </PaneTabsList>
+                            <OverflowMenu />
                             <Button
                                 isIconOnly
                                 variant="ghost"
-
                                 aria-label="New"
                                 onClick={() => open(pane().id)}
                             >
                                 <Icon icon={plusIcon} />
                             </Button>
-                        }
-                    >
-                        {(item) => (
-                            <PaneTab item={item()}>
-                                <TabsTrigger>
-                                    <Icon icon={fileIcon} />
-                                    <TabsTitle>{item().value}</TabsTitle>
-                                </TabsTrigger>
-                                <TabsClose />
-                            </PaneTab>
-                        )}
-                    </PaneTabs>
+                        </PaneHeader>
+                    </Tabs>
                     <PaneContent />
                 </Pane>
             )}

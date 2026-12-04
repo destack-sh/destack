@@ -12,6 +12,7 @@ import {
     ColorArea,
     ColorEyeDropper,
     ColorField,
+    ColorFieldInput,
     ColorPicker,
     ColorSlider,
     ColorSwatch,
@@ -24,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTitle, TabsTrigger } from "../tabs/ind
 import { TokenBinding, TokenList } from "./bindable.tsx";
 import { ValueSet } from "./group.tsx";
 import type { InputProperties } from "./input.tsx";
+import { InputGroupAddon } from "../input-group/index.ts";
 
 /** The color a list of colors adds first, before it has one to repeat. */
 const FIRST_COLOR = "#ffffff";
@@ -61,7 +63,7 @@ const styles = style.create({
 export function ColorInput(
     properties: InputProperties<Bindable<string>> & {
         /** What the picker's own tab shows in place of the color's, such as a paint's picker. */
-        readonly custom?: JSX.Element;
+        readonly children?: JSX.Element;
     },
 ): JSX.Element {
     return (
@@ -80,7 +82,7 @@ export function ColorInput(
                     disabled={properties.disabled}
                     value={color()}
                     end={bind}
-                    custom={properties.custom}
+                    custom={properties.children}
                     onValueChange={properties.onValueChange}
                     onBind={properties.onValueChange}
                 />
@@ -128,10 +130,8 @@ function ColorRow(properties: {
             onValueChange={properties.onValueChange}
             xstyle={styles.row}
         >
-            <ColorField
-                aria-label={properties.label}
-                opacity="apart"
-                start={
+            <ColorField aria-label={properties.label} opacity="apart">
+                <InputGroupAddon align="inline-start">
                     <Popover open={isOpen()} onOpenChange={setOpen}>
                         <PopoverTrigger
                             render={(attributes) => (
@@ -175,9 +175,10 @@ function ColorRow(properties: {
                             </Show>
                         </PopoverContent>
                     </Popover>
-                }
-                end={properties.end}
-            />
+                </InputGroupAddon>
+                <ColorFieldInput />
+                <InputGroupAddon align="inline-end">{properties.end}</InputGroupAddon>
+            </ColorField>
             <FieldContext value={null}>
                 <ColorField channel="alpha" xstyle={styles.opacity} />
             </FieldContext>

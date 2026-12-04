@@ -52,7 +52,7 @@ test("render rows without a viewport", () => {
             <GridList
                 control={grid}
                 label={(digit) => `digit ${digit}`}
-                sectionHeader={(heading) => (
+                groupHeader={(heading) => (
                     <div {...omit(heading, "label", "section", "isSticky", "xstyle")}>
                         {heading.label}
                     </div>

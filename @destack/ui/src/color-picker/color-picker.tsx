@@ -21,7 +21,7 @@ import {
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { readText, useFieldValue, useFieldControl } from "../field/control.ts";
 import { Icon } from "../icon/index.ts";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "../input-group/index.ts";
+import { InputGroup, InputGroupInput } from "../input-group/index.ts";
 import { Input, type InputProperties } from "../input/index.ts";
 import {
     NumberField,
@@ -687,10 +687,8 @@ export type ColorFieldAttributes = Omit<
     readonly colorSpace?: ColorSpace;
     /** Whether the text shows the opacity, or leaves it to an opacity field beside it. */
     readonly opacity?: "shown" | "apart";
-    /** What comes before the text inside the field, such as a swatch that opens a picker. */
-    readonly start?: JSX.Element;
-    /** What follows the text inside the field, such as a button to bind a token. */
-    readonly end?: JSX.Element;
+    /** The parts inside the field: its input and addons, such as a swatch that opens a picker. */
+    readonly children?: JSX.Element;
 };
 
 /** The properties people change in a color field: an input's, but the variant its group sets. */
@@ -708,18 +706,17 @@ export const ColorField = defineComponent({
     render(
         properties: RenderProperties<ColorFieldAttributes, typeof COLOR_FIELD_PROPERTIES>,
     ): JSX.Element {
-        const rest = omit(properties, "channel", "colorSpace", "opacity", "start", "end");
+        const rest = omit(properties, "channel", "colorSpace", "opacity", "children");
 
         return (
             <Show
                 when={properties.channel}
                 fallback={
-                    <ColorTextField
-                        {...rest}
-                        opacity={properties.opacity ?? "shown"}
-                        start={properties.start}
-                        end={properties.end}
-                    />
+                    <ColorTextField {...rest} opacity={properties.opacity ?? "shown"}>
+                        {contentOr(properties, () => (
+                            <ColorFieldInput />
+                        ))}
+                    </ColorTextField>
                 }
             >
                 {(channel) => (
@@ -742,10 +739,8 @@ function ColorTextField(
     properties: Omit<InputProperties, "value"> & {
         /** Whether the text shows the opacity, or leaves it to an opacity field beside it. */
         readonly opacity: "shown" | "apart";
-        /** What comes before the text inside the field. */
-        readonly start: JSX.Element | undefined;
-        /** What follows the text inside the field. */
-        readonly end: JSX.Element | undefined;
+        /** The addons inside the field. */
+        readonly children: JSX.Element;
     },
 ): JSX.Element {
     // take the text where it is a color, and write the color again else
@@ -770,42 +765,53 @@ function ColorTextField(
             ? picker.color("rgb").with("alpha", 1).toString(picker.format())
             : picker.value();
 
+    // place the input where the caller's parts put it
+    const input = (): JSX.Element => (
+        <InputGroupInput
+            data-slot="color-field"
+            aria-label={locale.render(t.context("label")`Color`)}
+            spellcheck={false}
+            dir="ltr"
+            autocomplete="off"
+            disabled={picker.isDisabled()}
+            {...mergeProperties(
+                {
+                    onBlur: (event: FocusEvent & { readonly currentTarget: HTMLInputElement }) =>
+                        take(event.currentTarget),
+                    onKeyDown: (
+                        event: KeyboardEvent & { readonly currentTarget: HTMLInputElement },
+                    ) => {
+                        // take the text without sending the form
+                        if (event.key === "Enter") {
+                            event.preventDefault();
+                            take(event.currentTarget);
+                        }
+                    },
+                },
+                omit(properties, "opacity", "children"),
+            )}
+            value={shown()}
+        />
+    );
+
     return (
         <InputGroup>
-            <Show when={properties.start}>
-                {(start) => <InputGroupAddon align="inline-start">{start()}</InputGroupAddon>}
-            </Show>
-            <InputGroupInput
-                data-slot="color-field"
-                aria-label={locale.render(t.context("label")`Color`)}
-                spellcheck={false}
-                dir="ltr"
-                autocomplete="off"
-                disabled={picker.isDisabled()}
-                {...mergeProperties(
-                    {
-                        onBlur: (
-                            event: FocusEvent & { readonly currentTarget: HTMLInputElement },
-                        ) => take(event.currentTarget),
-                        onKeyDown: (
-                            event: KeyboardEvent & { readonly currentTarget: HTMLInputElement },
-                        ) => {
-                            // take the text without sending the form
-                            if (event.key === "Enter") {
-                                event.preventDefault();
-                                take(event.currentTarget);
-                            }
-                        },
-                    },
-                    omit(properties, "opacity", "start", "end"),
-                )}
-                value={shown()}
-            />
-            <Show when={properties.end}>
-                {(end) => <InputGroupAddon align="inline-end">{end()}</InputGroupAddon>}
-            </Show>
+            <ColorFieldContext value={input}>{properties.children}</ColorFieldContext>
         </InputGroup>
     );
+}
+
+/** The input of the nearest color field, which its parts place among its addons. */
+const ColorFieldContext = createContext<(() => JSX.Element) | null>(null);
+
+/** Render the nearest color field's input among the addons its caller gives. */
+export function ColorFieldInput(): JSX.Element {
+    const input = useContext(ColorFieldContext);
+    if (input === null) {
+        throw new TypeError("a color field input needs a color field around it");
+    }
+
+    return input();
 }
 
 /** Render one channel of a color as a number. */

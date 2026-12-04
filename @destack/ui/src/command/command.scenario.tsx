@@ -30,6 +30,8 @@ import {
     CommandSeparator,
     CommandShortcut,
     useCommand,
+    CommandGroupLabel,
+    CommandItemIcon,
 } from "./command.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
@@ -60,7 +62,8 @@ export const commandDialogNoteActions = defineScenario({
                     <CommandInput placeholder="Type a command" />
                     <CommandList>
                         <CommandEmpty>No results</CommandEmpty>
-                        <CommandGroup heading="Notes">
+                        <CommandGroup>
+                            <CommandGroupLabel>Notes</CommandGroupLabel>
                             <CommandItem>
                                 New note
                                 <CommandShortcut keys="mod+n" />
@@ -68,7 +71,8 @@ export const commandDialogNoteActions = defineScenario({
                             <CommandItem keywords={["trash"]}>Delete note</CommandItem>
                         </CommandGroup>
                         <CommandSeparator />
-                        <CommandGroup heading="Settings">
+                        <CommandGroup>
+                            <CommandGroupLabel>Settings</CommandGroupLabel>
                             <CommandItem>Appearance</CommandItem>
                         </CommandGroup>
                     </CommandList>
@@ -92,14 +96,16 @@ export const commandNoteCommands = defineScenario({
                     <CommandInput placeholder="Type a command" />
                     <CommandList>
                         <CommandEmpty>No results</CommandEmpty>
-                        <CommandGroup heading="Notes">
+                        <CommandGroup>
+                            <CommandGroupLabel>Notes</CommandGroupLabel>
                             <CommandItem onSelect={setChosen}>New note</CommandItem>
                             <CommandItem keywords={["trash"]} onSelect={setChosen}>
                                 Delete note
                             </CommandItem>
                         </CommandGroup>
                         <CommandSeparator />
-                        <CommandGroup heading="Settings">
+                        <CommandGroup>
+                            <CommandGroupLabel>Settings</CommandGroupLabel>
                             <CommandItem disabled>Billing</CommandItem>
                             <CommandItem value="theme" onSelect={setChosen}>
                                 Appearance
@@ -154,7 +160,8 @@ export const commandNoteCommandsNoResults = defineScenario({
             <CommandInput placeholder="Type a command" defaultValue="export" />
             <CommandList>
                 <CommandEmpty>No results</CommandEmpty>
-                <CommandGroup heading="Notes">
+                <CommandGroup>
+                    <CommandGroupLabel>Notes</CommandGroupLabel>
                     <CommandItem>New note</CommandItem>
                     <CommandItem>Delete note</CommandItem>
                 </CommandGroup>
@@ -203,7 +210,8 @@ export const commandDialogNoteActionsOpen = defineScenario({
             <CommandInput placeholder="Type a command" />
             <CommandList>
                 <CommandEmpty>No results</CommandEmpty>
-                <CommandGroup heading="Notes">
+                <CommandGroup>
+                    <CommandGroupLabel>Notes</CommandGroupLabel>
                     <CommandItem>
                         New note
                         <CommandShortcut keys="mod+n" />
@@ -211,7 +219,8 @@ export const commandDialogNoteActionsOpen = defineScenario({
                     <CommandItem keywords={["trash"]}>Delete note</CommandItem>
                 </CommandGroup>
                 <CommandSeparator />
-                <CommandGroup heading="Settings">
+                <CommandGroup>
+                    <CommandGroupLabel>Settings</CommandGroupLabel>
                     <CommandItem>Appearance</CommandItem>
                 </CommandGroup>
             </CommandList>
@@ -238,7 +247,8 @@ function TaskActions(properties: { readonly onRun: (summary: string) => void }):
     return (
         <>
             <CommandPage>
-                <CommandGroup heading="Task">
+                <CommandGroup>
+                    <CommandGroupLabel>Task</CommandGroupLabel>
                     <CommandItem
                         onSelect={() => command.push({ name: "assign", title: "Assign to" })}
                     >
@@ -256,7 +266,8 @@ function TaskActions(properties: { readonly onRun: (summary: string) => void }):
                 </CommandGroup>
             </CommandPage>
             <CommandPage name="assign">
-                <CommandGroup heading="People">
+                <CommandGroup>
+                    <CommandGroupLabel>People</CommandGroupLabel>
                     <For each={PEOPLE}>
                         {(person) => (
                             <CommandItem onSelect={() => choose(`Assigned to ${person}`)}>
@@ -267,7 +278,8 @@ function TaskActions(properties: { readonly onRun: (summary: string) => void }):
                 </CommandGroup>
             </CommandPage>
             <CommandPage name="status">
-                <CommandGroup heading="Statuses">
+                <CommandGroup>
+                    <CommandGroupLabel>Statuses</CommandGroupLabel>
                     <For each={STATUSES}>
                         {(status) => (
                             <CommandItem onSelect={() => choose(`Moved to ${status}`)}>
@@ -433,14 +445,17 @@ export const commandSearchDetail = defineScenario({
                         <CommandEmpty>No results</CommandEmpty>
                         <For each={SEARCH}>
                             {(group) => (
-                                <CommandGroup heading={group.heading}>
+                                <CommandGroup>
+                                    <CommandGroupLabel>{group.heading}</CommandGroupLabel>
                                     <For each={group.rows}>
                                         {(row) => (
                                             <CommandItem
                                                 value={row.value}
                                                 keywords={[row.title, row.space]}
-                                                icon={<Icon icon={row.icon} />}
                                             >
+                                                <CommandItemIcon>
+                                                    <Icon icon={row.icon} />
+                                                </CommandItemIcon>
                                                 {row.title}
                                                 <CommandItemDescription>
                                                     {row.description}

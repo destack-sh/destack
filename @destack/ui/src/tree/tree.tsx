@@ -233,15 +233,13 @@ export interface TreeItemProperties extends Omit<
 > {
     /** The value the item stands for. */
     readonly value: string;
-    /** The label of a standard row, whose items are the children, parts of its own when absent. */
-    readonly label?: JSX.Element;
     /** Whether the item's children show, which makes the expansion controlled. */
     readonly expanded?: boolean;
     /** Whether the item's children show at first while uncontrolled. */
     readonly defaultExpanded?: boolean;
     /** Handle the person expanding or collapsing the item. */
     readonly onExpandedChange?: (expanded: boolean) => void;
-    /** The StyleX styles applied after a standard row's styles. */
+    /** The StyleX styles applied after the item's styles. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
     readonly render?: Render;
@@ -292,12 +290,9 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
     const rest = omit(
         properties,
         "value",
-        "label",
         "expanded",
         "defaultExpanded",
         "onExpandedChange",
-        "xstyle",
-        "style",
         "children",
     );
     const [isExpanded, setExpanded] = createControllableSignal({
@@ -307,8 +302,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
         onChange: (expanded) => properties.onExpandedChange?.(expanded),
     });
     const groups = new CollectionBuilder<() => HTMLElement | undefined>((group) => group());
-    const isParent = (): boolean =>
-        properties.label === undefined ? groups.items().length > 0 : "children" in properties;
+    const isParent = (): boolean => groups.items().length > 0;
     const isSelected = (): boolean => control.selection.isSelected(properties.value);
     const activate = (): void => {
         // select the item and toggle a parent
@@ -391,23 +385,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
             }
         },
         get children() {
-            return (
-                <TreeItemContext value={item}>
-                    {properties.label === undefined ? (
-                        properties.children
-                    ) : (
-                        <>
-                            <TreeItemRow xstyle={properties.xstyle}>
-                                <TreeItemToggle />
-                                {properties.label}
-                            </TreeItemRow>
-                            <Show when={"children" in properties}>
-                                <TreeItemGroup>{properties.children}</TreeItemGroup>
-                            </Show>
-                        </>
-                    )}
-                </TreeItemContext>
-            );
+            return <TreeItemContext value={item}>{properties.children}</TreeItemContext>;
         },
     });
 }
@@ -451,6 +429,18 @@ export type TreeItemElementProperties<Target extends HTMLElement = HTMLSpanEleme
     "class"
 > &
     ElementProperties;
+
+/** Render the row of an item with its toggle, then what it stands for. */
+export function TreeItemLabel(properties: TreeItemElementProperties<HTMLDivElement>): JSX.Element {
+    const rest = omit(properties, "children");
+
+    return (
+        <TreeItemRow {...rest}>
+            <TreeItemToggle />
+            {properties.children}
+        </TreeItemRow>
+    );
+}
 
 /** Render the row of an item: its guide, toggle, and what it stands for. */
 export function TreeItemRow(properties: TreeItemElementProperties<HTMLDivElement>): JSX.Element {

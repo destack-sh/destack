@@ -115,12 +115,30 @@ const thumbs = style.create({
 interface ScrollAreaControl {
     /** Read the element that scrolls. */
     readonly viewport: () => HTMLElement | undefined;
+    /** Take the element that scrolls. */
+    readonly setViewport: (element: HTMLElement) => void;
     /** Read whether a person scrolled it just now. */
     readonly isScrolling: () => boolean;
+    /** Mark that a person scrolled it just now. */
+    readonly scroll: () => void;
+    /** Read the directions it scrolls in. */
+    readonly orientation: () => Axis | "both";
+    /** Read whether it fades the edges where more content waits. */
+    readonly isFaded: () => boolean;
 }
 
 /** The scroll area around a bar, null outside one. */
 const ScrollAreaContext = createContext<ScrollAreaControl | null>(null);
+
+/** Read the scroll area around a part. */
+function useScrollArea(): ScrollAreaControl {
+    const control = useContext(ScrollAreaContext);
+    if (control === null) {
+        throw new TypeError("a scroll area part needs a scroll area root around it");
+    }
+
+    return control;
+}
 
 /** A bar as its thumb reads it. */
 interface BarControl {
@@ -147,78 +165,109 @@ const SCROLL_AREA_PROPERTIES = {
         .default(false),
 };
 
-/** The properties of a scroll area besides its declared ones: its bars and attributes. */
+/** The properties of a scroll area besides its declared ones: its attributes. */
 export interface ScrollAreaAttributes extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> {
-    /** The bars, one per axis by default and none for null. */
-    readonly bars?: JSX.Element;
     /** The StyleX styles applied after the scroll area's styles, usually its size. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
     readonly render?: Render;
 }
 
-/** Render a region that scrolls natively, its bars over its content. */
+/** Render a region that scrolls natively, with a bar over its content for each axis. */
 export const ScrollArea = defineComponent({
     name: "scrollArea",
     properties: SCROLL_AREA_PROPERTIES,
     render(
         properties: RenderProperties<ScrollAreaAttributes, typeof SCROLL_AREA_PROPERTIES>,
     ): JSX.Element {
-        // follow the scrolling, and keep the bars a moment after
-        const [viewport, setViewport] = createSignal<HTMLElement | undefined>(undefined, {
-            ownedWrite: true,
-        });
-        const [isScrolling, setScrolling] = createSignal(false, { ownedWrite: true });
-        const linger = new Timeout();
-        const scroll = (): void => {
-            setScrolling(true);
-            linger.set(() => setScrolling(false), LINGER);
-        };
-        createEffect(viewport, (element) =>
-            element === undefined ? undefined : Scroll.follow(element),
-        );
-        const control: ScrollAreaControl = { viewport, isScrolling };
-        const rest = omit(properties, "orientation", "fade", "bars", "xstyle", "style", "children");
+        const rest = omit(properties, "orientation", "fade", "xstyle", "style");
 
         return (
-            <ScrollAreaContext value={control}>
-                <div
-                    data-slot="scroll-area"
-                    data-orientation={properties.orientation}
-                    {...style.attributes(
-                        [areaMarker, styles.area, properties.xstyle],
-                        properties.style,
-                    )}
-                >
-                    {renderElement(
-                        "div",
-                        "scroll-area-viewport",
-                        rest,
-                        () => [
-                            state.focusInset,
-                            styles.viewport,
-                            orientations[properties.orientation],
-                            properties.fade && scrollFade.sides,
-                        ],
-                        {
-                            tabindex: 0,
-                            ref: (element) => void setViewport(element),
-                            onScroll: scroll,
-                            get children() {
-                                return properties.children;
-                            },
-                        },
-                    )}
-                    {"bars" in properties ? (
-                        properties.bars
-                    ) : (
-                        <StandardBars orientation={properties.orientation} />
-                    )}
-                </div>
-            </ScrollAreaContext>
+            <ScrollAreaRoot
+                orientation={properties.orientation}
+                fade={properties.fade}
+                xstyle={properties.xstyle}
+                style={properties.style}
+            >
+                <ScrollAreaViewport {...rest} />
+                <StandardBars orientation={properties.orientation} />
+            </ScrollAreaRoot>
         );
     },
 });
+
+/** The properties of the root of a scroll area, its native attributes included. */
+export type ScrollAreaRootProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
+    ElementProperties & {
+        /** The directions it scrolls in. */
+        readonly orientation: Axis | "both";
+        /** Whether it fades the edges where more content waits to scroll in. */
+        readonly fade: boolean;
+    };
+
+/** Render the root of a scroll area, which its viewport and bars share. */
+export function ScrollAreaRoot(properties: ScrollAreaRootProperties): JSX.Element {
+    // follow the scrolling, and keep the bars a moment after
+    const [viewport, setViewport] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const [isScrolling, setScrolling] = createSignal(false, { ownedWrite: true });
+    const linger = new Timeout();
+    const control: ScrollAreaControl = {
+        viewport,
+        setViewport: (element) => void setViewport(element),
+        isScrolling,
+        scroll: () => {
+            setScrolling(true);
+            linger.set(() => setScrolling(false), LINGER);
+        },
+        orientation: () => properties.orientation,
+        isFaded: () => properties.fade,
+    };
+    createEffect(viewport, (element) =>
+        element === undefined ? undefined : Scroll.follow(element),
+    );
+
+    return (
+        <ScrollAreaContext value={control}>
+            {renderElement(
+                "div",
+                "scroll-area",
+                omit(properties, "orientation", "fade"),
+                [areaMarker, styles.area],
+                {
+                    get "data-orientation"() {
+                        return properties.orientation;
+                    },
+                },
+            )}
+        </ScrollAreaContext>
+    );
+}
+
+/** Render the element of a scroll area that scrolls its content. */
+export function ScrollAreaViewport(
+    properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> & ElementProperties,
+): JSX.Element {
+    const control = useScrollArea();
+
+    return renderElement(
+        "div",
+        "scroll-area-viewport",
+        properties,
+        () => [
+            state.focusInset,
+            styles.viewport,
+            orientations[control.orientation()],
+            control.isFaded() && scrollFade.sides,
+        ],
+        {
+            tabindex: 0,
+            ref: (element: HTMLElement) => control.setViewport(element),
+            onScroll: () => control.scroll(),
+        },
+    );
+}
 
 /** The properties of a scroll area, its native attributes included. */
 export type ScrollAreaProperties = ComponentProperties<typeof ScrollArea>;
@@ -232,35 +281,38 @@ function StandardBars(properties: { readonly orientation: Axis | "both" }): JSX.
     return (
         <>
             {axes.map((axis) => (
-                <ScrollAreaBar orientation={axis} />
+                <ScrollAreaScrollbar orientation={axis} />
             ))}
         </>
     );
 }
 
 /** The properties people change in a scroll bar's controls and inspector. */
-const SCROLL_AREA_BAR_PROPERTIES = {
+const SCROLL_AREA_SCROLLBAR_PROPERTIES = {
     orientation: ORIENTATION.described(
         t`Whether the bar runs down the side or across the bottom.`,
     ).default("vertical"),
 };
 
 /** The properties of a scroll bar besides its declared ones: its attributes. */
-export type ScrollAreaBarAttributes = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> &
-    ElementProperties & {};
+export type ScrollAreaScrollbarAttributes = Omit<
+    JSX.HTMLAttributes<HTMLDivElement>,
+    "class" | "style"
+> &
+    ElementProperties;
 
 /** Render a bar that scrolls its area along an axis, hidden where everything fits. */
-export const ScrollAreaBar = defineComponent({
-    name: "scrollAreaBar",
-    properties: SCROLL_AREA_BAR_PROPERTIES,
+export const ScrollAreaScrollbar = defineComponent({
+    name: "scrollAreaScrollbar",
+    properties: SCROLL_AREA_SCROLLBAR_PROPERTIES,
     render(
-        properties: RenderProperties<ScrollAreaBarAttributes, typeof SCROLL_AREA_BAR_PROPERTIES>,
+        properties: RenderProperties<
+            ScrollAreaScrollbarAttributes,
+            typeof SCROLL_AREA_SCROLLBAR_PROPERTIES
+        >,
     ): JSX.Element {
         // stand by the area around it
-        const area = useContext(ScrollAreaContext);
-        if (area === null) {
-            throw new TypeError("a scroll area's bar needs a scroll area around it");
-        }
+        const area = useScrollArea();
         const axis = untrack(() => properties.orientation);
         const isVertical = axis === "vertical";
         let bar: HTMLElement | undefined;
@@ -378,7 +430,7 @@ export const ScrollAreaBar = defineComponent({
             <BarContext value={{ axis, setThumb: (element) => (thumbElement = element) }}>
                 {renderElement(
                     "div",
-                    "scroll-area-bar",
+                    "scroll-area-scrollbar",
                     omit(properties, "orientation", "children"),
                     [styles.bar, bars[axis]],
                     mergeProperties(move.attributes(), {
@@ -409,7 +461,7 @@ export const ScrollAreaBar = defineComponent({
 });
 
 /** The properties of a scroll bar, its native attributes included. */
-export type ScrollAreaBarProperties = ComponentProperties<typeof ScrollAreaBar>;
+export type ScrollAreaScrollbarProperties = ComponentProperties<typeof ScrollAreaScrollbar>;
 
 /** Render the part of a bar that stands for what is in view. */
 export function ScrollAreaThumb(

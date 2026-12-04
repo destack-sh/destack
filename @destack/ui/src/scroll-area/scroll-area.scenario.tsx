@@ -5,7 +5,12 @@ import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, width } from "@destack/theme/tokens.stylex";
 import { For } from "@destack/view";
 import { Badge } from "../badge/index.ts";
-import { ScrollArea, ScrollAreaBar } from "./scroll-area.tsx";
+import {
+    ScrollArea,
+    ScrollAreaRoot,
+    ScrollAreaScrollbar,
+    ScrollAreaViewport,
+} from "./scroll-area.tsx";
 
 /** The height of the tag list. */
 const styles = style.create({
@@ -93,18 +98,16 @@ export const scrollAreaLabelStrip = defineScenario({
 });
 
 /** A long list of tags with its one bar set on its own. */
-export const scrollAreaBarDefault = defineScenario({
-    of: ScrollAreaBar,
+export const scrollAreaScrollbarDefault = defineScenario({
+    of: ScrollAreaScrollbar,
     name: "default",
     description: t`A long list of tags with its one bar set on its own.`,
     render: (properties) => (
-        <ScrollArea
-            orientation="both"
-            aria-label="Tags"
-            xstyle={styles.tags}
-            bars={<ScrollAreaBar {...properties} />}
-        >
-            <For each={TAGS}>{(tag) => <p {...style.attrs(text.sm, styles.tag)}>{tag}</p>}</For>
-        </ScrollArea>
+        <ScrollAreaRoot orientation="both" fade={false} xstyle={styles.tags}>
+            <ScrollAreaViewport aria-label="Tags">
+                <For each={TAGS}>{(tag) => <p {...style.attrs(text.sm, styles.tag)}>{tag}</p>}</For>
+            </ScrollAreaViewport>
+            <ScrollAreaScrollbar {...properties} />
+        </ScrollAreaRoot>
     ),
 });

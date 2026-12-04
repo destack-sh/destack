@@ -24,12 +24,12 @@ import {
     ObjectList,
     ObjectListActionBar,
     ObjectListControl,
-    ObjectListCount,
-    ObjectListCreate,
-    ObjectListFold,
-    ObjectListHeading,
+    ObjectListGroupCount,
+    ObjectListGroupCreate,
+    ObjectListGroupFold,
+    ObjectListGroupHeader,
     ObjectListRows,
-    ObjectListTitle,
+    ObjectListGroupTitle,
     ObjectListViewport,
 } from "./object-list.tsx";
 
@@ -217,17 +217,17 @@ function Notes(): JSX.Element {
                     <ObjectListRows
                         control={list}
                         heading={(section) => (
-                            <ObjectListHeading control={list} {...section}>
-                                <ObjectListFold />
+                            <ObjectListGroupHeader control={list} {...section}>
+                                <ObjectListGroupFold />
                                 <ObjectGroupIcon
                                     object={note}
                                     view={view()}
                                     group={section.group}
                                 />
-                                <ObjectListTitle />
-                                <ObjectListCount />
-                                <ObjectListCreate action={createNote} />
-                            </ObjectListHeading>
+                                <ObjectListGroupTitle />
+                                <ObjectListGroupCount />
+                                <ObjectListGroupCreate action={createNote} />
+                            </ObjectListGroupHeader>
                         )}
                     >
                         {(cell) => (

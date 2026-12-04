@@ -5,7 +5,6 @@ import { text } from "@destack/theme/text";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, useEnvironment } from "@destack/view";
 import { Button } from "../button/index.ts";
-import { Spinner } from "../spinner/index.ts";
 import { Stack } from "../stack/index.ts";
 import { Feed } from "./feed.tsx";
 
@@ -85,7 +84,6 @@ export const feedActivity = defineScenario({
                 estimateSize={() => 49}
                 onLoadMore={load}
                 isLoading={isLoading()}
-                loading={<Spinner aria-label="Loading activity" />}
                 aria-label={properties["aria-label"]}
                 xstyle={styles.feed}
             >
@@ -141,7 +139,6 @@ export const feedConversation = defineScenario({
                     followOnAppend
                     onLoadMore={loadOlder}
                     isLoading={isLoading()}
-                    loading={<Spinner aria-label="Loading older messages" />}
                     aria-label="Conversation"
                     xstyle={styles.feed}
                 >

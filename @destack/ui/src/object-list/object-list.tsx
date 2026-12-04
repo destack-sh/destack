@@ -41,8 +41,8 @@ import {
     type GridListCellProperties,
     type GridListMove,
     GridListProvider,
-    GridListSectionHeader,
-    type GridListSectionHeaderProperties,
+    GridListGroupHeader,
+    type GridListGroupHeaderProperties,
     GridListViewport,
 } from "../grid-list/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -326,7 +326,7 @@ export interface ObjectListItemProperties<
 }
 
 /** A group's heading as a list draws it: the heading's attributes and the group. */
-export type ObjectListSection<Row extends ObjectRow> = GridListSectionHeaderProperties & {
+export type ObjectListGroupHeaderCell<Row extends ObjectRow> = GridListGroupHeaderProperties & {
     /** The group. */
     readonly group: ObjectGroup<Row>;
 };
@@ -336,7 +336,7 @@ export interface ObjectListRowsProperties<Row extends ObjectRow> {
     /** The list. */
     readonly control: ObjectListControl<Row>;
     /** Draw a group's heading. */
-    readonly heading: (section: ObjectListSection<Row>) => JSX.Element;
+    readonly heading: (section: ObjectListGroupHeaderCell<Row>) => JSX.Element;
     /** Draw an object. */
     readonly children: (item: ObjectListItemProperties<Row>) => JSX.Element;
 }
@@ -355,8 +355,14 @@ export function ObjectListRows<Row extends ObjectRow>(
             control={control().grid}
             aria-label={locale.render(control().view.title)}
             label={(row) => appearance(row).title}
-            sectionHeader={(heading) =>
-                properties.heading(merge(heading, { group: control().group(heading.section) }))
+            groupHeader={(heading) =>
+                properties.heading(
+                    merge(heading, {
+                        get group() {
+                            return control().group(heading.section);
+                        },
+                    }),
+                )
             }
         >
             {(cell) =>
@@ -399,7 +405,7 @@ export function ObjectListActionBar<Row extends ObjectRow>(
 }
 
 /** A group's heading the parts inside it read: its list and its group. */
-interface ObjectListHeadingValue {
+interface ObjectListGroupHeaderValue {
     /** The list, as its heading reads it. */
     readonly control: Pick<
         ObjectListControl<ObjectRow>,
@@ -412,41 +418,36 @@ interface ObjectListHeadingValue {
 }
 
 /** The heading around a part, null outside one. */
-const HeadingContext = createContext<ObjectListHeadingValue | null>(null);
+const HeadingContext = createContext<ObjectListGroupHeaderValue | null>(null);
 
 /** The properties of a group's heading in a list of objects. */
-export type ObjectListHeadingProperties<Row extends ObjectRow> = ObjectListSection<Row> & {
-    /** The list. */
-    readonly control: ObjectListControl<Row>;
-    /** The parts inside the heading's band, such as its fold, title and count. */
-    readonly children: JSX.Element;
-};
+export type ObjectListGroupHeaderProperties<Row extends ObjectRow> =
+    ObjectListGroupHeaderCell<Row> & {
+        /** The list. */
+        readonly control: ObjectListControl<Row>;
+        /** The parts inside the heading's band, such as its fold, title and count. */
+        readonly children: JSX.Element;
+    };
 
 /** Render a group's heading: a band over the rows that scroll under it, holding its parts. */
-export function ObjectListHeading<Row extends ObjectRow>(
-    properties: ObjectListHeadingProperties<Row>,
+export function ObjectListGroupHeader<Row extends ObjectRow>(
+    properties: ObjectListGroupHeaderProperties<Row>,
 ): JSX.Element {
     const rest = omit(properties, "control", "group", "children", "xstyle");
 
     return (
-        <HeadingContext
-            value={{
-                control: properties.control,
-                group: properties.group,
-                label: properties.label,
-            }}
-        >
-            <GridListSectionHeader {...rest} xstyle={[text.sm, styles.heading, properties.xstyle]}>
-                <div data-slot="object-list-band" {...style.attrs(styles.band)}>
+        <HeadingContext value={properties}>
+            <GridListGroupHeader {...rest} xstyle={[text.sm, styles.heading, properties.xstyle]}>
+                <div data-slot="object-list-group-band" {...style.attrs(styles.band)}>
                     {properties.children}
                 </div>
-            </GridListSectionHeader>
+            </GridListGroupHeader>
         </HeadingContext>
     );
 }
 
 /** Render the button that hides a group's objects or shows them. */
-export function ObjectListFold(): JSX.Element {
+export function ObjectListGroupFold(): JSX.Element {
     const heading = useHeading();
     const isCollapsed = () => heading.control.isCollapsed(ObjectGroup.key(heading.group));
 
@@ -465,21 +466,21 @@ export function ObjectListFold(): JSX.Element {
 }
 
 /** Render a group's value, such as "In progress". */
-export function ObjectListTitle(): JSX.Element {
+export function ObjectListGroupTitle(): JSX.Element {
     const heading = useHeading();
 
     return <span role="columnheader">{heading.label}</span>;
 }
 
 /** Render how many objects a group has. */
-export function ObjectListCount(): JSX.Element {
+export function ObjectListGroupCount(): JSX.Element {
     const heading = useHeading();
 
     return <span {...style.attrs(styles.count)}>{heading.group.rows.length}</span>;
 }
 
 /** Render the button creating an object in a group, with the group's values. */
-export function ObjectListCreate(properties: {
+export function ObjectListGroupCreate(properties: {
     /** The action creating an object. */
     readonly action: Action;
 }): JSX.Element {
@@ -511,7 +512,7 @@ export function ObjectListCreate(properties: {
 }
 
 /** Read the group heading around a part. */
-function useHeading(): ObjectListHeadingValue {
+function useHeading(): ObjectListGroupHeaderValue {
     const heading = useContext(HeadingContext);
     if (heading === null) {
         throw new TypeError("a group heading part needs a group heading around it");

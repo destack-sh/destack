@@ -476,11 +476,13 @@ function sizeOf(event: KeyboardEvent | WheelEvent | PointerEvent): NumberFieldSt
 
 /** Render a short mark before a number, a letter or an icon, which a pointer drags to scrub it. */
 export function NumberFieldPrefix(properties: {
-    /** What the number is called, shown when a pointer rests on the mark. */
-    readonly label: string;
+    /** What the number is called, shown on the mark's tooltip, the field's label by default. */
+    readonly label?: string;
     /** The mark, such as `W` or an icon. */
     readonly children: JSX.Element;
 }): JSX.Element {
+    const control = useNumberField();
+
     return (
         <InputGroupAddon align="inline-start">
             <Tooltip>
@@ -491,7 +493,7 @@ export function NumberFieldPrefix(properties: {
                         </NumberFieldScrubArea>
                     )}
                 />
-                <TooltipContent>{properties.label}</TooltipContent>
+                <TooltipContent>{properties.label ?? control.options["aria-label"]}</TooltipContent>
             </Tooltip>
         </InputGroupAddon>
     );

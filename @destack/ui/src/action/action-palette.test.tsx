@@ -116,7 +116,7 @@ function shownItems(): HTMLElement[] {
 
 /** List the titles of the groups the palette shows. */
 function shownHeadings(): (string | null)[] {
-    return [...document.querySelectorAll("[data-slot=command-group-heading]")].map(
+    return [...document.querySelectorAll("[data-slot=command-group-label]")].map(
         (heading) => heading.textContent,
     );
 }

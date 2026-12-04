@@ -18,7 +18,7 @@ import {
     GridListControl,
     GridListEmpty,
     GridListProvider,
-    GridListSectionHeader,
+    GridListGroupHeader,
     GridListViewport,
 } from "./grid-list.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -381,8 +381,8 @@ export const gridListReading = defineScenario({
                         control={grid}
                         aria-label="Reading list"
                         label={({ title }) => title}
-                        sectionHeader={(heading) => (
-                            <GridListSectionHeader
+                        groupHeader={(heading) => (
+                            <GridListGroupHeader
                                 {...heading}
                                 xstyle={[text.sm, reading.heading, heading.xstyle]}
                             />

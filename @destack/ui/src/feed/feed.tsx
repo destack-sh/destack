@@ -2,6 +2,7 @@ import { type Accessor, type JSX, omit, untrack } from "@destack/view";
 import { tabbablesIn } from "../focus/index.ts";
 import { LoadMore } from "../load-more/index.ts";
 import { mergeProperties } from "../render/index.ts";
+import { Spinner } from "../spinner/index.ts";
 import { VirtualList, type VirtualListProperties } from "../virtual-list/index.ts";
 
 /** The properties of a feed, the native element's attributes included. */
@@ -17,32 +18,38 @@ export interface FeedProperties<Item> extends Omit<
     readonly isLoading?: boolean;
     /** The number of items there are in all, where known. */
     readonly total?: number;
-    /** What shows while loading, such as a spinner. */
-    readonly loading?: JSX.Element;
     /** Render an item. */
     readonly children: (item: Item, index: Accessor<number>) => JSX.Element;
 }
+
+/** The row that loads more items, at the end of the feed it loads at, as React Aria's loader. */
+const LOADER = Symbol("loader");
 
 /** Render an endless list of articles that loads more as it scrolls, as the ARIA feed pattern. */
 export function Feed<Item>(properties: FeedProperties<Item>): JSX.Element {
     // load at the start of a feed that stays at its end, such as a conversation
     const rest = omit(
         properties,
+        "each",
+        "estimateSize",
+        "itemKey",
         "label",
         "onLoadMore",
         "isLoading",
         "total",
-        "loading",
         "children",
     );
     const isLoading = () => properties.isLoading === true;
-    const more =
-        untrack(() => properties.onLoadMore) === undefined ? undefined : (
-            <LoadMore onLoadMore={() => properties.onLoadMore?.()} isLoading={isLoading()}>
-                {properties.loading}
-            </LoadMore>
-        );
     const isReversed = untrack(() => properties.anchorTo === "end");
+
+    // add the loader as a row at the end it loads at, with the items shifted past it
+    const hasLoader = untrack(() => properties.onLoadMore) !== undefined;
+    const offset = hasLoader && isReversed ? 1 : 0;
+    const rows = (): readonly (Item | typeof LOADER)[] => {
+        const items = properties.each;
+
+        return !hasLoader ? items : isReversed ? [LOADER, ...items] : [...items, LOADER];
+    };
 
     // move between articles with the page keys, and past the feed with control and Home or End
     const keys = {
@@ -90,18 +97,41 @@ export function Feed<Item>(properties: FeedProperties<Item>): JSX.Element {
             aria-busy={isLoading() ? "true" : "false"}
             {...mergeProperties(keys, rest)}
             data-slot="feed"
-            before={isReversed ? more : undefined}
-            after={isReversed ? undefined : more}
-            itemProperties={(item, index) => ({
-                role: "article",
-                tabindex: 0,
-                "aria-label": properties.label(item),
-                "aria-posinset": index + 1,
-                // tell assistive technology the total is unknown with -1, as ARIA defines
-                "aria-setsize": properties.total ?? -1,
-            })}
+            each={rows()}
+            estimateSize={(index) => {
+                // estimate the loader as the item beside it, the first one in an empty feed
+                const last = Math.max(properties.each.length - 1, 0);
+
+                return properties.estimateSize(Math.min(Math.max(index - offset, 0), last));
+            }}
+            itemKey={(item, index) =>
+                // key the items apart from the loader
+                item === LOADER
+                    ? "loader"
+                    : `item ${String(properties.itemKey?.(item, index - offset) ?? index - offset)}`
+            }
+            itemProperties={(item, index) =>
+                item === LOADER
+                    ? {}
+                    : {
+                          role: "article",
+                          tabindex: 0,
+                          "aria-label": properties.label(item),
+                          "aria-posinset": index - offset + 1,
+                          // tell assistive technology the total is unknown with -1, as ARIA defines
+                          "aria-setsize": properties.total ?? -1,
+                      }
+            }
         >
-            {properties.children}
+            {(item, index) =>
+                item === LOADER ? (
+                    <LoadMore onLoadMore={() => properties.onLoadMore?.()} isLoading={isLoading()}>
+                        <Spinner />
+                    </LoadMore>
+                ) : (
+                    properties.children(item, () => index() - offset)
+                )
+            }
         </VirtualList>
     );
 }

@@ -29,6 +29,7 @@ import { CubicBezierInput } from "../value-field/bezier.tsx";
 import { choices, ValueSet } from "../value-field/group.tsx";
 import { ChoiceInput } from "../value-field/input.tsx";
 import { TimeInput } from "../value-field/time.tsx";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The points a preview draws a timing function with, smooth at the size it shows. */
 const PREVIEW_POINTS = 48;
@@ -225,7 +226,6 @@ function TimingFieldBody(
                     <FieldGroup columns={2}>
                         <NumberInput
                             aria-label={locale.render(t.context("label")`Steps`)}
-                            start={<Icon icon={stepsIcon} />}
                             min={1}
                             step={1}
                             disabled={properties.disabled}
@@ -233,7 +233,12 @@ function TimingFieldBody(
                             onValueChange={(count) =>
                                 properties.onValueChange({ ...current(), count })
                             }
-                        />
+                        >
+                            <NumberFieldPrefix>
+                                <Icon icon={stepsIcon} />
+                            </NumberFieldPrefix>
+                            <NumberFieldInput />
+                        </NumberInput>
                         <ChoiceInput
                             aria-label={locale.render(t.context("label")`Jump`)}
                             required
@@ -268,7 +273,6 @@ function TimingFieldBody(
                         />
                         <NumberInput
                             aria-label={locale.render(t.context("label")`Bounce`)}
-                            start={<Icon icon={bounceIcon} />}
                             min={0}
                             max={1}
                             step={0.05}
@@ -278,7 +282,12 @@ function TimingFieldBody(
                             onValueChange={(bounce) =>
                                 properties.onValueChange({ ...current(), bounce })
                             }
-                        />
+                        >
+                            <NumberFieldPrefix>
+                                <Icon icon={bounceIcon} />
+                            </NumberFieldPrefix>
+                            <NumberFieldInput />
+                        </NumberInput>
                     </FieldGroup>
                 )}
             </Show>

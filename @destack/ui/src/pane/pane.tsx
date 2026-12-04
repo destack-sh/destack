@@ -13,7 +13,6 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { CollectionBuilder } from "../collection/index.ts";
 import { DragAnnouncer, DragContext, useDragManager } from "../drag/index.ts";
 import { tabbablesIn } from "../focus/index.ts";
 import { Move } from "../interaction/index.ts";
@@ -24,7 +23,8 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { Sortable } from "../sortable/index.ts";
-import { TabsControl } from "../tabs/index.ts";
+import { Overflow, OverflowMenu } from "../overflow/index.ts";
+import { Tabs, TabsControl, tabsListVariants } from "../tabs/index.ts";
 import {
     LEAST,
     PaneContext,
@@ -45,8 +45,9 @@ import {
     type PaneLeaf,
     type PanePlacement,
 } from "./layout.ts";
+import { TAB_TYPE } from "./drag.ts";
 import { frameOf, LAYERS, PaneFrame } from "./float.tsx";
-import { PaneTabs } from "./tabs.tsx";
+import { PaneTabsList } from "./tabs.tsx";
 
 /** The pixels a key moves a line between panes by. */
 const KEY_STEP = 16;
@@ -65,6 +66,10 @@ const CROSSING = 8;
 
 /** The styles of panes. */
 const styles = style.create({
+    tabs: {
+        flexShrink: 0,
+        gap: 0,
+    },
     group: {
         position: "relative",
         width: "100%",
@@ -278,7 +283,30 @@ function PaneProvider(properties: {
     const group = usePaneGroup();
     const pane = untrack(() => properties.pane);
     let body: HTMLElement | undefined;
-    const tabs = new CollectionBuilder<TabsControl>();
+
+    // select, close and move its tabs in the layout
+    const tabs = new TabsControl({
+        get value() {
+            return PaneLayout.selected(pane())?.id ?? "";
+        },
+        onValueChange: (item) => group.select(item),
+        reference: (item) => group.options.reference?.(item),
+        onClose: (item) => group.close(item),
+        onMove: (item, index) =>
+            group.move({
+                id: item,
+                type: TAB_TYPE,
+                place: { kind: "item", pane: untrack(pane).id, index },
+                isCopied: false,
+                items: [],
+            }),
+        get onReopen() {
+            return group.closed().length === 0 ? undefined : () => group.reopen();
+        },
+        idPrefix: group.prefix,
+        orientation: "horizontal",
+        activationMode: "automatic",
+    });
     const control: PaneControl = {
         pane,
         group,
@@ -286,8 +314,7 @@ function PaneProvider(properties: {
             body = element;
         },
         body: () => body,
-        setTabs: (each) => void tabs.add(each),
-        tabs: () => tabs.items()[0],
+        tabs,
     };
 
     return <PaneContext value={control}>{properties.children}</PaneContext>;
@@ -382,7 +409,19 @@ export function Pane(properties: PaneProperties): JSX.Element {
                 get children() {
                     return contentOr(properties, () => (
                         <>
-                            <PaneTabs />
+                            <Tabs control={control.tabs} xstyle={styles.tabs}>
+                                <PaneHeader
+                                    render={(bar) => (
+                                        <Overflow
+                                            {...bar}
+                                            xstyle={tabsListVariants({ variant: "card" })}
+                                        />
+                                    )}
+                                >
+                                    <PaneTabsList />
+                                    <OverflowMenu />
+                                </PaneHeader>
+                            </Tabs>
                             <PaneContent />
                         </>
                     ));
@@ -439,11 +478,11 @@ export function PaneEmpty(properties: {
 }
 
 /** The properties of a pane's bar, the native element's attributes included. */
-export type PaneBarProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> &
+export type PaneHeaderProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> &
     ElementProperties;
 
 /** Render what a person drags a pane by, and presses twice to cover the others with it. */
-export function PaneBar(properties: PaneBarProperties): JSX.Element {
+export function PaneHeader(properties: PaneHeaderProperties): JSX.Element {
     // drag the pane, leaving presses on its tabs to them
     const { pane, group } = usePane();
     const id = untrack(() => pane().id);
@@ -457,7 +496,7 @@ export function PaneBar(properties: PaneBarProperties): JSX.Element {
 
     return renderElement(
         "div",
-        "pane-bar",
+        "pane-header",
         properties,
         null,
         mergeProperties(mergeProperties(draggable.pointerAttributes(), move.attributes()), {
@@ -519,8 +558,8 @@ function PaneHost(properties: {
     };
     const isShown = (): boolean =>
         placement() !== undefined && group.insets().has(pane()?.id ?? "");
-    const tabs = (): TabsControl | undefined => group.entry(pane()?.id ?? "")?.tabs();
-    const hasTabs = (): boolean => tabs() !== undefined;
+    const tabs = (): TabsControl | undefined => group.entry(pane()?.id ?? "")?.tabs;
+    const hasTabs = (): boolean => (tabs()?.items.items().length ?? 0) > 0;
     let element: HTMLElement | undefined;
     const isEmbedding = (): boolean => element?.querySelector("iframe") != null;
     const activate = (): void => {

@@ -54,6 +54,8 @@ import {
     CommandList,
     CommandShortcut,
     useCommand,
+    CommandGroupLabel,
+    CommandItemIcon,
 } from "../command/index.ts";
 import {
     Dialog,
@@ -399,16 +401,19 @@ function ActionChoices(properties: {
                         ? locale.render(t.context("option")`Searching…`)
                         : locale.render(t.context("title")`No results.`)}
                 </CommandEmpty>
-                <CommandGroup heading={titleOf(found, locale)}>
+                <CommandGroup>
+                    <CommandGroupLabel>{titleOf(found, locale)}</CommandGroupLabel>
                     <For each={choices()}>
                         {(choice, index) => (
                             <CommandItem
                                 value={JSON.stringify(choice.value)}
                                 keywords={[choice.title]}
                                 forceMount={found.choices() !== undefined}
-                                icon={<ChoiceIcon choice={choice} />}
                                 onSelect={() => properties.onPick(choice)}
                             >
+                                <CommandItemIcon>
+                                    <ChoiceIcon choice={choice} />
+                                </CommandItemIcon>
                                 <Highlight text={choice.title} search={searchOf(found.text())} />
                                 <CommandItemMeta>
                                     <Show
