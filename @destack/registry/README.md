@@ -16,7 +16,7 @@ For example, this is how you find the image of a package's release in the home o
 
 ```ts
 import type { Directory, Session } from "@destack/account/client";
-import { ReleaseSelection } from "@destack/object";
+import { ReleaseSource } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import { packageObject, Release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
@@ -38,7 +38,7 @@ export async function resolveImage(
     const spaceId = await home(account);
     const registry = session.client(registryPackage, { partition: spaceId, url: directory });
 
-    return (await Release.find(registry, spaceId, packageId, ReleaseSelection.of(release))).image;
+    return (await Release.find(registry, spaceId, packageId, ReleaseSource.of(release))).image;
 }
 ```
 
@@ -128,14 +128,14 @@ A channel's `name` is unique within its package.
 
 ### Resolution
 
-`Release.find` reads the release a `ReleaseSelection` picks, a version or a channel, with its image.
+`Release.find` reads the release a `ReleaseSource` picks, a version or a channel, with its image.
 
 ```ts
-import { ReleaseSelection } from "@destack/object";
+import { ReleaseSource } from "@destack/object";
 
 // pick a channel, then a version
-export const next = ReleaseSelection.of("next");
-export const pinned = ReleaseSelection.of("2026.11.0");
+export const next = ReleaseSource.of("next");
+export const pinned = ReleaseSource.of("2026.11.0");
 ```
 
 ### Mounts

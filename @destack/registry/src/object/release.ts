@@ -9,7 +9,7 @@ import type { ObjectClient } from "@destack/object/client";
 import { RegistryError } from "../error/index.ts";
 import type { channel } from "./channel.ts";
 import { Candidate, packageObject } from "./package.ts";
-import { nested, type ReleaseSelection } from "@destack/object";
+import { nested, type ReleaseSource } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** The longest deprecation message: 1 KiB, a paragraph. */
@@ -109,7 +109,7 @@ export const Release = {
         }>,
         home: string,
         packageId: PackageId,
-        selection: Exclude<ReleaseSelection, { readonly kind: "distribution" }>,
+        selection: Exclude<ReleaseSource, { readonly kind: "distribution" }>,
     ): Promise<Release> {
         // find the release the channel points at, none before it exists
         const parent = { id: packageId };
