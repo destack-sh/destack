@@ -1,2 +1,2 @@
-/** The name the home stack installs the forge under in every account's home. */
+/** The name a home's forge is installed under. */
 export const FORGE_INSTALLATION = "forge";
