@@ -29,13 +29,14 @@ import {
     SYNCED,
     SYNCED_DECISION,
 } from "@destack/object";
-import type { ObjectStore } from "@destack/object/server";
+import { type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { Failure } from "@destack/error";
 import { Template } from "@destack/build/template";
 import type { Machine } from "../../../machine/index.ts";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
+import { StackError } from "@destack/stack/error";
 
 /** The lockfile Bun writes at a workspace's root. */
 const LOCKFILE = "bun.lock";
@@ -56,10 +57,10 @@ export class CheckoutServer {
     readonly host: CommandHost;
     /** The builder compiling developed working trees. */
     readonly builder: Builder;
-    /** The development server of each installation this computer serves, with its space. */
+    /** The development server of each installation this computer serves, absent while starting. */
     readonly #servers = new Map<
         Identifier<"installation">,
-        { readonly server: DevelopmentServer; readonly space: Identifier<"space"> }
+        { readonly server: DevelopmentServer | undefined; readonly space: Identifier<"space"> }
     >();
 
     /** Serve the checkouts of a machine. */
@@ -283,10 +284,12 @@ export class CheckoutServer {
         store: ObjectStore,
         signal: AbortSignal,
     ): Promise<void> {
-        // serve the package directory
+        // serve the package directory, the installation starting until its server serves
         let dependencies: string | undefined;
         let server: DevelopmentServer | undefined;
         let modules: ReadonlySet<string> = new Set();
+        const space = schema.identifier("space").parse(installed.scope);
+        this.#servers.set(installed.id, { server, space });
         try {
             // sync once, then again after each batch of changes
             const { directory: root, debounce } = row;
@@ -412,6 +415,10 @@ export class CheckoutServer {
             if (held !== undefined && !isInstalling && !isDeclaring) {
                 return { server: held, dependencies, modules };
             }
+
+            // stop the held server, the installation starting until the new one serves
+            const space = schema.identifier("space").parse(installed.scope);
+            this.#servers.set(installed.id, { server: undefined, space });
             await held?.[Symbol.asyncDispose]();
 
             // start the server, then observe its declarations
@@ -423,7 +430,6 @@ export class CheckoutServer {
             const server = await this.machine.scope.span("destack.checkout.start", attributes, () =>
                 this.builder.serve(directory),
             );
-            const space = schema.identifier("space").parse(installed.scope);
             this.#servers.set(installed.id, { server, space });
             await this.#declare(installed, server);
 
@@ -481,15 +487,22 @@ export class CheckoutServer {
             );
         }
 
+        // ask the serving machine to wait for a development server still starting
+        const { server } = served;
+        if (server === undefined) {
+            throw StackError.of(
+                "INSTALLATION_UNAVAILABLE",
+                `installation '${id.data}' is unavailable: its development server is starting`,
+                { data: { retryAfter: STARTING_RETRY_MILLISECONDS } },
+            );
+        }
+
         // bridge a socket to the development server, dropping the caller's bearer
         const path = `/${rest.join("/")}${url.search}`;
         const upgrade = WebSocketUpgrade.of(request);
         if (upgrade !== undefined) {
             const protocols = upgrade.protocols.filter((protocol) => !BearerProtocol.is(protocol));
-            const opened = WebSocketUpgrade.to(
-                `ws+unix://${served.server.socket}:${path}`,
-                protocols,
-            );
+            const opened = WebSocketUpgrade.to(`ws+unix://${server.socket}:${path}`, protocols);
 
             return await present(machine.bridge, "the computer's socket bridge").forward(
                 opened.request,
@@ -499,7 +512,7 @@ export class CheckoutServer {
         // forward the rest of the path over the server's socket
         return await this.host.network.fetch(
             copyRequest(request, { headers: request.headers }, `http://localhost${path}`),
-            { unix: served.server.socket },
+            { unix: server.socket },
         );
     }
 
