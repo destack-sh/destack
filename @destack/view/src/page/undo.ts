@@ -27,7 +27,7 @@ export class PageUndo {
     readonly canUndo: Accessor<boolean>;
     /** Whether any stack has a group to redo. */
     readonly canRedo: Accessor<boolean>;
-    /** The action run each undo group started under, by group. */
+    /** The action run each mutation was queued under, by mutation, which names its group. */
     readonly #runs = new Map<string, ActionRun>();
     /** The run whose changes start groups until the next gesture, none outside a run. */
     #acting: ActionRun | undefined = undefined;
@@ -88,14 +88,19 @@ export class PageUndo {
 
     /** Follow what each stack can undo and redo, and close groups at gestures, until aborted. */
     listen(signal: AbortSignal): void {
-        // follow each stack's undo and redo
+        // follow each stack's undo and redo, and note the run acting as each mutation is queued
         for (const [position, stack] of this.stacks.entries()) {
             void (async () => {
                 for await (const state of stack.watch(signal)) {
                     this.#setStates((states) => states.with(position, state));
-                    await this.#assign(stack);
                 }
             })().catch((error: unknown) => globalThis.reportError(error));
+            const stop = stack.listen((mutation) => {
+                if (this.#acting !== undefined) {
+                    this.#runs.set(mutation, this.#acting);
+                }
+            });
+            signal.addEventListener("abort", stop, { once: true });
         }
 
         // close every open group as a gesture starts, once for the events one input fires in one task
@@ -122,15 +127,6 @@ export class PageUndo {
         };
         for (const intent of INTENTS) {
             window.addEventListener(intent, end, { capture: true, signal });
-        }
-    }
-
-    /** Assign a stack's newest group to the run acting now, once, as the group starts. */
-    async #assign(stack: UndoStack): Promise<void> {
-        const acting = this.#acting;
-        const entry = acting === undefined ? undefined : await stack.latest("done");
-        if (acting !== undefined && entry !== undefined && !this.#runs.has(entry.group)) {
-            this.#runs.set(entry.group, acting);
         }
     }
 
