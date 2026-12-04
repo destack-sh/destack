@@ -45,6 +45,9 @@ const LOCKFILE = "bun.lock";
 /** The path prefix of a development server's update streams. */
 const UPDATES_PATH = `${OriginPath.development}/${DevelopmentPath.events}`;
 
+/** The headers of an update stream, as a development server answers them. */
+const UPDATES_HEADERS = { "content-type": "text/event-stream", "cache-control": "no-store" };
+
 /** How long an install may take: 5 minutes, a cold cache of a few hundred packages. */
 const INSTALL_MILLISECONDS = 5 * 60_000;
 
@@ -290,7 +293,7 @@ export class CheckoutServer {
         let server: DevelopmentServer | undefined;
         let modules: ReadonlySet<string> = new Set();
         const space = schema.identifier("space").parse(installed.scope);
-        this.#developments.set(installed.id, { space, status: "starting" });
+        this.#change(installed.id, space, { status: "starting" });
         try {
             // sync once, then again after each batch of changes
             const { directory: root, debounce } = row;
@@ -318,6 +321,11 @@ export class CheckoutServer {
                     ({ server, dependencies, modules } = synced);
                     await CheckoutServer.#observe(store, row.id, SYNCED_DECISION);
                 } catch (error) {
+                    // forget the server the failed sync stopped
+                    server = undefined;
+                    dependencies = undefined;
+                    modules = new Set();
+
                     // pass on a failure a save cannot fix
                     const failure = Failure.of(error);
                     if (!Failure.isDeclared(error) || Failure.isTransient(failure)) {
@@ -330,17 +338,23 @@ export class CheckoutServer {
                         row.id,
                         ObjectController.failedCondition(failure),
                     );
-                    this.#developments.set(installed.id, { space, status: "failed", failure });
-                    await server?.[Symbol.asyncDispose]();
-                    server = undefined;
-                    dependencies = undefined;
-                    modules = new Set();
                 }
             }
         } finally {
+            this.#developments.get(installed.id)?.ended.abort();
             this.#developments.delete(installed.id);
             await server?.[Symbol.asyncDispose]();
         }
+    }
+
+    /** Change an installation's development to a state, ending the one before. */
+    #change(
+        id: Identifier<"installation">,
+        space: Identifier<"space">,
+        state: DevelopmentState,
+    ): void {
+        this.#developments.get(id)?.ended.abort();
+        this.#developments.set(id, { space, ended: new AbortController(), ...state });
     }
 
     /** Record whether a checkout's installations run its working tree, once per change. */
@@ -366,7 +380,7 @@ export class CheckoutServer {
         });
     }
 
-    /** Sync an installation with its working tree. */
+    /** Sync an installation with its working tree, answering a failure with no server running. */
     async #sync(
         row: Checkout,
         installed: Installation,
@@ -385,56 +399,74 @@ export class CheckoutServer {
         const attributes = { "destack.id": row.id, "destack.package.directory": directory };
 
         return await this.machine.scope.span("destack.checkout.sync", attributes, async () => {
-            // install dependencies when their manifests change
-            let dependencies = await this.#manifests(row.directory, directory);
-            const isInstalling = dependencies !== manifests;
-            if (isInstalling) {
-                await this.machine.scope.span("destack.checkout.install", attributes, async () =>
-                    Workspace.install(directory, this.host, {
-                        isFrozen: false,
-                        signal: AbortSignal.any([
-                            signal,
-                            this.host.clock.timeout(INSTALL_MILLISECONDS),
-                        ]),
-                        registry: await this.machine.registry(),
-                    }),
-                );
-                dependencies = await this.#manifests(row.directory, directory);
-            }
-
-            // evaluate the declarations again once a module they loaded changed, failing a broken one
-            const isEvaluating = [...changed].some((path) => evaluated.has(path));
-            const again = held !== undefined && isEvaluating ? await held.evaluate() : undefined;
-            const modules = again === undefined ? evaluated : new Set(again.modules);
-
-            // keep the server unless its dependencies or its declarations changed
-            const isDeclaring =
-                held !== undefined &&
-                again !== undefined &&
-                canonicalize(again.declarations.map((each) => each.description)) !==
-                    canonicalize(held.declarations.map((each) => each.description));
-            if (held !== undefined && !isInstalling && !isDeclaring) {
-                return { server: held, dependencies, modules };
-            }
-
-            // stop the held server, the installation starting until the new one serves
+            // track the running server: the held one, then none, then the one this sync starts
             const space = schema.identifier("space").parse(installed.scope);
-            this.#developments.set(installed.id, { space, status: "starting" });
-            await held?.[Symbol.asyncDispose]();
+            let running = held;
+            try {
+                // install dependencies when their manifests change
+                let dependencies = await this.#manifests(row.directory, directory);
+                const isInstalling = dependencies !== manifests;
+                if (isInstalling) {
+                    await this.machine.scope.span(
+                        "destack.checkout.install",
+                        attributes,
+                        async () =>
+                            Workspace.install(directory, this.host, {
+                                isFrozen: false,
+                                signal: AbortSignal.any([
+                                    signal,
+                                    this.host.clock.timeout(INSTALL_MILLISECONDS),
+                                ]),
+                                registry: await this.machine.registry(),
+                            }),
+                    );
+                    dependencies = await this.#manifests(row.directory, directory);
+                }
 
-            // start the server, then observe its declarations
-            this.machine.scope.log.info("destack.checkout.serve", {
-                "destack.id": row.id,
-                "destack.checkout.installing": isInstalling,
-                "destack.checkout.changed": [...changed],
-            });
-            const server = await this.machine.scope.span("destack.checkout.start", attributes, () =>
-                this.builder.serve(directory),
-            );
-            this.#developments.set(installed.id, { space, status: "serving", server });
-            await this.#declare(installed, server);
+                // evaluate the declarations again once a module they loaded changed, failing a broken one
+                const isEvaluating = [...changed].some((path) => evaluated.has(path));
+                const again =
+                    held !== undefined && isEvaluating ? await held.evaluate() : undefined;
+                const modules = again === undefined ? evaluated : new Set(again.modules);
 
-            return { server, dependencies, modules: new Set(server.modules) };
+                // keep the server unless its dependencies or its declarations changed
+                const isDeclaring =
+                    held !== undefined &&
+                    again !== undefined &&
+                    canonicalize(again.declarations.map((each) => each.description)) !==
+                        canonicalize(held.declarations.map((each) => each.description));
+                if (held !== undefined && !isInstalling && !isDeclaring) {
+                    return { server: held, dependencies, modules };
+                }
+
+                // stop the held server, the installation starting until the new one serves
+                this.#change(installed.id, space, { status: "starting" });
+                running = undefined;
+                await held?.[Symbol.asyncDispose]();
+
+                // start the server, then observe its declarations
+                this.machine.scope.log.info("destack.checkout.serve", {
+                    "destack.id": row.id,
+                    "destack.checkout.installing": isInstalling,
+                    "destack.checkout.changed": [...changed],
+                });
+                const server = await this.machine.scope.span(
+                    "destack.checkout.start",
+                    attributes,
+                    () => this.builder.serve(directory),
+                );
+                running = server;
+                this.#change(installed.id, space, { status: "serving", server });
+                await this.#declare(installed, server);
+
+                return { server, dependencies, modules: new Set(server.modules) };
+            } catch (error) {
+                // answer the failure, then stop the server still running, so a failed sync leaves none
+                const failure = Failure.of(error);
+                this.#change(installed.id, space, { status: "failed", failure });
+                await running?.[Symbol.asyncDispose]();
+                throw error;
+            }
         });
     }
 
@@ -490,20 +522,24 @@ export class CheckoutServer {
             );
         }
 
-        // ask the serving machine to wait for a development server still starting
+        // hold the update stream of a development not serving until its next state, which the runner loads anew
         const path = `/${rest.join("/")}${url.search}`;
-        if (development.status === "starting") {
+        if (development.status !== "serving" && path.startsWith(UPDATES_PATH)) {
+            const ended = AbortSignal.any([development.ended.signal, request.signal]);
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    controller.enqueue(new TextEncoder().encode(`: ${development.status}\n\n`));
+                    ended.addEventListener("abort", () => controller.close(), { once: true });
+                },
+            });
+
+            return new Response(stream, { headers: UPDATES_HEADERS });
+        }
+        // ask the serving machine to wait for a development server still starting
+        else if (development.status === "starting") {
             throw StackError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation '${id.data}' is unavailable: its development server is starting`,
-                { data: { retryAfter: STARTING_RETRY_MILLISECONDS } },
-            );
-        }
-        // ask its update stream to wait for the next save
-        else if (development.status === "failed" && path.startsWith(UPDATES_PATH)) {
-            throw StackError.of(
-                "INSTALLATION_UNAVAILABLE",
-                `installation '${id.data}' is unavailable: its last sync failed with ${development.failure.message}`,
                 { data: { retryAfter: STARTING_RETRY_MILLISECONDS } },
             );
         }
@@ -512,6 +548,11 @@ export class CheckoutServer {
             throw Failure.error(development.failure);
         }
         const { server } = development;
+
+        // log each update stream a runner opens on the server
+        if (path.startsWith(UPDATES_PATH)) {
+            machine.scope.log.info("destack.checkout.follow", { "destack.id": id.data });
+        }
 
         // bridge a socket to the development server, dropping the caller's bearer
         const upgrade = WebSocketUpgrade.of(request);
@@ -619,9 +660,14 @@ export class CheckoutServer {
     }
 }
 
-/** The development of one installation: starting, serving, or failed until the next save. */
-type Development = { readonly space: Identifier<"space"> } & (
+/** The state of an installation's development: starting, serving, or failed until a save. */
+type DevelopmentState =
     | { readonly status: "starting" }
     | { readonly status: "serving"; readonly server: DevelopmentServer }
-    | { readonly status: "failed"; readonly failure: Failure }
-);
+    | { readonly status: "failed"; readonly failure: Failure };
+
+/** The development of one installation, in its space, ended once its state changes. */
+type Development = {
+    readonly space: Identifier<"space">;
+    readonly ended: AbortController;
+} & DevelopmentState;
