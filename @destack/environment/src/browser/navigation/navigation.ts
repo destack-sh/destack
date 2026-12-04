@@ -31,6 +31,10 @@ export interface Navigation {
     readonly reload: () => void;
     /** Move through history by a number of entries at once, back for a negative one. */
     readonly go: (delta: number) => void;
+    /** Whether an earlier entry of the document lies behind the current one, as `canGoBack`. */
+    readonly canGoBack: boolean;
+    /** Go back one entry, as `Navigation.back`. */
+    readonly back: () => void;
     /** Call a listener on each change of the current entry until the subscription disposes. */
     readonly on: (listener: (entry: NavigationEntry) => void) => Disposable;
 }
@@ -80,6 +84,16 @@ class BrowserNavigation implements Navigation {
     /** Move through history by a number of entries at once. */
     go(delta: number): void {
         history.go(delta);
+    }
+
+    /** Whether an earlier entry of the document lies behind the current one. */
+    get canGoBack(): boolean {
+        return BrowserNavigation.#read().index > 0;
+    }
+
+    /** Go back one entry. */
+    back(): void {
+        history.back();
     }
 
     /** Call a listener on each change of the current entry until the subscription disposes. */
@@ -203,6 +217,16 @@ export class MemoryNavigation implements Navigation {
         }
     }
 
+    /** Whether an earlier entry lies behind the current one. */
+    get canGoBack(): boolean {
+        return this.#index > 0;
+    }
+
+    /** Go back one entry. */
+    back(): void {
+        this.go(-1);
+    }
+
     /** Call a listener on each change of the current entry until the subscription disposes. */
     on(listener: (entry: NavigationEntry) => void): Disposable {
         this.#listeners.add(listener);
@@ -245,6 +269,8 @@ export const Navigation = {
             assign: refuse,
             reload: refuse,
             go: refuse,
+            canGoBack: false,
+            back: refuse,
             on: () => ({ [Symbol.dispose]: () => {} }),
         };
     },

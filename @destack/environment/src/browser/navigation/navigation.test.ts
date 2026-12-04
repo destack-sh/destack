@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { Navigation } from "./navigation.ts";
+import { MemoryNavigation, Navigation } from "./navigation.ts";
 
 test("refuse moves during a render", () => {
     // render at an address with a query
@@ -10,6 +10,7 @@ test("refuse moves during a render", () => {
         () => rendered.assign("/other"),
         () => rendered.reload(),
         () => rendered.go(-1),
+        () => rendered.back(),
     ].map((move) => {
         try {
             move();
@@ -22,8 +23,25 @@ test("refuse moves during a render", () => {
 
     // read the entry, and refuse each move with the same blocked capability
     const refused = `cannot navigate from '${url}': server render`;
-    expect([rendered.currentEntry, moved]).toEqual([
+    expect([rendered.currentEntry, rendered.canGoBack, moved]).toEqual([
         { url, index: 0, state: undefined },
-        [refused, refused, refused, refused],
+        false,
+        [refused, refused, refused, refused, refused],
+    ]);
+});
+
+test("go back to the earlier entry, none before the first", () => {
+    // move from a list to a task, then back twice
+    const navigation = new MemoryNavigation("https://tasks.example.test/views/all");
+    const first = navigation.canGoBack;
+    navigation.navigate("/release-notes");
+    const opened = navigation.canGoBack;
+    navigation.back();
+    const backed = { url: navigation.currentEntry.url, canGoBack: navigation.canGoBack };
+
+    expect([first, opened, backed]).toEqual([
+        false,
+        true,
+        { url: "https://tasks.example.test/views/all", canGoBack: false },
     ]);
 });
