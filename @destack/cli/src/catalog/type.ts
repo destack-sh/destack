@@ -193,9 +193,11 @@ function listCommand(noun: CatalogType): CommandBody {
             const flags = FlagSet.rows(noun.type);
             const options = await identifyFlags(context, flags, call.options);
 
-            // build the condition, the order and the limit
+            // build the condition, the order and the limit where the command acts
+            const remote = await noun.client(context);
+            const acting = await contextOf(context, remote);
             const filter = flags.filter(
-                await context.me(),
+                acting.subject?.id,
                 context.environment.clock.now(),
                 context.environment.timeZone,
             );
@@ -223,7 +225,7 @@ function listCommand(noun: CatalogType): CommandBody {
                         ? ObjectCalendarLayout.month(now, timeZone)
                         : undefined;
                 const drawn = { ...view, layout };
-                const laidOut = noun.type.viewed(drawn, query, { now, timeZone }, window);
+                const laidOut = noun.type.viewed(drawn, query, acting, window);
 
                 return { view: drawn, window, query: laidOut };
             };
@@ -239,7 +241,7 @@ function listCommand(noun: CatalogType): CommandBody {
             const draw = async (rows: readonly JsonObject[]) =>
                 json
                     ? JSON.stringify(rows)
-                    : (await Frame.of(context, noun, rows)).draw(
+                    : (await Frame.of(context, noun, rows, acting)).draw(
                           rows,
                           shaped.view,
                           noun.type,
@@ -251,14 +253,13 @@ function listCommand(noun: CatalogType): CommandBody {
                           .map((row) => JSON.stringify(row))
                           .join("\n")
                     : FeedPage.draw(
-                          await Frame.of(context, noun, rows),
+                          await Frame.of(context, noun, rows, acting),
                           rows,
                           shaped.view,
                           noun.type,
                       );
 
             // page the rows under the keys on a terminal, else print them after every change
-            const remote = await noun.client(context);
             const { terminal } = context;
             if (options["watch"] === true) {
                 const live = terminal.live(json);
@@ -345,7 +346,8 @@ async function page(paging: {
     let shaped = paging.shaped;
     let followed = watch(noun, remote, shaped.query, signal, context);
     let rows: readonly JsonObject[] = [];
-    let frame = await Frame.of(context, noun, rows);
+    const acting = await contextOf(context, remote);
+    let frame = await Frame.of(context, noun, rows, acting);
     let pager = Pager.start(type, noun.actions);
     let nextRows = followed.next();
     let nextKey = keys.next();
@@ -364,7 +366,7 @@ async function page(paging: {
                     return;
                 }
                 rows = event.read.value;
-                frame = await Frame.of(context, noun, rows);
+                frame = await Frame.of(context, noun, rows, acting);
                 nextRows = followed.next();
             }
             // end with the keys, else answer the key
@@ -501,17 +503,13 @@ async function contextOf(
     context: CommandContext,
     remote: ObjectConnection,
 ): Promise<ActionContext> {
-    const userId = await context.me();
-
     return {
-        subject:
-            userId === undefined ? undefined : principal.user.reference(Scope.universe.id, userId),
+        subject: (await context.login())?.subject,
         moment: {
             now: context.environment.clock.now(),
             timeZone: context.terminal.timeZone,
         },
         scope: scopeOf(remote),
-        places: [],
     };
 }
 
@@ -743,10 +741,11 @@ function getCommand(noun: CatalogType, id: string): Command {
         async run({ options, isJson: json }, context) {
             // open the object's noun, showing it as fields or JSON
             const remote = await noun.client(context);
+            const acting = await contextOf(context, remote);
             const show = async (row: JsonObject) =>
                 json
                     ? JSON.stringify(row)
-                    : (await Frame.of(context, noun, [row])).record(row, noun.type);
+                    : (await Frame.of(context, noun, [row], acting)).record(row, noun.type);
 
             // follow the object as it changes until interrupted
             if (options["watch"] === true) {
@@ -799,7 +798,15 @@ function methodCommand(noun: CatalogType, method: string, id: string | undefined
             const remote = await noun.client(context);
             const result = await remote.run(noun.type, method, input);
             await context.terminal.print(
-                json ? JSON.stringify(result) : await renderResult(context, noun, method, result),
+                json
+                    ? JSON.stringify(result)
+                    : await renderResult(
+                          context,
+                          noun,
+                          method,
+                          result,
+                          await contextOf(context, remote),
+                      ),
             );
         },
     };
@@ -879,11 +886,12 @@ function actionCommand(noun: CatalogType, action: Action, id: string | undefined
             }
 
             // call the method and show its result
-            const result = await invoke(call, remote, values, await contextOf(context, remote));
+            const acting = await contextOf(context, remote);
+            const result = await invoke(call, remote, values, acting);
             await context.terminal.print(
                 given.isJson
                     ? JSON.stringify(result)
-                    : await renderResult(context, noun, call.method, result),
+                    : await renderResult(context, noun, call.method, result, acting),
             );
         },
     };
@@ -1017,6 +1025,7 @@ async function renderResult(
     noun: CatalogType,
     method: string,
     result: JsonValue,
+    acting: ActionContext,
 ): Promise<string> {
     // show what a method without a changed object returned
     const row = schema.jsonObject().safeParse(result);
@@ -1024,7 +1033,7 @@ async function renderResult(
     if (!row.success) {
         return JSON.stringify(result);
     } else if (word === undefined) {
-        const frame = await Frame.of(context, noun, [row.data]);
+        const frame = await Frame.of(context, noun, [row.data], acting);
 
         return frame.record(row.data, noun.type);
     }

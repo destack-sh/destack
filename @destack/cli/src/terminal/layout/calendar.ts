@@ -72,7 +72,7 @@ export const CalendarPage = {
         }
         const [today] = ObjectCalendarLayout.days(
             layout,
-            [{ [layout.by]: frame.now }],
+            [{ [layout.by]: frame.context.moment.now }],
             terminal.timeZone,
         );
 

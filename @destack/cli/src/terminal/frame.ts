@@ -1,4 +1,5 @@
 import {
+    type ActionContext,
     Casing,
     Choice,
     ObjectAppearance,
@@ -115,15 +116,16 @@ interface Placed {
 export class Frame {
     /** The terminal drawn on. */
     readonly terminal: Surface;
-    /** The moment drawn at, which near times read relative to and highlights compare with. */
-    readonly now: number;
+    /** Where the frame draws: for whom, in which space, and when near times read from. */
+    readonly context: ActionContext;
     /** The objects the rows reference, which a person reads by title, none for a program. */
     readonly references: References;
 
-    /** Create a frame of a terminal, a moment and the referenced objects. */
-    constructor(terminal: Surface, now: number, references: References) {
+    /** Create a frame of a terminal, where it draws, and the referenced objects. */
+    constructor(terminal: Surface, context: ActionContext, references: References) {
+        // draw on the terminal where it draws
         this.terminal = terminal;
-        this.now = now;
+        this.context = context;
         this.references = references;
     }
 
@@ -132,13 +134,13 @@ export class Frame {
         context: CommandContext,
         noun: CatalogType,
         rows: readonly JsonObject[],
+        acting: ActionContext,
     ): Promise<Frame> {
         // read no references for a program, which reads identifiers
         const { terminal } = context;
-        const now = context.environment.clock.now();
         const references = new Map<string, Map<string, Referenced>>();
         if (!terminal.isTerminal) {
-            return new Frame(terminal, now, references);
+            return new Frame(terminal, acting, references);
         }
 
         // read each referenced type's objects through its noun, once for every column referring to it
@@ -181,7 +183,7 @@ export class Frame {
             }
         }
 
-        return new Frame(terminal, now, references);
+        return new Frame(terminal, acting, references);
     }
 
     /** Read the identifier a reference field's value refers to, none for no value. */
@@ -275,13 +277,12 @@ export class Frame {
 
     /** Write a row's columns as cells, the title marked by its color, references titled. */
     cells(type: ObjectType, row: JsonObject, columns: readonly string[]): Cell[] {
-        // read the row's color at the frame's moment
+        // read the row's color where the frame draws
         const { terminal } = this;
-        const moment = { now: this.now, timeZone: terminal.timeZone };
         const { color } = ObjectAppearance.of(
             type,
             row,
-            moment,
+            this.context,
             terminal.localization,
             this.key(type, row),
         );
@@ -303,7 +304,7 @@ export class Frame {
                     ? Cell.of(
                           ObjectValue.of(type, column, value, terminal.localization),
                           terminal,
-                          this.now,
+                          this.context.moment.now,
                       )
                     : Cell.plain(this.label(referenced));
 

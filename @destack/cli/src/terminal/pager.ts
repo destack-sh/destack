@@ -150,7 +150,6 @@ export class Pager {
         height: number,
     ): PagerAnswer {
         // type into a filter, a palette or an input, else browse
-        const moment = { now: frame.now, timeZone: frame.terminal.timeZone };
         if (this.mode.kind === "filter") {
             return this.#filtering(event);
         } else if (this.mode.kind === "palette") {
@@ -162,7 +161,7 @@ export class Pager {
         // run an action whose key combination the key presses, on the targets
         const targets = this.#targets(page);
         const { type } = this;
-        const actions = type.actions(targets, this.declared, moment);
+        const actions = type.actions(targets, this.declared, frame.context);
         const bound = actions.find((action) =>
             ActionKeybinding.on(action.keybinding, false, undefined).some((shortcut) =>
                 Shortcut.matches(shortcut, event, false),
@@ -324,7 +323,7 @@ export class Pager {
         // ask the call's arguments, and a confirmation when it removes for good
         const questions: Question[] = [
             ...(chosen.call
-                ?.resolve({ places: [] }, {})
+                ?.resolve([], {})
                 .asked.filter((input) => input.name !== chosen.call?.target) ?? []),
             ...(chosen.isDestructive ? ["confirmation" as const] : []),
         ];
