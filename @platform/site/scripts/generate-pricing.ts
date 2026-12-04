@@ -19,6 +19,7 @@ import {
     networkEgressUnit,
     networkIngressUnit,
     MACHINES,
+    type Plan,
     PLANS,
 } from "@platform/pricing";
 
@@ -97,16 +98,22 @@ const catalogPlans = Object.entries(PLANS).map(([key, plan]) => {
         throw new TypeError(`plan '${key}' grants no tenancy list`);
     }
 
+    // read its prices by currency, none for the free plan
+    const prices: Plan["prices"] = plan.prices;
+
     return {
         key,
         name: plan.name.source,
         fees: Object.fromEntries(
             CURRENCIES.map((currency) => [
                 currency,
-                "prices" in plan
-                    ? present(plan.prices[currency.toLowerCase()], `${key} price in ${currency}`)
-                          .unitAmount / MINOR_UNITS
-                    : 0,
+                Object.keys(prices).length === 0
+                    ? 0
+                    : present(
+                          present(prices[currency.toLowerCase()], `${key} price in ${currency}`)
+                              .unitAmount,
+                          `${key} amount in ${currency}`,
+                      ) / MINOR_UNITS,
             ]),
         ),
         support: plan.productFeatures.support.value,
