@@ -17,13 +17,16 @@ const FIXTURES = { organizations: [PUBLISHER], published: ["starter", "viewer", 
 const SAVE_POLL_MILLISECONDS = 250;
 
 /** The entry module a page's document loads. */
-const ENTRY_PATTERN = /<script type="module" src="([^"]+)"><\/script>/u;
+const ENTRY_PATTERN = /<script type="module" src="([^"]+)" async><\/script>/u;
 
 /** The path below an origin at which a page loads its development modules. */
 const DEVELOPMENT = "/.destack/development";
 
 /** The token Vite's client sends when it opens its hot update socket. */
 const TOKEN_PATTERN = /const wsToken = "([^"]+)"/u;
+
+/** The heading a page's server render writes, with any hydration attributes. */
+const HEADING_PATTERN = /<h1[^>]*>([^<]*)<\/h1>/u;
 
 /** A message on Vite's hot update socket, by its type. */
 const HotMessage = schema.looseObject({ type: schema.string() });
@@ -218,8 +221,16 @@ test("serve views live", async () => {
             }),
         );
 
-    // load the page and its entry from the development server
+    // load the page, rendered on the server, and its entry from the development server
     const html = await (await fetch("/")).text();
+    const heading = (path: string) =>
+        fetch(path).then(async (answer) => HEADING_PATTERN.exec(await answer.text())?.[1]);
+    const reload = async (path: string, expected: string) => {
+        // reload until the server renders the heading, letting the clock pass the watcher's debounce
+        while ((await heading(path)) !== expected) {
+            await terminal.computer.world.simulation.sleep(SAVE_POLL_MILLISECONDS);
+        }
+    };
     const entry = present(
         ENTRY_PATTERN.exec(html)?.[1],
         `the entry of the page: ${html.slice(0, 400)}`,
@@ -278,17 +289,40 @@ test("serve views live", async () => {
     await files.writeTextFile(page, saved);
     await updated.promise;
     const edited = await (await fetch(`${DEVELOPMENT}/src/view/page.tsx`)).text();
-    const after = await terminal.installation(id, () => true, space);
+
+    // reload until the server renders the saved heading, as the view workload loads its modules live
+    await reload("/", "Saved");
     socket.close();
 
-    // expect one update of the edited module, and no new build
+    // read the static page live, and where its directory's name moved
+    const about = await heading("/about/");
+    const moved = await fetch("/about");
+    await moved.arrayBuffer();
+
+    // save the static page and add a page, then reload until the server renders the saved heading
+    const site = join(directory, "src/view/site.tsx");
+    const written = (await files.readTextFile(site)).replace("<h1>About</h1>", "<h1>Moved</h1>");
+    await files.writeTextFile(site, written);
+    await files.writeTextFile(
+        join(directory, "src/view/pages.ts"),
+        'export const paths = ["/about/", "/contact/"];\n',
+    );
+    await reload("/about/", "Moved");
+    const contact = await heading("/contact/");
+    const after = await terminal.installation(id, () => true, space);
+
+    // expect the server's render before and after each save, one update of the edited module, and no new build
     expect({
+        heading: HEADING_PATTERN.exec(html)?.[1],
+        site: [about, moved.status, moved.headers.get("location"), contact],
         entry,
         module: [module.status, module.headers.get("cache-control")],
         types: messages.map((message) => HotMessage.safeParse(message).data?.type),
         isEdited: edited.includes("Saved"),
         build: after.version?.id,
     }).toEqual({
+        heading: "Page",
+        site: ["About", 307, "/about/", "Moved"],
         entry: `${DEVELOPMENT}/@id/virtual:@destack/view/view/page`,
         module: [200, "no-store"],
         types: ["connected", "update"],
@@ -334,7 +368,7 @@ test("record failed syncs on the checkout", async () => {
     const recovered = seen;
 
     // expect the failure naming the file and position, then the recovery
-    const failure = `declaration evaluation of '${name}' is invalid: failed with 'src/view/view.ts:12:23: Unexpected token'`;
+    const failure = `declaration evaluation of '${name}' is invalid: failed with 'src/view/view.ts:21:23: Unexpected token'`;
     expect([failed, recovered]).toEqual([
         {
             status: "false",
