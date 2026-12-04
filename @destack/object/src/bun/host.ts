@@ -12,7 +12,7 @@ import type { BuildReader } from "@destack/package/manifest";
 import { bunSqliteConnector, connectBunSqlite } from "@destack/db/bun";
 import { type Environment, SERVER_SOCKET_VARIABLE } from "@destack/environment";
 import { DevelopmentPath, OriginPath } from "@destack/package";
-import { ModuleRunner } from "@destack/package/bun";
+import { ModuleRunner, Program } from "@destack/package/bun";
 import { Egress } from "../declare/egress.ts";
 import { ObjectError } from "../error/error.ts";
 import { WORKLOAD_EXPORT } from "../workload/index.ts";
@@ -62,6 +62,7 @@ export class BunWorkload {
     /** Start the workload in this process from its host's start, loading it live in development. */
     async start(
         environment: Environment<"process">,
+        program: Program,
         start: WorkloadStart,
         build: BuildReader,
         report: (error: unknown) => void,
@@ -86,7 +87,12 @@ export class BunWorkload {
         const headers = { authorization: `Bearer ${start.secret}` };
         const send = (path: string, options: RequestInit) =>
             environment.network.fetch(new Request(`${base}${path}`, { ...options, headers }));
-        const modules = new ModuleRunner(send, development.environment);
+        const modules = new ModuleRunner(
+            send,
+            development.environment,
+            program,
+            development.directory,
+        );
         const entry = `${DevelopmentPath.entry}${development.entrypoint}`;
         const stopped = new AbortController();
         let isSwapping = false;
@@ -94,7 +100,7 @@ export class BunWorkload {
             // start the copy, ending once a workload ends outside a swap
             const hosted = BunWorkload.#of(await modules.import(entry), entry);
             const built = { ...start, development: null };
-            const running = await hosted.start(environment, built, build, report, signal);
+            const running = await hosted.start(environment, program, built, build, report, signal);
             running.signal.addEventListener("abort", () => isSwapping || stopped.abort(), {
                 once: true,
             });
@@ -171,16 +177,17 @@ export class BunWorkload {
 
     /** Run the workload as the process its machine starts, until it drains. */
     async run(): Promise<void> {
-        // serve on the socket its sandbox gives, reading its start from standard input
+        // serve on the socket its sandbox gives, reading its start from standard input, sharing no package
         const environment = BunEnvironment.system;
         const { process: host } = environment;
+        const program = Program.resolving(new Map(), host.loader);
         const socket = present(
             host.variables[SERVER_SOCKET_VARIABLE],
             "the socket the sandbox gives the runner",
         );
         await runWorkload(
             environment,
-            (start, build, report) => this.start(environment, start, build, report),
+            (start, build, report) => this.start(environment, program, start, build, report),
             console[Symbol.asyncIterator](),
             async (ready) => {
                 await host.stdout.write(`${JSON.stringify(ready)}\n`);
