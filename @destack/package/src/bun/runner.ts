@@ -27,6 +27,9 @@ const ID_PREFIX = "/@id/";
 /** The lines an evaluated body starts below its function's head, which source maps count. */
 const START_OFFSET = 2;
 
+/** The HTTP status of a server not serving yet, Service Unavailable (RFC 9110). */
+const UNAVAILABLE_STATUS = 503;
+
 /** An environment's answer to an invocation: its result, or its error. */
 const Result = schema.union([
     schema.object({ result: schema.unknown() }),
@@ -84,27 +87,62 @@ export class ModuleRunner {
 
     /** Run an update at each change of the environment's modules, until the signal aborts. */
     async follow(signal: AbortSignal, update: () => Promise<void>): Promise<void> {
+        // reconnect once the stream ends, as EventSource does, updating after a server restart
+        let isReconnecting = false;
+        while (!signal.aborted) {
+            await this.#stream(signal, update, isReconnecting);
+            isReconnecting = true;
+        }
+    }
+
+    /** Follow one update stream until it ends, updating first when it reconnects. */
+    async #stream(
+        signal: AbortSignal,
+        update: () => Promise<void>,
+        isReconnecting: boolean,
+    ): Promise<void> {
         // open the environment's update stream
         const answered = await this.#call(`${DevelopmentPath.events}${this.#environment}`, {
             signal,
         });
         const { body } = answered;
-        if (!answered.ok || body === null) {
+
+        // ask again while its server is unavailable, after the pauses the call already waited
+        // NOTE #Robustness: a 503 without Retry-After asks again at once; every development 503 carries one
+        if (answered.status === UNAVAILABLE_STATUS) {
+            await body?.cancel();
+
+            return;
+        }
+        // refuse any other failed answer
+        else if (!answered.ok || body === null) {
             throw PackageError.of(
                 "DEVELOPMENT_BROKEN",
                 `development updates answered '${answered.status}'`,
             );
         }
 
-        // update once per chunk carrying changes
+        // load the modules anew from a restarted server, as Vite reloads after a reconnect
+        if (isReconnecting) {
+            await update();
+        }
+
+        // update once per chunk carrying changes, ending with a stream its server closed
         const decoder = new TextDecoder();
         let pending = "";
-        for await (const chunk of body) {
-            pending += decoder.decode(chunk, { stream: true });
-            const events = pending.split("\n\n");
-            pending = events.pop() ?? "";
-            if (events.some((event) => event.startsWith("data:"))) {
-                await update();
+        try {
+            for await (const chunk of body) {
+                pending += decoder.decode(chunk, { stream: true });
+                const events = pending.split("\n\n");
+                pending = events.pop() ?? "";
+                if (events.some((event) => event.startsWith("data:"))) {
+                    await update();
+                }
+            }
+        } catch (error) {
+            // end at a closed socket, failing on anything else
+            if (!Failure.isUnavailable(error)) {
+                throw error;
             }
         }
     }
