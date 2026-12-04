@@ -144,13 +144,22 @@ export type MachineCall = schema.Infer<typeof MachineCall>;
 /** A step of the machine interaction: one its simulation takes, a call, or a machine action. */
 export type MachineStep = SimulationStep | MachineCall | MachineAction;
 
-/** An observation of a world: the objects of a type a host holds. */
-export const MachineObservation = schema.object({
-    /** Count the objects of a type a host holds. */
-    count: ObjectName,
-    /** The host by name, such as `member0.device1`, the owner's home when absent. */
-    on: schema.string().min(1).exactOptional(),
-});
+/** An observation of a world: the objects of a type a host holds, or the whole world. */
+export const MachineObservation = schema.union([
+    schema.object({
+        /** Count the objects of a type a host holds. */
+        count: ObjectName,
+        /** The host by name, such as `member0.device1`, the owner's home when absent. */
+        on: schema.string().min(1).exactOptional(),
+    }),
+    schema.object({
+        /** List every object of each computer's started spaces. */
+        world: schema.object({
+            /** The format: every row whole as JSON, or each type's summary table as text. */
+            format: schema.enum(["json", "text"]),
+        }),
+    }),
+]);
 /** An observation of a world. */
 export type MachineObservation = schema.Infer<typeof MachineObservation>;
 

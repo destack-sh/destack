@@ -1,3 +1,4 @@
+import { ObjectListing } from "./listing.ts";
 import { principal, StepUp, Role } from "@destack/access";
 import { ObjectConnection, type TextDocument, ObjectCollection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
@@ -31,6 +32,7 @@ import {
     type MachineObservation,
 } from "../scenario/interaction.ts";
 import { CallStep } from "@destack/object";
+import * as accountObject from "@destack/account/object";
 import { FILES_NODE, OWNER_EMAIL, TestComputer } from "../computer/test/computer.ts";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { TestFixture } from "../computer/test/fixture.ts";
@@ -102,7 +104,10 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     /** Play one scenario at a time. */
     static readonly isConcurrent = false;
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
-    static readonly files = {};
+    static readonly files = {
+        "world.json": { world: { format: "json" } },
+        "world.txt": { world: { format: "text" } },
+    };
 
     /** The managed computer serving the owner's home, a new one after each restart. */
     home: TestComputer;
@@ -262,6 +267,11 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
 
     /** Read one observation: the replicas a computer's machine and device databases follow. */
     async observe(observation: MachineObservation): Promise<JsonValue> {
+        // list the world, or count a type's rows
+        if ("world" in observation) {
+            return await this.#world(observation.world.format);
+        }
+
         // read the type's rows in the owner's home, or in a member device's replica
         const { type } = present(
             this.#objects.get(observation.count),
@@ -278,6 +288,65 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
                   ).database;
 
         return (await database.select().from(type.table)).length;
+    }
+
+    /** List every object of each computer's started spaces, whole as JSON or summed up as text. */
+    async #world(format: "json" | "text"): Promise<string> {
+        // list each started space's objects on each computer
+        const computers = await Promise.all(
+            [...this.computers].map(async ([name, computer]) => {
+                const spaces = await Promise.all(
+                    (await computer.machine.spaces()).map(async (started) => {
+                        // list the types the space holds objects of, and read its name from its row
+                        const store = await started.store();
+                        const listings = (await ObjectListing.list(store)).filter(
+                            (listing) => listing.rows.length > 0,
+                        );
+                        const [row] =
+                            listings.find((listing) => listing.type.same(accountObject.space))
+                                ?.rows ?? [];
+                        const spaceName = row?.["name"];
+
+                        return {
+                            id: started.id,
+                            name: typeof spaceName === "string" ? spaceName : null,
+                            listings,
+                        };
+                    }),
+                );
+
+                return { name, spaces };
+            }),
+        );
+
+        // write every row whole, by computer, space and type
+        if (format === "json") {
+            const world = computers.map(({ name, spaces }) => ({
+                computer: name,
+                spaces: spaces.map(({ id, name: spaceName, listings }) => ({
+                    id,
+                    name: spaceName,
+                    objects: Object.fromEntries(
+                        listings.map((listing) => [listing.type.name, listing.json()]),
+                    ),
+                })),
+            }));
+
+            return JSON.stringify(world, null, 2);
+        }
+        // write each type's summary table under its computer and space
+        else {
+            return computers
+                .flatMap(({ name, spaces }) =>
+                    spaces.map(({ id, name: spaceName, listings }) =>
+                        [
+                            `== ${name} / ${spaceName ?? "-"} (${id})`,
+                            ...listings.map((listing) => listing.text()),
+                        ].join("\n\n"),
+                    ),
+                )
+                .join("\n\n");
+        }
     }
 
     /** Read the fingerprint of everything the world did so far. */
