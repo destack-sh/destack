@@ -11,20 +11,13 @@ Price Destack: its plans and the features they grant, the units its usage is bil
 3. **Machines**: size dedicated `MACHINES`, billed per awake second.
 4. **Vendor prices**: keep each provider's SKUs in a `PricingModel`, with its source.
 
-For example, this is how you sell the plans in the platform's stack.
+For example, this is how you read the features a plan grants, as the platform's seed sells it.
 
 ```ts
-import { CREDIT_PRICES, PLANS } from "@platform/pricing";
-import { defineStack } from "@destack/stack";
-import financePackage from "@destack/finance/package";
-import { defineCatalog } from "@destack/finance/declare";
+import { PLANS } from "@platform/pricing";
 
-// sell the plans in the platform's stack
-export const platform = defineStack({
-    types: [financePackage],
-    sellers: { platform: { provider: "stripe", creditPrices: CREDIT_PRICES } },
-    ...defineCatalog(PLANS),
-});
+// read the features the Plus plan grants
+export const features = PLANS.plus.productFeatures;
 ```
 
 ## Reference

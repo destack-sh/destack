@@ -1,5 +1,6 @@
 import { t } from "@destack/locale";
-import type { CatalogProduct } from "@destack/finance/declare";
+import type { MethodInput } from "@destack/object";
+import type { price, product, productFeature } from "@destack/finance/object";
 import { Fee } from "../price/book.ts";
 import {
     bucket,
@@ -18,6 +19,18 @@ const FREE_USAGE =
     // add up 1 GB of database, 10 GB of files, 10 GB-hours of compute and a million requests
     40 + 30 + 90 + 90;
 
+/** A plan as the seed sells it: its product, and its prices and grants by key. */
+export type Plan = Omit<MethodInput<typeof product, "create">, "spaceId" | "account"> & {
+    /** The plan's prices by currency. */
+    readonly prices: Readonly<
+        Record<string, Omit<MethodInput<typeof price, "create">, "spaceId" | "parent">>
+    >;
+    /** The plan's feature grants by feature. */
+    readonly productFeatures: Readonly<
+        Record<string, Omit<MethodInput<typeof productFeature, "create">, "spaceId" | "parent">>
+    >;
+};
+
 /** Destack's plans by key, cheapest first, each fee per member a round figure in each currency. */
 export const PLANS = {
     // free: every account's default, its usage per account included on shared machines, then blocked
@@ -27,6 +40,7 @@ export const PLANS = {
         isDefault: true,
         includedUsage: FREE_USAGE,
         overage: "capped",
+        prices: {},
         productFeatures: {
             database: database.grant(null),
             bucket: bucket.grant(null),
@@ -87,7 +101,7 @@ export const PLANS = {
             "early-access": earlyAccess.grant(null),
         },
     },
-} satisfies Readonly<Record<string, CatalogProduct>>;
+} as const satisfies Readonly<Record<string, Plan>>;
 
 /** The contract organisations sign past Pro, its fee a monthly commitment spent on usage. */
 export const ENTERPRISE = {

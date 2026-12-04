@@ -17,10 +17,11 @@
         "@destack/account": "workspace:*",
         "@destack/finance": "workspace:*",
         "@destack/locale": "workspace:*",
-        "@destack/telemetry": "workspace:*",
+        "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/schema": "workspace:*",
-        "@destack/stack": "workspace:*"
+        "@destack/installation": "workspace:*",
+        "@destack/telemetry": "workspace:*"
     },
     "devDependencies": {
         "@destack/environment": "workspace:*",
