@@ -435,10 +435,21 @@
             "locations": ["src/activity/activity.tsx"],
             "translation": "Compacto"
         },
+        "16e9qw2tafsxc": {
+            "source": "The icon of each stage a list of notes groups by, in the stage's color.",
+            "locations": ["src/object-group/object-group.scenario.tsx"],
+            "translation": "O ícone de cada etapa pela qual uma lista de notas é agrupada, na cor da etapa."
+        },
         "16hacxal631ba": {
             "source": "Drag the rail to widen the sidebar, drag it past its narrowest to collapse it, and click it open.",
             "locations": ["src/sidebar/sidebar.browser.scenario.tsx"],
             "translation": "Arrastar a calha para alargar a barra lateral, além do mínimo para a recolher, e abri-la com um clique."
+        },
+        "16kgvfevgtejf": {
+            "source": "New note",
+            "context": "action",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "Nova nota"
         },
         "16pr7ul85y63n": {
             "source": "How tall the entry is.",
@@ -1487,6 +1498,7 @@
             "locations": [
                 "src/action/action.scenario.tsx",
                 "src/filter/filter.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx",
                 "src/sort/sort.scenario.tsx"
             ],
             "translation": "Título"
@@ -2574,6 +2586,12 @@
             "locations": ["src/timing-field/timing-field.tsx"],
             "translation": "Curva"
         },
+        "20gikg8ke5dmb": {
+            "source": "{$action} in {$group}",
+            "context": "action",
+            "locations": ["src/object-list/object-list.tsx"],
+            "translation": "{$action} em {$group}"
+        },
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",
@@ -3068,12 +3086,6 @@
             "locations": ["src/composer/composer.tsx"],
             "translation": "Mensagem"
         },
-        "27b29qknvy8i0": {
-            "source": "Leave",
-            "context": "action",
-            "locations": ["src/form/form.tsx"],
-            "translation": "Sair"
-        },
         "27f5ftsy1p0lk": {
             "source": "Close the pane",
             "locations": ["src/pane/actions.ts"],
@@ -3128,6 +3140,15 @@
             "context": "action",
             "locations": ["src/diff/actions.ts"],
             "translation": "Aceitar"
+        },
+        "281o1vmbyp5tn": {
+            "source": "Notes by stage",
+            "context": "title",
+            "locations": [
+                "src/object-group/object-group.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx"
+            ],
+            "translation": "Notas por etapa"
         },
         "281tq0zsf8l1z": {
             "source": "Edit",
@@ -3216,6 +3237,11 @@
             "source": "The hue it is drawn in, the accent when absent.",
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "O tom em que é desenhado; se ausente, o de destaque."
+        },
+        "2945zzkjv13gk": {
+            "source": "Drag the pricing page onto the Done heading, where it becomes done.",
+            "locations": ["src/object-list/object-list.browser.scenario.tsx"],
+            "translation": "Arrastar a página de preços para o cabeçalho Concluído, onde fica concluída."
         },
         "29ahde7mydmcf": {
             "source": "Recent notes as outlined items.",
@@ -3368,6 +3394,12 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "escuro"
+        },
+        "2auvtmva36nvo": {
+            "source": "Inspector",
+            "context": "title",
+            "locations": ["src/sidebar/sidebar.tsx"],
+            "translation": "Inspetor"
         },
         "2awoywvz7q4qe": {
             "source": "Whitespace",
@@ -3620,6 +3652,11 @@
             ],
             "translation": "Variante"
         },
+        "2e671qi6mioik": {
+            "source": "Add a note to the drafts from their heading, where it starts as a draft.",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "Adicionar uma nota aos rascunhos a partir do seu cabeçalho, onde começa como rascunho."
+        },
         "2e7kge77tx9c6": {
             "source": "{$p0}, to",
             "locations": ["src/filter/filter.tsx"],
@@ -3634,6 +3671,11 @@
             "source": "Open a submenu with the arrow key toward it and leave it with the arrow key back.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Abrir um submenu com a seta na direção dele e sair com a seta de volta."
+        },
+        "2eeyao7f8m5q1": {
+            "source": "Rename the launch post while the list shows it, and its row reads the new title.",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "Renomear a publicação do lançamento enquanto a lista a mostra, e a sua linha mostra o novo título."
         },
         "2ef5fbq72aiyb": {
             "source": "Whether the popover keeps a form's width or fits what it holds.",
@@ -4423,6 +4465,12 @@
             "locations": ["src/filter/filter.tsx"],
             "translation": "Se as condições ficam lado a lado, ou por baixo com a forma de se combinarem antes de cada uma."
         },
+        "2qal6v2sxt1m0": {
+            "source": "Toggle inspector",
+            "context": "action",
+            "locations": ["src/sidebar/actions.ts"],
+            "translation": "Mostrar ou ocultar o inspetor"
+        },
         "2qd95aebiary6": {
             "source": "A note's properties, each label above its value.",
             "locations": ["src/data-list/data-list.scenario.tsx"],
@@ -4861,6 +4909,11 @@
             ],
             "translation": "Nenhum"
         },
+        "2wnrrtrwyhldp": {
+            "source": "A note whose edits outlive the form, kept in its draft until they are saved.",
+            "locations": ["src/form/form.scenario.tsx"],
+            "translation": "Uma nota cujas alterações sobrevivem ao formulário, guardadas no seu rascunho até serem guardadas."
+        },
         "2wrg7ms4zkj6v": {
             "source": "Take back what a reply answers and the file it brings.",
             "locations": ["src/composer/composer.scenario.tsx"],
@@ -4989,6 +5042,12 @@
             "source": "The photos of a note one at a time.",
             "locations": ["src/carousel/carousel.scenario.tsx"],
             "translation": "As fotos de uma nota, uma de cada vez."
+        },
+        "2ync2ws0jy0cj": {
+            "source": "Stage",
+            "context": "label",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "Etapa"
         },
         "2yncof4virg31": {
             "source": "News a person may want to know.",
@@ -5239,6 +5298,11 @@
             "source": "An icon button named by text only assistive technology reads.",
             "locations": ["src/visually-hidden/visually-hidden.scenario.tsx"],
             "translation": "Um botão de ícone nomeado por texto que só as tecnologias de apoio leem."
+        },
+        "339m1e28xwi7g": {
+            "source": "Fold the ideas, leaving their heading and the other stages' notes.",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "Recolher as ideias, deixando o seu cabeçalho e as notas das outras etapas."
         },
         "33efq55jxfavh": {
             "source": "Table",
@@ -5901,7 +5965,11 @@
         "3clqepzfcud8": {
             "source": "Done",
             "context": "option",
-            "locations": ["src/filter/filter.scenario.tsx"],
+            "locations": [
+                "src/filter/filter.scenario.tsx",
+                "src/object-group/object-group.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx"
+            ],
             "translation": "Concluída"
         },
         "3cme081al8kn3": {
@@ -5954,6 +6022,11 @@
             "source": "A footer whose links a vertical line divides.",
             "locations": ["src/separator/separator.scenario.tsx"],
             "translation": "Um rodapé cujas ligações uma linha vertical separa."
+        },
+        "3deveyu3lkpmu": {
+            "source": "A launch's notes by stage, with the customer quotes nested under the launch post.",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "As notas de um lançamento por etapa, com as citações de clientes aninhadas sob a publicação do lançamento."
         },
         "3diunsxm2tnlw": {
             "source": "Whether the fields lie in a row or a column.",
@@ -6032,11 +6105,6 @@
                 "src/tag-field/tag-field.tsx"
             ],
             "translation": "Remover {$p0}"
-        },
-        "3e3iho6vspkv0": {
-            "source": "A note whose edits outlive the page, and which asks before it is left.",
-            "locations": ["src/form/form.scenario.tsx"],
-            "translation": "Uma nota cujas edições sobrevivem à página e que pergunta antes de se sair."
         },
         "3e3nkbisxuo77": {
             "source": "Search or run a command",
@@ -7021,6 +7089,15 @@
             "locations": ["src/overflow/overflow.tsx"],
             "translation": "Mais"
         },
+        "3tdw5fxt3xblb": {
+            "source": "Draft",
+            "context": "option",
+            "locations": [
+                "src/object-group/object-group.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx"
+            ],
+            "translation": "Rascunho"
+        },
         "3tiyhwy7pmxa7": {
             "source": "Bounce",
             "context": "label",
@@ -7136,12 +7213,6 @@
             "context": "action",
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Marcar com estrela"
-        },
-        "3u94sr54k9q1k": {
-            "source": "Stay",
-            "context": "action",
-            "locations": ["src/form/form.tsx"],
-            "translation": "Ficar"
         },
         "3u9wvr1excgkk": {
             "source": "A working-hours range composed from the slider's track, range and thumbs.",
@@ -7868,6 +7939,11 @@
             ],
             "translation": "Duração"
         },
+        "dxor34adi8r6": {
+            "source": "A pane's header with the list it shows and a button that adds to it.",
+            "locations": ["src/header/header.scenario.tsx"],
+            "translation": "O cabeçalho de um painel com a lista que mostra e um botão que lhe adiciona."
+        },
         "dxt2rct8i7l0": {
             "source": "Marks the link to the page a person is on.",
             "locations": [
@@ -8334,10 +8410,20 @@
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Mostrar semana"
         },
-        "lniw0r7kliml": {
-            "source": "Leave without saving?",
-            "locations": ["src/form/form.tsx"],
-            "translation": "Sair sem guardar?"
+        "lmbdkrhu1ag4": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Notebook}}",
+                "* {{Notebooks}}"
+            ],
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Caderno}}",
+                "* {{Cadernos}}"
+            ]
         },
         "lnkeazv5773l": {
             "source": "A film that fails to play.",
@@ -8447,11 +8533,6 @@
             "locations": ["src/position/position.ts", "src/sidebar/sidebar.tsx"],
             "translation": "Direita"
         },
-        "nbs3xd5dzulw": {
-            "source": "Your changes will be lost.",
-            "locations": ["src/form/form.tsx"],
-            "translation": "As alterações serão perdidas."
-        },
         "ncrbebhnl1e0": {
             "source": "Top left",
             "context": "option",
@@ -8486,6 +8567,19 @@
             "context": "option",
             "locations": ["src/date-segment/format.ts"],
             "translation": "12 horas"
+        },
+        "o5du2wnohlya": {
+            "source": [".input {$count :number}", ".match $count", "one {{Note}}", "* {{Notes}}"],
+            "locations": [
+                "src/object-group/object-group.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx"
+            ],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Nota}}",
+                "* {{Notas}}"
+            ]
         },
         "o5rcyr70mp35": {
             "source": "Ada's picture, her initials standing in while it loads.",
@@ -8859,6 +8953,11 @@
             "locations": ["src/glyph/glyph.tsx"],
             "translation": "Muito grande"
         },
+        "t5xao9ns2uig": {
+            "source": "Open the launch post by pressing it.",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "Abrir a publicação do lançamento ao premi-la."
+        },
         "t9eaeh01m7rr": {
             "source": "Moving {$p0} was cancelled. It returned to position {$p1} of {$p2} in {$p3}.",
             "locations": ["src/drag/drag.ts"],
@@ -8986,6 +9085,15 @@
             "locations": ["src/color-picker/control.ts"],
             "translation": "Verde"
         },
+        "v8vpf6s9kz1j": {
+            "source": "Idea",
+            "context": "option",
+            "locations": [
+                "src/object-group/object-group.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx"
+            ],
+            "translation": "Ideia"
+        },
         "v9qhj8jivjpm": {
             "source": "Move to a new window",
             "locations": ["src/pane/actions.ts"],
@@ -9067,6 +9175,11 @@
             "source": "A note's actions, duplicating it unavailable.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "As ações de uma nota, com duplicar indisponível."
+        },
+        "wfdlm5jwcvn8": {
+            "source": "A narrow header whose long title is cut short before its actions.",
+            "locations": ["src/header/header.scenario.tsx"],
+            "translation": "Um cabeçalho estreito cujo título longo é cortado antes das suas ações."
         },
         "wfh9zz27g9dq": {
             "source": "Typography",

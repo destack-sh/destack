@@ -20,8 +20,8 @@ const STATE = new Set([
 /** The components whose examples all paint, which only browser scenarios show. */
 const PAINTED: ReadonlySet<string> = new Set(["canvas"]);
 
-/** The component directories the package exports with examples, outside stylesheets. */
+/** The component directories the package exports with examples, outside its styles. */
 export const DIRECTORIES = Object.keys(manifest.exports)
-    .filter((path) => !path.includes("*") && !path.endsWith(".css"))
+    .filter((path) => !path.includes("*") && !path.endsWith(".css") && !path.endsWith(".stylex"))
     .map((path) => path.slice(2))
     .filter((name) => !STATE.has(name) && !PAINTED.has(name));

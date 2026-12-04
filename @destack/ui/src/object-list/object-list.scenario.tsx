@@ -1,0 +1,314 @@
+import { argument, plural, t } from "@destack/locale";
+import {
+    creating,
+    defineAction,
+    defineObject,
+    field,
+    nested,
+    type ObjectGroup,
+    type ObjectView,
+} from "@destack/object";
+import { defineScenario } from "@destack/scenario";
+import { schema } from "@destack/schema";
+import * as style from "@destack/style";
+import { Scope } from "@destack/sync";
+import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { createSignal, handleOnPage, type JSX, omit, useActions } from "@destack/view";
+import { viewInteraction } from "@destack/view/scenario";
+import { ActionBarClear, ActionBarCount } from "../action/index.ts";
+import { Button } from "../button/index.ts";
+import { GridListCell } from "../grid-list/index.ts";
+import { objectList } from "./object-list.stylex.ts";
+import { ObjectList, ObjectListActionBar } from "./object-list.tsx";
+
+/** The styles of a note's row. */
+const styles = style.create({
+    frame: {
+        display: "flex",
+        flexDirection: "column",
+        width: "100%",
+        maxWidth: "36rem",
+        height: "24rem",
+        marginInline: "auto",
+        borderWidth: stroke.border,
+        borderStyle: "solid",
+        borderColor: color.border,
+        borderRadius: radius[4],
+        overflow: "hidden",
+    },
+    row: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "flex-start",
+        width: "100%",
+        height: objectList.rowHeight,
+        paddingInline: space[2],
+    },
+    nested: (depth: number) => ({
+        paddingInlineStart: `calc(${String(depth)} * ${space[6]})`,
+    }),
+});
+
+/** The scope the notes live in. */
+const SCOPE = "notebook-1";
+
+/** A notebook with notes. */
+const notebook = defineObject({
+    name: "notebook",
+    plural: "notebooks",
+    title: t`${plural(argument("count"), { one: "Notebook", other: "Notebooks" })}`,
+    scope: Scope.universe.id,
+    fields: {},
+    container: "scope",
+});
+
+/** A note, which moves from an idea to a draft to done, and nests under another note. */
+const note = defineObject({
+    name: "note",
+    plural: "notes",
+    title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+    scope: notebook,
+    fields: {
+        /** What the note says. */
+        title: field.string(schema.string()).labeled(t.context("label")`Title`),
+        /** How far the note is. */
+        stage: field
+            .state({
+                initial: "idea",
+                final: ["done"],
+                states: {
+                    idea: {
+                        title: t.context("option")`Idea`,
+                        icon: "circle-dashed",
+                        color: "gray",
+                    },
+                    draft: {
+                        title: t.context("option")`Draft`,
+                        icon: "circle-half",
+                        color: "yellow",
+                    },
+                    done: {
+                        title: t.context("option")`Done`,
+                        icon: "check-circle",
+                        color: "green",
+                    },
+                },
+                transitions: {
+                    write: { from: ["idea"], to: "draft", permission: "write" },
+                    finish: { from: ["idea", "draft"], to: "done", permission: "write" },
+                },
+            })
+            .labeled(t.context("label")`Stage`),
+    },
+    traits: [nested({ in: "self", optional: true, delete: "trash", add: "write" })],
+});
+
+/** A note as the list reads it. */
+type Note = {
+    /** The note's identifier. */
+    readonly id: string;
+    /** The notebook's scope. */
+    readonly scope: string;
+    /** What the note says. */
+    readonly title: string;
+    /** How far the note is. */
+    readonly stage: "idea" | "draft" | "done";
+    /** The note it nests under, none at the top. */
+    readonly parent: ReturnType<typeof note.reference> | null;
+};
+
+/** The stages in the order the list shows them. */
+const STAGES = ["idea", "draft", "done"] as const;
+
+/** A launch's notes: two ideas, a draft with a note under it, and one done. */
+const NOTES: readonly Note[] = [
+    { id: "pricing", scope: SCOPE, title: "Pricing page", stage: "idea", parent: null },
+    { id: "faq", scope: SCOPE, title: "Answers for the FAQ", stage: "idea", parent: null },
+    { id: "post", scope: SCOPE, title: "Launch post", stage: "draft", parent: null },
+    {
+        id: "quotes",
+        scope: SCOPE,
+        title: "Customer quotes",
+        stage: "draft",
+        parent: note.reference(SCOPE, "post"),
+    },
+    { id: "brief", scope: SCOPE, title: "Press brief", stage: "done", parent: null },
+];
+
+/** The notes by stage, as a list. */
+const VIEW: ObjectView = {
+    name: "stages",
+    title: t.context("title")`Notes by stage`,
+    groupBy: "stage",
+    hasEmptyGroups: true,
+    layout: { kind: "list" },
+};
+
+/** Create a note, taking the values of the group it starts in. */
+const createNote = defineAction({
+    name: "note.create",
+    title: t.context("action")`New note`,
+});
+
+/** Render a launch's notes by stage, which the person folds, opens and adds to. */
+function Notes(): JSX.Element {
+    // keep the notes, the view and the note last opened
+    const [notes, setNotes] = createSignal<readonly Note[]>(NOTES);
+    const [view, setView] = createSignal(VIEW);
+    const [opened, setOpened] = createSignal("");
+    const actions = useActions();
+    const groups = (): ObjectGroup<Note>[] =>
+        STAGES.map((stage) => ({
+            value: stage,
+            rows: notes().filter((each) => each.stage === stage),
+            object: undefined,
+        }));
+
+    // add an untitled note in the stage of the group it starts in
+    handleOnPage(createNote, {
+        run: ({ element }) => {
+            // read the stage the group gives
+            const given = creating(note).read(actions.places(element));
+            const stage = schema.enum(STAGES).parse(given["stage"]);
+            const id = `note-${String(notes().length + 1)}`;
+            setNotes((all) => [
+                ...all,
+                { id, scope: SCOPE, title: "Untitled", stage, parent: null },
+            ]);
+        },
+    });
+
+    // move a note into a group's stage, after another note or first
+    const move = (row: Note, group: ObjectGroup<Note>, after: string | null) => {
+        // take the group's stage, then place the note after the one given
+        const stage = schema.enum(STAGES).parse(group.value);
+        const moved = { ...row, stage };
+        const others = notes().filter((each) => each.id !== row.id);
+        const index = after === null ? 0 : others.findIndex((each) => each.id === after) + 1;
+        setNotes([...others.slice(0, index), moved, ...others.slice(index)]);
+    };
+
+    return (
+        <div {...style.attrs(styles.frame)}>
+            <ObjectList
+                object={note}
+                view={view()}
+                groups={groups()}
+                onViewChange={setView}
+                onMove={move}
+                onOpen={(row) => setOpened(row.title)}
+                create={createNote}
+                item={(cell) => (
+                    <GridListCell {...omit(cell, "item", "depth", "onPick")} xstyle={styles.row}>
+                        <span {...style.attrs(styles.nested(cell.depth))}>{cell.item.title}</span>
+                    </GridListCell>
+                )}
+            >
+                <ObjectListActionBar>
+                    <ActionBarCount />
+                    <ActionBarClear />
+                </ObjectListActionBar>
+            </ObjectList>
+            <output>{opened()}</output>
+            <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                    setNotes((all) =>
+                        all.map((each) =>
+                            each.id === "post" ? { ...each, title: "Launch post, final" } : each,
+                        ),
+                    )
+                }
+            >
+                Rename the launch post
+            </Button>
+        </div>
+    );
+}
+
+/** A launch's notes by stage, with the quotes nested under the post. */
+export const objectListNotes = defineScenario({
+    of: ObjectList,
+    name: "notes",
+    description: t`A launch's notes by stage, with the customer quotes nested under the launch post.`,
+    layout: "padded",
+    render: () => <Notes />,
+});
+
+/** Fold the ideas, leaving their heading. */
+export const objectListFold = defineScenario({
+    of: ObjectList,
+    interaction: viewInteraction,
+    name: "fold",
+    description: t`Fold the ideas, leaving their heading and the other stages' notes.`,
+    from: objectListNotes,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "Idea" },
+            then: [
+                { count: { role: "gridcell", name: "Pricing page" }, is: 0 },
+                { count: { role: "gridcell", name: "Launch post" }, is: 1 },
+                { count: { role: "columnheader", name: "Idea" }, is: 1 },
+            ],
+        },
+    ],
+});
+
+/** Add a note to the drafts from their heading. */
+export const objectListCreateInGroup = defineScenario({
+    of: ObjectList,
+    interaction: viewInteraction,
+    name: "createInGroup",
+    description: t`Add a note to the drafts from their heading, where it starts as a draft.`,
+    from: objectListNotes,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "New note in Draft" },
+            then: [{ count: { role: "gridcell", name: "Untitled" }, is: 1 }],
+        },
+    ],
+});
+
+/** Open a note by pressing it. */
+export const objectListOpen = defineScenario({
+    of: ObjectList,
+    interaction: viewInteraction,
+    name: "open",
+    description: t`Open the launch post by pressing it.`,
+    from: objectListNotes,
+    parameters: {},
+    when: [
+        {
+            click: { role: "gridcell", name: "Launch post" },
+            then: [{ text: { css: "output" }, is: "Launch post" }],
+        },
+    ],
+});
+
+/** Rename a note while the list shows it, its row following. */
+export const objectListRename = defineScenario({
+    of: ObjectList,
+    interaction: viewInteraction,
+    name: "rename",
+    description: t`Rename the launch post while the list shows it, and its row reads the new title.`,
+    from: objectListNotes,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "Rename the launch post" },
+            then: [
+                { count: { role: "gridcell", name: "Launch post, final" }, is: 1 },
+                {
+                    count: {
+                        text: "Launch post, final",
+                        within: { role: "gridcell", name: "Launch post, final" },
+                    },
+                    is: 1,
+                },
+            ],
+        },
+    ],
+});

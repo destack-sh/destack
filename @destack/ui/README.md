@@ -6,24 +6,11 @@ Build views from accessible Solid components styled with StyleX and themed by th
 
 `@destack/ui` is shadcn/ui for Solid: accessible components, layouts after Every Layout, and the collections and positioning they are built from.
 
-Views use components:
-
-- Components, such as `Dialog`, `Select` and `DataTable`: sets of parts, one per entry at `@destack/ui/<component>`.
-- Parts, such as `DialogTrigger`: one element each, with a `data-slot`, `xstyle` and `render`.
-
-Pages lay them out:
-
-- `Stack`, `Cluster`, `Grid`, `Center`, `Switcher` and `Cover`: Every Layout's layouts, spaced in the theme's steps.
-
-Components build on:
-
-- `renderElement`: builds a part from an element, its slot and styles.
-- Collections, focus, selection and positioning: after React Aria, under lists, menus, trees and tables.
-- `Press`, `LongPress`, `Hover`, `Move`, `Zoom` and `Swipe`: gestures, after React Aria.
-- `ActionButton`, `ActionSelect`, `ActionMenu`, `ActionBar` and `ActionPalette`: the page's actions, from `@destack/ui/action`.
-- `DragManager`, `Draggable` and `Droppable`: drags by pointer, touch and keys, after dnd-kit.
-- `Virtualizer`: the items of a long list in view, after TanStack Virtual, under `VirtualList` and `Feed`.
-- `@destack/ui/data-table` and `@destack/ui/chart`: TanStack Table's and TanStack Charts' engines, exported with the parts.
+1. **Entries**: import each component from its entry, such as `@destack/ui/dialog`.
+2. **Parts**: build a component from parts, each one element with `data-slot`, `xstyle` and `render`.
+3. **Actions**: show the page's actions with `ActionButton`, `ActionMenu`, `ActionBar` and `ActionPalette`.
+4. **Conventions**: write parts, state and delays as Base UI does, and verbs as React Aria does.
+5. **State attributes**: style a part by its state through `data-*` attributes.
 
 Style a button and show a toast:
 
@@ -58,19 +45,32 @@ Each entry is `@destack/ui/<entry>`.
 | Forms                  | `autocomplete`, `button`, `button-group`, `calendar`, `checkbox`, `color-picker`, `color-swatch-picker`, `combobox`, `copy-button`, `date-field`, `date-picker`, `date-time-field`, `dimension-field`, `motion-field`, `cropper`, `dropzone`, `editable`, `emoji-picker`, `field`, `form`, `icon-picker`, `input`, `input-group`, `label`, `number-field`, `otp-field`, `paint-picker`, `password-field`, `radio-group`, `search-field`, `select`, `slider`, `switch`, `tag-field`, `textarea`, `time-field`, `toggle`, `toggle-group`, `value-field` |
 | Overlays               | `alert-dialog`, `context-menu`, `dialog`, `drawer`, `dropdown-menu`, `floating-panel`, `hover-card`, `menubar`, `popover`, `sheet`, `toast`, `tooltip`                                                                                                                                                                                                                                                                                                                                                                                                |
 | Navigation             | `breadcrumb`, `command`, `navigation-menu`, `overflow`, `pagination`, `palette`, `sidebar`, `tabs`, `toolbar`                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Data                   | `avatar`, `badge`, `card`, `carousel`, `chart`, `code-block`, `data-list`, `data-table`, `diff`, `feed`, `file-item`, `filter`, `gallery`, `grid-list`, `highlight`, `item`, `kbd`, `list-box`, `load-more`, `player`, `sort`, `table`, `tree`, `viewer`, `virtual-list`                                                                                                                                                                                                                                                                    |
+| Data                   | `avatar`, `badge`, `card`, `carousel`, `chart`, `code-block`, `data-list`, `data-table`, `diff`, `feed`, `file-item`, `filter`, `gallery`, `grid-list`, `highlight`, `item`, `kbd`, `list-box`, `load-more`, `player`, `sort`, `table`, `tree`, `viewer`, `virtual-list`                                                                                                                                                                                                                                                                              |
 | Conversations          | `activity`, `bubble`, `composer`, `markdown`, `marker`, `message`, `message-scroller`, `quote`, `reaction`, `rich-text`                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Views                  | `board`, `event-calendar`, `timeline`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Feedback and structure | `accordion`, `alert`, `collapsible`, `empty`, `meter`, `pane`, `progress`, `prose`, `relative-time`, `resizable`, `scroll-area`, `separator`, `skeleton`, `spinner`, `status-bar`, `visually-hidden`                                                                                                                                                                                                                                                                                                                                                  |
+| Views                  | `board`, `event-calendar`, `object-group`, `object-list`, `timeline`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Feedback and structure | `accordion`, `alert`, `collapsible`, `empty`, `header`, `meter`, `pane`, `progress`, `prose`, `relative-time`, `resizable`, `scroll-area`, `separator`, `skeleton`, `spinner`, `status-bar`, `visually-hidden`                                                                                                                                                                                                                                                                                                                                        |
 | Layout                 | `stack`, `cluster`, `grid`, `center`, `switcher`, `cover`, `content`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Building blocks        | `action`, `render`, `collection`, `focus`, `layer`, `position`, `selection`, `interaction`, `drag`, `sortable`, `toggle-state`, `virtualizer`, `glyph`                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Building blocks        | `action`, `render`, `collection`, `focus`, `layer`, `position`, `selection`, `interaction`, `drag`, `sortable`, `toggle-state`, `virtualizer`, `glyph`                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ### Parts
 
-A part renders one element with `data-slot` and its state as `data-*` attributes.
-`xstyle` adds styles after its own, and `render` swaps its element, as in Base UI.
+A part renders one element.
+Its properties follow Base UI.
 
-`Prose`, `Stack` and `Switcher` style their descendants, through `@destack/ui/prose.css`, `stack.css` and `switcher.css`.
+| Property    | What it does                             |
+| ----------- | ---------------------------------------- |
+| `data-slot` | names the part, such as `dialog-trigger` |
+| `data-*`    | marks its state, such as `data-open`     |
+| `xstyle`    | adds styles after the part's own         |
+| `render`    | swaps the element for another            |
+
+Three components style their descendants through a stylesheet.
+
+| Component  | Stylesheet                 |
+| ---------- | -------------------------- |
+| `Prose`    | `@destack/ui/prose.css`    |
+| `Stack`    | `@destack/ui/stack.css`    |
+| `Switcher` | `@destack/ui/switcher.css` |
 
 ### Actions
 
@@ -374,6 +374,7 @@ export function Conversation(properties: {
 ### Compose a chat
 
 Put messages in a `MessageScroller`, and write the next one in a `Composer`.
+For many thousands of messages, put one `Virtualizer` over `useMessageScroller().viewport`.
 
 ```tsx
 import { Bubble, BubbleContent } from "@destack/ui/bubble";
@@ -459,8 +460,6 @@ export function Chat(properties: {
     );
 }
 ```
-
-A conversation of many thousands puts one `Virtualizer` over `useMessageScroller().viewport`, as the `virtual` example does.
 
 ### Hide what does not fit
 
@@ -895,11 +894,10 @@ Problems show as a person leaves a field and go as they fix it, and a submit foc
 ```tsx
 import { schema } from "@destack/schema";
 import { Field, FieldConflict, FieldError, FieldLabel } from "@destack/ui/field";
-import { Form, FormError, FormGuard, FormStatus, FormSubmit } from "@destack/ui/form";
+import { Form, FormError, FormStatus, FormSubmit } from "@destack/ui/form";
 import { Input } from "@destack/ui/input";
 import { NumberField } from "@destack/ui/number-field";
 import { useDraft, useForm } from "@destack/view";
-import { useBlocker } from "@destack/view/router";
 
 /** A trip. */
 const Trip = schema.object({
@@ -911,7 +909,7 @@ const Trip = schema.object({
 /** A trip. */
 type Trip = schema.Infer<typeof Trip>;
 
-/** Edit a trip, keeping its edits on all the person's devices and asking before they are left. */
+/** Edit a trip, keeping its edits on all the person's devices until they are saved. */
 export function EditTrip(properties: {
     readonly trip: Trip;
     readonly save: (trip: Trip) => Promise<void>;
@@ -940,7 +938,6 @@ export function EditTrip(properties: {
             <FormError />
             <FormSubmit>Save trip</FormSubmit>
             <FormStatus />
-            <FormGuard blocker={useBlocker(() => form.isEdited())} />
         </Form>
     );
 }
@@ -948,9 +945,15 @@ export function EditTrip(properties: {
 
 ### Take a number and a value
 
-`NumberField` reads and writes a number as people of the language do.
-`ValueField` labels the input it is given, and shows its state, a reset and a mark for mixed values.
-`ValueInput` takes any of the kinds an action asks for, and each design value has its own input, such as `PaintInput` or `ShadowStackInput`.
+Each field takes one kind of value.
+
+| Field         | What it takes                                                           |
+| ------------- | ----------------------------------------------------------------------- |
+| `NumberField` | a number, as people of the language write it                            |
+| `ValueField`  | any input, with its state, a reset and a mark for mixed values          |
+| `ValueInput`  | any kind an action asks for, such as `PaintInput` or `ShadowStackInput` |
+
+These fields set a zoom and take a rating by its stars.
 
 ```tsx
 import { InputGroup, InputGroupAddon } from "@destack/ui/input-group";
@@ -995,7 +998,11 @@ export function Priority(properties: {
     readonly onValueChange: (value: number) => void;
 }) {
     return (
-        <ValueField label="Priority" value={properties.value} onValueChange={properties.onValueChange}>
+        <ValueField
+            label="Priority"
+            value={properties.value}
+            onValueChange={properties.onValueChange}
+        >
             {(input) => <RatingInput {...input} most={5} />}
         </ValueField>
     );
@@ -1028,12 +1035,14 @@ export function Appearance(properties: { readonly shapes: readonly JsonObject[] 
 
         return shared === MIXED || shared === undefined ? shared : definition.parse(shared);
     };
-    const give = (name: string) => (value: JsonValue | undefined): void =>
-        void setShapes((current) =>
-            current.map(({ [name]: _dropped, ...rest }) =>
-                value === undefined ? rest : { ...rest, [name]: value },
-            ),
-        );
+    const give =
+        (name: string) =>
+        (value: JsonValue | undefined): void =>
+            void setShapes((current) =>
+                current.map(({ [name]: _dropped, ...rest }) =>
+                    value === undefined ? rest : { ...rest, [name]: value },
+                ),
+            );
 
     return (
         <FieldSizeContext value="sm">
