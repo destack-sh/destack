@@ -521,7 +521,7 @@ export class BunRuntime implements Runtime {
     ): Promise<Runner> {
         // find the build and describe its start
         const directories = await this.#directories(spec);
-        const start = await this.#start(spec);
+        const start = await this.#start(spec, directories.build);
         identify(start.secret);
 
         // run the runner in a sandboxed process reading its closure's roots, refusing an addon there, else in this process
@@ -608,6 +608,7 @@ export class BunRuntime implements Runtime {
         const hosted = BunRuntime.#workload(module, entry);
         const runner = await hosted.start(
             this.#environment,
+            this.#program,
             start,
             spec.build,
             (error) => this.#output(spec, `workload failed: ${String(error)}`),
@@ -773,7 +774,7 @@ export class BunRuntime implements Runtime {
     }
 
     /** Describe a runner's start with a fresh secret. */
-    async #start(spec: InstanceSpec): Promise<WorkloadStart> {
+    async #start(spec: InstanceSpec, directory: string): Promise<WorkloadStart> {
         return InstanceSpec.start(spec, {
             egress: this.#egress(spec.scope),
             url: await this.#url(spec.scope, spec.installationId),
@@ -781,6 +782,7 @@ export class BunRuntime implements Runtime {
             telemetry: await this.#workloadTelemetry(spec.scope, spec.installationId),
             identity: await this.#identity(spec.scope),
             random: this.#environment.random,
+            development: InstanceSpec.development(spec, directory),
         });
     }
 

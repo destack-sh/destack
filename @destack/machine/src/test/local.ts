@@ -196,6 +196,7 @@ export class LocalRuntime implements Runtime {
             telemetry: { sampling: 1, delay: OtlpExporter.DEFAULT_DELAY },
             identity: await this.#identity(spec.scope),
             random: this.#runner(spec).environment.random,
+            development: null,
         });
         identify(start.secret);
 

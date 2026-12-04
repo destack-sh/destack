@@ -62,6 +62,7 @@ import {
     PATH_PARAMETER,
     VIEW_PARAMETER,
     ViewAddress,
+    PageHead,
     PREVIEW_VIEW,
     ViewContext,
     ViewEntry,
@@ -1385,6 +1386,17 @@ export class InstallationOriginServer {
             ...site?.headersOf(pathname),
             "permissions-policy": policy,
         };
+
+        // answer a site's path live in a checkout, as its build's pages are stale once its source changes
+        const live =
+            found.selection.kind === "checkout"
+                ? ViewDescription.site(reader.manifest.outputs, page.mount.view)
+                : undefined;
+        if (live !== undefined && resolved !== undefined) {
+            return await this.#site(request, url, page, live.name, siteHeaders);
+        }
+
+        // serve the build's page or asset, or send to its canonical path
         if (resolved?.kind === "file") {
             const { file: asset } = resolved;
             const load = () => reader.load(asset.path);
@@ -1460,6 +1472,10 @@ export class InstallationOriginServer {
         const view = name === undefined ? undefined : views[name];
         const missing = site?.missing;
         const isMounted = view?.render.mode === "client";
+        // answer a path no mounted view serves with a checkout's live site: a new page, or its not-found page
+        if (!isMounted && live !== undefined) {
+            return await this.#site(request, url, page, live.name, siteHeaders);
+        }
         // answer a site's not-found page for a path no mounted view serves
         if (!isMounted && missing !== undefined) {
             const load = () => reader.load(missing.path);
@@ -1479,6 +1495,29 @@ export class InstallationOriginServer {
         }
 
         return this.#document(opened, { name, ...view });
+    }
+
+    /** Read the modules a build's entry imports, which its page preloads. */
+    async #preloadsOf(
+        page: Page,
+        resolution: ModuleResolution,
+        entry: string,
+    ): Promise<readonly string[]> {
+        return await InstallationOriginServer.#memo(
+            this.#preloads,
+            `${page.image} ${page.mount.base} ${entry}`,
+            () =>
+                resolution.preloads(entry, async (module) => {
+                    // read a module's code
+                    const located = present(resolution.locate(module), `module '${module}'`);
+                    const build = await this.#reader(located.build);
+                    const file = await build.file(located.path);
+
+                    return file.mediaType === MODULE_TYPE
+                        ? new TextDecoder().decode(await build.load(file.path))
+                        : undefined;
+                }),
+        );
     }
 
     /** Answer a view's or an preview page's document in its context, signing a visitor in first. */
@@ -1548,42 +1587,28 @@ export class InstallationOriginServer {
                 : { user: ANONYMOUS }),
             ...(target === undefined ? {} : { target }),
         };
-        const preloads = await InstallationOriginServer.#memo(
-            this.#preloads,
-            `${page.image} ${base} ${entry}`,
-            () =>
-                resolution.preloads(entry, async (module) => {
-                    // read a module's code
-                    const located = present(resolution.locate(module), `module '${module}'`);
-                    const build = await this.#reader(located.build);
-                    const file = await build.file(located.path);
+        // link a checkout's live module, else the build's entry with its stylesheets and preloads
+        const head =
+            found.selection.kind === "checkout"
+                ? InstallationOriginServer.#live(base, name)
+                : {
+                      script: entry,
+                      stylesheets: view.stylesheets.map((path) => `${base}/${path}`),
+                      preloads: await this.#preloadsOf(page, resolution, entry),
+                  };
 
-                    return file.mediaType === MODULE_TYPE
-                        ? new TextDecoder().decode(await build.load(file.path))
-                        : undefined;
-                }),
-        );
-
-        // render the view live from its checkout
-        let rendered: Response;
-        if (found.selection.kind === "checkout") {
-            const live = `${base}${OriginPath.development}/@id/${ViewEntry.module(name)}`;
-            rendered = ViewContext.document(context, live, [], []);
-        }
         // render the preview page on the device
-        else if (name === PREVIEW_VIEW) {
-            rendered = ViewContext.document(context, entry, view.stylesheets, preloads);
+        let rendered: Response;
+        if (name === PREVIEW_VIEW) {
+            rendered = ViewContext.document(context, head);
         }
-        // render the view on the server as its visitor, linking what the page loads
+        // render the view on the server as its visitor
         else {
             rendered = await this.#gateway.render(found.id, {
+                mode: "client",
                 view: name,
                 url: url.href,
-                head: {
-                    script: entry,
-                    stylesheets: view.stylesheets.map((path) => `${base}/${path}`),
-                    preloads,
-                },
+                head,
                 context,
                 visitor:
                     visitor.kind === "person"
@@ -1609,6 +1634,48 @@ export class InstallationOriginServer {
         document.headers.set("content-security-policy", `frame-ancestors ${ancestors}`);
 
         return request.method === "HEAD" ? new Response(null, document) : document;
+    }
+
+    /** Answer a checkout's static view at a path live: its page, or where the path moved. */
+    async #site(
+        request: Request,
+        url: URL,
+        page: Page,
+        name: string,
+        headers: Readonly<Record<string, string>>,
+    ): Promise<Response> {
+        // render the path with the view's live module, as its build prerenders it
+        const { base } = page.mount;
+        const rendered = await this.#gateway.render(page.installation.id, {
+            mode: "static",
+            view: name,
+            url: url.href,
+            head: InstallationOriginServer.#live(base, name),
+        });
+
+        // send a moved path below the mount's base, under the site's headers
+        const answered = new Response(rendered.body, rendered);
+        const location = answered.headers.get("location");
+        if (location !== null) {
+            answered.headers.set(
+                "location",
+                InstallationOriginServer.#location(`${base}${location}`),
+            );
+        }
+        for (const [header, value] of Object.entries(headers)) {
+            answered.headers.set(header, value);
+        }
+
+        return request.method === "HEAD" ? new Response(null, answered) : answered;
+    }
+
+    /** Link a checkout's view to its live module, which loads its own stylesheets. */
+    static #live(base: string, name: string): PageHead {
+        return {
+            script: `${base}${OriginPath.development}/@id/${ViewEntry.module(name)}`,
+            stylesheets: [],
+            preloads: [],
+        };
     }
 
     /** List the catalogs a page loads: its build's, and each reached build's own. */

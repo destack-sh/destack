@@ -1,8 +1,9 @@
 import { OriginPath } from "@destack/package";
 import { type BuildReader, type BuildManifest, ViewDescription } from "@destack/package/manifest";
-import type { Digest } from "@destack/schema";
+import { type Digest, present } from "@destack/schema";
 import type { PackageFile } from "@destack/package/file";
 import { Catalog } from "@destack/locale";
+import { Site } from "@destack/view/declare";
 import { MachineError } from "../error/index.ts";
 
 /** The file listing a static site's redirects, as Cloudflare's and Netlify's. */
@@ -349,36 +350,13 @@ export class StaticHost {
 
     /** Resolve a path as Cloudflare's auto-trailing-slash: a file, or where it moved. */
     resolve(pathname: string): SiteAnswer | undefined {
-        // send a page's file to its canonical path
-        if (pathname.endsWith("/index.html") && this.#file(pathname) !== undefined) {
-            return { kind: "redirect", path: pathname.slice(0, -"index.html".length) };
-        } else if (pathname.endsWith(".html") && this.#file(pathname) !== undefined) {
-            return { kind: "redirect", path: pathname.slice(0, -".html".length) };
+        // answer the path over the site's files, reading the file it serves
+        const answer = new Site((path) => this.#file(path) !== undefined).resolve(pathname);
+        if (answer?.kind === "file") {
+            return { kind: "file", file: present(this.#file(answer.path), answer.path) };
         }
 
-        // serve a directory's index, else send a page's directory path to its name
-        const trimmed = pathname.replace(/\/$/u, "");
-        const index = this.#file(`${trimmed}/index.html`);
-        if (pathname.endsWith("/")) {
-            const named = trimmed === "" ? undefined : this.#file(`${trimmed}.html`);
-            if (index !== undefined) {
-                return { kind: "file", file: index };
-            } else if (named !== undefined) {
-                return { kind: "redirect", path: trimmed };
-            }
-
-            return undefined;
-        }
-
-        // serve an asset or a page by its name, else send a directory's name to its path
-        const asset = this.#file(pathname) ?? this.#file(`${pathname}.html`);
-        if (asset !== undefined) {
-            return { kind: "file", file: asset };
-        } else if (index !== undefined) {
-            return { kind: "redirect", path: `${pathname}/` };
-        }
-
-        return undefined;
+        return answer;
     }
 
     /** Parse a `_redirects` file: one `source destination [status]` per line. */
