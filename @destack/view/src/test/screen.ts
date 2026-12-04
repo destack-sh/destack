@@ -6,6 +6,26 @@ import { REACH_INTERVAL, SCREEN } from "../preview/screen.ts";
 import type { Locator, Observation, Step } from "../scenario/index.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 
+/** The page's function receiving the causes of its uncaught errors. */
+const CAUSES_BINDING = "__destackCauses";
+
+/** The page's script handing each uncaught error's causes, as lines, to the test. */
+const CAUSES_SCRIPT = `
+const report = (thrown) => {
+    const causes = [];
+    let cause = thrown instanceof Error ? thrown.cause : undefined;
+    while (cause !== undefined) {
+        causes.push(cause instanceof Error ? (cause.stack ?? cause.message) : JSON.stringify(cause));
+        cause = cause instanceof Error ? cause.cause : undefined;
+    }
+    if (causes.length > 0) {
+        void globalThis.${CAUSES_BINDING}("caused by: " + causes.join("\\ncaused by: "));
+    }
+};
+addEventListener("error", (event) => report(event.error));
+addEventListener("unhandledrejection", (event) => report(event.reason));
+`;
+
 /** The viewport of a scenario's page: a common laptop's, at 1x. */
 export const VIEWPORT = { width: 1280, height: 800 };
 
@@ -41,12 +61,16 @@ export class BrowserScreen {
     }
 
     /** Collect the errors a page throws or logs, printing its other log at the run's level. */
-    static collect(page: Page, name: string): string[] {
+    static async collect(page: Page, name: string): Promise<string[]> {
         // keep each thrown error
         const { process } = testHost();
         const errors: string[] = [];
         const level = process.variables[LOG_LEVEL_VARIABLE];
         page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
+
+        // keep the causes of each uncaught error, which a thrown error's stack leaves out
+        await page.exposeFunction(CAUSES_BINDING, (causes: string) => void errors.push(causes));
+        await page.addInitScript({ content: CAUSES_SCRIPT });
 
         // keep each logged error, naming where it comes from, such as a resource that failed
         page.on("console", (message) => {

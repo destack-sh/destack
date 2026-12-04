@@ -131,7 +131,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             await context.addInitScript({ content: host.script });
         }
         const page = await context.newPage();
-        const errors = BrowserScreen.collect(page, scenario.name);
+        const errors = await BrowserScreen.collect(page, scenario.name);
         const pointer = await openPointer(kind, context, page);
 
         // open the scenario on the preview page, or its view in the space
