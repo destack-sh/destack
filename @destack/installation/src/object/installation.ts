@@ -56,7 +56,6 @@ import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
 import { InstallationError } from "../error/index.ts";
-import { InstallationWait } from "./wait.ts";
 import { InstallationRevision, installationRevision, Resolution } from "./revision.ts";
 import { argument, type Message, plural, t } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
@@ -172,10 +171,10 @@ export const installation = defineObject(
             view: field.string(DeclarationName).optional(),
             /** The digest of the objects the installation last bound as their consumer. */
             bound: field.string(Digest).optional(),
-            /** The object type a waiting installation waits for, by its reference key. */
-            waitType: field.string().optional(),
-            /** The condition one of that type's rows meets once it reconciles again. */
-            waitCondition: field.json(InstallationWait.condition).optional(),
+            /** The generation the plan targeted a revision for, zero before the first plan. */
+            plannedGeneration: field.integer().default(0),
+            /** The generation whose bound resources and settings are ready, zero before. */
+            boundGeneration: field.integer().default(0),
         },
         // ask approval of a waiting plan through a change request on the installation
         attachments: [changeRequest.attach({ by: "apply" })],
@@ -303,6 +302,24 @@ export const installation = defineObject(
             }),
             // read late, as revisions import this module
             prepared: schema.lazy(() => Resolution),
+        }),
+
+        /** Apply the revision it targets: grant, bind and deploy it, or drain and remove it. */
+        deploy: method.mutation({
+            title: t.context("action")`Deploy`,
+            permission: "apply",
+            visibility: "package",
+            input: schema.object({}),
+        }),
+
+        /** Record the declarations its checkout's server serves, which its space builds. */
+        declare: method.mutation({
+            title: t.context("action")`Declare`,
+            permission: "control",
+            input: schema.object({
+                /** The digest of the declarations. */
+                declarations: Digest,
+            }),
         }),
 
         /** Record the image of the host's release it follows now. */
@@ -770,6 +787,16 @@ export const Installation = {
     /** Read the space an installation is installed in. */
     space(installed: Pick<Installation, "scope">): Identifier<"space"> {
         return schema.identifier("space").parse(installed.scope);
+    },
+
+    /** Report whether its bound resources and settings are ready at the generation it targets. */
+    isBound(installed: Pick<Installation, "generation" | "boundGeneration">): boolean {
+        return installed.boundGeneration === installed.generation;
+    },
+
+    /** Report whether the plan targeted a revision for the installation's latest change. */
+    isPlanned(installed: Pick<Installation, "generation" | "plannedGeneration">): boolean {
+        return installed.plannedGeneration === installed.generation;
     },
 
     /** Report whether its space refuses to serve the generation it targets. */

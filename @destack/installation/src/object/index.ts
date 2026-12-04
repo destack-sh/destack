@@ -1,6 +1,5 @@
 export * from "./installation.ts";
 export * from "./requirement.ts";
-export * from "./wait.ts";
 export * from "./database.ts";
 export * from "./revision.ts";
 export * from "./socket.ts";
