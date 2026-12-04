@@ -57,11 +57,8 @@ export class CheckoutServer {
     readonly host: CommandHost;
     /** The builder compiling developed working trees. */
     readonly builder: Builder;
-    /** The development server of each installation this computer serves, absent while starting. */
-    readonly #servers = new Map<
-        Identifier<"installation">,
-        { readonly server: DevelopmentServer | undefined; readonly space: Identifier<"space"> }
-    >();
+    /** The development of each installation this computer serves. */
+    readonly #developments = new Map<Identifier<"installation">, Development>();
 
     /** Serve the checkouts of a machine. */
     constructor(fields: Pick<CheckoutServer, "machine" | "compilers" | "host" | "builder">) {
@@ -289,7 +286,7 @@ export class CheckoutServer {
         let server: DevelopmentServer | undefined;
         let modules: ReadonlySet<string> = new Set();
         const space = schema.identifier("space").parse(installed.scope);
-        this.#servers.set(installed.id, { server, space });
+        this.#developments.set(installed.id, { space, status: "starting" });
         try {
             // sync once, then again after each batch of changes
             const { directory: root, debounce } = row;
@@ -329,7 +326,7 @@ export class CheckoutServer {
                         row.id,
                         ObjectController.failedCondition(failure),
                     );
-                    this.#servers.delete(installed.id);
+                    this.#developments.set(installed.id, { space, status: "failed", failure });
                     await server?.[Symbol.asyncDispose]();
                     server = undefined;
                     dependencies = undefined;
@@ -337,7 +334,7 @@ export class CheckoutServer {
                 }
             }
         } finally {
-            this.#servers.delete(installed.id);
+            this.#developments.delete(installed.id);
             await server?.[Symbol.asyncDispose]();
         }
     }
@@ -418,7 +415,7 @@ export class CheckoutServer {
 
             // stop the held server, the installation starting until the new one serves
             const space = schema.identifier("space").parse(installed.scope);
-            this.#servers.set(installed.id, { server: undefined, space });
+            this.#developments.set(installed.id, { space, status: "starting" });
             await held?.[Symbol.asyncDispose]();
 
             // start the server, then observe its declarations
@@ -430,7 +427,7 @@ export class CheckoutServer {
             const server = await this.machine.scope.span("destack.checkout.start", attributes, () =>
                 this.builder.serve(directory),
             );
-            this.#servers.set(installed.id, { server, space });
+            this.#developments.set(installed.id, { space, status: "serving", server });
             await this.#declare(installed, server);
 
             return { server, dependencies, modules: new Set(server.modules) };
@@ -475,12 +472,14 @@ export class CheckoutServer {
 
         // allow only the machine serving the installation's space
         const { machine } = this;
-        const served = this.#servers.get(id.data);
+        const development = this.#developments.get(id.data);
         const placed =
-            served === undefined ? undefined : await machine.directory.placement(served.space);
+            development === undefined
+                ? undefined
+                : await machine.directory.placement(development.space);
         const isServing =
             principal.machine.is(caller.subject) && placed?.placement.machine === caller.subject.id;
-        if (served === undefined || !isServing) {
+        if (development === undefined || !isServing) {
             throw MachineError.of(
                 "INSTALLATION_DENIED",
                 `development of installation '${id.data}' is forbidden: only the machine serving its space can read it while it develops`,
@@ -488,14 +487,18 @@ export class CheckoutServer {
         }
 
         // ask the serving machine to wait for a development server still starting
-        const { server } = served;
-        if (server === undefined) {
+        if (development.status === "starting") {
             throw StackError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation '${id.data}' is unavailable: its development server is starting`,
                 { data: { retryAfter: STARTING_RETRY_MILLISECONDS } },
             );
         }
+        // answer the failure of a sync the next save retries
+        else if (development.status === "failed") {
+            throw Failure.error(development.failure);
+        }
+        const { server } = development;
 
         // bridge a socket to the development server, dropping the caller's bearer
         const path = `/${rest.join("/")}${url.search}`;
@@ -603,3 +606,10 @@ export class CheckoutServer {
         await template.write(directory, parameters, await compilers.toolchain(), host.files);
     }
 }
+
+/** The development of one installation: starting, serving, or failed until the next save. */
+type Development = { readonly space: Identifier<"space"> } & (
+    | { readonly status: "starting" }
+    | { readonly status: "serving"; readonly server: DevelopmentServer }
+    | { readonly status: "failed"; readonly failure: Failure }
+);
