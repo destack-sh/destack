@@ -83,6 +83,12 @@ export class BunWorkload {
             return await startWorkload(options, start, build, report);
         }
 
+        // end every request once the workload stops or its start aborts
+        const stopped = new AbortController();
+        const ended =
+            signal === undefined ? stopped.signal : AbortSignal.any([stopped.signal, signal]);
+        let isSwapping = false;
+
         // load the workload from its development server, starting each fresh copy as built
         const base = Egress.beside(start.egress, `${OriginPath.development}/`);
         const headers = { authorization: `Bearer ${start.secret}` };
@@ -90,10 +96,16 @@ export class BunWorkload {
             // wait for a development server still starting, as a package client waits
             const { clock } = environment;
             const deadline = clock.now() + STARTING_WAIT_MILLISECONDS;
+            const sent =
+                options.signal === null || options.signal === undefined
+                    ? ended
+                    : AbortSignal.any([options.signal, ended]);
             const request = () =>
-                environment.network.fetch(new Request(`${base}${path}`, { ...options, headers }));
+                environment.network.fetch(
+                    new Request(`${base}${path}`, { ...options, headers, signal: sent }),
+                );
 
-            return RetryAfter.wait(request, clock, deadline, options.signal ?? undefined);
+            return RetryAfter.wait(request, clock, deadline, sent);
         };
         const modules = new ModuleRunner(
             send,
@@ -102,25 +114,24 @@ export class BunWorkload {
             development.directory,
         );
         const entry = `${DevelopmentPath.entry}${development.entrypoint}`;
-        const stopped = new AbortController();
-        let isSwapping = false;
         const load = async () => {
             // start the copy, ending once a workload ends outside a swap
             const hosted = BunWorkload.#of(await modules.import(entry), entry);
             const built = { ...start, development: null };
-            const running = await hosted.start(environment, program, built, build, report, signal);
-            running.signal.addEventListener("abort", () => isSwapping || stopped.abort(), {
+            const copy = await hosted.start(environment, program, built, build, report, signal);
+            copy.signal.addEventListener("abort", () => isSwapping || stopped.abort(), {
                 once: true,
             });
 
-            return running;
+            return copy;
         };
-        let current = load();
-        await current;
 
         // swap in a fresh workload at each update, a broken one answering requests until the next
+        let current: ReturnType<typeof load> | undefined;
+        const loaded = Promise.withResolvers<void>();
         const swap = async () => {
-            const previous = await current.catch(() => undefined);
+            // read the copy to drain, none before the first load
+            const previous = await current?.catch(() => undefined);
             current = (async () => {
                 // drain the previous workload, then load the modules anew
                 isSwapping = true;
@@ -134,32 +145,44 @@ export class BunWorkload {
                     isSwapping = false;
                 }
             })();
+
+            // report a broken copy, which answers its failure
             await current.catch(report);
+            loaded.resolve();
         };
-        void modules.follow(stopped.signal, swap).catch((error: unknown) => {
-            // report a failure unless the workload stopped
+
+        // follow the modules until they end, failing the start when following fails first
+        const following = modules.follow(ended, swap);
+        await Promise.race([loaded.promise, following]);
+
+        // refuse a start stopped before its first load
+        signal?.throwIfAborted();
+        void following.catch((error: unknown) => {
+            // end the workload on following refused for good, unless it stopped
             if (!stopped.signal.aborted) {
                 report(error);
+                stopped.abort();
             }
         });
+        const running = () => present(current, "the workload's first copy");
 
         return {
-            fetch: async (request) => await (await current).fetch(request),
+            fetch: async (request) => await (await running()).fetch(request),
             signal: stopped.signal,
             shutdown: () => {
                 stopped.abort();
-                void current.then(
-                    (running) => running.shutdown(),
+                void running().then(
+                    (copy) => copy.shutdown(),
                     () => undefined,
                 );
             },
-            close: async () => await (await current.catch(() => undefined))?.close(),
+            close: async () => await (await running().catch(() => undefined))?.close(),
             [Symbol.asyncDispose]: async () => {
                 // stop following, then drain the current workload unless it broke
                 stopped.abort();
-                const running = await current.catch(() => undefined);
-                running?.shutdown();
-                await running?.close();
+                const copy = await running().catch(() => undefined);
+                copy?.shutdown();
+                await copy?.close();
             },
         };
     }
