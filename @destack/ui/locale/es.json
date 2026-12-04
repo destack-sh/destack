@@ -1251,6 +1251,11 @@
             "locations": ["src/dialog/dialog.tsx"],
             "translation": "Botón de cerrar"
         },
+        "1ifejy6auvba9": {
+            "source": "The mark beside the brand's name, as a header shows it.",
+            "locations": ["src/mark/mark.scenario.tsx"],
+            "translation": "El símbolo junto al nombre de la marca, como lo muestra una cabecera."
+        },
         "1ihuvqo4jj8n5": {
             "source": "States",
             "context": "label",

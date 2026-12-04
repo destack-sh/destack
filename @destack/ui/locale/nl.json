@@ -1251,6 +1251,11 @@
             "locations": ["src/dialog/dialog.tsx"],
             "translation": "Sluitknop"
         },
+        "1ifejy6auvba9": {
+            "source": "The mark beside the brand's name, as a header shows it.",
+            "locations": ["src/mark/mark.scenario.tsx"],
+            "translation": "Het merkteken naast de naam van het merk, zoals een kop het toont."
+        },
         "1ihuvqo4jj8n5": {
             "source": "States",
             "context": "label",
