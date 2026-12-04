@@ -1399,6 +1399,7 @@
     "@destack/ui": {
       "name": "@destack/ui",
       "dependencies": {
+        "@destack/access": "workspace:*",
         "@destack/code": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/environment": "workspace:*",
@@ -1421,7 +1422,6 @@
         "solid-js": "2.0.3",
       },
       "devDependencies": {
-        "@destack/access": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/check": "workspace:*",
         "@destack/test": "workspace:*",

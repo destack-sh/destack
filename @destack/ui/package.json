@@ -81,6 +81,7 @@
         "./navigation-menu": "./src/navigation-menu/index.ts",
         "./otp-field": "./src/otp-field/index.ts",
         "./overflow": "./src/overflow/index.ts",
+        "./page": "./src/page/index.ts",
         "./peek": "./src/peek/index.ts",
         "./pagination": "./src/pagination/index.ts",
         "./paint-picker": "./src/paint-picker/index.ts",
@@ -152,6 +153,8 @@
         "./object-group": "./src/object-group/index.ts",
         "./object-list": "./src/object-list/index.ts",
         "./object-list.stylex": "./src/object-list/object-list.stylex.ts",
+        "./object-display": "./src/object-display/index.ts",
+        "./object-properties": "./src/object-properties/index.ts",
         "./icon": "./src/icon/index.ts",
         "./bubble": "./src/bubble/index.ts",
         "./interaction": "./src/interaction/index.ts",
@@ -165,6 +168,7 @@
         "generate": "bun run src/chart/generate.ts"
     },
     "dependencies": {
+        "@destack/access": "workspace:*",
         "@destack/code": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/environment": "workspace:*",
@@ -187,7 +191,6 @@
         "solid-js": "2.0.3"
     },
     "devDependencies": {
-        "@destack/access": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/check": "workspace:*",
         "@destack/test": "workspace:*",
