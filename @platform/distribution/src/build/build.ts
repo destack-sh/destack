@@ -32,7 +32,7 @@ import {
 } from "@destack/package";
 import { type BuildReader, LAYER_INDEX, BuildManifest } from "@destack/package/manifest";
 import { Runtime } from "@destack/package/runtime";
-import { Digest, found, present, schema, Version } from "@destack/schema";
+import { Digest, found, present, schema, Uuid, Version } from "@destack/schema";
 import { RemoteBuildStore } from "@destack/build/store";
 import { ObjectCollection } from "@destack/object/client";
 import type { MethodInput } from "@destack/object";
@@ -637,7 +637,7 @@ export class PlatformBuild implements AsyncDisposable {
         isLayered: boolean,
     ): Promise<void> {
         // link the layer with every runtime's files, written once per release set
-        const { files } = this.store.environment;
+        const { files, random } = this.store.environment;
         await files.mkdir(directory, { recursive: true });
         if (isLayered) {
             const layer = await this.store.writeLinkedLayer(
@@ -647,10 +647,13 @@ export class PlatformBuild implements AsyncDisposable {
             await this.store.link(layer, join(directory, DISTRIBUTION_LAYER));
         }
 
-        // write the platform's manifest
+        // write the platform's manifest beside it, then rename it into place, so readers see it whole
         const distribution = { ...this.distribution(platform), isLayered };
         const text = JSON.stringify(DistributionManifest.parse(distribution));
-        await files.writeTextFile(join(directory, DISTRIBUTION_MANIFEST), text);
+        const manifest = join(directory, DISTRIBUTION_MANIFEST);
+        const written = `${manifest}.${Uuid.v4(random)}`;
+        await files.writeTextFile(written, text);
+        await files.rename(written, manifest);
     }
 
     /** List the stacks spaces people create are born with, as their host ships them. */
