@@ -64,7 +64,7 @@ export type WorkbenchDesktop = Pick<
     | "notify"
 > & {
     /** This computer's device: its issuer, views it launches and visits of objects it opens. */
-    readonly device: Pick<Device, "launch" | "locate" | "lookup" | "open"> & {
+    readonly device: Pick<Device, "launch" | "locate" | "launcher" | "open"> & {
         /** The issuer people sign in at, whose origin signs the windows' origins in. */
         readonly issuer: Pick<Device["issuer"], "url">;
     };
@@ -171,9 +171,11 @@ export class Workbench {
         this.#running = Promise.resolve();
     }
 
-    /** Read the address of a space: its name and its account's handle. */
-    async address(spaceId: Identifier<"space">): Promise<SpaceAddress> {
-        return this.session.address(await this.#desktop.device.locate(spaceId));
+    /** Read a space's address: its account's handle and its name. */
+    async spaceAddress(spaceId: Identifier<"space">): Promise<SpaceAddress> {
+        const { device } = this.#desktop;
+
+        return await this.session.spaceAddress(spaceId, (each) => device.locate(each));
     }
 
     /** Find the view of a category in the person's home, at a path. */
@@ -181,9 +183,10 @@ export class Workbench {
         // locate the person's home, then find its view of the category
         const device = this.#desktop.device;
         const home = Account.home((await this.session.personal(this.session.credential.userId)).id);
-        const place = await device.locate(home);
 
-        return device.lookup(this.session).view(await this.session.address(place), category, path);
+        return await device
+            .launcher(this.session)
+            .view(await this.spaceAddress(home), category, path);
     }
 
     /** Open what a signed-in person sees on this machine of their account, and follow it. */

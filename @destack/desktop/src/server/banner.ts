@@ -141,14 +141,14 @@ export class Banner {
 
     /** Answer the banner's action as the person on the activity it tells of. */
     async act(
-        person: Pick<Workbench, "session" | "address">,
+        person: Pick<Workbench, "session" | "spaceAddress">,
         device: Pick<Device, "open">,
         name: string,
         text?: string,
     ): Promise<void> {
         // find the installation declaring the notification in the activity's space
         const shown = this.activity;
-        const address = await person.address(shown.scope);
+        const address = await person.spaceAddress(shown.scope);
         await using stack = new AsyncDisposableStack();
         const installations = await device.open(
             person.session,

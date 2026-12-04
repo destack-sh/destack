@@ -62,7 +62,7 @@ export class Tray {
         readonly space: typeof space;
     }>;
     /** The person signed in, whose spaces it opens. */
-    readonly #person: Pick<Workbench, "address">;
+    readonly #person: Pick<Workbench, "spaceAddress">;
     /** This computer's machine. */
     readonly #machineId: Identifier<"machine">;
     /** This computer's record, stating its tunnel. */
@@ -86,7 +86,7 @@ export class Tray {
             readonly space: typeof space;
         }>;
         readonly computers: DeviceReplica<{ readonly computer: typeof computer }>;
-        readonly person: Pick<Workbench, "address">;
+        readonly person: Pick<Workbench, "spaceAddress">;
         readonly machineId: Identifier<"machine">;
         readonly menu: Menu;
         readonly shell: Shell;
@@ -200,7 +200,7 @@ export class Tray {
     async show(read: TrayRead): Promise<void> {
         // send the section and the tooltip
         const open = async (spaceId: Identifier<"space">) =>
-            this.#open(await this.#person.address(spaceId));
+            this.#open(await this.#person.spaceAddress(spaceId));
         const view = Tray.view(read, open, this.#localization);
         await this.#menu.set("serving", view.entries);
         await this.#tooltip(view.tooltip);
