@@ -8,7 +8,6 @@ export const InstallationError = defineErrorFamily({
     reasons: {
         // not found
         ACTIVE_TRANSFER_NOT_FOUND: {},
-        ADDRESS_NOT_FOUND: {},
         BLOB_NOT_FOUND: {},
         BUILD_NOT_FOUND: {},
         DEPENDENCY_NOT_FOUND: {},
@@ -17,7 +16,6 @@ export const InstallationError = defineErrorFamily({
         HOSTNAME_NOT_FOUND: {},
         INSTALLATION_NOT_FOUND: {},
         PLACEMENT_NOT_FOUND: {},
-        PRESENTER_NOT_FOUND: {},
         REPOSITORY_NOT_FOUND: {},
         RESOURCE_NOT_FOUND: {},
         REVISION_NOT_FOUND: {},
@@ -37,7 +35,6 @@ export const InstallationError = defineErrorFamily({
         PLACEMENT_CONFLICT: {},
 
         // invalid
-        ADDRESS_INVALID: {},
         DEFINITION_INVALID: {},
         EXPIRY_IN_PAST_INVALID: {},
         INSTALLATIONS_INVALID: {},
