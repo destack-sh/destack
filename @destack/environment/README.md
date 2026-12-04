@@ -199,10 +199,7 @@ import { Simulation, SimulationOptions } from "@destack/environment/simulation";
 import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 
 // start a world with a laptop and a host
-const options = SimulationOptions.of(
-    BunEnvironment.system.process,
-    new BunSimulationRuntime(),
-);
+const options = SimulationOptions.of(BunEnvironment.system.process, new BunSimulationRuntime());
 await using simulation = new Simulation({ ...options, seed: 7, start: Date.UTC(2026, 10, 12) });
 const laptop = simulation.environment("laptop");
 const host = simulation.environment("host");
@@ -223,10 +220,7 @@ import { Simulation, SimulationOptions } from "@destack/environment/simulation";
 import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 
 // run a minute with the laptop cut off
-const options = SimulationOptions.of(
-    BunEnvironment.system.process,
-    new BunSimulationRuntime(),
-);
+const options = SimulationOptions.of(BunEnvironment.system.process, new BunSimulationRuntime());
 await using simulation = new Simulation({ ...options, seed: 7, start: Date.UTC(2026, 10, 12) });
 await simulation.take({ partition: ["laptop", "host"] });
 await simulation.take({ wait: 60_000 });
