@@ -368,7 +368,7 @@ export class AlertRule {
         // mark them due now
         if (waiting.length > 0) {
             const calls = waiting.map((row) =>
-                Observation.call(alertRule, row, { conditions: {}, fields: { evaluateAt: now } }),
+                Observation.call(alertRule, row, { fields: { evaluateAt: now } }),
             );
             await store.mutate(
                 store.as(alertRule, now),
@@ -838,7 +838,7 @@ export class AlertRule {
         evaluateAt: number,
     ): Promise<void> {
         await reconciliation.observe(alertRule, this.row, {
-            conditions: { Ready: { status: "true", reason: "Evaluated", message: "" } },
+            isSynced: true,
             fields: { evaluateAt },
         });
     }
