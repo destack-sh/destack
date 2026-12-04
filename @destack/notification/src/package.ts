@@ -1,7 +1,7 @@
 import { DELIVER_CAPABILITY, PUSH_CAPABILITY } from "./message/recipient.ts";
 import { user } from "@destack/account/object";
 import { message, messageAttempt } from "@destack/message/object";
-import { build, catalog, declaration } from "@destack/stack/object";
+import { build, catalog, declaration } from "@destack/installation/object";
 import { definePackage } from "@destack/object";
 import { NotificationError } from "./error/error.ts";
 import { activity } from "./object/activity.ts";
@@ -42,7 +42,6 @@ export default definePackage({
         {
             name: DELIVER_CAPABILITY,
             reason: t`Deliver your notifications by email, push and on your desktops`,
-            optional: true,
             permissions: { space: { universe: [user.permission("recipient")] } },
         },
         {

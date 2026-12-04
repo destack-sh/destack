@@ -22,10 +22,9 @@ import { ids, TestPackage, TestSpace } from "@destack/machine/test";
 import { type Call, RequestId, type Subject } from "@destack/sync";
 import { testHost } from "@destack/test/host";
 import germanCatalog from "../../locale/de.json" with { type: "json" };
-import { DELIVER_CAPABILITY, PUSH_CAPABILITY } from "../message/recipient.ts";
+import { PUSH_CAPABILITY } from "../message/recipient.ts";
 import { Inbox } from "../notification/inbox.ts";
 import { activity, Notification, notification, summary } from "../object/index.ts";
-import messagePackage from "@destack/message/package";
 import notificationPackage from "../package.ts";
 import { NotificationServer } from "../server/server.ts";
 import { focus, preferences, summarySchedule } from "../setting/setting.ts";
@@ -278,7 +277,7 @@ export class TestNotification implements AsyncDisposable {
         space: TestSpace,
         spaces: ReadonlyMap<Identifier<"space">, TestSpace>,
     ): Promise<null> {
-        // install each package in dependency order, as the space's stack does
+        // install each package in dependency order
         await space.serve();
         for (const installed of PACKAGES) {
             await space.install(installed.build, TestNotification.#install(installed));
@@ -313,17 +312,10 @@ export class TestNotification implements AsyncDisposable {
 
     /** Let the notifications deliver and push, and the messages deliver. */
     static #install(installed: TestPackage) {
-        // give each package the capabilities its deliveries need
-        let capabilities: string[] = [];
-        if (installed.handle === notificationPackage) {
-            capabilities = [DELIVER_CAPABILITY, PUSH_CAPABILITY];
-        }
-        // let the messages reach their hosts
-        else if (installed.handle === messagePackage) {
-            capabilities = [DELIVER_CAPABILITY];
-        }
+        // allow notifications to push to browsers
+        const allowed = installed.handle === notificationPackage ? [PUSH_CAPABILITY] : [];
 
-        return { capabilities };
+        return { allowed };
     }
 
     /** Address a person by name. */
@@ -526,7 +518,11 @@ export class TestNotification implements AsyncDisposable {
             { notification, activity },
             store.relations,
             (table) => database.snapshot().read(table),
-            () => ({ now: this.clock.now(), timeZone: "UTC" }),
+            () => ({
+                subject: space.owner.subject,
+                scope: space.id,
+                moment: { now: this.clock.now(), timeZone: "UTC" },
+            }),
         ).notification.findMany({ with: { activity: true } });
 
         return new Inbox(rows, this.clock.now());
