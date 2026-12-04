@@ -15,6 +15,7 @@ import {
     CommandItem,
     CommandList,
     CommandLoading,
+    CommandGroupLabel,
 } from "@destack/ui/command";
 import { Highlight } from "@destack/ui/highlight";
 import { present, schema } from "@destack/schema";
@@ -270,9 +271,10 @@ export function CommandPalette(properties: { appearance: LocalAppearance }) {
                     <CommandEmpty>No results for “{query()}”</CommandEmpty>
                     <For each={groups()}>
                         {([heading, matches]) => (
-                            <CommandGroup
-                                heading={<span {...style.attrs(styles.heading)}>{heading}</span>}
-                            >
+                            <CommandGroup>
+                                <CommandGroupLabel>
+                                    <span {...style.attrs(styles.heading)}>{heading}</span>
+                                </CommandGroupLabel>
                                 <For each={matches}>
                                     {(match) => (
                                         <Row

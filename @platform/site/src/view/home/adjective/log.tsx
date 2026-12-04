@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { color, font, space } from "@destack/theme/tokens.stylex";
 import { Badge } from "@destack/ui/badge";
 import { Button } from "@destack/ui/button";
-import { Tree, TreeItem } from "@destack/ui/tree";
+import { Tree, TreeItem, TreeItemLabel, TreeItemGroup } from "@destack/ui/tree";
 import { createSignal, For, type JSX } from "@destack/view";
 
 import { typeScale } from "../../layout/type.stylex";
@@ -72,22 +72,19 @@ export function AuditLog(properties: { lane: Lane; onTouch: () => void }) {
                 <Tree aria-label="Log" xstyle={styles.tree}>
                     {/* your agent's fixes */}
                     {properties.lane === "fixed" ? (
-                        <TreeItem
-                            value="fixes"
-                            label={
+                        <TreeItem value="fixes">
+                            <TreeItemLabel>
                                 <Session
                                     text="Kept 3 changes to your mail, dropped 1, at your request"
                                     stamp="08:41"
                                 />
-                            }
-                        />
+                            </TreeItemLabel>
+                        </TreeItem>
                     ) : undefined}
 
                     {/* the session, its request, and its steps */}
-                    <TreeItem
-                        value="session"
-                        defaultExpanded
-                        label={
+                    <TreeItem value="session" defaultExpanded>
+                        <TreeItemLabel>
                             <Session
                                 text="Tidied your inbox in preview, at your request"
                                 stamp="22:04"
@@ -104,18 +101,19 @@ export function AuditLog(properties: { lane: Lane; onTouch: () => void }) {
                                 }
                                 request={REQUEST}
                             />
-                        }
-                    >
-                        <For each={steps}>
-                            {(step) => (
-                                <StepItem
-                                    step={step}
-                                    lane={properties.lane}
-                                    isOpen={opened() === step}
-                                    onToggle={() => toggle(step)}
-                                />
-                            )}
-                        </For>
+                        </TreeItemLabel>
+                        <TreeItemGroup>
+                            <For each={steps}>
+                                {(step) => (
+                                    <StepItem
+                                        step={step}
+                                        lane={properties.lane}
+                                        isOpen={opened() === step}
+                                        onToggle={() => toggle(step)}
+                                    />
+                                )}
+                            </For>
+                        </TreeItemGroup>
                     </TreeItem>
                 </Tree>
             </article>
@@ -156,7 +154,8 @@ function StepItem(properties: { step: Step; lane: Lane; isOpen: boolean; onToggl
             value={properties.step.text}
             expanded={properties.isOpen}
             onExpandedChange={properties.onToggle}
-            label={
+        >
+            <TreeItemLabel>
                 <span {...style.attrs(styles.step)}>
                     <AppGlyph name={properties.step.app} />
                     <span {...style.attrs(styles.text)}>{properties.step.text}</span>
@@ -172,21 +171,21 @@ function StepItem(properties: { step: Step; lane: Lane; isOpen: boolean; onToggl
                         </Badge>
                     )}
                 </span>
-            }
-        >
-            <For each={properties.step.changes}>
-                {([app, text]) => (
-                    <TreeItem
-                        value={`${properties.step.text} · ${text}`}
-                        label={
-                            <span {...style.attrs(styles.step)}>
-                                <AppGlyph name={app} />
-                                <span {...style.attrs(styles.text)}>{text}</span>
-                            </span>
-                        }
-                    />
-                )}
-            </For>
+            </TreeItemLabel>
+            <TreeItemGroup>
+                <For each={properties.step.changes}>
+                    {([app, text]) => (
+                        <TreeItem value={`${properties.step.text} · ${text}`}>
+                            <TreeItemLabel>
+                                <span {...style.attrs(styles.step)}>
+                                    <AppGlyph name={app} />
+                                    <span {...style.attrs(styles.text)}>{text}</span>
+                                </span>
+                            </TreeItemLabel>
+                        </TreeItem>
+                    )}
+                </For>
+            </TreeItemGroup>
         </TreeItem>
     );
 }
