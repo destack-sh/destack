@@ -1,17 +1,12 @@
 import { principal } from "@destack/access";
 import { and, desc, eq, ne, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { type ObjectOf, defineObject, field, Condition } from "@destack/object";
-import { schema, type Identifier, type Version } from "@destack/schema";
+import { type ObjectOf, defineObject, field } from "@destack/object";
+import type { Identifier, Version } from "@destack/schema";
 import type { WorkloadKind } from "@destack/package/manifest";
 import { type DeploymentRuntime, PROCESS_RUNTIME, deployment } from "./deployment.ts";
 import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
-
-/** A condition of an instance, as a pod's conditions are. */
-export const InstanceCondition = Condition.omit({ observedGeneration: true });
-/** A condition of an instance. */
-export type InstanceCondition = schema.Infer<typeof InstanceCondition>;
 
 /** An observed running occurrence of a deployment on one machine. */
 export const instance = defineObject(
@@ -29,10 +24,10 @@ export const instance = defineObject(
             machine: field.reference(principal.machine),
             /** The latest observed execution status. */
             status: field.enum(["starting", "running", "stopped", "failed"]),
-            /** The machine's observations and failure details, by condition name. */
-            conditions: field
-                .json(schema.record(schema.string().min(1), InstanceCondition))
-                .default({}),
+            /** Why the instance is not running, absent while running. */
+            reason: field.string().optional(),
+            /** The reason's human-readable text, such as a failure's details, empty without one. */
+            message: field.string().default(""),
             /** The last authenticated observation in UTC epoch milliseconds. */
             observedAt: field.time(),
             /** The execution start time in UTC epoch milliseconds. */
@@ -212,7 +207,7 @@ export const Instance = {
         installationId: Identifier<"installation">,
     ): Promise<string | undefined> {
         const failed = await database
-            .select({ conditions: instance.table.conditions })
+            .select({ message: instance.table.message })
             .from(instance.table)
             .innerJoin(deployment.table, eq(deployment.table.id, instance.table.deploymentId))
             .where(
@@ -226,6 +221,6 @@ export const Instance = {
             .limit(1);
         const [latest] = failed;
 
-        return latest?.conditions["Ready"]?.message;
+        return latest?.message;
     },
 };
