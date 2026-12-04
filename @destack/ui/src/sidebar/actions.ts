@@ -8,3 +8,11 @@ export const toggleSidebar = defineAction({
     category: t.context("title")`View`,
     keybinding: "mod+b",
 });
+
+/** Show the inspector across from the navigation, or hide it. */
+export const toggleInspector = defineAction({
+    name: "inspector.toggle",
+    title: t.context("action")`Toggle inspector`,
+    category: t.context("title")`View`,
+    keybinding: "mod+alt+b",
+});

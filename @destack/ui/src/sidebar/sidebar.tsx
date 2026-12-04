@@ -44,7 +44,7 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { toggleSidebar } from "./actions.ts";
+import { toggleInspector, toggleSidebar } from "./actions.ts";
 import { Input, type InputProperties } from "../input/index.ts";
 import { entryMarker } from "./marker.stylex.ts";
 import { Sheet, SheetContent, SheetTitle } from "../sheet/index.ts";
@@ -72,6 +72,12 @@ const MAX_WIDTH = 400;
 
 /** The viewports where the sidebar opens as a sheet: the theme's narrow screens. */
 const MOBILE_QUERY = media.maxMd.slice("@media ".length);
+
+/** The widths of a sidebar by its placement, as the theme sets them. */
+const widths = style.create({
+    navigation: { width: width.sidebar },
+    inspector: { width: width.inspector },
+});
 
 /** The sidebar state of the nearest provider, null outside one. */
 const SidebarContext = createContext<SidebarControl | null>(null);
@@ -138,15 +144,13 @@ const styles = style.create({
     inner: {
         display: "flex",
         flexDirection: "column",
-        width: width.sidebar,
         height: "100%",
     },
-    expanded: { width: width.sidebar },
     sized: (pixels: number) => ({ width: `${String(pixels)}px` }),
     resizing: { transitionDuration: "0s" },
     offcanvas: { width: 0, borderWidth: 0 },
     icon: { width: width.sidebarIcon },
-    sheet: { width: width.sidebar, padding: 0 },
+    sheet: { padding: 0 },
     rail: {
         position: "absolute",
         top: 0,
@@ -334,6 +338,10 @@ export class SidebarControl {
     readonly #properties: SidebarProviderProperties;
     /** The tooltip of every entry, which tells its text while the sidebar shows icons alone. */
     readonly tooltip: TooltipControl<JSX.Element>;
+    /** Where it stands: the navigation, or the inspector of what the person is at. */
+    readonly placement: "navigation" | "inspector";
+    /** The action that shows or hides it, by its placement. */
+    readonly toggleAction: typeof toggleSidebar;
     /** Replace the open state on wide screens. */
     readonly #setOpen: (isOpen: boolean) => void;
     /** Replace the open state of the sheet. */
@@ -361,6 +369,10 @@ export class SidebarControl {
 
     /** Create the state of a sidebar. */
     constructor(properties: SidebarProviderProperties) {
+        // toggle by the action of its placement
+        this.placement = properties.placement ?? "navigation";
+        this.toggleAction = this.placement === "inspector" ? toggleInspector : toggleSidebar;
+
         // start from the defaults a server renders too
         const [isOpen, setOpen] = createControllableSignal({
             isControlled: () => properties.open !== undefined,
@@ -499,6 +511,8 @@ export interface SidebarProviderProperties extends Omit<
     readonly maxWidth?: number;
     /** What scrolls: the page by default, or what is inside an app as tall as its host. */
     readonly scroll?: "page" | "inset";
+    /** Which sidebar it keeps: the navigation by default, or the inspector across from it. */
+    readonly placement?: "navigation" | "inspector";
     /** The StyleX styles applied after the wrapper's styles. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
@@ -647,11 +661,12 @@ export function SidebarProvider(properties: SidebarProviderProperties): JSX.Elem
         "minWidth",
         "maxWidth",
         "scroll",
+        "placement",
     );
 
-    // follow the viewport's width once mounted, and the person's keys
+    // follow the viewport's width once mounted, and the person's keys for its placement
     onSettled(() => control.follow());
-    handleOnPage(toggleSidebar, { run: () => control.toggle(true) });
+    handleOnPage(control.toggleAction, { run: () => control.toggle(true) });
 
     return (
         <SidebarContext value={control}>
@@ -680,7 +695,7 @@ export const Sidebar = defineComponent({
         const dragged = () => {
             const pixels = control.width();
 
-            return pixels === undefined ? styles.expanded : styles.sized(pixels);
+            return pixels === undefined ? widths[control.placement] : styles.sized(pixels);
         };
         const sizing = () =>
             control.isOpen() || properties.collapsible === "none"
@@ -745,12 +760,18 @@ export const Sidebar = defineComponent({
                             side={properties.side}
                             data-slot="sidebar"
                             data-mobile="true"
-                            xstyle={styles.sheet}
+                            xstyle={[styles.sheet, widths[control.placement]]}
                         >
                             <SheetTitle xstyle={visuallyHiddenStyle()}>
-                                {locale.render(t.context("title")`Sidebar`)}
+                                {locale.render(
+                                    control.placement === "inspector"
+                                        ? t.context("title")`Inspector`
+                                        : t.context("title")`Sidebar`,
+                                )}
                             </SheetTitle>
-                            <div {...style.attrs(styles.inner)}>{properties.children}</div>
+                            <div {...style.attrs(styles.inner, widths[control.placement])}>
+                                {properties.children}
+                            </div>
                         </SheetContent>
                     </Sheet>
                 </Show>
@@ -772,7 +793,7 @@ export function SidebarTrigger(properties: Omit<ButtonProperties, "onClick">): J
             isIconOnly
             variant="ghost"
 
-            aria-label={locale.render(t.context("action")`Toggle sidebar`)}
+            aria-label={locale.render(control.toggleAction.title)}
             aria-controls={control.id}
             aria-expanded={
                 (control.isMobile() ? control.isMobileOpen() : control.isOpen()) ? "true" : "false"
