@@ -193,9 +193,10 @@ function listCommand(noun: CatalogType): CommandBody {
             const flags = FlagSet.rows(noun.type);
             const options = await identifyFlags(context, flags, call.options);
 
-            // build the condition, the order and the limit
+            // build the condition, the order and the limit, reading the person signed in
+            const person = (await context.login())?.subject;
             const filter = flags.filter(
-                await context.me(),
+                person?.id,
                 context.environment.clock.now(),
                 context.environment.timeZone,
             );
@@ -223,7 +224,12 @@ function listCommand(noun: CatalogType): CommandBody {
                         ? ObjectCalendarLayout.month(now, timeZone)
                         : undefined;
                 const drawn = { ...view, layout };
-                const laidOut = noun.type.viewed(drawn, query, { now, timeZone }, window);
+                const laidOut = noun.type.viewed(
+                    drawn,
+                    query,
+                    { subject: person, moment: { now, timeZone } },
+                    window,
+                );
 
                 return { view: drawn, window, query: laidOut };
             };

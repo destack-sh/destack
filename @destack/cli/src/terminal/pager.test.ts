@@ -71,7 +71,12 @@ const NOW = Date.UTC(2026, 10, 19, 12);
 /** Press a sequence of keys, a name such as Enter or a character each, returning the last step. */
 function pressed(keys: readonly string[]): PagerAnswer {
     // draw the tickets as a table, and press each key in order
-    const frame = new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map());
+    const frame = new Frame(
+        TerminalFixture.terminal(TerminalSize.VT100),
+        NOW,
+        undefined,
+        new Map(),
+    );
     const page = frame.page(ROWS, viewOf({ kind: "table" }), ticket);
     let answered: PagerAnswer = {
         pager: Pager.start(ticket, []),

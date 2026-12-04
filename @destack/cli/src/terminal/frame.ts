@@ -117,13 +117,22 @@ export class Frame {
     readonly terminal: Surface;
     /** The moment drawn at, which near times read relative to and highlights compare with. */
     readonly now: number;
+    /** The person drawn for, whom conditions read as `me`, absent before anyone signs in. */
+    readonly person: ObjectReference | undefined;
     /** The objects the rows reference, which a person reads by title, none for a program. */
     readonly references: References;
 
-    /** Create a frame of a terminal, a moment and the referenced objects. */
-    constructor(terminal: Surface, now: number, references: References) {
+    /** Create a frame of a terminal, a moment, a person and the referenced objects. */
+    constructor(
+        terminal: Surface,
+        now: number,
+        person: ObjectReference | undefined,
+        references: References,
+    ) {
+        // draw on the terminal at the moment, for the person
         this.terminal = terminal;
         this.now = now;
+        this.person = person;
         this.references = references;
     }
 
@@ -136,9 +145,10 @@ export class Frame {
         // read no references for a program, which reads identifiers
         const { terminal } = context;
         const now = context.environment.clock.now();
+        const person = (await context.login())?.subject;
         const references = new Map<string, Map<string, Referenced>>();
         if (!terminal.isTerminal) {
-            return new Frame(terminal, now, references);
+            return new Frame(terminal, now, person, references);
         }
 
         // read each referenced type's objects through its noun, once for every column referring to it
@@ -181,7 +191,7 @@ export class Frame {
             }
         }
 
-        return new Frame(terminal, now, references);
+        return new Frame(terminal, now, person, references);
     }
 
     /** Read the identifier a reference field's value refers to, none for no value. */
@@ -275,13 +285,13 @@ export class Frame {
 
     /** Write a row's columns as cells, the title marked by its color, references titled. */
     cells(type: ObjectType, row: JsonObject, columns: readonly string[]): Cell[] {
-        // read the row's color at the frame's moment
+        // read the row's color for the frame's person at its moment
         const { terminal } = this;
         const moment = { now: this.now, timeZone: terminal.timeZone };
         const { color } = ObjectAppearance.of(
             type,
             row,
-            moment,
+            { subject: this.person, moment },
             terminal.localization,
             this.key(type, row),
         );

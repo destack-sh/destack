@@ -162,7 +162,7 @@ export class Pager {
         // run an action whose key combination the key presses, on the targets
         const targets = this.#targets(page);
         const { type } = this;
-        const actions = type.actions(targets, this.declared, moment);
+        const actions = type.actions(targets, this.declared, { subject: frame.person, moment });
         const bound = actions.find((action) =>
             ActionKeybinding.on(action.keybinding, false, undefined).some((shortcut) =>
                 Shortcut.matches(shortcut, event, false),

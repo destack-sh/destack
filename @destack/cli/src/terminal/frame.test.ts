@@ -74,7 +74,7 @@ const cards = [
 
 test("show a table", () => {
     expect(
-        new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map()).table(
+        new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, undefined, new Map()).table(
             cards,
             Frame.columns(card, { kind: "table" }),
             card,
@@ -94,11 +94,16 @@ test("show a table", () => {
 test("show one object", () => {
     const [launch] = cards;
     expect({
-        person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map()).record(
+        person: new Frame(
+            TerminalFixture.terminal(TerminalSize.VT100),
+            NOW,
+            undefined,
+            new Map(),
+        ).record(launch ?? {}, card),
+        program: new Frame(TerminalFixture.terminal(), NOW, undefined, new Map()).record(
             launch ?? {},
             card,
         ),
-        program: new Frame(TerminalFixture.terminal(), NOW, new Map()).record(launch ?? {}, card),
     }).toEqual({
         person: ["  Launch  card-1", "", "  author  ada", "  body    Write the post"].join("\n"),
         program: "id\tcard-1\nheadline\tLaunch\nauthor\tada\nbody\tWrite the post\ncolor\t-",
@@ -137,10 +142,12 @@ test("draw states", () => {
     const narrow = TerminalFixture.terminal({ columns: 40, rows: 24 });
 
     expect({
-        wide: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map())
+        wide: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, undefined, new Map())
             .table(issues, Frame.columns(issue, { kind: "table" }), issue)
             .split("\n"),
-        narrow: new Frame(narrow, NOW, new Map()).table(issues, every, issue).split("\n"),
+        narrow: new Frame(narrow, NOW, undefined, new Map())
+            .table(issues, every, issue)
+            .split("\n"),
     }).toEqual({
         wide: [
             "  title                                state      estimate  Due at       id",
@@ -237,12 +244,17 @@ test("draw steps as a tree", () => {
     const tree = viewOf({ kind: "tree", id: "span", parent: "parent" });
 
     expect({
-        person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map()).draw(
+        person: new Frame(
+            TerminalFixture.terminal(TerminalSize.VT100),
+            NOW,
+            undefined,
+            new Map(),
+        ).draw(steps, tree, step),
+        program: new Frame(TerminalFixture.terminal(), NOW, undefined, new Map()).draw(
             steps,
             tree,
             step,
         ),
-        program: new Frame(TerminalFixture.terminal(), NOW, new Map()).draw(steps, tree, step),
     }).toEqual({
         person: [
             "  request       done     s1",
@@ -265,7 +277,7 @@ test("draw a waterfall", () => {
     });
 
     expect(
-        new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map())
+        new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, undefined, new Map())
             .draw(steps, timeline, step)
             .split("\n"),
     ).toEqual([
@@ -336,13 +348,13 @@ test("draw a feed", () => {
     const feed = { ...viewOf({ kind: "feed" }), fields: ["severity", "name", "attributes"] };
 
     expect({
-        person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map())
+        person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, undefined, new Map())
             .draw(records, feed, record)
             .split("\n"),
-        program: new Frame(TerminalFixture.terminal(), NOW, new Map())
+        program: new Frame(TerminalFixture.terminal(), NOW, undefined, new Map())
             .draw(records, feed, record)
             .split("\n"),
-        derived: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map())
+        derived: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, undefined, new Map())
             .draw(records.slice(0, 1), viewOf({ kind: "feed" }), record)
             .split("\n"),
     }).toEqual({
@@ -368,12 +380,17 @@ test("draw a board", () => {
     const board = viewOf({ kind: "board" }, "state");
 
     expect({
-        person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map()).draw(
+        person: new Frame(
+            TerminalFixture.terminal(TerminalSize.VT100),
+            NOW,
+            undefined,
+            new Map(),
+        ).draw(steps, board, step),
+        program: new Frame(TerminalFixture.terminal(), NOW, undefined, new Map()).draw(
             steps,
             board,
             step,
         ),
-        program: new Frame(TerminalFixture.terminal(), NOW, new Map()).draw(steps, board, step),
     }).toEqual({
         person: [
             "  queued 1                  running 1                 done 2",
@@ -417,7 +434,7 @@ test("draw a calendar", () => {
     const calendar = viewOf({ kind: "calendar", by: "dueAt" });
     const window = { start: Date.UTC(2026, 10, 1), end: Date.UTC(2026, 11, 1) };
     const draw = (size: TerminalSize) =>
-        new Frame(TerminalFixture.terminal(size), NOW, new Map())
+        new Frame(TerminalFixture.terminal(size), NOW, undefined, new Map())
             .draw(rows, calendar, issue, window)
             .split("\n");
 
