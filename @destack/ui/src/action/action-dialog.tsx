@@ -3,8 +3,8 @@ import check from "@destack/icon/phosphor/check";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { plural, t } from "@destack/locale";
-import type { ActionInput, ActionValues, Choice } from "@destack/object";
-import type { JsonValue } from "@destack/schema";
+import type { ActionInput, Choice } from "@destack/object";
+import type { JsonObject, JsonValue } from "@destack/schema";
 import {
     type Accessor,
     type ActionPrompt,
@@ -111,7 +111,7 @@ interface Asking {
     /** Whether the question is on screen, closing once answered. */
     readonly isOpen: Accessor<boolean>;
     /** Answer the question, cancelled without values. */
-    readonly answer: (values: ActionValues | undefined) => void;
+    readonly answer: (values: JsonObject | undefined) => void;
 }
 
 /** Ask for what actions still need: a list for one choice, a form, and to confirm removals. */
@@ -142,7 +142,7 @@ export function ActionDialog(): JSX.Element {
         cancel();
 
         // answer once the person gives the values or cancels
-        return new Promise<ActionValues | undefined>((resolve) => {
+        return new Promise<JsonObject | undefined>((resolve) => {
             const [isOpen, setOpen] = createSignal(true, { ownedWrite: true });
             setAsking({
                 question,
@@ -409,7 +409,7 @@ function ActionForm(properties: {
     const locale = useLocale();
     const { question, choices, answer } = properties.asking;
     const { action, asked } = question;
-    const [values, setValues] = createSignal<ActionValues>(
+    const [values, setValues] = createSignal<JsonObject>(
         Object.fromEntries(
             asked.flatMap(({ name, presence, value }) =>
                 presence === "required" && value.kind === "boolean" ? [[name, false]] : [],
