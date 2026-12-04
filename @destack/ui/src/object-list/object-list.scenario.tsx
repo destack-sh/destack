@@ -18,8 +18,20 @@ import { viewInteraction } from "@destack/view/scenario";
 import { ActionBarClear, ActionBarCount } from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import { GridListCell } from "../grid-list/index.ts";
+import { ObjectGroupIcon } from "../object-group/index.ts";
 import { objectList } from "./object-list.stylex.ts";
-import { ObjectList, ObjectListActionBar } from "./object-list.tsx";
+import {
+    ObjectList,
+    ObjectListActionBar,
+    ObjectListControl,
+    ObjectListCount,
+    ObjectListCreate,
+    ObjectListFold,
+    ObjectListHeading,
+    ObjectListRows,
+    ObjectListTitle,
+    ObjectListViewport,
+} from "./object-list.tsx";
 
 /** The styles of a note's row. */
 const styles = style.create({
@@ -188,23 +200,49 @@ function Notes(): JSX.Element {
         setNotes([...others.slice(0, index), moved, ...others.slice(index)]);
     };
 
+    // list the notes by the view
+    const list = new ObjectListControl({
+        object: note,
+        view,
+        groups,
+        onViewChange: setView,
+        onMove: move,
+        onOpen: (row) => setOpened(row.title),
+    });
+
     return (
         <div {...style.attrs(styles.frame)}>
-            <ObjectList
-                object={note}
-                view={view()}
-                groups={groups()}
-                onViewChange={setView}
-                onMove={move}
-                onOpen={(row) => setOpened(row.title)}
-                create={createNote}
-                item={(cell) => (
-                    <GridListCell {...omit(cell, "item", "depth", "onPick")} xstyle={styles.row}>
-                        <span {...style.attrs(styles.nested(cell.depth))}>{cell.item.title}</span>
-                    </GridListCell>
-                )}
-            >
-                <ObjectListActionBar>
+            <ObjectList control={list}>
+                <ObjectListViewport>
+                    <ObjectListRows
+                        control={list}
+                        heading={(section) => (
+                            <ObjectListHeading control={list} {...section}>
+                                <ObjectListFold />
+                                <ObjectGroupIcon
+                                    object={note}
+                                    view={view()}
+                                    group={section.group}
+                                />
+                                <ObjectListTitle />
+                                <ObjectListCount />
+                                <ObjectListCreate action={createNote} />
+                            </ObjectListHeading>
+                        )}
+                    >
+                        {(cell) => (
+                            <GridListCell
+                                {...omit(cell, "item", "depth", "onPick")}
+                                xstyle={styles.row}
+                            >
+                                <span {...style.attrs(styles.nested(cell.depth))}>
+                                    {cell.item.title}
+                                </span>
+                            </GridListCell>
+                        )}
+                    </ObjectListRows>
+                </ObjectListViewport>
+                <ObjectListActionBar control={list}>
                     <ActionBarCount />
                     <ActionBarClear />
                 </ObjectListActionBar>

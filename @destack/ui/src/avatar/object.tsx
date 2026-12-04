@@ -69,7 +69,7 @@ function Found(properties: {
     /** How large it shows. */
     readonly size: AvatarSize | undefined;
 }): JSX.Element {
-    const choice = usePresented(properties.reference);
+    const choice = useChoice(properties.reference);
 
     return (
         <Avatar size={properties.size} color={choice()?.color}>
@@ -83,13 +83,13 @@ function Titled(properties: {
     /** The object. */
     readonly reference: ObjectReference;
 }): JSX.Element {
-    const choice = usePresented(properties.reference);
+    const choice = useChoice(properties.reference);
 
     return <span data-slot="object-title">{choice()?.title}</span>;
 }
 
-/** Follow how an object's type presents it now, absent while it is unread. */
-function usePresented(given: ObjectReference): Accessor<Choice | undefined> {
+/** Follow how an object's type presents it now: its title, icon and color, absent while unread. */
+export function useChoice(given: ObjectReference): Accessor<Choice | undefined> {
     // follow the object by its reference alone, as a subject's relation is no part of it
     const locale = useLocale();
     const context = useActionContext();

@@ -83,6 +83,21 @@ const LISTED = 2;
 
 /** The styles of a filter and its parts. */
 const styles = style.create({
+    // the conditions in a row under a list's header, ruled off from the list
+    bar: {
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        columnGap: space[2],
+        paddingBlock: space[1],
+        paddingInline: space[3],
+        borderBlockEndWidth: stroke.border,
+        borderBlockEndStyle: "solid",
+        borderBlockEndColor: color.border,
+    },
+    root: {
+        minWidth: 0,
+    },
     filter: {
         display: "flex",
         flexWrap: "wrap",
@@ -209,6 +224,8 @@ export function Filter(properties: FilterProperties): JSX.Element {
         "onValueChange",
         "children",
     );
+    // lay the usual parts out in a row, and leave the layout of composed ones to the caller
+    const isComposed = () => properties.children !== undefined;
     handleOnPage(clearFilter, {
         isEnabled: () => control.root().items.length > 0,
         run: () => control.clear(),
@@ -216,20 +233,26 @@ export function Filter(properties: FilterProperties): JSX.Element {
 
     return (
         <FilterContext value={control}>
-            {renderElement("div", "filter", rest, styles.filter, {
-                role: "group" as const,
-                "aria-label": locale.render(t.context("title")`Filter`),
-                get children() {
-                    return contentOr(properties, () => (
-                        <>
-                            <FilterList />
-                            <FilterAdd />
-                            <FilterMatch />
-                            <FilterClear />
-                        </>
-                    ));
+            {renderElement(
+                "div",
+                "filter",
+                rest,
+                () => (isComposed() ? styles.root : styles.filter),
+                {
+                    role: "group" as const,
+                    "aria-label": locale.render(t.context("title")`Filter`),
+                    get children() {
+                        return contentOr(properties, () => (
+                            <>
+                                <FilterList />
+                                <FilterAdd />
+                                <FilterMatch />
+                                <FilterClear />
+                            </>
+                        ));
+                    },
                 },
-            })}
+            )}
         </FilterContext>
     );
 }
@@ -518,7 +541,10 @@ export function FilterEditor(properties: {
     const name = createMemo(() => properties.rule.field);
     const title = (): string | undefined => field()?.input.title(locale);
     const spans = createMemo(() =>
-        TIME_SPANS.map((span) => ({ value: span.name, title: locale.render(span.title) })),
+        TIME_SPANS.map((span) => ({
+            value: span.name,
+            title: locale.render(span.title),
+        })),
     );
 
     // find the objects of an object filter as it opens, before the person types
@@ -896,6 +922,17 @@ export function FilterSummary(properties: FilterElementProperties): JSX.Element 
             </Popover>
             <FilterRemove />
         </ButtonGroup>
+    );
+}
+
+/** Render the conditions in a row under a header, nothing without any. */
+export function FilterBar(properties: FilterElementProperties): JSX.Element {
+    const control = useFilter();
+
+    return (
+        <Show when={control.root().items.length > 0}>
+            {renderElement("div", "filter-bar", properties, styles.bar)}
+        </Show>
     );
 }
 

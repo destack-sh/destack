@@ -432,6 +432,12 @@
             "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "Abrir a lista de uma caixa de combinação ao escrever, escolher uma opção e fechá-la."
         },
+        "168bvnnop3trh": {
+            "source": "Bump",
+            "context": "action",
+            "locations": ["src/action/action-palette.scenario.tsx"],
+            "translation": "Incrementar"
+        },
         "16ahv79zibg24": {
             "source": "Condensed",
             "context": "label",
@@ -1130,6 +1136,11 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Saída"
         },
+        "1ga8otakmx20r": {
+            "source": "A task's links, each under its kind as titled from the task.",
+            "locations": ["src/link-list/link-list.scenario.tsx"],
+            "translation": "Os vínculos de uma tarefa, cada um sob o seu tipo como intitulado a partir da tarefa."
+        },
         "1gaw56o2y6iwc": {
             "source": "Collapse and expand the sidebar with its keys.",
             "locations": ["src/sidebar/sidebar.scenario.tsx"],
@@ -1472,7 +1483,7 @@
         "1l4qqhxj64bvc": {
             "source": "Reset",
             "context": "action",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/object-display/object-display.scenario.tsx"],
             "translation": "Redefinir"
         },
         "1l50fcrh62zzg": {
@@ -1528,6 +1539,7 @@
                 "src/object-display/object-display.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx",
                 "src/sort/sort.scenario.tsx"
             ],
             "translation": "Título"
@@ -3280,6 +3292,11 @@
             "locations": ["src/sort/control.ts"],
             "translation": "Mais antigo primeiro"
         },
+        "28re16t2jpc0x": {
+            "source": "A launch's notes as a table, each stage and due date set in place.",
+            "locations": ["src/object-table/object-table.scenario.tsx"],
+            "translation": "As notas de um lançamento como tabela, cada etapa e data de entrega definida no lugar."
+        },
         "28v3tdan6zm1u": {
             "source": "The sort order of a note list.",
             "locations": ["src/select/select.scenario.tsx"],
@@ -3869,11 +3886,21 @@
             "locations": ["src/value-field/value-field.scenario.tsx"],
             "translation": "A entrada de cada tipo de valor, com o que dá."
         },
+        "2g63ovx8575e1": {
+            "source": "A note's fields, each on the select that sets it.",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "Os campos de uma nota, cada um no seletor que o define."
+        },
         "2g7t3g6vmh6hq": {
             "source": "Fill",
             "context": "label",
             "locations": ["src/motion-field/animation.tsx", "src/value-field/design.scenario.tsx"],
             "translation": "Preenchimento"
+        },
+        "2ge3ox331z6tk": {
+            "source": "Run an action by its key, as a browser presses it.",
+            "locations": ["src/action/action-palette.browser.scenario.tsx"],
+            "translation": "Executar uma ação pela sua tecla, como um navegador a prime."
         },
         "2gig2qk6se76k": {
             "source": "Refuses the number and the unit, so the length cannot change now.",
@@ -5129,7 +5156,8 @@
             "context": "label",
             "locations": [
                 "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx"
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
             ],
             "translation": "Etapa"
         },
@@ -5269,6 +5297,7 @@
                 "src/filter/filter.scenario.tsx",
                 "src/object-display/object-display.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx",
                 "src/sort/sort.scenario.tsx"
             ],
             "translation": "Prazo"
@@ -5399,7 +5428,7 @@
         "33lougtg6bc9w": {
             "source": "Use for everyone",
             "context": "action",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/object-display/object-display.scenario.tsx"],
             "translation": "Usar para todos"
         },
         "33nnf67k14f0z": {
@@ -6079,7 +6108,8 @@
                 "src/filter/filter.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx"
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
             ],
             "translation": "Concluída"
         },
@@ -6239,6 +6269,11 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Layout automático"
         },
+        "3e5kwlp3c71r5": {
+            "source": "Run an action through the palette, as a browser opens it and types.",
+            "locations": ["src/action/action-palette.browser.scenario.tsx"],
+            "translation": "Executar uma ação pela paleta, como um navegador a abre e digita."
+        },
         "3e8mbx3eutorn": {
             "source": "Min {$p0}",
             "locations": ["src/data-table/data-table.tsx"],
@@ -6388,6 +6423,12 @@
             "source": "How large the glyph draws.",
             "locations": ["src/glyph/glyph.tsx"],
             "translation": "O tamanho a que o glifo se desenha."
+        },
+        "3h710m7xu8gyg": {
+            "source": "Create more",
+            "context": "label",
+            "locations": ["src/action/action-dialog.tsx"],
+            "translation": "Criar mais"
         },
         "3hq0quychji8g": {
             "source": "Picture in picture",
@@ -7016,11 +7057,6 @@
             "locations": ["src/data-list/data-list.tsx"],
             "translation": "Se cada rótulo fica junto ao valor ou acima dele."
         },
-        "3q6400x4zz6ux": {
-            "source": "A note's fields by their labels, each on the select that sets it.",
-            "locations": ["src/object-properties/object-properties.scenario.tsx"],
-            "translation": "Os campos de uma nota pelos seus rótulos, cada um na seleção que o define."
-        },
         "3q670aeklsem9": {
             "source": "Layout",
             "context": "title",
@@ -7234,7 +7270,8 @@
             "locations": [
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx"
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
             ],
             "translation": "Rascunho"
         },
@@ -7834,6 +7871,11 @@
             "locations": ["src/diff/actions.ts"],
             "translation": "Próxima alteração"
         },
+        "9sf8hvmr6e4x": {
+            "source": "A list of notes, each opened by a button covering its row, one also archivable.",
+            "locations": ["src/item/item.scenario.tsx"],
+            "translation": "Uma lista de notas, cada uma aberta por um botão que cobre a sua linha, uma também arquivável."
+        },
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",
@@ -7942,6 +7984,12 @@
             "source": "Press a card, drag it into another column with its copy in sight, and drop it there.",
             "locations": ["src/board/board.browser.scenario.tsx"],
             "translation": "Premir um cartão, arrastá-lo para outra coluna com a cópia à vista e largá-lo lá."
+        },
+        "bleo6no6s16k": {
+            "source": "Set value",
+            "context": "label",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "Definir valor"
         },
         "bszqp4sl9eoa": {
             "source": "Type the hour and minute digit by digit and choose the afternoon by its letter on a 12-hour clock.",
@@ -8113,7 +8161,7 @@
         },
         "e0avsfzks9gp": {
             "source": "Changed by you",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/object-display/object-display.scenario.tsx"],
             "translation": "Alterado por você"
         },
         "e1aic4opfvhe": {
@@ -8709,6 +8757,11 @@
             "locations": ["src/file-item/limits.ts"],
             "translation": "vídeos"
         },
+        "nrhleembtej7": {
+            "source": "Run an action through the palette, by its title.",
+            "locations": ["src/action/action-palette.scenario.tsx"],
+            "translation": "Executar uma ação pela paleta pelo seu título."
+        },
         "ntuxgvz9r5k8": {
             "source": "Copied",
             "context": "option",
@@ -8738,7 +8791,8 @@
                 "src/object-display/object-display.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx"
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
             ],
             "translation": [
                 ".input {$count :number}",
@@ -8918,6 +8972,11 @@
             "source": "Zoom to fit",
             "locations": ["src/action/action.ts"],
             "translation": "Ajustar à janela"
+        },
+        "qb8d0qtpwjdq": {
+            "source": "A note's fields beside their labels.",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "Os campos de uma nota ao lado das suas etiquetas."
         },
         "qbj4h7fbgcxz": {
             "source": "Hue",
@@ -9108,6 +9167,11 @@
             "locations": ["src/slider/slider.scenario.tsx"],
             "translation": "Uma avaliação em marcas com rótulo, em meios."
         },
+        "sthqhp4zkx86": {
+            "source": "A list's header with the filter's button, and its conditions in a row under it.",
+            "locations": ["src/filter/filter.scenario.tsx"],
+            "translation": "O cabeçalho de uma lista com o botão do filtro e, abaixo, as suas condições numa linha."
+        },
         "sv3yk0wwr0p2": {
             "source": "A bar per notebook of the notes in it.",
             "locations": ["src/chart/chart.scenario.tsx"],
@@ -9251,13 +9315,19 @@
             "locations": ["src/color-picker/control.ts"],
             "translation": "Verde"
         },
+        "v79e46lgs6bo": {
+            "source": "A page with a count and a palette of its actions.",
+            "locations": ["src/action/action-palette.scenario.tsx"],
+            "translation": "Uma página com um contador e uma paleta das suas ações."
+        },
         "v8vpf6s9kz1j": {
             "source": "Idea",
             "context": "option",
             "locations": [
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx"
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
             ],
             "translation": "Ideia"
         },

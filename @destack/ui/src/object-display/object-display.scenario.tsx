@@ -4,8 +4,24 @@ import { defineObject, field, type ObjectView } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { createSignal } from "@destack/view";
-import { ObjectDisplay } from "./object-display.tsx";
+import { createSignal, Show, useLocale } from "@destack/view";
+import { Button } from "../button/index.ts";
+import { Popover } from "../popover/index.ts";
+import { Separator } from "../separator/index.ts";
+import {
+    ObjectDisplay,
+    ObjectDisplayContent,
+    ObjectDisplayEmptyGroups,
+    ObjectDisplayFields,
+    ObjectDisplayFooter,
+    ObjectDisplayGrouping,
+    ObjectDisplayLayout,
+    ObjectDisplayNested,
+    ObjectDisplayNote,
+    ObjectDisplayOrdering,
+    ObjectDisplaySection,
+    ObjectDisplayTrigger,
+} from "./object-display.tsx";
 
 /** A note, with how much it matters and when it is due. */
 const note = defineObject(
@@ -55,20 +71,47 @@ export const objectDisplayNotes = defineScenario({
         // keep the view as the person arranges it
         const [view, setView] = createSignal(VIEW);
         const [isOpen, setOpen] = createSignal(true);
+        const locale = useLocale();
 
         return (
-            <ObjectDisplay
-                object={note}
-                view={view()}
-                onViewChange={setView}
-                isArranged={view() !== VIEW}
-                onReset={() => setView(VIEW)}
-                onShare={() => setView(VIEW)}
-                layouts={["list", "board"]}
-                fields={["priority", "dueOn"]}
-                isOpen={isOpen()}
-                onOpenChange={setOpen}
-            />
+            <ObjectDisplay object={note} view={view()} onViewChange={setView}>
+                <Popover open={isOpen()} onOpenChange={setOpen}>
+                    <ObjectDisplayTrigger />
+                    <ObjectDisplayContent>
+                        <ObjectDisplaySection>
+                            <ObjectDisplayLayout layouts={["list", "board"]} />
+                        </ObjectDisplaySection>
+                        <Separator />
+                        <ObjectDisplaySection>
+                            <ObjectDisplayGrouping />
+                            <ObjectDisplayOrdering />
+                        </ObjectDisplaySection>
+                        <Separator />
+                        <ObjectDisplaySection>
+                            <ObjectDisplayEmptyGroups />
+                            <ObjectDisplayNested />
+                        </ObjectDisplaySection>
+                        <Separator />
+                        <ObjectDisplaySection>
+                            <ObjectDisplayFields fields={["priority", "dueOn"]} />
+                        </ObjectDisplaySection>
+                        <Show when={view() !== VIEW}>
+                            <Separator />
+                            <ObjectDisplayFooter>
+                                <ObjectDisplayNote>
+                                    {locale.render(t`Changed by you`)}
+                                </ObjectDisplayNote>
+                                <Button variant="ghost" size="sm" onClick={() => setView(VIEW)}>
+                                    {locale.render(t.context("action")`Reset`)}
+                                </Button>
+                                <Button variant="outline" size="sm" onClick={() => setView(VIEW)}>
+                                    {locale.render(t.context("action")`Use for everyone`)}
+                                </Button>
+                            </ObjectDisplayFooter>
+                        </Show>
+                    </ObjectDisplayContent>
+                </Popover>
+            </ObjectDisplay>
         );
     },
 });

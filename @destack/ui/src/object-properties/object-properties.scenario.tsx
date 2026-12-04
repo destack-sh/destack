@@ -4,7 +4,15 @@ import { defineObject, field } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { ObjectProperties } from "./object-properties.tsx";
+import { For, useLocale } from "@destack/view";
+import { DataList, DataListItem, DataListLabel, DataListValue } from "../data-list/index.ts";
+import {
+    ObjectFieldLabel,
+    ObjectProperties,
+    ObjectPropertiesTitle,
+    ObjectPropertiesValues,
+    ObjectProperty,
+} from "./object-properties.tsx";
 
 /** A note, which moves from an idea to a draft to done. */
 const note = defineObject(
@@ -57,19 +65,68 @@ const note = defineObject(
     }),
 );
 
-/** A note's fields by their labels, each on the select that sets it. */
+/** A note's fields, each on the select that sets it. */
 export const objectPropertiesNote = defineScenario({
     of: ObjectProperties,
     name: "note",
-    description: t`A note's fields by their labels, each on the select that sets it.`,
-    render: () => (
-        <ObjectProperties
-            title={t.context("title")`Properties`}
-            object={note}
-            fields={[
-                { name: "stage", placeholder: t.context("label")`Set stage` },
-                { name: "dueOn", placeholder: t.context("label")`Set due date` },
-            ]}
-        />
-    ),
+    description: t`A note's fields, each on the select that sets it.`,
+    render: () => {
+        const locale = useLocale();
+
+        return (
+            <ObjectProperties>
+                <ObjectPropertiesTitle>
+                    {locale.render(t.context("title")`Properties`)}
+                </ObjectPropertiesTitle>
+                <ObjectPropertiesValues>
+                    <ObjectProperty
+                        object={note}
+                        name="stage"
+                        placeholder={t.context("label")`Set stage`}
+                    />
+                    <ObjectProperty
+                        object={note}
+                        name="dueOn"
+                        placeholder={t.context("label")`Set due date`}
+                    />
+                </ObjectPropertiesValues>
+            </ObjectProperties>
+        );
+    },
+});
+
+/** A note's fields beside their labels. */
+export const objectPropertiesLabeled = defineScenario({
+    of: ObjectProperties,
+    name: "labeled",
+    description: t`A note's fields beside their labels.`,
+    render: () => {
+        const locale = useLocale();
+
+        return (
+            <ObjectProperties>
+                <ObjectPropertiesTitle>
+                    {locale.render(t.context("title")`Properties`)}
+                </ObjectPropertiesTitle>
+                <DataList orientation="horizontal">
+                    <For each={["stage", "dueOn"]}>
+                        {(name) => (
+                            <DataListItem>
+                                <DataListLabel>
+                                    <ObjectFieldLabel object={note} name={name} />
+                                </DataListLabel>
+                                <DataListValue>
+                                    <ObjectProperty
+                                        object={note}
+                                        name={name}
+                                        placeholder={t.context("label")`Set value`}
+                                    />
+                                </DataListValue>
+                            </DataListItem>
+                        )}
+                    </For>
+                </DataList>
+            </ObjectProperties>
+        );
+    },
 });
