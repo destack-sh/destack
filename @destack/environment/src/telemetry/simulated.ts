@@ -32,6 +32,7 @@ import { TraceIdGenerator } from "./generator.ts";
 import { type Telemetry, W3C_PROPAGATOR } from "./telemetry.ts";
 import { SpanPath } from "./span.ts";
 import { EXCEPTION_EVENT, exceptionCauses } from "./exception.ts";
+import { STATE_ATTRIBUTE } from "./state.ts";
 import { recordSpanDuration } from "./runner.ts";
 
 /** The span attribute counting the statements run inside a span, as the database totals them. */
@@ -39,6 +40,9 @@ const STATEMENTS = "db.client.operation.count";
 
 /** The milliseconds in a second, as OpenTelemetry records durations in seconds. */
 const MILLISECONDS_PER_SECOND = 1000;
+
+/** The nanoseconds in a millisecond, as OpenTelemetry's times carry nanoseconds. */
+const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
 /** One name path of the span tree: how many spans it has and their world and host time. */
 interface SpanTotals {
@@ -391,7 +395,8 @@ export class SimulatedTelemetry implements Telemetry {
             }
             const [seconds, nanoseconds] = span.duration;
             path.count += 1;
-            path.world += seconds * MILLISECONDS_PER_SECOND + nanoseconds / 1_000_000;
+            path.world +=
+                seconds * MILLISECONDS_PER_SECOND + nanoseconds / NANOSECONDS_PER_MILLISECOND;
             const time = this.#hostTimes.times.get(span.spanContext().spanId);
             path.host += time === undefined ? 0 : time.end - time.start;
             if (time !== undefined) {
@@ -404,6 +409,28 @@ export class SimulatedTelemetry implements Telemetry {
         // write the paths, the costliest first, then each histogram's count and summed milliseconds
         const lines = ["spans: count, world ms, host ms, busy ms, statements"];
         SimulatedTelemetry.#write(root, 0, lines);
+
+        // write the states each thing that reports one went through, by its name, oldest first
+        const states = new Map<string, string[]>();
+        for (const record of this.logs) {
+            const name = record.attributes[STATE_ATTRIBUTE];
+            if (typeof name === "string") {
+                const values = Object.entries(record.attributes)
+                    .filter(([key]) => key !== STATE_ATTRIBUTE)
+                    .map(([key, value]) => `${key}=${String(value)}`);
+                const [seconds, nanoseconds] = record.hrTime;
+                const at = new Date(
+                    seconds * MILLISECONDS_PER_SECOND + nanoseconds / NANOSECONDS_PER_MILLISECOND,
+                );
+                const changes = states.get(name) ?? [];
+                changes.push(`    ${at.toISOString()} ${values.join(" ")}`);
+                states.set(name, changes);
+            }
+        }
+        lines.push("states: each thing's changes, oldest first");
+        for (const [name, changes] of states) {
+            lines.push(`  ${name}`, ...changes);
+        }
 
         // write each captured exception once with how often it was captured
         const exceptions = new Map<string, number>();

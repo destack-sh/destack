@@ -5,6 +5,7 @@ import { SimulatedOpener } from "../opener/opener.ts";
 import { SimulatedWorkerHost } from "../worker/simulated.ts";
 import { MemoryFileSystem } from "../file/memory.ts";
 import { SimulatedTelemetry } from "../telemetry/simulated.ts";
+import { STATE_ATTRIBUTE } from "../telemetry/state.ts";
 import { type ProcessOptions, SimulatedProcess } from "../process/simulated.ts";
 import { SimulatedClock } from "../clock/simulated.ts";
 import { SeverityNumber } from "@opentelemetry/api";
@@ -383,8 +384,8 @@ export class Simulation {
     #steps: { readonly answer: PromiseWithResolvers<void>; readonly moves: number }[] = [];
     /** The times the loop moved the world's time, to a timer or by a jump. */
     #moves = 0;
-    /** The driver's waits moving the world's time, which stands still without one. */
-    #drives = 0;
+    /** The driver's waits moving the world's time, each where it began. */
+    readonly #waits = new Set<Error>();
     /** The failure of the loop, refusing later waits, thrown at dispose unless a wait took it. */
     #failure: { readonly error: unknown; readonly isTaken: boolean } | undefined;
     /** The proxy host processes reach the world's network through, absent unless bridged. */
@@ -516,6 +517,17 @@ export class Simulation {
 
     /** Stop the world's loop, remove the nodes' files, and stop the telemetry's context. */
     async #dispose(): Promise<void> {
+        // record the waits and work it stops mid-way, which a test that timed out abandoned
+        const waits = this.waiting().map((site) => `wait ${site}`);
+        const pending = [...waits, ...this.scheduler.pending()];
+        if (pending.length > 0) {
+            this.telemetry.loggers.getLogger(SIMULATION_SCOPE).emit({
+                eventName: `${SIMULATION_SCOPE}.abandoned`,
+                timestamp: this.clock.now(),
+                attributes: { [STATE_ATTRIBUTE]: "world", "destack.simulation.pending": pending },
+            });
+        }
+
         // report what the world spent and stop the loop, then remove the files however it stopped
         try {
             await this.#options.report?.(this.telemetry);
@@ -791,13 +803,21 @@ export class Simulation {
     /** Wait for a world's result, moving its time while the result waits on it. */
     async wait<Value>(result: PromiseLike<Value>): Promise<Value> {
         // move time until the result settles
-        this.#drives += 1;
+        const began = new Error("a wait on the world");
+        this.#waits.add(began);
         this.#wake?.();
         try {
             return await result;
         } finally {
-            this.#drives -= 1;
+            this.#waits.delete(began);
         }
+    }
+
+    /** List the driver's waits moving the world's time now, each with where it began. */
+    waiting(): string[] {
+        return [...this.#waits].map((began) =>
+            (began.stack ?? "").split("\n").slice(2, 8).join(" < "),
+        );
     }
 
     /** Jump to a later time at once, waking each due timer once, until the world is idle. */
@@ -871,7 +891,7 @@ export class Simulation {
                     this.#idlers.push(jump.answer);
                 }
                 // move time to the next timer while the driver waits on it
-                else if (next !== undefined && (this.#drives > 0 || this.#steps.length > 0)) {
+                else if (next !== undefined && (this.#waits.size > 0 || this.#steps.length > 0)) {
                     this.record({ kind: "timer", at: next });
                     this.#setTime(next);
                     this.#moves += 1;
