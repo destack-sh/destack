@@ -1,7 +1,6 @@
-import { Status } from "@destack/object";
 import { join } from "node:path";
 import { type JsonValue, present, schema } from "@destack/schema";
-import type { Installation } from "@destack/installation/object";
+import { type Installation, installation } from "@destack/installation/object";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TerminalFixture, type TerminalInput } from "../test/terminal.ts";
@@ -94,18 +93,17 @@ async function git(directory: string, ...command: readonly string[]): Promise<st
     return output.trim();
 }
 
-/** Read an installation's name, its version and its readiness, without its change time. */
+/** Read an installation's name, its version and its status. */
 function readiness(target: Installation) {
-    const { name, version, conditions } = target;
+    const { name, version, observedGeneration, reason, message } = target;
     const versionType = version?.type ?? null;
-    const { lastTransitionAt: _changed, ...ready } = present(conditions["Ready"], "a Ready");
 
-    return { name, versionType, ready };
+    return { name, versionType, ready: { observedGeneration, reason, message } };
 }
 
 /** Report whether an installation is current with its latest change. */
 function isReady(target: Installation): boolean {
-    return Status.progress(target) === "current";
+    return installation.progress(target) === "current";
 }
 
 test("follow latest then pin", async () => {
@@ -140,12 +138,7 @@ test("follow latest then pin", async () => {
         .looseObject({ id: schema.string() })
         .parse(JSON.parse(await files.readTextFile(join(directory, "destack.json"))));
     const source = { kind: "release", package: declared.id, version, image };
-    const ready = {
-        status: "true",
-        observedGeneration: 1,
-        reason: "Deployed",
-        message: "0 workloads deployed",
-    };
+    const ready = { observedGeneration: 1, reason: null, message: "" };
     expect({
         version,
         installations: [readiness(first), readiness(second)],

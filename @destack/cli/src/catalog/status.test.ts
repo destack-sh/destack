@@ -70,9 +70,11 @@ test("render a plan", async () => {
     ).toEqual(["  no changes"]);
 });
 
-/** Describe a condition observed at the first generation. */
-function condition(status: "true" | "false", reason: string) {
-    return { status, observedGeneration: 1, reason, message: "", lastTransitionAt: 0 };
+/** Describe a status judged at a generation, synced there once nothing holds it back. */
+function judged(observedGeneration: number, reason: string | null, message = "") {
+    const syncedGeneration = reason === null ? observedGeneration : 0;
+
+    return { observedGeneration, syncedGeneration, reason, message };
 }
 
 test("render resource readiness", async () => {
@@ -91,27 +93,15 @@ test("render resource readiness", async () => {
         targetRevision: null,
         appliedRevision: null,
         servedRevision: null,
-        conditions: { Ready: condition("false", "WaitingForResources") },
+        ...judged(1, "WaitingForResources"),
     };
     const resources: InstallationStatus["resources"] = [
-        {
-            name: "main",
-            generation: 1,
-            conditions: {
-                Ready: condition("true", "Applied"),
-                Synced: condition("true", "ReconcileSuccess"),
-            },
-        },
-        { name: "credentials", generation: 1, conditions: {} },
+        { name: "main", generation: 1, ...judged(1, null) },
+        { name: "credentials", generation: 1, ...judged(0, null) },
         {
             name: "notes",
             generation: 1,
-            conditions: {
-                Ready: {
-                    ...condition("false", "AwaitingApproval"),
-                    message: "waiting for approval of 2 steps",
-                },
-            },
+            ...judged(1, "AwaitingApproval", "waiting for approval of 2 steps"),
         },
     ];
     const waiting: Plan = {
@@ -139,7 +129,7 @@ test("render resource readiness", async () => {
             "  version   2026.10.0 · pinned",
             "  revision  -",
             "",
-            "  ● main         Applied",
+            "  ● main",
             "  ◐ credentials",
             "  ◐ notes        waiting for approval of 2 steps  AwaitingApproval",
             "",
@@ -177,14 +167,8 @@ test("render a pending grant", async () => {
             targetRevision: installationRevision.reference(spaceId, revisionId),
             appliedRevision: installationRevision.reference(spaceId, revisionId),
             servedRevision: null,
-            conditions: {
-                Ready: {
-                    ...condition("false", "AwaitingApproval"),
-                    observedGeneration: 2,
-                    message: "waiting for approval of 2 steps",
-                },
-                Synced: { ...condition("true", "ReconcileSuccess"), observedGeneration: 2 },
-            },
+            ...judged(2, "AwaitingApproval", "waiting for approval of 2 steps"),
+            syncedGeneration: 2,
         },
         version: "latest · updates automatically",
         resources: [],

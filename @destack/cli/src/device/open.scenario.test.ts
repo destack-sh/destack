@@ -34,9 +34,12 @@ test("open a link", async () => {
     const rows = await windows.window.findMany();
 
     // expect one view window of the link, which no desktop observed yet
-    expect({ answered, windows: rows.map((row) => [row.link, row.kind, row.conditions]) }).toEqual({
+    expect({
+        answered,
+        windows: rows.map((row) => [row.link, row.kind, row.observedGeneration]),
+    }).toEqual({
         answered: { link },
-        windows: [[link, "view", {}]],
+        windows: [[link, "view", 0]],
     });
 });
 

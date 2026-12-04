@@ -21,7 +21,7 @@ test("serve nouns at the innermost store", async () => {
         "universe/account",
         "universe/account",
         "space/object",
-        "space/stack",
+        "space/installation",
         "space/setting",
         "device/machine",
         "machine/machine",

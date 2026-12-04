@@ -1,7 +1,7 @@
 import { Installation, installation, bucket, database } from "@destack/installation/object";
 import { Subscription } from "@destack/object/client";
 import { principal } from "@destack/access";
-import { approval, type Progress, type Resource, Status } from "@destack/object";
+import { approval, type Progress, type Resource, RESOURCE_WAITING, Status } from "@destack/object";
 import { Plan, type Risk, type StepKind } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import objectPackage from "@destack/object/package";
@@ -67,8 +67,11 @@ export class InstallationStatus {
         | "id"
         | "name"
         | "scope"
-        | "conditions"
         | "generation"
+        | "syncedGeneration"
+        | "observedGeneration"
+        | "reason"
+        | "message"
         | "targetRevision"
         | "appliedRevision"
         | "servedRevision"
@@ -76,7 +79,10 @@ export class InstallationStatus {
     /** The version the installation runs, in words. */
     readonly version: string;
     /** The resources the installation manages or owns. */
-    readonly resources: readonly Pick<Resource, "name" | "conditions" | "generation">[];
+    readonly resources: readonly Pick<
+        Resource,
+        "name" | "generation" | "syncedGeneration" | "observedGeneration" | "reason" | "message"
+    >[];
     /** The plan the installation waits on with its digest, absent unless it awaits approval. */
     readonly waiting: Waiting | undefined;
 
@@ -96,23 +102,19 @@ export class InstallationStatus {
 
     /** Read how far the installation is with its latest change. */
     get progress(): Progress {
-        return Status.progress(this.installation);
-    }
-
-    /** Read what the installation reports: its failure, else what its ready condition says. */
-    get message(): string {
-        return Status.message(this.installation);
+        return installation.progress(this.installation);
     }
 
     /** Render the installation's progress, its resources' readiness and the plan it waits on. */
     render(terminal: Terminal): string {
         // say where the installation stands, its version, and its failure or wait
-        const { resources, waiting, installation: installed, progress, message } = this;
+        const { resources, waiting, installation: installed, progress } = this;
+        const { message } = installed;
         const [word, state] = PROGRESS_EVENTS[progress];
         const named = `installation '${installed.name ?? installed.scope}'`;
         const said = message === "" ? named : `${named}: ${message}`;
         const lines = [
-            terminal.event(word, state, said, Status.condition(installed)?.reason),
+            terminal.event(word, state, said, installed.reason ?? undefined),
             `  ${terminal.style("dim", "version ")}  ${this.version}`,
             `  ${terminal.style("dim", "revision")}  ${this.installation.appliedRevision?.id ?? "-"}`,
         ];
@@ -122,12 +124,11 @@ export class InstallationStatus {
             const width = Math.max(...resources.map((resource) => resource.name.length));
             lines.push("");
             for (const resource of resources) {
-                const status = RESOURCE_STATUSES[Status.progress(resource)];
-                const reported = Status.message(resource);
-                const reason = Status.condition(resource)?.reason;
+                const status = RESOURCE_STATUSES[Status.progress(resource, RESOURCE_WAITING)];
+                const { message: reported, reason } = resource;
                 const facts = [
                     ...(reported === "" ? [] : [reported]),
-                    ...(reason === undefined ? [] : [terminal.style("dim", reason)]),
+                    ...(reason === null ? [] : [terminal.style("dim", reason)]),
                 ];
                 const name = facts.length === 0 ? resource.name : resource.name.padEnd(width);
                 lines.push(`  ${terminal.dot(status)} ${[name, ...facts].join("  ")}`);
@@ -286,7 +287,7 @@ export class InstallationWatch {
 
             // read the plan, its digest and the approval it asks while the installation awaits approval
             const planned =
-                Status.progress(installed) === "approval"
+                installation.progress(installed) === "approval"
                     ? await stack.installation.plan({ scope: space, id })
                     : undefined;
             const waiting =
@@ -334,9 +335,8 @@ export class InstallationWatch {
             }
 
             // show the wait it reports
-            const ready = installed.conditions["Ready"];
-            if (!json && ready?.status === "false") {
-                await live.show(context.terminal.event("Removing", "running", ready.message));
+            if (!json && installed.reason !== null) {
+                await live.show(context.terminal.event("Removing", "running", installed.message));
             }
         }
 
@@ -365,7 +365,7 @@ export class InstallationWatch {
             else if (progress === "failed") {
                 throw CliError.of(
                     "INSTALLATION_BLOCKED",
-                    `cannot follow '${name}': failed with ${status.message}`,
+                    `cannot follow '${name}': failed with ${status.installation.message}`,
                 );
             }
             // approve a waiting plan once, when approving or once the person types yes on a terminal

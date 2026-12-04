@@ -199,7 +199,7 @@ test("serve views live", async () => {
     const { id, space, name: installed, url } = Development.parse(jsonLines(developed.output)[0]);
     const ready = await terminal.installation(
         id,
-        (row) => row.conditions["Ready"]?.status === "true" && row.servedRevision !== null,
+        (row) => installation.progress(row) === "current" && row.servedRevision !== null,
         space,
     );
 
@@ -350,15 +350,16 @@ test("record failed syncs on the checkout", async () => {
     // develop it until it runs
     const developed = await terminal.printed(["dev", directory, "--json"]);
     const { id, space, checkout, machine } = Development.parse(jsonLines(developed.output)[0]);
-    await terminal.installation(id, (row) => row.conditions["Ready"]?.status === "true", space);
+    await terminal.installation(id, (row) => installation.progress(row) === "current", space);
     const synced = async () => {
         const row = await terminal.device.machine().checkout.get({ scope: machine, id: checkout });
-        const { status, reason, message } = present(
-            row.conditions["Synced"],
-            "the checkout's sync",
-        );
+        const { reason, message } = row;
 
-        return { status, reason, message };
+        return {
+            isSynced: row.syncedGeneration === row.generation && reason === null,
+            reason,
+            message,
+        };
     };
 
     // save a declaration that does not parse, then save it as it was, keeping each sync seen
@@ -367,21 +368,21 @@ test("record failed syncs on the checkout", async () => {
     const { simulation } = terminal.computer.world;
     let seen = await synced();
     await files.writeTextFile(view, `${source}export const broken = ;\n`);
-    await simulation.waitUntil(async () => (seen = await synced()).status === "false");
+    await simulation.waitUntil(async () => (seen = await synced()).reason !== null);
     const failed = seen;
     await files.writeTextFile(view, source);
-    await simulation.waitUntil(async () => (seen = await synced()).status === "true");
+    await simulation.waitUntil(async () => (seen = await synced()).isSynced);
     const recovered = seen;
 
     // expect the failure naming the file and position, then the recovery
     const failure = `declaration evaluation of '${name}' is invalid: failed with 'src/view/view.ts:21:23: Unexpected token'`;
     expect([failed, recovered]).toEqual([
         {
-            status: "false",
-            reason: "ReconcileError",
+            isSynced: false,
+            reason: "INSPECTION_INVALID",
             message: `@destack/build INSPECTION_INVALID: ${failure}`,
         },
-        { status: "true", reason: "ReconcileSuccess", message: "" },
+        { isSynced: true, reason: null, message: "" },
     ]);
 });
 
@@ -406,7 +407,7 @@ test("run server code live", async () => {
     const { id, space } = Development.parse(jsonLines(developed.output)[0]);
     const ready = await terminal.installation(
         id,
-        (row) => row.conditions["Ready"]?.status === "true",
+        (row) => installation.progress(row) === "current",
         space,
     );
 
