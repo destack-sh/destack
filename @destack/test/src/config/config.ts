@@ -163,16 +163,22 @@ function worldReporter(environment: Environment<"process">): Reporter {
             // read the worlds the test summarised, none when it passed in time
             const worlds: readonly WorldSummary[] = test.meta().worlds ?? [];
 
-            // print each world's busy time and statements, then its description if the test failed
+            // print each world's busy time and statements, then its description
             for (const world of worlds) {
                 const duration = world.duration.toFixed(0);
                 const busy = world.busy.toFixed(0);
                 stderr.writeSync(
                     `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration} ms: its world was busy ${busy} ms and ran ${world.statements} statements\n`,
                 );
-                if (world.description !== undefined) {
-                    stderr.writeSync(`${world.description}\n`);
+                stderr.writeSync(`${world.description}\n`);
+                if (world.trace !== undefined) {
+                    stderr.writeSync(`trace: ${world.trace}\n`);
                 }
+            }
+
+            // print the objects of each store the failed test listed
+            for (const objects of test.meta().objects ?? []) {
+                stderr.writeSync(`test '${test.fullName}' objects:\n${objects}\n`);
             }
         },
     };

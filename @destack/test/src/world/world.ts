@@ -1,4 +1,5 @@
-import { OtlpExporter } from "@destack/telemetry/otlp";
+import { join } from "node:path";
+import { OtlpExport, OtlpExporter } from "@destack/telemetry/otlp";
 import {
     type SimulatedTelemetry,
     Simulation,
@@ -6,8 +7,8 @@ import {
     SimulationOptions,
 } from "@destack/environment/simulation";
 import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
-import { afterAll, inject, onTestFinished, TestRunner } from "vitest";
-import { present } from "@destack/schema";
+import { afterAll, afterEach, inject, onTestFinished, TestRunner } from "vitest";
+import { type JsonValue, present } from "@destack/schema";
 import { TEST_TIERS } from "../config/tier.ts";
 import { testHost } from "../host/index.ts";
 
@@ -16,6 +17,9 @@ export const SEED = 1;
 
 /** The moment a test's own world starts at unless it names another: 2026-10-01T00:00:00Z. */
 export const TEST_START = Date.UTC(2026, 9, 1);
+
+/** The directory below the package a failed test's world writes its trace to. */
+const TRACE_DIRECTORY = ".destack/test/trace";
 
 /** The label a restored world splits its image's seed by. */
 const RESTORE_LABEL = "copy";
@@ -26,6 +30,8 @@ declare module "vitest" {
     export interface TaskMeta {
         /** The worlds the test ran, each summarised, when it failed or ran slow. */
         worlds?: WorldSummary[];
+        /** The objects of the test's stores as it failed, each store's listing in text. */
+        objects?: string[];
     }
 }
 
@@ -37,8 +43,10 @@ export interface WorldSummary {
     readonly busy: number;
     /** The statements the world's databases ran. */
     readonly statements: number;
-    /** The world's spans as a tree, then its failures and histograms, for a failed test only. */
-    readonly description: string | undefined;
+    /** The world's spans as a tree, then its failures and histograms. */
+    readonly description: string;
+    /** The file with the world's spans and logs as OTLP/JSON lines. */
+    readonly trace: string;
 }
 
 /** How a test's world starts: fresh from a seed at a moment, or restored from an image. */
@@ -95,10 +103,12 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
             ? new Simulation({ ...given, seed, start })
             : Simulation.restore(image, RESTORE_LABEL, given);
 
-    // stop the world once its test finishes, or once its file's tests did for a world they share
+    // stop the world once its test finishes, or once its file's tests did for a world they share,
+    //  summarising a shared world for each of its tests
     const dispose = () => simulation[Symbol.asyncDispose]();
     const current = TestRunner.getCurrentTest();
     if (current === undefined) {
+        afterEach(({ task }) => summarize(simulation.telemetry, task));
         afterAll(dispose);
     }
     // leave a concurrent test's world to its own disposal, as Vitest's current test may be a neighbour
@@ -109,10 +119,42 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
     return simulation;
 }
 
-/** Summarise an ended world in its test's report once the test failed or ran slow for its tier. */
-async function summarize(telemetry: SimulatedTelemetry): Promise<void> {
-    // leave a world outside a test, or in a concurrent one whose neighbour Vitest may name
+/** The objects of a store, summed up as text and whole as JSON. */
+export interface ObjectReport {
+    /** The summary tables. */
+    readonly text: string;
+    /** The rows whole, by type. */
+    readonly rows: JsonValue;
+}
+
+/** List a test's objects in its report once it fails, and write them whole beside its traces. */
+export function reportObjects(list: () => Promise<ObjectReport>): void {
+    // leave objects outside a test, or in a concurrent one whose neighbour Vitest may name
     const current = TestRunner.getCurrentTest();
+    if (current === undefined || current.concurrent === true) {
+        return;
+    }
+
+    // add the listing to a failed test's report, before the cleanups registered earlier close it
+    onTestFinished(async ({ task }) => {
+        if (task.result?.state === "fail") {
+            const objects = task.meta.objects ?? [];
+            const report = await list();
+            const path = await writeTraceFile(
+                `${task.name}-${objects.length}.objects.json`,
+                `${JSON.stringify(report.rows, null, 2)}\n`,
+            );
+            task.meta.objects = [...objects, `${report.text}\nrows: ${path}`];
+        }
+    });
+}
+
+/** Summarise a world in a test's report once the test failed or ran slow for its tier. */
+async function summarize(
+    telemetry: SimulatedTelemetry,
+    current = TestRunner.getCurrentTest(),
+): Promise<void> {
+    // leave a world outside a test, or in a concurrent one whose neighbour Vitest may name
     if (current === undefined || current.concurrent === true) {
         return;
     }
@@ -127,14 +169,44 @@ async function summarize(telemetry: SimulatedTelemetry): Promise<void> {
         return;
     }
 
-    // read the world's busy time and statements, and describe it when the test failed
+    // read the world's busy time and statements, and describe where a failed or slow test spent them
     const { meta } = current;
     const counts = await telemetry.counts();
     const summary: WorldSummary = {
         duration: elapsed,
         busy: telemetry.busy,
         statements: counts["db.client.operation.duration.count"] ?? 0,
-        description: isFailed ? await telemetry.describe() : undefined,
+        description: await telemetry.describe(),
+        trace: await writeTrace(telemetry, current.name, meta.worlds?.length ?? 0),
     };
     meta.worlds = [...(meta.worlds ?? []), summary];
+}
+
+/** Write a world's spans and logs as OTLP/JSON lines, answering the file. */
+async function writeTrace(
+    telemetry: SimulatedTelemetry,
+    test: string,
+    index: number,
+): Promise<string> {
+    // write the spans on the host's clock, which orders them as the world's still clock cannot, then the logs
+    const requests = [OtlpExport.traces(telemetry.hostSpans), OtlpExport.logs(telemetry.logs)];
+
+    return await writeTraceFile(
+        `${test}-${index}.otlp.jsonl`,
+        requests.map((each) => `${JSON.stringify(each.body)}\n`).join(""),
+    );
+}
+
+/** Write a file into the trace directory under a name made safe for paths, returning its path. */
+async function writeTraceFile(name: string, text: string): Promise<string> {
+    // make the file's name safe for paths, inside the trace directory
+    const { files, process } = testHost();
+    const directory = join(process.workingDirectory, TRACE_DIRECTORY);
+    const path = join(directory, name.toLowerCase().replaceAll(/[^a-z0-9.]+/gu, "-"));
+
+    // write it, making the directory first
+    await files.mkdir(directory, { recursive: true });
+    await files.writeTextFile(path, text);
+
+    return path;
 }
