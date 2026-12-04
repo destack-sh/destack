@@ -22,7 +22,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { ActionRegistry } from "../page/action.ts";
 import { renderView } from "../page/mount.ts";
 import { changed } from "../test/dom.ts";
-import { ViewCatalog } from "./index.ts";
+import { ObjectViewCatalog, useClient, useQuery } from "./index.ts";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
 const RENDER_MILLISECONDS = 2000;
@@ -66,31 +66,50 @@ function described(fields: Readonly<Record<string, Field>>): string {
         .join(" ");
 }
 
-/** List a catalog's views as name, layout and groups, and its properties, arranging on a press. */
+/** List a catalog's views, starred where the person arranged them, and its properties. */
 function Views() {
-    const catalog = new ViewCatalog(card);
+    const catalog = new ObjectViewCatalog(card);
     const describe = () =>
         catalog
             .views()
-            .map((view) => `${view.name}:${view.layout.kind}:${view.groupBy ?? ""}`)
+            .map((view) => {
+                const star = catalog.isArranged(view.name) ? "*" : "";
+
+                return `${star}${view.name}:${view.layout.kind}:${view.groupBy ?? ""}`;
+            })
             .join(" ");
+    const client = useClient({ objectView });
+    const rows = useQuery(() => client.objectView.findMany({ where: { name: "open" } }));
+    const stored = () =>
+        rows()
+            .map((row) => `${row.view.layout.kind}:${row.view.groupBy ?? ""}`)
+            .join(" ");
+    const arrange = (kind: "list" | "board") =>
+        void catalog.arrange({ ...catalog.view("open"), layout: { kind } });
     const properties = () => `${described(catalog.properties())} | ${described(catalog.active())}`;
 
     return (
         <>
             <output>{describe()}</output>
+            <samp>{stored()}</samp>
             <data>{properties()}</data>
-            <button
-                type="button"
-                onClick={() => void catalog.arrange("open", { layout: { kind: "list" } })}
-            >
+            <button type="button" name="list" onClick={() => arrange("list")}>
                 List
+            </button>
+            <button type="button" name="board" onClick={() => arrange("board")}>
+                Board
+            </button>
+            <button type="button" name="share" onClick={() => void catalog.share("open")}>
+                Share
+            </button>
+            <button type="button" name="reset" onClick={() => void catalog.reset("open")}>
+                Reset
             </button>
         </>
     );
 }
 
-test("list saved and declared views", async () => {
+test("list declared, saved and arranged views, sharing and resetting them", async () => {
     // keep the space's cards and views, and the person's settings, offline
     const { simulation, tab } = testWorld();
     const environment = simulation.environment("view");
@@ -110,6 +129,7 @@ test("list saved and declared views", async () => {
                     account: "account-01996ab0-0000-7000-8000-000000000014",
                     address: "@example",
                     view: "cards",
+                    objects: {},
                     build: Digest.parse(
                         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
                     ),
@@ -152,11 +172,22 @@ test("list saved and declared views", async () => {
     }).predicted;
     await changed(element, () => output() !== declared, RENDER_MILLISECONDS);
     const saved = output();
-    element.querySelector("button")?.click();
-    await changed(element, () => output() !== saved, RENDER_MILLISECONDS);
+    const press = async (name: string) => {
+        const before = output();
+        element.querySelector<HTMLButtonElement>(`button[name="${name}"]`)?.click();
+        await changed(element, () => output() !== before, RENDER_MILLISECONDS);
+
+        return output();
+    };
+    const arranged = await press("list");
+
+    // share the person's list with the space, then arrange a board and reset it
+    const shared = await press("share");
+    const rows = element.querySelector("samp")?.textContent;
+    const boarded = await press("board");
+    const reset = await press("reset");
 
     // define a priority property of cards, which the catalog follows live
-    const listed = output();
     const data = () => element.querySelector("data")?.textContent;
     const priority = await space.property.create({
         of: card.typeReference,
@@ -171,11 +202,21 @@ test("list saved and declared views", async () => {
     await space.property.archive({ id: priority.id }).predicted;
     await changed(element, () => data() !== defined, RENDER_MILLISECONDS);
 
-    // list the declared view, the saved board in its place, the person's list of it, and the property
-    expect([declared, saved, listed, defined, data()]).toEqual([
+    // list the declared view, the saved board, the person's list, shared, a board again, and reset
+    expect([declared, saved, arranged, shared, boarded, reset]).toEqual([
         "open:list:",
         "open:board:state",
+        "*open:list:state",
         "open:list:state",
+        "*open:board:state",
+        "open:list:state",
+    ]);
+
+    // keep the shared list as the space's one saved view of its name
+    expect(rows).toEqual("list:state");
+
+    // follow the property live: saved views still read an archived one, new offers leave it out
+    expect([defined, data()]).toEqual([
         "properties.priority:enum | properties.priority:enum",
         "properties.priority:enum | ",
     ]);
