@@ -65,6 +65,8 @@ export const WorkloadStart = schema.object({
             environment: schema.string().min(1),
             /** The workload's entrypoint in its output. */
             entrypoint: schema.string().min(1),
+            /** The directory other packages resolve from: the build's own, in the image's tree. */
+            directory: schema.string().min(1),
         })
         .nullable(),
 });
