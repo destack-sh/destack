@@ -2951,6 +2951,14 @@ export class Space {
                     if (!isUnavailable) {
                         throw error;
                     }
+
+                    // log the build with its package, then note it
+                    this.machine.scope.log.info("destack.space.build.unavailable", {
+                        "destack.space.id": this.id,
+                        "destack.package.id": packageId,
+                        "destack.build.image": image,
+                        "error.message": failure.message,
+                    });
                     unavailable.push(image);
 
                     return undefined;
