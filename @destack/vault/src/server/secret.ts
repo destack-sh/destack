@@ -1,9 +1,9 @@
 import { Numbered } from "@destack/object";
-import { SECRET_KIND } from "@destack/stack/declare";
+import { SECRET_KIND } from "@destack/installation/declare";
 import { AccessContext, Caller, principal } from "@destack/access";
 import { Duration, nth, schema } from "@destack/schema";
-import { Binding } from "@destack/stack/object";
-import type { ObjectBindingKind } from "@destack/stack/object";
+import { Binding } from "@destack/installation/object";
+import type { ObjectBindingKind } from "@destack/installation/object";
 import { VAULT_PROVIDER } from "../declare/kind.ts";
 import { SecretDescription } from "../declare/secret.ts";
 import { ROTATION_OVERLAP, secret, secretVersion } from "../object/index.ts";

@@ -1,4 +1,4 @@
-import { Binding, installation } from "@destack/stack/object";
+import { Binding, installation } from "@destack/installation/object";
 import { ids } from "@destack/machine/test";
 import { expect, refusal, single, test } from "@destack/test";
 import { vault } from "../object/index.ts";

@@ -1,7 +1,7 @@
 import { Numbered } from "@destack/object";
 import { Caller } from "@destack/access";
 import { present } from "@destack/schema";
-import { Binding } from "@destack/stack/object";
+import { Binding } from "@destack/installation/object";
 import { secret, secretVersion, vault } from "../object/index.ts";
 import { SecretVersion } from "./version.ts";
 import { VaultError } from "../error/error.ts";

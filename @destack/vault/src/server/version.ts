@@ -1,7 +1,7 @@
 import { Numbered, type MethodContext } from "@destack/object";
 import type { SelectRecord, RecordImage } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { Binding } from "@destack/stack/object";
+import { Binding } from "@destack/installation/object";
 import { VaultError } from "../error/error.ts";
 import { secret, secretVersion } from "../object/secret.ts";
 import { MAX_VALUE_BYTES, type SecretReading, type SecretValue } from "@destack/resource";

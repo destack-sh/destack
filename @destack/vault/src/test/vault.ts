@@ -1,5 +1,5 @@
 import { Numbered } from "@destack/object";
-import { SECRET_KIND } from "@destack/stack/declare";
+import { SECRET_KIND } from "@destack/installation/declare";
 import {
     TestPackage,
     VAULT,
@@ -17,7 +17,7 @@ import type { TestCaller } from "@destack/object/test";
 import { type BuildReader, PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/test";
 import type { Identifier } from "@destack/schema";
-import { Binding } from "@destack/stack/object";
+import { Binding } from "@destack/installation/object";
 import { type Call, RequestId } from "@destack/sync";
 import { single } from "@destack/test";
 import { defineVault, type SecretDeclaration } from "../declare/index.ts";
@@ -115,7 +115,7 @@ export class TestVault {
             throw new TypeError("the test space runs on the system clock");
         }
         await space.serve();
-        await space.install(VAULT.build, { isolation: "host" });
+        await space.install(VAULT.build);
 
         // install the application declaring the vaults and secrets
         const { vaults = [TestVault.declare(CREDENTIALS)], secrets = [] } = options;
@@ -197,7 +197,7 @@ export class TestVault {
         return stepped;
     }
 
-    /** Sign the member in, allowed exactly some permissions through the space's stack. */
+    /** Sign the member in, allowed exactly some permissions through a role. */
     async member(permissions: readonly PermissionReference[]): Promise<TestPerson> {
         const person = await this.space.universe.signIn(MEMBER_EMAIL);
         await this.allow(person, permissions);
@@ -229,12 +229,9 @@ export class TestVault {
         return vault.identifier(single(bound.filter((entry) => entry.name === name)).target);
     }
 
-    /** Grant a person exactly some permissions through a role the space's stack declares. */
+    /** Grant a person exactly some permissions through a role in the space. */
     async allow(person: TestPerson, permissions: readonly PermissionReference[]): Promise<void> {
-        await this.space.apply([], {
-            roles: { member: { description: "Use the vaults", permissions: [...permissions] } },
-            relationships: { member: { role: "member", subject: { id: person.id } } },
-        });
+        await this.space.role("member", permissions, [person.subject]);
     }
 
     /** Create a secret in the credentials vault with a first version of the fixture's value. */

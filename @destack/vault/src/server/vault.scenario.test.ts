@@ -1,17 +1,12 @@
-import { Account } from "@destack/account/object";
-import { eq, type Table } from "@destack/db";
+import { eq } from "@destack/db";
 import { type Identifier } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { ids, TestSpace } from "@destack/machine/test";
-import { expect, refusal, single, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { defineSecret, defineVault } from "../declare/index.ts";
 import { secret, secretVersion, vault } from "../object/index.ts";
 import vaultPackage from "../package.ts";
-import { FORGE_HOME_STACK, FORGE_HOME_TYPES, TestPackage, VAULT } from "@destack/machine/test";
 import { APPLICATION, CONSUMER, CREDENTIAL, CREDENTIALS, TestVault } from "../test/index.ts";
-
-/** A vault the space's stack declares beside the application's, deleted at once on removal. */
-const shared = defineVault({ name: "shared" });
 
 /** A package whose installation binds nothing. */
 const STRANGER = PackageVersion.parse({
@@ -29,7 +24,10 @@ const CONSUMER_SECRET = defineSecret({ name: "token" }, { package: CONSUMER });
 /** Install the consumer bound to an existing vault or secret, answering its installation. */
 async function installConsumer(
     fixture: TestVault,
-    target: { readonly type: "vault" | "secret"; readonly id: string },
+    target: {
+        readonly type: "vault" | "secret";
+        readonly id: Identifier<"vault"> | Identifier<"secret">;
+    },
 ): Promise<Identifier<"installation">> {
     // declare the vault or the secret the consumer binds, by the target's type
     const isVault = target.type === "vault";
@@ -237,99 +235,56 @@ test("refuse puts from bound installations", async () => {
     expect(planted).toEqual(["NOT_FOUND", "NOT_FOUND", `vault '${credentials}' not found`]);
 });
 
-test("destroy removed vaults", async () => {
-    // keep a secret in a vault the space's stack declares, deleted at once on removal
-    const fixture = await TestVault.open({ vaults: [] });
-    await fixture.space.apply([vaultPackage], {
-        vaults: { shared: shared.provision({ retention: "delete" }) },
-    });
-    const { database } = fixture.space;
-    const provisioned = single(await database.select({ id: vault.table.id }).from(vault.table));
-    const client = fixture.owner.client(vaultPackage);
-    const created = await client.secret.create({
+test("refuse deleting bound secrets", async () => {
+    // keep a secret in the application's vault, bound by the consumer's installation
+    const fixture = await TestVault.open();
+    const client = (await fixture.elevated()).client(vaultPackage);
+    const token = await client.secret.create({
         scope: ids.space,
-        parent: { id: provisioned.id },
-        name: "token",
-    });
-    await client.version.create({
-        scope: ids.space,
-        parent: { id: created.id },
-        value: CREDENTIAL,
-    });
-
-    // remove the vault from the stack, destroying its secret and its versions with it
-    await fixture.space.apply([vaultPackage], { vaults: {} });
-    const remaining = await Promise.all(
-        [vault.table, secret.table, secretVersion.table].map((table: Table) =>
-            database.select().from(table),
-        ),
-    );
-    expect(remaining).toEqual([[], [], []]);
-});
-
-test("refuse removing bound secrets", async () => {
-    // keep a secret in a vault the space's stack declares, bound by the consumer's installation
-    const fixture = await TestVault.open({ vaults: [] });
-    await fixture.space.apply([vaultPackage], {
-        vaults: { shared: shared.provision({ retention: "delete" }) },
-    });
-    const provisioned = single(await fixture.space.database.select().from(vault.table));
-    const token = await fixture.owner.client(vaultPackage).secret.create({
-        scope: ids.space,
-        parent: { id: provisioned.id },
+        parent: { id: await fixture.vault() },
         name: "token",
     });
     await installConsumer(fixture, { type: "secret", id: token.id });
 
-    // refuse the vault's removal, the stack reporting why, keeping the vault and its secret
-    const refused = await TestSpace.refusals(fixture.space.apply([vaultPackage], { vaults: {} }));
-    expect({
-        refused,
-        kept: [
-            await fixture.space.database
-                .select({ deletedAt: vault.table.deletedAt })
-                .from(vault.table),
-            await fixture.space.database
-                .select({ deletedAt: secret.table.deletedAt })
-                .from(secret.table),
-        ],
-    }).toEqual({
-        refused: [
-            [
-                "PRECONDITION_FAILED",
-                "BINDING_BLOCKED",
-                `cannot remove '${token.id}': in use, bound by 'consumer'`,
-            ],
-        ],
-        kept: [[{ deletedAt: null }], [{ deletedAt: null }]],
-    });
-});
-
-test("refuse removing bound vaults", async () => {
-    // bind the consumer to a vault the space's stack declares
-    const fixture = await TestVault.open({ vaults: [] });
-    await fixture.space.apply([vaultPackage], {
-        vaults: { shared: shared.provision({ retention: "delete" }) },
-    });
-    const provisioned = single(await fixture.space.database.select().from(vault.table));
-    await installConsumer(fixture, { type: "vault", id: provisioned.id });
-
-    // refuse the vault's removal, the stack reporting why, keeping the vault
-    const refused = await TestSpace.refusals(fixture.space.apply([vaultPackage], { vaults: {} }));
+    // refuse its deletion, keeping it
+    const refused = await refusal(client.secret.delete({ scope: ids.space, id: token.id }));
     expect({
         refused,
         kept: await fixture.space.database
-            .select({ deletedAt: vault.table.deletedAt })
-            .from(vault.table),
+            .select({ deletedAt: secret.table.deletedAt })
+            .from(secret.table),
+    }).toEqual({
+        refused: [
+            "PRECONDITION_FAILED",
+            "BINDING_BLOCKED",
+            `cannot remove '${token.id}': in use, bound by 'consumer'`,
+        ],
+        kept: [{ deletedAt: null }],
+    });
+});
+
+test("refuse uninstalling bound vaults", async () => {
+    // bind the consumer to the application's vault
+    const fixture = await TestVault.open();
+    const provisioned = await fixture.vault();
+    await installConsumer(fixture, { type: "vault", id: provisioned });
+
+    // refuse uninstalling the application declaring it, keeping the vault
+    const refused = await TestSpace.refusals(fixture.space.uninstall("application"));
+    const client = (await fixture.elevated()).client(vaultPackage);
+    const kept = await client.vault.findMany({ scope: ids.space });
+    expect({
+        refused,
+        kept: kept.map((each) => each.id),
     }).toEqual({
         refused: [
             [
                 "PRECONDITION_FAILED",
                 "BINDING_BLOCKED",
-                `cannot remove '${provisioned.id}': in use, bound by 'consumer'`,
+                `cannot remove '${provisioned}': in use, bound by 'consumer'`,
             ],
         ],
-        kept: [{ deletedAt: null }],
+        kept: [provisioned],
     });
 });
 
@@ -352,26 +307,4 @@ test("trash vaults with installations", async () => {
         await database.select({ deletedAt: vault.table.deletedAt }).from(vault.table),
         await database.select({ deletedAt: secret.table.deletedAt }).from(secret.table),
     ]).toEqual([[{ deletedAt: removedAt }], [{ deletedAt: removedAt }]]);
-});
-
-test("store home vaults in the account", async () => {
-    // serve the account's home with the vault package, and declare a vault in its account
-    const home = await TestSpace.open({
-        id: Account.home(ids.account),
-        ...TestPackage.options([VAULT]),
-    });
-    await home.serve();
-    await home.install(VAULT.build, { isolation: "host" });
-    const keys = defineVault({ name: "keys" });
-    await home.apply([...FORGE_HOME_TYPES], {
-        ...FORGE_HOME_STACK,
-        vaults: { ...FORGE_HOME_STACK.vaults, keys: { ...keys.provision(), scope: "enclosing" } },
-    });
-
-    // store the vault in the account, below the home, beside the forge's own
-    const rows = await home.database
-        .select({ scope: vault.table.scope, name: vault.table.name })
-        .from(vault.table)
-        .where(eq(vault.table.name, "keys"));
-    expect(rows).toEqual([{ scope: ids.account, name: "keys" }]);
 });

@@ -9,7 +9,6 @@ Keep secrets as encrypted versions and rotate them without redeploying.
 1. **Declarations**: declare the vaults and secrets your package uses with `defineVault` and `defineSecret`.
 2. **Reads**: read a `Secret` at the version its deployment captured.
 3. **Writes**: store and rotate a `secret`'s numbered `version`s in a `vault`.
-4. **Stacks**: provision vaults, and bind secrets to installations, in a stack.
 
 For example, this is how you declare a vault and a generated signing key, then read the key in your package's server.
 
@@ -63,7 +62,7 @@ export default implementPackage(push, (context) => {
 ```ts
 import { defineSecret, defineVault } from "@destack/vault";
 
-// declare a vault, and a secret a stack binds
+// declare a vault, and a secret an installation binds
 export const keys = defineVault({ name: "keys" });
 export const github = defineSecret({ name: "github" });
 ```
@@ -72,8 +71,8 @@ The bound `Vault` reads a secret by name with `Vault.read(name, { version })`.
 
 | Option                | What it declares                                                                                |
 | --------------------- | ----------------------------------------------------------------------------------------------- |
-| `name`                | the name within the package, which a stack binds                                                |
-| `generated.vault`     | the package's vault the space generates the secret in at install, instead of a stack binding it |
+| `name`                | the name within the package, which an installation binds                                        |
+| `generated.vault`     | the package's vault the space generates the secret in at install, instead of a binding         |
 | `generated.algorithm` | `"ES256"`: an ECDSA P-256 private key in JSON Web Key form                                      |
 
 ### Reads
@@ -150,24 +149,6 @@ export async function rotateWebhookSecret(
         expiresIn: { days: 7 },
     });
 }
-```
-
-### Stacks
-
-A stack declares vaults and secrets, and binds them to installations.
-
-```ts
-import { defineStack } from "@destack/stack";
-import { defineVault } from "@destack/vault";
-import vaultPackage from "@destack/vault/package";
-
-// declare a vault kept 30 days after deletion, and a GitHub secret
-const pushVault = defineVault({ name: "push" });
-export const personal = defineStack({
-    types: [vaultPackage],
-    vaults: { push: pushVault.provision({ retention: { within: { days: 30 } } }) },
-    secrets: { github: { parent: "push", name: "github" } },
-});
 ```
 
 ## Comparison

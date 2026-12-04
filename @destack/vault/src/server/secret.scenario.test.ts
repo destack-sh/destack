@@ -2,10 +2,9 @@ import { eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { call, CallEvent, Numbered } from "@destack/object";
 import { Duration, type Identifier, schema } from "@destack/schema";
-import { Binding, installation } from "@destack/stack/object";
+import { Binding, installation } from "@destack/installation/object";
 import { ids, TestSpace } from "@destack/machine/test";
-import { Scope, Subject } from "@destack/sync";
-import { principal } from "@destack/access";
+import { Subject } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
 import { defineSecret, defineVault } from "../declare/index.ts";
 import { ROTATION_OVERLAP, SECRET_RECOVERY, secret, secretVersion } from "../object/index.ts";
@@ -24,9 +23,6 @@ import { secretBindingKind } from "./secret.ts";
 /** The recovery window a machine gives deleted secrets, in milliseconds. */
 const RECOVERY_MILLISECONDS = Duration.milliseconds(SECRET_RECOVERY);
 
-/** The space, which purges secrets when their window ends and applies its stack. */
-const SPACE = principal.space.reference(Scope.universe.id, ids.space);
-
 /** The fixture's first version as a read answers it. */
 const FIRST = { version: 1, value: CREDENTIAL };
 
@@ -34,9 +30,6 @@ const FIRST = { version: 1, value: CREDENTIAL };
 const CONCEALING = VAULT_PERMISSIONS.filter(
     (permission) => permission.type !== secret.name || permission.name !== "reveal",
 );
-
-/** A vault the space's stack declares, deleted at once on removal. */
-const SHARED = defineVault({ name: "shared" });
 
 /** The application's key, which the space generates in its credentials vault. */
 const KEY = defineSecret(
@@ -694,24 +687,25 @@ test("refuse undeclared vaults", async () => {
     ]);
 });
 
-test("pin declared secrets", async () => {
-    // declare a vault and a secret in it through the space's stack, with two versions
-    const fixture = await TestVault.open({ vaults: [] });
-    await fixture.space.apply([vaultPackage], {
-        vaults: { shared: SHARED.provision({ retention: "delete" }) },
-        secrets: { github: { parent: "shared", name: "github" } },
+test("pin secret versions", async () => {
+    // create a secret in the application's vault with two versions
+    const fixture = await TestVault.open();
+    const caller = await fixture.elevated();
+    const client = caller.client(vaultPackage);
+    const created = await client.secret.create({
+        scope: ids.space,
+        parent: { id: await fixture.vault() },
+        name: "github",
     });
-    const declared = single(await fixture.space.database.select().from(secret.table));
-    const client = fixture.owner.client(vaultPackage);
     for (const value of ["first", "second"]) {
         await client.version.create({
             scope: ids.space,
-            parent: { id: declared.id },
+            parent: { id: created.id },
             value: { encoding: "text", value },
         });
     }
 
-    // install the consumer bound to the first version of the stack's secret
+    // install the consumer bound to the first version of the secret
     const consumer = await fixture.space.install(
         await TestVault.build(
             CONSUMER,
@@ -722,7 +716,7 @@ test("pin declared secrets", async () => {
         {
             bindings: {
                 [CONSUMER.id]: {
-                    token: { target: { type: "secret", name: "github" }, version: 1 },
+                    token: { target: { type: "secret", id: created.id }, version: 1 },
                 },
             },
         },
@@ -734,53 +728,7 @@ test("pin declared secrets", async () => {
             target: entry.target,
             version: entry.version,
         }));
-
-    // drop the consumer and the secret from the stack at a paused time, trashing the secret
-    const before = await client.secret.get({ scope: ids.space, id: declared.id });
-    const droppedAt = fixture.clock.now();
-    await fixture.space.uninstall("consumer");
-    await fixture.space.apply([vaultPackage], { secrets: {} });
-    expect({
-        bound,
-        trashed: await client.secret.get({ scope: ids.space, id: declared.id }),
-    }).toEqual({
-        bound: [{ installationId: consumer, target: declared.id, version: 1 }],
-        trashed: {
-            ...before,
-            deletedAt: droppedAt,
-            deletedBy: Subject.object(SPACE),
-            revision: before.revision + 1,
-            updatedAt: droppedAt,
-        },
-    });
-});
-
-test("retain versions across applies", async () => {
-    // declare a vault and a secret in it through the space's stack, and write a version
-    const fixture = await TestVault.open({ vaults: [] });
-    const stack = {
-        vaults: { shared: SHARED.provision({ retention: "delete" }) },
-        secrets: { github: { parent: "shared", name: "github" } },
-    };
-    await fixture.space.apply([vaultPackage], stack);
-    const declared = single(await fixture.space.database.select().from(secret.table));
-    const caller = await fixture.elevated();
-    const client = caller.client(vaultPackage);
-    const version = await client.version.create({
-        scope: ids.space,
-        parent: { id: declared.id },
-        value: { encoding: "text", value: "first" },
-    });
-
-    // point the current alias at it, and apply the stack again
-    const key = { scope: ids.space, id: declared.id };
-    await fixture.point(caller, key, Numbered.number(version));
-    await fixture.space.apply([vaultPackage], stack);
-    const kept = await client.secret.get(key);
-    expect({ current: kept.currentVersion, name: kept.name }).toEqual({
-        current: version.number,
-        name: "github",
-    });
+    expect(bound).toEqual([{ installationId: consumer, target: created.id, version: 1 }]);
 });
 
 /** Read the bindings of the space's targeted revisions, with their installations. */

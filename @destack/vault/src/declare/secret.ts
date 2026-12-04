@@ -1,4 +1,4 @@
-import { SECRET_KIND } from "@destack/stack/declare";
+import { SECRET_KIND } from "@destack/installation/declare";
 import { DeclarationName, ModuleMetadata, type PackageVersion } from "@destack/package";
 import { type Connector, NO_SPEC, ResourceDeclaration, type Secret } from "@destack/resource";
 import { schema } from "@destack/schema";
