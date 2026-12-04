@@ -10,7 +10,7 @@ export const EDGE_KINDS = [
     "reads",
     "invokes",
     "binds",
-    "presents",
+    "opens",
     "renders",
     "emits",
     "covers",
