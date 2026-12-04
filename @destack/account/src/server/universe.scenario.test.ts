@@ -21,7 +21,6 @@ import {
     machine,
     client,
     organization,
-    space,
     Account,
     Region,
 } from "../object/index.ts";
@@ -33,8 +32,7 @@ import {
     ids,
     OPERATOR_EMAIL,
     type TestPerson,
-    PLATFORM_STACK,
-    STACKS,
+    HOME,
     STRANGER_EMAIL,
 } from "../test/index.ts";
 import { Directory } from "../client/index.ts";
@@ -57,9 +55,8 @@ const PLATFORM: PlatformDefinition = {
     clients: [{ name: "Release", issuer: ISSUER, subject: WORKFLOW }],
     handle: "destack",
     domains: [],
-    home: PLATFORM_STACK,
+    home: HOME,
     hostnames: [],
-    stacks: STACKS,
     machines: [],
 };
 
@@ -268,42 +265,27 @@ test("make owners operators", async () => {
     }).toEqual({ second: first, platform: first });
 });
 
-test("move the platform home", async () => {
-    // apply the platform, then declare its home's stack at a new release with hostnames, and apply it twice
+test("add the platform's hostnames once", async () => {
+    // apply the platform, then declare hostnames and apply it twice
     await using fixture = await TestAccount.open();
     await new Platform(fixture.store, PLATFORM).apply(fixture.store.clock.now());
-    const released = {
-        ...PLATFORM_STACK,
-        version: { kind: "release" as const, version: "2026.9.1" },
-    };
     const declared: PlatformDefinition = {
         ...PLATFORM,
         domains: ["destack.space", "destack.computer"],
-        home: released,
         hostnames: ["*.destack.space", "relay-eu.destack.computer", "relay-us.destack.computer"],
     };
     await new Platform(fixture.store, declared).apply(fixture.store.clock.now());
     await new Platform(fixture.store, declared).apply(fixture.store.clock.now());
 
-    // read the platform accounts' homes and hostnames
-    const homes = await fixture.storage.database
-        .select({
-            handle: account.table.handle,
-            stack: space.table.stack,
-            generation: space.table.generation,
-        })
-        .from(space.table)
-        .innerJoin(account.table, eq(account.table.id, space.table.scope))
-        .where(eq(space.table.id, await fixture.platformHome()));
+    // read the platform account's hostnames
     const hostnames = await fixture.storage.database
         .select({ handle: account.table.handle, name: hostname.table.name })
         .from(hostname.table)
         .innerJoin(account.table, eq(account.table.id, hostname.table.scope))
         .orderBy(account.table.handle, hostname.table.name);
 
-    // move the one home to its release in one update, and store each hostname once
-    expect({ homes, hostnames }).toEqual({
-        homes: [{ handle: "destack", stack: released, generation: 2 }],
+    // store each hostname once
+    expect({ hostnames }).toEqual({
         hostnames: [
             { handle: "destack", name: "*.destack.space" },
             { handle: "destack", name: "relay-eu.destack.computer" },

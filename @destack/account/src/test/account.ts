@@ -53,7 +53,7 @@ import {
     Region,
     type RegionCode,
     type RegionDefinition,
-    StackRelease,
+    Home,
 } from "../object/index.ts";
 import accountPackage from "../package.ts";
 import { UniverseOrigin } from "../address/address.ts";
@@ -143,31 +143,10 @@ export const ids = {
 /** Who serves the platform's homes: the fixture as their managed machines, or a real machine. */
 export type HomeServer = "fixture" | "machine";
 
-/** The stand-in stack the platform's home runs. */
-export const PLATFORM_STACK: StackRelease = {
-    packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b1"),
-    version: { kind: "distribution" },
-    export: "PLATFORM",
-    settings: {},
-    routes: {},
-};
-
-/** The stand-in stacks spaces are born with by kind. */
-export const STACKS: PlatformDefinition["stacks"] = {
-    home: {
-        packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b2"),
-        version: { kind: "distribution" },
-        export: "HOME",
-        settings: {},
-        routes: {},
-    },
-    space: {
-        packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b3"),
-        version: { kind: "distribution" },
-        export: "SPACE",
-        settings: {},
-        routes: {},
-    },
+/** The stand-in Home every space installs. */
+export const HOME: Home = {
+    packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b2"),
+    source: { kind: "distribution" },
 };
 
 /** The provider running the platform's managed machines. */
@@ -298,12 +277,12 @@ export interface TestAccountOptions {
     readonly resolver?: DnsResolver;
 }
 
-/** How a test serves the account package over its fixture's stacks and homes, in its world. */
+/** How a test serves the account package over its fixture's Home and homes, in its world. */
 type ServeOptions = TestAccountOptions & {
     /** The world the store runs in. */
     readonly simulation: Simulation;
-    /** The stacks spaces are born with. */
-    readonly stacks: PlatformDefinition["stacks"];
+    /** The app every space installs. */
+    readonly home: Home;
     /** Who serves the platform's homes. */
     readonly homes: HomeServer;
 };
@@ -312,8 +291,8 @@ type ServeOptions = TestAccountOptions & {
 export interface AccountFixtureOptions<World extends JsonValue> {
     /** The fixture's name in its run. */
     readonly name: string;
-    /** The stacks spaces are born with, STACKS by default. */
-    readonly stacks?: PlatformDefinition["stacks"];
+    /** The app every space installs, HOME by default. */
+    readonly home?: Home;
     /** Who serves the platform's homes, the fixture by default. */
     readonly homes?: HomeServer;
     /** How the fixture's write serves the account package. */
@@ -327,14 +306,14 @@ export interface AccountFixtureOptions<World extends JsonValue> {
     };
 }
 
-/** What an account fixture's copies share: its write's keys, stacks and homes, and its world. */
+/** What an account fixture's copies share: its write's keys, Home and homes, and its world. */
 export type AccountFixtureValue<World extends JsonValue> = {
     /** The keychains' secrets the write ended with. */
     readonly keys: AccountKeysValue;
     /** The sessions of the people with an authenticator, by email. */
     readonly sessions: Readonly<Record<string, TestSession>>;
-    /** The stacks spaces are born with. */
-    readonly stacks: PlatformDefinition["stacks"];
+    /** The app every space installs. */
+    readonly home: Home;
     /** Who serves the platform's homes. */
     readonly homes: HomeServer;
     /** What the world's write returned. */
@@ -478,8 +457,8 @@ export class TestAccount implements AsyncDisposable {
     static fixture<World extends JsonValue>(
         options: AccountFixtureOptions<World>,
     ): FixtureWorld<AccountFixtureValue<World>, AccountFixtureDatabases> {
-        // write the rows with the fixture's stacks and homes
-        const stacks = options.stacks ?? STACKS;
+        // write the rows with the fixture's Home and homes
+        const home = options.home ?? HOME;
         const homes = options.homes ?? "fixture";
         const world = options.world;
 
@@ -489,7 +468,7 @@ export class TestAccount implements AsyncDisposable {
             value: schema.object({
                 keys: AccountKeys.schema,
                 sessions: schema.record(schema.string(), TestSession),
-                stacks: PlatformDefinition.shape.stacks,
+                home: Home,
                 homes: schema.enum(["fixture", "machine"]),
                 world: world.value,
             }),
@@ -499,7 +478,7 @@ export class TestAccount implements AsyncDisposable {
                 // write and serve the fixture's rows, then the world over them
                 const served = {
                     ...options.serve,
-                    stacks,
+                    home,
                     homes,
                     simulation,
                 };
@@ -513,7 +492,7 @@ export class TestAccount implements AsyncDisposable {
                 const value = await world.write(accounts, directory);
                 await accounts.close();
 
-                return { keys: keys.value(), sessions, stacks, homes, world: value };
+                return { keys: keys.value(), sessions, home, homes, world: value };
             },
         };
     }
@@ -521,16 +500,16 @@ export class TestAccount implements AsyncDisposable {
     /** Write and serve the fixture's rows in a fresh database, as a simulation builds one. */
     static async create(
         options: TestAccountOptions &
-            Partial<Pick<AccountFixtureOptions<null>, "stacks" | "homes">> = {},
+            Partial<Pick<AccountFixtureOptions<null>, "home" | "homes">> = {},
     ): Promise<TestAccount> {
-        // write the fixture's rows with the given stacks and homes, the defaults when absent
+        // write the fixture's rows with the given Home and homes, the defaults when absent
         const simulation = TestAccount.#world();
         const storage = await TestDatabase.create(TestAccount.database, {
             environment: simulation.environment(WORLD_NODE),
             isMigrated: true,
         });
-        const { stacks = STACKS, homes = "fixture", ...rest } = options;
-        const served = { ...rest, stacks, homes, simulation };
+        const { home = HOME, homes = "fixture", ...rest } = options;
+        const served = { ...rest, home, homes, simulation };
         const { keys, sessions } = await TestAccount.#write(storage, served);
 
         // serve them
@@ -555,10 +534,10 @@ export class TestAccount implements AsyncDisposable {
         // copy the fixture's world
         const { simulation, databases, value } = await FixtureWorld.copy(fixture);
 
-        // serve it with the keys, stacks and homes the fixture's write ended with
+        // serve it with the keys, Home and homes the fixture's write ended with
         const keys = AccountKeys.of(value.keys);
-        const { stacks, homes, sessions } = value;
-        const serving = { ...options, stacks, homes, simulation };
+        const { home, homes, sessions } = value;
+        const serving = { ...options, home, homes, simulation };
         const storage = databases.universe;
         const served = await TestAccount.#serve(storage, keys, serving);
 
@@ -849,7 +828,7 @@ export class TestAccount implements AsyncDisposable {
 
     /** Read the platform's merchant, the finance installation its home declares. */
     async merchant(): Promise<Subject> {
-        // derive the installation the home's stack declares under the merchant's name
+        // derive the installation the platform's home has under the merchant's name
         const snapshot = this.database.snapshot();
         const home = await Scope.object(snapshot, await this.platformHome());
         const id = await InstallationId.of(home, REGION_MERCHANT, this.environment.crypto);
@@ -1000,7 +979,7 @@ export class TestAccount implements AsyncDisposable {
         // serve the account package with new keys, storing the platform before the universe's identity
         const keys = AccountKeys.create();
         const definition = await TestAccount.#platformDefinition(
-            options.stacks,
+            options.home,
             keys.managed,
             options.simulation.environment(WORLD_NODE),
         );
@@ -1056,9 +1035,9 @@ export class TestAccount implements AsyncDisposable {
         return sessions;
     }
 
-    /** Declare the platform with its spaces' stacks and a managed machine per region. */
+    /** Declare the platform with its Home and a managed machine per region. */
     static async #platformDefinition(
-        stacks: PlatformDefinition["stacks"],
+        home: Home,
         managedKeychains: Map<Identifier<"machine">, MemoryKeychain>,
         environment: Environment,
     ): Promise<PlatformDefinition> {
@@ -1072,9 +1051,8 @@ export class TestAccount implements AsyncDisposable {
             clients: [],
             handle: PLATFORM_HANDLE,
             domains: [],
-            home: PLATFORM_STACK,
+            home,
             hostnames: [],
-            stacks,
             machines: [
                 await managedMachine(
                     managedKeychains,
@@ -1111,7 +1089,7 @@ export class TestAccount implements AsyncDisposable {
                 accountServer({
                     universe: UNIVERSE,
                     resolver: options.resolver ?? new TestDns(),
-                    stacks: options.stacks,
+                    home: options.home,
                     signIn: signIn.promise,
                     entitlement: (accountId) => entitlement.of(accountId),
                     entitlementWatches: [],
@@ -1522,7 +1500,7 @@ type AccountFixtureDatabases = { readonly universe: typeof TestAccount.database 
 /** The keychains' secrets, as an account fixture's value stores them. */
 type AccountKeysValue = schema.Infer<typeof AccountKeys.schema>;
 
-/** The account fixture's rows with the default stacks and the fixture's homes, which tests copy. */
+/** The account fixture's rows with the default Home and the fixture's homes, which tests copy. */
 export const ACCOUNT_FIXTURE = TestAccount.fixture({
     name: "account",
     world: { value: schema.null(), write: async () => null },

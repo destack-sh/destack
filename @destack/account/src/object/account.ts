@@ -28,7 +28,6 @@ import { Label } from "../address/label.ts";
 import { AccountHandle, HANDLE_LENGTH, type HandleAvailability } from "../address/handle.ts";
 import { organization } from "./organization.ts";
 import { Region, region } from "./region.ts";
-import { StackRelease } from "./stack-release.ts";
 import { user } from "./user.ts";
 import { sudo } from "../authentication/sudo.ts";
 import { DisplayName } from "./display-name.ts";
@@ -38,7 +37,7 @@ import { argument, plural, t } from "@destack/locale";
 /** The name of every account's home space. */
 export const HOME_SPACE = "home";
 
-/** The installation a person lands in after signing in, which every home's stack installs. */
+/** The installation a person lands in after signing in, which every space installs. */
 export const HOME_INSTALLATION = "home";
 
 /** An account, the scope of its spaces. */
@@ -145,10 +144,6 @@ export const account = defineObject(
         list: method.list("list"),
         create: method.create("create", {
             fields: ["handle", "name", "kind", "region"],
-            input: schema.object({
-                /** The stack of the account's home. */
-                stack: StackRelease.exactOptional(),
-            }),
             isPredicted: false,
         }),
         update: method.update("update", { fields: ["handle", "name"] }),

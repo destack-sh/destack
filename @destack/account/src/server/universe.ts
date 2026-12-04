@@ -15,7 +15,7 @@ import {
 import { and, eq, inArray, isNull } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
-import { canonicalize, type Identifier, present, schema } from "@destack/schema";
+import { type Identifier, present, schema } from "@destack/schema";
 import { PublicKey } from "@destack/identity";
 import { Account, account } from "../object/account.ts";
 import { AccountHandle } from "../address/handle.ts";
@@ -26,9 +26,8 @@ import { machine, ProviderCode } from "../object/machine.ts";
 import { claim } from "../object/claim.ts";
 import { placement } from "../object/placement.ts";
 import { REGION_MERCHANT, Region, region, RegionCode } from "../object/region.ts";
-import { space } from "../object/space.ts";
 import { user } from "../object/user.ts";
-import { StackRelease } from "../object/stack-release.ts";
+import { Home } from "../object/home.ts";
 import { domain, Hostname, HostnamePattern } from "../object/domain.ts";
 import { client } from "../object/client.ts";
 import { DisplayName } from "../object/display-name.ts";
@@ -115,15 +114,8 @@ export const PlatformDefinition = schema.object({
     handle: AccountHandle,
     /** The domains the platform's organization holds, which the universe declares verified. */
     domains: schema.array(Hostname),
-    /** The stack the platform's home runs. */
-    home: StackRelease,
-    /** The stack each kind of space people create is born with. */
-    stacks: schema.object({
-        /** Every account's home. */
-        home: StackRelease,
-        /** Any other space. */
-        space: StackRelease,
-    }),
+    /** The app every space installs at its creation. */
+    home: Home,
     /** The hostnames the platform's account serves its home's routes on. */
     hostnames: schema.array(HostnamePattern),
     /** The managed machines serving the regions. */
@@ -190,7 +182,7 @@ export const UniverseRole = {
     },
 };
 
-/** The organization operating the universe, applied with the stacks of its homes. */
+/** The organization operating the universe, applied with its home. */
 export class Platform {
     /** The universe's store the platform is applied through, as the universe. */
     readonly store: PlatformStore;
@@ -398,7 +390,6 @@ export class Platform {
                 name: this.definition.name,
                 handle: this.definition.handle,
                 regionId: this.definition.regionId,
-                stack: this.definition.home,
             }),
         ]);
 
@@ -662,13 +653,12 @@ export class Platform {
         }
     }
 
-    /** Serve the platform's home: its hostnames, its stack, and every region's merchant. */
+    /** Serve the platform's home: its hostnames and every region's merchant. */
     async serveHome(now: number): Promise<void> {
-        // give the platform's account the hostnames its home's routes serve on, and move its home to its stack
+        // give the platform's account the hostnames its home's routes serve on
         const accountId = await this.#account();
         const home = Account.home(accountId);
         await this.#addHostnames(accountId, this.definition.hostnames);
-        await this.#upgradeHome(home, this.definition.home);
 
         // sell to every region's accounts through the finance installation in the platform's home, which replicates them
         const owner = await Scope.object(this.store.database.snapshot(), home);
@@ -779,26 +769,6 @@ export class Platform {
                 }),
             ),
         );
-    }
-
-    /** Move a home to the declared stack once it has another. */
-    async #upgradeHome(spaceId: Identifier<"space">, stack: StackRelease): Promise<void> {
-        // read the home's stack
-        const [home] = await this.store.database
-            .select({ scope: space.table.scope, stack: space.table.stack })
-            .from(space.table)
-            .where(eq(space.table.id, spaceId));
-        const existing = present(home, `the home ${spaceId}`);
-
-        // move it to the declared one
-        if (canonicalize(existing.stack) !== canonicalize(stack)) {
-            await this.#mutate([
-                space.call("upgrade", {
-                    ...space.target({ scope: existing.scope, id: spaceId }),
-                    stack,
-                }),
-            ]);
-        }
     }
 
     /** Give an account the declared hostnames it lacks. */

@@ -100,7 +100,6 @@ export default definePackage({
                     organization.permission("administer"),
                     machine.permission("rotate"),
                     machine.permission("record"),
-                    space.permission("upgrade"),
                     space.permission("receive"),
                 ],
             },

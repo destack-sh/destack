@@ -15,7 +15,7 @@ import { type Identifier, present, schema } from "@destack/schema";
 import { Scope, replica } from "@destack/sync";
 import { Account, account } from "./account.ts";
 import { organization } from "./organization.ts";
-import { StackRelease } from "./stack-release.ts";
+import { Home } from "./home.ts";
 import { sudo } from "../authentication/sudo.ts";
 import {
     anyone,
@@ -59,8 +59,8 @@ export const space = defineObject(
             title: field.string(schema.string().min(1).max(TITLE_LENGTH)).optional(),
             /** The least risk a resource plan waits for approval at. */
             approval: field.enum(RISKS).default("backward-incompatible"),
-            /** The stack applied to the space. */
-            stack: field.json(StackRelease),
+            /** The app the space installs at its creation and opens at. */
+            home: field.json(Home),
             /** Where a person chose the space's work runs, absent to keep it on its machine. */
             tenancy: field.enum(TENANCIES).optional(),
         },
@@ -96,9 +96,7 @@ export const space = defineObject(
                 update: permission("manage"),
                 delete: permission("manage"),
                 rotate: permission("manage"),
-                // let the platform move a space it declares to another stack
-                upgrade: none(),
-                // leave the space's resources to its own stack, which declares them
+                // leave the space's resources to its installations, which declare them
                 provision: none(),
                 // let the platform relate the machine a move targets
                 receive: none(),
@@ -114,7 +112,7 @@ export const space = defineObject(
                 // let the space and the machines serving it control it, so a machine finalizes the space it removed
                 control: union(self(), permission("serve")),
             },
-            reserved: ["replicate", "upgrade", "receive", "serve", "provision"],
+            reserved: ["replicate", "receive", "serve", "provision"],
             elevated: { delete: sudo, rotate: sudo },
             suspended: ["read", "list", "update", "manage"],
         },
@@ -124,8 +122,8 @@ export const space = defineObject(
         list: method.list("list"),
         // make a new space the owner of itself, since its code acts in it
         create: method.create("create", {
-            fields: ["name", "title", "stack"],
-            filled: ["stack"],
+            fields: ["name", "title", "home"],
+            filled: ["home"],
             input: schema.object({
                 /** The machine to place it on, by its identifier or its name. */
                 machine: StackTarget.on(
@@ -135,9 +133,6 @@ export const space = defineObject(
             }),
         }),
         update: method.update("update", { fields: ["title", "approval", "tenancy"] }),
-
-        /** Move the space to another stack, which its machine applies. */
-        upgrade: method.update("upgrade", { fields: ["stack"], visibility: "package" }),
 
         /** Move a space to another address within its account. */
         rename: method.mutation({

@@ -11,13 +11,13 @@ import { Placement, placement } from "../object/placement.ts";
 import type { Entitlement } from "./entitlement.ts";
 import { decideSchedule } from "./placement.ts";
 import { Space, space } from "../object/space.ts";
-import type { PlatformDefinition } from "./universe.ts";
+import type { Home } from "../object/home.ts";
 import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
-/** Implement spaces, born with the platform's space stack unless given one. */
+/** Implement spaces, each installing the platform's Home unless given another. */
 export function implementSpace(
-    stacks: PlatformDefinition["stacks"],
+    home: Home,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
 ): typeof space {
     return space.implement({
@@ -29,7 +29,7 @@ export function implementSpace(
                         id: schema.identifier("space").parse(created.id),
                         scope: account.identifier(created.scope),
                     }),
-                handle: (context, next) => create(context, next, stacks, entitlement),
+                handle: (context, next) => create(context, next, home, entitlement),
             },
             update: { handle: update },
             address,
@@ -95,22 +95,23 @@ async function address(
     return { address: SpaceAddress.of({ space: target.name, handle: owner.handle }) };
 }
 
-/** Create a space with its stack, placed at the first epoch once a machine takes it. */
+/** Create a space with its Home, placed at the first epoch once a machine takes it. */
 async function create(
     context: MethodContextOf<typeof space, "create">,
     next: NextOf<typeof space, "create">,
-    stacks: PlatformDefinition["stacks"],
+    home: Home,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
 ): Promise<ResultOf<typeof space, "create">> {
-    // create the space with its stack, the space stack by default
+    // create the space with its Home, the platform's by default
     const accountId = schema.identifier("account").parse(context.scope);
     const spaceId = space.identifier(context.id);
     const { machine: chosen } = context.input;
     const requested = chosen === undefined ? undefined : machine.identifier(chosen);
     const { crypto } = context.environment;
     const target = await pickMachine(context, crypto, accountId, spaceId, requested);
-    const stack = context.input.stack ?? stacks.space;
-    const created = await next(context.with({ input: { ...context.input, stack } }));
+    const created = await next(
+        context.with({ input: { ...context.input, home: context.input.home ?? home } }),
+    );
 
     // place it in the same transaction, else leave it pending until a machine admits its account
     if (target !== undefined) {

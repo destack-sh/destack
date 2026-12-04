@@ -48,7 +48,7 @@ async function create(
     }
 
     // write it paying with the account created next
-    const { handle, regionId, stack } = context.input;
+    const { handle, regionId } = context.input;
     const payer = account.generateId(context.environment);
     const row = await next(context.with({ input: { ...context.input, payer } }));
 
@@ -60,7 +60,6 @@ async function create(
             name: row.name,
             kind: "shared",
             region: Region.reference(regionId),
-            ...(stack === undefined ? {} : { stack }),
         }),
     ]);
 

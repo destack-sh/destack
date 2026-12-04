@@ -5,7 +5,7 @@ import type { Watch } from "@destack/db/database";
 import type { Identifier } from "@destack/schema";
 import type { Entitlement } from "./entitlement.ts";
 import type { DnsResolver } from "./dns-resolver.ts";
-import type { PlatformDefinition } from "./universe.ts";
+import type { Home } from "../object/home.ts";
 import { stage } from "../object/stage.ts";
 import accountPackage from "../package.ts";
 import { implementAccount } from "./account.ts";
@@ -32,8 +32,8 @@ export interface AccountOptions {
     readonly universe: UniverseOrigin;
     /** The resolver reading domains' challenge records. */
     readonly resolver: DnsResolver;
-    /** The stacks spaces are born with. */
-    readonly stacks: PlatformDefinition["stacks"];
+    /** The app every space installs at its creation. */
+    readonly home: Home;
     /** The universe's sign-in, which answers the oauth mount once the store exists. */
     readonly signIn: Promise<BetterAuthAuthenticator>;
     /** Read an account's plan, as the universe's finance decides it. */
@@ -47,14 +47,14 @@ export function accountServer(options: AccountOptions): PackageImplementation {
     return implementPackage(accountPackage, {
         objects: [
             implementUser(),
-            implementAccount(options.stacks),
+            implementAccount(),
             implementOrganization(),
             implementGroup(),
             implementClient(),
             implementOAuthConsent(),
             implementKey(),
             implementApplication(),
-            implementSpace(options.stacks, options.entitlement),
+            implementSpace(options.home, options.entitlement),
             implementDomain({ resolver: options.resolver, entitlement: options.entitlement }),
             implementHostname(),
             implementMachine(options.universe),

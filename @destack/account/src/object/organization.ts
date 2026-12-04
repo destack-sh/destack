@@ -2,7 +2,6 @@ import type { SelectRecord } from "@destack/db";
 import { contained, none, permission, principal, relation, union } from "@destack/access";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
-import { StackRelease } from "./stack-release.ts";
 import { AccountHandle } from "../address/handle.ts";
 import { RegionCode } from "./region.ts";
 import { sudo } from "../authentication/sudo.ts";
@@ -79,8 +78,6 @@ export const organization = defineObject(
                 handle: AccountHandle,
                 /** The jurisdiction the organization's account stores data in. */
                 regionId: RegionCode,
-                /** The stack the home of the organization's account runs, none when absent. */
-                stack: StackRelease.exactOptional(),
             }),
             isPredicted: false,
         }),

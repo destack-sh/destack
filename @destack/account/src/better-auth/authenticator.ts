@@ -14,7 +14,7 @@ import { betterAuthSecondFactor } from "./second-factor.ts";
 import { APIError, isAPIError } from "better-auth/api";
 import { BetterAuthAudit } from "./audit.ts";
 import { AccountMail, type MailContent } from "./account-mail.ts";
-import { Home } from "./home.ts";
+import { HomeLocator } from "./home.ts";
 import { BetterAuthRefusal } from "./refusal.ts";
 import { MailError } from "@destack/mail/error";
 import type { MailTransport } from "@destack/mail/transport";
@@ -476,7 +476,7 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
         passkeys(options),
         SignInProvider.plugin(options.providers, options.objects.environment),
         SignUp.plugin(options.database),
-        Home.plugin(options.database, options.objects.environment.clock, options.universe),
+        HomeLocator.plugin(options.database, options.objects.environment.clock, options.universe),
         betterAuthSecondFactor({
             challengeUri: pages.secondFactor.href,
             keyring: options.keystore.keyring,

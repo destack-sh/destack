@@ -26,6 +26,6 @@ export * from "./claim.ts";
 export * from "./placement.ts";
 export * from "./platform.ts";
 export * from "./space.ts";
-export * from "./stack-release.ts";
+export * from "./home.ts";
 export * from "./identity.ts";
 export * from "./endpoint.ts";

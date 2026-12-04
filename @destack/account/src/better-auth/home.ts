@@ -11,8 +11,8 @@ import { AccountError } from "../error/error.ts";
 import { refusing } from "./refusal.ts";
 import { account, Account, HOME_INSTALLATION, HOME_SPACE } from "../object/account.ts";
 
-/** A person's home: where Home answers in their personal account's home space. */
-export const Home = {
+/** Locate a person's Home: where it answers in their personal account's home space. */
+export const HomeLocator = {
     /** Read where a person's Home answers, starting until its machine reports it serving. */
     async locate(
         userId: string,
@@ -61,7 +61,7 @@ export const Home = {
                                     "authentication required: the person is not signed in",
                                 );
                             }
-                            const located = await Home.locate(
+                            const located = await HomeLocator.locate(
                                 session.user.id,
                                 database,
                                 universe,

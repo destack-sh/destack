@@ -16,7 +16,7 @@ import {
     TestJwt,
     type TestPerson,
     OWNER_EMAIL,
-    STACKS,
+    HOME,
     STRANGER_EMAIL,
 } from "../test/index.ts";
 import { Identifier, present, schema } from "@destack/schema";
@@ -468,20 +468,20 @@ test("create a home at sign-up", async () => {
         region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
         kind: "shared",
     });
-    const stackOf = async (id: Identifier<"account">) =>
+    const homeOf = async (id: Identifier<"account">) =>
         present(
             await fixture.database
                 .snapshot()
                 .read(space.table)
                 .findFirst({ where: { id: Account.home(id) } }),
             `the home of ${id}`,
-        ).stack;
+        ).home;
 
     expect({
         home: read.home.id,
         placed,
         isSame: JSON.stringify(asMachine) === JSON.stringify(asOwner),
-        stacks: [await stackOf(owner.account), await stackOf(shared.id)],
+        homes: [await homeOf(owner.account), await homeOf(shared.id)],
     }).toEqual({
         home: Account.home(owner.account),
         // place the home on the region's cloud machine
@@ -496,8 +496,8 @@ test("create a home at sign-up", async () => {
             },
         ],
         isSame: true,
-        // give every home the home stack
-        stacks: [STACKS.home, STACKS.home],
+        // give every home the platform's Home
+        homes: [HOME, HOME],
     });
 });
 
