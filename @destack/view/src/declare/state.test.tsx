@@ -11,7 +11,7 @@ function refused(code: CallErrorCode, reason: string, message: string, headers: 
         status,
         message,
         reason,
-        domain: "@destack/stack",
+        domain: "@destack/installation",
     };
 
     return Response.json(failure, { status, headers });
