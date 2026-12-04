@@ -386,6 +386,7 @@ export class WorkerdRuntime implements Runtime {
             telemetry: await this.#workloadTelemetry(spec.scope, spec.installationId),
             identity: await this.#identity(spec.scope),
             random: this.#random,
+            development: null,
         });
         const object = this.#facet(spec.installationId);
 

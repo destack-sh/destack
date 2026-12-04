@@ -3,6 +3,7 @@ import { type BuildReader, type BuildManifest, ViewDescription } from "@destack/
 import type { Digest } from "@destack/schema";
 import type { PackageFile } from "@destack/package/file";
 import { Catalog } from "@destack/locale";
+import { Site, type SiteAnswer } from "@destack/view/declare";
 import { MachineError } from "../error/index.ts";
 
 /** The file listing a static site's redirects, as Cloudflare's and Netlify's. */
@@ -95,21 +96,6 @@ interface HeadersRule {
     /** The lowercase names of the headers earlier rules set that it removes. */
     readonly detached: readonly string[];
 }
-
-/** How a site answers a path: with a file, or by sending the visitor to the path it moved to. */
-export type SiteAnswer =
-    | {
-          /** The path serves a file. */
-          readonly kind: "file";
-          /** The file. */
-          readonly file: PackageFile;
-      }
-    | {
-          /** The path moved. */
-          readonly kind: "redirect";
-          /** The path it moved to. */
-          readonly path: string;
-      };
 
 /** The assets some builds emit, by the name an origin publishes each at below the asset path. */
 export class AssetIndex {
@@ -348,37 +334,8 @@ export class StaticHost {
     }
 
     /** Resolve a path as Cloudflare's auto-trailing-slash: a file, or where it moved. */
-    resolve(pathname: string): SiteAnswer | undefined {
-        // send a page's file to its canonical path
-        if (pathname.endsWith("/index.html") && this.#file(pathname) !== undefined) {
-            return { kind: "redirect", path: pathname.slice(0, -"index.html".length) };
-        } else if (pathname.endsWith(".html") && this.#file(pathname) !== undefined) {
-            return { kind: "redirect", path: pathname.slice(0, -".html".length) };
-        }
-
-        // serve a directory's index, else send a page's directory path to its name
-        const trimmed = pathname.replace(/\/$/u, "");
-        const index = this.#file(`${trimmed}/index.html`);
-        if (pathname.endsWith("/")) {
-            const named = trimmed === "" ? undefined : this.#file(`${trimmed}.html`);
-            if (index !== undefined) {
-                return { kind: "file", file: index };
-            } else if (named !== undefined) {
-                return { kind: "redirect", path: trimmed };
-            }
-
-            return undefined;
-        }
-
-        // serve an asset or a page by its name, else send a directory's name to its path
-        const asset = this.#file(pathname) ?? this.#file(`${pathname}.html`);
-        if (asset !== undefined) {
-            return { kind: "file", file: asset };
-        } else if (index !== undefined) {
-            return { kind: "redirect", path: `${pathname}/` };
-        }
-
-        return undefined;
+    resolve(pathname: string): SiteAnswer<PackageFile> | undefined {
+        return new Site((path) => this.#file(path)).resolve(pathname);
     }
 
     /** Parse a `_redirects` file: one `source destination [status]` per line. */

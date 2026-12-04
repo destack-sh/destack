@@ -220,6 +220,8 @@ export const InstanceSpec = {
             readonly identity: Pick<Deriver, "derive">;
             /** The randomness the instance's secret draws from. */
             readonly random: Random;
+            /** The development the workload loads live, null to run its build. */
+            readonly development: WorkloadStart["development"];
         },
     ): Promise<WorkloadStart> {
         const secret = options.random.bytes(SECRET_BYTES).toHex();
@@ -238,19 +240,21 @@ export const InstanceSpec = {
             universe: options.universe,
             telemetry: options.telemetry,
             root: (await InstallationRoot.derive(options.identity, spec.installationId)).toHex(),
-            development: InstanceSpec.development(spec),
+            development: options.development,
         };
     },
 
     /** Read the development a workload loads live: a Bun workload of a checkout, else none. */
-    development(spec: InstanceSpec): WorkloadStart["development"] {
+    development(spec: InstanceSpec, directory: string): WorkloadStart["development"] {
         // run an image's build
         if (spec.code === "image") {
             return null;
         }
         const { output, entrypoint } = InstanceSpec.entry(spec);
 
-        return output.runtime === "bun" ? { environment: output.runtime, entrypoint } : null;
+        return output.runtime === "bun"
+            ? { environment: output.runtime, entrypoint, directory }
+            : null;
     },
 
     /** Find the output of an instance's workload and the path of its entry. */

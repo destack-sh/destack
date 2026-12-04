@@ -113,6 +113,7 @@ test("connect a workload to its bucket", async () => {
     const start = await InstanceSpec.start(spec, {
         egress,
         url: `http://127.0.0.1:${host.url.port}/installation`,
+        development: null,
         universe: "https://destack.test",
         telemetry: { sampling: 1, delay: 5000 },
         identity: await testKeys(world),

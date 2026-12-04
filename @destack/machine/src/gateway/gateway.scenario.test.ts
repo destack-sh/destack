@@ -1215,6 +1215,7 @@ test("lend a connection's key", async () => {
         telemetry: { sampling: 1, delay: 5000 },
         identity: await testKeys(space.machine.environment),
         random: space.machine.environment.random,
+        development: null,
     });
     secrets.push(start.secret);
     const githubBinding = present(start.bindings[github.name], "the resource's binding");
