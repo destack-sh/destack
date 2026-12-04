@@ -44,9 +44,6 @@ const RECORDED_SITES = 5;
 /** The last log records a world's description lists: about a screen. */
 const DESCRIBED_RECORDS = 40;
 
-/** The real time a world stands frozen before it describes itself: a second. */
-const FREEZE_TIMEOUT = 1_000;
-
 /** The machine every node runs on unless the simulation gives another, its home aside. */
 const HOST: Omit<Host, "home"> = {
     os: "linux",
@@ -729,7 +726,7 @@ export class Simulation {
     async #freeze(signal: AbortSignal): Promise<void> {
         // wait on the host's clock, the world's standing still
         const moves = this.#moves;
-        await Clock.system.sleep(FREEZE_TIMEOUT, signal).catch(() => undefined);
+        await Clock.system.sleep(STALL_TIMEOUT, signal).catch(() => undefined);
 
         // describe it once while time stays where it froze
         const { frozen } = this.#options;
