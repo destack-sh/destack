@@ -10,6 +10,7 @@ import type { ThemeDescription } from "@destack/theme";
 import type { StaticSite, View } from "../declare/view.ts";
 import { CONTEXT_ELEMENT } from "../declare/context.ts";
 import { type PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render.ts";
+import { type RouteTable, Site } from "../declare/site.ts";
 import { ViewError } from "../error/error.ts";
 import type { ViewMount } from "../page/context.ts";
 import { createRequestEvent, createSSRResponse, renderToStream } from "@solidjs/web";
@@ -65,14 +66,17 @@ export class ViewServer {
                 return opening;
             };
 
-            // render each asked view as its visitor
+            // render a client view's page as its visitor, else answer a static view's path as its site
             return {
                 packages: [],
                 view: {
                     fetch: async (request) => {
                         const asked = RenderRequest.parse(await request.json());
+                        const opened = await server(asked.view);
 
-                        return await (await server(asked.view)).render(asked, context);
+                        return asked.mode === "client"
+                            ? await opened.render(asked, context)
+                            : await opened.serve(new Request(asked.url), asked.head);
                     },
                 },
             };
@@ -233,9 +237,47 @@ export class ViewServer {
         return await createSSRResponse(linked, event);
     }
 
-    /** Render the view as a visitor, its scopes on replicas closed once the page streamed. */
+    /** Answer a static view's path as its site does: a route's render, a move, or not found. */
+    async serve(request: Request, head: PageHead): Promise<Response> {
+        // plan the site's routes on its origin, by the file each publishes
+        const { view } = this.page;
+        const { render } = view;
+        if (render.mode !== "static") {
+            throw ViewError.of("VIEW_INVALID", `view '${view.name}' is invalid: has no site`);
+        }
+        const routes = Site.routes(render.origin, await this.routes());
+        const files = new Map(routes.map((route) => [`/${route.path}`, route]));
+
+        // answer the path over the routes' files, as the site's host answers the prerendered ones
+        const url = new URL(request.url);
+        const answer = new Site((path) => files.has(path)).resolve(url.pathname);
+        const missing = routes.find((route) => route.kind === "missing");
+
+        // send a moved path to where it moved
+        if (answer?.kind === "redirect") {
+            const location = `${answer.path}${url.search}`;
+
+            return new Response(null, { status: 307, headers: { location } });
+        }
+        // render the route publishing the file
+        else if (answer?.kind === "file") {
+            const route = present(files.get(answer.path), `the route of '${answer.path}'`);
+
+            return await this.respond(new Request(route.url), head, null);
+        }
+        // render the not-found page
+        else if (missing !== undefined) {
+            return await this.respond(new Request(missing.url), head, null);
+        }
+        // answer not found
+        else {
+            return new Response(null, { status: 404 });
+        }
+    }
+
+    /** Render a client view as a visitor, its scopes on replicas closed once the page streamed. */
     async render(
-        asked: RenderRequest,
+        asked: Extract<RenderRequest, { readonly mode: "client" }>,
         context: Pick<WorkloadContext, "server" | "ephemeral">,
     ): Promise<Response> {
         // reach the stores as the visitor until the render ends
@@ -269,7 +311,7 @@ export class ViewServer {
 
     /** Build a render's mount: the visitor's scopes on replicas, and nothing else reachable. */
     #mount(
-        asked: RenderRequest,
+        asked: Extract<RenderRequest, { readonly mode: "client" }>,
         reached: { readonly remote: ObjectConnection; readonly ephemeral: EphemeralHost },
         stack: AsyncDisposableStack,
         signal: AbortSignal,
@@ -334,7 +376,7 @@ export class ViewServer {
     /** Open a memory replica of a scope's objects the view opens, until the render's deadline. */
     async #replica(
         scope: string,
-        asked: Pick<RenderRequest, "context" | "visitor">,
+        asked: Pick<Extract<RenderRequest, { readonly mode: "client" }>, "context" | "visitor">,
         reached: { readonly remote: ObjectConnection; readonly ephemeral: EphemeralHost },
         stack: AsyncDisposableStack,
         signal: AbortSignal,
@@ -431,16 +473,6 @@ export class ViewServer {
 
         return new Response(passed, response);
     }
-}
-
-/** A static view's routes: the paths of its pages, its not-found page and its endpoints. */
-export interface RouteTable {
-    /** The paths prerendered below the view's base. */
-    readonly paths: readonly string[];
-    /** The path rendering the not-found page, none when absent. */
-    readonly notFound?: string;
-    /** The paths of its endpoints. */
-    readonly endpoints: readonly string[];
 }
 
 /** Load a static view's pages module, refusing a view of another mode. */

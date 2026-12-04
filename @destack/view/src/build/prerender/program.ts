@@ -3,8 +3,9 @@ import type { Environment } from "@destack/environment";
 import { BunEnvironment } from "@destack/environment/bun";
 import type { ViewMount } from "../../page/context.ts";
 import type { PageHead } from "../../declare/render.ts";
-import type { RouteTable } from "../../static/server.ts";
-import { planRequests, RENDER_PLAN_FILE, RENDERED_FILE, RenderPlan } from "./prerender.ts";
+import type { RouteTable } from "../../declare/site.ts";
+import { Site } from "../../declare/site.ts";
+import { RENDER_PLAN_FILE, RENDERED_FILE, RenderPlan } from "./prerender.ts";
 
 /** A static view's server entry: its routes and the answer to each request. */
 interface ServerModule {
@@ -37,7 +38,7 @@ async function renderPlan(environment: Environment<"files" | "process">): Promis
             `the server module exports no routes and respond functions: '${plan.module}'`,
         );
     }
-    const requests = planRequests(plan.origin, await server.routes());
+    const requests = Site.routes(plan.origin, await server.routes());
     await files.writeTextFile(join(directory, RENDERED_FILE), JSON.stringify(requests));
     await process.stdout.write(`${JSON.stringify({ planned: requests.length })}\n`);
 

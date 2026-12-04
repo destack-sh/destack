@@ -1,11 +1,10 @@
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Environment, Subprocess } from "@destack/environment";
-import { PackagePath } from "@destack/package/file";
 import { present, schema } from "@destack/schema";
 import { ViewError } from "../../error/error.ts";
 import { PageHead } from "../../declare/render.ts";
-import type { RouteTable } from "../../static/server.ts";
+import { SiteRoute } from "../../declare/site.ts";
 
 /** The longest a request's response may take, in milliseconds. */
 const RESPONSE_TIMEOUT = 10_000;
@@ -30,18 +29,6 @@ export const RenderPlan = schema.object({
 });
 /** What a renderer renders. */
 export type RenderPlan = schema.Infer<typeof RenderPlan>;
-
-/** One request a build renders: its URL, its file and the response it requires. */
-export const RenderRequest = schema.object({
-    /** The rendered URL. */
-    url: schema.string(),
-    /** The file it writes below the view's pages directory. */
-    path: PackagePath,
-    /** What it answers: a page of HTML, the not-found page, or an endpoint's file. */
-    kind: schema.enum(["page", "missing", "endpoint"]),
-});
-/** One request a build renders. */
-export type RenderRequest = schema.Infer<typeof RenderRequest>;
 
 /** The status and headers the renderer writes beside each body. */
 const RenderedResponse = schema.object({
@@ -72,7 +59,7 @@ export async function prerender(
 
         // read each answered request's file, requiring the response its kind needs
         const text = await files.readTextFile(join(directory, RENDERED_FILE));
-        const requests = schema.array(RenderRequest).parse(JSON.parse(text));
+        const requests = schema.array(SiteRoute).parse(JSON.parse(text));
         for (const [index, request] of requests.entries()) {
             rendered.set(request.path, await readAnswer(directory, index, request, environment));
         }
@@ -83,65 +70,11 @@ export async function prerender(
     return rendered;
 }
 
-/** Plan each route's request and file, refusing uncanonical or duplicate paths. */
-export function planRequests(origin: string, routes: RouteTable): RenderRequest[] {
-    // list the pages, the not-found page and the endpoints
-    const site = new URL(origin);
-    const planned = [
-        ...routes.paths.map((path) => ({ path, kind: "page" as const })),
-        ...(routes.notFound === undefined
-            ? []
-            : [{ path: routes.notFound, kind: "missing" as const }]),
-        ...routes.endpoints.map((path) => ({ path, kind: "endpoint" as const })),
-    ];
-
-    // require a canonical path on the site's origin for each
-    const requests = planned.map(({ path, kind }) => {
-        const url = new URL(path, site);
-        if (url.origin !== site.origin || url.pathname !== path || url.search || url.hash) {
-            throw ViewError.of(
-                "ROUTE_INVALID",
-                `path '${path}' is invalid: must be a canonical URL path`,
-            );
-        }
-
-        return { url: url.href, path: fileOf(path, kind), kind };
-    });
-
-    // refuse two routes writing one file
-    if (new Set(requests.map((request) => request.path)).size !== requests.length) {
-        throw ViewError.of(
-            "PAGE_INVALID",
-            "prerender route set is invalid: the routes produce duplicate files",
-        );
-    }
-
-    return requests;
-}
-
-/** Name a route's file: 404.html, a page's index.html, or an endpoint's own path. */
-function fileOf(route: string, kind: RenderRequest["kind"]): string {
-    // name the not-found page
-    if (kind === "missing") {
-        return "404.html";
-    }
-    // name an endpoint's file by its path
-    else if (kind === "endpoint") {
-        return PackagePath.parse(decodeURIComponent(route).replace(/^\//u, ""));
-    }
-    // name a page's index
-    else {
-        const directory = decodeURIComponent(route).replace(/^\/|\/$/gu, "");
-
-        return PackagePath.parse(`${directory}/index.html`.replace(/^\//u, ""));
-    }
-}
-
 /** Read an answered request's body, refusing an unexpected or personalized answer. */
 async function readAnswer(
     directory: string,
     index: number,
-    request: RenderRequest,
+    request: SiteRoute,
     environment: Environment<"files">,
 ): Promise<Uint8Array<ArrayBuffer>> {
     // read the response the renderer wrote beside the body
@@ -178,7 +111,7 @@ async function readAnswer(
 async function readRendered(
     directory: string,
     index: number,
-    request: RenderRequest,
+    request: SiteRoute,
     environment: Environment<"files">,
 ): Promise<{ response: RenderedResponse; body: Uint8Array<ArrayBuffer> }> {
     try {

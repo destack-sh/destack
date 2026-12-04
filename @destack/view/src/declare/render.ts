@@ -26,18 +26,32 @@ export const PageHead = schema.object({
 /** What a page's head links. */
 export type PageHead = schema.Infer<typeof PageHead>;
 
-/** What a host asks its view workload for: a view at a page's address, for its visitor. */
-export const RenderRequest = schema.object({
-    /** The view's name in its package. */
-    view: schema.string().min(1),
-    /** The page's address, which the view's router reads. */
-    url: schema.url(),
-    /** What the page's head links beside its context. */
-    head: PageHead.omit({ context: true }),
-    /** What the host gives the view. */
-    context: ViewContext,
-    /** Whom the render reads as: the person under their grant within their session, or anyone. */
-    visitor: ExchangeSubject,
-});
+/** What a host asks its view workload for: a view's page at its address, as the view renders. */
+export const RenderRequest = schema.discriminatedUnion("mode", [
+    schema.object({
+        /** A client view's page, rendered as its visitor. */
+        mode: schema.literal("client"),
+        /** The view's name in its package. */
+        view: schema.string().min(1),
+        /** The page's address, which the view's router reads. */
+        url: schema.url(),
+        /** What the page's head links beside its context. */
+        head: PageHead.omit({ context: true }),
+        /** What the host gives the view. */
+        context: ViewContext,
+        /** Whom the render reads as: a person under their grant in their session, or anyone. */
+        visitor: ExchangeSubject,
+    }),
+    schema.object({
+        /** A static view's page, rendered as its build prerenders it. */
+        mode: schema.literal("static"),
+        /** The view's name in its package. */
+        view: schema.string().min(1),
+        /** The page's address, whose path the view's site answers. */
+        url: schema.url(),
+        /** What the page's head links. */
+        head: PageHead.omit({ context: true }),
+    }),
+]);
 /** What a host asks its view workload for. */
 export type RenderRequest = schema.Infer<typeof RenderRequest>;
