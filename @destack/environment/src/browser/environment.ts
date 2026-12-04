@@ -8,6 +8,9 @@ import { Navigation } from "./navigation/navigation.ts";
 import { Storage } from "./storage/storage.ts";
 import { WorkerHost } from "../worker/worker.ts";
 import { Network } from "../network/network.ts";
+import { Clock } from "../clock/clock.ts";
+import { Telemetry } from "../telemetry/telemetry.ts";
+import { BrowserContext } from "./context/context.ts";
 
 /** The browser's environment: the base and the browser's capabilities. */
 export type BrowserEnvironment = Environment<BrowserCapability>;
@@ -21,6 +24,8 @@ export const BrowserEnvironment = {
     get system(): Environment<"workers" | BrowserCapability> {
         system ??= {
             ...Environment.system,
+            // keep the realm's context, which the build carries across awaits
+            telemetry: Telemetry.none(Clock.system, BrowserContext.install()),
             network: { ...Network.browser, origin: location.origin },
             workers: WorkerHost.system,
             storage: Storage.system,
