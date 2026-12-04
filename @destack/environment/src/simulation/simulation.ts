@@ -275,8 +275,8 @@ export interface SimulationOptions {
     readonly isJittered?: boolean;
     /** Whether each work records where it began, which the world's failures list. */
     readonly isRecordingSites?: boolean;
-    /** The stream the world's log records go to as lines while it runs, none when absent. */
-    readonly logs?: Process["stderr"];
+    /** The exporter writing the world's log records as lines while it runs, none when absent. */
+    readonly logs?: LineExporter;
     /** Report the world's telemetry as it ends, such as its span tree or an export. */
     readonly report?: (telemetry: SimulatedTelemetry) => Promise<void>;
     /** Whether the world's telemetry records its events and tracked work, off by default. */
@@ -310,7 +310,7 @@ export const SimulationOptions = {
 
         return {
             ...base,
-            logs: tree,
+            logs: new LineExporter((line) => tree.writeSync(line), LineExporter.options(variables)),
             report: async (telemetry) => {
                 tree.writeSync(`${await telemetry.describe()}\n`);
             },
@@ -409,9 +409,7 @@ export class Simulation {
             SimulatedRandom.split(options.seed, TELEMETRY_LABEL),
         );
         // stream the world's log records as lines when the run asks for them
-        const { logs } = options;
-        const processors =
-            logs === undefined ? [] : [new LineExporter((line) => logs.writeSync(line)).processor];
+        const processors = options.logs === undefined ? [] : [options.logs.processor];
         this.telemetry = new SimulatedTelemetry({
             clock: this.clock,
             random: identifiers,
