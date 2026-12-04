@@ -17,12 +17,12 @@ import { type Localization, type Message, Shortcut, t } from "@destack/locale";
 import {
     type Action,
     type ActionCall,
+    type ActionContext,
     ActionInput,
     ActionKeybinding,
     type ActionInputs,
     type ActionResolution,
     type ActionValue,
-    type ActionValues,
     Choice,
     defineAction,
     type ObjectConnectionState,
@@ -34,7 +34,7 @@ import {
 import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError } from "@destack/error";
 import { type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
-import type { JsonCondition, Moment } from "@destack/db";
+import type { JsonCondition } from "@destack/db";
 import { ActionRegistryContext } from "./context.ts";
 import { isModifier, type ShortcutBinding, ShortcutSequence } from "./sequence.ts";
 
@@ -166,7 +166,7 @@ export interface ActionQuestion {
     /** The action. */
     readonly action: Action;
     /** The values so far. */
-    readonly values: ActionValues;
+    readonly values: JsonObject;
     /** The inputs the person still gives. */
     readonly asked: readonly ActionInput[];
     /** Where the person was. */
@@ -174,7 +174,7 @@ export interface ActionQuestion {
 }
 
 /** Ask a person before an action runs, answering what they give, absent once they cancel. */
-export type ActionPrompt = (question: ActionQuestion) => Promise<ActionValues | undefined>;
+export type ActionPrompt = (question: ActionQuestion) => Promise<JsonObject | undefined>;
 
 /** A change that did not work, as the person who made it reads it. */
 export interface ActionFailure {
@@ -280,7 +280,7 @@ export class ActionRegistry {
                 run: ({ element: origin, values }) =>
                     handler.run({
                         element: origin,
-                        values: mapValues<ActionValues, ValuesOf<Inputs>>(values, (value) => value),
+                        values: mapValues<JsonObject, ValuesOf<Inputs>>(values, (value) => value),
                     }),
             },
         };
@@ -395,7 +395,7 @@ export class ActionRegistry {
             const references = selected(type).read(places);
             const known: JsonObject[] = [];
             const held: { readonly client: ObjectReplica; readonly id: string }[] = [];
-            let moment: Moment | undefined;
+            let context: ActionContext | undefined;
             for (const scope of new Set(references.map((each) => each.scope))) {
                 const client = this.#host?.clients.get(scope);
                 if (client !== undefined) {
@@ -403,14 +403,14 @@ export class ActionRegistry {
                     const rows = await client.$collection(type).getMany(inScope);
                     known.push(...rows.map((row) => JsonValue.object(row)));
                     held.push(...inScope.map(({ id }) => ({ client, id })));
-                    moment ??= client.$context().moment;
+                    context ??= client.$context();
                 }
             }
 
             // list the actions the rows allow and the caller may run on every one of them
-            if (moment !== undefined && known.length > 0) {
+            if (context !== undefined && known.length > 0) {
                 listed.add(type);
-                const actions = type.actions(known, running, moment);
+                const actions = type.actions(known, running, context);
                 const allowed = await permitted(type, actions, held);
                 lists.push(...actions.filter((action) => allowed(action)));
             }
@@ -614,9 +614,9 @@ export class ActionRegistry {
             limit: CHOICES,
         });
         const { hits } = await this.#read(live, client.$connection);
-        const { moment } = client.$context();
+        const context = client.$context();
 
-        return hits.map((hit) => Choice.hit(hit, moment, localization));
+        return hits.map((hit) => Choice.hit(hit, context, localization));
     }
 
     /** Find the replica of an input's objects: the one its action is on, else the page's. */
@@ -742,7 +742,7 @@ export class ActionRegistry {
 
         return row === undefined || client === undefined
             ? undefined
-            : type.appearance(row, client.$context().moment, localization).title;
+            : type.appearance(row, client.$context(), localization).title;
     }
 
     /** Find where an action runs for an element: there, else where the person last was. */
@@ -1093,16 +1093,16 @@ export class ActionRegistry {
     }
 
     /** Resolve an action's inputs at an element from what is given and the places around. */
-    #resolve(action: Action, element: Element | null, given: ActionValues): ActionResolution {
+    #resolve(action: Action, element: Element | null, given: JsonObject): ActionResolution {
         const places = this.places(element);
 
         return action.call === undefined
             ? resolveInputs(action.inputs, places, given)
-            : action.call.resolve({ places }, given);
+            : action.call.resolve(places, given);
     }
 
     /** Prompt the person through the page, refusing to run without a part that prompts. */
-    #answers(question: ActionQuestion): Promise<ActionValues | undefined> {
+    #answers(question: ActionQuestion): Promise<JsonObject | undefined> {
         // prompt through the latest part
         const [missing] = question.asked;
         const prompt = this.#prompts.at(-1);
@@ -1265,7 +1265,7 @@ function isGiven({ subject }: Action, places: readonly Place[]): boolean {
 function resolveInputs(
     inputs: readonly ActionInput[],
     places: readonly Place[],
-    given: ActionValues,
+    given: JsonObject,
 ): ActionResolution {
     const values: Record<string, JsonValue> = {};
     for (const input of inputs) {
