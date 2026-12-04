@@ -70,6 +70,8 @@ interface ViewPreviewProperties {
     readonly calls: readonly CallStep[];
     /** The actions its package declares, offered on the types it opens. */
     readonly actions: readonly ActionDeclaration[];
+    /** Render a part of the view in its place, in the view's world, the whole view when absent. */
+    readonly render?: () => JSX.Element;
 }
 
 /** Render a view in a preview, after the calls its scenario makes. */
@@ -98,7 +100,9 @@ export function ViewPreview(properties: ViewPreviewProperties): JSX.Element {
                 localization,
                 mount,
                 get children() {
-                    return createComponent(component, {});
+                    return properties.render === undefined
+                        ? createComponent(component, {})
+                        : properties.render();
                 },
             });
         },

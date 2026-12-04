@@ -143,10 +143,9 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
         container.style.boxSizing = "border-box";
     }
 
-    // give an app the window's height, which it scrolls inside
+    // fill the window edge to edge, the page scrolling past it as a document does
     if (layout === "fullscreen") {
-        container.style.height = "100dvh";
-        container.style.overflow = "hidden";
+        container.style.minHeight = "100dvh";
         container.style.display = "grid";
         container.style.gridTemplateColumns = "minmax(0, 1fr)";
         container.style.gridTemplateRows = "minmax(0, 1fr)";
@@ -190,13 +189,16 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the properties are JSON its declaration takes
     const properties = (frame.properties ?? Scenario.properties(scenario)) as PropertiesOf<Of>;
 
-    // render a view in a preview over the calls its scenario makes
+    // render a view in a preview over the calls its scenario makes, or a part of it the scenario renders
     if (scenario.of instanceof View) {
+        const part = scenario.render;
+
         return createComponent(ViewPreview, {
             view: scenario.of,
             objects: present(frame.objects, "the object types of the page's packages"),
             calls: callsOf(scenario),
             actions: frame.declared?.actions ?? [],
+            ...(part === undefined ? {} : { render: () => elementOf(part(properties)) }),
         });
     }
     // refuse a scenario of anything else without a render
