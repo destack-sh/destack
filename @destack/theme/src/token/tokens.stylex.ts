@@ -500,6 +500,10 @@ export const width = defineConsts({
     sidebar: "var(--destack-width-sidebar)",
     /** A sidebar's width while it shows its icons. */
     sidebarIcon: "var(--destack-width-sidebar-icon)",
+    /** A label's width beside its value, which lines up the values of a list. */
+    label: "var(--destack-width-label)",
+    /** An inspector's width beside the page, room for a label and a value side by side. */
+    inspector: "var(--destack-width-inspector)",
     /** A toast's width. */
     toast: "var(--destack-width-toast)",
     /** The widest a block of centred text runs, such as an empty state's. */
