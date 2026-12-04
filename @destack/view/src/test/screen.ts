@@ -1,5 +1,6 @@
 import { JsonValue, schema } from "@destack/schema";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
+import { onTestFailed } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import type { Page } from "playwright";
 import { REACH_INTERVAL, SCREEN } from "../preview/screen.ts";
@@ -25,6 +26,12 @@ const report = (thrown) => {
 addEventListener("error", (event) => report(event.error));
 addEventListener("unhandledrejection", (event) => report(event.reason));
 `;
+
+/** The address of the script a hung page's trace runs, which pauses there when the page is idle. */
+const PROBE_URL = "destack-probe";
+
+/** The script a hung page's trace runs, named so its frame tells an idle page from a busy one. */
+const PROBE_SCRIPT = `void 0;\n//# sourceURL=${PROBE_URL}`;
 
 /** The viewport of a scenario's page: a common laptop's, at 1x. */
 export const VIEWPORT = { width: 1280, height: 800 };
@@ -89,6 +96,46 @@ export class BrowserScreen {
         return errors;
     }
 
+    /** Print where a page's scripts are once its test fails, such as a loop a hung step is in. */
+    static async trace(page: Page, name: string): Promise<void> {
+        // read each script's address, the debugger started while the page still answers
+        const { process } = testHost();
+        const session = await page.context().newCDPSession(page);
+        const urls = new Map<string, string>();
+        session.on("Debugger.scriptParsed", ({ scriptId, url }) => void urls.set(scriptId, url));
+        await session.send("Debugger.enable");
+
+        // print where the page is once its test fails
+        onTestFailed(async () => {
+            // pause the page: in the script running now, else in a probe it runs once idle
+            type Paused = Parameters<Parameters<typeof session.once<"Debugger.paused">>[1]>[0];
+            const paused = new Promise<Paused>((resolve) => {
+                session.once("Debugger.paused", resolve);
+            });
+            await session.send("Debugger.pause");
+            void session.send("Runtime.evaluate", { expression: PROBE_SCRIPT }).catch(() => {});
+            const { callFrames } = await paused;
+
+            // read the stack, idle where the probe is on top
+            const [top] = callFrames;
+            const isIdle = top !== undefined && urls.get(top.location.scriptId) === PROBE_URL;
+            const frames = callFrames.map(({ functionName, location }) => {
+                // print each frame as a stack trace does, counting from one
+                const url = urls.get(location.scriptId) ?? location.scriptId;
+                const line = location.lineNumber + 1;
+                const column = (location.columnNumber ?? 0) + 1;
+
+                return `    at ${functionName === "" ? "<anonymous>" : functionName} (${url}:${line}:${column})`;
+            });
+
+            // print the stack, else that the page waits idle, then let it go on
+            const report = isIdle ? "idle, waiting" : `busy\n${frames.join("\n")}`;
+            process.stderr.writeSync(`${name}: page ${report}\n`);
+            await session.send("Debugger.resume");
+            await session.detach();
+        });
+    }
+
     /** Take one input step as a person would, then let the page settle and fail on its errors. */
     async act(step: Step): Promise<void> {
         // focus, point, click or scroll
@@ -121,6 +168,10 @@ export class BrowserScreen {
         } else if ("fill" in step) {
             await this.call(SCREEN, "focus", step.fill, true);
             await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));
+        }
+        // refuse a run step, which the page's actions turn into input first
+        else {
+            throw new TypeError(`a screen takes no '${Object.keys(step).join(", ")}' step`);
         }
 
         // let the page settle and fail on its errors

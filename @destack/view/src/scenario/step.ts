@@ -71,6 +71,14 @@ export const Step = schema.union([
         as: Actor.exactOptional(),
     }),
     schema.object({
+        /** Run an action by its name, as the `action` global says. */
+        run: schema.string().min(1),
+        /** The element it runs at, the focused element when absent. */
+        target: Locator.exactOptional(),
+        /** The person. */
+        as: Actor.exactOptional(),
+    }),
+    schema.object({
         /** Replace a field's value as a person typing it would. */
         fill: Locator,
         /** The new value. */
@@ -81,3 +89,6 @@ export const Step = schema.union([
 ]);
 /** One input step a person takes on a page. */
 export type Step = schema.Infer<typeof Step>;
+
+/** A step running an action, which a page plays as the input that runs it. */
+export type ActionStep = Extract<Step, { readonly run: string }>;

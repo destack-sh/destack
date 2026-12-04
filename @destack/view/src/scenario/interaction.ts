@@ -17,6 +17,8 @@ const DisplayGlobals = schema.object({
     width: schema.number().int().positive().exactOptional(),
     /** What points at the scenario, a mouse when absent. */
     pointer: schema.enum(["mouse", "pen", "touch"]).exactOptional(),
+    /** How run steps run actions, by their control when absent. */
+    action: schema.enum(["key", "control", "palette", "call"]).exactOptional(),
 });
 /** The input interaction: a person's steps on a page, as a host shows it. */
 const inputInteraction = defineInteraction<Step, Observation, schema.Infer<typeof DisplayGlobals>>({

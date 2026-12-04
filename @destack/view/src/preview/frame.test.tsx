@@ -41,7 +41,8 @@ function frames(...rendered: ScenarioFrame[]): HTMLElement[] {
         // mount the point into its own element
         const element = document.createElement("main");
         document.body.append(element);
-        onTestFinished(renderScenario(element, properties, testBrowser()));
+        const mounted = renderScenario(element, properties, testBrowser());
+        onTestFinished(() => mounted[Symbol.dispose]());
         onTestFinished(() => element.remove());
 
         // read the frame the point renders in

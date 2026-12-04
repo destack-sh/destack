@@ -121,7 +121,8 @@ export function render<Of, Step, Observation, Scope>(
     } else if (typeof element === "function") {
         dispose = web.render(element, container);
     } else {
-        dispose = renderScenario(container, { scenario: element }, environment);
+        const rendered = renderScenario(container, { scenario: element }, environment);
+        dispose = () => rendered[Symbol.dispose]();
     }
 
     // settle the first render's effects, as the page does before a person acts

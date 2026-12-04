@@ -81,7 +81,8 @@ test("render over a scenario's calls", async () => {
     // render the view holding two cards, with its package's types as its page gives them
     const element = document.createElement("main");
     const frame = { scenario: cardsTwoCards, objects: [card] };
-    onTestFinished(renderScenario(element, frame, testBrowser()));
+    const rendered = renderScenario(element, frame, testBrowser());
+    onTestFinished(() => rendered[Symbol.dispose]());
     onTestFinished(() => {
         // fail on any failure the sample's homes captured, as each one's name and message
         const failed = worldTelemetry(testBrowser())
@@ -120,9 +121,12 @@ export const tracedOpen = defineScenario({
 test("mount a view under its package's telemetry", async () => {
     // render the view as a page mounts it, which gives it its package's telemetry
     const element = document.createElement("main");
-    onTestFinished(
-        renderScenario(element, { scenario: tracedOpen, objects: [card] }, testBrowser()),
+    const rendered = renderScenario(
+        element,
+        { scenario: tracedOpen, objects: [card] },
+        testBrowser(),
     );
+    onTestFinished(() => rendered[Symbol.dispose]());
 
     await changed(element, () => element.textContent === "Traced", RENDER_MILLISECONDS);
 });
@@ -156,7 +160,8 @@ test("read the universe at its home", async () => {
     // render a view reading the universe, which opens outside the view's context
     const element = document.createElement("main");
     const frame = { scenario: universeCardsEmpty, objects: [card] };
-    onTestFinished(renderScenario(element, frame, testBrowser()));
+    const rendered = renderScenario(element, frame, testBrowser());
+    onTestFinished(() => rendered[Symbol.dispose]());
 
     // count its cards once its replica is ready
     await changed(element, () => element.textContent === "0 cards", RENDER_MILLISECONDS);
@@ -277,7 +282,12 @@ export const recentsSaved = defineScenario({
 test("save a person's setting in their scope", async () => {
     // render the view writing to the person's own scope, which they own
     const element = document.createElement("main");
-    onTestFinished(renderScenario(element, { scenario: recentsSaved, objects: [] }, testBrowser()));
+    const rendered = renderScenario(
+        element,
+        { scenario: recentsSaved, objects: [] },
+        testBrowser(),
+    );
+    onTestFinished(() => rendered[Symbol.dispose]());
 
     // read the saved entry back from the person's scope
     await changed(element, () => element.textContent === "open", RENDER_MILLISECONDS);
@@ -337,13 +347,12 @@ export const roundsAndVisitsOneRound = defineScenario({
 test("search stored and ephemeral objects at their home", async () => {
     // render the view searching its round beside the visits kept in memory
     const element = document.createElement("main");
-    onTestFinished(
-        renderScenario(
-            element,
-            { scenario: roundsAndVisitsOneRound, objects: [round, visit] },
-            testBrowser(),
-        ),
+    const rendered = renderScenario(
+        element,
+        { scenario: roundsAndVisitsOneRound, objects: [round, visit] },
+        testBrowser(),
     );
+    onTestFinished(() => rendered[Symbol.dispose]());
 
     // find the round, the visits adding nothing
     await changed(element, () => element.textContent === "Round 1", RENDER_MILLISECONDS);
@@ -352,9 +361,12 @@ test("search stored and ephemeral objects at their home", async () => {
 test("search numbered objects at their home", async () => {
     // render the view searching its one round, with its package's types as its page gives them
     const element = document.createElement("main");
-    onTestFinished(
-        renderScenario(element, { scenario: roundsOneRound, objects: [round, job] }, testBrowser()),
+    const rendered = renderScenario(
+        element,
+        { scenario: roundsOneRound, objects: [round, job] },
+        testBrowser(),
     );
+    onTestFinished(() => rendered[Symbol.dispose]());
 
     // find the round by its type and number
     await changed(element, () => element.textContent === "Round 1|Round 1", RENDER_MILLISECONDS);
