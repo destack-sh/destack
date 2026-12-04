@@ -970,15 +970,15 @@ test("end streams on newly served types", async () => {
     expect([first.done === false && first.value.complete, rest]).toEqual([true, []]);
 });
 
-test("answer replicated queries", async () => {
+test("refuse replicated calls without a home", async () => {
     // store a realm's row as a replica of a home it has no route to
     const world = testSimulation().environment("test");
     const { store, realm, realmId, owner } = await openRealms(world);
 
-    // answer the realm's query as its owner, and refuse renaming it, which its home does
+    // refuse the realm's query and renaming it, both of which only its home answers
     const caller = subjectContext(owner, realmId, { environment: world }).access();
     expect({
-        described: await store.query(caller, realm.call("describe", { id: realmId })),
+        described: await refusal(store.query(caller, realm.call("describe", { id: realmId }))),
         renamed: await refusal(
             store.mutate(caller, {
                 id: RequestId.create(world),
@@ -986,7 +986,11 @@ test("answer replicated queries", async () => {
             }),
         ),
     }).toEqual({
-        described: { title: "Atlas" },
+        described: [
+            "BAD_REQUEST",
+            "HOME_HANDLER_REQUIRED",
+            "handler of 'realm.describe' at the rows' home is required",
+        ],
         renamed: [
             "PRECONDITION_FAILED",
             "REPLICA_BLOCKED",

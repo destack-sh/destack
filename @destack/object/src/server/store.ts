@@ -3193,10 +3193,11 @@ export class ObjectStore {
         });
     }
 
-    /** Report whether an unhandled custom query of a replicated type runs at its rows' home. */
+    /** Report whether a query of a replicated type runs at its rows' home. */
     #isHomeQuery(object: ObjectType, method: Method): boolean {
+        // run a handled query here only over propagated rows, as only the chain brings all of them
         return (
-            method.handler === undefined &&
+            (method.handler === undefined || object.propagated === undefined) &&
             !method.mutates &&
             this.#queryable.some((replica) => replica.same(object)) &&
             !this.objects.some((served) => served.same(object))
