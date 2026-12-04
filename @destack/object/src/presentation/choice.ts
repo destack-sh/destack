@@ -1,6 +1,6 @@
 import type { Hue } from "@destack/style";
 import { type Localization, t } from "@destack/locale";
-import type { Moment } from "@destack/db";
+import type { ActionContext } from "../declare/template.ts";
 import type { JsonObject, JsonValue } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import type { Hit } from "../client/search.ts";
@@ -51,15 +51,15 @@ export const Choice = {
         return { value: null, title: localization.render(t.context("option")`No value`) };
     },
 
-    /** Read an object as a choice in a locale, as its type presents its row at a moment. */
+    /** Read an object as a choice in a locale, as its type presents its row where it shows. */
     object(
         type: ObjectType,
         reference: ObjectReference,
         row: JsonObject,
-        moment: Moment,
+        context: Pick<ActionContext, "subject" | "moment">,
         localization: Localization,
     ): Choice {
-        return { value: reference, ...type.appearance(row, moment, localization) };
+        return { value: reference, ...type.appearance(row, context, localization) };
     },
 
     /** Read a view's group as a choice in a locale: none, its referenced object, or its value. */
@@ -67,7 +67,7 @@ export const Choice = {
         type: ObjectType,
         view: ObjectView,
         group: ObjectGroup,
-        moment: Moment,
+        context: Pick<ActionContext, "subject" | "moment">,
         localization: Localization,
     ): Choice {
         // read the field the view groups by, and the type it refers to
@@ -80,7 +80,10 @@ export const Choice = {
         }
         // a referenced object, as its type presents it
         else if (group.object !== undefined && target !== undefined) {
-            return { value: group.value, ...target.appearance(group.object, moment, localization) };
+            return {
+                value: group.value,
+                ...target.appearance(group.object, context, localization),
+            };
         }
         // a value of the field
         else {
@@ -88,14 +91,14 @@ export const Choice = {
         }
     },
 
-    /** Read a search's hit as a choice in a locale, as it looks at a moment. */
+    /** Read a search's hit as a choice in a locale, as it looks where it shows. */
     hit(
         { type, reference, row, excerpt }: Hit,
-        moment: Moment,
+        context: Pick<ActionContext, "subject" | "moment">,
         localization: Localization,
     ): Choice {
         return {
-            ...Choice.object(type, reference, row, moment, localization),
+            ...Choice.object(type, reference, row, context, localization),
             ...(excerpt === undefined ? {} : { excerpt }),
         };
     },

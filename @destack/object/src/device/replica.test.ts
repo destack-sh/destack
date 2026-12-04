@@ -918,8 +918,8 @@ async function openParty() {
         ...ObjectSource.readOnly("a party's query"),
     };
     const query = ObjectCollection.each(source, objects, () => ({
-        now: environment.clock.now(),
-        timeZone: "UTC",
+        subject: undefined,
+        moment: { now: environment.clock.now(), timeZone: "UTC" },
     }));
 
     return { simulation, environment, party, query };

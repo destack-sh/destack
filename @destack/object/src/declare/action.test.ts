@@ -25,7 +25,7 @@ import { ActionCall } from "./call.ts";
 import type { ActionKeybindingDefinition } from "./keybinding.ts";
 import { Place } from "./place.ts";
 import { ActionDescription } from "./description.ts";
-import { type ActionContext, Template } from "./template.ts";
+import { ActionContext, Template } from "./template.ts";
 import {
     creating,
     current,
@@ -40,6 +40,7 @@ import {
     type VariablesOf,
 } from "./variable.ts";
 import type { CallInput } from "../method/index.ts";
+import type { ConditionOf } from "../query/index.ts";
 import type { ObjectType } from "../object/index.ts";
 import { definePackage } from "./package.ts";
 import { archivable, controlled, recoverable } from "../index.ts";
@@ -510,7 +511,9 @@ test("offer available actions", () => {
     const todo = { id: "ticket-1", title: "Write", state: "todo" };
     const started = { id: "ticket-2", title: "Ship", state: "started" };
     const names = (rows: readonly (typeof todo)[]) =>
-        ticket.actions(rows, [escalate], { now: 0, timeZone: "UTC" }).map((each) => each.name);
+        ticket
+            .actions(rows, [escalate], { subject: undefined, moment: { now: 0, timeZone: "UTC" } })
+            .map((each) => each.name);
 
     expect({
         todo: names([todo]),
@@ -697,6 +700,16 @@ test("give the person", async () => {
     );
 });
 
+test("find one's own", () => {
+    // find the reviews of the person, as a view's condition finds them
+    const where: ConditionOf<typeof review, typeof review> = { reviewer: { id: me.id } };
+
+    expect(ActionContext.bind(where, PERSON)).toEqual({ reviewer: { id: PERSON.subject.id } });
+    expect(() => ActionContext.bind(where, { ...PERSON, subject: undefined })).toThrow(
+        new TypeError("variable 'me' has no person: nobody is signed in"),
+    );
+});
+
 test("read selection and creation", () => {
     // select issues and projects in a list, inside a page of one issue
     const [one, two] = ["issue-1", "issue-2"].map((id) => issue.reference("device-1", id));
@@ -877,9 +890,7 @@ const team = defineObject(
 test("offer field setters", () => {
     // read the action setting a team's status
     const action = present(
-        team
-            .actions([{ id: "team-1" }], [], PERSON.moment)
-            .find(({ name }) => name === "team.setStatus"),
+        team.actions([{ id: "team-1" }], [], PERSON).find(({ name }) => name === "team.setStatus"),
         "the action setting a team's status",
     );
 
@@ -929,7 +940,7 @@ test("offer setters of a replicated type", () => {
 test("offer input setters", () => {
     // read the setters an issue offers, then each one by the input its update takes
     const offered = issue
-        .actions([{ id: "issue-1" }], [], PERSON.moment)
+        .actions([{ id: "issue-1" }], [], PERSON)
         .filter(({ name }) => name.startsWith("issue.set"))
         .map(({ name }) => name);
     const named = ["status", "project", "assignee"].map((input) => issue.setter(input).name);
@@ -1022,7 +1033,7 @@ test("offer by object state", () => {
         (method) => ({ update: method.update("write") }),
     );
     const names = (row: JsonObject) =>
-        page.actions([{ id: "page-1", ...row }], [], PERSON.moment).map(({ name }) => name);
+        page.actions([{ id: "page-1", ...row }], [], PERSON).map(({ name }) => name);
 
     expect({
         used: names({}),
@@ -1061,7 +1072,7 @@ test("offer preset actions", () => {
         owner,
     );
     const names = (declared: readonly Action[]) =>
-        team.actions([{ id: "team-1" }], declared, PERSON.moment).map((action) => action.name);
+        team.actions([{ id: "team-1" }], declared, PERSON).map((action) => action.name);
 
     // expect the edit beside both, and the methods every object takes
     expect([names([close]), names([rename])]).toEqual([

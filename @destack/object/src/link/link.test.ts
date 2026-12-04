@@ -109,10 +109,10 @@ test("link and unlink tasks", async () => {
 
 test("offer link actions", () => {
     // read the link actions a selected task offers
-    const moment = { now: 0, timeZone: "UTC" };
+    const context = { subject: undefined, moment: { now: 0, timeZone: "UTC" } };
     const row = { id: "task-1", scope: "space-1", title: "Design" };
     const offered = task
-        .actions([row], [], moment)
+        .actions([row], [], context)
         .filter((action) => action.call?.object === link)
         .map((action) => [action.name, action.title]);
 

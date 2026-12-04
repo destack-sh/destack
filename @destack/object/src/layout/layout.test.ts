@@ -107,9 +107,15 @@ test("extend list queries", () => {
     const top = { parentId: { isNull: true } };
 
     expect({
-        board: task.viewed(board, query, { now: 0, timeZone: "UTC" }),
-        list: task.viewed(list, query, { now: 0, timeZone: "UTC" }),
-        nested: task.viewed({ ...list, hasNested: true }, query, { now: 0, timeZone: "UTC" }),
+        board: task.viewed(board, query, {
+            subject: undefined,
+            moment: { now: 0, timeZone: "UTC" },
+        }),
+        list: task.viewed(list, query, { subject: undefined, moment: { now: 0, timeZone: "UTC" } }),
+        nested: task.viewed({ ...list, hasNested: true }, query, {
+            subject: undefined,
+            moment: { now: 0, timeZone: "UTC" },
+        }),
         calendar: ObjectLayout.query(
             { kind: "calendar", by: "dueAt" },
             query,

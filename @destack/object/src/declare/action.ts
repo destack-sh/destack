@@ -8,11 +8,11 @@ import {
 } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, mapValues, schema } from "@destack/schema";
-import type { Moment } from "@destack/db";
 import type { ObjectTypeReference } from "@destack/sync";
 import { Casing } from "../object/name.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { ActionCall } from "./call.ts";
+import type { ActionContext } from "./template.ts";
 import type { ActionDescription } from "./description.ts";
 import { ActionInput } from "./input.ts";
 import { ActionKeybinding, type ActionKeybindingDefinition } from "./keybinding.ts";
@@ -165,9 +165,9 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         return `${Casing.camel(type.name)}.${verb}`;
     }
 
-    /** Report whether the action applies to a row at a moment, by its call's condition. */
-    applies(row: JsonObject, moment: Moment): boolean {
-        return this.call?.applies(row, moment) ?? true;
+    /** Report whether the action applies to a row where it runs, by its call's condition. */
+    applies(row: JsonObject, context: Pick<ActionContext, "subject" | "moment">): boolean {
+        return this.call?.applies(row, context) ?? true;
     }
 
     /** Describe the action by its title, its keys, its inputs and the call it makes. */

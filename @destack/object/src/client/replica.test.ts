@@ -2011,7 +2011,7 @@ test("read with limited includes", async () => {
         { notebook, note },
         relations,
         (table) => database.snapshot().read(table),
-        () => ({ now: 0, timeZone: "UTC" }),
+        () => ({ subject: undefined, moment: { now: 0, timeZone: "UTC" } }),
     );
     const books = await queries.notebook.findMany({
         orderBy: { name: "asc" },
@@ -2127,7 +2127,7 @@ test("compute rollups in method reads as clients do", async () => {
         { notebook, note },
         relations,
         (table) => database.snapshot().read(table),
-        () => ({ now: 0, timeZone: "UTC" }),
+        () => ({ subject: undefined, moment: { now: 0, timeZone: "UTC" } }),
     );
 
     // read the same values in a method as clients do, leaving the trashed note out
