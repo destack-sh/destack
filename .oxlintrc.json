@@ -372,6 +372,11 @@
                     "description": "Prove who a principal is and keep the keys proving it."
                 },
                 {
+                    "directory": "@destack/installation",
+                    "name": "@destack/installation",
+                    "description": "Install packages in a space with their dependencies, and apply their resources, bindings and deployments."
+                },
+                {
                     "directory": "@destack/locale",
                     "name": "@destack/locale",
                     "description": "Localise messages and format numbers, money and dates for a person's language and region."
@@ -457,11 +462,6 @@
                     "description": "Attach comments, reactions, receipts, favourites, reviews and presence to any object, notifying mentioned and participating principals."
                 },
                 {
-                    "directory": "@destack/stack",
-                    "name": "@destack/stack",
-                    "description": "Declare and apply a space's stack: its installations, resources, bindings, deployments, routes, runs and transfers."
-                },
-                {
                     "directory": "@destack/style",
                     "name": "@destack/style",
                     "description": "Describe colors and styles as the web does, and style components with StyleX."
@@ -527,11 +527,6 @@
                     "description": "Run durable functions step by step as objects of the space they run in."
                 },
                 {
-                    "directory": "@platform/deployment",
-                    "name": "@platform/deployment",
-                    "description": "Deploy the platform Destack operates: its universe and managed machines on Cloudflare, or the local universe on this computer."
-                },
-                {
                     "directory": "@platform/distribution",
                     "name": "@platform/distribution",
                     "description": "Ship Destack: build, sign and publish the desktop, the CLI and the machine as one distribution, with the first-party releases it bundles."
@@ -547,9 +542,9 @@
                     "description": "Read about Destack on its website, documentation and blog at destack.sh."
                 },
                 {
-                    "directory": "@platform/stack",
-                    "name": "@platform/stack",
-                    "description": "Declare the platform Destack operates: its organization, its regions, and the stacks its spaces follow."
+                    "directory": "@platform/universe",
+                    "name": "@platform/universe",
+                    "description": "The universe Destack operates: its organization and regions, deployed on Cloudflare or this computer, and seeded as its operator."
                 },
                 {
                     "directory": "@destack/build/tests/fixture/library/source",
@@ -577,10 +572,6 @@
                 {
                     "directory": "@destack/machine/tests/fixture/regional",
                     "name": "@example/regional"
-                },
-                {
-                    "directory": "@destack/machine/tests/fixture/stack",
-                    "name": "@destack/machine-stack-fixture"
                 },
                 {
                     "directory": "@destack/machine/tests/fixture/start",
@@ -652,16 +643,14 @@
                 "@destack/view/src/test/browser.ts",
                 "@destack/view/src/test/inject.ts",
                 "@platform/brand/generate.ts",
-                "@platform/deployment/src/main.ts",
-                "@platform/deployment/src/universe/worker.ts",
                 "@platform/distribution/src/key/tests/bitwarden.ts",
                 "@platform/pricing/scripts/refresh.ts",
                 "@platform/site/build/main.ts",
                 "@platform/site/scripts/test-markdown.ts",
                 "@platform/site/scripts/generate-pricing.ts",
-                "@platform/site/scripts/generate-headword.ts",
                 "@platform/site/scripts/generate-icons.ts",
-                "@platform/site/scripts/generate-sky.ts"
+                "@platform/universe/src/main.ts",
+                "@platform/universe/src/universe/worker.ts"
             ],
             "roles": {
                 "@destack/access": "builtin",
@@ -682,6 +671,7 @@
                 "@destack/git": "library",
                 "@destack/icon": "library",
                 "@destack/identity": "builtin",
+                "@destack/installation": "builtin",
                 "@destack/locale": "builtin",
                 "@destack/machine": "builtin",
                 "@destack/mail": "library",
@@ -699,7 +689,6 @@
                 "@destack/setting": "builtin",
                 "@destack/shader": "library",
                 "@destack/social": "builtin",
-                "@destack/stack": "builtin",
                 "@destack/style": "library",
                 "@destack/sync": "builtin",
                 "@destack/telemetry": "builtin",
@@ -713,11 +702,10 @@
                 "@destack/vault": "builtin",
                 "@destack/view": "library",
                 "@destack/workflow": "builtin",
-                "@platform/deployment": "library",
                 "@platform/distribution": "library",
                 "@platform/pricing": "library",
                 "@platform/site": "app",
-                "@platform/stack": "library",
+                "@platform/universe": "library",
                 "@example/build-library": "library",
                 "@example/build-member-application": "library",
                 "@example/build-member-library": "library",
@@ -727,7 +715,6 @@
                 "@example/journal": "app",
                 "@example/mention": "app",
                 "@example/regional": "app",
-                "@destack/machine-stack-fixture": "library",
                 "@destack/machine-start-fixture": "app",
                 "@example/greeter": "app",
                 "@example/notebooks": "app",
