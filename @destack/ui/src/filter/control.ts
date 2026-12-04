@@ -1,4 +1,4 @@
-import { Condition, type JsonCondition, Predicate } from "@destack/db";
+import { Condition, type JsonCondition, Moment, Predicate } from "@destack/db";
 import { type Localization, t } from "@destack/locale";
 import {
     type ActionValue,
@@ -503,7 +503,10 @@ export function matchesFilter(
 ): boolean {
     // decide it by the fields the row and the condition have
     const fields = new Set([...Object.keys(row), ...fieldsOf(where)]);
-    const predicate = Condition.resolve(Condition.at(where, moment), fields);
+    const predicate = Condition.resolve(
+        Condition.bind(where, (name) => Moment.read(moment, name)),
+        fields,
+    );
     const columns = Object.fromEntries([...fields].map((name) => [name, row[name] ?? null]));
 
     return Predicate.matches(Predicate.compile(predicate), columns);
