@@ -1,0 +1,76 @@
+import { expect, refusal, test } from "@destack/test";
+import { Site } from "./site.ts";
+
+test("plan routes by their files", () => {
+    expect(
+        Site.routes("https://example.test", {
+            paths: ["/", "/blog/hello/"],
+            notFound: "/404",
+            endpoints: ["/sitemap.xml", "/.well-known/security.txt"],
+        }),
+    ).toEqual([
+        { url: "https://example.test/", path: "index.html", kind: "page" },
+        { url: "https://example.test/blog/hello/", path: "blog/hello/index.html", kind: "page" },
+        { url: "https://example.test/404", path: "404.html", kind: "missing" },
+        { url: "https://example.test/sitemap.xml", path: "sitemap.xml", kind: "endpoint" },
+        {
+            url: "https://example.test/.well-known/security.txt",
+            path: ".well-known/security.txt",
+            kind: "endpoint",
+        },
+    ]);
+});
+
+test("refuse conflicting routes", async () => {
+    const refusals = await Promise.all(
+        [
+            { paths: ["/notes/../about"], endpoints: [] },
+            { paths: ["/about", "/about/"], endpoints: [] },
+        ].map((routes) => refusal(() => Site.routes("https://example.test", routes))),
+    );
+
+    expect(refusals).toEqual([
+        [
+            "BAD_REQUEST",
+            "ROUTE_INVALID",
+            "path '/notes/../about' is invalid: must be a canonical URL path",
+        ],
+        [
+            "BAD_REQUEST",
+            "PAGE_INVALID",
+            "prerender route set is invalid: the routes produce duplicate files",
+        ],
+    ]);
+});
+
+test("resolve trailing slashes", () => {
+    // answer paths over a site's pages, a page by its name and a public file
+    const files = new Set(["/index.html", "/about.html", "/docs/index.html", "/app.js"]);
+    const site = new Site((path) => (files.has(path) ? path : undefined));
+
+    expect(
+        Object.fromEntries(
+            [
+                "/",
+                "/about",
+                "/about.html",
+                "/about/",
+                "/docs",
+                "/docs/",
+                "/docs/index.html",
+                "/app.js",
+                "/nowhere",
+            ].map((path) => [path, site.resolve(path)]),
+        ),
+    ).toEqual({
+        "/": { kind: "file", path: "/index.html", file: "/index.html" },
+        "/about": { kind: "file", path: "/about.html", file: "/about.html" },
+        "/about.html": { kind: "redirect", path: "/about" },
+        "/about/": { kind: "redirect", path: "/about" },
+        "/docs": { kind: "redirect", path: "/docs/" },
+        "/docs/": { kind: "file", path: "/docs/index.html", file: "/docs/index.html" },
+        "/docs/index.html": { kind: "redirect", path: "/docs/" },
+        "/app.js": { kind: "file", path: "/app.js", file: "/app.js" },
+        "/nowhere": undefined,
+    });
+});

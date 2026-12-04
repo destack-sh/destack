@@ -62,7 +62,7 @@ export type ViewDeclaration = schema.Infer<typeof ViewDeclaration>;
 /** The view declaration kind, described as builds index a view's declaration. */
 export const VIEW_KIND = defineKind({ name: "view", description: ViewDeclaration });
 
-/** How a view renders: in the browser, prerendered at build, or per request on the server. */
+/** How a view renders: in the browser after its server render, or prerendered at build. */
 export type ViewRender =
     | {
           /** Rendered by the browser from the view's mount module. */
@@ -79,10 +79,6 @@ export type ViewRender =
           readonly document?: () => Promise<{ readonly default: Component }>;
           /** Load the module of its paths, not-found path and endpoints, on the server. */
           readonly pages: () => Promise<StaticSite>;
-      }
-    | {
-          /** Rendered per request by the package's workload, as the visitor. */
-          readonly mode: "server";
       };
 
 /** A static view's site: its paths, its not-found page and its endpoints. */

@@ -3,6 +3,7 @@ import { DeclarationName, OriginPath } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { ViewError } from "../error/error.ts";
+import type { PageHead } from "./render.ts";
 
 /** A scope: the universe, or an identifier such as `space-<uuid>`. */
 const SCOPE_SEGMENT =
@@ -122,18 +123,13 @@ export const ViewContext = Object.assign(viewContext, {
     },
 
     /** Write the document mounting a view. */
-    document(
-        context: ViewContext,
-        entry: string,
-        stylesheets: readonly string[],
-        preloads: readonly string[],
-    ): Response {
-        // escape the context for its script element, and link the stylesheets below the base
+    document(context: ViewContext, head: Omit<PageHead, "context">): Response {
+        // escape the context for its script element, and link the stylesheets and preloads
         const json = JSON.stringify(viewContext.parse(context)).replaceAll("<", "\\u003c");
-        const links = stylesheets.map(
-            (stylesheet) => `<link rel="stylesheet" href="${context.base}/${stylesheet}">\n`,
+        const links = head.stylesheets.map((href) => `<link rel="stylesheet" href="${href}">\n`);
+        const preloaded = head.preloads.map(
+            (href) => `<link rel="modulepreload" href="${href}">\n`,
         );
-        const preloaded = preloads.map((module) => `<link rel="modulepreload" href="${module}">\n`);
         const html = `<!doctype html>
 <html>
 <head>
@@ -142,7 +138,7 @@ export const ViewContext = Object.assign(viewContext, {
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>
-${links.join("")}${preloaded.join("")}<script type="module" src="${entry}"></script>
+${links.join("")}${preloaded.join("")}<script type="module" src="${head.script}"></script>
 </head>
 <body></body>
 </html>

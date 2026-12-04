@@ -221,12 +221,11 @@ class PreviewPage {
         const build = present(this.#build, "the preview page's build");
         // answer the document
         if (pathname === OriginPath.preview) {
-            return ViewContext.document(
-                build.context,
-                build.entry,
-                build.stylesheets,
-                build.preloads,
-            );
+            return ViewContext.document(build.context, {
+                script: build.entry,
+                stylesheets: build.stylesheets.map((path) => `${build.context.base}/${path}`),
+                preloads: build.preloads,
+            });
         }
         // answer a module
         else if (pathname.startsWith(build.resolution.prefixes.modules)) {
