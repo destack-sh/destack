@@ -42,6 +42,15 @@ export const Tenancy = schema.enum(TENANCIES);
 /** Where a space's work runs. */
 export type Tenancy = schema.Infer<typeof Tenancy>;
 
+/** The resources an account's plan limits a space's use of. */
+export const SPACE_RESOURCES = ["database", "bucket", "compute", "network"] as const;
+
+/** A resource an account's plan limits a space's use of. */
+export type SpaceResource = (typeof SPACE_RESOURCES)[number];
+
+/** The reasons a space waits on: its placement replicating or a move, or its plan replicating. */
+export const SPACE_WAITING = ["Unplaced", "Moving", "Cancelled", "Pending"] as const;
+
 /** The longest space title, in characters: a line of a sidebar with room to spare. */
 const TITLE_LENGTH = 128;
 
@@ -63,6 +72,10 @@ export const space = defineObject(
             home: field.json(Home),
             /** Where a person chose the space's work runs, absent to keep it on its machine. */
             tenancy: field.enum(TENANCIES).optional(),
+            /** The resources whose entitlement the space exceeds, with why. */
+            exceeded: field
+                .json(schema.partialRecord(schema.enum(SPACE_RESOURCES), schema.string()))
+                .default({}),
         },
         indexes: { name: { on: ["name"], across: () => account, renamed: "former" } },
         presentable: { card: ["name", "tenancy"] },
@@ -116,7 +129,11 @@ export const space = defineObject(
             elevated: { delete: sudo, rotate: sudo },
             suspended: ["read", "list", "update", "manage"],
         },
-        traits: [controlled(), shareable({ isPublic: true }), suspendable({ by: "update" })],
+        traits: [
+            controlled({ waiting: SPACE_WAITING }),
+            shareable({ isPublic: true }),
+            suspendable({ by: "update" }),
+        ],
     },
     (method) => ({
         list: method.list("list"),
@@ -159,12 +176,6 @@ export const space = defineObject(
 ).implement({ methods: { rename: (call) => call.update({ name: call.input.name }) } });
 /** A space row in the space's database. */
 export type Space = SelectRecord<typeof space.table>;
-
-/** The resources whose use sets a space's conditions, each a condition of its name. */
-export const SPACE_RESOURCES = ["database", "bucket", "compute", "network"] as const;
-
-/** A resource whose use sets a space's condition. */
-export type SpaceResource = (typeof SPACE_RESOURCES)[number];
 
 /** The resources whose exceeded entitlement throttles a space's requests. */
 export const THROTTLED_RESOURCES = [
@@ -270,24 +281,19 @@ export const Space = {
         );
     },
 
-    /** Report whether a space's entitlement to a resource is exceeded. */
-    isExceeded(row: Pick<Space, "conditions">, resource: SpaceResource): boolean {
-        return row.conditions[resource]?.status === "false";
-    },
-
     /** Find the first exceeded resource that throttles a space's requests, absent when none is. */
-    throttled(row: Pick<Space, "conditions">): SpaceResource | undefined {
-        return THROTTLED_RESOURCES.find((resource) => Space.isExceeded(row, resource));
+    throttled(row: Pick<Space, "exceeded">): SpaceResource | undefined {
+        return THROTTLED_RESOURCES.find((resource) => row.exceeded[resource] !== undefined);
     },
 
-    /** Refuse a resource use beyond a space's entitlement, with the condition's message. */
-    requireWithin(row: Pick<Space, "id" | "conditions">, resource: SpaceResource): void {
-        // refuse an exceeded resource with its condition's message
-        if (Space.isExceeded(row, resource)) {
-            const { message } = present(row.conditions[resource], `the ${resource} condition`);
+    /** Refuse a resource use beyond a space's entitlement, with why it is exceeded. */
+    requireWithin(row: Pick<Space, "id" | "exceeded">, resource: SpaceResource): void {
+        // refuse an exceeded resource with why it is exceeded
+        const exceeded = row.exceeded[resource];
+        if (exceeded !== undefined) {
             throw AccountError.of(
                 "ENTITLEMENT_EXHAUSTED",
-                `space '${row.id}' exceeds its entitlement: ${message}`,
+                `space '${row.id}' exceeds its entitlement: '${exceeded}'`,
             );
         }
     },
