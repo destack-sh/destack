@@ -4,6 +4,7 @@ import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
 import {
+    type Accessor,
     type JSX,
     Loading,
     Show,
@@ -46,6 +47,21 @@ export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
     );
 }
 
+/** The properties of an object's title. */
+export interface ObjectTitleProperties {
+    /** The object. */
+    readonly reference: ObjectReference;
+}
+
+/** Render an object's title as its type presents it, such as a comment's author. */
+export function ObjectTitle(properties: ObjectTitleProperties): JSX.Element {
+    return (
+        <Loading>
+            <Titled reference={properties.reference} />
+        </Loading>
+    );
+}
+
 /** Render an object as its type presents it now, without initials where it is unread. */
 function Found(properties: {
     /** The object. */
@@ -53,25 +69,40 @@ function Found(properties: {
     /** How large it shows. */
     readonly size: AvatarSize | undefined;
 }): JSX.Element {
-    // follow the object by its reference alone, as a subject's relation is no part of it
-    const locale = useLocale();
-    const context = useActionContext();
-    const { packageId, type, scope, id } = untrack(() => properties.reference);
-    const reference = { packageId, type, scope, id };
-    const found = useObject(() => reference);
-
-    // read its title and color as its type presents it
-    const choice = () => {
-        const object = found();
-
-        return object === undefined
-            ? undefined
-            : Choice.object(object.type, reference, object.row, context(), locale);
-    };
+    const choice = usePresented(properties.reference);
 
     return (
         <Avatar size={properties.size} color={choice()?.color}>
             <AvatarFallback>{Avatar.initials(choice()?.title ?? "")}</AvatarFallback>
         </Avatar>
     );
+}
+
+/** Render an object's title as its type presents it now, nothing where it is unread. */
+function Titled(properties: {
+    /** The object. */
+    readonly reference: ObjectReference;
+}): JSX.Element {
+    const choice = usePresented(properties.reference);
+
+    return <span data-slot="object-title">{choice()?.title}</span>;
+}
+
+/** Follow how an object's type presents it now, absent while it is unread. */
+function usePresented(given: ObjectReference): Accessor<Choice | undefined> {
+    // follow the object by its reference alone, as a subject's relation is no part of it
+    const locale = useLocale();
+    const context = useActionContext();
+    const { packageId, type, scope, id } = untrack(() => given);
+    const reference = { packageId, type, scope, id };
+    const found = useObject(() => reference);
+
+    // read its title and color as its type presents it
+    return () => {
+        const object = found();
+
+        return object === undefined
+            ? undefined
+            : Choice.object(object.type, reference, object.row, context(), locale);
+    };
 }

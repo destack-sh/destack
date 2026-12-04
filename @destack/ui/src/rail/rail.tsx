@@ -1,9 +1,9 @@
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { media } from "@destack/style/media.stylex";
-import { type JSX, omit, untrack } from "@destack/view";
+import { createUniqueId, type JSX, omit, Show, untrack } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import {
@@ -51,8 +51,32 @@ const styles = style.create({
         overflowY: "auto",
         scrollbarWidth: "none",
     },
+    footer: {
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: space[1],
+        paddingInline: space[2],
+    },
     item: {
         position: "relative",
+    },
+    // sit on the mark's corner, small enough to leave the mark readable
+    count: {
+        position: "absolute",
+        insetBlockStart: 0,
+        insetInlineEnd: 0,
+        boxSizing: "border-box",
+        minInlineSize: space[4],
+        blockSize: space[4],
+        paddingInline: space[1],
+        borderRadius: radius.full,
+        backgroundColor: swatch.accentSolid,
+        color: swatch.accentLabel,
+        lineHeight: space[4],
+        fontWeight: weight.semibold,
+        fontVariantNumeric: "tabular-nums",
+        textAlign: "center",
     },
     shown: {
         "::before": {
@@ -85,6 +109,11 @@ export function RailContent(properties: RailElementProperties<HTMLDivElement>): 
     return renderElement("div", "rail-content", properties, styles.content);
 }
 
+/** Render the places at a rail's foot, such as settings and the person's account. */
+export function RailFooter(properties: RailElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "rail-footer", properties, styles.footer);
+}
+
 /** The properties of a rail's place: a link or button named by its label, marked while shown. */
 export type RailItemProperties = Omit<ButtonProperties, "isIconOnly" | "variant" | "size"> & {
     /** The place's name, which its hint shows. */
@@ -93,12 +122,16 @@ export type RailItemProperties = Omit<ButtonProperties, "isIconOnly" | "variant"
     readonly href?: string | undefined;
     /** Whether the place is shown. */
     readonly active?: boolean | undefined;
+    /** How many things wait for the person there, such as unread notifications, none for none. */
+    readonly count?: number | undefined;
 };
 
 /** Render a place of a rail as its mark, named in a hint beside the rail and marked while shown. */
 export function RailItem(properties: RailItemProperties): JSX.Element {
     // render a link for an address, else a button
-    const rest = omit(properties, "active", "xstyle", "href");
+    const rest = omit(properties, "active", "xstyle", "href", "count", "children");
+    const countId = createUniqueId();
+    const isCounted = () => (properties.count ?? 0) > 0;
     const link =
         untrack(() => properties.href) === undefined
             ? {}
@@ -120,6 +153,7 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                         size="lg"
                         aria-current={properties.active === true ? "page" : undefined}
                         {...mergeProperties(attributes, rest)}
+                        aria-describedby={isCounted() ? countId : undefined}
                         data-slot="rail-item"
                         xstyle={[
                             text.lg,
@@ -127,7 +161,20 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                             properties.active === true && [state.current, styles.shown],
                             properties.xstyle,
                         ]}
-                    />
+                    >
+                        {properties.children}
+
+                        {/* Count */}
+                        <Show when={isCounted()}>
+                            <span
+                                id={countId}
+                                data-slot="rail-count"
+                                {...style.attrs(text.xs, styles.count)}
+                            >
+                                {properties.count}
+                            </span>
+                        </Show>
+                    </Button>
                 )}
             />
 

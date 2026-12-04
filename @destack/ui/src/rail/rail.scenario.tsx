@@ -1,4 +1,5 @@
 import checkSquare from "@destack/icon/phosphor/check-square";
+import gear from "@destack/icon/phosphor/gear";
 import house from "@destack/icon/phosphor/house";
 import notebook from "@destack/icon/phosphor/notebook";
 import { t } from "@destack/locale";
@@ -15,7 +16,7 @@ import {
     SidebarMenuItem,
     SidebarProvider,
 } from "../sidebar/index.ts";
-import { Rail, RailContent, RailItem } from "./rail.tsx";
+import { Rail, RailContent, RailFooter, RailItem } from "./rail.tsx";
 
 /** A space's apps down a rail, its tasks shown. */
 export const railApps = defineScenario({
@@ -35,6 +36,30 @@ export const railApps = defineScenario({
                     <Icon icon={notebook} />
                 </RailItem>
             </RailContent>
+        </Rail>
+    ),
+});
+
+/** A space's rail: its apps, Home counting what needs the person, and settings at its foot. */
+export const railCounted = defineScenario({
+    of: Rail,
+    name: "counted",
+    description: t`A space's rail with what needs the person counted on Home, and settings at its foot.`,
+    render: () => (
+        <Rail aria-label="Apps">
+            <RailContent>
+                <RailItem aria-label="Home" count={3}>
+                    <Icon icon={house} />
+                </RailItem>
+                <RailItem aria-label="Tasks" active>
+                    <Icon icon={checkSquare} />
+                </RailItem>
+            </RailContent>
+            <RailFooter>
+                <RailItem aria-label="Settings">
+                    <Icon icon={gear} />
+                </RailItem>
+            </RailFooter>
         </Rail>
     ),
 });
