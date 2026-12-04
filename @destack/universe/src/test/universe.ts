@@ -16,8 +16,7 @@ import {
     TestBrowser,
     OPERATOR_EMAIL,
     PersonSignIn,
-    PLATFORM_STACK,
-    STACKS,
+    HOME,
     TestPerson,
     PLATFORM_HANDLE,
 } from "@destack/account/test";
@@ -32,8 +31,7 @@ import {
     type AccountReference,
     type RegionCode,
     machine,
-    space,
-    type StackRelease,
+    type Home,
     Region,
 } from "@destack/account/object";
 import { AccessContext, Caller, principal } from "@destack/access";
@@ -120,10 +118,8 @@ export interface TestUniverseOptions {
     readonly distribution?: UniverseOptions["distribution"];
     /** The builds of the distribution's releases, none by default. */
     readonly layer?: UniverseOptions["layer"];
-    /** The stacks its spaces are born with, the account test fixture's by default. */
-    readonly stacks?: UniverseDefinition["platform"]["stacks"];
-    /** The stack the platform's home runs, the account fixture's by default. */
-    readonly home?: StackRelease;
+    /** The app every space installs, the account fixture's by default. */
+    readonly home?: Home;
     /** The migrated database it starts over, which the caller closes, a new one by default. */
     readonly storage?: TestDatabase;
     /** The keys and sign-ins a template wrote over the given database, new ones by default. */
@@ -317,9 +313,8 @@ export class TestUniverse implements AsyncDisposable {
                 clients: [],
                 handle: PLATFORM_HANDLE,
                 domains: [],
-                home: options.home ?? PLATFORM_STACK,
+                home: options.home ?? HOME,
                 hostnames: [],
-                stacks: options.stacks ?? STACKS,
                 machines: declared,
             },
         };
@@ -561,19 +556,6 @@ export class TestUniverse implements AsyncDisposable {
                 });
             }),
         );
-    }
-
-    /** Move a space to another stack as the platform does, which its machine then applies. */
-    async upgrade(
-        target: { readonly accountId: Identifier<"account">; readonly id: Identifier<"space"> },
-        stack: StackRelease,
-    ): Promise<void> {
-        const { store } = this.universe;
-        const now = this.clock.now();
-        await store.mutate(store.as(space, now), {
-            id: RequestId.create(store.environment),
-            calls: [space.call("upgrade", { ...target, stack })],
-        });
     }
 
     /** Approve a sign-in at the issuer as a person stepped up, answering where it sends back. */

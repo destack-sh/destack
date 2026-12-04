@@ -33,7 +33,7 @@ import {
     type CallKey,
     type Fetch,
     PackageMount,
-    ReleaseSelection,
+    ReleaseSource,
     Shape,
     tablesOf,
 } from "@destack/object";
@@ -255,7 +255,7 @@ export class Universe implements AsyncDisposable {
                     registry,
                     home,
                     packageId,
-                    ReleaseSelection.of(named),
+                    ReleaseSource.of(named),
                 );
                 const mount = await directory.package(home, registryPackage.id, clock.now());
                 const builds = `${mount}${registryPackage.mounts.builds.path}`;
@@ -322,7 +322,7 @@ export class Universe implements AsyncDisposable {
             accountServer({
                 universe: options.origin,
                 resolver: new DnsOverHttps((request) => network.fetch(request)),
-                stacks: definition.platform.stacks,
+                home: definition.platform.home,
                 signIn: signIn.promise,
                 entitlement,
                 entitlementWatches: Entitlement.watches,
@@ -475,7 +475,7 @@ export class Universe implements AsyncDisposable {
                     ...implementation,
                     hibernation: connections.hibernation,
                     environment: options.environment,
-                    health: new Health(implementation.package.name),
+                    health: new Health(implementation.package.name, options.environment.telemetry),
                     resources: new ResourceContext(),
                     authenticate: async (request) => {
                         // take a bearer token, else the session of the universe's own pages at the issuer's package
