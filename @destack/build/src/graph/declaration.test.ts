@@ -75,11 +75,11 @@ test("derive kind member symbols", () => {
             {
                 relationships: [
                     {
-                        kind: "presents",
+                        kind: "opens",
                         symbol: { packageId: app.id, kind: "object", name: "note" },
                     },
                     {
-                        kind: "presents",
+                        kind: "opens",
                         symbol: { packageId: library.id, kind: "object", name: "tag" },
                     },
                 ],
@@ -209,12 +209,12 @@ test("derive kind member symbols", () => {
                 {
                     from: at("src/view.ts#editor:view:editor"),
                     to: at("src/note.ts#Note:object:note"),
-                    kind: "presents",
+                    kind: "opens",
                 },
                 {
                     from: at("src/view.ts#editor:view:editor"),
                     to: `${library.id}/src/tag.ts#Tag:object:tag`,
-                    kind: "presents",
+                    kind: "opens",
                 },
                 {
                     from: at("src/view.ts#rename:command:rename"),
