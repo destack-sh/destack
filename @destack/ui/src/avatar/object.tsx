@@ -1,4 +1,3 @@
-import { Moment } from "@destack/db";
 import userCircleDashedIcon from "@destack/icon/phosphor/user-circle-dashed";
 import { Choice } from "@destack/object";
 import * as style from "@destack/style";
@@ -9,7 +8,7 @@ import {
     Loading,
     Show,
     untrack,
-    useEnvironment,
+    useActionContext,
     useLocale,
     useObject,
 } from "@destack/view";
@@ -56,7 +55,7 @@ function Found(properties: {
 }): JSX.Element {
     // follow the object by its reference alone, as a subject's relation is no part of it
     const locale = useLocale();
-    const environment = useEnvironment();
+    const context = useActionContext();
     const { packageId, type, scope, id } = untrack(() => properties.reference);
     const reference = { packageId, type, scope, id };
     const found = useObject(() => reference);
@@ -67,7 +66,7 @@ function Found(properties: {
 
         return object === undefined
             ? undefined
-            : Choice.object(object.type, reference, object.row, Moment.of(environment), locale);
+            : Choice.object(object.type, reference, object.row, context(), locale);
     };
 
     return (
