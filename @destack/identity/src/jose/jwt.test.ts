@@ -156,7 +156,7 @@ test("check claims at check time", async () => {
         audience: [
             "UNAUTHORIZED",
             "AUDIENCE_UNAUTHENTICATED",
-            "authentication required: the token is for another audience",
+            "authentication required: the token is for 'one', 'two', not 'three'",
         ],
     });
 });

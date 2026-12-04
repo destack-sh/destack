@@ -152,7 +152,7 @@ export const Jwt = {
         } else if (audiences !== undefined && !named.some((each) => audiences.includes(each))) {
             throw IdentityError.of(
                 "AUDIENCE_UNAUTHENTICATED",
-                "authentication required: the token is for another audience",
+                `authentication required: the token is for '${named.join("', '")}', not '${audiences.join("', '")}'`,
             );
         } else if (options.subject !== undefined && claims.sub !== options.subject) {
             throw IdentityError.of(
