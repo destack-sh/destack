@@ -6,16 +6,18 @@ Install packages in a space with their dependencies, and apply their resources, 
 
 `@destack/installation` runs a space's installations: packages that follow releases, reviewed plans, builds and deployments.
 
-1. **Installations**: install a package in a space as an `installation` row, and its dependencies with it.
-2. **Plans**: apply the resources a package declares, and approve the plans that need it.
-3. **Builds**: compile a package from a commit as a `build`, and push its image.
-4. **Deployments**: switch the `installation-revision`s a space serves together in a `deployment`.
+1. **Installations**: install a package in a space as an `installation` row.
+2. **Dependencies**: install what an installation requires as `automatic` installations, and remove what nothing requires.
+3. **Plans**: apply the resources a package declares, and approve the plans that need it.
+4. **Builds**: compile a package from a commit as a `build`, and push its image.
+5. **Deployments**: switch the `installation-revision`s a space serves together in a `deployment`.
+
+## Reference
 
 ### Installations
 
-An `installation` is a package installed in a space, and a `route` a path under a domain it serves.
-A space has one installation per package.
-Each space installs its Home at its creation, and only deleting the space removes it.
+An `installation` is a package installed in a space, and a space has one installation per package.
+This installs the distribution's release of a package, and its dependencies with it.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -40,23 +42,25 @@ export async function install(
 }
 ```
 
-| Field         | What it is                                                            |
-| ------------- | --------------------------------------------------------------------- |
-| `name`        | the installation's URL name, the package name by default              |
-| `source`      | where its code comes from: the distribution, a release, a channel, a build, a checkout |
-| `kind`        | how it came to be: `manual`, or `automatic` for another that requires it |
-| `bindings`    | the targets it selects for its package's declarations                 |
-| `status`      | whether it serves requests                                            |
-| `compute`     | its workloads' compute settings                                       |
-| `allowed`     | the optional capabilities approved at its request                     |
-| `directories` | the directories its `files` capability may use                        |
-| `parent`      | the installation of its space it is browsable below                   |
+An installation's `source` says where its code comes from.
+
+| `source.kind`  | What the installation runs                                        |
+| -------------- | ----------------------------------------------------------------- |
+| `distribution` | the release the machine's distribution ships, moving with Destack |
+| `channel`      | the release a channel such as `latest` points at, moving with it  |
+| `release`      | one release of the package, by version                            |
+| `build`        | a build of its space                                              |
+| `checkout`     | a computer's working tree, live                                   |
 
 ### Dependencies
 
-An installation's revision requires the installable packages its build's manifest requires.
-The space installs each missing one as `automatic`, and uninstalls an `automatic` one nothing requires any more.
-A package the machine ships installs at the machine's release, and refuses an application whose range excludes it.
+The space installs the packages an installation's build requires, starting from its `manual` installations.
+
+- **Missing**: the space installs a required package as `automatic`, at the machine's release.
+- **Protocol**: a required protocol, such as `@destack/registry`, installs the package serving it, such as the forge.
+- **Unrequired**: the space removes an `automatic` installation nothing requires any more.
+- **Excluded**: the space refuses an application whose range excludes the machine's release.
+- **Home**: the space installs its Home when it is created, and only deleting the space removes it.
 
 ### Plans
 
@@ -113,7 +117,8 @@ export async function buildCommit(
 
 ### Deployments
 
-`installation.reconcile` targets a build of the space, or the build of what the installation follows, and applies what its plan allows.
+`installation.reconcile` targets a build of the space, or the build of what the installation follows.
+The space then applies each targeted revision as far as its plan allows.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -137,19 +142,19 @@ export async function deployBuild(
 
 Resources declared in code and applied as plans follow Pulumi.
 
-| Pulumi                 | `@destack/installation`   | Difference                                                 |
-| ---------------------- | ------------------ | ---------------------------------------------------------- |
-| a stack                | a space            | Each installation applies its package's resources.         |
-| `pulumi preview`, `up` | installation plans | Each step has a risk, and risky plans wait for approval.   |
-| package versions       | releases and tags  | Tags resolve to versions, as npm's dist-tags do.           |
-| none                   | the deployment     | Switches every installation's revision in one transaction. |
+| Pulumi                 | `@destack/installation` | Difference                                                 |
+| ---------------------- | ----------------------- | ---------------------------------------------------------- |
+| a stack                | a space                 | Each installation applies its package's resources.         |
+| `pulumi preview`, `up` | installation plans      | Each step has a risk, and risky plans wait for approval.   |
+| package versions       | releases and tags       | Tags resolve to versions, as npm's dist-tags do.           |
+| none                   | the deployment          | Switches every installation's revision in one transaction. |
 
 ### apt
 
 Dependencies follow apt's manual and automatic packages.
 
-| apt                            | `@destack/installation`               | Difference                                     |
-| ------------------------------ | ------------------------------ | ---------------------------------------------- |
-| a manually installed package   | a `manual` installation        | Resolution walks from these.                   |
-| an automatically installed one | an `automatic` installation    | Removed once nothing requires it.              |
-| `Essential: yes`               | the space's Home               | Only deleting the space removes it.            |
+| apt                            | `@destack/installation`     | Difference                          |
+| ------------------------------ | --------------------------- | ----------------------------------- |
+| a manually installed package   | a `manual` installation     | Resolution walks from these.        |
+| an automatically installed one | an `automatic` installation | Removed once nothing requires it.   |
+| `Essential: yes`               | the space's Home            | Only deleting the space removes it. |
