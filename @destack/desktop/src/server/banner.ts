@@ -1,4 +1,4 @@
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import type { Device } from "@destack/machine/device";
 import type { Workbench } from "../workload/workbench.ts";
 import { Subscription } from "@destack/object/client";
