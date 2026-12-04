@@ -92,13 +92,21 @@ export const devCommand: CommandBody = {
             });
         }
 
-        // point the sandbox's installation at the checkout, else install it following the checkout
+        // point the installation at the checkout, else install one in the sandbox following it
         const selection = {
             kind: "checkout",
             machine: checkout.machine,
             checkout: checkout.id,
         } as const;
         if (installed !== undefined) {
+            // take the selection from a declaration managing it, then select the checkout
+            if (installed.managerInstallationId !== null) {
+                await stack.installation.detach({
+                    scope: spaceId,
+                    id: installed.id,
+                    fields: ["selection"],
+                });
+            }
             const current = await stack.installation.get({ scope: spaceId, id: installed.id });
             await stack.installation.update({
                 scope: spaceId,
