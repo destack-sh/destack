@@ -3,7 +3,7 @@ import { argument, plural, t } from "@destack/locale";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { orderable, recoverable } from "../trait/index.ts";
-import { ObjectView, ViewName } from "./view.ts";
+import { ObjectView, ObjectViewName } from "./view.ts";
 
 /** A view people saved in a space: one type's objects, replacing the declared view of its name. */
 export const objectView = defineObject(
@@ -16,7 +16,7 @@ export const objectView = defineObject(
             /** The type whose objects the view shows. */
             of: field.type().immutable(),
             /** The view's name, which a declared view of the same name yields to. */
-            name: field.string(ViewName).immutable(),
+            name: field.string(ObjectViewName).immutable(),
             /** What the view shows and how, as a declared view of the same name writes it. */
             view: field.json(ObjectView.stored),
         },

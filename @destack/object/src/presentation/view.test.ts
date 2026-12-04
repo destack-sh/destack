@@ -1,5 +1,6 @@
+import { t } from "@destack/locale";
 import { expect, test } from "@destack/test";
-import { ObjectGroup } from "./view.ts";
+import { ObjectGroup, ObjectView, ObjectViewArrangement } from "./view.ts";
 
 test("key groups apart by value", () => {
     // tell a missing value, a text and a number apart, even where they print alike
@@ -28,4 +29,28 @@ test("refuse a next row the group does not have", () => {
     expect(() => ObjectGroup.after(group, "a", "z")).toThrow(
         new TypeError("row 'z' is missing: the group has no such row"),
     );
+});
+
+test("arrange a view in place of its own arrangement", () => {
+    // read the view's own arrangement, then a person's without grouping or folds
+    const view = ObjectView.parse({
+        name: "active",
+        title: t`Active`,
+        where: { status: "todo" },
+        groupBy: "status",
+        collapsed: ['"done"'],
+        layout: { kind: "list" },
+    });
+    const own = ObjectViewArrangement.of(view);
+    const person = { layout: { kind: "table" } } satisfies ObjectViewArrangement;
+
+    // keep the view as it is under its own, and drop its grouping and folds under the person's
+    expect(own).toEqual({ groupBy: "status", collapsed: ['"done"'], layout: { kind: "list" } });
+    expect(ObjectViewArrangement.apply(view, own)).toEqual(view);
+    expect(ObjectViewArrangement.apply(view, person)).toEqual({
+        name: "active",
+        title: view.title,
+        where: { status: "todo" },
+        layout: { kind: "table" },
+    });
 });

@@ -6,15 +6,15 @@ import { type JsonObject, schema } from "@destack/schema";
 import { ObjectLayout } from "../layout/layout.ts";
 
 /** A view's name: lowercase words joined by hyphens, as deep links and flags write it. */
-export const ViewName = schema.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
+export const ObjectViewName = schema.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
 
-/** The keys of a view's groups. */
-export const ViewKeys = schema.array(schema.string()).readonly();
+/** The keys of some groups of a view's objects. */
+export const ObjectGroupKeys = schema.array(schema.string()).readonly();
 
 /** One way of looking at a type's objects: a filter, an order, groups, a layout and fields. */
 const viewShape = schema.object({
     /** The view's name, such as `board-by-state`, which flags and deep links pick it by. */
-    name: ViewName,
+    name: ObjectViewName,
     /** The view's title as people read it, such as Board by state. */
     title: Message,
     /** The icon beside the view's title, such as in a view switcher. */
@@ -36,7 +36,7 @@ const viewShape = schema.object({
     /** The fields shown beside the title, the layout's default when absent. */
     fields: schema.array(schema.string().min(1)).readonly().exactOptional(),
     /** The groups folded to their headings, by their keys. */
-    collapsed: ViewKeys.exactOptional(),
+    collapsed: ObjectGroupKeys.exactOptional(),
 });
 
 /** One way of looking at a type's objects, a board grouping them by a field. */
@@ -46,20 +46,47 @@ const objectView = viewShape.refine(isBoardGrouped, {
 /** One way of looking at a type's objects. */
 export type ObjectView = schema.Infer<typeof objectView>;
 
-/** A person's changes to a view: how it groups, orders, draws and folds, over its own. */
-export const ViewPatch = viewShape
-    .pick({
-        orderBy: true,
-        groupBy: true,
-        hasEmptyGroups: true,
-        hasNested: true,
-        layout: true,
-        fields: true,
-        collapsed: true,
-    })
-    .partial();
-/** A person's changes to a view. */
-export type ViewPatch = schema.Infer<typeof ViewPatch>;
+/** How a person arranges a view: how it groups, orders, draws and folds, in place of its own. */
+const arrangementShape = viewShape.pick({
+    orderBy: true,
+    groupBy: true,
+    hasEmptyGroups: true,
+    hasNested: true,
+    layout: true,
+    fields: true,
+    collapsed: true,
+});
+/** How a person arranges a view. */
+export type ObjectViewArrangement = schema.Infer<typeof arrangementShape>;
+
+/** How a person arranges a view, in place of the view's own grouping, order, layout and folds. */
+export const ObjectViewArrangement = Object.assign(arrangementShape, {
+    /** Read a view's own arrangement. */
+    of(view: ObjectView): ObjectViewArrangement {
+        const { orderBy, groupBy, hasEmptyGroups, hasNested, layout, fields, collapsed } = view;
+
+        return arrangementShape.parse(
+            schema.defined({
+                orderBy,
+                groupBy,
+                hasEmptyGroups,
+                hasNested,
+                layout,
+                fields,
+                collapsed,
+            }),
+        );
+    },
+
+    /** Arrange a view as a person did, replacing all of its own arrangement. */
+    apply(view: ObjectView, arrangement: ObjectViewArrangement): ObjectView {
+        const { name, title, icon, description, where } = view;
+
+        return objectView.parse(
+            schema.defined({ name, title, icon, description, where, ...arrangement }),
+        );
+    },
+});
 
 /** One group of a view's objects: a value of its grouping field, and the objects with it. */
 export interface ObjectGroup<Row extends JsonObject = JsonObject> {
