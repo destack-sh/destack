@@ -4,6 +4,13 @@ import { JsonValue } from "./json.ts";
 import { fromJsonSchema, type JsonSchema, toJsonSchema } from "./schema.ts";
 
 /** JSON Merge Patch (RFC 7396): a change to a JSON value where objects merge and null removes. */
+export type MergePatch<Value> = Value extends readonly unknown[]
+    ? Value
+    : Value extends object
+      ? { readonly [Key in keyof Value]?: MergePatch<Value[Key]> | null }
+      : Value;
+
+/** JSON Merge Patch (RFC 7396): a change to a JSON value where objects merge and null removes. */
 export const MergePatch = {
     /** Apply a patch to a value: objects merge key by key, null removes a key, others replace. */
     apply(target: JsonValue, patch: JsonValue): JsonValue {
