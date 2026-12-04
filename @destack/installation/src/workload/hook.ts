@@ -4,7 +4,7 @@ import { present } from "@destack/schema";
 import type { Package } from "@destack/object";
 
 import type { WorkloadContext, WorkloadImplementation } from "@destack/object/workload";
-import stackPackage, { HOOK_PATH } from "../package.ts";
+import installationPackage, { HOOK_PATH } from "../package.ts";
 
 /** The name of the workload a build derives to serve its package's object hooks. */
 export const HOOK_WORKLOAD = "hook";
@@ -16,7 +16,7 @@ export function serveHooks(
     return (context) => {
         // call the space's stack as the installation
         const server = present(context.server, "the server context of the installation with hooks");
-        const stack = server.at(stackPackage.name);
+        const stack = server.at(installationPackage.name);
 
         // answer the store's hook requests, sending theirs in each mutation's session
         const hooks = new HookServer({

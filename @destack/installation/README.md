@@ -1,10 +1,10 @@
-# @destack/stack
+# @destack/installation
 
 Declare and apply a space's stack: its installations, resources, bindings, deployments, routes, runs and transfers.
 
 ## Overview
 
-`@destack/stack` is infrastructure as code after Pulumi: declared stacks, installations that follow releases, reviewed plans, builds and deployments.
+`@destack/installation` is infrastructure as code after Pulumi: declared stacks, installations that follow releases, reviewed plans, builds and deployments.
 
 1. **Stacks**: declare a space's resources, installations, roles, routes and settings with `defineStack`.
 2. **Installations**: install a package with `install`, binding its resources by name.
@@ -18,7 +18,7 @@ For example, this is how you declare a stack that provisions a bucket and instal
 import { t } from "@destack/locale";
 import { defineBucket } from "@destack/bucket/declare";
 import { definePackage } from "@destack/object";
-import { defineStack, install } from "@destack/stack";
+import { defineStack, install } from "@destack/installation";
 
 // declare a package that uses a bucket
 const files = defineBucket({ name: "files" });
@@ -46,7 +46,7 @@ export const personal = defineStack({
 Each collection maps names to declarations, such as `files.provision(options)` or `install(…)`.
 
 ```ts
-import { defineStack } from "@destack/stack";
+import { defineStack } from "@destack/installation";
 
 // an empty stack
 export const empty = defineStack({ types: [] });
@@ -59,7 +59,7 @@ export const empty = defineStack({ types: [] });
 ```ts
 import { t } from "@destack/locale";
 import { definePackage } from "@destack/object";
-import { install } from "@destack/stack";
+import { install } from "@destack/installation";
 
 // install a package under a URL name of its own
 const notes = definePackage({
@@ -96,11 +96,11 @@ destack apply ./stack --export personal
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Digest, Identifier } from "@destack/schema";
-import type stackPackage from "@destack/stack/package";
+import type installationPackage from "@destack/installation/package";
 
 /** Approve an installation's waiting plan. */
 export async function approvePlan(
-    client: ObjectClient<ObjectsOf<typeof stackPackage>>,
+    client: ObjectClient<ObjectsOf<typeof installationPackage>>,
     spaceId: Identifier<"space">,
     id: Identifier<"installation">,
     plan: Digest,
@@ -118,11 +118,11 @@ The space's runner compiles the package at the commit, and `push` sends its imag
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { AccountReference } from "@destack/account/object";
 import type { Commit, Identifier } from "@destack/schema";
-import type stackPackage from "@destack/stack/package";
+import type installationPackage from "@destack/installation/package";
 
 /** Build a commit's package for Bun, and push its image to its account's forge. */
 export async function buildCommit(
-    client: ObjectClient<ObjectsOf<typeof stackPackage>>,
+    client: ObjectClient<ObjectsOf<typeof installationPackage>>,
     spaceId: Identifier<"space">,
     repository: Identifier<"repository">,
     commit: Commit,
@@ -147,11 +147,11 @@ export async function buildCommit(
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
-import type stackPackage from "@destack/stack/package";
+import type installationPackage from "@destack/installation/package";
 
 /** Deploy an installation at a build of its space. */
 export async function deployBuild(
-    client: ObjectClient<ObjectsOf<typeof stackPackage>>,
+    client: ObjectClient<ObjectsOf<typeof installationPackage>>,
     spaceId: Identifier<"space">,
     id: Identifier<"installation">,
     build: Identifier<"build">,
@@ -166,7 +166,7 @@ export async function deployBuild(
 
 Stacks declared in code and applied as plans basically follow Pulumi.
 
-| Pulumi                 | `@destack/stack`   | Difference                                                 |
+| Pulumi                 | `@destack/installation`   | Difference                                                 |
 | ---------------------- | ------------------ | ---------------------------------------------------------- |
 | a stack                | `defineStack`      | Collections come from the declared types.                  |
 | `pulumi preview`, `up` | installation plans | Each step has a risk, and risky plans wait for approval.   |

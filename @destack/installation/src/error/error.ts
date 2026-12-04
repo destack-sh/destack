@@ -4,7 +4,7 @@ import { RetryAfter, ScopeMove } from "@destack/object";
 import type {} from "@destack/package/import-meta";
 
 /** The stack package's failures, each reason with the call error code it answers. */
-export const StackError = defineErrorFamily({
+export const InstallationError = defineErrorFamily({
     reasons: {
         // not found
         ACTIVE_TRANSFER_NOT_FOUND: {},
@@ -116,4 +116,4 @@ export const StackError = defineErrorFamily({
 });
 
 /** A stable cause of stack failures. */
-export type StackReason = ReasonOf<typeof StackError>;
+export type InstallationReason = ReasonOf<typeof InstallationError>;

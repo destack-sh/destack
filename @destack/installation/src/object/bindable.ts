@@ -7,7 +7,7 @@ import type { ObjectStore, PackageImplementation } from "@destack/object/server"
 import type { Kind, Provisioning } from "@destack/package";
 import type { Provider } from "@destack/resource";
 import type { JsonObject, schema } from "@destack/schema";
-import { StackError } from "../error/index.ts";
+import { InstallationError } from "../error/index.ts";
 import type { Binding } from "./binding.ts";
 import type { Installation } from "./installation.ts";
 import type { ResourceRequirement } from "./requirement.ts";
@@ -88,7 +88,7 @@ export const ObjectBindingKind = {
             .map((bindable) => {
                 // refuse a kind without a connection
                 if (!ObjectBindingKind.is(bindable)) {
-                    throw StackError.of(
+                    throw InstallationError.of(
                         "BINDABLE_UNSUPPORTED",
                         `bindable ${bindable.object.name} without a connection is not supported`,
                     );

@@ -10,7 +10,7 @@ import {
     SERVER_EXPORT,
 } from "@destack/object";
 import type {} from "@destack/package/import-meta";
-import { StackError } from "../error/index.ts";
+import { InstallationError } from "../error/index.ts";
 import { InstallationDefinition } from "./installation.ts";
 
 /** The database every space has, which no stack declares. */
@@ -55,7 +55,7 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
             (entry) => graph.Moniker.name(entry.symbol) === name,
         );
         if (found === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "STACK_NOT_FOUND",
                 `stack '${name}' in the stack package not found`,
             );
@@ -65,7 +65,7 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
         // refuse a stack declaring the main database every space has
         const document = StackDefinition.collections(declared);
         if (document.databases[MAIN_DATABASE] !== undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "DEFINITION_INVALID",
                 `stack '${name}' is invalid: '${MAIN_DATABASE}' exists in every space`,
             );
@@ -76,7 +76,7 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
         for (const entry of releases.filter((each) => each.kind === "destack")) {
             const known = builds.get(entry.package.id);
             if (known !== undefined && known.manifest !== entry.manifest) {
-                throw StackError.of(
+                throw InstallationError.of(
                     "DEFINITION_INVALID",
                     `stack '${name}' is invalid: images two builds of '${entry.package.name}'`,
                 );
@@ -87,7 +87,7 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
         // refuse an unpinned installation the stack's image has no build of
         for (const [key, installed] of Object.entries(document.installations)) {
             if (installed.version === undefined && !builds.has(installed.packageId)) {
-                throw StackError.of(
+                throw InstallationError.of(
                     "DEFINITION_INVALID",
                     `installation '${key}' of '${name}' is invalid: missing version pin and image build, so add the package to the stack's dependencies or pin a version`,
                 );

@@ -2,7 +2,7 @@ import { ModuleMetadata, type PackageVersion } from "@destack/package";
 import { InstallationDefinition } from "./installation.ts";
 import { StackDefinition } from "./definition.ts";
 import { type JsonObject, JsonValue, type schema } from "@destack/schema";
-import { StackError } from "../error/index.ts";
+import { InstallationError } from "../error/index.ts";
 import { ObjectType, type Package, relationship, role, type StackInputOf } from "@destack/object";
 import { setting } from "@destack/setting/object";
 import { bucket, database, installation, route } from "../object/index.ts";
@@ -63,7 +63,7 @@ export const StackDocument = {
         // refuse a type whose plural is the reserved types option, and another collection
         const reserved = objects.find((object) => object.plural === STACK_TYPES_KEY);
         if (reserved !== undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "DEFINITION_INVALID",
                 `type '${reserved.name}' is invalid: its plural '${STACK_TYPES_KEY}' is the option listing a stack's types`,
             );
@@ -72,7 +72,7 @@ export const StackDocument = {
             (key) => !OWNERSHIP_KEYS.has(key) && !plurals.has(key),
         );
         if (unknown !== undefined) {
-            throw StackError.of("DEFINITION_INVALID", `type '${unknown}' is invalid: unknown`);
+            throw InstallationError.of("DEFINITION_INVALID", `type '${unknown}' is invalid: unknown`);
         }
 
         return StackDefinition.parse(JsonValue.of(document));

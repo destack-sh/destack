@@ -28,11 +28,11 @@ import {
     type ViewDeclaration,
     ViewAddress,
 } from "@destack/view/declare";
-import { StackError } from "../error/index.ts";
+import { InstallationError } from "../error/index.ts";
 import { type Installation, installation, InstallationView } from "../object/index.ts";
 import registryPackage from "@destack/registry/package";
 import { packageObject } from "@destack/registry/object";
-import stackPackage from "../package.ts";
+import installationPackage from "../package.ts";
 import accountPackage from "@destack/account/package";
 
 /** A person's lookup of the universe: what addresses resolve to, and the pages they open. */
@@ -62,7 +62,7 @@ export class Lookup {
         if (named !== undefined) {
             const owner = await accounts.claim.owner(Claim.key(account, "handle", [named]));
             if (owner === null) {
-                throw StackError.of("ADDRESS_NOT_FOUND", `account '@${named}' not found`);
+                throw InstallationError.of("ADDRESS_NOT_FOUND", `account '@${named}' not found`);
             }
             accountId = account.identifier(owner.objectId);
 
@@ -103,7 +103,7 @@ export class Lookup {
 
         // locate an installation of the space by its name, which only an address naming the space reaches
         const place = await this.#locate(spaceId);
-        const stack = this.session.client(stackPackage, PlacementEndpoint.host(place));
+        const stack = this.session.client(installationPackage, PlacementEndpoint.host(place));
         const [installed] = SpaceName.safeParse(segment).success
             ? await stack.installation.findMany({ scope: spaceId, where: { name: segment } })
             : [];
@@ -122,7 +122,7 @@ export class Lookup {
         }
         // refuse segments below any other object
         else if (deeper.length > 0) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "ADDRESS_NOT_FOUND",
                 `address '${address}' is not found: nothing lies below '${segment}'`,
             );
@@ -154,7 +154,7 @@ export class Lookup {
                       registry.package.get({ scope: home, id: claimed.objectId }),
                   );
         if (found === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "ADDRESS_NOT_FOUND",
                 `address '${address}' not found: no space or package of that name`,
             );
@@ -171,7 +171,7 @@ export class Lookup {
     ): Promise<ObjectReference> {
         // list the types the space's store serves
         const spaceId = place.placement.space;
-        const connection = this.session.connection(stackPackage, spaceId, async () =>
+        const connection = this.session.connection(installationPackage, spaceId, async () =>
             PlacementEndpoint.host(place),
         );
         try {
@@ -224,10 +224,10 @@ export class Lookup {
             // take the one object, refusing none and several
             const [first, ...others] = found.flat();
             if (first === undefined) {
-                throw StackError.of("ADDRESS_NOT_FOUND", `address '${address}' not found`);
+                throw InstallationError.of("ADDRESS_NOT_FOUND", `address '${address}' not found`);
             } else if (others.length > 0) {
                 const kinds = [first, ...others].map((each) => each.type).join(", ");
-                throw StackError.of(
+                throw InstallationError.of(
                     "ADDRESS_INVALID",
                     `address '${address}' is invalid: '${segment}' names objects of '${kinds}', so use a typed identifier`,
                 );
@@ -313,7 +313,7 @@ export class Lookup {
 
     /** Read the name of an installation of a placed space. */
     async #installationName(place: PlacementEndpoint, id: string): Promise<string> {
-        const stack = this.session.client(stackPackage, PlacementEndpoint.host(place));
+        const stack = this.session.client(installationPackage, PlacementEndpoint.host(place));
         const items = await stack.installation.findMany({
             scope: place.placement.space,
             where: { id: installation.identifier(id) },
@@ -347,7 +347,7 @@ export class Lookup {
         }
         // ask the person otherwise, each permission as they read it
         else {
-            throw StackError.of(
+            throw InstallationError.of(
                 "GRANT_DENIED",
                 `${view.space} '${view.installation}' is forbidden: asks the person for a grant`,
                 {
@@ -404,7 +404,7 @@ export class Lookup {
                     Text.compare(left.view, right.view),
             );
         if (found === undefined) {
-            throw StackError.of("VIEW_NOT_FOUND", `'${category}' view of '${address}' not found`);
+            throw InstallationError.of("VIEW_NOT_FOUND", `'${category}' view of '${address}' not found`);
         }
 
         return ViewAddress.of({
@@ -418,7 +418,7 @@ export class Lookup {
     /** Read the views the space's named installations serve, as its store describes them. */
     async views(place: PlacementEndpoint): Promise<SpaceView[]> {
         // list the store's packages with the views they declare, over a connection closed once it answered
-        const connection = this.session.connection(stackPackage, place.placement.space, async () =>
+        const connection = this.session.connection(installationPackage, place.placement.space, async () =>
             PlacementEndpoint.host(place),
         );
         const description = await ObjectStoreDescription.read(connection.store, {
@@ -447,14 +447,14 @@ export class Lookup {
         // find the view the location opens, then the installation by its name
         const spaceId = place.placement.space;
         const view = await this.#view(location, place);
-        const stack = this.session.client(stackPackage, PlacementEndpoint.host(place));
+        const stack = this.session.client(installationPackage, PlacementEndpoint.host(place));
         const items = await stack.installation.findMany({
             scope: spaceId,
             where: { name: view.installation },
         });
         const [found] = items;
         if (found === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
                 `installation '${view.installation}' of '${view.space}' not found`,
             );
@@ -509,7 +509,7 @@ export class Lookup {
             );
             const view = state[VIEW_PARAMETER] ?? main;
             if (view === undefined) {
-                throw StackError.of("VIEW_NOT_FOUND", `main view of '${name}' not found`);
+                throw InstallationError.of("VIEW_NOT_FOUND", `main view of '${name}' not found`);
             }
             const path = ViewPath.parse(state[PATH_PARAMETER] ?? "/");
 
@@ -582,7 +582,7 @@ export class Lookup {
         );
         if (chosen === undefined) {
             const missing = asked === undefined ? "no view" : `no view ${asked}`;
-            throw StackError.of(
+            throw InstallationError.of(
                 "PRESENTER_NOT_FOUND",
                 `presenter '${missing}' for ${object.type} objects of '${object.scope}' not found`,
             );

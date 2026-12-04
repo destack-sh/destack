@@ -17,11 +17,11 @@ import { DeclarationReference } from "@destack/package/declare";
 import { WorkloadDefinition, WorkloadDescription } from "@destack/package/manifest";
 import { WORKLOAD_KIND, WorkloadModule } from "@destack/object/workload";
 import { PACKAGE_KIND, PackageDescription } from "@destack/object";
-import { StackError } from "../error/index.ts";
+import { InstallationError } from "../error/index.ts";
 import { HOOK_WORKLOAD } from "../workload/hook.ts";
 
 /** The prefix of the generated modules running each workload. */
-const PREFIX = "virtual:@destack/stack/workload/";
+const PREFIX = "virtual:@destack/installation/workload/";
 
 /** Run each package workload in its own Bun process or Durable Object as its machine starts it. */
 export const stackBuild: BuildExtension = {
@@ -82,7 +82,7 @@ function runnable(compilation: Compilation): Runnable[] {
     // run each declared workload, refusing one under the hook workload's name
     const declared = declarations.filter(({ kind, package: { id } }) => WORKLOAD_KIND.is(kind, id));
     if (declared.some((workload) => workload.name === HOOK_WORKLOAD)) {
-        throw StackError.of(
+        throw InstallationError.of(
             "DEFINITION_INVALID",
             `workload name '${HOOK_WORKLOAD}' is invalid: reserved for a package's hook workload`,
         );
@@ -120,7 +120,7 @@ function hookRunnable(
     const routing = hooked.map((_, index) => `routing${index}`).join(", ");
     const code = WorkloadModule.write(
         [
-            'import { defineWorkload, serveHooks } from "@destack/stack/workload";',
+            'import { defineWorkload, serveHooks } from "@destack/installation/workload";',
             PackageModule.import(compilation.package.id),
             ...hooked.map((declaration, index) =>
                 WorkloadModule.import(compilation.locate(declaration), `routing${index}`),
@@ -194,7 +194,7 @@ function describe(
         // refuse a declaration its package declares twice
         const key = `${owner.id}:${declaration.kind}:${declaration.name}`;
         if (seen.has(key)) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "DEFINITION_INVALID",
                 `declaration '${key}' is invalid: a duplicate`,
             );
@@ -224,7 +224,7 @@ function describe(
 /** Resolve and load the generated module running each workload. */
 function workloadPlugin(workloads: readonly Runnable[]): Plugin {
     return {
-        name: "@destack/stack",
+        name: "@destack/installation",
         resolveId: {
             filter: { id: new RegExp(`^${RegExp.escape(PREFIX)}`, "u") },
             handler: (id) => `\0${id}`,

@@ -7,7 +7,7 @@ import {
     InstallationVersion,
     type Package,
 } from "@destack/object";
-import { StackError } from "../error/index.ts";
+import { InstallationError } from "../error/index.ts";
 
 /** An application installation as a stack declares it: its create input. */
 export const InstallationDefinition = schema
@@ -94,7 +94,7 @@ export function install<
         // bind a resource declaration to a resource of the stack by its key alone
         if (resource !== undefined) {
             if (typeof selection !== "string") {
-                throw StackError.of(
+                throw InstallationError.of(
                     "DEFINITION_INVALID",
                     `binding '${name}' of '${handle.name}' is invalid: a resource, so bind it by key only`,
                 );
@@ -118,7 +118,7 @@ export function install<
         }
         // refuse a name the package declares nothing under
         else {
-            throw StackError.of(
+            throw InstallationError.of(
                 "DEFINITION_INVALID",
                 `binding '${name}' of '${handle.name}' is invalid: unknown to the package`,
             );

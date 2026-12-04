@@ -60,7 +60,7 @@ import { Plan } from "@destack/resource";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
-import { StackError } from "../error/index.ts";
+import { InstallationError } from "../error/index.ts";
 import { InstallationWait } from "./wait.ts";
 import { Failure } from "@destack/error";
 import { InstallationRevision, installationRevision, Resolution } from "./revision.ts";
@@ -658,7 +658,7 @@ export const Installation = {
             );
             const free = remaining.filter((row) => !needed.has(row.packageId));
             if (free.length === 0) {
-                throw StackError.of(
+                throw InstallationError.of(
                     "INSTALLATIONS_INVALID",
                     `installations of '${remaining.map((row) => row.packageId).join(", ")}' are invalid: depend on each other`,
                 );
@@ -706,7 +706,7 @@ export const Installation = {
             });
             const declaring = described.get(key);
             if (declaring === undefined) {
-                throw StackError.of(
+                throw InstallationError.of(
                     "DEFINITION_INVALID",
                     `type '${key}' is invalid: unknown to the space`,
                 );
@@ -850,7 +850,7 @@ export const Installation = {
 
     /** Describe a space refusing to serve an installation's targeted revision. */
     blocked(installed: Pick<Installation, "targetRevision">, message: string): Error {
-        return StackError.of(
+        return InstallationError.of(
             "SERVING_BLOCKED",
             `cannot serve revision '${present(installed.targetRevision, "the targeted revision").id}': ${message}`,
         );
@@ -972,7 +972,7 @@ export const Installation = {
                 : undefined;
         // send a moving space's caller to where it moves
         if (moved !== undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "SCOPE_MOVED",
                 `space '${moved.scope}' moved to '${moved.machine}'`,
                 {
@@ -982,14 +982,14 @@ export const Installation = {
         }
         // refuse a suspended installation at once, as it serves again only once enabled
         else if (row?.status === "suspended") {
-            throw StackError.of(
+            throw InstallationError.of(
                 "INSTALLATION_BLOCKED",
                 `cannot reach installation '${installed.installation}': suspended`,
             );
         }
         // refuse at once an installation waiting for a release nobody published, which no wait serves
         else if (isAwaiting) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "RELEASE_UNAVAILABLE",
                 `installation '${row.name}' is unavailable: ${ready.message}`,
             );
@@ -999,7 +999,7 @@ export const Installation = {
             (id !== undefined && served === undefined) ||
             (await Installation.isSettling(database, spaceId))
         ) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation '${installed.installation}' is unavailable: this space does not serve it yet`,
                 { data: { retryAfter: NOT_SERVED_RETRY_MILLISECONDS } },
@@ -1007,7 +1007,7 @@ export const Installation = {
         }
         // refuse an installation this machine does not have
         else {
-            throw StackError.of(
+            throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
                 `installation '${installed.installation}' served by this machine in this space not found`,
             );
@@ -1054,13 +1054,13 @@ export const Installation = {
 
         // retry while the space may still install one, else refuse
         if (only === undefined && (await Installation.isSettling(database, spaceId))) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation serving package '${packageId}' is unavailable: this space does not serve it yet`,
                 { data: { retryAfter: NOT_SERVED_RETRY_MILLISECONDS } },
             );
         } else if (only === undefined) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
                 `installation serving package '${packageId}' in this space not found`,
             );
@@ -1068,7 +1068,7 @@ export const Installation = {
         // refuse several, which callers reach by their names
         else if (installed.length > 1) {
             const names = installed.map((each) => each.name).join("', '");
-            throw StackError.of(
+            throw InstallationError.of(
                 "INSTALLATION_CONFLICT",
                 `cannot route package '${packageId}': served by installations '${names}'`,
             );

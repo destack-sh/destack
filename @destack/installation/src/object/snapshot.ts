@@ -3,7 +3,7 @@ import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { ResourceId } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
-import { StackError } from "../error/index.ts";
+import { InstallationError } from "../error/index.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** A copy of a resource's content at a point in time in its machine's content store. */
@@ -184,7 +184,7 @@ export const Restore = {
     restored(row: Restore): RestoredResource {
         const { digest, provider, reference, location, spec } = row;
         if (digest === null || provider === null || reference === null || spec === null) {
-            throw StackError.of(
+            throw InstallationError.of(
                 "RESTORE_BLOCKED",
                 `cannot restore again: restore '${row.id}' has not finished`,
             );

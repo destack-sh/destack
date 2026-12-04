@@ -15,7 +15,7 @@ import {
 import registryPackage from "@destack/registry/package";
 import { PROVISIONED } from "./kernel.ts";
 import objectPackage from "@destack/object/package";
-import stackPackage from "../package.ts";
+import installationPackage from "../package.ts";
 
 /** The account package's rows every space's database replicates. */
 export const spaceReplicated: readonly Table[] = [
@@ -42,7 +42,7 @@ export function spaceTables(host: {
     return tablesOf({
         packages: [
             objectPackage,
-            stackPackage,
+            installationPackage,
             settingPackage,
             { objects: PROVISIONED, tables: [] },
             registryPackage,

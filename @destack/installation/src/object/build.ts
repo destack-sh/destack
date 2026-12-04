@@ -24,7 +24,7 @@ import { space, AccountReference } from "@destack/account/object";
 import { Failure } from "@destack/error";
 import { installationRevision } from "./revision.ts";
 import type {} from "@destack/package/import-meta";
-import { StackError } from "../error/index.ts";
+import { InstallationError } from "../error/index.ts";
 import { argument, plural, t } from "@destack/locale";
 import { defineWorkflow } from "@destack/workflow";
 
@@ -327,7 +327,7 @@ export const Build = {
         }
         // refuse an expired build
         else if (narrowed.state === "succeeded") {
-            throw StackError.of("BUILD_NOT_FOUND", `build '${narrowed.id}' not found`);
+            throw InstallationError.of("BUILD_NOT_FOUND", `build '${narrowed.id}' not found`);
         }
         // refuse a failed build with its failure
         else if (narrowed.state === "failed") {
@@ -335,7 +335,7 @@ export const Build = {
         }
         // refuse a build without an image
         else {
-            throw StackError.of(
+            throw InstallationError.of(
                 "BUILD_UNAVAILABLE",
                 `build '${narrowed.id}' is unavailable: '${narrowed.state}'`,
             );
@@ -403,7 +403,7 @@ export const Build = {
             .read(build.table)
             .findMany({ where: { scope: spaceId, id: buildId } });
         if (found === undefined) {
-            throw StackError.of("BUILD_NOT_FOUND", `build '${buildId}' not found`);
+            throw InstallationError.of("BUILD_NOT_FOUND", `build '${buildId}' not found`);
         }
 
         return Build.of(found);

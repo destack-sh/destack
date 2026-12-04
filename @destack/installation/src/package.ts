@@ -18,7 +18,7 @@ import {
     reading,
     usage,
 } from "./object/index.ts";
-import { StackError } from "./error/error.ts";
+import { InstallationError } from "./error/error.ts";
 import { account } from "@destack/account/object";
 
 export { STACK_INSTALLATION } from "./object/installation.ts";
@@ -80,5 +80,5 @@ export default definePackage({
             optional: { account: [account.permission("publish")] },
         },
     },
-    errors: StackError,
+    errors: InstallationError,
 });

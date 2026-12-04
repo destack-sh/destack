@@ -9,7 +9,7 @@ import { Digest, type DigestCrypto, Identifier, schema, type Uuid, Version } fro
 import { build, Build } from "./build.ts";
 import { space } from "@destack/account/object";
 import { StackEvaluation } from "./stack.ts";
-import { StackError } from "../error/index.ts";
+import { InstallationError } from "../error/index.ts";
 import { Binding } from "./binding.ts";
 import { ResourceRequirement } from "./requirement.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -133,7 +133,7 @@ export const InstallationRevision = {
             .read(installationRevision.table)
             .findFirst({ where: { id: revisionId } });
         if (revision === undefined) {
-            throw StackError.of("REVISION_NOT_FOUND", `revision '${revisionId}' not found`);
+            throw InstallationError.of("REVISION_NOT_FOUND", `revision '${revisionId}' not found`);
         }
 
         return await Build.require(snapshot, revision.scope, revision.build.id);

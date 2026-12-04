@@ -5,7 +5,7 @@ import { type Identifier, present, schema } from "@destack/schema";
 import { Deployment, deployment } from "./deployment.ts";
 import { type InstallationRevision, installationRevision } from "./revision.ts";
 import type {} from "@destack/package/import-meta";
-import { StackError } from "../error/index.ts";
+import { InstallationError } from "../error/index.ts";
 
 /** One declaration of a revision bound to a target at the version it runs with. */
 export const Binding = Object.assign(
@@ -82,7 +82,7 @@ export const Binding = Object.assign(
             const running = await liveRevision(reader, parsed.data, target.id, target.version);
             if (running !== undefined) {
                 const name = await installationName(reader, running);
-                throw StackError.of(
+                throw InstallationError.of(
                     "BINDING_BLOCKED",
                     `cannot change ${target.type} version '${target.version}': bound by '${name}'`,
                 );
@@ -104,7 +104,7 @@ export const Binding = Object.assign(
             const bound = await liveRevision(reader, parsed.data, target.id, undefined);
             if (bound !== undefined) {
                 const name = await installationName(reader, bound);
-                throw StackError.of(
+                throw InstallationError.of(
                     "BINDING_BLOCKED",
                     `cannot remove '${target.id}': in use, bound by '${name}'`,
                 );
