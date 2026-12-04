@@ -2,6 +2,12 @@
     "package": "package-01a0d462-1b26-7401-be27-6258e0a32141",
     "locale": "nl",
     "messages": {
+        "11mtm5sifuflc": {
+            "source": "Duplicated by",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Gedupliceerd door"
+        },
         "123pggizd1wde": {
             "source": "Create notebooks through a person's client, waiting for the prediction or the confirmation, and read them back.",
             "locations": ["src/device/replica.scenario.ts"],
@@ -396,6 +402,12 @@
                 "* {{Eigenschappen}}"
             ]
         },
+        "2qry1q82hq7dt": {
+            "source": "Blocked by",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Geblokkeerd door"
+        },
         "2raw447u08nlr": {
             "source": "Type a word inside each page's earlier sentence, each edit within its statements.",
             "locations": ["src/text/text.scenario.ts"],
@@ -476,6 +488,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "is voor"
+        },
+        "3b5cwi2uwy9ee": {
+            "source": "Color",
+            "context": "label",
+            "locations": ["src/trait/presentable.ts"],
+            "translation": "Kleur"
         },
         "3fggkahcyi79c": {
             "source": "is none of",
