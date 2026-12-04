@@ -65,15 +65,22 @@ const styles = style.create({
         paddingInline: space[2],
         paddingBlockEnd: space[8],
     },
+    // keep a row's height, the band inside it a little lower
     heading: {
         display: "flex",
-        alignItems: "center",
-        gap: space[2],
+        boxSizing: "border-box",
         height: objectList.rowHeight,
-        paddingInline: space[2],
-        borderRadius: radius[2],
-        // cover the rows that scroll under it, a shade off the page
-        backgroundColor: `color-mix(in oklab, ${color.muted}, ${color.background} 70%)`,
+        paddingBlock: space[1],
+    },
+    // cover the rows that scroll under it, a shade off the page
+    band: {
+        display: "flex",
+        alignItems: "center",
+        flexGrow: 1,
+        gap: space[2],
+        paddingInline: space[3],
+        borderRadius: radius[4],
+        backgroundColor: `color-mix(in oklab, ${color.muted}, ${color.background} 40%)`,
         color: color.foreground,
         fontWeight: weight.medium,
     },
@@ -385,54 +392,63 @@ export function ObjectListHeading(properties: ObjectListHeadingProperties): JSX.
 
     return (
         <GridListSectionHeader {...rest} xstyle={[text.sm, styles.heading, properties.xstyle]}>
-            {/* Fold */}
-            <Button
-                isIconOnly
-                size="sm"
-                variant="ghost"
-                aria-label={properties.label}
-                aria-expanded={properties.isCollapsed ? "false" : "true"}
-                onClick={() => properties.onToggle()}
-            >
-                <Icon
-                    icon={caretDown}
-                    xstyle={[styles.caret, properties.isCollapsed && styles.folded]}
+            <div data-slot="object-list-band" {...style.attrs(styles.band)}>
+                {/* Fold */}
+                <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    aria-label={properties.label}
+                    aria-expanded={properties.isCollapsed ? "false" : "true"}
+                    onClick={() => properties.onToggle()}
+                >
+                    <Icon
+                        icon={caretDown}
+                        xstyle={[styles.caret, properties.isCollapsed && styles.folded]}
+                    />
+                </Button>
+
+                {/* Value and count */}
+                <ObjectGroupIcon
+                    object={properties.object}
+                    view={properties.view}
+                    group={properties.group}
                 />
-            </Button>
+                <span role="columnheader">{choice().title}</span>
+                <span {...style.attrs(styles.count)}>{properties.group.rows.length}</span>
+                <span {...style.attrs(styles.grow)} />
 
-            {/* Value and count */}
-            <ObjectGroupIcon
-                object={properties.object}
-                view={properties.view}
-                group={properties.group}
-            />
-            <span role="columnheader">{choice().title}</span>
-            <span {...style.attrs(styles.count)}>{properties.group.rows.length}</span>
-            <span {...style.attrs(styles.grow)} />
-
-            {/* New object in the group */}
-            <Show when={properties.create}>
-                {(action) => (
-                    <span
-                        ref={provide(
-                            () =>
-                                new Place(new Map([[creating(properties.object).key, defaults()]])),
-                        )}
-                    >
-                        <ActionButton
-                            action={action()}
-                            icon={plusIcon}
-                            isIconOnly
-                            size="sm"
-                            variant="ghost"
-                            aria-label={locale.render(
-                                t.context("action")`${argument("action")} in ${argument("group")}`,
-                                { action: locale.render(action().title), group: choice().title },
+                {/* New object in the group */}
+                <Show when={properties.create}>
+                    {(action) => (
+                        <span
+                            ref={provide(
+                                () =>
+                                    new Place(
+                                        new Map([[creating(properties.object).key, defaults()]]),
+                                    ),
                             )}
-                        />
-                    </span>
-                )}
-            </Show>
+                        >
+                            <ActionButton
+                                action={action()}
+                                icon={plusIcon}
+                                isIconOnly
+                                size="sm"
+                                variant="ghost"
+                                aria-label={locale.render(
+                                    t.context(
+                                        "action",
+                                    )`${argument("action")} in ${argument("group")}`,
+                                    {
+                                        action: locale.render(action().title),
+                                        group: choice().title,
+                                    },
+                                )}
+                            />
+                        </span>
+                    )}
+                </Show>
+            </div>
         </GridListSectionHeader>
     );
 }

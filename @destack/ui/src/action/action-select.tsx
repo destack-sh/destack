@@ -1,4 +1,5 @@
 import type { Action, ActionInputs, Choice } from "@destack/object";
+import type { IconName } from "@destack/icon";
 import * as style from "@destack/style";
 import { color, weight } from "@destack/theme/tokens.stylex";
 import {
@@ -14,6 +15,7 @@ import {
     onSettled,
 } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
+import { LazyIcon } from "../icon/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { ChoiceIcon } from "./choice-icon.tsx";
 
@@ -22,6 +24,9 @@ const styles = style.create({
     empty: {
         color: color.mutedForeground,
         fontWeight: weight.regular,
+    },
+    mark: {
+        color: color.mutedForeground,
     },
     text: {
         minWidth: 0,
@@ -41,6 +46,8 @@ export interface ActionSelectProperties<Inputs extends ActionInputs = ActionInpu
     readonly action: Action<Inputs>;
     /** What it shows while it has no value, the action's title by default. */
     readonly placeholder?: string;
+    /** The icon before a value without its own and before the placeholder, none by default. */
+    readonly icon?: IconName | undefined;
     /** Render the values it has, each with its icon and title by default. */
     readonly children?: (chosen: readonly Choice[]) => JSX.Element;
 }
@@ -52,7 +59,7 @@ export function ActionSelect<Inputs extends ActionInputs>(
     // read the input it asks for, and the choices where the button stands
     const actions = useActions();
     const locale = useLocale();
-    const rest = omit(properties, "action", "placeholder", "children");
+    const rest = omit(properties, "action", "placeholder", "icon", "children");
     const [button, setButton] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
@@ -89,11 +96,21 @@ export function ActionSelect<Inputs extends ActionInputs>(
         ]
             .filter((each) => each !== "")
             .join(": ");
+    const mark = () => (
+        <Show when={properties.icon}>
+            {(name) => <LazyIcon name={name()} xstyle={styles.mark} />}
+        </Show>
+    );
     const standard = () => (
         <For each={chosen()}>
             {(choice) => (
                 <>
-                    <ChoiceIcon choice={choice} />
+                    <Show
+                        when={choice.icon !== undefined || choice.color !== undefined}
+                        fallback={mark()}
+                    >
+                        <ChoiceIcon choice={choice} />
+                    </Show>
                     <span {...style.attrs(styles.text)}>{choice.title}</span>
                 </>
             )}
@@ -121,7 +138,12 @@ export function ActionSelect<Inputs extends ActionInputs>(
         >
             <Show
                 when={isSet() || (chosen().length > 0 && properties.children !== undefined)}
-                fallback={<span {...style.attrs(styles.text, styles.empty)}>{nothing()}</span>}
+                fallback={
+                    <>
+                        {mark()}
+                        <span {...style.attrs(styles.text, styles.empty)}>{nothing()}</span>
+                    </>
+                }
             >
                 {properties.children === undefined ? standard() : properties.children(chosen())}
             </Show>

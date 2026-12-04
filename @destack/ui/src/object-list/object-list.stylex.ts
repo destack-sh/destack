@@ -1,4 +1,4 @@
 import { defineConsts } from "@destack/style";
 
-/** The height of a list's rows and group headings, which the list virtualizes by. */
-export const objectList = defineConsts({ rowHeight: "40px" });
+/** The rows' and headings' height a list virtualizes by, a dense issue list's 44px. */
+export const objectList = defineConsts({ rowHeight: "44px" });
