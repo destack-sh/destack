@@ -2,7 +2,15 @@ import { testIdentity } from "./index.ts";
 import { schema } from "@destack/schema";
 import { defineScenario } from "@destack/scenario";
 import { PackageVersion } from "@destack/package";
-import { archivable, defineObject, definePackage, field, numbered, shareable } from "../index.ts";
+import {
+    archivable,
+    defineObject,
+    definePackage,
+    field,
+    nested,
+    numbered,
+    shareable,
+} from "../index.ts";
 import { space } from "./space.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -21,7 +29,10 @@ export const team = defineObject(
         title: t`${plural(argument("count"), { one: "Team", other: "Teams" })}`,
         scope: space,
         key: { on: "key", renamed: "former" },
-        fields: { key: field.string(schema.string().min(1)) },
+        fields: {
+            key: field.string(schema.string().min(1)),
+            issueCount: field.rollup("count", "issues"),
+        },
         traits: [shareable({})],
     },
     (method) => ({
@@ -31,7 +42,42 @@ export const team = defineObject(
     { package: TRACKER },
 );
 
-/** An issue of a team, numbered within it as TRK-214, archived once done. */
+/** A goal of a team that issues count toward, which counts them as a team does. */
+export const milestone = defineObject(
+    {
+        name: "milestone",
+        plural: "milestones",
+        title: t`${plural(argument("count"), { one: "Milestone", other: "Milestones" })}`,
+        scope: space,
+        fields: {
+            team: field.reference(team, { delete: "restrict" }).local(),
+            name: field.string(schema.string().min(1)),
+            issueCount: field.rollup("count", "issues"),
+        },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create("manage"), update: method.update("manage") }),
+    { package: TRACKER },
+);
+
+/** A time box a team plans issues into, which counts them as a team does. */
+export const cycle = defineObject(
+    {
+        name: "cycle",
+        plural: "cycles",
+        title: t`${plural(argument("count"), { one: "Cycle", other: "Cycles" })}`,
+        scope: space,
+        fields: {
+            name: field.string(schema.string().min(1)),
+            issueCount: field.rollup("count", "issues"),
+        },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create("manage"), update: method.update("manage") }),
+    { package: TRACKER },
+);
+
+/** An issue of a team, numbered within it as TRK-214, planned and archived once done. */
 export const issue = defineObject(
     {
         name: "issue",
@@ -39,10 +85,17 @@ export const issue = defineObject(
         title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
         scope: space,
         fields: {
-            team: field.reference(team, { delete: "restrict" }).local(),
+            team: field.reference(team, { delete: "restrict" }).local().inverse("issues"),
+            milestone: field
+                .reference(milestone, { delete: "keep", within: "team" })
+                .local()
+                .optional()
+                .inverse("issues"),
+            cycle: field.reference(cycle, { delete: "keep" }).local().optional().inverse("issues"),
             title: field.string(schema.string().min(1)),
         },
         traits: [
+            nested({ in: "self", optional: true, delete: "trash", add: "manage" }),
             numbered({ within: "team", identifier: "live" }),
             archivable({ by: "manage" }),
             shareable({}),
@@ -50,7 +103,7 @@ export const issue = defineObject(
     },
     (method) => ({
         create: method.create("manage"),
-        update: method.update("manage", { fields: ["team", "title"] }),
+        update: method.update("manage", { fields: ["team", "milestone", "cycle", "title"] }),
     }),
     { package: TRACKER },
 );
@@ -69,11 +122,11 @@ export const page = defineObject(
     { package: TRACKER },
 );
 
-/** Teams, their issues, and pages. */
+/** Teams, their milestones, cycles and issues, and pages. */
 export const trackerPackage = definePackage(
     {
         ...testIdentity,
-        objects: [team, issue, page],
+        objects: [team, milestone, cycle, issue, page],
     },
     { package: TRACKER },
 );
@@ -82,6 +135,6 @@ export const trackerPackage = definePackage(
 export const trackerExample = defineScenario({
     of: trackerPackage,
     name: "tracker",
-    description: t`Keyed teams, their numbered and archived issues, and pages written together.`,
+    description: t`Keyed teams, their milestones and cycles, their numbered and archived issues, and pages written together.`,
     render: () => trackerPackage,
 });
