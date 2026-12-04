@@ -1,6 +1,8 @@
 import { Duration, type Period, PlainDate, schema, TimeZone } from "@destack/schema";
 import type { Environment } from "@destack/environment";
 import { Placeholder } from "../sql/index.ts";
+import { DatabaseError } from "../error/error.ts";
+import type { Comparable } from "./condition.ts";
 
 /** Microseconds per millisecond. */
 const MICROSECONDS_PER_MILLISECOND = 1000;
@@ -46,6 +48,19 @@ export const Moment = {
     /** Read an environment's moment: its clock's time in its time zone. */
     of(environment: Pick<Environment, "clock" | "timeZone">): Moment {
         return { now: environment.clock.now(), timeZone: environment.timeZone };
+    },
+
+    /** Read a time's placeholder at a moment, refusing a placeholder of another value. */
+    read(moment: Moment, name: string): Comparable {
+        const time = Now.parse(name);
+        if (time === undefined) {
+            throw DatabaseError.of(
+                "QUERY_INVALID",
+                `placeholder '${name}' is invalid: missing value`,
+            );
+        }
+
+        return time.at(moment);
     },
 };
 
