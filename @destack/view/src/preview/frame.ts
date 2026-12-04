@@ -198,6 +198,8 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
             objects: present(frame.objects, "the object types of the page's packages"),
             calls: callsOf(scenario),
             actions: frame.declared?.actions ?? [],
+            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a view's scenario sets its location as its properties
+            location: properties,
             ...(part === undefined ? {} : { render: () => elementOf(part(properties)) }),
         });
     }

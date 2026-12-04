@@ -1,4 +1,6 @@
 import { type Environment, MemoryWebSocket } from "@destack/environment";
+import { MemoryNavigation } from "@destack/environment/browser";
+import { ViewScreen } from "@destack/package/manifest";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
 import { account, claim, space, User } from "@destack/account/object";
 import { MemoryBucket } from "@destack/bucket";
@@ -20,11 +22,12 @@ import { SqliteDatabase } from "@destack/db/sqlite";
 import { call, CallKey, CallStep, ObjectType, Package } from "@destack/object";
 import { ObjectConnection, ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { Digest, type JsonValue, nth, present } from "@destack/schema";
-import { setting } from "@destack/setting/object";
+import { Digest, type JsonValue, nth, present, type schema } from "@destack/schema";
 import { type ObjectReference, ReplicaSet, Scope, Subject } from "@destack/sync";
+import { DeviceRole } from "../browser/request.ts";
 import { CONTEXT_SCOPES, PREVIEW_ADDRESS, type ViewContext } from "../declare/context.ts";
-import type { View } from "../declare/view.ts";
+import type { View, ViewProperties } from "../declare/view.ts";
+import { ViewError } from "../error/error.ts";
 import { type Component, type JSX, createComponent } from "../solid/component.ts";
 import { Loading } from "../solid/flow.ts";
 import { createMemo, onCleanup } from "../solid/reactive.ts";
@@ -57,6 +60,9 @@ const PREVIEW_USER = "user-01996ab0-0000-7000-8000-00000000e004";
 /** The installation serving the previewed view. */
 const PREVIEW_INSTALLATION = "installation-01996ab0-0000-7000-8000-00000000e005";
 
+/** The person's device in every preview, which keeps their settings for this device. */
+const PREVIEW_DEVICE = "device-01996ab0-0000-7000-8000-00000000e006";
+
 /** The address of the preview space's packages, which never answer. */
 const OFFLINE = { url: "https://preview.invalid", fetch: () => new Promise<Response>(() => {}) };
 
@@ -70,14 +76,25 @@ interface ViewPreviewProperties {
     readonly calls: readonly CallStep[];
     /** The actions its package declares, offered on the types it opens. */
     readonly actions: readonly ActionDeclaration[];
+    /** Where the view opens, its root and its default state for what is left out. */
+    readonly location: Partial<ViewProperties<schema.Object>>;
     /** Render a part of the view in its place, in the view's world, the whole view when absent. */
     readonly render?: () => JSX.Element;
 }
 
 /** Render a view in a preview, after the calls its scenario makes. */
 export function ViewPreview(properties: ViewPreviewProperties): JSX.Element {
+    // open the view at its location in a history of its own, at its root with its defaults by default
+    const { view } = properties;
+    const location = view.properties.parse({ path: "/", state: {}, ...properties.location });
+    const host = useEnvironment();
+    const state = view.writeState(view.state.parse(location.state));
+    const query = new URLSearchParams(state).toString();
+    const path = `/${view.name}${location.path}`;
+    const url = new URL(query === "" ? path : `${path}?${query}`, host.navigation.currentEntry.url);
+    const environment = { ...host, navigation: new MemoryNavigation(url.href) };
+
     // open the preview and load the view's component as the world's work, closing it on unmount
-    const environment = useEnvironment();
     const actions = useActions();
     const localization = useLocale();
     const closing = new AbortController();
@@ -113,6 +130,8 @@ export function ViewPreview(properties: ViewPreviewProperties): JSX.Element {
 export class Preview {
     /** The previewing person. */
     readonly person: ViewContext["user"];
+    /** The person's device, which every replica lives on and which keeps its local objects. */
+    readonly device = principal.device.reference(Scope.universe.id, PREVIEW_DEVICE);
     /** The object types of the packages the view opens. */
     readonly objects: readonly ObjectType[];
     /** The universe's home, which homes the person's scope and creates the others. */
@@ -165,10 +184,11 @@ export class Preview {
             environment,
         });
 
-        // create the person's scope as a person is born, with their settings replica
+        // create the person's scope as a person is born, opening it as a browser does on its device
         const preview = new Preview(person, objects, universe, lifetime);
         await preview.#create(person, User.creation());
-        preview.clients.set(person.id, await preview.replica(universe, person.id, [setting]));
+        const own = Object.values(DeviceRole.objects([], ["user"]));
+        preview.clients.set(person.id, await preview.replica(universe, person.id, own));
 
         return preview;
     }
@@ -180,7 +200,7 @@ export class Preview {
         environment: Environment,
         signal: AbortSignal,
     ): Promise<{ readonly component: Component; readonly mount: ViewMount }> {
-        // place the person in the preview space
+        // place the person in the preview space, opening no objects until the calls made them
         const { view } = properties;
         const context: ViewContext = {
             installation: PREVIEW_INSTALLATION,
@@ -189,11 +209,13 @@ export class Preview {
             address: PREVIEW_ADDRESS,
             home: PREVIEW_HOME,
             view: view.name,
+            objects: {},
             build: PREVIEW_BUILD,
             base: "",
             universe: PREVIEW_UNIVERSE,
             catalogs: [],
             user: principal.user.reference(Scope.universe.id, PREVIEW_USER),
+            device: PREVIEW_DEVICE,
         };
         const preview = await Preview.open(context.user, properties.objects, environment, signal);
 
@@ -207,6 +229,24 @@ export class Preview {
         const outputs = new Map<string, JsonValue[]>();
         for (const step of properties.calls) {
             await preview.call(step, outputs);
+        }
+
+        // find the objects the location's path opens, in the space's home
+        const below = view.properties.parse({ path: "/", state: {}, ...properties.location }).path;
+        const objects = await ViewScreen.objects(
+            view.screens.map((screen) => screen.describe()),
+            below,
+            async (type, text) =>
+                await present(preview.homes.get(PREVIEW_SPACE), "the space's home").find(
+                    type,
+                    text,
+                ),
+        );
+        if (objects === null) {
+            throw ViewError.of(
+                "SCREEN_NOT_FOUND",
+                `screen of '${below}' in view '${view.name}' not found`,
+            );
         }
 
         // offer the package's actions and the keyed actions on the view's types until it closes
@@ -229,7 +269,7 @@ export class Preview {
         return {
             component,
             mount: {
-                context,
+                context: { ...context, objects },
                 clients: () => preview.clients,
                 signal,
                 open: async (scope, closing) => await preview.reach(scope, closing),
@@ -343,6 +383,7 @@ export class Preview {
             objects: named,
             scope,
             caller: this.person,
+            device: this.device,
             environment,
             remote: home.asRemote(Caller.of(this.person)),
         });
