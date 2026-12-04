@@ -30,3 +30,15 @@ export const sidebar = defineSetting({
     overrides: ["device"],
     apply: "immediate",
 });
+
+/** Whether the page's inspector is open and the width a person dragged it to, kept per device. */
+export const inspector = defineSetting({
+    name: "inspector",
+    title: t.context("title")`Inspector`,
+    description: t`Whether the inspector stays open, and its width.`,
+    schema: sidebar.definition.schema,
+    default: { isOpen: true, width: null },
+    scope: "user",
+    overrides: ["device"],
+    apply: "immediate",
+});

@@ -142,6 +142,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Beweging"
         },
+        "2auvtmva36nvo": {
+            "source": "Inspector",
+            "context": "title",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Inspector"
+        },
         "2gv50whm2f52v": {
             "source": "Pack controls and content compactly or spaciously, or use the theme's density.",
             "locations": ["src/setting/display.ts"],
@@ -350,6 +356,11 @@
             "context": "title",
             "locations": ["src/palette/overlay.ts"],
             "translation": "Opdrachtenpalet"
+        },
+        "qn2emgtvt0wn": {
+            "source": "Whether the inspector stays open, and its width.",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Of de inspector open blijft, en zijn breedte."
         },
         "rweb7q2g1y90": {
             "source": "Enter a date",

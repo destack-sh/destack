@@ -142,6 +142,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Movimento"
         },
+        "2auvtmva36nvo": {
+            "source": "Inspector",
+            "context": "title",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Ispettore"
+        },
         "2gv50whm2f52v": {
             "source": "Pack controls and content compactly or spaciously, or use the theme's density.",
             "locations": ["src/setting/display.ts"],
@@ -350,6 +356,11 @@
             "context": "title",
             "locations": ["src/palette/overlay.ts"],
             "translation": "Tavolozza dei comandi"
+        },
+        "qn2emgtvt0wn": {
+            "source": "Whether the inspector stays open, and its width.",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Se l’ispettore resta aperto e la sua larghezza."
         },
         "rweb7q2g1y90": {
             "source": "Enter a date",
