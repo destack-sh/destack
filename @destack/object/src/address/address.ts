@@ -1,3 +1,4 @@
+import { DeclarationName } from "@destack/package";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 
@@ -67,12 +68,16 @@ export interface AddressParts {
     readonly state: Readonly<Record<string, string>>;
 }
 
-/** A resolved location: an object anywhere, and the state of the view showing it. */
+/** What a person looks at: an object, its view, the path below that, and the view's state. */
 export const Location = schema.object({
-    /** The object: a task, a saved view, an installation, a space or an account. */
+    /** The object: an account, a space, an installation, a saved view or a task. */
     object: ObjectReference,
-    /** The state of the view showing it, empty for none. */
+    /** The view showing it, null for its installation's main view or its strongest screen. */
+    view: DeclarationName.nullable(),
+    /** The path below an installation's view, the root for any other object. */
+    path: schema.string().regex(/^\/[^?#]*$/u),
+    /** The view's own state, as its query writes it. */
     state: schema.record(schema.string(), schema.string()),
 });
-/** A resolved location. */
+/** What a person looks at. */
 export type Location = schema.Infer<typeof Location>;
