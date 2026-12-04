@@ -81,6 +81,11 @@ const EVENT_KEY_NAMES: Readonly<Record<string, string>> = {
     ArrowRight: "right",
 };
 
+/** The key values keyboard events report for the keys shortcuts name otherwise, such as `up`. */
+const STROKE_KEY_VALUES: Readonly<Record<string, string>> = Object.fromEntries(
+    Object.entries(EVENT_KEY_NAMES).map(([value, name]) => [name, value]),
+);
+
 /** A modifier that is pressed with a shortcut's key. */
 type ShortcutModifier = "mod" | "ctrl" | "alt" | "shift" | "meta";
 
@@ -263,6 +268,31 @@ export const Shortcut = Object.assign(
                       .join("+");
         },
 
+        /** Read the key press a person makes for a stroke, which `matches` reads back. */
+        press(stroke: string, isCommand: boolean): KeyPress {
+            // read the modifiers and the stroke's key
+            const parts = stroke.split("+");
+            const modifiers = new Set(parts.slice(0, -1));
+            const hasMod = modifiers.has("mod");
+            const name = parts.at(-1) ?? stroke;
+
+            // type a letter in its case, and a named key as events spell it, such as `Enter`
+            const isShifted = modifiers.has("shift");
+            const isCharacter = name.length === 1;
+            const letter = isShifted ? name.toUpperCase() : name;
+            const named = `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+            const key = STROKE_KEY_VALUES[name] ?? (isCharacter ? letter : named);
+
+            return {
+                key,
+                code: codeOf(name, key),
+                altKey: modifiers.has("alt"),
+                ctrlKey: modifiers.has("ctrl") || (hasMod && !isCommand),
+                metaKey: modifiers.has("meta") || (hasMod && isCommand),
+                shiftKey: isShifted,
+            };
+        },
+
         /** Report whether a key press presses a stroke. */
         matches(stroke: string, event: KeyPress, isCommand: boolean): boolean {
             // read the modifiers and the stroke's key
@@ -310,6 +340,30 @@ export interface KeyPress {
 /** Name the character a press typed as shortcuts do, with named keys spelled out. */
 function typedName(press: KeyPress): string {
     return EVENT_KEY_NAMES[press.key] ?? press.key;
+}
+
+/** Name the physical key of a stroke's key, none for a symbol, which layouts place anywhere. */
+function codeOf(name: string, key: string): string {
+    // a letter
+    if (/^[a-z]$/u.test(name)) {
+        return `Key${name.toUpperCase()}`;
+    }
+    // a digit
+    else if (/^[0-9]$/u.test(name)) {
+        return `Digit${name}`;
+    }
+    // space, named apart from the character it types
+    else if (name === "space") {
+        return "Space";
+    }
+    // a symbol
+    else if (name.length === 1 || name === "plus") {
+        return "";
+    }
+    // a named key, such as `Enter`
+    else {
+        return key;
+    }
 }
 
 /** Name a pressed key as shortcuts do: lowercase, with named keys spelled out. */

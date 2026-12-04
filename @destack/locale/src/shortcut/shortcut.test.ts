@@ -153,3 +153,67 @@ test("check literal strokes", () => {
     expectTypeOf<ShortcutText<"g hyper+m">>().toEqualTypeOf<never>();
     expectTypeOf<ShortcutText<"g  m">>().toEqualTypeOf<never>();
 });
+
+test("press what strokes match", () => {
+    // press a letter, a digit, a named key, an arrow, space and symbols on both platforms
+    const strokes = [
+        "d",
+        "shift+d",
+        "mod+k",
+        "alt+3",
+        "enter",
+        "mod+shift+up",
+        "space",
+        "|",
+        "mod+plus",
+    ];
+    const matched = [true, false].map((isCommand) =>
+        strokes.filter((stroke) =>
+            Shortcut.matches(stroke, Shortcut.press(stroke, isCommand), isCommand),
+        ),
+    );
+
+    // expect each stroke to match its own press, and the presses events report
+    expect({
+        matched,
+        presses: ["shift+d", "mod+k", "enter", "mod+shift+up"].map((stroke) =>
+            Shortcut.press(stroke, false),
+        ),
+    }).toEqual({
+        matched: [strokes, strokes],
+        presses: [
+            {
+                key: "D",
+                code: "KeyD",
+                altKey: false,
+                ctrlKey: false,
+                metaKey: false,
+                shiftKey: true,
+            },
+            {
+                key: "k",
+                code: "KeyK",
+                altKey: false,
+                ctrlKey: true,
+                metaKey: false,
+                shiftKey: false,
+            },
+            {
+                key: "Enter",
+                code: "Enter",
+                altKey: false,
+                ctrlKey: false,
+                metaKey: false,
+                shiftKey: false,
+            },
+            {
+                key: "ArrowUp",
+                code: "ArrowUp",
+                altKey: false,
+                ctrlKey: true,
+                metaKey: false,
+                shiftKey: true,
+            },
+        ],
+    });
+});
