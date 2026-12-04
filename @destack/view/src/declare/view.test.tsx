@@ -1,6 +1,13 @@
 import { expect, test } from "@destack/test";
 import { none } from "@destack/access";
-import { ActionKeybinding, defineObject, field, nested, type ObjectType } from "@destack/object";
+import {
+    ActionKeybinding,
+    defineAction,
+    defineObject,
+    field,
+    nested,
+    type ObjectType,
+} from "@destack/object";
 import { PackageVersion, PackageId } from "@destack/package";
 import { account, space } from "@destack/account/object";
 import { describeView } from "../inspect/index.ts";
@@ -149,21 +156,35 @@ test("write screen arguments as path texts and references", () => {
     expect(screen.objects(values)).toEqual({ page: page.reference(scope, row.id), note: shown });
 });
 
-test("bind keys to package actions", () => {
-    // bind the note's status and title setters in a notes view
+test("bind keys to actions", () => {
+    // bind s to pinning a note, and t and shift+t to opening one
+    const pin = defineAction({ name: "note.pin", title: t`Pin` }, { package: notes });
+    const open = defineAction({ name: "note.open", title: t`Open` }, { package: notes });
     const view = defineView(
         {
             name: "notes",
             title: t`Notes`,
-            keys: { "note.setStatus": "s", "note.setTitle": ["t", "shift+t"] },
+            objects: [note],
+            keybindings: [
+                { key: "s", action: pin },
+                { key: "t", action: open },
+                { key: "shift+t", action: open },
+            ],
             component: () => Promise.reject(new Error("loaded")),
         },
         { package: notes },
     );
 
-    expect(view.keys).toEqual({
-        [`${notes.id}/note.setStatus`]: ActionKeybinding.of("s"),
-        [`${notes.id}/note.setTitle`]: ActionKeybinding.of(["t", "shift+t"]),
+    // expect each action's keys, and both offered once
+    expect({
+        keys: view.keys,
+        offered: view.offered().map((action) => action.name),
+    }).toEqual({
+        keys: {
+            [`${notes.id}/note.pin`]: ActionKeybinding.of("s"),
+            [`${notes.id}/note.open`]: ActionKeybinding.of(["t", "shift+t"]),
+        },
+        offered: ["note.pin", "note.open"],
     });
 });
 

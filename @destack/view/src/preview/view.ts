@@ -39,7 +39,7 @@ import { type ActionRegistry, useActions } from "../page/action.ts";
 import type { ActionDeclaration } from "../palette/keybinding.ts";
 
 /** The space a previewed view opens in. */
-const PREVIEW_SPACE = "space-01996ab0-0000-7000-8000-00000000e001";
+export const PREVIEW_SPACE = "space-01996ab0-0000-7000-8000-00000000e001";
 
 /** The previewing person's home. */
 const PREVIEW_HOME = "space-01996ab0-0000-7000-8000-00000000e002";
@@ -56,7 +56,7 @@ const PREVIEW_BUILD = Digest.parse(
 const PREVIEW_ACCOUNT = "account-01996ab0-0000-7000-8000-00000000e003";
 
 /** The previewing person. */
-const PREVIEW_USER = "user-01996ab0-0000-7000-8000-00000000e004";
+export const PREVIEW_USER = "user-01996ab0-0000-7000-8000-00000000e004";
 
 /** The previewing person's name, after the fixtures' handle. */
 const PREVIEW_NAME = "Example";
@@ -265,17 +265,17 @@ export class Preview {
             );
         }
 
-        // offer the package's actions and the keyed actions on the view's types until it closes
+        // offer the package's actions and those the view offers until it closes
         for (const declaration of properties.actions) {
             const action = view.action(declaration);
             if (action !== undefined) {
                 signal.addEventListener("abort", actions.offer(action), { once: true });
             }
         }
-        for (const shortcut of view.shortcuts()) {
-            signal.addEventListener("abort", actions.offer(shortcut), { once: true });
+        for (const action of view.offered()) {
+            signal.addEventListener("abort", actions.offer(action), { once: true });
         }
-        actions.attach({ clients: preview.clients, scope: PREVIEW_SPACE });
+        actions.attach({ clients: preview.clients, scope: PREVIEW_SPACE, person: context.user });
 
         // mount the declared packages offline beside the scopes
         const packages = new Map(view.packages.map((handle) => [handle.id, OFFLINE]));

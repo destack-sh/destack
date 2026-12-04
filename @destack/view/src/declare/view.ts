@@ -11,12 +11,7 @@ import {
     ViewScreen,
     type ViewScreenPriority,
 } from "@destack/package/manifest";
-import {
-    Action,
-    ActionKeybinding,
-    type ActionKeybindingDefinition,
-    ObjectType,
-} from "@destack/object";
+import { Action, ActionKeybinding, ObjectType } from "@destack/object";
 import { draft, type Package, RelationGraph } from "@destack/object";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import type { ActionDeclaration } from "../palette/keybinding.ts";
@@ -27,7 +22,7 @@ import { Errored, Loading } from "../solid/flow.ts";
 import { ViewState } from "./state.ts";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
-import { Message } from "@destack/locale";
+import { Message, Shortcut } from "@destack/locale";
 import { present, schema } from "@destack/schema";
 
 /** The name of the workload a build derives to render its package's views as their visitors. */
@@ -104,6 +99,14 @@ export interface EndpointContext {
     readonly environment: Environment;
 }
 
+/** A key that runs an action, where the action is available. */
+export interface ViewKeybinding {
+    /** The key combination, such as `c` or `mod+k`. */
+    readonly key: Shortcut;
+    /** The action it runs. */
+    readonly action: Action;
+}
+
 /** A view as its package defines it, with the schema of its own state. */
 export interface ViewDefinition<State extends schema.Object = schema.Object> {
     /** The name, unique among the package's views. */
@@ -118,8 +121,10 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
     readonly categories?: readonly ViewCategory[];
-    /** The keys the view binds to its package's actions, by action name, over each action's own. */
-    readonly keys?: Readonly<Record<string, ActionKeybindingDefinition>>;
+    /** The actions the view offers beside its types' setters and attachers, such as creators. */
+    readonly actions?: readonly Action[];
+    /** The keys that run actions, over each action's own; a key bound twice runs the nearest. */
+    readonly keybindings?: readonly ViewKeybinding[];
     /** Who the view serves: a signed-in person by default, or anyone. */
     readonly audience?: ViewAudience;
     /** The packages the view calls as its user, such as observability. */
@@ -195,6 +200,8 @@ export type PathParameters<Path extends string> =
 export type ScreenDefinition<Path extends string, Declared extends ScreenParameters> = {
     /** How strongly the view shows the screen's objects, as its default screen by default. */
     readonly priority?: ViewScreenPriority;
+    /** The object type the screen lists, where trails of its objects start. */
+    readonly collection?: ObjectType;
     /** Load the module whose default export shows the screen's parameters. */
     readonly component: () => Promise<{
         readonly default: Component<ScreenProperties<Declared>>;
@@ -217,21 +224,47 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
     readonly parameters: Declared;
     /** How strongly the view shows the screen's objects. */
     readonly priority: ViewScreenPriority;
+    /** The object type the screen lists, null for a screen listing none. */
+    readonly collection: ObjectType | null;
     /** Load the module whose default export shows the parameters, as `defineScreen` typed it. */
     readonly component: () => Promise<{ readonly default: Component<never> }>;
 
-    /** Create a screen from its path, parameters, priority and component. */
+    /** Create a screen from its path, parameters, priority, collection and component. */
     constructor(
         path: string,
         parameters: Declared,
         priority: ViewScreenPriority,
+        collection: ObjectType | null,
         component: Screen<Declared>["component"],
     ) {
         // copy the definition
         this.path = path;
         this.parameters = parameters;
         this.priority = priority;
+        this.collection = collection;
         this.component = component;
+    }
+
+    /** Find the type the screen creates: the one it lists, else a listed one it opens. */
+    creation(view: View): ObjectType | undefined {
+        // take the listed type, else an opened object's type with a screen listing it
+        const opened = Object.values(this.parameters).filter(
+            (parameter): parameter is ObjectType => parameter instanceof ObjectType,
+        );
+
+        return this.collection ?? opened.find((type) => view.listing(type) !== undefined);
+    }
+
+    /** Find the parameter taking one object of a type, absent where the screen takes none. */
+    parameter(type: ObjectType): string | undefined {
+        // take the screen's only parameter, where that one takes the type's objects
+        const names = Object.keys(this.parameters);
+        const [name] = names;
+        const parameter = name === undefined ? undefined : this.parameters[name];
+
+        return names.length === 1 && parameter instanceof ObjectType && parameter.same(type)
+            ? name
+            : undefined;
     }
 
     /** Describe the screen as manifests do: its path, object parameters' types and priority. */
@@ -337,7 +370,13 @@ export function defineScreen<
         );
     }
 
-    return new Screen(path, parameters, definition.priority ?? "default", definition.component);
+    return new Screen(
+        path,
+        parameters,
+        definition.priority ?? "default",
+        definition.collection ?? null,
+        definition.component,
+    );
 }
 
 /** The components of the mounted view's screens, which the view loads with its root. */
@@ -362,7 +401,11 @@ export class View<State extends schema.Object = schema.Object> {
     readonly state: State;
     /** The roles clients open the view in. */
     readonly categories: readonly ViewCategory[];
-    /** The keys the view binds to its package's actions, by declaration key. */
+    /** The actions the view offers beside its types' setters and attachers. */
+    readonly actions: readonly Action[];
+    /** The actions the view binds keys to. */
+    readonly #keyed: readonly Action[];
+    /** The keys the view binds to actions, by the action's declaration key. */
     readonly keys: Readonly<Record<DeclarationKey, ActionKeybinding>>;
     /** Who the view serves. */
     readonly audience: ViewAudience;
@@ -396,15 +439,9 @@ export class View<State extends schema.Object = schema.Object> {
         this.screens = definition.screens ?? [];
         this.state = state;
         this.categories = definition.categories ?? [];
-        this.keys = Object.fromEntries(
-            Object.entries(definition.keys ?? {}).map(([name, keys]) => [
-                DeclarationReference.key({
-                    packageId: owner.id,
-                    name: DeclarationName.parse(name),
-                }),
-                ActionKeybinding.of(keys),
-            ]),
-        );
+        this.actions = definition.actions ?? [];
+        this.keys = keysOf(definition.keybindings ?? []);
+        this.#keyed = (definition.keybindings ?? []).map(({ action }) => action);
         this.audience = definition.audience ?? "person";
         this.packages = definition.packages ?? [];
         this.component = definition.component;
@@ -450,6 +487,19 @@ export class View<State extends schema.Object = schema.Object> {
                 typeof value === "string" ? value : JSON.stringify(value),
             ]),
         );
+    }
+
+    /** Find the screen showing one object of a type, absent where none does. */
+    showing(type: ObjectType): Screen<Readonly<Record<string, ObjectType>>> | undefined {
+        return this.screens.find(
+            (screen): screen is Screen<Readonly<Record<string, ObjectType>>> =>
+                screen.parameter(type) !== undefined,
+        );
+    }
+
+    /** Find the screen listing a type's objects, absent where none does. */
+    listing(type: ObjectType): Screen | undefined {
+        return this.screens.find((screen) => screen.collection?.same(type) === true);
     }
 
     /** Load the view's root: its component inside its error and loading parts, with its screens. */
@@ -503,9 +553,20 @@ export class View<State extends schema.Object = schema.Object> {
         return this.objects.find((each) => each.package.id === packageId && each.name === type);
     }
 
-    /** List the actions with a keybinding on the types the view opens. */
-    shortcuts(): Action[] {
-        return this.objects.flatMap((object) => object.shortcuts());
+    /** List the actions the view offers: its types' setters and attachers, and its own. */
+    offered(): Action[] {
+        // take each action once, by its declaration key
+        const derived = this.objects.flatMap((object) => [
+            ...object.setters(),
+            ...object.attachers(),
+        ]);
+        const all = [...derived, ...this.actions, ...this.#keyed];
+
+        return [
+            ...new Map(
+                all.map((action) => [DeclarationReference.key(action.reference), action]),
+            ).values(),
+        ];
     }
 
     /** Bind a declared action to the types the view opens, absent where it calls others. */
@@ -591,4 +652,19 @@ function fail(error: unknown): Failure {
     }
 
     return failure;
+}
+
+/** Read a view's keys by action: each action's keys, in the order the view lists them. */
+function keysOf(keybindings: readonly ViewKeybinding[]): Record<DeclarationKey, ActionKeybinding> {
+    // list each key an action takes, refusing one the syntax lacks
+    const bound = Map.groupBy(keybindings, ({ action }) =>
+        DeclarationReference.key(action.reference),
+    );
+
+    return Object.fromEntries(
+        [...bound].map(([reference, each]) => [
+            reference,
+            ActionKeybinding.of(each.map(({ key }) => Shortcut.parse(key))),
+        ]),
+    );
 }
