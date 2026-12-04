@@ -9,6 +9,7 @@ import {
     union,
 } from "@destack/access";
 import type { SelectRecord } from "@destack/db";
+import type { ObjectReference } from "@destack/sync";
 import type { Snapshot } from "@destack/db/database";
 import {
     Decision,
@@ -197,6 +198,15 @@ export const PlacementEndpoint = Object.assign(
                     : InstallationMount.url(endpoint.url, partition, installation);
 
             return { partition, url };
+        },
+
+        /** Read the placed space, as its account holds it. */
+        space(endpoint: {
+            readonly placement: { readonly scope: string; readonly space: string };
+        }): ObjectReference {
+            const { scope, space: spaceId } = endpoint.placement;
+
+            return { ...space.typeReference, scope, id: spaceId };
         },
     },
 );

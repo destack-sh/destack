@@ -1,5 +1,13 @@
 import type { Environment } from "@destack/environment";
-import { CallError, type Fetch, PackageMount, type Package } from "@destack/object";
+import {
+    Address,
+    CallError,
+    Claim,
+    type Fetch,
+    Location,
+    PackageMount,
+    type Package,
+} from "@destack/object";
 import {
     type Bookmark,
     type ClientOptions,
@@ -11,7 +19,7 @@ import { type GrantClaim, GrantPermission, StepUp } from "@destack/access";
 import { Failure } from "@destack/error";
 import type { PackageId } from "@destack/package";
 import { type Identifier, present, schema } from "@destack/schema";
-import { SpaceAddress } from "../address/address.ts";
+import { SpaceAddress, SpaceName } from "../address/address.ts";
 import { AccountError } from "../error/index.ts";
 import type { Subject } from "@destack/sync";
 import {
@@ -20,7 +28,10 @@ import {
     type GrantRequest,
     RequestedPermission,
 } from "../authentication/index.ts";
-import type { PlacementEndpoint } from "../object/placement.ts";
+import { PlacementEndpoint } from "../object/placement.ts";
+import { Account, account } from "../object/account.ts";
+import { space } from "../object/space.ts";
+import { user } from "../object/user.ts";
 import type { Directory } from "./directory.ts";
 import { OAuthError } from "../authentication/token.ts";
 import type { Credential } from "./credential.ts";
@@ -133,10 +144,10 @@ export class Session<Principal extends Credential = Credential> {
         }
         // mount a space's package under the root its directory locates now
         else {
-            const space = schema.identifier("space").parse(host.partition);
+            const spaceId = schema.identifier("space").parse(host.partition);
             const now = this.environment.clock.now();
 
-            return { url: await host.url.package(space, packageId, now), binding };
+            return { url: await host.url.package(spaceId, packageId, now), binding };
         }
     }
 
@@ -329,12 +340,12 @@ export class Session<Principal extends Credential = Credential> {
         const accounts = this.client(accountPackage);
         const owned = await accounts.account.findMany({ scope: this.credential.userId });
         const spaces = await Promise.all(
-            owned.map(async (account) => {
-                const listed = await accounts.space.findMany({ scope: account.id });
+            owned.map(async (owner) => {
+                const listed = await accounts.space.findMany({ scope: owner.id });
 
                 return listed.map((entry) =>
                     SpaceAddress.parse(
-                        SpaceAddress.of({ space: entry.name, handle: account.handle }),
+                        SpaceAddress.of({ space: entry.name, handle: owner.handle }),
                     ),
                 );
             }),
@@ -347,14 +358,165 @@ export class Session<Principal extends Credential = Credential> {
         return [...new Set([...spaces.flat(), ...shared])].toSorted();
     }
 
-    /** Read the address of a placed space: its name and its account's handle. */
-    async address(place: PlacementEndpoint): Promise<SpaceAddress> {
+    /** Resolve an address to what it locates, a relative one within a space. */
+    async resolve(
+        this: Session<UserIdentity>,
+        address: Address,
+        within: Identifier<"space"> | undefined,
+        locate: (space: Identifier<"space">) => Promise<PlacementEndpoint>,
+    ): Promise<Location> {
+        // read the account by its handle, else the account of the space the address is read in
+        const { account: named, path, state } = Address.parts(address);
+        const accounts = this.client(accountPackage);
+        let accountId: Identifier<"account">;
+        let spaceId: Identifier<"space">;
+        let below: readonly string[];
+        let isSpaceTried = false;
+        if (named !== undefined) {
+            const owner = await accounts.claim.owner(Claim.key(account, "handle", [named]));
+            if (owner === null) {
+                throw AccountError.of("ADDRESS_NOT_FOUND", `account '@${named}' not found`);
+            }
+            accountId = account.identifier(owner.objectId);
+
+            // locate the account itself, which no segment follows
+            const [first, ...rest] = path;
+            if (first === undefined) {
+                return Location.of(account.reference(owner.owner, accountId), state);
+            }
+
+            // read a name as the account's space, else the path as its home's
+            const [found] = SpaceName.safeParse(first).success
+                ? await accounts.space.findMany({ scope: accountId, where: { name: first } })
+                : [];
+            spaceId = found === undefined ? Account.home(accountId) : space.identifier(found.id);
+            below = found === undefined ? path : rest;
+            isSpaceTried = found === undefined;
+        } else {
+            spaceId = present(within, `the space '${address}' is read in`);
+            accountId = account.identifier((await locate(spaceId)).placement.scope);
+            below = path;
+        }
+
+        // locate the space itself, which no segment follows
+        const [segment, ...deeper] = below;
+        if (segment === undefined) {
+            return Location.of(space.reference(accountId, spaceId), state);
+        }
+
+        // resolve the path below it in the space, naming a missing one by the address as written
+        try {
+            return await this.#store(spaceId, locate, (store) =>
+                store.resolve({ scope: spaceId, path: [segment, ...deeper], state }),
+            );
+        } catch (error) {
+            // restate a missing path by the address as written, keeping other refusals
+            if (Failure.of(error).reason !== "ADDRESS_NOT_FOUND") {
+                throw error;
+            }
+            // refuse a path below an object
+            else if (deeper.length > 0) {
+                throw AccountError.of(
+                    "ADDRESS_NOT_FOUND",
+                    `address '${address}' not found: nothing lies below '${segment}'`,
+                );
+            }
+            // refuse a name the account's spaces lack too
+            else if (isSpaceTried) {
+                throw AccountError.of(
+                    "ADDRESS_NOT_FOUND",
+                    `address '${address}' not found: no space, installation or object of that name`,
+                );
+            }
+            // refuse a name the space lacks
+            else {
+                throw AccountError.of(
+                    "ADDRESS_NOT_FOUND",
+                    `address '${address}' not found: no installation or object of that name`,
+                );
+            }
+        }
+    }
+
+    /** Write a location's address, relative to the space it is read within. */
+    async address(
+        this: Session<UserIdentity>,
+        location: Location,
+        within: Identifier<"space"> | undefined,
+        locate: (space: Identifier<"space">) => Promise<PlacementEndpoint>,
+    ): Promise<Address> {
+        // address a person by the handle of their personal account
+        const { object, state } = location;
+        if (object.packageId === user.typeReference.packageId && object.type === user.name) {
+            const { handle } = await this.personal(user.identifier(object.id));
+
+            return Address.of({ account: handle, path: [], state });
+        }
+        // address an account by its handle
+        else if (
+            object.packageId === account.typeReference.packageId &&
+            object.type === account.name
+        ) {
+            const items = await this.client(accountPackage).account.findMany({
+                scope: object.scope,
+                where: { id: account.identifier(object.id) },
+            });
+            const handle = present(items[0], `the account '${object.id}'`).handle;
+
+            return Address.of({ account: handle, path: [], state });
+        }
+
+        // address a space by its handle and name, the home by its handle alone
+        const isSpace =
+            object.packageId === space.typeReference.packageId && object.type === space.name;
+        const spaceId = space.identifier(isSpace ? object.id : object.scope);
+        const spaceAddress = await this.spaceAddress(spaceId, locate);
+        if (isSpace) {
+            return Address.of({ ...Address.parts(Address.parse(spaceAddress)), state });
+        }
+
+        // write the path below the space in the space, relative within it
+        const path = await this.#store(spaceId, locate, (store) =>
+            store.address({ scope: spaceId, location }),
+        );
+        if (within === spaceId) {
+            return Address.of({ account: undefined, path, state });
+        }
+        const origin = SpaceAddress.origin(spaceAddress);
+
+        return Address.of({ account: origin.handle, path: [origin.space, ...path], state });
+    }
+
+    /** Read a space's address: its account's handle and its name, the home's handle alone. */
+    async spaceAddress(
+        this: Session<UserIdentity>,
+        spaceId: Identifier<"space">,
+        locate: (space: Identifier<"space">) => Promise<PlacementEndpoint>,
+    ): Promise<SpaceAddress> {
+        const place = await locate(spaceId);
         const { address } = await this.client(accountPackage).space.address({
             accountId: place.placement.scope,
-            id: place.placement.space,
+            id: spaceId,
         });
 
         return SpaceAddress.parse(address);
+    }
+
+    /** Call a space's store once, over a connection closed once it answered. */
+    async #store<Value>(
+        this: Session<UserIdentity>,
+        spaceId: Identifier<"space">,
+        locate: (space: Identifier<"space">) => Promise<PlacementEndpoint>,
+        send: (store: ObjectConnection["store"]) => Promise<Value>,
+    ): Promise<Value> {
+        const connection = this.connection(objectPackage, spaceId, async () =>
+            PlacementEndpoint.host(await locate(spaceId)),
+        );
+        try {
+            return await send(connection.store);
+        } finally {
+            connection.close();
+        }
     }
 
     /** Read how a token is bound on a host: to the host's partition, unbound at the universe. */
