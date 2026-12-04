@@ -1,5 +1,4 @@
 import { Installation, installation } from "./installation.ts";
-import { StackDefinition } from "../declare/definition.ts";
 import { type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { defineObject, field, type ObjectOf } from "@destack/object";
@@ -8,7 +7,6 @@ import type { BuildReader } from "@destack/package/manifest";
 import { Digest, type DigestCrypto, Identifier, schema, type Uuid, Version } from "@destack/schema";
 import { build, Build } from "./build.ts";
 import { space } from "@destack/account/object";
-import { StackEvaluation } from "./stack.ts";
 import { InstallationError } from "../error/index.ts";
 import { Binding } from "./binding.ts";
 import { ResourceRequirement } from "./requirement.ts";
@@ -46,15 +44,13 @@ export const installationRevision = defineObject(
             release: field.string(Version),
             /** The build's declarations as a blob, which the next upgrade compares against. */
             declarations: field.blob(),
-            /** The evaluated stack definition, for stacks. */
-            definition: field.json(StackDefinition).optional(),
             /** The targets its package's declarations run with, by package and declaration name. */
             bindings: field.json(schema.array(schema.lazy(() => Binding))),
             /** The resources its build declares, which a later revision keeps while it runs. */
             requirements: field.json(schema.array(ResourceRequirement)),
             /** The installation's generation the revision was made at. */
             generation: field.integer(),
-            /** The SHA-256 digest of the build, the stack evaluation's inputs and the bindings. */
+            /** The SHA-256 digest of the build and the bindings. */
             digest: field.string(Digest),
         },
         constraints: {
@@ -79,7 +75,6 @@ export const installationRevision = defineObject(
                 "states",
                 "release",
                 "declarations",
-                "definition",
                 "bindings",
                 "requirements",
                 "generation",
@@ -102,23 +97,14 @@ export type RevisionDescription = Pick<
     "dependencies" | "states" | "release" | "declarations"
 >;
 
-/** The release an installation's selection resolves to here, with its stack's evaluation. */
+/** The release an installation's source resolves to here. */
 export const Resolution = schema.object({
-    /** What its selection resolves to: a row, or null for the distribution's; null while none. */
+    /** What its source resolves to: a row, or null for the distribution's; null while none. */
     resolved: schema.object({ version: ObjectReference.nullable() }).nullable(),
     /** The image of the release pulled onto the machine, null without a pull. */
     pulled: Digest.nullable(),
-    /** A stack's export evaluated at an image, null for an application or without a build here. */
-    evaluation: schema
-        .object({
-            /** The image evaluated. */
-            image: Digest,
-            /** The evaluation, read late as stacks import this module. */
-            stack: schema.lazy(() => StackEvaluation),
-        })
-        .nullable(),
 });
-/** The release an installation's selection resolves to on this machine. */
+/** The release an installation's source resolves to on this machine. */
 export type Resolution = schema.Infer<typeof Resolution>;
 
 /** The revisions of an installation: one per distinct build and stack evaluation. */
@@ -167,26 +153,9 @@ export const InstallationRevision = {
             .findFirst({ where: { id: followed.id } });
     },
 
-    /** Digest a build's image and its stack evaluation's inputs, which decide its definition. */
-    digest(
-        image: Digest,
-        inputs: Omit<StackEvaluation, "definition"> | undefined,
-        bindings: readonly Binding[],
-        crypto: DigestCrypto,
-    ): Promise<Digest> {
-        return Digest.json(
-            inputs === undefined
-                ? { image, bindings }
-                : {
-                      image,
-                      export: inputs.export,
-                      parameters: inputs.parameters,
-                      settings: inputs.settings,
-                      routes: inputs.routes,
-                      bindings,
-                  },
-            crypto,
-        );
+    /** Digest a build's image and its bindings, which decide a revision. */
+    digest(image: Digest, bindings: readonly Binding[], crypto: DigestCrypto): Promise<Digest> {
+        return Digest.json({ image, bindings }, crypto);
     },
 
     /** Identify an installation's revision of a digest, the same everywhere, as git its objects. */

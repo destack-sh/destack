@@ -22,21 +22,6 @@
         }
     },
     "build": "./build#stackBuild",
-    "declarations": {
-        "defineStack": {
-            "describes": [
-                {
-                    "kind": "stack",
-                    "function": "./inspect#describeStack"
-                }
-            ]
-        }
-    },
-    "stamps": {
-        "defineStack": {
-            "module": 1
-        }
-    },
     "kinds": [
         {
             "kind": "secret",

@@ -21,7 +21,7 @@ function version(name: string): PackageVersion {
 }
 
 /** An installation of a package by its local name, chosen at the top or kept as a dependency. */
-function installed(name: string, kind: "requested" | "dependency") {
+function installed(name: string, kind: "manual" | "automatic") {
     const id = schema.identifier("installation").parse(`installation-${numbered(name)}`);
 
     return { id, name, packageId: version(name).id, kind };
@@ -29,9 +29,9 @@ function installed(name: string, kind: "requested" | "dependency") {
 
 test("keep required installations", () => {
     // tasks, a root, requires contacts, which requires vault; an old unreached search stays from before
-    const tasks = installed("tasks", "requested");
-    const contacts = installed("contacts", "dependency");
-    const search = installed("search", "dependency");
+    const tasks = installed("tasks", "manual");
+    const contacts = installed("contacts", "automatic");
+    const search = installed("search", "automatic");
     const requirements = [
         { by: tasks, package: version("contacts") },
         { by: contacts, package: version("vault") },
@@ -57,9 +57,9 @@ test("keep required installations", () => {
 
 test("drop unrooted cycles", () => {
     // a root nobody requires, and two non-roots requiring each other with no root reaching them
-    const notes = installed("notes", "requested");
-    const left = installed("left", "dependency");
-    const right = installed("right", "dependency");
+    const notes = installed("notes", "manual");
+    const left = installed("left", "automatic");
+    const right = installed("right", "automatic");
     const requirements = [
         { by: left, package: version("right") },
         { by: right, package: version("left") },

@@ -1,95 +1,66 @@
 # @destack/installation
 
-Declare and apply a space's stack: its installations, resources, bindings, deployments, routes, runs and transfers.
+Install packages in a space with their dependencies, and apply their resources, bindings and deployments.
 
 ## Overview
 
-`@destack/installation` is infrastructure as code after Pulumi: declared stacks, installations that follow releases, reviewed plans, builds and deployments.
+`@destack/installation` runs a space's installations: packages that follow releases, reviewed plans, builds and deployments.
 
-1. **Stacks**: declare a space's resources, installations, roles, routes and settings with `defineStack`.
-2. **Installations**: install a package with `install`, binding its resources by name.
-3. **Plans**: apply a stack, and approve the plans that need it.
-4. **Builds**: compile a package from a commit as a `build`, and push its image.
-5. **Deployments**: switch the `installation-revision`s a space serves together in a `deployment`.
-
-For example, this is how you declare a stack that provisions a bucket and installs a package with it.
-
-```ts
-import { t } from "@destack/locale";
-import { defineBucket } from "@destack/bucket/declare";
-import { definePackage } from "@destack/object";
-import { defineStack, install } from "@destack/installation";
-
-// declare a package that uses a bucket
-const files = defineBucket({ name: "files" });
-const notes = definePackage({
-    title: t`Notes`,
-    description: t`Keep notes.`,
-    icon: "note",
-    color: "yellow",
-    resources: [files],
-});
-
-// provision the bucket, and install the package with it
-export const personal = defineStack({
-    types: [],
-    buckets: { files: files.provision({ retention: { within: { days: 30 } } }) },
-    installations: { notes: install(notes, { files: "files" }) },
-});
-```
-
-## Reference
-
-### Stacks
-
-`defineStack({ types, … })` declares a stack, with a collection per declarable type of `types`, by its plural, such as `buckets` or `installations`.
-Each collection maps names to declarations, such as `files.provision(options)` or `install(…)`.
-
-```ts
-import { defineStack } from "@destack/installation";
-
-// an empty stack
-export const empty = defineStack({ types: [] });
-```
+1. **Installations**: install a package in a space as an `installation` row, and its dependencies with it.
+2. **Plans**: apply the resources a package declares, and approve the plans that need it.
+3. **Builds**: compile a package from a commit as a `build`, and push its image.
+4. **Deployments**: switch the `installation-revision`s a space serves together in a `deployment`.
 
 ### Installations
 
-`install(handle, bindings, options)` installs a package, binding each resource it declares to one of the stack's by name.
+An `installation` is a package installed in a space, and a `route` a path under a domain it serves.
+A space has one installation per package.
+Each space installs its Home at its creation, and only deleting the space removes it.
 
 ```ts
-import { t } from "@destack/locale";
-import { definePackage } from "@destack/object";
-import { install } from "@destack/installation";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { PackageId } from "@destack/package";
+import type { Identifier } from "@destack/schema";
+import type installationPackage from "@destack/installation/package";
 
-// install a package under a URL name of its own
-const notes = definePackage({
-    title: t`Notes`,
-    description: t`Keep notes.`,
-    icon: "note",
-    color: "yellow",
-});
-export const journal = install(notes, {}, { name: "journal" });
+/** Install the distribution's release of a package, which installs its dependencies. */
+export async function install(
+    client: ObjectClient<ObjectsOf<typeof installationPackage>>,
+    spaceId: Identifier<"space">,
+    packageId: PackageId,
+): Promise<Identifier<"installation">> {
+    const created = await client.installation.create({
+        scope: spaceId,
+        packageId,
+        name: "notes",
+        source: { kind: "distribution" },
+    });
+
+    return created.id;
+}
 ```
 
-An `installation` is a package installed in a space, and a `route` a path under a domain it serves.
+| Field         | What it is                                                            |
+| ------------- | --------------------------------------------------------------------- |
+| `name`        | the installation's URL name, the package name by default              |
+| `source`      | where its code comes from: the distribution, a release, a channel, a build, a checkout |
+| `kind`        | how it came to be: `manual`, or `automatic` for another that requires it |
+| `bindings`    | the targets it selects for its package's declarations                 |
+| `status`      | whether it serves requests                                            |
+| `compute`     | its workloads' compute settings                                       |
+| `allowed`     | the optional capabilities approved at its request                     |
+| `directories` | the directories its `files` capability may use                        |
+| `parent`      | the installation of its space it is browsable below                   |
 
-| Option         | What it is                                               |
-| -------------- | -------------------------------------------------------- |
-| `name`         | the installation's URL name, the package name by default |
-| `status`       | whether it serves requests                               |
-| `compute`      | its workloads' compute settings                          |
-| `capabilities` | the optional capabilities it may use                     |
-| `directories`  | the directories its `files` capability may use           |
-| `isolation`    | where its server runs, a sandbox by default              |
-| `tags`         | labels by name                                           |
+### Dependencies
+
+An installation's revision requires the installable packages its build's manifest requires.
+The space installs each missing one as `automatic`, and uninstalls an `automatic` one nothing requires any more.
+A package the machine ships installs at the machine's release, and refuses an application whose range excludes it.
 
 ### Plans
 
-`destack apply` applies a stack export, asking before a plan that needs approval.
-
-```sh
-destack apply ./stack --export personal
-```
+An installation applies the resources its package declares as a plan, and a risky plan waits for approval.
 
 `installation.approve` names the plan's digest, and deploys the plan it accepts.
 
@@ -164,11 +135,21 @@ export async function deployBuild(
 
 ### Pulumi
 
-Stacks declared in code and applied as plans basically follow Pulumi.
+Resources declared in code and applied as plans follow Pulumi.
 
 | Pulumi                 | `@destack/installation`   | Difference                                                 |
 | ---------------------- | ------------------ | ---------------------------------------------------------- |
-| a stack                | `defineStack`      | Collections come from the declared types.                  |
+| a stack                | a space            | Each installation applies its package's resources.         |
 | `pulumi preview`, `up` | installation plans | Each step has a risk, and risky plans wait for approval.   |
 | package versions       | releases and tags  | Tags resolve to versions, as npm's dist-tags do.           |
 | none                   | the deployment     | Switches every installation's revision in one transaction. |
+
+### apt
+
+Dependencies follow apt's manual and automatic packages.
+
+| apt                            | `@destack/installation`               | Difference                                     |
+| ------------------------------ | ------------------------------ | ---------------------------------------------- |
+| a manually installed package   | a `manual` installation        | Resolution walks from these.                   |
+| an automatically installed one | an `automatic` installation    | Removed once nothing requires it.              |
+| `Essential: yes`               | the space's Home               | Only deleting the space removes it.            |

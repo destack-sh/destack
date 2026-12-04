@@ -3,7 +3,7 @@ import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { RetryAfter, ScopeMove } from "@destack/object";
 import type {} from "@destack/package/import-meta";
 
-/** The stack package's failures, each reason with the call error code it answers. */
+/** The installation package's failures, each reason with the call error code it answers. */
 export const InstallationError = defineErrorFamily({
     reasons: {
         // not found
@@ -59,7 +59,6 @@ export const InstallationError = defineErrorFamily({
         NETWORK_DENIED: {},
         PARTITION_TOKEN_DENIED: {},
         PERMISSION_DENIED: {},
-        PROCESS_ISOLATION_DENIED: {},
         SPACE_ONLY_DENIED: {},
 
         // blocked
@@ -72,6 +71,7 @@ export const InstallationError = defineErrorFamily({
         DEPENDENT_BLOCKED: {},
         EDIT_BLOCKED: {},
         FENCE_BLOCKED: {},
+        HOME_BLOCKED: {},
         HOOK_BLOCKED: {},
         HOSTNAME_BLOCKED: {},
         INSTALLATION_BLOCKED: {},
@@ -115,5 +115,5 @@ export const InstallationError = defineErrorFamily({
     },
 });
 
-/** A stable cause of stack failures. */
+/** A stable cause of installation failures. */
 export type InstallationReason = ReasonOf<typeof InstallationError>;

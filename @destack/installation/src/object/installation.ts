@@ -32,7 +32,7 @@ import {
     field,
     InstallationBindings,
     InstallationName,
-    InstallationVersion,
+    InstallationSource,
     ObjectDescription,
     ObjectController,
     Observation,
@@ -68,9 +68,6 @@ import { argument, type Message, plural, t } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
 
-/** The name of the installation applying a space's stack from its creation. */
-export const STACK_INSTALLATION = "stack";
-
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
 const NOT_SERVED_RETRY_MILLISECONDS = 1000;
 
@@ -98,7 +95,7 @@ export const InstallationView = schema.object({
 /** A view of an installation's revision, as a client opens it. */
 export type InstallationView = schema.Infer<typeof InstallationView>;
 
-/** A package installed in a space at a selection, under a name. */
+/** A package installed in a space at a source, under a name. */
 export const installation = defineObject(
     {
         name: "installation",
@@ -109,28 +106,22 @@ export const installation = defineObject(
         fields: {
             /** The installed package. */
             packageId: field.string(PackageId),
-            /** The version it selects: a release, a channel's, the host's, a build or checkout. */
-            selection: field.json(InstallationVersion),
-            /** The row its selection resolves to, which its controller observes. */
+            /** Where its code comes from: a release, channel, distribution, build or checkout. */
+            source: field.json(InstallationSource),
+            /** The row its source resolves to, which its controller observes. */
             version: field.object().optional(),
-            /** The machine whose checkout it selects, absent for another selection. */
+            /** The machine whose checkout it selects, absent for another source. */
             machine: field.reference(principal.machine).optional(),
             /** The digest of the declarations its checkout serves, which its machine observes. */
             declarations: field.string(Digest).optional(),
             /** The targets it selects for its package's declarations. */
             bindings: field.json(InstallationBindings).default({}).guard({ read: "update" }),
-            /** The stack its package exports for its space, absent for an application. */
-            export: field.string().optional(),
-            /** The arguments of the exported stack, absent for an application. */
-            parameters: field.json(schema.jsonObject()).optional().guard({ read: "update" }),
             /** The space-local address. */
             name: field.string(InstallationName),
             /** Whether the installation should serve requests. */
             status: field.enum(["enabled", "suspended"]).default("enabled"),
             /** Workload compute settings checked against package and machine policy. */
             compute: field.json(schema.record(DeclarationName, ComputeDefinition)).default({}),
-            /** The optional capabilities the scope's stack declares the installation allows. */
-            capabilities: field.json(schema.array(DeclarationName)).default([]),
             /** The optional capabilities allowed at the installation's request, once approved. */
             allowed: field.json(schema.array(DeclarationName)).default([]),
             /** The directories granted to the package's `files` ability, each with its access. */
@@ -138,10 +129,8 @@ export const installation = defineObject(
                 .json(schema.array(DirectoryGrant))
                 .default([])
                 .guard({ read: "update" }),
-            /** How its server is isolated: a sandbox, or the machine's own process once trusted. */
-            isolation: field.enum(["sandbox", "host"]).default("sandbox"),
-            /** Why it is there: someone requested it, or another installation's need keeps it. */
-            kind: field.enum(["requested", "dependency"]).default("requested"),
+            /** How it came: installed by someone, or automatically for another that requires it. */
+            kind: field.enum(["manual", "automatic"]).default("manual"),
             /** The installation of its space it is browsable below, absent at the top. */
             parent: field
                 .reference((): ObjectOf<{ identity: "installation" }> => installation)
@@ -150,8 +139,6 @@ export const installation = defineObject(
 
             /** The principal submitting the targeted revision, absent before the first one. */
             submittedBy: field.subject().optional(),
-            /** The digest of the space's stack the installation last followed, absent for none. */
-            appliedStack: field.string(Digest).optional(),
             /** The image of the host's release it last ran, when it runs the host's. */
             hostImage: field.string(Digest).optional(),
             /** The revision it targets, absent before the first. */
@@ -185,11 +172,6 @@ export const installation = defineObject(
         // ask approval of a waiting plan through a change request on the installation
         attachments: [changeRequest.attach({ by: "apply" })],
         constraints: {
-            managerInstallation: {
-                kind: "foreignKey",
-                on: ["scope", "managerInstallationId"],
-                references: { object: "self", on: ["scope", "id"] },
-            },
             // place a child below an installation of its own space, which cannot go while it has children
             parentInstallation: {
                 kind: "foreignKey",
@@ -218,22 +200,6 @@ export const installation = defineObject(
                 on: ["id", "servedRevision"],
                 references: { object: () => installationRevision, on: ["installation", "id"] },
                 onDelete: "no action",
-            },
-            // evaluate an exported stack with its arguments, one stack per space
-            stack: {
-                kind: "check",
-                condition: {
-                    OR: [
-                        { export: { isNotNull: true }, parameters: { isNotNull: true } },
-                        { export: { isNull: true }, parameters: { isNull: true } },
-                    ],
-                },
-            },
-            scopeStack: {
-                kind: "index",
-                on: ["scope"],
-                unique: true,
-                where: { export: { isNotNull: true } },
             },
         },
         access: {
@@ -278,33 +244,17 @@ export const installation = defineObject(
             fields: [
                 "packageId",
                 "name",
-                "selection",
+                "source",
                 "bindings",
-                "export",
-                "parameters",
                 "status",
                 "compute",
-                "capabilities",
                 "directories",
-                "isolation",
                 "kind",
                 "parent",
             ],
         }),
         update: method.update("update", {
-            fields: [
-                "selection",
-                "bindings",
-                "export",
-                "parameters",
-                "status",
-                "compute",
-                "capabilities",
-                "directories",
-                "isolation",
-                "kind",
-                "parent",
-            ],
+            fields: ["source", "bindings", "status", "compute", "directories", "kind", "parent"],
         }),
         delete: method.delete("delete"),
 
@@ -347,16 +297,14 @@ export const installation = defineObject(
             prepared: schema.lazy(() => Resolution),
         }),
 
-        /** Record what it follows now: the space's stack's digest, the host's image, or both. */
+        /** Record the image of the host's release it follows now. */
         follow: method.mutation({
             title: t.context("action")`Follow`,
             permission: "update",
             visibility: "package",
             input: schema.object({
-                /** The digest of the space's stack, dropping an owner's earlier apply. */
-                appliedStack: Digest.exactOptional(),
                 /** The image of the host's release of its package. */
-                hostImage: Digest.exactOptional(),
+                hostImage: Digest,
             }),
         }),
 
@@ -463,7 +411,7 @@ export const WaitingReason = schema.enum([
     "WaitingForResources",
     "WaitingForSettings",
     "WaitingForSpace",
-    "WaitingForStack",
+    "WaitingForHost",
     "WaitingForMachine",
     "WaitingForBuild",
     "WaitingForChannel",
@@ -485,18 +433,6 @@ export interface PackageRequirement {
 
 /** The installations of a space: reads, access, relations and releases. */
 export const Installation = {
-    /** Read which of some installations are applications: the ones without a stack's export. */
-    async applications(
-        reader: Pick<Snapshot, "read">,
-        ids: readonly Identifier<"installation">[],
-    ): Promise<ReadonlySet<Identifier<"installation">>> {
-        const rows = await reader.read(installation.table).findMany({
-            where: { id: { in: [...new Set(ids)] }, export: { isNull: true } },
-        });
-
-        return new Set(rows.map((row) => row.id));
-    },
-
     /** Find the installation a parent has as a child under a name, absent without one. */
     async child(
         reader: Pick<Snapshot, "read">,
@@ -553,20 +489,15 @@ export const Installation = {
         return installed.version === null && !trusted.has(image);
     },
 
-    /** List the optional capabilities an installation allows: declared ones and requested ones. */
-    capabilities(row: Pick<Installation, "capabilities" | "allowed">): string[] {
-        return [...new Set([...row.capabilities, ...row.allowed])];
-    },
-
     /** List the package's capabilities an installation has: required and allowed optional ones. */
     enabled(
-        row: Pick<Installation, "capabilities" | "allowed">,
+        row: Pick<Installation, "allowed">,
         description: Pick<PackageDescription, "capabilities"> | undefined,
     ): string[] {
-        const allowed = Installation.capabilities(row);
-
         return Object.entries(description?.capabilities ?? {})
-            .filter(([name, capability]) => capability.optional !== true || allowed.includes(name))
+            .filter(
+                ([name, capability]) => capability.optional !== true || row.allowed.includes(name),
+            )
             .map(([name]) => name);
     },
 
@@ -615,7 +546,7 @@ export const Installation = {
     } {
         // walk from the roots through the installations of what they require, each package once
         const required = new Map<PackageId, Required>();
-        const queue = installed.filter((row) => row.kind === "requested");
+        const queue = installed.filter((row) => row.kind === "manual");
         for (let row = queue.shift(); row !== undefined; row = queue.shift()) {
             for (const requirement of requirements.filter((each) => each.by.id === row.id)) {
                 if (!required.has(requirement.package.id)) {
@@ -635,7 +566,7 @@ export const Installation = {
             (requirement) => !installed.some((row) => row.packageId === requirement.package.id),
         );
         const unrequired = installed.filter(
-            (row) => row.kind === "dependency" && !required.has(row.packageId),
+            (row) => row.kind === "automatic" && !required.has(row.packageId),
         );
 
         return { required, missing, unrequired };
@@ -672,7 +603,7 @@ export const Installation = {
 
     /** Join the sandbox abilities an installation's enabled capabilities unlock. */
     sandbox(
-        row: Pick<Installation, "capabilities" | "allowed">,
+        row: Pick<Installation, "allowed">,
         description: PackageDescription | undefined,
     ): Sandbox {
         return Sandbox.merge(
@@ -722,7 +653,7 @@ export const Installation = {
 
     /** Merge what a delegator lends an installation: its package's and capabilities' sets. */
     permissions(
-        row: Pick<Installation, "capabilities" | "allowed">,
+        row: Pick<Installation, "allowed">,
         description: Pick<PackageDescription, "permissions" | "capabilities"> | undefined,
         delegator: keyof GrantDeclaration,
     ): PermissionSet {
@@ -1014,18 +945,19 @@ export const Installation = {
         }
     },
 
-    /** Report whether a space may still install more: no stack yet, or one not current. */
+    /** Report whether a space may still install more: nothing installed yet, or one not current. */
     async isSettling(database: DatabaseConnection, spaceId: Identifier<"space">): Promise<boolean> {
-        // read the space's enabled installations, its stack among them
+        // read the space's enabled installations
         const installed = await database
             .snapshot()
             .read(installation.table)
             .findMany({
                 where: { scope: spaceId, status: "enabled", deletedAt: { isNull: true } },
             });
-        const isStacked = installed.some((row) => row.name === STACK_INSTALLATION);
 
-        return !isStacked || installed.some((row) => Status.progress(row) !== "current");
+        return (
+            installed.length === 0 || installed.some((row) => Status.progress(row) !== "current")
+        );
     },
 
     /** Read the one installation a machine serves of a package, or of one serving its protocols. */

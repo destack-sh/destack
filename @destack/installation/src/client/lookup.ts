@@ -404,7 +404,10 @@ export class Lookup {
                     Text.compare(left.view, right.view),
             );
         if (found === undefined) {
-            throw InstallationError.of("VIEW_NOT_FOUND", `'${category}' view of '${address}' not found`);
+            throw InstallationError.of(
+                "VIEW_NOT_FOUND",
+                `'${category}' view of '${address}' not found`,
+            );
         }
 
         return ViewAddress.of({
@@ -418,8 +421,10 @@ export class Lookup {
     /** Read the views the space's named installations serve, as its store describes them. */
     async views(place: PlacementEndpoint): Promise<SpaceView[]> {
         // list the store's packages with the views they declare, over a connection closed once it answered
-        const connection = this.session.connection(installationPackage, place.placement.space, async () =>
-            PlacementEndpoint.host(place),
+        const connection = this.session.connection(
+            installationPackage,
+            place.placement.space,
+            async () => PlacementEndpoint.host(place),
         );
         const description = await ObjectStoreDescription.read(connection.store, {
             kinds: [VIEW_KIND],

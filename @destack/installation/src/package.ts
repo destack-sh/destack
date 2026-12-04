@@ -21,8 +21,6 @@ import {
 import { InstallationError } from "./error/error.ts";
 import { account } from "@destack/account/object";
 
-export { STACK_INSTALLATION } from "./object/installation.ts";
-
 /** The path of the space-move data plane below the stack package's mount. */
 export const HANDOFF_PATH = "/handoff";
 
@@ -35,7 +33,7 @@ export const HOOK_PATH = "/hooks";
 /** The handle spaces serve their stack through, and machines and people call it by. */
 export default definePackage({
     title: t.context("title")`Stack`,
-    description: t`Declare and apply a space's stack: its installations, resources, bindings, deployments, routes, runs and transfers.`,
+    description: t`Install packages in a space with their dependencies, and apply their resources, bindings and deployments.`,
     icon: "stack",
     color: "green",
     objects: [
