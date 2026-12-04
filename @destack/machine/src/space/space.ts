@@ -2915,7 +2915,10 @@ export class Space {
 
         // retry once a build the space's forges cannot answer yet arrives, as an image pull backs off
         if (unavailable.length > 0) {
-            throw new Error(`space '${this.id}' waits for builds '${unavailable.join(", ")}'`);
+            throw StackError.of(
+                "BUILD_UNAVAILABLE",
+                `space '${this.id}' is unavailable: waits for builds '${unavailable.join(", ")}'`,
+            );
         }
     }
 
