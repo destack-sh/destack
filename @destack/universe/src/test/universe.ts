@@ -9,7 +9,7 @@ import { DEVICE_SCOPES, Issuer, MachineKey } from "@destack/account/client";
 import { MemoryBlobStorage } from "@destack/resource";
 import accountPackage from "@destack/account/package";
 import { LocalTransport } from "@destack/mail/local";
-import { sudo } from "@destack/account/authentication";
+import { sudo, Totp } from "@destack/account/authentication";
 import {
     authenticatorCode,
     Enrollment,
@@ -146,6 +146,8 @@ export const UniverseWorld = schema.object({
     people: schema.record(schema.string(), PersonSignIn),
     /** The TOTP URI of each person's enrolled authenticator, by user. */
     authenticators: schema.record(schema.string(), schema.string()),
+    /** The last authenticator time step each person used, by user. */
+    steps: schema.record(schema.string(), schema.number()),
 });
 /** A test universe's state beside its database: its keys and its people's sign-ins. */
 export type UniverseWorld = schema.Infer<typeof UniverseWorld>;
@@ -188,6 +190,8 @@ export class TestUniverse implements AsyncDisposable {
     readonly #authenticators: Map<string, string>;
     /** The browser each person approves sign-ins in, by person. */
     readonly #browsers = new Map<string, TestBrowser>();
+    /** The last authenticator time step each person used, by person. */
+    readonly #steps: Map<string, number>;
     /** The universe keyring's secret. */
     readonly #keyring: string;
     /** Each person signed in, by email. */
@@ -206,7 +210,7 @@ export class TestUniverse implements AsyncDisposable {
         environment: Environment,
         machines: ReadonlyMap<RegionCode, DeclaredMachine>,
         disposables: AsyncDisposableStack,
-        world: Pick<UniverseWorld, "keyring" | "people" | "authenticators">,
+        world: Pick<UniverseWorld, "keyring" | "people" | "authenticators" | "steps">,
         simulation: Simulation,
         front: UniverseFront,
     ) {
@@ -231,6 +235,7 @@ export class TestUniverse implements AsyncDisposable {
 
         // restore the people the world signed in, and the authenticators they enrolled
         this.#authenticators = new Map(Object.entries(world.authenticators));
+        this.#steps = new Map(Object.entries(world.steps));
         this.#people = new Map(
             Object.entries(world.people).map(([email, signedIn]) => [
                 email,
@@ -365,6 +370,7 @@ export class TestUniverse implements AsyncDisposable {
             keyring: secret,
             people: options.world?.people ?? {},
             authenticators: options.world?.authenticators ?? {},
+            steps: options.world?.steps ?? {},
         };
 
         return new TestUniverse(
@@ -459,6 +465,7 @@ export class TestUniverse implements AsyncDisposable {
             machines,
             people: Object.fromEntries(people),
             authenticators: Object.fromEntries(this.#authenticators),
+            steps: Object.fromEntries(this.#steps),
         };
     }
 
@@ -558,6 +565,16 @@ export class TestUniverse implements AsyncDisposable {
         );
     }
 
+    /** Read a person's next authenticator code, the next step's once this step's is used. */
+    #authenticatorCode(person: TestPerson, enrolled: string): Promise<string> {
+        // take the current step, or the one after the last used, as a person waits for the next code
+        const current = Totp.step(this.clock.now());
+        const step = Math.max(current, (this.#steps.get(person.id) ?? current - 1) + 1);
+        this.#steps.set(person.id, step);
+
+        return authenticatorCode(enrolled, this.environment, step - current);
+    }
+
     /** Approve a sign-in at the issuer as a person stepped up, answering where it sends back. */
     async approve(url: string, person: TestPerson): Promise<string> {
         // enroll an authenticator the first time, then use the person's own browser, which keeps its sign-in
@@ -572,7 +589,7 @@ export class TestUniverse implements AsyncDisposable {
             {
                 email: person.email,
                 code: () => this.#code(),
-                authenticator: () => authenticatorCode(enrolled, this.environment),
+                authenticator: () => this.#authenticatorCode(person, enrolled),
             },
             (page) => page.origin !== TEST_ORIGIN,
         );
@@ -593,6 +610,7 @@ export class TestUniverse implements AsyncDisposable {
             code: await authenticatorCode(enabled.totpURI, this.environment, -1),
         });
         this.#authenticators.set(person.id, enabled.totpURI);
+        this.#steps.set(person.id, Totp.step(this.clock.now()) - 1);
 
         return enabled.totpURI;
     }
