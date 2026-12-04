@@ -3,7 +3,7 @@ import { TENANCIES, AccountReference, Region } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import objectPackage from "@destack/object/package";
 import { AccessContext, Caller, principal } from "@destack/access";
-import { account, organization, REGION_MERCHANT } from "@destack/account/object";
+import { account, organization } from "@destack/account/object";
 import { OPERATOR_EMAIL, type TestPerson } from "@destack/account/test";
 import { reconciliation } from "@destack/db/test";
 import type { Crypto, Clock, Environment } from "@destack/environment";
@@ -12,8 +12,6 @@ import { EventTime } from "@destack/event";
 import type { EventStore } from "@destack/event/store";
 import { publishBuild } from "@destack/forge/test";
 import { notification } from "@destack/notification/object";
-import messagePackage from "@destack/message/package";
-import notificationPackage from "@destack/notification/package";
 import { TestNotification } from "@destack/notification/test";
 import { EventView, implementPackage, type ObjectStore } from "@destack/object/server";
 import type { ServerContext } from "@destack/object/workload";
@@ -24,20 +22,18 @@ import { DeclarationReference } from "@destack/package/declare";
 import type { BuildReader } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/test";
 import { Identifier, present, schema } from "@destack/schema";
-import { type StackDocument, install } from "@destack/stack/declare";
 import {
     CONNECTION,
     FORGE,
     FORGE_HOME_OPTIONS,
-    FORGE_HOME_STACK,
-    FORGE_HOME_TYPES,
     TestPackage,
     TestSpace,
     VAULT,
 } from "@destack/machine/test";
-import connectionPackage, { CONNECTION_INSTALLATION } from "@destack/connection/package";
+import connectionPackage from "@destack/connection/package";
 import { connectionVault } from "@destack/connection/stack";
 import { stripe } from "../declare/connection.ts";
+import { stripeWebhookSecret } from "../declare/webhook.ts";
 import { secret } from "@destack/vault/object";
 import vaultPackage from "@destack/vault/package";
 import { TestVault } from "@destack/vault/test";
@@ -47,7 +43,7 @@ import { testBuild } from "@destack/object/test";
 import { testHost } from "@destack/test/host";
 import { Feature } from "../feature/index.ts";
 import { describeFeature, describeSku } from "../inspect/index.ts";
-import { usage } from "@destack/stack/object";
+import { usage } from "@destack/installation/object";
 import { type Resolution, Usage, usageLimit } from "../object/index.ts";
 import financePackage from "../package.ts";
 import { FEATURE_KIND } from "../feature/feature.ts";
@@ -133,7 +129,7 @@ const FINANCE: TestPackage = {
     providers: [],
 };
 
-/** The packages the platform's home installs beside its base ones, as its stack does. */
+/** The packages the platform's home installs beside its base ones, finance last. */
 const PACKAGES: readonly TestPackage[] = [
     VAULT,
     FORGE,
@@ -142,36 +138,8 @@ const PACKAGES: readonly TestPackage[] = [
     FINANCE,
 ];
 
-/** The packages whose types the home's stack declares. */
-const HOME_TYPES = [...FORGE_HOME_TYPES, connectionPackage, financePackage] as const;
-
-/** The home's stack: finance bound to the platform's Stripe connection and webhook secret. */
-const PLATFORM_STACK = {
-    ...FORGE_HOME_STACK,
-    vaults: { ...FORGE_HOME_STACK.vaults, connections: connectionVault.provision() },
-    connections: {
-        stripe: {
-            ...stripe.provision(),
-            protocol: { kind: "key", header: "authorization", scheme: "Bearer" } as const,
-        },
-    },
-    secrets: { "stripe-webhook": { parent: "connections", name: "stripe-webhook" } },
-    installations: {
-        ...FORGE_HOME_STACK.installations,
-        connection: install(
-            connectionPackage,
-            { credentials: "connections" },
-            { isolation: "host", name: CONNECTION_INSTALLATION },
-        ),
-        message: install(messagePackage, {}, { name: "message" }),
-        notification: install(notificationPackage, {}, { name: "notification" }),
-        finance: install(
-            financePackage,
-            { stripe: "stripe", "stripe-webhook": "stripe-webhook" },
-            { name: REGION_MERCHANT },
-        ),
-    },
-};
+/** The protocol the platform's Stripe connection sends its key with. */
+const STRIPE_PROTOCOL = { kind: "key", header: "authorization", scheme: "Bearer" } as const;
 
 /** The home the fixture's tests copy: the platform's home with finance and the publisher. */
 const HOME_OPTIONS = {
@@ -310,9 +278,45 @@ export class TestFinance {
 
     /** Install finance in the platform's home, and create Example, the shop and their spaces. */
     static async #write(home: TestSpace): Promise<FinanceWorld> {
-        // install finance bound to the Stripe connection, with the vault and connections it uses, in one apply
+        // install the packages finance uses
         await home.serve();
-        await home.apply(HOME_TYPES, PLATFORM_STACK);
+        for (const installed of PACKAGES.filter((each) => each !== FINANCE)) {
+            await home.install(installed.build);
+        }
+
+        // create the Stripe connection and the webhook secret beside its key as the owner
+        const owner = home.as(home.owner.subject);
+        const connected = await owner.client(connectionPackage).connection.create({
+            scope: home.id,
+            name: stripe.name,
+            ...stripe.provision(),
+            protocol: STRIPE_PROTOCOL,
+        });
+        await home.settle();
+        const vaults = owner.client(vaultPackage);
+        const [credentials] = await vaults.vault.findMany({
+            scope: home.id,
+            where: {
+                definitionPackageId: connectionPackage.id,
+                definitionName: connectionVault.name,
+            },
+            limit: 1,
+        });
+        const webhook = await vaults.secret.create({
+            scope: home.id,
+            parent: { id: present(credentials, "the connections' vault").id },
+            name: stripeWebhookSecret.name,
+        });
+
+        // install finance bound to both
+        await home.install(FINANCE.build, {
+            bindings: {
+                [financePackage.id]: {
+                    [stripe.name]: { target: { type: "connection", id: connected.id } },
+                    [stripeWebhookSecret.name]: { target: { type: "secret", id: webhook.id } },
+                },
+            },
+        });
 
         // sign the people in, alice creating Example paying with its billing account, and carol her shop
         const { universe } = home;
@@ -559,7 +563,7 @@ export class TestFinance {
 
     /** Write a value as the current version of a home secret, as the operator stepped up. */
     async writeSecret(name: string, value: string): Promise<void> {
-        // step the operator up, and find the secret the home's stack declares
+        // step the operator up, and find the home's secret
         const operator = await this.space.universe.elevate(this.person("dave"));
         const vaults = this.space.person(operator).client(vaultPackage);
         const row = await this.database
@@ -584,12 +588,6 @@ export class TestFinance {
     /** Send a request to one of finance's mounts in the home, at its path below the package. */
     fetch(request: Request): Promise<Response> {
         return this.space.server(financePackage).fetch(request);
-    }
-
-    /** Apply sellers and products through the home's stack, its controllers running. */
-    async declare(definition: StackDocument<readonly [typeof financePackage]>): Promise<void> {
-        await this.space.serve();
-        await this.space.apply([financePackage], definition);
     }
 
     /** Publish a package release declaring features, meters and SKUs, which becomes its latest. */

@@ -30,7 +30,7 @@
         "@destack/package": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
-        "@destack/stack": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",
         "@destack/vault": "workspace:*",

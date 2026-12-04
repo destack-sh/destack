@@ -1,4 +1,4 @@
-import { installation, build, installationRevision, usage } from "@destack/stack/object";
+import { installation, build, installationRevision, usage } from "@destack/installation/object";
 import {
     account,
     claim,

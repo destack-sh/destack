@@ -8,15 +8,14 @@ Sell products with features, bill accounts for subscriptions and usage, and deri
 
 1. **Features**: declare the features products grant with `defineFeature`.
 2. **Prices**: declare a provider's list price per unit of a meter with `defineSku`.
-3. **Catalogs**: declare the products a seller's stack sells with `defineCatalog`.
-4. **Purchases**: sell a `subscription` through a `checkout-session` with a `PaymentProvider`, and rate usage into each `charge`.
-5. **Entitlements**: decide a use of an account's plan with `Entitlement`.
-6. **Testing**: run finance over a test database with `TestFinance`.
+3. **Purchases**: sell a `subscription` through a `checkout-session` with a `PaymentProvider`, and rate usage into each `charge`.
+4. **Entitlements**: decide a use of an account's plan with `Entitlement`.
+5. **Testing**: run finance over a test database with `TestFinance`.
 
 For example, this is how you declare a meter and two features, and sell a product granting them.
 
 ```ts
-import { defineCatalog, defineFeature } from "@destack/finance/declare";
+import { defineFeature } from "@destack/finance/declare";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { defineMeter } from "@destack/telemetry/declare";
@@ -46,7 +45,7 @@ export const support = defineFeature({
 });
 
 // sell a product granting both
-export const catalog = defineCatalog({
+export const catalog = {
     go: {
         name: t`Go`,
         description: t`More room to build.`,
@@ -61,7 +60,7 @@ export const catalog = defineCatalog({
         },
         productFeatures: { calls: calls.grant(10_000), support: support.grant("priority") },
     },
-});
+};
 ```
 
 ## Reference
@@ -124,27 +123,6 @@ export const storage = defineSku({
     unitAmount: "1.5",
     source: "https://developers.cloudflare.com/r2/pricing/",
     observedAt: "2026-10-06",
-});
-```
-
-### Catalogs
-
-`defineCatalog(products)` declares a stack's products by name.
-Each has a `name`, `description`, `isDefault`, `prices` by key with `currency`, `unitAmount` and `recurring`, and `productFeatures` as grants.
-
-```ts
-import { defineCatalog } from "@destack/finance/declare";
-import { t } from "@destack/locale";
-
-// offer a free product to every account
-export const free = defineCatalog({
-    free: {
-        name: t`Free`,
-        description: t`Start building.`,
-        isDefault: true,
-        prices: {},
-        productFeatures: {},
-    },
 });
 ```
 

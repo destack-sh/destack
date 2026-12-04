@@ -3,7 +3,7 @@ import { EventView, type ObjectStore } from "@destack/object/server";
 import { present } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { customer, Customer, type Resolution } from "../object/index.ts";
-import { usage } from "@destack/stack/object";
+import { usage } from "@destack/installation/object";
 import type { Metering } from "./metering.ts";
 
 /** Each customer's quotas, derived again as its usage, subscriptions or defaults change. */

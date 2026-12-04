@@ -1,6 +1,6 @@
 import { account } from "@destack/account/object";
 import { RequestId } from "@destack/sync";
-import { usage } from "@destack/stack/object";
+import { usage } from "@destack/installation/object";
 import { charge } from "../object/index.ts";
 import type { Metering } from "./metering.ts";
 

@@ -7,7 +7,7 @@ import { defineNotification } from "@destack/notification/declare";
 import { type EventKind, EventTime, type SERIES_FOLDS } from "@destack/event";
 import { type MethodContext, type EventOf, CallError } from "@destack/object";
 import type { EventView } from "@destack/object/server";
-import { usage } from "@destack/stack/object";
+import { usage } from "@destack/installation/object";
 import type { Meter } from "@destack/telemetry/meter";
 import { type Identifier, schema } from "@destack/schema";
 import type { Period } from "../rate/period.ts";

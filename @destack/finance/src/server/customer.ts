@@ -2,7 +2,7 @@ import { account } from "@destack/account/object";
 import type { Relation } from "@destack/db";
 import { LATEST_CHANNEL } from "@destack/object";
 import { channel } from "@destack/registry/object";
-import { usage } from "@destack/stack/object";
+import { usage } from "@destack/installation/object";
 import {
     charge,
     customer,
