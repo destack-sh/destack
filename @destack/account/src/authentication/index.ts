@@ -3,3 +3,4 @@ export * from "./request.ts";
 export * from "./sudo.ts";
 export * from "./token.ts";
 export * from "./table.ts";
+export * from "./totp.ts";
