@@ -179,7 +179,7 @@ Packages declare their APIs instead of naming connections, and never read a cred
 | Nango                                     | `@destack/connection`   | Difference                                                              |
 | ----------------------------------------- | ----------------------- | ----------------------------------------------------------------------- |
 | an integration                            | `integration`           | The same, or registered dynamically for one connection.                 |
-| a connection                              | `connection`            | Kept in the stack's vault, refreshed by its controller.                 |
+| a connection                              | `connection`            | Kept in the connections' vault, refreshed by its controller.           |
 | `nango.proxy({ endpoint, connectionId })` | `api.fetch(path)`       | Bound by declaration, without naming the connection.                    |
 | auth modes: OAuth, API key, basic, …      | `ConnectionProtocol`    | Adds AWS Signature Version 4, HTTP signatures, mTLS and token exchange. |
 | the Connect UI                            | `authorize`, `complete` | The calling app shows the page.                                         |

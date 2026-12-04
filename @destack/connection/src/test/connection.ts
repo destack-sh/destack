@@ -6,7 +6,7 @@ import { TOKEN_LIFETIME_MILLISECONDS, Pkce } from "@destack/access/token";
 import { Account, account, space } from "@destack/account/object";
 import { AccessContext, Authentication, Caller, principal, relation } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { STACKS } from "@destack/account/test";
+import { HOME } from "@destack/account/test";
 import { TestDatabase } from "@destack/db/test";
 import {
     defineObject,
@@ -29,7 +29,7 @@ import { testEvents, TestBearer, testCallKey, testServerContext } from "@destack
 import type { EventStore } from "@destack/event/store";
 import { Identifier, present, schema, Uuid } from "@destack/schema";
 import { defineConnection } from "../declare/connection.ts";
-import { deployment, installationRevision, installation } from "@destack/stack/object";
+import { deployment, installationRevision, installation } from "@destack/installation/object";
 import { secret, vault } from "@destack/vault/object";
 import { implementSecret, implementSecretVersion, implementVault } from "@destack/vault/server";
 import { vaultTables } from "@destack/vault/stack";
@@ -752,7 +752,7 @@ export class TestConnection {
             ...objects.package(handle),
             hibernation: sockets.hibernation,
             drainTimeout: 1000,
-            health: new Health("connection"),
+            health: new Health("connection", objects.environment.telemetry),
             resources: new ResourceContext(),
             authorizeMachine: async () => {},
             authenticate: async (request) =>
@@ -808,7 +808,7 @@ export class TestConnection {
                     id: schema.identifier("space").parse(serving.id),
                     scope: schema.identifier("account").parse(holder.id),
                     name: isPrimary ? "home" : "connections",
-                    stack: STACKS.space,
+                    home: HOME,
                     createdAt: 0,
                     updatedAt: 0,
                 }),
@@ -879,7 +879,7 @@ export class TestConnection {
                     id,
                     scope: accountId,
                     name: "connections",
-                    stack: STACKS.space,
+                    home: HOME,
                     createdAt: 0,
                     updatedAt: 0,
                 }),

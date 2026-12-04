@@ -1,6 +1,6 @@
 import { type SelectRecord } from "@destack/db";
 import { ConnectionError } from "../error/error.ts";
-import { none, permission, relation, through, union } from "@destack/access";
+import { permission, relation, through, union } from "@destack/access";
 import {
     type MethodContextOf,
     CONSUMER,
@@ -187,8 +187,9 @@ export const connection = defineObject(
             // let its consumers and the servers of its scope read it, and its consumers use it
             permissions: {
                 read: union(relation(CONSUMER), through("scope", "serve")),
-                manage: none(),
-                // let the people managing connections declare them, and an account's home its stacks' ones
+                // let the scope's managers create connections and rotate their credentials, and bind them at install
+                manage: through("scope", "manage"),
+                // let the connections' managers declare them, and an account's home the account's ones
                 declare: union(permission("manage"), through("scope", "provision")),
                 // let its consumers use it through the egress, and the people managing it through their tools
                 use: union(relation(CONSUMER), permission("manage")),

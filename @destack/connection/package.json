@@ -35,7 +35,7 @@
     "peerDependencies": {
         "@destack/event": "workspace:*",
         "@destack/resource": "workspace:*",
-        "@destack/stack": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/test": "workspace:*"
     },
     "peerDependenciesMeta": {
@@ -45,7 +45,7 @@
         "@destack/resource": {
             "optional": true
         },
-        "@destack/stack": {
+        "@destack/installation": {
             "optional": true
         },
         "@destack/test": {
@@ -56,7 +56,7 @@
         "@destack/event": "workspace:*",
         "@destack/machine": "workspace:*",
         "@destack/resource": "workspace:*",
-        "@destack/stack": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/test": "workspace:*",
         "@types/bun": "1.4.4"
     }
