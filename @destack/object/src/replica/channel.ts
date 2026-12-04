@@ -11,6 +11,7 @@ import { type SearchOptions, type SearchResult } from "../client/search.ts";
 import { undoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
+import type { DeviceReplica } from "../device/replica.ts";
 import { type SubscribeOptions, Subscription } from "../client/query.ts";
 import type { ObjectSource } from "../client/collection.ts";
 import { ObjectType } from "../object/object.ts";
@@ -104,7 +105,12 @@ const Send = schema.discriminatedUnion("verb", [
         where: Condition.schema.exactOptional(),
         typos: schema.enum(["correct", "keep"]).exactOptional(),
     }),
-    schema.object({ verb: schema.literal("mutate"), scope: schema.string(), ...CALL }),
+    schema.object({
+        verb: schema.literal("mutate"),
+        scope: schema.string(),
+        mutation: schema.string(),
+        ...CALL,
+    }),
     schema.object({ verb: schema.literal("ask"), scope: schema.string(), ...CALL }),
     schema.object({
         verb: schema.literal("mutation"),
@@ -243,7 +249,7 @@ interface ChannelServed {
     /** The node's remote, for the replica verbs. */
     readonly remote: ObjectRemote;
     /** The replica of each scope. */
-    readonly replicas: (scope: string) => Promise<ObjectReplica>;
+    readonly replicas: (scope: string) => Promise<DeviceReplica>;
     /** Each party's followed queries, read again before its write's prediction. */
     readonly follows: Map<string, Set<() => Promise<void>>>;
     /** The parties' open write sessions, by session. */
@@ -272,6 +278,8 @@ export class ChannelRemote implements ObjectRemote {
     #next = 0;
     /** The open sends, by number. */
     readonly #open = new Map<number, OpenSend>();
+    /** The undo listeners of each scope, told of each mutation as this side names it. */
+    readonly #listeners = new Map<string, Set<(mutation: string) => void>>();
     /** Settles once a node serves the channel, renewed each time it stops, as the base keeps it. */
     #serving = Promise.withResolvers<void>();
     /** The party whose channel this one shares, absent for the party that joined the channel. */
@@ -348,7 +356,7 @@ export class ChannelRemote implements ObjectRemote {
         node: Pick<ObjectReplica, "$connection" | "$waiting">,
         remote: ObjectRemote,
         environment: Environment,
-        replicas: (scope: string) => Promise<ObjectReplica>,
+        replicas: (scope: string) => Promise<DeviceReplica>,
     ): () => void {
         // answer each send and probe, tracing each answer, and abort a send its party abandons
         const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
@@ -549,12 +557,17 @@ export class ChannelRemote implements ObjectRemote {
         method: string,
         input: JsonObject,
     ): Submission<unknown> {
+        // name the mutation here, telling the scope's undo listeners at once
+        const mutation = sync.RequestId.create(this.#environment);
+        this.#queue(scope, mutation);
+
         // take the node's prediction, then the home's answer
         const predicted = Promise.withResolvers<unknown>();
         const answered = this.#send(
             {
                 verb: "mutate",
                 scope,
+                mutation,
                 package: object.package.id,
                 object: object.name,
                 method,
@@ -586,8 +599,9 @@ export class ChannelRemote implements ObjectRemote {
         scope: string,
         run: (mutation: MutationContext) => Promise<Value>,
     ): Submission<Value> {
-        // open the session, taking its opening and its prediction as the node's values
+        // open the session, which names its mutation, telling the scope's undo listeners at once
         const session = sync.RequestId.create(this.#environment);
+        this.#queue(scope, session);
         const opened = Promise.withResolvers<void>();
         const predictedThere = Promise.withResolvers<void>();
         const settled = this.#send(
@@ -706,7 +720,20 @@ export class ChannelRemote implements ObjectRemote {
                 iterate({ verb: "history", scope }, signal, (take) => ({
                     value: (value) => take(history.parse(value)),
                 })),
+            listen: (listener) => {
+                const listeners = this.#listeners.get(scope) ?? new Set();
+                this.#listeners.set(scope, listeners.add(listener));
+
+                return () => void listeners.delete(listener);
+            },
         };
+    }
+
+    /** Tell a scope's undo listeners of a mutation queued through the node. */
+    #queue(scope: string, mutation: string): void {
+        for (const listener of this.#listeners.get(scope) ?? []) {
+            listener(mutation);
+        }
     }
 
     /** Yield a send's pages or values in order until it ends or aborts, rethrowing its failure. */
@@ -1089,7 +1116,7 @@ export class ChannelRemote implements ObjectRemote {
             else if (send.verb === "mutate") {
                 const replica = await replicas(send.scope);
                 const object = ChannelRemote.#object(replica, send.package, send.object);
-                const submission = replica.$call(object, send.method, send.input);
+                const submission = replica.$call(object, send.method, send.input, send.mutation);
                 const predicted = await scope.span(
                     "destack.channel.predict",
                     {},
@@ -1127,7 +1154,7 @@ export class ChannelRemote implements ObjectRemote {
                     sessions.set(send.session, { replica, mutation, closed });
                     channel.notify({ kind: "value", to, id, value: "open" });
                     await closed.promise;
-                });
+                }, send.session);
                 await submission.predicted.finally(() => sessions.delete(send.session));
 
                 // send the party's followed queries with the prediction, then the prediction and the home's answer

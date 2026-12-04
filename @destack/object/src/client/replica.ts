@@ -38,7 +38,7 @@ export interface ObjectReplica<
     /** How many changes made here wait for their homes, followed through each change. */
     readonly $waiting: Observable<number>;
     /** The party's undo and redo. */
-    readonly $undoStack: Pick<UndoStack, "undo" | "redo" | "latest" | "watch" | "close">;
+    readonly $undoStack: Pick<UndoStack, "undo" | "redo" | "latest" | "watch" | "close" | "listen">;
 
     /** Read and call one of the replica's object types. */
     readonly $collection: <Object extends ObjectType>(
