@@ -1,14 +1,22 @@
 import { testHost } from "@destack/test/host";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
+import { defineObject, definePackage, field } from "@destack/object";
+import { testIdentity } from "@destack/object/test";
 import { none } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { createComponent } from "solid-js";
 import { renderToString } from "@solidjs/web";
 import { Loading } from "../solid/flow.ts";
-import { useClient, useQuery } from "../scope/query.ts";
+import { useActionContext, useAppearance, useClient, useQuery } from "../scope/query.ts";
+import { useDraft } from "../scope/draft.ts";
+import { useFiles } from "../scope/file.ts";
+import { useSetting } from "../scope/scope.ts";
+import { useSearch } from "../scope/search.ts";
+import { useSync } from "../scope/sync.ts";
+import { objectViews } from "../setting/view.ts";
+import { useConnect, useOrigin, usePackage } from "./view.ts";
 import { ActionRegistry } from "./action.ts";
 import { useView } from "./context.ts";
 import { PageRoot } from "./root.ts";
@@ -23,6 +31,9 @@ const note = defineObject({
     access: { permissions: { read: none() } },
 });
 
+/** A package of notes a view calls. */
+const notebook = definePackage({ ...testIdentity, objects: [note] });
+
 test("prerender loading fallbacks", () => {
     // render a list of notes and the page's space before a mount, each under its own loading boundary
     const html = renderToString(() =>
@@ -30,8 +41,20 @@ test("prerender loading fallbacks", () => {
             environment: BrowserEnvironment.server(testHost(), "https://example.test/"),
             actions: new ActionRegistry(),
             get children() {
+                // set up every hook above the boundaries, each reading the mount only once read
                 const objects = useClient({ note });
                 const notes = useQuery(() => objects.note.findMany());
+                const view = useView();
+                useActionContext();
+                useAppearance(note);
+                useOrigin();
+                useConnect();
+                useSync();
+                useSetting(objectViews);
+                useDraft(() => "note");
+                useFiles(note);
+                usePackage(notebook);
+                useSearch(() => "", { types: [note], limit: 1, scope: () => view().space });
 
                 return [
                     createComponent(Loading, {
@@ -45,7 +68,7 @@ test("prerender loading fallbacks", () => {
                     createComponent(Loading, {
                         fallback: "loading space",
                         get children() {
-                            return useView().space;
+                            return view().space;
                         },
                     }),
                 ];
@@ -55,6 +78,6 @@ test("prerender loading fallbacks", () => {
 
     // expect both fallbacks rendered and marked as fallbacks for the browser's hydration, as a host mounts the view only there
     expect(html.replace(/<!--[^>]*-->/gu, "")).toEqual(
-        'loading notesloading space<script>(self.$R=self.$R||{})[""]=[];_$HY.r["002"]="$$f";_$HY.r["003"]="$$f";</script>',
+        'loading notesloading space<script>(self.$R=self.$R||{})[""]=[];_$HY.r["00f"]="$$f";_$HY.r["00g"]="$$f";</script>',
     );
 });

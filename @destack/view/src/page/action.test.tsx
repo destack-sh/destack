@@ -936,10 +936,11 @@ test("pick from search results", async () => {
     const [text, setText] = createSignal<string | undefined>("zeb");
     const { container } = render(
         () => {
+            const client = actions.clientOf(follow, input, null);
             const found = useSearch(text, {
                 types: [card],
                 limit: 5,
-                scope: actions.clientOf(follow, input, null)?.$scope,
+                ...(client === undefined ? {} : { scope: () => client.$scope }),
             });
 
             return <output>{titlesOf(found.choices())}</output>;

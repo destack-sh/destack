@@ -24,10 +24,10 @@ export interface DraftState {
 export function useDraft(key: Accessor<string>): DraftState {
     // follow the draft under the key in the person's own scope
     const view = useView();
-    const installation = schema.identifier("installation").parse(view.installation);
-    const client = useClient({ draft }, { scope: () => view.user.id });
+    const installation = () => schema.identifier("installation").parse(view().installation);
+    const client = useClient({ draft }, { scope: () => view().user.id });
     const found = useQuery(() =>
-        client.draft.findMany({ where: { installation, key: key() }, limit: 1 }),
+        client.draft.findMany({ where: { installation: installation(), key: key() }, limit: 1 }),
     );
 
     // hold the latest edits until the pause, then keep or drop them
@@ -52,7 +52,7 @@ export function useDraft(key: Accessor<string>): DraftState {
         const row = next.edits === undefined ? found()[0] : undefined;
         if (next.edits !== undefined) {
             const value = schema.json().parse(next.edits);
-            void client.draft.set({ installation, key: key(), value });
+            void client.draft.set({ installation: installation(), key: key(), value });
         } else if (row !== undefined) {
             void client.draft.delete({ id: row.id });
         }

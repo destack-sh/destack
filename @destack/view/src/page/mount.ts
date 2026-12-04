@@ -82,7 +82,7 @@ export function MountRoot(properties: {
             : [createComponent(FrameHost, { origin: mount.host }), properties.children];
 
     return createComponent(ViewMountContext, {
-        value: mount,
+        value: () => mount,
         get children() {
             return createComponent(ObjectLookupContext, {
                 value: new ObjectLookup(mount),

@@ -202,7 +202,8 @@ const job = defineObject(
 
 /** List the rounds a search for nothing finds, and the rounds a job's round setter offers. */
 function Rounds() {
-    const found = useSearch(() => "", { types: [round], limit: 5, scope: useView().space });
+    const view = useView();
+    const found = useSearch(() => "", { types: [round], limit: 5, scope: () => view().space });
     const actions = useActions();
     const locale = useLocale();
     const setter = job.setter("round");
@@ -300,7 +301,12 @@ const visit = defineObject(
 
 /** List the rounds and visits a search for nothing finds. */
 function RoundsAndVisits() {
-    const found = useSearch(() => "", { types: [round, visit], limit: 5, scope: useView().space });
+    const view = useView();
+    const found = useSearch(() => "", {
+        types: [round, visit],
+        limit: 5,
+        scope: () => view().space,
+    });
 
     return <output>{(found.choices() ?? []).map((choice) => choice.title).join(",")}</output>;
 }

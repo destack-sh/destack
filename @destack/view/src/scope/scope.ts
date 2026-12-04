@@ -1,8 +1,8 @@
 import { schema } from "@destack/schema";
-import type { Setting, SettingPlacement } from "@destack/setting";
+import type { Setting, SettingPlacement, SettingResolution } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
-import type { Submission } from "@destack/object/client";
-import { type Accessor, createSignal, onCleanup } from "solid-js";
+import type { ObjectQuery, ObjectReplica, Submission } from "@destack/object/client";
+import { type Accessor, createMemo, onCleanup } from "solid-js";
 import { useView } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
 import { useClient } from "./query.ts";
@@ -31,48 +31,63 @@ export function useSetting<Value extends schema.Schema>(
     }
 
     // select the page's installation in the person's scope with their space, or in the space
-    const context = useView();
-    const space = schema.identifier("space").parse(context.space);
-    const installation = schema.identifier("installation").parse(context.installation);
-    const selection =
-        kind === "user"
-            ? { scope: context.user.id, space, installation }
-            : { scope: space, installation };
-    const at = {
-        scope: selection.scope,
-        ...(context.device === undefined
-            ? {}
-            : { device: schema.identifier("device").parse(context.device) }),
-    };
+    const view = useView();
+    const placement = createMemo(() => {
+        // read the scope from the view's context, and the device where it has one
+        const context = view();
+        const space = schema.identifier("space").parse(context.space);
+        const installation = schema.identifier("installation").parse(context.installation);
+        const selection =
+            kind === "user"
+                ? { scope: context.user.id, space, installation }
+                : { scope: space, installation };
+        const device =
+            context.device === undefined
+                ? {}
+                : { device: schema.identifier("device").parse(context.device) };
 
-    // resolve the setting now and after each change along the scope's chain or on the device
-    const replica = useReplica(setting, { scope: () => selection.scope });
-    const [value, setValue] = createSignal<schema.Infer<Value>>();
-    const stopping = new AbortController();
-    onCleanup(() => stopping.abort());
-    void (async () => {
-        // follow the setting once its scope's replica opens
-        const opened = await replica().replica;
-        const live = SettingValue.query(opened, declared, selection, at).subscribe();
-        try {
-            for await (const resolution of live.watch(stopping.signal)) {
-                setValue(() => resolution.value);
-            }
-        } finally {
-            await live.close();
-        }
-    })().catch((error: unknown) => {
-        if (!stopping.signal.aborted) {
-            globalThis.reportError(error);
-        }
+        return { selection, at: { scope: selection.scope, ...device } };
+    });
+    const scope = () => placement().selection.scope;
+
+    // resolve the setting once its replica opens, then after each change in its chain or on the device
+    const replica = useReplica(setting, { scope });
+    const value = createMemo(() => {
+        // stop following once the placement changes or the component goes
+        const { selection, at } = placement();
+        const stopping = new AbortController();
+        onCleanup(() => stopping.abort());
+
+        return follow(
+            replica().replica,
+            (opened) => SettingValue.query(opened, declared, selection, at),
+            stopping.signal,
+        );
     });
 
     // place a value in the setting's scope, or on the page's device
-    const client = useClient({ setting, deviceSetting }, { scope: () => selection.scope });
+    const client = useClient({ setting, deviceSetting }, { scope });
     const set: SettingState<Value>[1] = (next, place = {}) =>
         place === "device"
             ? client.deviceSetting.set(declared.deviceWrite(next))
             : client.setting.set(declared.write(next, place));
 
     return [value, set];
+}
+
+/** Follow a setting's values on its scope's replica, once it opens, until the signal aborts. */
+async function* follow<Value>(
+    replica: Promise<ObjectReplica>,
+    query: (replica: ObjectReplica) => ObjectQuery<SettingResolution<Value>>,
+    signal: AbortSignal,
+): AsyncGenerator<Value | undefined> {
+    // yield each resolution, closing the query as the follow ends
+    const live = query(await replica).subscribe();
+    try {
+        for await (const resolution of live.watch(signal)) {
+            yield resolution.value;
+        }
+    } finally {
+        await live.close();
+    }
 }

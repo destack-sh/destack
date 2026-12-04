@@ -70,22 +70,28 @@ export function useLocation<State extends schema.Object>(
     // read paths below the view's root: a site's origin, or the view's path under its installation
     const { navigation } = useEnvironment();
     const mount = view.render.mode === "static" ? null : useMount();
-    const opened = mount === null ? {} : mount.context.objects;
-    const root = mount === null ? "" : `${mount.context.base}/${mount.context.view}`;
+    const context = () => (mount === null ? null : mount().context);
+    const root = () => {
+        const mounted = context();
+
+        return mounted === null ? "" : `${mounted.base}/${mounted.view}`;
+    };
     const below = (pathname: string): string => {
         // read the path below the root, the start at the installation's own root, which opens its main view
-        if (pathname === root || pathname.startsWith(`${root}/`)) {
-            return pathname.slice(root.length) || "/";
-        } else if (mount !== null && pathname === `${mount.context.base}/`) {
+        const base = root();
+        const mounted = context();
+        if (pathname === base || pathname.startsWith(`${base}/`)) {
+            return pathname.slice(base.length) || "/";
+        } else if (mounted !== null && pathname === `${mounted.base}/`) {
             return "/";
         } else {
-            throw ViewError.of("LOCATION_BROKEN", `path '${pathname}' is not below '${root}'`);
+            throw ViewError.of("LOCATION_BROKEN", `path '${pathname}' is not below '${base}'`);
         }
     };
     const read = (url: string, state: unknown): ViewLocation<State> => {
         // take the entry's objects, the opened ones for an entry without any
         const kept = EntryState.safeParse(state);
-        const objects = kept.success ? kept.data.objects : opened;
+        const objects = kept.success ? kept.data.objects : (context()?.objects ?? {});
         const address = new URL(url);
         const path = below(address.pathname);
 
@@ -134,7 +140,7 @@ export function useLocation<State extends schema.Object>(
         const base = isSameScreen ? current.state : view.state.parse({});
         const state = view.writeState({ ...base, ...destination.state });
         const query = new URLSearchParams(state).toString();
-        const path = `${root}${ViewScreen.write(screen, texts)}`;
+        const path = `${root()}${ViewScreen.write(screen, texts)}`;
 
         return {
             href: query === "" ? path : `${path}?${query}`,

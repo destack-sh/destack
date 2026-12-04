@@ -56,6 +56,7 @@ export type QueryAccessor<Value> = Accessor<Value> & {
 /** Follow a collection's read live, pending until it has rows or the replica has it whole. */
 export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<Value> {
     // measure each value the query shows until the frame that shows it
+    const mounted = useMount();
     const environment = useEnvironment();
     const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     const render = (value: Value) => {
@@ -81,7 +82,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     const value = createMemo(() => {
         // build the query, tracking what it reads, and stop following it on its next build
         const built = query();
-        const mount = useMount();
+        const mount = mounted();
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
         const signal = AbortSignal.any([stopping.signal, mount.signal]);
@@ -94,21 +95,29 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
 
 /** Read where the view's conditions and appearances run: for its person, in its space, now. */
 export function useActionContext(): () => ActionContext {
-    const mount = useMount();
+    const mounted = useMount();
     const environment = useEnvironment();
 
-    return () => contextOf(mount, ViewContext.scope(mount.context, "space"), environment);
+    return () => {
+        const mount = mounted();
+
+        return contextOf(mount, ViewContext.scope(mount.context, "space"), environment);
+    };
 }
 
 /** Read how a type's objects look where the view shows them, their titles in its locale. */
 export function useAppearance(type: ObjectType): (row: JsonObject) => ObjectAppearance {
-    // read the person, the type's scope and the locale once, where the view mounts
-    const mount = useMount();
+    // read the locale now, and the person and the type's scope once the view mounts
+    const mounted = useMount();
     const environment = useEnvironment();
-    const scope = scopeOf(mount.context, type, {});
     const locale = useLocale();
 
-    return (row) => type.appearance(row, contextOf(mount, scope, environment), locale);
+    return (row) => {
+        const mount = mounted();
+        const scope = scopeOf(mount.context, type, {});
+
+        return type.appearance(row, contextOf(mount, scope, environment), locale);
+    };
 }
 
 /** Read and call some object types on the replicas of their scopes, opening any as needed. */
@@ -116,8 +125,8 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
     objects: Objects,
     options: ScopeOptions = {},
 ): ObjectClient<Objects> {
-    // take each type's replica, using it once it is open
-    const mount = useMount();
+    // take each type's replica, using it once it is open, and the mount once a read needs it
+    const mounted = useMount();
     const environment = useEnvironment();
     const replicas = new Map(
         Object.values(objects).map((object) => [object, useReplica(object, options)]),
@@ -132,7 +141,7 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         // wait for the replica, then follow its connection
         const { replica } = present(replicas.get(object), `the replica of ${object.name}`)();
         const node = await replica;
-        connections.add(node.$connection, mount.signal);
+        connections.add(node.$connection, mounted().signal);
 
         return node;
     };
@@ -170,12 +179,14 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         ask: async (object, name, input) => (await opened(object)).$ask(object, name, input),
     };
 
-    // bind each type's views for the person, in the type's scope
-    return mapValues<Objects, ObjectClient<Objects>>(objects, (object) => {
-        const scope = scopeOf(mount.context, object, options);
+    // bind each type's views for the person, in the type's scope once the view mounts
+    return mapValues<Objects, ObjectClient<Objects>>(objects, (object) =>
+        ObjectCollection.of(source, object, () => {
+            const mount = mounted();
 
-        return ObjectCollection.of(source, object, () => contextOf(mount, scope, environment));
-    });
+            return contextOf(mount, scopeOf(mount.context, object, options), environment);
+        }),
+    );
 }
 
 /** Follow a subscription that opens later, as one opened now. */

@@ -34,8 +34,10 @@ export interface ViewMount {
 /** What an unmounted view's reads wait on: a mount that never comes, as at build. */
 const UNMOUNTED = new Promise<never>(() => {});
 
-/** The mounted view, null until a host mounts it. */
-export const ViewMountContext = createContext<ViewMount | null>(null);
+/** The mounted view, whose reads wait until a host mounts it, as prerenders run before any. */
+export const ViewMountContext = createContext<Accessor<ViewMount>>(() => {
+    throw new NotReadyError(UNMOUNTED);
+});
 
 /** The environment views and components run in, which every render provides. */
 export const EnvironmentContext = createContext<BrowserEnvironment>();
@@ -59,18 +61,14 @@ export function useTelemetry(): TelemetryScope {
     return useContext(TelemetryContext);
 }
 
-/** Read the mounted view, suspending until a host mounts it, as prerenders run before any. */
-export function useMount(): ViewMount {
-    // suspend to the nearest loading boundary while no host mounted the view
-    const mount = useContext(ViewMountContext);
-    if (mount === null) {
-        throw new NotReadyError(UNMOUNTED);
-    }
-
-    return mount;
+/** Follow the mounted view, each read waiting at its loading boundary until a host mounts it. */
+export function useMount(): Accessor<ViewMount> {
+    return useContext(ViewMountContext);
 }
 
-/** Read what the host gives the mounted view. */
-export function useView(): ViewContext {
-    return useMount().context;
+/** Follow what the host gives the mounted view. */
+export function useView(): Accessor<ViewContext> {
+    const mount = useMount();
+
+    return () => mount().context;
 }

@@ -12,9 +12,11 @@ export interface ReplicaState {
 
 /** Follow the replica of an object type's scope, opening a scope outside the view's context. */
 export function useReplica(object: ObjectType, options: ScopeOptions): Accessor<ReplicaState> {
+    const mounted = useMount();
+
     return createMemo(() => {
         // stop opening once the scope changes, the component goes or the mount ends
-        const mount = useMount();
+        const mount = mounted();
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
         const signal = AbortSignal.any([stopping.signal, mount.signal]);

@@ -35,7 +35,7 @@ export class ObjectViewCatalog {
     /** Set the person's values of settings, as their own scope keeps them. */
     readonly #set: SettingState<typeof objectViews.definition.schema>[1];
     /** The page's installation, where the person's arrangement of its views applies. */
-    readonly #installation: Identifier<"installation">;
+    readonly #installation: Accessor<Identifier<"installation">>;
     /** The type whose views it keeps. */
     readonly #type: ObjectType;
     /** The space's saved views of the type. */
@@ -67,7 +67,8 @@ export class ObjectViewCatalog {
         const [kept, set] = useSetting(objectViews);
         this.#arrangements = kept;
         this.#set = set;
-        this.#installation = schema.identifier("installation").parse(useView().installation);
+        const context = useView();
+        this.#installation = () => schema.identifier("installation").parse(context().installation);
 
         // list the views as the person sees them
         this.views = createMemo(() => {
@@ -113,7 +114,7 @@ export class ObjectViewCatalog {
             [this.#keyOf(view.name)]: ObjectViewArrangement.of(view),
         };
 
-        return this.#set(changed, { installation: this.#installation });
+        return this.#set(changed, { installation: this.#installation() });
     }
 
     /** Drop the person's arrangement of a view, showing it as the space keeps it again. */
@@ -124,7 +125,7 @@ export class ObjectViewCatalog {
             Object.entries(this.#arrangements() ?? {}).filter(([each]) => each !== key),
         );
 
-        return this.#set(others, { installation: this.#installation });
+        return this.#set(others, { installation: this.#installation() });
     }
 
     /** Keep a view as the person arranged it for everyone in the space, then drop their own. */

@@ -153,7 +153,7 @@ const counter = definePackage(
 /** Show the note count the counter package answers. */
 function Count() {
     const [notes, setNotes] = createSignal<number>();
-    void usePackage(counter)
+    void usePackage(counter)()
         .tally.count({})
         .then((answer) => setNotes(answer.notes));
 
@@ -210,7 +210,7 @@ test("call declared packages only", async () => {
         () => (
             <Errored fallback={(error) => <p>{String(error())}</p>}>
                 {(() => {
-                    usePackage(counter);
+                    usePackage(counter)();
 
                     return <p>counted</p>;
                 })()}

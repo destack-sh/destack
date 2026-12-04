@@ -12,6 +12,7 @@ import { ScopePath } from "../declare/context.ts";
 import type { ActionDeclaration } from "../palette/keybinding.ts";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount } from "./context.ts";
+import { type Accessor, createMemo } from "../solid/reactive.ts";
 
 /** The declarations of a view's package that its pages run with. */
 export interface PageDeclarations {
@@ -23,30 +24,37 @@ export interface PageDeclarations {
 
 /** Read how the mounted view calls a path below its page's origin with the page's credential. */
 export function useOrigin(): (path: string) => Endpoint {
-    return useMount().origin;
+    const mount = useMount();
+
+    return (path) => mount().origin(path);
 }
 
 /** Read how the mounted view connects to a store below its page's origin, as the page. */
 export function useConnect(): (path: string, scope: string) => ObjectConnection {
-    return useMount().connect;
+    const mount = useMount();
+
+    return (path, scope) => mount().connect(path, scope);
 }
 
 /** Connect to a package the mounted view declares, refusing any other. */
 export function usePackage<Handle extends Package>(
     handle: Handle,
-): ObjectClient<ObjectsOf<Handle>> {
-    // connect where the host mounted the declared package
-    const { packages } = useMount();
+): Accessor<ObjectClient<ObjectsOf<Handle>>> {
+    const mount = useMount();
     const environment = useEnvironment();
-    const options = packages.get(handle.id);
-    if (options === undefined) {
-        throw ViewError.of(
-            "PACKAGE_BLOCKED",
-            `cannot use package '${handle.name}': undeclared by the view`,
-        );
-    }
 
-    return ObjectCollection.http(handle, options, environment);
+    return createMemo(() => {
+        // connect where the host mounted the declared package
+        const options = mount().packages.get(handle.id);
+        if (options === undefined) {
+            throw ViewError.of(
+                "PACKAGE_BLOCKED",
+                `cannot use package '${handle.name}': undeclared by the view`,
+            );
+        }
+
+        return ObjectCollection.http(handle, options, environment);
+    });
 }
 
 /** Mount the packages a view declares below its space's path on its origin. */

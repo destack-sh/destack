@@ -41,7 +41,7 @@ export function useSearch(
     text: Accessor<string | undefined>,
     options: SearchOptions & {
         /** The scope the objects are in, any of the view when absent. */
-        readonly scope?: string | undefined;
+        readonly scope?: Accessor<string> | undefined;
     },
 ): SearchState {
     // start with nothing found
@@ -70,7 +70,7 @@ export function useSearch(
         const typed = settled();
         const replicas = actions
             .clients()
-            .filter((replica) => scope === undefined || replica.$scope === scope);
+            .filter((replica) => scope === undefined || replica.$scope === scope());
 
         return typed === undefined ? undefined : { typed, replicas };
     };

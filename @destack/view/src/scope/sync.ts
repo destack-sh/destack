@@ -23,8 +23,9 @@ export function useSync(): ViewSync {
             // follow anew whenever the view opens or closes a replica
             const stopping = new AbortController();
             onCleanup(() => stopping.abort());
-            const signal = AbortSignal.any([stopping.signal, mount.signal]);
-            const observed = new Set([...mount.clients().values()].map(read));
+            const { signal: ending, clients } = mount();
+            const signal = AbortSignal.any([stopping.signal, ending]);
+            const observed = new Set([...clients().values()].map(read));
 
             return Observable.latest(
                 [...observed].map((each) => each.watch(signal)),
