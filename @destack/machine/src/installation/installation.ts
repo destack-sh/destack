@@ -201,10 +201,15 @@ export function implementInstallations(options: InstallationOptions) {
                                   { ...call.target, version: prepared.resolved.version },
                                   options.space,
                               );
-                    const target = await new InstallationTarget(call.target, options.space).select(
-                        call,
-                        resolved,
-                    );
+
+                    // select the target, removing a deleted one whatever its selection resolves to
+                    const target =
+                        call.target.deletedAt === null
+                            ? await new InstallationTarget(call.target, options.space).select(
+                                  call,
+                                  resolved,
+                              )
+                            : call.target;
                     if (target === undefined) {
                         return stored(call);
                     }

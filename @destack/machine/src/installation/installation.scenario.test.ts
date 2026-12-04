@@ -186,6 +186,32 @@ test("install as the owner", async () => {
     }
 });
 
+test("uninstall an installation waiting for its channel", async () => {
+    // install notes following a channel with no release, which leaves it waiting
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const installer = fixture.as(fixture.owner.subject).client(stackPackage);
+    const created = await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        selection: { kind: "channel", channel: "beta" },
+    });
+    await fixture.simulation.idle();
+    const waiting = await readInstalled(fixture.database, created.id);
+
+    // uninstall it, then read what is left of it
+    await installer.installation.delete({ scope: ids.space, id: created.id });
+    await fixture.simulation.idle();
+    const left = await fixture.database
+        .select({ id: installation.table.id })
+        .from(installation.table)
+        .where(eq(installation.table.id, created.id));
+
+    // remove it, though its selection never resolved
+    expect([waiting.conditions["Ready"]?.reason, left]).toEqual(["WaitingForChannel", []]);
+});
+
 test("record a person's update as its submitter", async () => {
     // publish two releases of notes
     const fixture = await TestSpace.open();

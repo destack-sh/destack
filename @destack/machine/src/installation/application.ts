@@ -517,6 +517,9 @@ export class ApplicationInstallation {
             );
             if (await this.#options.binder.isFinalizing(call, target)) {
                 await this.#relate(call);
+                await call.observe(installation, target, {
+                    conditions: { Ready: Installation.waitingForFinalizers(target.name) },
+                });
 
                 return;
             }
