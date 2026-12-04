@@ -51,7 +51,7 @@ export function MissingPage(properties: MissingPageProperties) {
 }
 
 /** Render the page for a route the site has none for, in the words of the not-found state. */
-export function Missing() {
+export default function Missing() {
     const locale = useLocale();
     const described = ViewState.describe("not-found");
 

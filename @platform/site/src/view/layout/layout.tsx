@@ -1,13 +1,13 @@
 import { color, font } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
-import { Loading } from "@destack/view";
-import { type RouteSectionProps, useLocation } from "@destack/view/router";
+import { type JSX, Loading, useLocation } from "@destack/view";
 import { defineMetadata, Metadata } from "@destack/view/document";
 
 import { brand } from "../brand";
 import { origin, tagline } from "../content/site";
 import Shortcuts from "../islands/shortcuts";
 import TopBarIsland from "../islands/topbar";
+import { site } from "../view";
 import { Footer } from "./footer";
 import { measure } from "./measure.stylex";
 import { Zones } from "./sheet";
@@ -32,15 +32,15 @@ const metadata = defineMetadata({
 });
 
 /** Lay out every page in the site frame, between the sky bands of its top bar and footer. */
-export function Layout(properties: RouteSectionProps) {
-    // follow the route the page renders at, which the navigation marks
-    const location = useLocation();
+export function Layout(properties: { readonly children: JSX.Element }) {
+    // follow the path the page renders at
+    const [location] = useLocation(site);
 
     return (
         <Metadata {...metadata}>
             <div {...style.attrs(paper.ground, styles.root)}>
                 <Shortcuts />
-                <TopBarIsland path={location.pathname} />
+                <TopBarIsland path={location().path} />
                 <main {...style.attrs(styles.main)}>
                     {/* number the sheet's columns under its top edge and over its bottom one */}
                     <Zones />

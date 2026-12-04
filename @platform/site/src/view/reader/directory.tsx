@@ -18,8 +18,8 @@ import {
 } from "@destack/ui/item";
 import { Select, SelectItem, SelectTrigger, SelectValue } from "@destack/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
-import { type Accessor, createMemo, For, type JSX, Show } from "@destack/view";
-import { parseAsInteger, useQueryState } from "@destack/view/router";
+import { type Accessor, createMemo, For, type JSX, Show, useLocation } from "@destack/view";
+import { site } from "../view";
 
 import { type ContentEntry, formatDate } from "../content/presentation";
 import { PageHeader } from "./header";
@@ -35,7 +35,9 @@ const ALL_YEARS = "all";
 /** Keep collection filters in the URL so Back restores the previous view. */
 export function createDirectory(entries: Accessor<readonly ContentEntry[]>) {
     // read the year filter from the URL and list the years on offer, latest first
-    const [year, setYear] = useQueryState("year", parseAsInteger);
+    const [location, navigate] = useLocation(site);
+    const year = () => location().state.year;
+    const setYear = (chosen: number | null) => navigate({ state: { year: chosen } });
     const years = createMemo(() =>
         [
             ...new Set(
@@ -69,7 +71,7 @@ export function DirectoryArchive(properties: { directory: Directory }) {
                 aria-label="Archive"
                 orientation="vertical"
                 value={optionOf(directory.year())}
-                onValueChange={(option) => void directory.setYear(yearOf(option))}
+                onValueChange={(option) => directory.setYear(yearOf(option))}
                 xstyle={publicationStyles.collectionList}
             >
                 <ToggleGroupItem
@@ -138,7 +140,7 @@ export function DirectoryContent(properties: {
                 <Select
                     aria-label="Archive year"
                     value={optionOf(properties.directory.year())}
-                    onValueChange={(option) => void properties.directory.setYear(yearOf(option))}
+                    onValueChange={(option) => properties.directory.setYear(yearOf(option))}
                     xstyle={styles.filter}
                 >
                     <SelectTrigger>
@@ -158,10 +160,7 @@ export function DirectoryContent(properties: {
                         <EmptyTitle>No matching entries</EmptyTitle>
                     </EmptyHeader>
                     <EmptyContent>
-                        <Button
-                            variant="link"
-                            onClick={() => void properties.directory.setYear(null)}
-                        >
+                        <Button variant="link" onClick={() => properties.directory.setYear(null)}>
                             Clear filters
                         </Button>
                     </EmptyContent>

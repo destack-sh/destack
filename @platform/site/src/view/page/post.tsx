@@ -1,6 +1,4 @@
-import { present } from "@destack/schema";
 import { Show } from "@destack/view";
-import type { RouteSectionProps } from "@destack/view/router";
 import { Metadata } from "@destack/view/document";
 
 import { postContent, posts } from "../content/collection";
@@ -8,9 +6,9 @@ import { BlogArticle } from "../reader/blog";
 import { MissingPage } from "./missing";
 
 /** Render one blog post, or the missing post page for an unknown slug. */
-export function Post(properties: RouteSectionProps) {
+export default function Post(properties: { readonly parameters: { readonly slug: string } }) {
     // find the post and its body by the slug
-    const slug = () => present(properties.params["slug"], "a blog post slug");
+    const slug = () => properties.parameters.slug;
     const post = () => posts.find((each) => each.slug === slug());
     const loaded = () => postContent.get(slug());
 

@@ -1,6 +1,4 @@
-import { present } from "@destack/schema";
 import { Show } from "@destack/view";
-import type { RouteSectionProps } from "@destack/view/router";
 import { Metadata } from "@destack/view/document";
 
 import { policyContent, policies } from "../content/collection";
@@ -8,9 +6,9 @@ import { PolicyArticle } from "../reader/policy";
 import { MissingPage } from "./missing";
 
 /** Render one policy, or the missing page for an unknown slug. */
-export function Policy(properties: RouteSectionProps) {
+export default function Policy(properties: { readonly parameters: { readonly slug: string } }) {
     // find the policy and its body by the slug
-    const slug = () => present(properties.params["slug"], "a policy slug");
+    const slug = () => properties.parameters.slug;
     const page = () => policies.find((each) => each.slug === slug());
     const loaded = () => policyContent.get(slug());
 

@@ -1,5 +1,4 @@
 import { Show } from "@destack/view";
-import type { RouteSectionProps } from "@destack/view/router";
 import { Metadata } from "@destack/view/document";
 
 import { documentAt } from "../content/document";
@@ -7,8 +6,8 @@ import { DocumentArticle } from "../reader/document";
 import { MissingPage } from "./missing";
 
 /** Render a documentation chapter or index, or the missing document page for an unknown path. */
-export function Document(properties: RouteSectionProps) {
-    const loaded = () => documentAt(routeOf(properties.params["path"]));
+export default function Document(properties: { readonly parameters: { readonly path: string } }) {
+    const loaded = () => documentAt(routeOf(properties.parameters.path));
 
     return (
         <Show
@@ -45,8 +44,8 @@ export function Document(properties: RouteSectionProps) {
 }
 
 /** Read the canonical document route of a path below `/docs`, the overview for none. */
-function routeOf(path: string | undefined): string {
-    const trimmed = path?.replace(/^\/+|\/+$/gu, "") ?? "";
+function routeOf(path: string): string {
+    const trimmed = path.replace(/^\/+|\/+$/gu, "");
 
     return trimmed === "" ? "/docs/" : `/docs/${trimmed}/`;
 }

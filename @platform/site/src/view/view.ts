@@ -1,4 +1,5 @@
-import { defineView } from "@destack/view/declare";
+import { defineScreen, defineView } from "@destack/view/declare";
+import { schema } from "@destack/schema";
 import { origin } from "./content/site.ts";
 import { t } from "@destack/locale";
 
@@ -6,6 +7,31 @@ import { t } from "@destack/locale";
 export const site = defineView({
     name: "site",
     title: t.context("title")`Site`,
+    state: schema.object({
+        /** The publication year a directory lists, every year when null. */
+        year: schema.int().nullable().default(null),
+    }),
+    screens: [
+        defineScreen("/", { component: () => import("./page/front.tsx") }),
+        defineScreen("/pricing", { component: () => import("./islands/pricing.tsx") }),
+        defineScreen("/blog", { component: () => import("./page/blog.tsx") }),
+        defineScreen("/blog/:slug", {
+            parameters: { slug: schema.string() },
+            component: () => import("./page/post.tsx"),
+        }),
+        defineScreen("/docs/*path", {
+            parameters: { path: schema.string() },
+            component: () => import("./page/document.tsx"),
+        }),
+        defineScreen("/legal/:slug", {
+            parameters: { slug: schema.string() },
+            component: () => import("./page/policy.tsx"),
+        }),
+        defineScreen("/*path", {
+            parameters: { path: schema.string() },
+            component: () => import("./page/missing.tsx"),
+        }),
+    ],
     component: () => import("./app.tsx"),
     render: {
         mode: "static",

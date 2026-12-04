@@ -8,7 +8,7 @@ import { publicationStyles } from "../reader/publication.stylex";
 import { Reader } from "../reader/reader";
 
 /** Browse articles with the shared collection layout. */
-export function Blog() {
+export default function Blog() {
     const entries = posts.map((post) => ({
         title: post.title,
         href: post.route,
