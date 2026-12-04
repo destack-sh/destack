@@ -98,13 +98,25 @@ export async function applyTranslations(
         });
     const owners = Map.groupBy(messages, ({ owner }) => owner);
 
+    // find the packages with a source the linter could not parse, whose messages stay unknown
+    const unparsed = new Set(
+        diagnostics
+            .filter((diagnostic) => diagnostic.code === undefined)
+            .map((diagnostic) => {
+                const file = resolve(directory, diagnostic.filename);
+
+                return packageOf(file, { destack: settings })?.directory ?? ".";
+            }),
+    );
+
     // compare the messages of each package with its catalogs, leaving a test's own packages alone
     const findings: Diagnostic[] = [];
     const directories = settings.packages.map((each) => each.directory);
     for (const owner of directories.filter((path) => !isTestFile(`/${path}/`))) {
         const own = owners.get(owner) ?? [];
-        const isWhole = isSelected(join(root, owner, SOURCE_DIRECTORY), options);
-        if (own.length > 0 || isWhole) {
+        const isSelectedWhole = isSelected(join(root, owner, SOURCE_DIRECTORY), options);
+        const isWhole = isSelectedWhole && !unparsed.has(owner);
+        if (own.length > 0 || isSelectedWhole) {
             // require each message in each language, with the code's source, context and note
             const catalogs = await readCatalogs(join(root, owner), files);
             findings.push(...own.flatMap((phrase) => missing(phrase, catalogs)));

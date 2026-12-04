@@ -446,6 +446,46 @@ test("check translations", async () => {
     });
 });
 
+test("remove unused translations once every source parses", async () => {
+    // write a package whose catalog translates a message of a file the linter could not parse
+    await using simulation = world();
+    const { files } = simulation.environment("test");
+    const root = await files.makeTemporaryDirectory("translation-");
+    const saved = Message.identify("Saved", "");
+    const catalog = {
+        package: "package-01996ab0-0000-7000-8000-0000000000e1",
+        locale: "de",
+        messages: { [saved]: entry("Saved", "Gespeichert") },
+    };
+    const path = join(root, "notes/locale/de.json");
+    await files.mkdir(join(root, "notes/locale"), { recursive: true });
+    await files.writeTextFile(path, JSON.stringify(catalog));
+
+    // check and fix the whole package with the parse failure alone
+    const { code: _code, ...unparsed } = finding("notes/src/note.ts", "parse");
+    const options = {
+        directory: root,
+        root,
+        settings: {
+            packages: [{ directory: "notes", name: "@example/notes" }],
+            roles: {},
+            entrypoints: [],
+        },
+        selection: ["notes/src"],
+        files,
+        toolchain: Toolchain.workspace(),
+    };
+    const checked = await applyTranslations([unparsed], { ...options, isFix: false });
+    await applyTranslations([unparsed], { ...options, isFix: true });
+    const stored = CatalogSource.parse(JSON.parse(await files.readTextFile(path)));
+
+    // expect the parse failure alone, and the catalog unchanged
+    expect({ checked, translation: stored.messages[saved]?.translation }).toEqual({
+        checked: [unparsed],
+        translation: "Gespeichert",
+    });
+});
+
 /** A standard's AGENTS.md, shortened to one rule. */
 const STANDARD = "# Agents\n\n- **PS01** Agents MUST follow these rules proactively.\n";
 
