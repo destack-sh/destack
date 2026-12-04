@@ -2,7 +2,7 @@ import { field } from "@destack/object";
 import { type Axis, ORIENTATION } from "../position/index.ts";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, space, width } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, omit } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -25,7 +25,8 @@ const styles = style.create({
         rowGap: space[2],
     },
     horizontal: {
-        gridTemplateColumns: "minmax(auto, max-content) 1fr",
+        // line up the values of every list at the theme's label width
+        gridTemplateColumns: `${width.label} minmax(0, 1fr)`,
         columnGap: space[4],
     },
     vertical: {
