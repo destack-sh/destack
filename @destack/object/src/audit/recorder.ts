@@ -34,7 +34,7 @@ export const procedureInvoke = defineAuditAction({
 });
 
 /** The machine-selected origin of calls. */
-export type AuditOrigin = Omit<CallOrigin, "caller" | "deploymentId" | "traceId">;
+export type AuditOrigin = Omit<CallOrigin, "caller" | "runs" | "traceId">;
 
 /** The options of a recorder: what it records about the calls beside their caller. */
 export interface AuditRecorderOptions {
@@ -112,9 +112,8 @@ export class AuditRecorder {
         };
         const acting = AuditCaller.actor(recorded).subject;
 
-        // select the deployment the acting workload ran, and the session or token the caller presented
-        const deploymentId =
-            credential === undefined ? undefined : Credential.deployment(credential, acting);
+        // select what the acting workload ran as, and the session or token the caller presented
+        const runs = credential === undefined ? undefined : Credential.runs(credential, acting);
         const session = SESSION_ID.safeParse(credential?.id);
         const presented = TOKEN_ID.safeParse(credential?.id);
         const span = trace.getSpanContext(journal.environment.telemetry.context.active());
@@ -130,7 +129,7 @@ export class AuditRecorder {
             {
                 ...origin,
                 caller: recorded,
-                ...(deploymentId === undefined ? {} : { deploymentId }),
+                ...(runs === undefined ? {} : { runs }),
                 ...(clientId === undefined ? {} : { clientId }),
                 ...(sessionId === undefined ? {} : { sessionId }),
                 ...(tokenId === undefined ? {} : { tokenId }),

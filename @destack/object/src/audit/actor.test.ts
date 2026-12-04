@@ -24,12 +24,12 @@ test("persist caller identities", async () => {
             .identifier("deployment")
             .parse("deployment-01996ab0-0000-7000-8000-000000000001");
         const requests: (Pick<Caller, "subject"> &
-            Partial<Pick<Caller, "actors" | "grants"> & Pick<Credential, "deployments">>)[] = [
+            Partial<Pick<Caller, "actors" | "grants"> & Pick<Credential, "runs">>)[] = [
             { subject: represented },
             { subject: { ...represented, scope: "machine-example" } },
             {
                 subject: represented,
-                deployments: [
+                runs: [
                     {
                         subject: { ...actor, scope: "another-space" },
                         id: schema
@@ -45,7 +45,7 @@ test("persist caller identities", async () => {
         ];
         const calls = [];
         const credential = { kind: "token", id: "token-1", secret: "must never be recorded" };
-        for (const { deployments, ...claims } of requests) {
+        for (const { runs, ...claims } of requests) {
             const request = new RequestContext(new Request("https://example.test"), {
                 environment: world,
                 audience: origin.package.id,
@@ -57,7 +57,7 @@ test("persist caller identities", async () => {
                         audience: origin.package.id,
                         verifiedAt: now,
                         expiresAt: now + 60000,
-                        ...(deployments === undefined ? {} : { deployments: [...deployments] }),
+                        ...(runs === undefined ? {} : { runs: [...runs] }),
                     },
                 },
                 resources: new ResourceContext(),
@@ -109,7 +109,7 @@ test("persist caller identities", async () => {
             {
                 ...origin,
                 caller: { ...person, actors: [actor] },
-                deploymentId,
+                runs: deploymentId,
                 grantId,
             },
             { ...origin, caller: share },

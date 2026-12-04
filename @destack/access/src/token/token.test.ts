@@ -248,7 +248,7 @@ test("verify scoped tokens", async () => {
         },
         credential: {
             ...authentication.credential,
-            deployments: [{ subject: actor, id: deploymentId }],
+            runs: [{ subject: actor, id: deploymentId }],
             assurance: { level: 2, authenticatedAt: issuedAt * 1000 },
         },
     };
@@ -273,14 +273,14 @@ test("verify scoped tokens", async () => {
     );
     const access = current(represented, audience, issuedAt * 1000, spaceId);
     expect({
-        deployments: represented.credential.deployments,
+        runs: represented.credential.runs,
         actors: access.actors,
         grants: access.grants,
         principal: Caller.principal(access),
         assurance: represented.credential.assurance,
         contacts: Caller.contacts(access),
     }).toEqual({
-        deployments: [{ subject: actor, id: deploymentId }],
+        runs: [{ subject: actor, id: deploymentId }],
         actors: [actor],
         grants: [grant],
         principal: actor,
@@ -297,7 +297,7 @@ test("verify scoped tokens", async () => {
         caller: { ...delegated.caller, actors: [actor, secondActor] },
         credential: {
             ...delegated.credential,
-            deployments: [
+            runs: [
                 { subject: actor, id: deploymentId },
                 { subject: secondActor, id: secondDeployment },
             ],
@@ -312,10 +312,10 @@ test("verify scoped tokens", async () => {
     );
     const chainedAccess = current(chainedCaller, audience, issuedAt * 1000, spaceId);
     expect([
-        chainedCaller.credential.deployments,
+        chainedCaller.credential.runs,
         chainedAccess.actors,
         Caller.sender(chainedAccess),
-    ]).toEqual([chain.credential.deployments, [actor, secondActor], secondActor]);
+    ]).toEqual([chain.credential.runs, [actor, secondActor], secondActor]);
     expect(
         await refusal(
             authority.issue(
@@ -323,7 +323,7 @@ test("verify scoped tokens", async () => {
                     ...chain,
                     credential: {
                         ...chain.credential,
-                        deployments: [
+                        runs: [
                             { subject: secondActor, id: secondDeployment },
                             { subject: secondActor, id: deploymentId },
                         ],
@@ -336,7 +336,7 @@ test("verify scoped tokens", async () => {
     ).toEqual([
         "UNAUTHORIZED",
         "WORKLOAD_IDENTITY_UNAUTHENTICATED",
-        "authentication required: workload token identity must bind each workload to one deployment",
+        "authentication required: workload token identity must bind each workload to one deployment or revision",
     ]);
 
     // reject malformed chains signed outside TokenIssuer, and a delegate acting without a grant unless a person impersonates
@@ -357,7 +357,7 @@ test("verify scoped tokens", async () => {
                     ...claims.caller,
                     credential: {
                         ...claims.caller.credential,
-                        deployments: [{ subject: actor, id: deploymentId }],
+                        runs: [{ subject: actor, id: deploymentId }],
                     },
                 },
             },
@@ -383,7 +383,7 @@ test("verify scoped tokens", async () => {
     const identity = [
         "UNAUTHORIZED",
         "WORKLOAD_IDENTITY_UNAUTHENTICATED",
-        "authentication required: missing deployment subject",
+        "authentication required: missing run subject",
     ];
     expect(chainRefusals).toEqual([
         [
@@ -435,7 +435,7 @@ test("verify scoped tokens", async () => {
             ...authentication.credential,
             kind: "workload",
             id: "credential-example",
-            deployments: [{ subject: actor, id: deploymentId }],
+            runs: [{ subject: actor, id: deploymentId }],
         },
     };
     const workloadToken = await local.issue(workload, issuedAt * 1000, world);
@@ -446,13 +446,13 @@ test("verify scoped tokens", async () => {
         { audience: audience, now: issuedAt * 1000, partition: spaceId },
     );
     expect(received.caller.subject).toEqual(actor);
-    expect(received.credential.deployments).toEqual([{ subject: actor, id: deploymentId }]);
-    const { deployments: _deployments, ...undeployed } = workload.credential;
+    expect(received.credential.runs).toEqual([{ subject: actor, id: deploymentId }]);
+    const { runs: _runs, ...undeployed } = workload.credential;
     const withoutDeployments = { ...workload, credential: undeployed };
     expect(await refusal(local.issue(withoutDeployments, issuedAt * 1000, world))).toEqual([
         "UNAUTHORIZED",
         "WORKLOAD_IDENTITY_UNAUTHENTICATED",
-        "authentication required: workload token identity must bind each workload to one deployment",
+        "authentication required: workload token identity must bind each workload to one deployment or revision",
     ]);
 
     // accept the installation its key authenticated without a deployment
@@ -469,10 +469,7 @@ test("verify scoped tokens", async () => {
         new Request(request, { headers: { authorization: `Bearer ${keyedToken.accessToken}` } }),
         { audience: audience, now: issuedAt * 1000, partition: spaceId },
     );
-    expect([keyedCaller.caller.subject, keyedCaller.credential.deployments]).toEqual([
-        actor,
-        undefined,
-    ]);
+    expect([keyedCaller.caller.subject, keyedCaller.credential.runs]).toEqual([actor, undefined]);
     expect(
         await refusal(
             local.issue(
@@ -480,7 +477,7 @@ test("verify scoped tokens", async () => {
                     ...keyed,
                     credential: {
                         ...keyed.credential,
-                        deployments: [{ subject: actor, id: deploymentId }],
+                        runs: [{ subject: actor, id: deploymentId }],
                     },
                 },
                 issuedAt * 1000,
@@ -490,7 +487,7 @@ test("verify scoped tokens", async () => {
     ).toEqual([
         "UNAUTHORIZED",
         "WORKLOAD_IDENTITY_UNAUTHENTICATED",
-        "authentication required: missing deployment subject",
+        "authentication required: missing run subject",
     ]);
 
     // accept the installation its space's key authenticated without a deployment, as its host forwards its writes
@@ -505,7 +502,7 @@ test("verify scoped tokens", async () => {
         }),
         { audience: audience, now: issuedAt * 1000, partition: spaceId },
     );
-    expect([spaceKeyedCaller.caller.subject, spaceKeyedCaller.credential.deployments]).toEqual([
+    expect([spaceKeyedCaller.caller.subject, spaceKeyedCaller.credential.runs]).toEqual([
         actor,
         undefined,
     ]);

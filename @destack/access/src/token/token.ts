@@ -47,7 +47,7 @@ const tokenIdentity = Caller.schema.pick({ subject: true, groups: true, contacts
         kind: true,
         id: true,
         assurance: true,
-        deployments: true,
+        runs: true,
         attributes: true,
         watermarks: true,
         access: true,
@@ -68,7 +68,7 @@ export const TokenIdentity = Object.assign(tokenIdentity, {
                     kind: credential.kind,
                     id: credential.id,
                     assurance: credential.assurance,
-                    deployments: credential.deployments,
+                    runs: credential.runs,
                     attributes: credential.attributes,
                     watermarks: credential.watermarks,
                     access: credential.access,
@@ -337,8 +337,8 @@ export const TokenIssuerAuthority = {
             requireSpaceSubjects(authority.space, caller, subjects);
         }
 
-        // bind each asserted installation to one deployment
-        requireDeployments(caller, credential, subjects);
+        // bind each asserted installation to what it runs
+        requireRuns(caller, credential, subjects);
 
         // require an acyclic chain of single principals, a delegate without a grant impersonating
         requireDelegation(caller);
@@ -372,13 +372,9 @@ function requireSpaceSubjects(space: string, caller: Caller, subjects: readonly 
     }
 }
 
-/** Require one deployment per asserted installation, at most one per actor, and no other. */
-function requireDeployments(
-    caller: Caller,
-    credential: Credential,
-    subjects: readonly Subject[],
-): void {
-    // list the asserted installations a deployment binds, and the actors one may bind
+/** Require one run per asserted installation, at most one per actor, and no other. */
+function requireRuns(caller: Caller, credential: Credential, subjects: readonly Subject[]): void {
+    // list the asserted installations a run binds, and the actors one may bind
     const { kind } = credential;
     const isKeyed = kind === INSTALLATION_KEY || kind === SPACE_KEY;
     const workloads = subjects.filter(
@@ -388,30 +384,28 @@ function requireDeployments(
     );
     const actors = caller.actors.filter((subject) => principal.installation.is(subject));
 
-    // bind each workload to one deployment, and each actor to at most one
-    const deployments = credential.deployments ?? [];
+    // bind each installation to one run, and each actor to at most one
+    const bindings = credential.runs ?? [];
     const matching = (subject: Subject) =>
-        deployments.filter((deployment) => Subject.same(deployment.subject, subject)).length;
+        bindings.filter((binding) => Subject.same(binding.subject, subject)).length;
     if (
         workloads.some((subject) => matching(subject) !== 1) ||
         actors.some((subject) => matching(subject) > 1)
     ) {
         throw AccessError.of(
             "WORKLOAD_IDENTITY_UNAUTHENTICATED",
-            "authentication required: workload token identity must bind each workload to one deployment",
+            "authentication required: workload token identity must bind each workload to one deployment or revision",
         );
     }
 
-    // reject deployments of no asserted workload or actor
+    // reject bindings of no asserted workload or actor
     const bound = [...workloads, ...actors];
     if (
-        deployments.some(
-            (deployment) => !bound.some((subject) => Subject.same(subject, deployment.subject)),
-        )
+        bindings.some((binding) => !bound.some((subject) => Subject.same(subject, binding.subject)))
     ) {
         throw AccessError.of(
             "WORKLOAD_IDENTITY_UNAUTHENTICATED",
-            "authentication required: missing deployment subject",
+            "authentication required: missing run subject",
         );
     }
 }

@@ -395,9 +395,7 @@ class PartitionVerification {
                 verifiedAt,
                 expiresAt: credential.expiresAt,
                 ...(credential.assurance === undefined ? {} : { assurance: credential.assurance }),
-                ...(isSelf && credential.deployments !== undefined
-                    ? { deployments: [...credential.deployments] }
-                    : {}),
+                ...(isSelf && credential.runs !== undefined ? { runs: [...credential.runs] } : {}),
             },
         };
     }

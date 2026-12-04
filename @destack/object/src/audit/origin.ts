@@ -21,8 +21,10 @@ export const CallOrigin = schema.object({
     instanceId: schema.identifier("instance").exactOptional(),
     /** The machine executing the call. */
     machineId: schema.identifier("machine").exactOptional(),
-    /** The deployment the acting workload ran, as the caller's verified claims name it. */
-    deploymentId: schema.identifier("deployment").exactOptional(),
+    /** What the acting workload ran as, as the caller's verified claims say. */
+    runs: schema
+        .union([schema.identifier("deployment"), schema.identifier("installation-revision")])
+        .exactOptional(),
     /** The client the caller authenticated through. */
     clientId: ClientId.exactOptional(),
     /** The caller's session, without its credential. */

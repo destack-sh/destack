@@ -1,4 +1,4 @@
-import { type Identifier, Instant, JsonValue, nth, schema } from "@destack/schema";
+import { Instant, JsonValue, nth, schema } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { Scope, Subject, Watermark } from "@destack/sync";
 import type { Scalar } from "@destack/db";
@@ -131,14 +131,17 @@ const credentialSchema = schema.object({
     tokenId: schema.string().min(1).exactOptional(),
     /** How strongly and how recently its subject authenticated (OIDC acr, auth_time). */
     assurance: AuthenticationAssurance.exactOptional(),
-    /** The deployments the workload identities among the subject and actors run in. */
-    deployments: schema
+    /** What the workload identities among the subject and actors run as. */
+    runs: schema
         .array(
             schema.object({
                 /** The workload identity. */
                 subject: Subject,
-                /** The deployment. */
-                id: schema.identifier("deployment"),
+                /** Its deployment, or the installation revision its space's store runs. */
+                id: schema.union([
+                    schema.identifier("deployment"),
+                    schema.identifier("installation-revision"),
+                ]),
             }),
         )
         .exactOptional(),
@@ -149,6 +152,8 @@ const credentialSchema = schema.object({
 });
 /** The credential a request presented. */
 export type Credential = schema.Infer<typeof credentialSchema>;
+/** What one workload identity runs as. */
+type Runs = NonNullable<Credential["runs"]>[number];
 
 /** The credential a request presented, verified for one audience until it lapses (RFC 9068). */
 export const Credential = Object.assign(credentialSchema, {
@@ -174,11 +179,11 @@ export const Credential = Object.assign(credentialSchema, {
         };
     },
 
-    /** Read the deployment a credential vouches a workload identity runs in, if any. */
-    deployment(credential: Credential, subject: Subject): Identifier<"deployment"> | undefined {
-        const deployments = credential.deployments ?? [];
+    /** Read what a credential vouches a workload identity runs as, if any. */
+    runs(credential: Credential, subject: Subject): Runs["id"] | undefined {
+        const runs = credential.runs ?? [];
 
-        return deployments.find((entry) => Subject.same(entry.subject, subject))?.id;
+        return runs.find((entry) => Subject.same(entry.subject, subject))?.id;
     },
 
     /** Require a credential verified and unlapsed at a time. */

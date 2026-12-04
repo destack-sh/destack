@@ -213,7 +213,7 @@ test("sign installation requests", async () => {
         verified.caller.subject,
         verified.credential.kind,
         verified.credential.scope,
-        verified.credential.deployments,
+        verified.credential.runs,
         unscoped,
     ]).toEqual([
         installation,
