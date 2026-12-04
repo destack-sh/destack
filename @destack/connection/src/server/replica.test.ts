@@ -202,10 +202,7 @@ test("refuse replicated client credentials", async () => {
     );
 
     expect({
-        connection: [
-            reference.id,
-            present(row, "the connection").conditions["Authorized"]?.message,
-        ],
+        connection: [reference.id, present(row, "the connection").message],
         asPerson,
         requested: primary.server.requests,
     }).toEqual({

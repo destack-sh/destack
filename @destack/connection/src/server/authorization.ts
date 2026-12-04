@@ -1,11 +1,6 @@
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
-import {
-    type MethodContextOf,
-    type ObjectReconciliation,
-    type ResultOf,
-    Condition,
-} from "@destack/object";
+import { type MethodContextOf, type ObjectReconciliation, type ResultOf } from "@destack/object";
 import { Duration, present, schema } from "@destack/schema";
 import type { Token } from "../credential/credential.ts";
 import type { FamilyFailure } from "@destack/error";
@@ -18,6 +13,7 @@ import {
 import {
     type AuthorizationGrant,
     type AuthorizationStart,
+    AUTHORIZED,
     type Connection,
     connection,
 } from "../object/connection.ts";
@@ -168,19 +164,8 @@ export class ConnectionAuthorization {
             failures: 0,
             granted: grant.scopes,
             expiresAt: grant.expiresAt ?? null,
-            conditions: {
-                ...target.conditions,
-                Authorized: Condition.observe(
-                    target.conditions["Authorized"],
-                    {
-                        status: "true",
-                        reason: "Authorized",
-                        message: "",
-                        observedGeneration: target.generation,
-                    },
-                    context.now,
-                ),
-            },
+            ...AUTHORIZED,
+            observedGeneration: target.generation,
         });
     }
 
@@ -353,27 +338,17 @@ export class ConnectionAuthorization {
         // record the refusal (RFC 8628 3.5)
         if (ConnectionError.is(answer, "AUTHORIZATION_UNREACHABLE")) {
             const reason = ConnectionAuthorization.#refusal(OAuthRefusal.code(answer));
-            await this.#tokens.observe(
-                runner,
-                row,
-                { status: "false", reason, message: answer.message },
-                {},
-            );
+            await this.#tokens.observe(runner, row, { reason, message: answer.message }, {});
         }
         // store the token and mark the connection authorized
         else {
             await this.#tokens.write(runner, row, { token: answer });
-            await this.#tokens.observe(
-                runner,
-                row,
-                { status: "true", reason: "Authorized", message: "" },
-                {
-                    expiresAt: answer.expiresAt ?? null,
-                    granted: answer.scopes ?? row.spec.scopes,
-                    storedAt: runner.now,
-                    failures: 0,
-                },
-            );
+            await this.#tokens.observe(runner, row, AUTHORIZED, {
+                expiresAt: answer.expiresAt ?? null,
+                granted: answer.scopes ?? row.spec.scopes,
+                storedAt: runner.now,
+                failures: 0,
+            });
         }
     }
 

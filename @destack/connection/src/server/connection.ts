@@ -4,8 +4,6 @@ import {
     type ObjectReconciliation,
     Observation,
     type ResultOf,
-    Condition,
-    Status,
 } from "@destack/object";
 import { RetryPolicy } from "@destack/environment";
 import { nth } from "@destack/schema";
@@ -16,10 +14,10 @@ import {
     type ConnectionProtocol,
     type ConnectionProtocolKind,
     connection,
+    AUTHORIZED,
     type AuthorizedReason,
     type ConnectionLease,
     DISCONNECTED,
-    READY,
 } from "../object/connection.ts";
 import { EGRESS_PROVIDER } from "@destack/resource";
 import {
@@ -135,8 +133,8 @@ async function lease(
     tokens: ConnectionCredential,
     runner: Runner,
 ): Promise<ConnectionLease> {
-    // require an authorized connection
-    if (row.conditions["Authorized"]?.status !== "true") {
+    // require an authorized connection, or one whose live token fails to refresh
+    if (!Connection.isLeasable(row, runner.now)) {
         throw ConnectionError.of(
             "CONNECTION_BLOCKED",
             `cannot use connection '${row.id}': not authorized`,
@@ -151,19 +149,11 @@ async function lease(
 async function disconnect(
     context: MethodContextOf<typeof connection, "disconnect">,
 ): Promise<ResultOf<typeof connection, "disconnect">> {
-    const target = context.target;
-
     return context.updateStatus({
         expiresAt: null,
         renewAt: context.now,
-        conditions: {
-            ...target.conditions,
-            Authorized: Condition.observe(
-                target.conditions["Authorized"],
-                { ...DISCONNECTED, observedGeneration: target.generation },
-                context.now,
-            ),
-        },
+        ...DISCONNECTED,
+        observedGeneration: context.target.generation,
     });
 }
 
@@ -214,11 +204,12 @@ async function reconcile(
     if (current.deletedAt !== null) {
         await finalize(reconciliation, current, tokens);
     }
-    // act on a live one, ready at its identifier for each generation, and record when it is next due
+    // act on a live one, its authorization judged again at each generation, and record when it is next due
     else {
-        if (!Status.isCurrent(current, "Ready")) {
+        if (current.observedGeneration > 0 && current.observedGeneration < current.generation) {
+            const { reason, message } = current;
             await reconciliation.mutate([
-                Observation.call(connection, current, { conditions: { Ready: READY }, fields: {} }),
+                Observation.call(connection, current, { reason, message }),
             ]);
         }
         const renewAt = await advance(reconciliation, current, tokens, authorization);
@@ -236,7 +227,7 @@ async function advance(
     // read the connection's authorization
     const runner = Runner.of(reconciliation.store);
     const reason = Connection.authorized(current);
-    const isAuthorized = current.conditions["Authorized"]?.status === "true";
+    const isAuthorized = reason === null;
     const kind = current.protocol.kind;
 
     // withdraw a revoked connection's credential once, then leave it
@@ -252,17 +243,12 @@ async function advance(
     else if (SUPPLIED_KINDS.has(kind)) {
         const isStored = current.storedAt !== null;
         if (isStored && !isAuthorized) {
-            await tokens.observe(
-                runner,
-                current,
-                { status: "true", reason: "Supplied", message: "" },
-                {},
-            );
+            await tokens.observe(runner, current, AUTHORIZED, {});
         } else if (!isStored && reason !== "Pending") {
             await tokens.observe(
                 runner,
                 current,
-                { status: "false", reason: "Pending", message: "waiting for its material" },
+                { reason: "Pending", message: "waiting for its material" },
                 {},
             );
         }
@@ -299,9 +285,7 @@ async function schedule(
     }
 
     // observe the due time at the connection's revision
-    await reconciliation.mutate([
-        Observation.call(connection, current, { conditions: {}, fields: { renewAt } }),
-    ]);
+    await reconciliation.mutate([Observation.call(connection, current, { fields: { renewAt } })]);
 }
 
 /** Withdraw a deleted connection's credential as a revocation does, then let it go. */
@@ -321,6 +305,13 @@ async function awaitPerson(
     tokens: ConnectionCredential,
     authorization: ConnectionAuthorization,
 ): Promise<number | null> {
+    // mark the connection pending until a person authorizes it
+    if (Connection.authorized(current) === undefined) {
+        const message = "waiting for a person to authorize the connection";
+        const pending = { reason: "Pending", message } as const;
+        await tokens.observe(Runner.of(reconciliation.store), current, pending, {});
+    }
+
     // poll a pending device authorization once its poll is due
     const [request] = await reconciliation.database
         .select()
@@ -341,13 +332,6 @@ async function awaitPerson(
               );
     }
 
-    // mark the connection pending until a person authorizes it
-    if (current.conditions["Authorized"] === undefined) {
-        const message = "waiting for a person to authorize the connection";
-        const pending = { status: "false", reason: "Pending", message } as const;
-        await tokens.observe(Runner.of(reconciliation.store), current, pending, {});
-    }
-
     return null;
 }
 
@@ -359,8 +343,7 @@ async function renewToken(
     time: number,
 ): Promise<number | null> {
     // leave a stored token that never expires as it is
-    const authorized = current.conditions["Authorized"];
-    const isRetained = authorized?.status === "true" && current.storedAt !== null;
+    const isRetained = Connection.isLeasable(current, time) && current.storedAt !== null;
     if (isRetained && current.expiresAt === null) {
         return null;
     }
@@ -402,9 +385,7 @@ async function refresh(
         // retry a failure besides a refused grant, keeping a token that has not lapsed leasable
         else if (!ConnectionCredential.isGrantExpired(error)) {
             const failures = row.failures + 1;
-            const isLive = row.storedAt !== null && row.expiresAt !== null && row.expiresAt > time;
-            const status = isLive ? "true" : "false";
-            const failing = { status, reason: "Failing", message: error.message } as const;
+            const failing = { reason: "Failing", message: error.message } as const;
             await tokens.observe(runner, row, failing, { failures });
 
             const drawn = RetryPolicy.draw(`${row.id} ${failures}`);
@@ -419,7 +400,7 @@ async function refresh(
 }
 
 /** Report whether a connection waits for a person: never authorized, pending, or denied. */
-function isAwaitingPerson(reason: AuthorizedReason | undefined): boolean {
+function isAwaitingPerson(reason: AuthorizedReason | null | undefined): boolean {
     return reason === undefined || reason === "Pending" || reason === "Denied";
 }
 

@@ -73,12 +73,12 @@ const OTHER_SCOPE = "space-019f5530-8000-7000-8000-0000000000c1";
 /** A connection the fixture's caller does not manage. */
 const OTHER_CONNECTION = "connection-019f5530-8000-7000-8000-0000000000c2";
 
-/** Read a connection's Authorized condition and expiry as status, reason and whether it expires. */
+/** Read whether a connection leases, why, and whether its credential expires. */
 async function authorized(fixture: TestConnection, reference: ObjectReference) {
     const row = await readConnection(fixture, reference);
-    const condition = row.conditions["Authorized"];
+    const isLeasable = Connection.isLeasable(row, fixture.environment.clock.now());
 
-    return [condition?.status, condition?.reason, row.expiresAt !== null];
+    return [isLeasable, Connection.authorized(row), row.expiresAt !== null];
 }
 
 /** Read a connection's row. */
@@ -194,14 +194,14 @@ test("authorize with code and PKCE", async () => {
                 "pending authorization for this state not found",
             ],
         ],
-        pending: ["false", "Pending", false],
+        pending: [false, "Pending", false],
         completed: "done",
         replayed: [
             "NOT_FOUND",
             "AUTHORIZATION_NOT_FOUND",
             "pending authorization for this state not found",
         ],
-        authorized: ["true", "Authorized", true],
+        authorized: [true, null, true],
         leased: "Bearer access-1",
     });
 });
@@ -283,7 +283,7 @@ test("back off failing refreshes", async () => {
         // retry after the jittered refresh intervals, then refresh a minute before expiry
         { renewals: [now + 688], failures: 1, reason: "Failing" },
         { renewals: [now + 688 + 9737], failures: 2, reason: "Failing" },
-        { renewals: [now + 688 + 9737 + 3_540_000], failures: 0, reason: "Authorized" },
+        { renewals: [now + 688 + 9737 + 3_540_000], failures: 0, reason: null },
     ]);
 });
 
@@ -326,9 +326,9 @@ test("keep tokens during refresh failures", async () => {
     const during = await lease(fixture, reference);
     await fixture.control();
     expect([failing, during, await authorized(fixture, reference)]).toEqual([
-        ["true", "Failing", true],
+        [true, "Failing", true],
         before,
-        ["true", "Authorized", true],
+        [true, null, true],
     ]);
 });
 
@@ -414,7 +414,7 @@ test("poll device authorization", async () => {
         url: "https://auth.test/activate",
         userCode: "USER-1",
         waiting: [now + 1000],
-        authorized: ["true", "Authorized", true],
+        authorized: [true, null, true],
         leased: "Bearer access-1",
     });
 });
@@ -482,9 +482,9 @@ test("handle slowed device polls", async () => {
         first: [1000, 1000, 6000],
         later: [2000, 2000, 6000],
         intervals: { expired: 1, invalid: 1, slowed: 6 },
-        denied: ["false", "Denied", false],
-        expired: ["false", "Expired", false],
-        invalid: ["false", "Failing", false],
+        denied: [false, "Denied", false],
+        expired: [false, "Expired", false],
+        invalid: [false, "Failing", false],
     });
 });
 
@@ -536,7 +536,7 @@ test("revoke and destroy credentials", async () => {
         leased: await refusal(lease(fixture, reference)),
     }).toEqual({
         revoked: ["refresh-1"],
-        authorized: ["false", "Disconnected", false],
+        authorized: [false, "Disconnected", false],
         storedAt: null,
         leased: [
             "PRECONDITION_FAILED",
@@ -696,7 +696,7 @@ test("send keys without storing them", async () => {
         leaking,
     }).toEqual({
         header: key,
-        authorized: ["true", "Supplied", false],
+        authorized: [true, null, false],
         leaking: [],
     });
 });
@@ -717,8 +717,8 @@ test("rotate refresh tokens", async () => {
     await fixture.control();
 
     expect({ refreshed, expired: await authorized(fixture, reference) }).toEqual({
-        refreshed: ["Bearer access-2", ["true", "Authorized", true]],
-        expired: ["false", "Expired", false],
+        refreshed: ["Bearer access-2", [true, null, true]],
+        expired: [false, "Expired", false],
     });
 });
 

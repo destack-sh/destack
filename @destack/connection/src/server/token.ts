@@ -37,6 +37,7 @@ import { type Integration, integration, IntegrationIssuer } from "../object/inte
 import { IssuedInstallation, Issuer } from "../object/issuer.ts";
 import {
     ACCESS_TOKEN_TYPE,
+    AUTHORIZED,
     type Authorized,
     Connection,
     type ConnectionProtocolKind,
@@ -361,7 +362,7 @@ export class ConnectionCredential {
         await this.put(runner, row.id, Credential.write(credential));
     }
 
-    /** Record a connection's Authorized condition and fields, refusing a deleted connection. */
+    /** Record a connection's authorization and fields, refusing a deleted connection. */
     async observe(
         runner: Runner,
         row: Connection,
@@ -376,12 +377,12 @@ export class ConnectionCredential {
 
         // observe it at that revision, never over a revocation, which its controller then withdraws
         const isDisconnected = Connection.authorized(current) === "Disconnected";
-        const condition = isDisconnected ? DISCONNECTED : authorized;
+        const judged = isDisconnected ? DISCONNECTED : authorized;
         await runner.mutate(runner.self, [
             connection.call("observe", {
                 ...connection.target(current),
                 observedGeneration: current.generation,
-                conditions: { Authorized: condition },
+                ...judged,
                 fields,
             }),
         ]);
@@ -465,7 +466,7 @@ export class ConnectionCredential {
                 await this.observe(
                     runner,
                     row,
-                    { status: "false", reason: "Expired", message },
+                    { reason: "Expired", message },
                     { expiresAt: null },
                 );
             }
@@ -481,17 +482,12 @@ export class ConnectionCredential {
         await this.write(runner, row, next);
 
         // mark the connection authorized until the token expires
-        await this.observe(
-            runner,
-            row,
-            { status: "true", reason: "Authorized", message: "" },
-            {
-                expiresAt: token.expiresAt ?? null,
-                granted: token.scopes ?? row.spec.scopes,
-                storedAt: now,
-                failures: 0,
-            },
-        );
+        await this.observe(runner, row, AUTHORIZED, {
+            expiresAt: token.expiresAt ?? null,
+            granted: token.scopes ?? row.spec.scopes,
+            storedAt: now,
+            failures: 0,
+        });
 
         return next;
     }
