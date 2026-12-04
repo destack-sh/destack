@@ -134,9 +134,9 @@ test("install, reinstall and place an app", async () => {
         ],
         // place it below home by default, keep that on a plain install, and move it as asked
         placements: {
-            kept: ["requested", "home"],
-            top: ["requested", null],
-            below: ["requested", "home"],
+            kept: ["manual", "home"],
+            top: ["manual", null],
+            below: ["manual", "home"],
         },
         missing: [
             1,

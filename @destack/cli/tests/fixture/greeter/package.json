@@ -13,7 +13,7 @@
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/schema": "workspace:*",
-        "@destack/stack": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/view": "workspace:*"
     }
 }

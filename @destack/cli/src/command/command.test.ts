@@ -52,14 +52,14 @@ test("print version and usage errors", async () => {
             ],
         },
         {
-            arguments: ["apply", "--archive", "/unused/archive", "--json"],
+            arguments: ["plan", "--archive", "/unused/archive", "--json"],
             code: 2,
             output: [],
             error: [
                 JSON.stringify({
                     error: {
                         code: "BAD_REQUEST",
-                        message: "command 'destack apply' is invalid: does not support '--archive'",
+                        message: "command 'destack plan' is invalid: does not support '--archive'",
                         causes: [],
                     },
                 }),

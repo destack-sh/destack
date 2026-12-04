@@ -1,7 +1,7 @@
 import { Status } from "@destack/object";
 import { join } from "node:path";
 import { type JsonValue, present, schema } from "@destack/schema";
-import type { Installation } from "@destack/stack/object";
+import type { Installation } from "@destack/installation/object";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TerminalFixture, type TerminalInput } from "../test/terminal.ts";
@@ -62,7 +62,7 @@ async function build(terminal: TerminalFixture, target: Installation) {
     // read the revision, then its build
     const revisionId = present(target.targetRevision, `the revision of ${target.name}`).id;
     const revision = Revised.parse(await json(terminal, ["installation-revision", revisionId]));
-    const built = Built.parse(await json(terminal, ["stack:build", revision.build.id]));
+    const built = Built.parse(await json(terminal, ["installation:build", revision.build.id]));
 
     return { source: built.source, image: built.image, state: built.state };
 }
@@ -130,7 +130,7 @@ test("follow latest then pin", async () => {
     await json(terminal, ["install", specifier, "--name", "notebooks"]);
     const second = await terminal.installation(
         following.id,
-        (target) => isReady(target) && target.selection.kind === "release",
+        (target) => isReady(target) && target.source.kind === "release",
     );
 
     // run the one release, following latest and then pinned, on a build of the release

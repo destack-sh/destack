@@ -81,17 +81,16 @@ test("open an object", async () => {
 });
 
 test("open a view", async () => {
-    // install the start page in a work space of the owner's, reaching their home's settings
+    // open the start page of the Home a work space of the owner's installed at its creation
     const terminal = await TerminalFixture.open({ DESTACK_PROFILE: "local" });
-    const work = await terminal.space("work");
-    await terminal.install("start", "start", work);
+    await terminal.space("work");
     const start = InstallationOrigin.format({
         ...SpaceAddress.origin(terminal.address("work")),
-        name: "start",
+        name: "home",
     });
     const address = ViewAddress.of({
         space: terminal.address("work"),
-        installation: "start",
+        installation: "home",
         view: "start",
         path: "/",
     });

@@ -2,13 +2,13 @@ import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { type PackageJson, PackageName } from "@destack/package";
 import { type Identifier, present, Version } from "@destack/schema";
-import * as stackObject from "@destack/stack/object";
+import * as stackObject from "@destack/installation/object";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 
 import { Account } from "@destack/account/object";
 import { LocalCheckout } from "./checkout.ts";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
 import { Interrupt } from "../command/failure.ts";
@@ -67,7 +67,7 @@ export const devCommand: CommandBody = {
         const spaceId = await LocalCheckout.sandbox(context);
         const device = await context.device();
         const place = await device.locate(spaceId);
-        const stack = await context.package(stackPackage, place);
+        const stack = await context.package(installationPackage, place);
         const [installed] = await stack.installation.findMany({
             scope: spaceId,
             where: { packageId: checkout.package.id },
@@ -93,37 +93,30 @@ export const devCommand: CommandBody = {
         }
 
         // point the installation at the checkout, else install one in the sandbox following it
-        const selection = {
+        const source = {
             kind: "checkout",
             machine: checkout.machine,
             checkout: checkout.id,
         } as const;
         if (installed !== undefined) {
-            // take the selection from a declaration managing it, then select the checkout
-            if (installed.managerInstallationId !== null) {
-                await stack.installation.detach({
-                    scope: spaceId,
-                    id: installed.id,
-                    fields: ["selection"],
-                });
-            }
+            // select the checkout
             const current = await stack.installation.get({ scope: spaceId, id: installed.id });
             await stack.installation.update({
                 scope: spaceId,
                 id: installed.id,
                 revision: current.revision,
-                selection,
+                source,
             });
         }
         const { id, name } =
             installed ??
             (await new InstallationTarget({
                 packageId: checkout.package.id,
-                selection,
+                source,
                 fallback: PackageName.split(checkout.package.name).local,
                 output: { package: checkout.package.name, directory: checkout.path },
                 detail: `${checkout.package.name} from checkout '${checkout.path}'`,
-            }).install(spaceId, undefined, undefined, { kind: "none" }, context));
+            }).install(spaceId, undefined, { kind: "none" }, context));
 
         // print where the installation answers, as a development server prints its address
         const session = await context.session();
@@ -179,7 +172,7 @@ export const publishCommand: CommandBody = {
     isJson: true,
     options: {
         ...OUTPUTS_OPTION,
-        yes: { type: "boolean", description: "Allow the space's stack to publish as you" },
+        yes: { type: "boolean", description: "Allow the account's home to publish as you" },
         channel: {
             type: "string",
             description: "Move this channel to the releases, latest by default",
@@ -205,11 +198,13 @@ async function publish(
     );
     const account = await context.claimant(PackageName.split(read.package.name).handle);
     const home = Account.home(account.id);
+
+    // build the package in the home
     const built = await build(context, directory, json, values, home, "release");
 
     // publish the build and the account's builds it pins that the forge lacks, as the person
     const consent = values["yes"] === true ? "approve" : "ask";
-    const stack = await context.package(stackPackage, await device.locate(home), consent);
+    const stack = await context.package(installationPackage, await device.locate(home), consent);
     const channel = values["channel"];
     const published = await stack.build.publish({
         spaceId: built.space,
@@ -259,7 +254,7 @@ async function build(
     const { commit } = await checkout.push(context, version === "release" ? "head" : "tree");
 
     // read the space and the outputs
-    const stack = await context.package(stackPackage, await device.locate(space));
+    const stack = await context.package(installationPackage, await device.locate(space));
     const named = CommandOption.string(values["outputs"], "outputs");
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),

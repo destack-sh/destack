@@ -4,7 +4,7 @@ import { expect, test } from "@destack/test";
 import { schema } from "@destack/schema";
 import { TerminalFixture } from "../test/terminal.ts";
 import { Plan } from "@destack/resource";
-import { installationRevision } from "@destack/stack/object";
+import { installationRevision } from "@destack/installation/object";
 import { InstallationStatus } from "./status.ts";
 
 /** The approval a waiting plan's change request asks. */
@@ -70,21 +70,20 @@ test("render a plan", async () => {
     ).toEqual(["  no changes"]);
 });
 
-/** Describe a stack condition observed at the first generation. */
+/** Describe a condition observed at the first generation. */
 function condition(status: "true" | "false", reason: string) {
     return { status, observedGeneration: 1, reason, message: "", lastTransitionAt: 0 };
 }
 
-test("render stack readiness", async () => {
+test("render resource readiness", async () => {
     const { crypto } = testSimulation().environment("cli");
 
-    const stack = {
+    const installed = {
         id: schema
             .identifier("installation")
             .parse("installation-01996ab0-0000-7000-8000-000000000003"),
-        name: "stack",
+        name: "notes",
         scope: spaceId,
-        export: "stack",
         generation: 1,
         revisionId: schema
             .identifier("installation-revision")
@@ -129,14 +128,14 @@ test("render stack readiness", async () => {
     const digest = await Plan.digest(waiting, crypto);
     expect(
         new InstallationStatus({
-            installation: stack,
+            installation: installed,
             version: "2026.10.0 · pinned",
             resources,
             waiting: { plan: waiting, digest, approval: APPROVAL },
         }).render(TerminalFixture.terminal(TerminalSize.VT100)),
     ).toBe(
         [
-            "   Pending  installation 'stack' WaitingForResources",
+            "   Pending  installation 'notes' WaitingForResources",
             "  version   2026.10.0 · pinned",
             "  revision  -",
             "",
@@ -146,7 +145,7 @@ test("render stack readiness", async () => {
             "",
             "  - resource/notes/table/notes__draft  destructive           drop table",
             `  1 to delete, destructive, plan ${digest}`,
-            `      next  destack approve --plan ${digest}`,
+            `      next  destack approve notes --plan ${digest}`,
         ].join("\n"),
     );
 });
@@ -174,7 +173,6 @@ test("render a pending grant", async () => {
                 .parse("installation-01996ab0-0000-7000-8000-000000000006"),
             name: "notes",
             scope: spaceId,
-            export: null,
             generation: 2,
             targetRevision: installationRevision.reference(spaceId, revisionId),
             appliedRevision: installationRevision.reference(spaceId, revisionId),

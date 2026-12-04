@@ -1,4 +1,4 @@
-import { Installation, installation, bucket, database } from "@destack/stack/object";
+import { Installation, installation, bucket, database } from "@destack/installation/object";
 import { Subscription } from "@destack/object/client";
 import { principal } from "@destack/access";
 import { approval, type Progress, type Resource, Status } from "@destack/object";
@@ -8,7 +8,7 @@ import objectPackage from "@destack/object/package";
 import { vault } from "@destack/vault/object";
 import type { EventState, ListState, Terminal, Tone } from "../terminal/index.ts";
 import type { CommandContext } from "../command/context.ts";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
 
@@ -68,7 +68,6 @@ export class InstallationStatus {
         | "name"
         | "scope"
         | "conditions"
-        | "export"
         | "generation"
         | "targetRevision"
         | "appliedRevision"
@@ -147,11 +146,9 @@ export class InstallationStatus {
         return lines.join("\n");
     }
 
-    /** Write the command approving an installation's plan, naming any but the stack. */
-    static approval(installed: Pick<Installation, "name" | "export">, digest: string): string {
-        return installed.export === null
-            ? `destack approve ${installed.name} --plan ${digest}`
-            : `destack approve --plan ${digest}`;
+    /** Write the command approving an installation's plan. */
+    static approval(installed: Pick<Installation, "name">, digest: string): string {
+        return `destack approve ${installed.name} --plan ${digest}`;
     }
 
     /** Render a plan: each step with its risk and changed fields, then its totals. */
@@ -238,7 +235,7 @@ export class InstallationWatch {
         const { id, space, context } = this;
         const session = await context.session();
         const device = await context.device();
-        const stack = await context.package(stackPackage, await device.locate(space));
+        const stack = await context.package(installationPackage, await device.locate(space));
         await using opened = new AsyncDisposableStack();
         const objects = await device.open(
             session,
@@ -399,20 +396,20 @@ export class InstallationWatch {
 }
 
 /** Describe what an installation runs: a build, a checkout, or a release by who moves it. */
-function describeVersion(installed: Pick<Installation, "selection">): string {
-    const { selection } = installed;
+function describeVersion(installed: Pick<Installation, "source">): string {
+    const { source } = installed;
     // describe a build or a checkout
-    if (selection.kind === "build") {
-        return `build ${selection.build} · pinned`;
-    } else if (selection.kind === "checkout") {
-        return `checkout ${selection.checkout} · live as it changes`;
+    if (source.kind === "build") {
+        return `build ${source.build} · pinned`;
+    } else if (source.kind === "checkout") {
+        return `checkout ${source.checkout} · live as it changes`;
     }
     // describe a release by who moves it
-    else if (selection.kind === "distribution") {
+    else if (source.kind === "distribution") {
         return "shipped with Destack · updates with it";
-    } else if (selection.kind === "channel") {
-        return `${selection.channel} · updates automatically`;
+    } else if (source.kind === "channel") {
+        return `${source.channel} · updates automatically`;
     }
 
-    return `${selection.version} · pinned`;
+    return `${source.version} · pinned`;
 }

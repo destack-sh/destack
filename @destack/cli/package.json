@@ -24,7 +24,7 @@
         "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
-        "@destack/stack": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",

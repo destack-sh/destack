@@ -77,13 +77,12 @@ destack install @example/notebooks@2026.10.0 --name notes  # stay on 2026.10.0
 destack uninstall @example/notebooks
 ```
 
-#### Stacks
+#### Plans
 
-`apply` changes the space's stack, and `approve` decides a plan that waits.
+`plan` shows the plan an installation waits on, and `approve` decides it.
 
 ```sh
-destack apply ./stack --export space --yes
-destack plan --watch
+destack plan notes --watch
 destack approve notes --plan 9a2e…
 ```
 
@@ -228,13 +227,12 @@ Ideas	grace	notebook-01a31b7a-1d2e-7f40-8c6b-5a9e0d3f7c12
 
 ### kubectl
 
-Plural listings, `--watch` and declarative `apply` follow kubectl.
+Plural listings and `--watch` follow kubectl.
 
 | kubectl                          | `destack`                  | Difference                                             |
 | -------------------------------- | -------------------------- | ------------------------------------------------------ |
 | `kubectl get <kind>`             | `destack <nouns>`          | Types come from the space's packages, without plugins. |
 | `--selector`, `--field-selector` | `--where <filter>`         | One filter language over any field and relation.       |
-| `kubectl apply -f`               | `destack apply <checkout>` | Risky plans wait for approval.                         |
 | kubeconfig contexts              | `switch`                   | The machine keeps the session and its tokens.          |
 
 ### cargo

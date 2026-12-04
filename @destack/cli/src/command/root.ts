@@ -8,7 +8,7 @@ const JOURNEYS = [
     { title: "spaces", commands: ["switch"] },
     {
         title: "apps",
-        commands: ["install", "uninstall", "purge", "open", "apply", "plan", "approve", "reject"],
+        commands: ["install", "uninstall", "purge", "open", "plan", "approve", "reject"],
     },
     { title: "share", commands: ["share", "invited", "accept"] },
     {
@@ -89,24 +89,18 @@ const COMMANDS = {
         load: async (context) =>
             (await context.module(() => import("../catalog/invitation.ts"))).acceptCommand,
     },
-    apply: {
-        description: "Apply a checkout's stack to the space, following it until applied",
-        load: async (context) =>
-            (await context.module(() => import("../checkout/apply.ts"))).applyCommand,
-    },
     plan: {
-        description:
-            "Show an installation, the space's stack by default, its resources and the plan it waits on",
+        description: "Show an installation, its resources and the plan it waits on",
         load: async (context) =>
             (await context.module(() => import("../catalog/installation.ts"))).planCommand,
     },
     approve: {
-        description: "Approve the plan an installation, the space's stack by default, waits on",
+        description: "Approve the plan an installation waits on",
         load: async (context) =>
             (await context.module(() => import("../catalog/installation.ts"))).approveCommand,
     },
     reject: {
-        description: "Reject the plan an installation, the space's stack by default, waits on",
+        description: "Reject the plan an installation waits on",
         load: async (context) =>
             (await context.module(() => import("../catalog/installation.ts"))).rejectCommand,
     },

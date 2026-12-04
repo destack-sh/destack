@@ -12,7 +12,7 @@ import {
     OWNER_EMAIL,
 } from "@destack/machine/computer/test";
 import type { ObjectType } from "@destack/object";
-import { Installation, installation } from "@destack/stack/object";
+import { Installation, installation } from "@destack/installation/object";
 import { type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import { onTestFinished } from "@destack/test";
 import { testSimulation } from "@destack/test/world";

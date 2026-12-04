@@ -1,4 +1,4 @@
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { PUBLISHER } from "@destack/machine/computer/test";
 import { join } from "node:path";
 import { WebSocketUpgrade } from "@destack/environment";
@@ -176,7 +176,7 @@ test("develop a checkout", async () => {
         codes: [0, "", 0, ""],
         isSandbox: true,
         homed: 0,
-        checkout: first.selection.kind === "checkout" ? first.selection.checkout : undefined,
+        checkout: first.source.kind === "checkout" ? first.source.checkout : undefined,
     });
 });
 

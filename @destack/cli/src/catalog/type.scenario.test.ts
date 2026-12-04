@@ -7,7 +7,12 @@ import { TestMachine } from "@destack/universe/test";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, single, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { PUBLISHER, type TestInstall, WORK_BOARD } from "@destack/machine/computer/test";
+import {
+    PUBLISHER,
+    TestDistribution,
+    type TestInstall,
+    WORK_BOARD,
+} from "@destack/machine/computer/test";
 import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 
 /** A bucket identifier for reading its verbs' help. */
@@ -261,7 +266,7 @@ test("call cards from the command line", async () => {
             "",
             "  you       login  logout  whoami  self  completion",
             "  spaces    switch",
-            "  apps      install  uninstall  purge  open  apply  plan  approve  reject",
+            "  apps      install  uninstall  purge  open  plan  approve  reject",
             "  share     share  invited  accept",
             "  build     new  dev  check  fix  test  build  publish  git",
             "  settings  setting  settings",
@@ -499,9 +504,14 @@ Usage: destack bucket ${BUCKET} open
 });
 
 test("create a repository", async () => {
-    // create a platform repository of the owner's account, whose registry its region's home serves
+    // install the forge in the owner's home as a first push does, then create a platform repository
     const terminal = await open();
-    const { account } = terminal.computer.world.owner;
+    const { computer } = terminal;
+    const { owner } = computer.world;
+    await computer.world.simulation.wait(
+        TestDistribution.forge(owner.home, owner, computer.machine),
+    );
+    const { account } = owner;
     const repository = ["--account", account, "--name", "site", "--hosting", "platform"];
     // list the registry's repositories after creating one
     const created = await line(terminal, ["repository", "new", ...repository, "--json"]);

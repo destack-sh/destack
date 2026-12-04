@@ -10,7 +10,7 @@ import {
 } from "@destack/object";
 import { TABLE } from "@destack/db";
 import { account, space, user } from "@destack/account/object";
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { type JsonObject, type JsonValue, present, schema, type TimeScale } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type { CommandContext } from "../command/context.ts";

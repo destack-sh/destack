@@ -1,12 +1,12 @@
-import { type InstallationVersion, LATEST_CHANNEL, ReleaseSelection } from "@destack/object";
+import { type InstallationSource, LATEST_CHANNEL, ReleaseSource } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { type PackageId, PackageName } from "@destack/package";
-import { MAIN_DATABASE } from "@destack/stack/declare";
-import { database } from "@destack/stack/object";
+import { MAIN_DATABASE } from "@destack/installation/declare";
+import { database } from "@destack/installation/object";
 import { Release } from "@destack/registry/object";
 import { RegistryError } from "@destack/registry/error";
-import { type Identifier, type JsonObject, present, schema } from "@destack/schema";
-import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
+import { type Identifier, present, schema } from "@destack/schema";
+import installationPackage from "@destack/installation/package";
 import { type CommandBody, type CommandCall, CommandOption } from "../command/command.ts";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import type { CommandContext } from "../command/context.ts";
@@ -21,12 +21,8 @@ const VERSION_SEPARATOR = "@";
 /** A directory argument: one starting with `.` or `/`, such as `.`, `./site` or `/work/site`. */
 const DIRECTORY_PATTERN = /^[./]/u;
 
-/** The installation argument of plan, approve and reject, the space's stack by default. */
-const INSTALLATION_ARGUMENT = {
-    name: "installation",
-    usage: "name",
-    default: STACK_INSTALLATION,
-} as const;
+/** The installation argument of plan, approve and reject. */
+const INSTALLATION_ARGUMENT = { name: "installation", usage: "name" } as const;
 
 /** What install reads: a release or channel, or a package directory of a checkout. */
 export type PackageSpecifier =
@@ -156,7 +152,6 @@ export const installCommand: CommandBody = {
         const { id, name } = await target.install(
             space,
             named,
-            undefined,
             InstallationParentOption.read(options),
             context,
         );
@@ -191,7 +186,7 @@ export const uninstallCommand: CommandBody = {
         // find the package's one installation in the space, or the one of the name
         const asked = present(given, "the installation argument");
         const space = await context.requireSpace();
-        const stack = await context.package(stackPackage, await context.locate());
+        const stack = await context.package(installationPackage, await context.locate());
         const where = PackageName.safeParse(asked).success
             ? { packageId: await packageOf(asked, context) }
             : { name: asked };
@@ -267,7 +262,7 @@ export const purgeCommand: CommandBody = {
     },
 };
 
-/** Show an installation, the space's stack by default, its resources and the plan it waits on. */
+/** Show an installation, its resources and the plan it waits on. */
 export const planCommand: CommandBody = {
     arguments: [INSTALLATION_ARGUMENT],
     isJson: true,
@@ -275,7 +270,7 @@ export const planCommand: CommandBody = {
     async run({ arguments: { installation: name }, options, isJson: json }, context) {
         // show it once, or each change when watched
         const space = await context.requireSpace();
-        const stack = await context.package(stackPackage, await context.locate());
+        const stack = await context.package(installationPackage, await context.locate());
         const { id } = await stack.installation.get({
             scope: space,
             id: present(name, "the installation argument"),
@@ -290,10 +285,10 @@ export const planCommand: CommandBody = {
     },
 };
 
-/** Approve the plan an installation, the space's stack by default, waits on. */
+/** Approve the plan an installation waits on. */
 export const approveCommand: CommandBody = decideCommand("approve");
 
-/** Reject the plan an installation, the space's stack by default, waits on. */
+/** Reject the plan an installation waits on. */
 export const rejectCommand: CommandBody = decideCommand("reject");
 
 /** Decide the plan an installation waits on through its change request, by the reviewed digest. */
@@ -321,7 +316,7 @@ function decideCommand(decision: "approve" | "reject"): CommandBody {
             // read the plan the installation waits on, refusing another digest
             const space = await context.requireSpace();
             const location = await context.locate();
-            const stack = await context.package(stackPackage, location);
+            const stack = await context.package(installationPackage, location);
             const { id } = await stack.installation.get({
                 scope: space,
                 id: present(name, "the installation argument"),
@@ -360,20 +355,12 @@ async function packageOf(name: string, context: CommandContext): Promise<Package
     return found.id;
 }
 
-/** The export a stack installation evaluates, and its arguments. */
-export interface InstallationStack {
-    /** The exported stack. */
-    readonly export: string;
-    /** The arguments of a parameterised stack. */
-    readonly parameters: JsonObject;
-}
-
-/** The version an installation selects: the package, the selection, and what to report. */
+/** What an installation runs: the package, its source, and what to report. */
 export class InstallationTarget {
     /** The installed package. */
     readonly packageId: PackageId;
     /** The version it is installed at by name. */
-    readonly selection: InstallationVersion;
+    readonly source: InstallationSource;
     /** The installation's name unless one is asked for. */
     readonly fallback: string;
     /** What the JSON output reports of it. */
@@ -383,14 +370,11 @@ export class InstallationTarget {
 
     /** Take the package, its version and what to report. */
     constructor(
-        fields: Pick<
-            InstallationTarget,
-            "packageId" | "selection" | "fallback" | "output" | "detail"
-        >,
+        fields: Pick<InstallationTarget, "packageId" | "source" | "fallback" | "output" | "detail">,
     ) {
         // set the package, its version and what to report
         this.packageId = fields.packageId;
-        this.selection = fields.selection;
+        this.source = fields.source;
         this.fallback = fields.fallback;
         this.output = fields.output;
         this.detail = fields.detail;
@@ -403,14 +387,14 @@ export class InstallationTarget {
     ): Promise<InstallationTarget> {
         // take the package's name and the version or channel asked for
         const { name: packageName, release: asked } = specifier;
-        const selection = ReleaseSelection.of(asked);
+        const source = ReleaseSource.of(asked);
 
         // find the package's release asked, naming the package the person asked for
         const { client, home, package: found } = await context.published(packageName);
         if (found === undefined) {
             throw CliError.of("PACKAGE_NOT_FOUND", `package '${packageName}' not found`);
         }
-        const resolved = await Release.find(client, home, found.id, selection).catch(
+        const resolved = await Release.find(client, home, found.id, source).catch(
             (error: unknown) => {
                 if (RegistryError.is(error, "RELEASE_NOT_FOUND")) {
                     throw CliError.of(
@@ -425,12 +409,12 @@ export class InstallationTarget {
         const released = resolved.version;
 
         // follow a channel, else pin the release
-        const followed = selection.kind === "channel" ? selection.channel : null;
+        const followed = source.kind === "channel" ? source.channel : null;
         const updates = followed === null ? "pinned" : `${followed}, updates automatically`;
 
         return new InstallationTarget({
             packageId: found.id,
-            selection: followed === null ? { kind: "release", version: released } : selection,
+            source: followed === null ? { kind: "release", version: released } : source,
             fallback: PackageName.split(packageName).local,
             output: {
                 package: packageName,
@@ -445,16 +429,15 @@ export class InstallationTarget {
     async install(
         space: Identifier<"space">,
         asked: string | undefined,
-        stack: InstallationStack | undefined,
         parent: InstallationParentOption,
         context: CommandContext,
     ): Promise<{ readonly id: Identifier<"installation">; readonly name: string }> {
         // read the package's installation, of which a space has one, and the one of that name
         const device = await context.device();
-        const stacks = await context.package(stackPackage, await device.locate(space));
+        const stacks = await context.package(installationPackage, await device.locate(space));
         const find = async (where: { readonly packageId: PackageId } | { readonly name: string }) =>
             (await stacks.installation.findMany({ scope: space, where, limit: 1 }))[0];
-        const { packageId, selection } = this;
+        const { packageId, source } = this;
         const installed = await find({ packageId });
         const name = asked ?? installed?.name ?? this.fallback;
 
@@ -490,8 +473,7 @@ export class InstallationTarget {
             const created = await stacks.installation.create({
                 scope: space,
                 packageId,
-                selection,
-                ...stack,
+                source,
                 ...(found === undefined ? {} : { parent: { id: found.id } }),
                 name,
             });
@@ -511,10 +493,9 @@ export class InstallationTarget {
                 scope: space,
                 id: installed.id,
                 revision: installed.revision,
-                selection,
-                ...stack,
+                source,
                 ...placed,
-                kind: "requested",
+                kind: "manual",
             });
 
             return { id: installed.id, name };

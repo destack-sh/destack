@@ -10,7 +10,7 @@ import { type Commit, type Identifier, schema } from "@destack/schema";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
 import type { WorkingTreeSource } from "@destack/machine/checkout";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import accountPackage from "@destack/account/package";
 
 /** The path of a repository at the universe's forge: `/@handle/name.git` below its origin. */
@@ -119,7 +119,7 @@ export class LocalCheckout {
         const isRemembered =
             remembered !== undefined && (await LocalCheckout.#isHosted(remembered, context));
         const name = isRemembered ? remembered : isFork ? forked : packageJson.package.name;
-        const { client: registry, home, account: holder } = await context.registry(name);
+        const { client: registry, home, account: holder } = await context.forge(name);
         const local = PackageName.split(name).local;
         const [listed] = await registry.repository.findMany({
             scope: home,
@@ -159,7 +159,7 @@ export class LocalCheckout {
     async push(context: CommandContext, of: "tree" | "head"): Promise<{ readonly commit: Commit }> {
         // lease the repository to write as the person, and push with the lease
         const client = await context.device();
-        const { client: registry, home } = await context.registry(this.name);
+        const { client: registry, home } = await context.forge(this.name);
         const lease = await registry.repository.push({ spaceId: home, id: this.repository });
         const pushed = await client.machine().checkout.push({
             machineId: this.machine,
@@ -177,7 +177,7 @@ export class LocalCheckout {
         // create the build in the space, which answers a live build of the same source
         const space = await context.requireSpace();
         const device = await context.device();
-        const stack = await context.package(stackPackage, await device.locate(space));
+        const stack = await context.package(installationPackage, await device.locate(space));
         const created = await stack.build.create({
             spaceId: space,
             source: { kind: "commit", repository: this.repository, commit, directory: this.path },
@@ -197,7 +197,7 @@ export class LocalCheckout {
 
         return new InstallationTarget({
             packageId: id,
-            selection: { kind: "build", build: built },
+            source: { kind: "build", build: built },
             fallback: PackageName.split(name).local,
             output: { package: name, repository: this.name, commit, directory: this.path },
             detail: `${name} from checkout '${this.path}' · updates on each push`,

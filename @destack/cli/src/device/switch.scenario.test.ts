@@ -57,7 +57,7 @@ test("switch and create spaces", async () => {
     const setting = await terminal.device.setting(currentSpace);
     const spaces = await line(["switch"]);
 
-    // create a space on this computer's machine, wait until it serves its stack, and switch to it
+    // create a space on this computer's machine, wait until it serves its Home, and switch to it
     const machine = terminal.computer.machine.id;
     const created = await line([
         "space",
@@ -116,7 +116,7 @@ test("switch and create spaces", async () => {
             { code: 0, output: whoami(terminal, homeAddress), error: "" },
             { code: 2, output: "", error: "error  --space is invalid: takes a value" },
         ],
-        listed: [0, "", ["inbox", "message", "observability", "social", "stack", "vault"]],
+        listed: [0, "", ["home", "message", "notification", "observability", "social", "vault"]],
         // set the space switched to as this computer's setting, and list the spaces marking it
         setting: desk,
         spaces: {

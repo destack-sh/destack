@@ -1,5 +1,5 @@
 import type { SpaceAddress } from "@destack/account/address";
-import type { Lookup } from "@destack/stack/client";
+import type { Lookup } from "@destack/installation/client";
 import { Address, CallError, Claim } from "@destack/object";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -293,6 +293,40 @@ export class CommandContext implements AsyncDisposable {
             home,
             account,
         };
+    }
+
+    /** Open the forge of a package name's account as the person, installing it on first use. */
+    async forge(name: string): Promise<Awaited<ReturnType<CommandContext["registry"]>>> {
+        // find the forge in the account's home
+        const opened = await this.registry(name);
+        const { home } = opened;
+        const { default: installationPackage } = await this.module(
+            () => import("@destack/installation/package"),
+        );
+        const { default: forgePackage, FORGE_INSTALLATION } = await this.module(
+            () => import("@destack/forge/package"),
+        );
+        const device = await this.device();
+        const stacks = await this.package(installationPackage, await device.locate(home));
+        const [found] = await stacks.installation.findMany({
+            scope: home,
+            where: { packageId: forgePackage.id },
+            limit: 1,
+        });
+
+        // install the machine's release on the account's first push, and follow it until served
+        if (found === undefined) {
+            const { InstallationWatch } = await this.module(() => import("../catalog/status.ts"));
+            const created = await stacks.installation.create({
+                scope: home,
+                packageId: forgePackage.id,
+                name: FORGE_INSTALLATION,
+                source: { kind: "distribution" },
+            });
+            await new InstallationWatch(created.id, home, this).current(false, true);
+        }
+
+        return opened;
     }
 
     /** Read the package published under a name as the person, none before its first release. */

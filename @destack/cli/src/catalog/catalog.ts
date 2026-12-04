@@ -18,7 +18,7 @@ import registryPackage from "@destack/registry/package";
 import { ObjectStoreDescription, ObjectConnection } from "@destack/object/client";
 import { nth } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import { Setting, SETTING_KIND } from "@destack/setting";
 
 import type { CommandContext } from "../command/context.ts";
@@ -36,7 +36,7 @@ const BUILT_IN_PACKAGES: readonly Package[] = [
     updatePackage,
     accountPackage,
     settingPackage,
-    stackPackage,
+    installationPackage,
     objectPackage,
 ];
 
@@ -45,7 +45,7 @@ const DESCRIBING = {
     device: machinePackage.id,
     machine: machinePackage.id,
     universe: accountPackage.id,
-    space: stackPackage.id,
+    space: installationPackage.id,
 } as const;
 
 /** The stores the command line reads nouns from, outermost first. */
