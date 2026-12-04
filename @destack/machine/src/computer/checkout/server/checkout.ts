@@ -34,12 +34,16 @@ import { Failure } from "@destack/error";
 import { Template } from "@destack/build/template";
 import type { Machine } from "../../../machine/index.ts";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
+import { DevelopmentPath, OriginPath } from "@destack/package";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
 import { StackError } from "@destack/stack/error";
 
 /** The lockfile Bun writes at a workspace's root. */
 const LOCKFILE = "bun.lock";
+
+/** The path prefix of a development server's update streams. */
+const UPDATES_PATH = `${OriginPath.development}/${DevelopmentPath.events}`;
 
 /** How long an install may take: 5 minutes, a cold cache of a few hundred packages. */
 const INSTALL_MILLISECONDS = 5 * 60_000;
@@ -487,6 +491,7 @@ export class CheckoutServer {
         }
 
         // ask the serving machine to wait for a development server still starting
+        const path = `/${rest.join("/")}${url.search}`;
         if (development.status === "starting") {
             throw StackError.of(
                 "INSTALLATION_UNAVAILABLE",
@@ -494,14 +499,21 @@ export class CheckoutServer {
                 { data: { retryAfter: STARTING_RETRY_MILLISECONDS } },
             );
         }
-        // answer the failure of a sync the next save retries
+        // ask its update stream to wait for the next save
+        else if (development.status === "failed" && path.startsWith(UPDATES_PATH)) {
+            throw StackError.of(
+                "INSTALLATION_UNAVAILABLE",
+                `installation '${id.data}' is unavailable: its last sync failed with ${development.failure.message}`,
+                { data: { retryAfter: STARTING_RETRY_MILLISECONDS } },
+            );
+        }
+        // answer its other requests the failure of the sync the next save retries
         else if (development.status === "failed") {
             throw Failure.error(development.failure);
         }
         const { server } = development;
 
         // bridge a socket to the development server, dropping the caller's bearer
-        const path = `/${rest.join("/")}${url.search}`;
         const upgrade = WebSocketUpgrade.of(request);
         if (upgrade !== undefined) {
             const protocols = upgrade.protocols.filter((protocol) => !BearerProtocol.is(protocol));
