@@ -17,7 +17,8 @@ import { Egress } from "../declare/egress.ts";
 import { ObjectError } from "../error/error.ts";
 import { WORKLOAD_EXPORT } from "../workload/index.ts";
 import { LineExporter } from "@destack/environment/line";
-import { ObjectConnection } from "../client/index.ts";
+import { ObjectConnection, STARTING_WAIT_MILLISECONDS } from "../client/index.ts";
+import { RetryAfter } from "../error/detail.ts";
 import { BunEnvironment } from "@destack/environment/bun";
 
 /** A workload a Bun build hosts with its package's resources, as a process or in this one. */
@@ -85,8 +86,15 @@ export class BunWorkload {
         // load the workload from its development server, starting each fresh copy as built
         const base = Egress.beside(start.egress, `${OriginPath.development}/`);
         const headers = { authorization: `Bearer ${start.secret}` };
-        const send = (path: string, options: RequestInit) =>
-            environment.network.fetch(new Request(`${base}${path}`, { ...options, headers }));
+        const send = (path: string, options: RequestInit) => {
+            // wait for a development server still starting, as a package client waits
+            const { clock } = environment;
+            const deadline = clock.now() + STARTING_WAIT_MILLISECONDS;
+            const request = () =>
+                environment.network.fetch(new Request(`${base}${path}`, { ...options, headers }));
+
+            return RetryAfter.wait(request, clock, deadline, options.signal ?? undefined);
+        };
         const modules = new ModuleRunner(
             send,
             development.environment,
