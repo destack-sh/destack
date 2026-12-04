@@ -435,12 +435,14 @@ export class LocalBuildStore
         const pool = this.#pool;
         await files.mkdir(directory, { recursive: true });
         const readers = new Map<Digest, BuildReader>();
-        for (const digest of builds) {
-            const reader = await this.contents(digest);
-            readers.set(digest, reader);
-            await this.#writePooled(reader, join(pool, digest));
-            await this.link(join(pool, digest), join(directory, digest));
-        }
+        await this.scope.span("destack.build.write_layer.builds", {}, async () => {
+            for (const digest of builds) {
+                const reader = await this.contents(digest);
+                readers.set(digest, reader);
+                await this.#writePooled(reader, join(pool, digest));
+                await this.link(join(pool, digest), join(directory, digest));
+            }
+        });
 
         // remove the builds left out
         const kept = new Set<string>(builds);
@@ -459,33 +461,47 @@ export class LocalBuildStore
         const trees = this.trees;
         await files.mkdir(trees, { recursive: true });
         await this.link(trees, join(directory, LAYER_TREES));
-        for (const image of isHosting ? shipped.values() : []) {
-            const releases = await BuildImage.releases(image, (digest) => this.get(digest));
-            const resolve = (build: Digest, name: string) => BuildImage.resolve(image, build, name);
-            await BuildTree.materialize(this, releases, resolve, trees, { kind: "compile" });
-        }
+        await this.scope.span("destack.build.write_layer.trees", {}, async () => {
+            for (const image of isHosting ? shipped.values() : []) {
+                const releases = await BuildImage.releases(image, (digest) => this.get(digest));
+                const resolve = (build: Digest, name: string) =>
+                    BuildImage.resolve(image, build, name);
+                await BuildTree.materialize(this, releases, resolve, trees, { kind: "compile" });
+            }
+        });
 
         // index each build's manifest and files last
         const sizes: BuildLayerIndex["builds"] = {};
         const placed = new Map<Digest, BuildLayerFile>();
         const listed = new Map<Digest, PackageFile[]>();
-        for (const [digest, reader] of readers) {
-            sizes[digest] = BuildManifest.serialize(reader.manifest).byteLength;
-            const distributed = await reader.references();
-            listed.set(digest, distributed);
-            for (const file of distributed) {
-                if (!placed.has(file.digest)) {
-                    placed.set(file.digest, {
-                        digest: file.digest,
-                        size: file.size,
-                        addressing: "path",
-                        path: `${digest}/${file.path}`,
-                    });
+        await this.scope.span("destack.build.write_layer.index", {}, async () => {
+            for (const [digest, reader] of readers) {
+                sizes[digest] = BuildManifest.serialize(reader.manifest).byteLength;
+                const distributed = await reader.references();
+                listed.set(digest, distributed);
+                for (const file of distributed) {
+                    if (!placed.has(file.digest)) {
+                        placed.set(file.digest, {
+                            digest: file.digest,
+                            size: file.size,
+                            addressing: "path",
+                            path: `${digest}/${file.path}`,
+                        });
+                    }
                 }
             }
-        }
-        const linked = [...placed.values()];
-        await BuildLayer.writeIndex(directory, shipped, sizes, listed, "path", linked, [], files);
+            const linked = [...placed.values()];
+            await BuildLayer.writeIndex(
+                directory,
+                shipped,
+                sizes,
+                listed,
+                "path",
+                linked,
+                [],
+                files,
+            );
+        });
     }
 
     /** Write a linked layer of release images once, keyed with the runtimes. */
