@@ -1,5 +1,4 @@
-import { schema, Text } from "@destack/schema";
-import { Message } from "../definition/message.ts";
+import { present, schema, Text } from "@destack/schema";
 import { PackageId } from "../definition/package.ts";
 import { PackagePath } from "../file/file.ts";
 import { Sandbox } from "../definition/sandbox.ts";
@@ -14,30 +13,122 @@ const VIEW_CATEGORIES = ["main", "home", "command"] as const;
 /** Who a view serves: a signed-in person, or anyone, signed in or not. */
 const VIEW_AUDIENCES = ["person", "anyone"] as const;
 
-/** The presentation priorities, the strongest first. */
-const PRESENTATION_PRIORITIES = ["default", "option"] as const;
+/** The screen priorities, the strongest first. */
+const SCREEN_PRIORITIES = ["default", "option"] as const;
 
-/** How strongly a view presents an object type: its default view, or one offered beside it. */
-export const ViewPresentationPriority = Object.assign(schema.enum(PRESENTATION_PRIORITIES), {
+/** How strongly a view shows an object type: as its default screen, or as one offered beside it. */
+export const ViewScreenPriority = Object.assign(schema.enum(SCREEN_PRIORITIES), {
     /** Compare two priorities, ordering the stronger first. */
-    compare(left: ViewPresentationPriority, right: ViewPresentationPriority): number {
-        return PRESENTATION_PRIORITIES.indexOf(left) - PRESENTATION_PRIORITIES.indexOf(right);
+    compare(left: ViewScreenPriority, right: ViewScreenPriority): number {
+        return SCREEN_PRIORITIES.indexOf(left) - SCREEN_PRIORITIES.indexOf(right);
     },
 });
-/** How strongly a view presents an object type. */
-export type ViewPresentationPriority = schema.Infer<typeof ViewPresentationPriority>;
+/** How strongly a view shows an object type. */
+export type ViewScreenPriority = schema.Infer<typeof ViewScreenPriority>;
 
-/** An object type a view presents, as its declaration describes it. */
-export const ViewPresentation = schema.object({
+/** The pattern of a screen's path: literal and `:name` segments, then maybe a last `*name` rest. */
+const SCREEN_PATH_PATTERN =
+    /^\/(?:(?:[a-z0-9][a-z0-9._~-]*|:[a-z][a-zA-Z0-9]*)(?:\/(?:[a-z0-9][a-z0-9._~-]*|:[a-z][a-zA-Z0-9]*))*(?:\/\*[a-z][a-zA-Z0-9]*)?|\*[a-z][a-zA-Z0-9]*)?$/u;
+
+/** An object type a screen's parameter takes. */
+export const ViewScreenObject = schema.object({
     /** The package declaring the object type. */
     packageId: PackageId,
     /** The object type. */
     type: schema.string().min(1),
-    /** How strongly the view presents it. */
-    priority: ViewPresentationPriority,
 });
-/** An object type a view presents, as its declaration describes it. */
-export type ViewPresentation = schema.Infer<typeof ViewPresentation>;
+/** An object type a screen's parameter takes. */
+export type ViewScreenObject = schema.Infer<typeof ViewScreenObject>;
+
+/** A view's screen: a path pattern below the view, its object parameters, and their priority. */
+const viewScreen = schema.object({
+    /** The path pattern, such as `/`, `/blog/:slug`, `/docs/*path` or `/:task`. */
+    path: schema.string().regex(SCREEN_PATH_PATTERN),
+    /** The object types of the parameters that take objects, by parameter. */
+    objects: schema.record(schema.string(), ViewScreenObject),
+    /** How strongly the view shows the objects. */
+    priority: ViewScreenPriority,
+});
+
+/** A view's screen, as its declaration describes it. */
+export const ViewScreen = Object.assign(viewScreen, {
+    /** Read the parameters' texts of a path below the view, null when the pattern misses it. */
+    match(screen: { readonly path: string }, path: string): Record<string, string> | null {
+        // split both into segments, the root into none
+        const patterns = segments(screen.path);
+        const parts = segments(path);
+        const parameters: Record<string, string> = {};
+
+        // match each pattern segment, a rest taking every segment left
+        for (const [index, pattern] of patterns.entries()) {
+            const part = parts[index];
+            if (pattern.startsWith("*")) {
+                parameters[pattern.slice(1)] = parts.slice(index).map(decodeURIComponent).join("/");
+
+                return parameters;
+            }
+            // take a parameter's segment
+            else if (pattern.startsWith(":") && part !== undefined) {
+                parameters[pattern.slice(1)] = decodeURIComponent(part);
+            }
+            // miss on another literal or a missing segment
+            else if (pattern !== part) {
+                return null;
+            }
+        }
+
+        return patterns.length === parts.length ? parameters : null;
+    },
+
+    /** Find the objects a path opens on the first screen that reads it, null when none does. */
+    async objects<Found>(
+        screens: readonly Pick<ViewScreen, "path" | "objects">[],
+        path: string,
+        find: (type: ViewScreenObject, text: string) => Promise<Found | undefined>,
+    ): Promise<Record<string, Found> | null> {
+        // try each screen whose pattern reads the path, until each of its objects is found
+        for (const screen of screens) {
+            const texts = ViewScreen.match(screen, path);
+            const found = texts === null ? [] : await objectsOf(screen, texts, find);
+            if (texts !== null && found.length === Object.keys(screen.objects).length) {
+                return Object.fromEntries(found);
+            }
+        }
+
+        // open nothing at the root of a view without screens, which shows only its root
+        return screens.length === 0 && path === "/" ? {} : null;
+    },
+
+    /** List the names of the pattern's parameters. */
+    names(screen: { readonly path: string }): string[] {
+        return segments(screen.path)
+            .filter((pattern) => pattern.startsWith(":") || pattern.startsWith("*"))
+            .map((pattern) => pattern.slice(1));
+    },
+
+    /** Write the path below the view that the pattern reads as the parameters' texts. */
+    write(screen: { readonly path: string }, parameters: Readonly<Record<string, string>>): string {
+        const parts = segments(screen.path).map((pattern) => {
+            // fill a rest's segments and a parameter encoded, and keep a literal
+            const name = pattern.slice(1);
+            if (pattern.startsWith("*")) {
+                const text = present(parameters[name], `the '${pattern}' of '${screen.path}'`);
+
+                return text.split("/").map(encodeURIComponent).join("/");
+            } else if (pattern.startsWith(":")) {
+                const text = present(parameters[name], `the '${pattern}' of '${screen.path}'`);
+
+                return encodeURIComponent(text);
+            } else {
+                return pattern;
+            }
+        });
+
+        return `/${parts.filter((part) => part !== "").join("/")}`;
+    },
+});
+/** A view's screen, as its declaration describes it. */
+export type ViewScreen = schema.Infer<typeof ViewScreen>;
 
 /** Who a view serves: a signed-in person, whom its origin signs in first, or anyone. */
 export const ViewAudience = schema.enum(VIEW_AUDIENCES);
@@ -53,18 +144,6 @@ export type ViewCategory = schema.Infer<typeof ViewCategory>;
 export const ViewPath = schema.string().regex(/^\/(?:[^/\\\r\n][^\\\r\n]*)?$/u);
 /** A location within a view. */
 export type ViewPath = schema.Infer<typeof ViewPath>;
-
-/** A titled place in a view, which hosts list as web app manifests list shortcuts. */
-export const ViewLink = schema
-    .object({
-        /** The place's path below the view's root, such as `/?view=backlog`. */
-        path: ViewPath,
-        /** The place's title, as people read it in a sidebar. */
-        title: Message,
-    })
-    .strict();
-/** A titled place in a view. */
-export type ViewLink = schema.Infer<typeof ViewLink>;
 
 /** How a build's manifest says a view renders. */
 const viewRender = schema.discriminatedUnion("mode", [
@@ -108,14 +187,12 @@ const viewDescription = schema
         stylesheets: schema.array(PackagePath),
         /** The browser features the view may use beyond the bare sandbox. */
         sandbox: Sandbox,
-        /** The object types the view presents, so opening an object picks its view. */
-        presents: schema.array(ViewPresentation),
+        /** The view's screens, so opening an object picks its view and screen. */
+        screens: schema.array(ViewScreen),
         /** The object types the view opens, which its package's device stores. */
-        opens: schema.array(ViewPresentation.pick({ packageId: true, type: true })),
+        opens: schema.array(ViewScreenObject),
         /** The roles clients open the view in. */
         categories: schema.array(ViewCategory),
-        /** The view's places, in the order hosts list them. */
-        links: schema.array(ViewLink),
         /** Who the view serves. */
         audience: ViewAudience,
         /** The packages the view calls as its person. */
@@ -127,13 +204,12 @@ const viewDescription = schema
 
 /** A view a browser output compiles, as manifests describe it. */
 export const ViewDescription = Object.assign(viewDescription, {
-    /** A view as its declaration describes it: name, presented types, packages and render mode. */
+    /** A view as its declaration describes it: name, screens, packages and render mode. */
     declaration: viewDescription
         .pick({
-            presents: true,
+            screens: true,
             opens: true,
             categories: true,
-            links: true,
             audience: true,
             packages: true,
         })
@@ -244,7 +320,7 @@ export const ViewDescription = Object.assign(viewDescription, {
     },
 
     /** List view names by rank: views of no type first, then by strength and name. */
-    rank(views: Readonly<Record<string, Pick<ViewDescription, "presents">>>): string[] {
+    rank(views: Readonly<Record<string, Pick<ViewDescription, "screens">>>): string[] {
         return Object.entries(views)
             .map(([name, view]) => ({ name, strength: strength(view) }))
             .toSorted(
@@ -258,13 +334,39 @@ export const ViewDescription = Object.assign(viewDescription, {
 /** A view a browser output compiles, as manifests describe it. */
 export type ViewDescription = schema.Infer<typeof viewDescription>;
 
-/** Rank a view by its strongest presentation, first when it presents no type. */
-function strength(view: Pick<ViewDescription, "presents">): number {
-    return view.presents.length === 0
+/** Rank a view by its strongest screen of objects, first when it has none. */
+function strength(view: Pick<ViewDescription, "screens">): number {
+    const screens = view.screens.filter((screen) => Object.keys(screen.objects).length > 0);
+
+    return screens.length === 0
         ? -1
-        : Math.min(
-              ...view.presents.map((presentation) =>
-                  PRESENTATION_PRIORITIES.indexOf(presentation.priority),
-              ),
-          );
+        : Math.min(...screens.map((screen) => SCREEN_PRIORITIES.indexOf(screen.priority)));
+}
+
+/** Find the objects a screen's object parameters name, leaving out those not found. */
+async function objectsOf<Found>(
+    screen: Pick<ViewScreen, "path" | "objects">,
+    texts: Readonly<Record<string, string>>,
+    find: (type: ViewScreenObject, text: string) => Promise<Found | undefined>,
+): Promise<(readonly [string, Found])[]> {
+    const found = await Promise.all(
+        Object.entries(screen.objects).map(async ([parameter, type]) => {
+            const text = present(
+                texts[parameter],
+                `the parameter '${parameter}' of '${screen.path}'`,
+            );
+            const object = await find(type, text);
+
+            return object === undefined ? [] : [[parameter, object] as const];
+        }),
+    );
+
+    return found.flat();
+}
+
+/** Split a path below a view into its segments, the root into none, a trailing slash ignored. */
+function segments(path: string): string[] {
+    const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
+
+    return trimmed === "" ? [] : trimmed.slice(1).split("/");
 }

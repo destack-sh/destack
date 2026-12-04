@@ -1,15 +1,14 @@
 import { expect, test, refusal } from "@destack/test";
-import { ViewDescription } from "./view.ts";
+import { ViewDescription, ViewScreen } from "./view.ts";
 
 /** A view of no type, as an output compiles it. */
 const VIEW: ViewDescription = {
     entrypoint: "home.js",
     stylesheets: [],
     sandbox: {},
-    presents: [],
+    screens: [],
     opens: [],
     categories: [],
-    links: [],
     audience: "person",
     packages: [],
     render: { mode: "client" },
@@ -93,4 +92,32 @@ test("find the static site", async () => {
             "static site is invalid: views 'site, docs' are each static",
         ],
     });
+});
+
+test("match and write screen paths", () => {
+    // read paths through the root, a literal, a parameter and a rest, missing the others
+    const patterns = ["/", "/about", "/blog/:slug", "/docs/*path", "/:task"];
+    const paths = ["/", "/about/", "/blog/hello%20world", "/docs/a/b", "/docs", "/ENG-12", "/a/b"];
+    const matches = paths.map((path) =>
+        patterns.map((pattern) => ViewScreen.match({ path: pattern }, path)),
+    );
+
+    expect(matches).toEqual([
+        [{}, null, null, null, null],
+        [null, {}, null, null, { task: "about" }],
+        [null, null, { slug: "hello world" }, null, null],
+        [null, null, null, { path: "a/b" }, null],
+        [null, null, null, { path: "" }, { task: "docs" }],
+        [null, null, null, null, { task: "ENG-12" }],
+        [null, null, null, null, null],
+    ]);
+
+    // write each pattern's path back, encoding parameters and keeping a rest's slashes
+    expect([
+        ViewScreen.write({ path: "/" }, {}),
+        ViewScreen.write({ path: "/blog/:slug" }, { slug: "hello world" }),
+        ViewScreen.write({ path: "/docs/*path" }, { path: "a/b" }),
+        ViewScreen.write({ path: "/docs/*path" }, { path: "" }),
+        ViewScreen.names({ path: "/blog/:slug/*rest" }),
+    ]).toEqual(["/", "/blog/hello%20world", "/docs/a/b", "/docs", ["slug", "rest"]]);
 });
