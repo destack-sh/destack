@@ -8,7 +8,6 @@ import { RequestId } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import type { ObjectStore } from "../server/store.ts";
 import { ObjectKey, type ObjectType } from "../object/object.ts";
-import { type Decision, Status } from "../object/condition.ts";
 import { Claim, Claimant, ClaimRefusal, RESERVATION_MILLISECONDS } from "./claim.ts";
 import type { ClaimType } from "./method.ts";
 import { ObjectRemote, type Signer } from "../replica/remote.ts";
@@ -16,11 +15,8 @@ import { ObjectRemote, type Signer } from "../replica/remote.ts";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 
-/** The ready reason of a controlled object one of whose names another object holds. */
+/** The reason of a controlled object one of whose names another object holds, a failure. */
 export const NAME_TAKEN = "NameTaken";
-
-/** The ready reason of a controlled object holding its names again. */
-const APPLIED = "Applied";
 
 /** The store a reservation takes names for: its directory, types, database and principal. */
 type ReservingStore = Pick<
@@ -302,16 +298,14 @@ export class Reservation implements Participant {
 
         // observe a taken name, and a name held again after one was taken
         const refused = taken.find((entry) => entry.objectId === reservation.objectId);
-        const conditions = Status.conditions.parse(row["conditions"]);
-        const isTaken = conditions["Ready"]?.reason === NAME_TAKEN;
+        const isTaken = row["reason"] === NAME_TAKEN;
         if (refused === undefined && !isTaken) {
             return;
         }
-        const ready: Decision =
+        const judged =
             refused === undefined
-                ? { status: "true", reason: APPLIED, message: "" }
+                ? { reason: null, message: "" }
                 : {
-                      status: "false",
                       reason: NAME_TAKEN,
                       message: `'${Claim.values(refused).join(" ")}' is already taken`,
                   };
@@ -321,7 +315,7 @@ export class Reservation implements Participant {
                 object.call("observe", {
                     ...object.target(ObjectKey.parse(row)),
                     observedGeneration: row["generation"],
-                    conditions: { Ready: ready },
+                    ...judged,
                 }),
             ],
         });

@@ -482,7 +482,10 @@ test("record lasting reconcile failures", async () => {
     const state = async () =>
         Object.fromEntries(
             (await database.select().from(gate.table).orderBy(asc(gate.table.outcome))).map(
-                (row) => [row.outcome, [row.syncedGeneration, row.conditions]],
+                (row) => [
+                    row.outcome,
+                    [row.syncedGeneration, row.observedGeneration, row.reason, row.message],
+                ],
             ),
         );
     const recorded = await state();
@@ -495,38 +498,19 @@ test("record lasting reconcile failures", async () => {
     await loop.idle();
 
     // record the refusal with its domain and reason, leave the outage unrecorded, and sync the opened gate
-    const at = world.clock.now();
     expect({ recorded, synced: await state() }).toEqual({
         recorded: {
             refused: [
                 0,
-                {
-                    Synced: {
-                        status: "false",
-                        observedGeneration: 1,
-                        reason: "ReconcileError",
-                        message:
-                            "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
-                        lastTransitionAt: at,
-                    },
-                },
+                1,
+                "PERMISSION_DENIED",
+                "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
             ],
-            unavailable: [0, {}],
+            unavailable: [0, 0, null, ""],
         },
         synced: {
-            open: [
-                2,
-                {
-                    Synced: {
-                        status: "true",
-                        observedGeneration: 2,
-                        reason: "ReconcileSuccess",
-                        message: "",
-                        lastTransitionAt: at,
-                    },
-                },
-            ],
-            unavailable: [0, {}],
+            open: [2, 2, null, ""],
+            unavailable: [0, 0, null, ""],
         },
     });
 });
@@ -589,27 +573,14 @@ test("reconcile changes during a pass", async () => {
             row.outcome,
             row.generation,
             row.syncedGeneration,
-            row.conditions,
+            row.observedGeneration,
+            row.reason,
+            row.message,
         ]),
         reported: worldTelemetry(world).exceptions(),
     }).toEqual({
         outcomes: ["held", "open"],
-        gates: [
-            [
-                "open",
-                2,
-                2,
-                {
-                    Synced: {
-                        status: "true",
-                        observedGeneration: 2,
-                        reason: "ReconcileSuccess",
-                        message: "",
-                        lastTransitionAt: world.clock.now(),
-                    },
-                },
-            ],
-        ],
+        gates: [["open", 2, 2, 2, null, ""]],
         reported: [],
     });
 });
@@ -652,7 +623,7 @@ test("record lasting projection failures", async () => {
     const state = async () => {
         const [row] = await database.select().from(latch.table);
 
-        return [row?.syncedGeneration, row?.conditions];
+        return [row?.syncedGeneration, row?.observedGeneration, row?.reason, row?.message];
     };
     const refused = await state();
     await store.mutate(access, {
@@ -667,33 +638,14 @@ test("record lasting projection failures", async () => {
     await loop.idle();
 
     // record the refusal on the latch, then sync it at its next generation
-    const at = world.clock.now();
     expect({ refused, opened: await state() }).toEqual({
         refused: [
             0,
-            {
-                Synced: {
-                    status: "false",
-                    observedGeneration: 1,
-                    reason: "ReconcileError",
-                    message:
-                        "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
-                    lastTransitionAt: at,
-                },
-            },
+            1,
+            "PERMISSION_DENIED",
+            "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
         ],
-        opened: [
-            2,
-            {
-                Synced: {
-                    status: "true",
-                    observedGeneration: 2,
-                    reason: "ReconcileSuccess",
-                    message: "",
-                    lastTransitionAt: at,
-                },
-            },
-        ],
+        opened: [2, 2, null, ""],
     });
 });
 
@@ -746,7 +698,7 @@ test("report projections on the object", async () => {
     const state = async () => {
         const [row] = await database.select().from(toggle.table);
 
-        return [row?.syncedGeneration, row?.conditions];
+        return [row?.syncedGeneration, row?.observedGeneration, row?.reason, row?.message];
     };
     const refused = await state();
     await store.mutate(access, {
@@ -761,33 +713,14 @@ test("report projections on the object", async () => {
     await loop.idle();
 
     // record the refusal on the toggle at its generation, then sync it there
-    const at = world.clock.now();
     expect({ refused, opened: await state() }).toEqual({
         refused: [
             0,
-            {
-                Synced: {
-                    status: "false",
-                    observedGeneration: 1,
-                    reason: "ReconcileError",
-                    message:
-                        "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
-                    lastTransitionAt: at,
-                },
-            },
-        ],
-        opened: [
             1,
-            {
-                Synced: {
-                    status: "true",
-                    observedGeneration: 1,
-                    reason: "ReconcileSuccess",
-                    message: "",
-                    lastTransitionAt: at,
-                },
-            },
+            "PERMISSION_DENIED",
+            "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
         ],
+        opened: [1, 1, null, ""],
     });
 });
 

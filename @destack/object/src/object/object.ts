@@ -133,9 +133,11 @@ import {
 } from "../stack/reference.ts";
 import {
     controlled,
+    Controlled,
     type ControlledDefinition,
     type ControlledMethodMap,
 } from "../trait/controlled.ts";
+import { type Progress, Status } from "./status.ts";
 import { Declarable } from "../trait/declarable.ts";
 import { nested, type NestedDefinition } from "../trait/nested.ts";
 import { movable, type MoveMethodMap } from "../trait/move.ts";
@@ -252,6 +254,8 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     mapping?: TableMapping;
     /** The traits the objects take. */
     traits?: readonly TraitInstance[];
+    /** The reasons the controlled records wait on. */
+    waiting?: readonly string[];
     /** The schema of one stack declaration, derived from the create input. */
     declaration?: schema.Schema;
     /** The references a declaration gives, by created field. */
@@ -3446,6 +3450,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Whether a controller reconciles the objects to their desired generation. */
     get isControlled(): boolean {
         return this.traits.some((applied) => applied.trait === controlled);
+    }
+
+    /** The reasons its controlled records wait on, as its controlled trait declares them. */
+    get waiting(): readonly string[] {
+        // read them once from the controlled trait's options, none without the trait
+        const waiting =
+            this.cache.waiting ??
+            Controlled.waiting(
+                this.traits.find((each) => each.trait === controlled)?.options ?? true,
+            );
+        this.cache.waiting = waiting;
+
+        return waiting;
+    }
+
+    /** Read how far a controlled record is with its latest change. */
+    progress(status: Status): Progress {
+        return Status.progress(status, this.waiting);
     }
 
     /** Whether the objects hold the properties people define for the type in their space. */

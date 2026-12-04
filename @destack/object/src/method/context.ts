@@ -1,4 +1,4 @@
-import { type Environment, STATE_ATTRIBUTE } from "@destack/environment";
+import type { Environment } from "@destack/environment";
 import { ObjectReference, type ObjectTypeReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import {
@@ -53,7 +53,7 @@ import { Catalog } from "@destack/locale";
 import * as sync from "@destack/sync";
 import type { ObjectOf, ObjectType } from "../object/object.ts";
 import type { ManagedTable } from "../trait/record.ts";
-import { type ControlledRecord, Observation } from "../object/condition.ts";
+import { type ControlledRecord, Observation } from "../object/status.ts";
 import type { OptionOf, Method, MethodConfiguration } from "./method.ts";
 import { CallSite } from "./site.ts";
 import type { MethodKind } from "./kind.ts";
@@ -306,7 +306,7 @@ export class MethodContext<
         return present(this.requestId, `the request of ${this.object.name}.${this.name}`);
     }
 
-    /** Record an object's conditions and observed fields at its generation as the package, once. */
+    /** Record an object's reason and observed fields at its generation as the package, once. */
     async observe(
         object: ObjectType,
         row: ControlledRecord,
@@ -317,25 +317,10 @@ export class MethodContext<
             return row;
         }
 
-        // record the generation, the conditions and the fields
+        // record the generation, the reason and the fields
         const [written] = await this.mutate(this.self, [
             Observation.call(object, row, observation),
         ]);
-
-        // log each condition's decision as a change of the record's state
-        const decisions = Object.entries(observation.conditions).map(
-            ([name, decision]) =>
-                `${name}=${decision.status} ${decision.reason}: ${decision.message}`,
-        );
-        const { name, version } = object.package;
-        this.environment.telemetry.loggers.getLogger(name, version).emit({
-            eventName: "destack.condition.observed",
-            timestamp: this.environment.clock.now(),
-            attributes: {
-                [STATE_ATTRIBUTE]: `${object.name} ${row.scope}/${row.id}`,
-                "destack.condition.decisions": decisions,
-            },
-        });
 
         return written;
     }

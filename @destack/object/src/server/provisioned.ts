@@ -14,21 +14,14 @@ import {
 import { ResourceError } from "@destack/resource/error";
 import { nth, Digest, Duration, type Identifier, present, schema, zip } from "@destack/schema";
 import type { ObjectController, ObjectReconciliation } from "../object/controller.ts";
-import {
-    AWAITING_APPROVAL,
-    type Decision,
-    Observation,
-    Status,
-    SYNCED,
-    SYNCED_DECISION,
-} from "../object/condition.ts";
+import { AWAITING_APPROVAL, Observation } from "../object/status.ts";
 import type { ObjectType } from "../object/object.ts";
 import { CONSUMER } from "../trait/bindable.ts";
-import type { ResourceType, Resource } from "../trait/provisioned.ts";
+import { RECREATING, type ResourceType, type Resource } from "../trait/provisioned.ts";
 import type { MethodContext } from "../method/context.ts";
 import type { Kind, Provisioning } from "@destack/package";
 
-/** The condition of a resource waiting for draining consumers to stop before recreation. */
+/** The plan step's target stopping a recreated resource's draining consumers. */
 export const DRAINING = "Draining";
 
 /** The parsed desired states a controller stores: the platform's, its predecessor's and apps'. */
@@ -151,7 +144,7 @@ export class ResourceController {
 
         // record a converged resource synced at the generation the call read, as its controller's pass does
         if (outcome !== "waiting") {
-            await call.observe(object, row, { conditions: { [SYNCED]: SYNCED_DECISION } });
+            await call.observe(object, row, { isSynced: true });
         }
 
         return outcome;
@@ -227,7 +220,7 @@ export class ResourceController {
             return "waiting";
         }
         // provision a resource whose specification changed and apply its desired states
-        else if (!Status.isCurrent(row, "Ready") || row.reference === null) {
+        else if (row.observedGeneration < row.generation || row.reference === null) {
             const provisioned = await ResourceController.#provision(
                 object,
                 row,
@@ -277,7 +270,8 @@ export class ResourceController {
         };
 
         return await ResourceController.#observe(object, row, reconciliation, fields, {
-            Ready: ResourceController.#unready("Provisioned", provisioned.reference),
+            reason: "Provisioned",
+            message: provisioned.reference,
         });
     }
 
@@ -298,14 +292,15 @@ export class ResourceController {
             );
         }
 
-        // skip resources whose desired states applied already
+        // skip resources whose desired states applied already,
         const desired = [...row.states, ...row.drainingStates];
         const stateDigest = await Digest.json(desired, reconciliation.store.environment.crypto);
         const appliedDigest = await Digest.json(
             row.appliedStates,
             reconciliation.store.environment.crypto,
         );
-        if (appliedDigest === stateDigest && row.conditions["Ready"]?.reason === "Applied") {
+        const isJudged = row.observedGeneration === row.generation && row.reason === null;
+        if (appliedDigest === stateDigest && isJudged) {
             return;
         }
 
@@ -328,9 +323,7 @@ export class ResourceController {
                 row,
                 reconciliation,
                 { plan: waiting },
-                {
-                    Ready: ResourceController.#unready(AWAITING_APPROVAL, message),
-                },
+                { reason: AWAITING_APPROVAL, message },
             );
         }
         // report draining for the consumers' owner to stop them
@@ -341,10 +334,7 @@ export class ResourceController {
                 row,
                 reconciliation,
                 { plan: waiting, approvedPlan: null },
-                {
-                    Ready: ResourceController.#unready("Recreating", message),
-                    [DRAINING]: { status: "true", reason: "Recreating", message },
-                },
+                { reason: RECREATING, message },
             );
         }
         // apply the plan and record the desired states it applied
@@ -442,38 +432,24 @@ export class ResourceController {
         reconciliation: ResourcePass,
         options: ReconcileOptions,
     ): Promise<void> {
-        try {
-            // apply the plan
-            const record = ResourceRecord.of(provider.kind, row);
-            const desired = await options.states(row, [...row.states, ...row.drainingStates]);
-            if (options.apply !== undefined) {
-                await options.apply(record, desired, digests.plan);
-            } else if (provider.reconcile !== undefined) {
-                await provider.reconcile.apply(record, desired, digests.plan);
-            }
-
-            // record the desired states it applied and the end of a drain
-            const message = `${plan.steps.length} steps applied`;
-            await ResourceController.#observe(
-                object,
-                row,
-                reconciliation,
-                { appliedStates: [...digests.states], plan: null, approvedPlan: null },
-                {
-                    Ready: { status: "true", reason: "Applied", message },
-                    ...(row.conditions[DRAINING] === undefined
-                        ? {}
-                        : { [DRAINING]: { status: "false", reason: "Applied", message } }),
-                },
-            );
-        } catch (error) {
-            // keep the plan for the next pass, the failure recorded as Synced
-            const waiting = {
-                steps: plan.steps.map((step) => ResourceController.#planStep(step)),
-            };
-            await ResourceController.#observe(object, row, reconciliation, { plan: waiting }, {});
-            throw error;
+        // apply the plan, a failure leaving the next pass to plan again
+        const record = ResourceRecord.of(provider.kind, row);
+        const desired = await options.states(row, [...row.states, ...row.drainingStates]);
+        if (options.apply !== undefined) {
+            await options.apply(record, desired, digests.plan);
+        } else if (provider.reconcile !== undefined) {
+            await provider.reconcile.apply(record, desired, digests.plan);
         }
+
+        // record the desired states it applied and the end of a drain
+        const message = `${plan.steps.length} steps applied`;
+        await ResourceController.#observe(
+            object,
+            row,
+            reconciliation,
+            { appliedStates: [...digests.states], plan: null, approvedPlan: null },
+            { reason: null, message },
+        );
     }
 
     /** Remove an unused resource and its content, or wait out its retention and consumers. */
@@ -497,7 +473,7 @@ export class ResourceController {
                 row,
                 reconciliation,
                 { retainedUntil: ends ?? null },
-                { Ready: ResourceController.#unready("Retained", message) },
+                { reason: "Retained", message },
             );
 
             return "waiting";
@@ -512,7 +488,7 @@ export class ResourceController {
                 row,
                 reconciliation,
                 {},
-                { Ready: ResourceController.#unready("InUse", message) },
+                { reason: "InUse", message },
             );
 
             return "waiting";
@@ -553,23 +529,18 @@ export class ResourceController {
         return related?.subjectId;
     }
 
-    /** Observe provider fields and conditions for the current generation, returning the row. */
+    /** Observe provider fields and the reason for the current generation, returning the row. */
     static async #observe(
         object: ResourceType<"space">,
         row: Resource,
         reconciliation: ResourcePass,
         fields: NonNullable<Observation["fields"]>,
-        conditions: Readonly<Record<string, Decision>>,
+        judged: { readonly reason: string | null; readonly message: string },
     ): Promise<Resource> {
-        // observe the generation, the conditions and the fields once
-        const observed = await reconciliation.observe(object, row, { conditions, fields });
+        // observe the generation, the reason and the fields once
+        const observed = await reconciliation.observe(object, row, { ...judged, fields });
 
         return Table.selectSchema(object.table).parse(observed);
-    }
-
-    /** Describe an unmet condition. */
-    static #unready(reason: string, message: string): Decision {
-        return { status: "false", reason, message };
     }
 
     /** Take the reviewed fields of a plan step. */

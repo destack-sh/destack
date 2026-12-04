@@ -1,12 +1,13 @@
 import { check, integer, json, Table, TABLE, text, type Check, textEnum } from "@destack/db";
 import { Plan, RISKS } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
+import { STATE_ATTRIBUTE } from "@destack/environment";
 import { t } from "@destack/locale";
 import { Recoverable } from "./recoverable.ts";
 import { derivePermissions, type TraitBehavior, callableTrait } from "./trait.ts";
 import { ObjectError } from "../error/error.ts";
 import { MethodBuilder } from "../method/builder.ts";
-import { Condition, Observation, Status, SYNCED } from "../object/condition.ts";
+import { Observation } from "../object/status.ts";
 import type { TraitTable } from "../object/table.ts";
 
 /** The method declarations of controlled objects. */
@@ -17,12 +18,25 @@ const approvalMethod = new MethodBuilder<
     TraitTable<{ readonly controlled: { readonly approval: true } }>
 >();
 
-/** How a controller reconciles records: alone, or applying risky plans only once approved. */
+/** How a controller reconciles records, as a type's trait options carry it. */
+const controlledDefinition = schema.union([
+    schema.literal(true),
+    schema.object({
+        /** The reasons a record waits on something outside its controller. */
+        waiting: schema.array(schema.string().min(1)).exactOptional(),
+        /** Whether plans at the space's approval risk wait for an approver. */
+        approval: schema.literal(true).exactOptional(),
+    }),
+]);
+
+/** How a controller reconciles records: the reasons they wait on, and whether risky plans wait. */
 export type ControlledDefinition =
     | true
     | {
+          /** The reasons a record waits on outside its controller, such as its resources. */
+          readonly waiting?: readonly string[];
           /** Whether plans at the space's approval risk wait for an approver. */
-          readonly approval: true;
+          readonly approval?: true;
       };
 
 /** The methods a controlled object's controller calls. */
@@ -32,7 +46,7 @@ export type ControlledMethodMap<Controlled> = Controlled extends { readonly appr
           readonly finalize: typeof Controlled.finalize;
           readonly approvePlan: typeof Controlled.approvePlan;
       }
-    : Controlled extends true
+    : Controlled extends ControlledDefinition
       ? {
             readonly observe: typeof Controlled.observe;
             readonly finalize: typeof Controlled.finalize;
@@ -48,20 +62,20 @@ const controlledTrait: TraitBehavior<ControlledDefinition> = {
     columns: (options) => ({
         ...Controlled.columns(),
         ...Recoverable.columns(),
-        ...(options === true ? {} : Controlled.approvalColumns()),
+        ...(Controlled.isApproving(options) ? Controlled.approvalColumns() : {}),
     }),
     constraints: (_options, table) => Controlled.checks(table),
     // let an object representing a principal control itself, and only roles approve its plans
     policy: (options, object, permissions) =>
         derivePermissions(
             permissions,
-            ["control", ...(options === true ? [] : ["approve"])],
+            ["control", ...(Controlled.isApproving(options) ? ["approve"] : [])],
             object.isPrincipal ? ["control"] : [],
         ),
     methods: (options) => ({
         observe: Controlled.observe,
         finalize: Controlled.finalize,
-        ...(options === true ? {} : { approvePlan: Controlled.approvePlan }),
+        ...(Controlled.isApproving(options) ? { approvePlan: Controlled.approvePlan } : {}),
     }),
 };
 
@@ -76,6 +90,18 @@ export const Controlled = {
     /** Declare the approval threshold, the waiting plan and the accepted plan digest. */
     approvalColumns: approvalColumns,
 
+    /** Report whether a definition's risky plans wait for approval. */
+    isApproving(definition: ControlledDefinition): boolean {
+        return definition !== true && definition.approval === true;
+    },
+
+    /** List the reasons the records wait on, as a type's trait options declare them. */
+    waiting(options: unknown): readonly string[] {
+        const definition = controlledDefinition.parse(options);
+
+        return definition === true ? [] : (definition.waiting ?? []);
+    },
+
     /** Require valid revisions and generations. */
     checks(name: string): Check[] {
         return [
@@ -84,7 +110,7 @@ export const Controlled = {
         ];
     },
 
-    /** Record a controller's conditions of its target at the generation it evaluated. */
+    /** Record a controller's judgment of its target at the generation it evaluated. */
     observe: controlledMethod
         .mutation({
             title: t.context("action")`Observe`,
@@ -96,7 +122,7 @@ export const Controlled = {
         })
         .handle(async (context) => {
             // refuse an observation of a generation the record has not arrived at, or of a field it lacks
-            const { observedGeneration, conditions, fields } = context.input;
+            const { observedGeneration, reason, message, isSynced, fields } = context.input;
             const known = new Set(context.object.table[TABLE].fields);
             const unknown = Object.keys(fields ?? {}).find((name) => !known.has(name));
             if (observedGeneration > context.target.generation) {
@@ -113,33 +139,39 @@ export const Controlled = {
                 );
             }
 
-            // merge each condition observed no earlier, keeping its transition time while its status stays
-            const current = context.target.conditions;
-            const merged = Object.fromEntries(
-                Object.entries(conditions)
-                    .filter(
-                        ([name]) => (current[name]?.observedGeneration ?? 0) <= observedGeneration,
-                    )
-                    .map(([name, condition]) => [
-                        name,
-                        Condition.observe(
-                            current[name],
-                            { ...condition, observedGeneration },
-                            context.now,
-                        ),
-                    ]),
-            );
+            // judge the given reason, or clear an earlier generation's reason on a sync without one
+            const { target } = context;
+            const isLater = observedGeneration >= target.observedGeneration;
+            const judged =
+                reason !== undefined
+                    ? { reason, message: message ?? "" }
+                    : isSynced === true && target.observedGeneration < observedGeneration
+                      ? { reason: null, message: "" }
+                      : undefined;
+
+            // log the observation as a change of the record's state
+            const { name, version } = context.object.package;
+            context.environment.telemetry.loggers.getLogger(name, version).emit({
+                eventName: "destack.status.observed",
+                timestamp: context.environment.clock.now(),
+                attributes: {
+                    [STATE_ATTRIBUTE]: `${context.object.name} ${target.scope}/${target.id}`,
+                    "destack.status.generation": observedGeneration,
+                    "destack.status.reason": reason ?? "",
+                    "destack.status.message": message ?? "",
+                    "destack.status.synced": isSynced === true,
+                    "destack.status.fields": Object.keys(fields ?? {}).join(","),
+                },
+            });
 
             // write the observed state, advancing the synced generation on a synced observation
-            const isSynced = conditions[SYNCED]?.status === "true";
-            const { syncedGeneration } = context.target;
-
             return context.updateStatus({
                 ...Table.parse(context.object.table, fields ?? {}),
-                conditions: { ...current, ...merged },
-                syncedGeneration: isSynced
-                    ? Math.max(syncedGeneration, observedGeneration)
-                    : syncedGeneration,
+                ...(judged !== undefined && isLater ? { ...judged, observedGeneration } : {}),
+                syncedGeneration:
+                    isSynced === true
+                        ? Math.max(target.syncedGeneration, observedGeneration)
+                        : target.syncedGeneration,
             });
         }),
 
@@ -184,10 +216,14 @@ function controlledColumns() {
     return {
         /** The desired state's generation. */
         generation: integer("generation").notNull().default(1),
-        /** The conditions the controllers report, each at the generation it observed. */
-        conditions: json("conditions", Status.conditions).notNull().default({}),
         /** The latest desired generation a controller synced, zero before its first sync. */
         syncedGeneration: integer("synced_generation").notNull().default(0),
+        /** The generation its reason was judged at, zero before the first. */
+        observedGeneration: integer("observed_generation").notNull().default(0),
+        /** Why the record is not current: waiting, approval or a failure, absent for none. */
+        reason: text("reason"),
+        /** The reason's human-readable text, empty without a reason. */
+        message: text("message").notNull().default(""),
     };
 }
 

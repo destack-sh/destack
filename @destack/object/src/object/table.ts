@@ -35,7 +35,12 @@ import type { ArchiveBuilderMap, ArchiveColumns } from "../trait/archivable.ts";
 import type { ParentFieldMap } from "../trait/nested.ts";
 import type { TraitObject } from "../trait/trait.ts";
 import type { SuspensionColumns } from "../trait/suspendable.ts";
-import { controlled, type ApprovalColumns, type ControlledColumns } from "../trait/controlled.ts";
+import {
+    controlled,
+    type ApprovalColumns,
+    type ControlledColumns,
+    type ControlledDefinition,
+} from "../trait/controlled.ts";
 import { ObjectConstraint } from "./constraint.ts";
 import { claimReservation } from "../claim/reservation.ts";
 import { type SnakeCase, Casing } from "./name.ts";
@@ -78,7 +83,7 @@ type ScopeBuilderMap<Scope> = Scope extends "universe"
 /** The columns of a controlled object. */
 type ControlledBuilderMap<Reconciled> = Reconciled extends { readonly approval: true }
     ? ControlledColumns & DeletionColumns & ApprovalColumns
-    : Reconciled extends true
+    : Reconciled extends ControlledDefinition
       ? ControlledColumns & DeletionColumns
       : {};
 
@@ -133,9 +138,7 @@ export type ObjectFields<
     RecordFieldMap<Storage> &
     ParentFieldMap<Identity, TraitOf<Traits, "nested">> &
     DeletionFieldMap<TraitOf<Traits, "recoverable">> &
-    (TraitOf<Traits, "controlled"> extends true | { readonly approval: true }
-        ? DeletionFields
-        : {});
+    (TraitOf<Traits, "controlled"> extends ControlledDefinition ? DeletionFields : {});
 
 /** Every column of an object's derived table. */
 export type ObjectBuilderMap<

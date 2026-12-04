@@ -9,6 +9,8 @@ export {
     provisioned,
     Provisioned,
     type ProvisionedDefinition,
+    RECREATING,
+    RESOURCE_WAITING,
     type ResourceType,
     type Resource,
 } from "./provisioned.ts";

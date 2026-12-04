@@ -1,15 +1,11 @@
 export {
     AWAITING_APPROVAL,
-    Condition,
-    ConditionSet,
     type ControlledRecord,
     Decision,
     Observation,
     type Progress,
     Status,
-    SYNCED,
-    SYNCED_DECISION,
-} from "./condition.ts";
+} from "./status.ts";
 export {
     defineObject,
     ObjectKey,

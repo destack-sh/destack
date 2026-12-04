@@ -84,7 +84,7 @@ export const ObjectObservation = schema.union([
     schema.object({
         /** Read the rows of a type, such as `instance`, each as some fields' values. */
         rows: schema.string().min(1),
-        /** The fields to read, dotted into JSON, such as `conditions.Ready.status`. */
+        /** The fields to read, dotted into JSON, such as `source.kind`. */
         fields: schema.array(schema.string().min(1)).min(1),
         /** The values the rows have, by field, every row when absent. */
         where: schema.jsonObject().exactOptional(),

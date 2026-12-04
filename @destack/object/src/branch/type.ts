@@ -5,7 +5,7 @@ import { TABLE, type Row, type Table, LogPosition } from "@destack/db";
 import { schema } from "@destack/schema";
 import * as sync from "@destack/sync";
 import { CallSite } from "../method/index.ts";
-import type { ObjectController } from "../object/controller.ts";
+import { ObjectController } from "../object/controller.ts";
 import { Branch } from "./branch.ts";
 import { ObjectKey, ObjectType } from "../object/index.ts";
 
@@ -121,7 +121,7 @@ export class BranchType {
             // decide the open branches of a changed row's scope again
             reads: [...this.tables(objects).values()].map((table) => ({
                 table,
-                fields: Object.keys(table[TABLE].logged),
+                fields: ObjectController.fields(table),
                 on: { scope: "scope" },
             })),
             reconcile: async (reconciliation) => {

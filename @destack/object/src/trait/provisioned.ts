@@ -26,6 +26,12 @@ import type { Erasure } from "./trait.ts";
 
 import type { Kind, Provisioning } from "@destack/package";
 
+/** The reason of a resource waiting for its draining consumers to stop before recreation. */
+export const RECREATING = "Recreating";
+
+/** The reasons a resource waits on: provisioning, recreation, retention and consumers. */
+export const RESOURCE_WAITING = ["Provisioned", RECREATING, "Retained", "InUse"] as const;
+
 /** The constraints every resource takes. */
 const RESOURCE_CONSTRAINTS: Readonly<Record<string, ObjectConstraint>> = {
     scopeName: { kind: "unique", on: ["scope", "name"] },
@@ -60,6 +66,8 @@ export interface ProvisionedDefinition<
 > {
     /** The resource kind, whose specification the objects store. */
     readonly kind: Provisioned;
+    /** The reasons the resources wait on besides every resource's, such as a person authorizing. */
+    readonly waiting?: readonly string[];
 }
 
 /** The fields of a kind's resources. */
@@ -143,7 +151,10 @@ export type ProvisionedPermissionOf<Provisioned> = [Provisioned] extends [undefi
 export type ProvisionedTraitsOf<Provisioned> = [Provisioned] extends [undefined]
     ? {}
     : {
-          readonly controlled: { readonly approval: true };
+          readonly controlled: {
+              readonly approval: true;
+              readonly waiting: readonly string[];
+          };
           readonly bindable: true;
       };
 
@@ -204,7 +215,10 @@ export const Provisioned = {
         // declare, reconcile, bind, share and restore the resources as every kind does
         return {
             ...definition,
-            controlled: { approval: true },
+            controlled: {
+                approval: true,
+                waiting: [...RESOURCE_WAITING, ...(provisioned.waiting ?? [])],
+            },
             // bind consumers by the binder, or also one at a time where the definition gates it
             bindable: definition.bindable ?? true,
             shareable: {},

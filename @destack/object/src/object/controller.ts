@@ -17,23 +17,20 @@ import type {
     Watch,
 } from "@destack/db/database";
 import { AccessContext } from "@destack/access";
-import { Failure } from "@destack/error";
+import { Failure, FailureReason } from "@destack/error";
 import { found, schema } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
 import { PackageName } from "@destack/package";
 import { ObjectKey, type ObjectType } from "./object.ts";
 import type { MethodName } from "../method/procedure.ts";
-import {
-    type ControlledRecord,
-    type Decision,
-    Observation,
-    Status,
-    SYNCED,
-    SYNCED_DECISION,
-} from "./condition.ts";
+import { type ControlledRecord, Observation, type Status } from "./status.ts";
 import type { ResultsOf } from "../method/context.ts";
 import type { MutateOptions, ObjectStore } from "../server/store.ts";
 import { CallSite } from "../method/site.ts";
+import { ObjectError } from "../error/error.ts";
+
+/** The status fields a controller reports to people, which never wake work. */
+const REPORT_FIELDS = new Set(["observedGeneration", "reason", "message"]);
 
 /** The fields of a controlled object its controller observes. */
 const ObservedFields = schema
@@ -44,8 +41,14 @@ const ObservedFields = schema
         id: schema.string(),
         /** The desired generation. */
         generation: schema.number().int(),
-        /** The conditions by name. */
-        conditions: Status.conditions,
+        /** The latest generation reconciled to the end. */
+        syncedGeneration: schema.number().int(),
+        /** The generation the reason was judged at. */
+        observedGeneration: schema.number().int(),
+        /** Why the record is not current, null for none. */
+        reason: schema.string().nullable(),
+        /** The reason's human-readable text. */
+        message: schema.string(),
     })
     .strip();
 
@@ -138,7 +141,7 @@ export interface ObjectReconciliation<
         calls: Calls,
         options?: Pick<MutateOptions, "transaction" | "scope">,
     ) => Promise<ResultsOf<Calls>>;
-    /** Record an object's conditions and observed fields at its generation via observe, once. */
+    /** Record an object's reason and observed fields at its generation via observe, once. */
     readonly observe: (
         object: ObjectType,
         row: ControlledRecord,
@@ -272,7 +275,7 @@ export const ObjectController = {
         const isOwnWatched = reads.some((watch) => watch.table === object.table);
         const own: Watch = {
             table: object.table,
-            fields: Object.keys(object.table[TABLE].logged),
+            fields: ObjectController.fields(object.table),
             on: { [all.column]: field },
         };
 
@@ -314,8 +317,22 @@ export const ObjectController = {
         return { table: Scope.table, fields: [...RELEASING_FIELDS], where, isListing: true };
     },
 
+    /** List a table's fields a watch may read: every logged field but its status report. */
+    fields(table: Table): string[] {
+        return Object.keys(table[TABLE].logged).filter((field) => !REPORT_FIELDS.has(field));
+    },
+
     /** Resolve a watch's relation names along its path through the store's relations. */
     watch(store: ObjectStore, declared: ObjectWatch): Watch {
+        // refuse watching a status report, which tells people and never wakes work
+        const report = declared.fields.find((field) => REPORT_FIELDS.has(field));
+        if (report !== undefined) {
+            throw ObjectError.of(
+                "WATCH_INVALID",
+                `watch of '${declared.table[TABLE].name}' is invalid: it reads '${report}', a report that never wakes work`,
+            );
+        }
+
         // leave a watch without a path as it is
         const { path, ...rest } = declared;
         if (path === undefined) {
@@ -395,7 +412,7 @@ export const ObjectController = {
                 return row;
             }
 
-            // record the generation, the conditions and the fields
+            // record the generation, the reason and the fields
             const [written] = await mutate([Observation.call(observed, row, observation)]);
 
             return written;
@@ -427,21 +444,30 @@ export const ObjectController = {
         const context = ObjectController.context(store, object, rows, reconciliation);
         const { mutate } = context;
         const isObserved = ObjectController.isObserved(store, object);
-        const observeRead = async (observation: Observation) => {
+        const read = (isObserved ? rows : []).map((row) => ({
+            ...row,
+            ...ObservedFields.parse(row),
+        }));
+        const observeRead = async (judge: (current: ControlledRecord) => Observation) => {
             // observe each row at the generation the pass read, leaving out the ones removed since
-            const read = (isObserved ? rows : []).map((row) => ({
-                ...row,
-                ...ObservedFields.parse(row),
-            }));
             const reread = await ObjectController.reread(
                 store,
                 object,
                 read.map((row) => row.id),
             );
-            const kept = new Set(reread.map((row) => row.id));
-            const calls = read
-                .filter((row) => kept.has(row.id) && !Observation.isRecorded(row, observation))
-                .map((row) => Observation.call(object, row, observation));
+            const current = new Map(reread.map((row) => [row.id, row]));
+            const calls = read.flatMap((row) => {
+                // skip a row removed since, and judge the others as the pass left them
+                const left = current.get(row.id);
+                if (left === undefined) {
+                    return [];
+                }
+                const observation = judge(left);
+
+                return Observation.isRecorded(left, observation)
+                    ? []
+                    : [Observation.call(object, row, observation)];
+            });
             if (calls.length > 0) {
                 await mutate(calls);
             }
@@ -452,7 +478,8 @@ export const ObjectController = {
             // reconcile, then record each converged object synced at the generation the pass read
             const outcome = await declared.reconcile(context);
             if (outcome !== "waiting") {
-                await observeRead({ conditions: { [SYNCED]: SYNCED_DECISION } });
+                const before = new Map(read.map((row) => [row.id, row]));
+                await observeRead((left) => ObjectController.synced(before.get(left.id), left));
             }
         } catch (error) {
             // hold a pass a suspension refused midway, until the resume selects it again
@@ -463,19 +490,18 @@ export const ObjectController = {
 
             // record a declared failure no retry may resolve
             if (Failure.isDeclared(error) && !Failure.isTransient(failure)) {
-                const condition = ObjectController.failedCondition(failure);
-                await observeRead({ conditions: { [SYNCED]: condition } });
+                await observeRead(() => ObjectController.failed(failure));
             }
             throw error;
         }
     },
 
-    /** Report whether a store records conditions on a controlled type it does not replicate. */
+    /** Report whether a store records the status of a controlled type it does not replicate. */
     isObserved(store: ObjectStore, object: ObjectType): boolean {
         return object.isControlled && !store.database.replicates(object.table);
     },
 
-    /** Project one key, recording Synced on the objects it reports on once projected or failed. */
+    /** Project one key, recording the objects it reports on synced once projected, or failed. */
     async projectKey(
         store: ObjectStore,
         object: ObjectType,
@@ -483,26 +509,32 @@ export const ObjectController = {
         work: Extract<ObjectWork<ObjectType>, { readonly reconcile: unknown }>,
         context: ObjectReconciliation,
     ): Promise<void> {
-        // record a condition on each reported object of a controlled type that lacks it
+        // record an observation on each reported object of a controlled type that lacks it
         const reported = declared.reports ?? {
             object,
             identifiers: (rows) => rows.map((row) => ObjectController.readIdentifier(row)),
         };
-        const record = async (condition: Decision) => {
-            // read the objects again as the pass left them, none the store only replicates
-            const rows = ObjectController.isObserved(store, reported.object)
+        const isObserved = ObjectController.isObserved(store, reported.object);
+        const reread = async () =>
+            isObserved
                 ? await ObjectController.reread(
                       store,
                       reported.object,
                       reported.identifiers(context.rows),
                   )
                 : [];
+        const record = async (judge: (current: ControlledRecord) => Observation) => {
+            // read the objects again as the pass left them, none the store only replicates
+            const rows = await reread();
 
-            // observe each one lacking the condition, in one mutation
-            const observation = { conditions: { [SYNCED]: condition } };
-            const calls = rows
-                .filter((row) => !Observation.isRecorded(row, observation))
-                .map((row) => Observation.call(reported.object, row, observation));
+            // observe each one lacking it, in one mutation
+            const calls = rows.flatMap((row) => {
+                const observation = judge(row);
+
+                return Observation.isRecorded(row, observation)
+                    ? []
+                    : [Observation.call(reported.object, row, observation)];
+            });
             if (calls.length > 0) {
                 await context.mutate(calls);
             }
@@ -510,9 +542,11 @@ export const ObjectController = {
 
         // project, recording the objects synced, or failed for a declared failure no retry resolves
         try {
+            // read the objects before the pass, to clear an earlier pass's failure it left alone
+            const before = new Map((await reread()).map((row) => [row.id, row]));
             const outcome = await work.reconcile(context);
             if (outcome !== "waiting") {
-                await record(SYNCED_DECISION);
+                await record((left) => ObjectController.synced(before.get(left.id), left));
             }
         } catch (error) {
             // hold a pass a suspension refused midway, until the resume projects it again
@@ -523,17 +557,28 @@ export const ObjectController = {
 
             // record a lasting failure, then report it
             if (Failure.isDeclared(error) && !Failure.isTransient(failure)) {
-                await record(ObjectController.failedCondition(failure));
+                await record(() => ObjectController.failed(failure));
             }
             throw error;
         }
     },
 
-    /** Describe a failed reconcile as Crossplane's ReconcileError, findable by its reason. */
-    failedCondition(failure: Failure): Decision {
+    /** Describe a successful pass's observation, clearing a failure an earlier pass left. */
+    synced(before: Status | undefined, after: Status): Observation {
+        // clear an error's reason only, never a judgment its owner recorded during the pass
+        const isHeld =
+            before !== undefined &&
+            before.reason === after.reason &&
+            before.message === after.message &&
+            FailureReason.safeParse(after.reason).success;
+
+        return isHeld ? { reason: null, message: "", isSynced: true } : { isSynced: true };
+    },
+
+    /** Describe a pass's lasting failure as the record's reason, its error's reason. */
+    failed(failure: Failure): Observation {
         return {
-            status: "false",
-            reason: "ReconcileError",
+            reason: failure.reason,
             message: `${failure.domain} ${failure.reason}: ${failure.message}`,
         };
     },

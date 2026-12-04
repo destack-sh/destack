@@ -113,15 +113,15 @@ test("observe and finalize", async () => {
     });
     const created = present(await read(), "the machine");
 
-    // observe it twice and preserve the transition time while the status stays
-    const ready = { status: "false", reason: "Provisioning", message: "" } as const;
+    // observe it twice, the later reason replacing the earlier
+    const ready = { reason: "Provisioning", message: "" } as const;
     await store.mutate(await at(2_000), {
         id: RequestId.create(world),
         calls: [
             machine.call("observe", {
                 ...machine.target(created),
                 observedGeneration: 1,
-                conditions: { Ready: ready },
+                ...ready,
             }),
         ],
     });
@@ -131,7 +131,8 @@ test("observe and finalize", async () => {
             machine.call("observe", {
                 ...machine.target(present(await read(), "the machine")),
                 observedGeneration: 1,
-                conditions: { Ready: { ...ready, message: "waiting for capacity" } },
+                ...ready,
+                message: "waiting for capacity",
                 fields: { address: "10.0.0.1" },
             }),
         ],
@@ -174,7 +175,6 @@ test("observe and finalize", async () => {
             machine.call("observe", {
                 ...machine.target(present(await read(), "the machine")),
                 observedGeneration: 1,
-                conditions: {},
             }),
         ],
     });
@@ -184,28 +184,20 @@ test("observe and finalize", async () => {
         `space '${spaceId}' moved to '${TARGET}'`,
     ]);
 
-    // observations leave the generation and the first transition time, deletion advances it
+    // observations leave the generation, deletion advances it
     expect([
         [created.id, created.generation, created.revision],
-        [observed.generation, observed.revision, observed.address, observed.conditions],
+        [
+            observed.generation,
+            observed.revision,
+            observed.address,
+            [observed.observedGeneration, observed.reason, observed.message],
+        ],
         [requested.generation, requested.revision, requested.deletedAt],
         finalized,
     ]).toEqual([
         [MACHINE, 1, 1],
-        [
-            1,
-            3,
-            "10.0.0.1",
-            {
-                Ready: {
-                    status: "false",
-                    reason: "Provisioning",
-                    message: "waiting for capacity",
-                    observedGeneration: 1,
-                    lastTransitionAt: 2_000,
-                },
-            },
-        ],
+        [1, 3, "10.0.0.1", [1, "Provisioning", "waiting for capacity"]],
         [2, 4, 4_000],
         undefined,
     ]);
@@ -279,7 +271,7 @@ test("refuse prepared work whose spec changed", async () => {
     expect(await spec()).toEqual({ generation: 3, size: "large", address: "resized large" });
 });
 
-test("keep newer conditions", async () => {
+test("keep newer reasons", async () => {
     // run in a world of its own
     const simulation = testSimulation({ start: 0 });
     const world = simulation.environment("test");
@@ -313,30 +305,25 @@ test("keep newer conditions", async () => {
         }),
     );
     await call(machine.call("update", { ...target, size: "large" }));
-    const synced = { status: "true", reason: "ReconcileSuccess", message: "" } as const;
-    await call(
-        machine.call("observe", {
-            ...target,
-            observedGeneration: 2,
-            conditions: { Synced: synced },
-        }),
-    );
+    await call(machine.call("observe", { ...target, observedGeneration: 2, isSynced: true }));
 
     // observe it again as a pass that read its first generation
     await call(
         machine.call("observe", {
             ...target,
             observedGeneration: 1,
-            conditions: { Synced: { status: "false", reason: "ReconcileError", message: "stale" } },
+            reason: "ReconcileError",
+            message: "stale",
         }),
     );
 
-    // keep the condition and the synced generation of the later observation
+    // keep the reason and the synced generation of the later observation
     const [row] = await storage.database.select().from(machine.table);
-    expect([row?.generation, row?.syncedGeneration, row?.conditions]).toEqual([
+    expect([row?.generation, row?.syncedGeneration, row?.observedGeneration, row?.reason]).toEqual([
         2,
         2,
-        { Synced: { ...synced, observedGeneration: 2, lastTransitionAt: world.clock.now() } },
+        2,
+        null,
     ]);
 });
 
@@ -378,7 +365,6 @@ test("refuse unknown observed fields", async () => {
             machine.call("observe", {
                 ...target,
                 observedGeneration: 1,
-                conditions: {},
                 fields: { address: "10.0.0.1", icon: "cpu" },
             }),
         ),
@@ -521,7 +507,7 @@ test("control one's own row", async () => {
                 spaceId,
                 id: first,
                 observedGeneration: 1,
-                conditions: { Ready: { status: "true", reason: "Running", message: "" } },
+                isSynced: true,
             }),
         );
     await observe(first);
@@ -531,7 +517,7 @@ test("control one's own row", async () => {
         .from(agent.table)
         .where(eq(agent.table.id, schema.identifier("contact").parse(first)));
 
-    expect({ observed: observed?.conditions["Ready"]?.observedGeneration, refused }).toEqual({
+    expect({ observed: observed?.observedGeneration, refused }).toEqual({
         observed: 1,
         refused: ["NOT_FOUND", "NOT_FOUND", `contact '${first}' not found`],
     });
@@ -580,7 +566,7 @@ test("control local objects", async () => {
 
         return row === undefined
             ? undefined
-            : { generation: row.generation, ready: row.conditions["Ready"]?.status };
+            : { generation: row.generation, synced: row.syncedGeneration };
     };
 
     // create a lamp, observe it ready, change it, then delete and finalize it
@@ -588,7 +574,7 @@ test("control local objects", async () => {
     await client.lamp.observe({
         id: created.id,
         observedGeneration: 1,
-        conditions: { Ready: { status: "true", reason: "Shown", message: "" } },
+        isSynced: true,
     });
     const observed = await read(created.id);
     await client.lamp.update({ id: created.id, color: "blue" });
@@ -599,9 +585,9 @@ test("control local objects", async () => {
 
     // expect the observation at generation 1, the change and the deletion each advancing it, and no row once finalized
     expect({ observed, changed, deleting, finalized: await read(created.id) }).toEqual({
-        observed: { generation: 1, ready: "true" },
-        changed: { generation: 2, ready: "true" },
-        deleting: { generation: 3, ready: "true" },
+        observed: { generation: 1, synced: 1 },
+        changed: { generation: 2, synced: 1 },
+        deleting: { generation: 3, synced: 1 },
         finalized: undefined,
     });
 });
