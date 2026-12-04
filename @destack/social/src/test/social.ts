@@ -172,7 +172,7 @@ export class TestSocial implements AsyncDisposable {
 
     /** Install articles, social and the agent, sign the people up and let them read the space. */
     static async write(space: TestSpace): Promise<SocialWorld> {
-        // install each package in dependency order, as the space's stack does, then the agent
+        // install each package in dependency order, then the agent
         await space.serve();
         for (const installed of PACKAGES) {
             await space.install(installed.build);
@@ -185,22 +185,12 @@ export class TestSocial implements AsyncDisposable {
             PEOPLE.map((name) => space.universe.signIn(TestSocial.#email(name))),
         );
 
-        // let the people and the agent read the space through a role its stack declares
-        const readers = [...people.map((person) => person.id), agent];
-        await space.apply([], {
-            roles: {
-                reader: {
-                    description: "Read the space",
-                    permissions: [account.space.permission("read")],
-                },
-            },
-            relationships: Object.fromEntries(
-                readers.map((id, index) => [
-                    `reader-${index}`,
-                    { role: "reader", subject: { id } },
-                ]),
-            ),
-        });
+        // let the people and the agent read the space through a role
+        const readers = [
+            ...people.map((person) => person.subject),
+            principal.installation.reference(space.id, agent),
+        ];
+        await space.role("reader", [account.space.permission("read")], readers);
 
         return { agent };
     }
