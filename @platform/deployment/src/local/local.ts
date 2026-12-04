@@ -348,14 +348,23 @@ export class LocalUniverse {
         });
         stack.defer(async () => issuing.stop(true));
 
-        // declare the universe trusting that client to publish, and write the distribution its machines ship
+        // declare the universe trusting that client to publish
         const declared = deployment.definition(OPERATOR.email, custody, build);
         const definition = {
             ...declared,
             platform: { ...declared.platform, clients: [publisher.client] },
         };
-        await this.#writeDistribution(build);
         const mail = LocalTransport.file(this.mail, environment.files);
+
+        // keep the distribution the last publish wrote, as a restart keeps a deploy's images
+        const manifest = join(this.distribution, DISTRIBUTION_MANIFEST);
+        if (await environment.files.exists(manifest)) {
+            this.scope.log.info("platform.distribution.kept", { "file.path": this.distribution });
+        }
+        // write this build's where no distribution exists yet
+        else {
+            await this.#writeDistribution(build);
+        }
 
         // watch the distribution before starting, so a publish while it starts rolls it too
         const watched = await environment.files.watch(this.distribution, { signal });
