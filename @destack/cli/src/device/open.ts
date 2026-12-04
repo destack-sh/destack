@@ -9,7 +9,6 @@ import { Application } from "@destack/desktop/workload";
 import { CliError } from "../error/index.ts";
 import { SpaceAddress } from "@destack/account/address";
 import { Address } from "@destack/object";
-import { VIEW_PARAMETER } from "@destack/view/declare";
 
 /** Open a link or an address in a desktop window or the browser. */
 export const openCommand: CommandBody = {
@@ -18,7 +17,7 @@ export const openCommand: CommandBody = {
     options: {
         view: {
             type: "string",
-            description: "The view to open, the strongest presenting the object by default",
+            description: "The view to open it in, the one with its strongest screen by default",
             argument: "name",
         },
         browser: { type: "boolean", description: "Open in the browser" },
@@ -62,7 +61,7 @@ export const openCommand: CommandBody = {
     },
 };
 
-/** Read an address, absolute within the space for a relative one, in the view asked for. */
+/** Read an address, absolute within the space for a relative one, inside the view asked for. */
 async function addressOf(
     target: string,
     view: string | undefined,
@@ -77,15 +76,21 @@ async function addressOf(
         );
     }
 
-    // read a relative address within the space, then ask for the view
+    // read a relative address within the space
+    let absolute = parsed.data;
     const { account, path, state } = Address.parts(parsed.data);
-    const asked = { ...state, ...(view === undefined ? {} : { [VIEW_PARAMETER]: view }) };
-    if (account !== undefined) {
-        return Address.of({ account, path, state: asked });
+    if (account === undefined) {
+        const origin = SpaceAddress.origin(
+            await context.spaceAddress(await context.requireSpace()),
+        );
+        absolute = Address.of({ account: origin.handle, path: [origin.space, ...path], state });
     }
-    const { handle, space } = SpaceAddress.origin(
-        await context.address(await context.requireSpace()),
-    );
 
-    return Address.of({ account: handle, path: [space, ...path], state: asked });
+    // write the address of what it locates inside the view asked for, as that view's path
+    if (view === undefined) {
+        return absolute;
+    }
+    const located = await context.resolve(absolute);
+
+    return await context.address({ ...located, view });
 }

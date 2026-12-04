@@ -1,8 +1,11 @@
 import { installation } from "@destack/installation/object";
+import * as accountObject from "@destack/account/object";
+import { SpaceAddress } from "@destack/account/address";
+import { Location } from "@destack/object";
 import { PUBLISHER } from "@destack/machine/computer/test";
 import { join } from "node:path";
 import { WebSocketUpgrade } from "@destack/environment";
-import { present, schema } from "@destack/schema";
+import { type Identifier, present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 import greeterPackage from "../../tests/fixture/greeter/src/package.ts";
@@ -203,15 +206,18 @@ test("serve views live", async () => {
     // open the page as its owner, trading the launch for the origin's cookie
     const listener = terminal.computer.computer;
     const session = await terminal.device.session(terminal.login.id);
-    const address = await session.address(await terminal.device.locate(space));
-    const lookup = terminal.device.lookup(session);
+    const locate = (spaceId: Identifier<"space">) => terminal.device.locate(spaceId);
+    const place = await locate(space);
+    const spaced = Location.of(accountObject.PlacementEndpoint.space(place));
+    const address = SpaceAddress.parse(await session.address(spaced, undefined, locate));
     const opened = ViewAddress.of({
         space: address,
         installation: installed,
         view: "page",
         path: "/",
     });
-    const launched = await lookup.open(await lookup.resolve(opened, undefined));
+    const located = await session.resolve(opened, undefined, locate);
+    const launched = await terminal.device.launcher(session).open(located);
     const traded = await listener.fetch(new Request(launched.url));
     const cookie = present(traded.headers.get("set-cookie"), "the origin's cookie").split(";")[0];
     const fetch = (path: string) =>

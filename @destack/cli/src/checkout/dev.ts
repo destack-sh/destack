@@ -120,9 +120,8 @@ export const devCommand: CommandBody = {
 
         // print where the installation answers, as a development server prints its address
         const session = await context.session();
-        const url = await device
-            .lookup(session)
-            .origin(await context.address(spaceId), name, place);
+        const launcher = device.launcher(session);
+        const url = await launcher.origin(await context.spaceAddress(spaceId), name, place);
         await terminal.print(
             json
                 ? JSON.stringify({

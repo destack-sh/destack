@@ -2,6 +2,7 @@ import {
     type ActionContext,
     Casing,
     Choice,
+    Location,
     ObjectAppearance,
     type ObjectType,
     ObjectValue,
@@ -160,10 +161,9 @@ export class Frame {
                     each.entry.type === reference.type,
             );
             if (addressed !== undefined) {
-                const lookup = await context.lookup();
                 for (const [id, scope] of reference.ids) {
                     const object = { ...addressed.typeReference, scope, id };
-                    const address = await lookup.address({ object, state: {} }, undefined);
+                    const address = await context.address(Location.of(object));
                     byId.set(id, { type: addressed, row: { id }, address });
                 }
             }

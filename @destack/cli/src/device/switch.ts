@@ -19,7 +19,7 @@ export const switchCommand: CommandBody = {
         if (named === "") {
             const spaces = await session.spaces();
             const current = await context.space();
-            const address = current === undefined ? undefined : await context.address(current);
+            const address = current === undefined ? undefined : await context.spaceAddress(current);
             const rows = spaces.map((space) => ({ space, isCurrent: space === address }));
             await context.terminal.print(
                 json
@@ -31,8 +31,8 @@ export const switchCommand: CommandBody = {
         }
 
         // resolve the space as the person names it, requiring one they can open
-        const resolved = await context.resolve(present(named, "the space argument"));
-        const space = await context.address(resolved);
+        const resolved = await context.find(present(named, "the space argument"));
+        const space = await context.spaceAddress(resolved);
         const client = await context.device();
 
         // set it as this computer's space

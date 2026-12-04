@@ -106,7 +106,7 @@ test("switch and create spaces", async () => {
                 error: JSON.stringify({
                     error: {
                         code: "NOT_FOUND",
-                        message: `address '${missing}' not found: no space or package of that name`,
+                        message: `address '${missing}' not found: no space, installation or object of that name`,
                         causes: [],
                     },
                 }),
@@ -168,7 +168,7 @@ test("act in DESTACK_SPACE", async () => {
         {
             code: 1,
             output: "",
-            error: `${JSON.stringify({ error: { code: "NOT_FOUND", message: `address '${missing}' not found: no space or package of that name`, causes: [] } })}\n`,
+            error: `${JSON.stringify({ error: { code: "NOT_FOUND", message: `address '${missing}' not found: no space, installation or object of that name`, causes: [] } })}\n`,
         },
     ]);
 });

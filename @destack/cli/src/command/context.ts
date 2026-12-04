@@ -1,6 +1,5 @@
-import type { SpaceAddress } from "@destack/account/address";
-import type { Lookup } from "@destack/installation/client";
-import { Address, CallError, Claim } from "@destack/object";
+import { SpaceAddress } from "@destack/account/address";
+import { Address, CallError, Claim, Location } from "@destack/object";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -148,7 +147,7 @@ export class CommandContext implements AsyncDisposable {
         this.#space ??= (async () => {
             // resolve the space --space names
             if (this.spaceOption !== undefined) {
-                return this.resolve(this.spaceOption);
+                return this.find(this.spaceOption);
             }
 
             // take this computer's space setting, absent without one
@@ -161,16 +160,30 @@ export class CommandContext implements AsyncDisposable {
         return this.#space;
     }
 
-    /** Look up addresses as the signed-in person, through this computer's directory. */
-    async lookup(): Promise<Lookup> {
-        return (await this.device()).lookup(await this.session());
+    /** Resolve an address as the signed-in person, a relative one within the space given. */
+    async resolve(address: Address, within?: Identifier<"space">): Promise<Location> {
+        const session = await this.session();
+
+        return await session.resolve(address, within, (space) => this.place(space));
     }
 
-    /** Resolve a space the person types: an address such as `@florian/work`, else their name. */
-    async resolve(name: string): Promise<Identifier<"space">> {
+    /** Write a location's address as the signed-in person. */
+    async address(location: Location): Promise<Address> {
+        const session = await this.session();
+
+        return await session.address(location, undefined, (space) => this.place(space));
+    }
+
+    /** Find where a space lives, as this computer's device finds it. */
+    async place(space: Identifier<"space">): Promise<PlacementEndpoint> {
+        return await (await this.device()).locate(space);
+    }
+
+    /** Find a space the person types: an address such as `@florian/work`, else their name. */
+    async find(name: string): Promise<Identifier<"space">> {
         // resolve an address to its space, an account to its home
         if (name.startsWith(HANDLE_PREFIX)) {
-            const { object } = await (await this.lookup()).resolve(Address.parse(name), undefined);
+            const { object } = await this.resolve(Address.parse(name));
             if (object.type === "space") {
                 return schema.identifier("space").parse(object.id);
             } else if (object.type === "account") {
@@ -192,7 +205,7 @@ export class CommandContext implements AsyncDisposable {
     /** Resolve the account claiming a handle, in the scope holding it. */
     async claimant(handle: string): Promise<AccountReference> {
         const address = Address.parse(`${HANDLE_PREFIX}${handle}`);
-        const { object } = await (await this.lookup()).resolve(address, undefined);
+        const { object } = await this.resolve(address);
 
         return AccountReference.parse(object);
     }
@@ -217,11 +230,11 @@ export class CommandContext implements AsyncDisposable {
         return this.#location;
     }
 
-    /** Read the address of a space: its name and its account's handle. */
-    async address(space: Identifier<"space">): Promise<SpaceAddress> {
-        const device = await this.device();
+    /** Read a space's address: its account's handle and its name. */
+    async spaceAddress(spaceId: Identifier<"space">): Promise<SpaceAddress> {
+        const session = await this.session();
 
-        return (await this.session()).address(await device.locate(space));
+        return await session.spaceAddress(spaceId, (space) => this.place(space));
     }
 
     /** Read the account the person acts in: the space's, else their own. */
@@ -246,7 +259,7 @@ export class CommandContext implements AsyncDisposable {
         const email = schema.email().safeParse(named);
         const user = schema.identifier("user").safeParse(named);
         if (named.startsWith(HANDLE_PREFIX)) {
-            const { object } = await (await this.lookup()).resolve(Address.parse(named), undefined);
+            const { object } = await this.resolve(Address.parse(named));
             const person = schema.identifier("user").safeParse(object.scope);
             if (object.type !== "account" || !person.success) {
                 throw CliError.of("USAGE_INVALID", `person '${named}' is invalid: not a person`);
