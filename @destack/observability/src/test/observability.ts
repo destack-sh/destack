@@ -13,7 +13,6 @@ import { type Identifier, present, schema } from "@destack/schema";
 import { describeSetting } from "@destack/setting/inspect";
 import settingPackage from "@destack/setting/package";
 import { SOCIAL } from "@destack/social/test";
-import type { StackDocument, StackRecordType } from "@destack/stack/declare";
 import { TestPackage, TestSpace } from "@destack/machine/test";
 import { Scope } from "@destack/sync";
 import { FRAMES_ATTRIBUTE, type OtlpSignal } from "@destack/telemetry/otlp";
@@ -208,26 +207,14 @@ export class TestObservability implements AsyncDisposable {
         for (const installed of [...NOTIFICATIONS, SOCIAL]) {
             await space.install(installed.build);
         }
-        await space.install(OBSERVABILITY.build, {
-            capabilities: [RESPOND_CAPABILITY],
-        });
+        await space.install(OBSERVABILITY.build, { allowed: [RESPOND_CAPABILITY] });
         const notes = await space.install(await TestNotes.build());
 
         // let a member observe
         const member = await space.universe.signIn(MEMBER_EMAIL);
-        await space.apply([], TestObservability.#observer(member.id, OBSERVER_PERMISSIONS));
+        await space.role("observer", OBSERVER_PERMISSIONS, [member.subject]);
 
         return { notes };
-    }
-
-    /** Declare a role granting a member exactly some permissions in the space's stack. */
-    static #observer(member: Identifier<"user">, permissions: readonly PermissionReference[]) {
-        return {
-            roles: {
-                observer: { description: "Observe the space", permissions: [...permissions] },
-            },
-            relationships: { member: { role: "observer", subject: { id: member } } },
-        };
     }
 
     /** The digest of the notes build's manifest, as its revisions record it. */
@@ -256,25 +243,9 @@ export class TestObservability implements AsyncDisposable {
         return this.space.person(person);
     }
 
-    /** Apply a stack document declaring records of some types to the space under the simulation. */
-    apply<const Types extends readonly StackRecordType[]>(
-        types: Types,
-        document: StackDocument<Types>,
-    ): Promise<void> {
-        return this.space.apply(types, document);
-    }
-
-    /** Submit a stack document to the space, answering the refusal of its deploy if any. */
-    submit<const Types extends readonly StackRecordType[]>(
-        types: Types,
-        document: StackDocument<Types>,
-    ): Promise<readonly [string, string, string] | undefined> {
-        return this.space.submit(types, document);
-    }
-
-    /** Grant the member exactly some permissions through a role the space's stack declares. */
+    /** Grant the member exactly some permissions through its role in the space. */
     async allow(permissions: readonly PermissionReference[]): Promise<void> {
-        await this.apply([], TestObservability.#observer(this.#member.id, permissions));
+        await this.space.role("observer", permissions, [this.#member.subject]);
     }
 
     /** Post an OTLP/JSON export to observability's mount, as the machine by default. */

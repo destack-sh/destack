@@ -1,8 +1,8 @@
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { eq, asc, Table } from "@destack/db";
 import { announcement } from "@destack/notification/object";
 import { Identifier, present } from "@destack/schema";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import { ids } from "@destack/machine/test";
 import { expect, refusal, test } from "@destack/test";
 import observabilityPackage from "../package.ts";
@@ -226,20 +226,14 @@ test("refuse invalid alert rules", async () => {
         }),
     );
 
-    // let the owner detach observability's installation from the space's stack and withdraw the capability, then let the machine apply it
-    const owner = fixture.space.person(fixture.space.owner).client(stackPackage);
+    // let the owner withdraw the capability, then let the machine apply it
+    const owner = fixture.space.person(fixture.space.owner).client(installationPackage);
     const [installed] = await fixture.space.database
         .select()
         .from(installation.table)
         .where(eq(installation.table.packageId, observabilityPackage.id));
     const target = { scope: ids.space, id: present(installed, "observability's installation").id };
-    await owner.installation.detach({
-        ...target,
-    });
-    await owner.installation.update({
-        ...target,
-        capabilities: [],
-    });
+    await owner.installation.disallow({ ...target, capability: RESPOND_CAPABILITY });
     await fixture.space.simulation.idle();
     const withdrawn = await refusal(
         rule(fixture, "Redeploy", ERROR_COUNT, [{ kind: "call", method: "reconcile" }]),
@@ -328,52 +322,6 @@ test("call as the rule's author", async () => {
         first: 1,
         responders: [fixture.space.owner.subject, fixture.member.subject],
     });
-});
-
-test("declare alert rules", async () => {
-    await using fixture = await TestObservability.open();
-
-    // declare an error count rule through the stack
-    await fixture.apply([alertRule], {
-        alertRules: {
-            errors: { title: "Errors", condition: ERROR_COUNT, actions: [{ kind: "notify" }] },
-        },
-    });
-    const rules = await fixture.space.database.select().from(alertRule.table);
-
-    // refuse a declared rule over a type the space serves none of
-    const unserved = { ...ERROR_COUNT, event: { packageId: NOTES.id, type: "page-view" } };
-    const refused = await fixture.submit([alertRule], {
-        alertRules: {
-            pages: { title: "Pages", condition: unserved, actions: [{ kind: "notify" }] },
-        },
-    });
-
-    // write the declared rule with its defaults, and refuse the document declaring the unserved one
-    expect(
-        rules.map(({ title, condition, actions, interval, pending, noData }) => ({
-            title,
-            condition,
-            actions,
-            interval,
-            pending,
-            noData,
-        })),
-    ).toEqual([
-        {
-            title: "Errors",
-            condition: ERROR_COUNT,
-            actions: [{ kind: "notify" }],
-            interval: { minutes: 30 },
-            pending: { seconds: 0 },
-            noData: "ok",
-        },
-    ]);
-    expect(refused).toEqual([
-        "BAD_REQUEST",
-        "EVENTS_TYPE_INVALID",
-        "events type page-view is invalid: unknown to the space",
-    ]);
 });
 
 test("fire after the pending period", async () => {

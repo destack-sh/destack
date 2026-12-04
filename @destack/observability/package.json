@@ -25,7 +25,7 @@
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
         "@destack/social": "workspace:*",
-        "@destack/stack": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",
         "@destack/workflow": "workspace:*"

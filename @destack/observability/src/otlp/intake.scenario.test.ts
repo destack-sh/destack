@@ -1,7 +1,7 @@
 import { BATCH_LIMIT } from "@destack/object";
 import { Digest, present, schema } from "@destack/schema";
 import type { EventFilter } from "@destack/event";
-import stackPackage from "@destack/stack/package";
+import installationPackage from "@destack/installation/package";
 import { ids } from "@destack/machine/test";
 import {
     ACTION_EVENT,
@@ -304,7 +304,7 @@ test("group failures into issues", async () => {
     await fixture.count();
     const notes = await fixture
         .person(fixture.space.owner)
-        .client(stackPackage)
+        .client(installationPackage)
         .installation.get({ scope: ids.space, id: fixture.notes });
     expect({
         opened: {

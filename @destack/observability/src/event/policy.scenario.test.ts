@@ -1,5 +1,6 @@
 import type { EventKind } from "@destack/event";
 import { SettingValue } from "@destack/setting/object";
+import settingPackage from "@destack/setting/package";
 import { ids } from "@destack/machine/test";
 import { expect, test } from "@destack/test";
 import { log, metric, span, visit } from "../object/index.ts";
@@ -18,18 +19,12 @@ test("retain telemetry by setting", async () => {
         visit: await retention(visit.eventKind(), ids.space),
     };
 
-    // keep the space's telemetry for 7 days through its stack
-    const key = `${telemetryRetention.package.id}/${telemetryRetention.name}`;
-    await fixture.apply([], {
-        settings: {
-            [key]: {
-                packageId: telemetryRetention.package.id,
-                name: telemetryRetention.name,
-                mode: "set",
-                value: 7,
-            },
-        },
-    });
+    // keep the space's telemetry for 7 days, as its owner sets it
+    await fixture.space
+        .person(fixture.space.owner)
+        .client(settingPackage)
+        .setting.set({ scope: ids.space, ...telemetryRetention.write(7, {}) });
+    await fixture.space.settle();
 
     // read the defaults, the setting for spans and metric points, and a machine's log at the setting's default
     expect({

@@ -1,4 +1,4 @@
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { through, union } from "@destack/access";
 import { machine, space } from "@destack/account/object";
 import { Histogram } from "@destack/event";

@@ -32,7 +32,7 @@ import {
     present,
     schema,
 } from "@destack/schema";
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { ObjectTypeReference, RequestId } from "@destack/sync";
 import type { WaitOf } from "@destack/workflow";
 import type { Step } from "@destack/workflow/server";

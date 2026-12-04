@@ -1,4 +1,4 @@
-import { installation, installationRevision } from "@destack/stack/object";
+import { installation, installationRevision } from "@destack/installation/object";
 import { space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";

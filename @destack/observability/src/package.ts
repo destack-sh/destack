@@ -1,5 +1,5 @@
 import { defineMount, definePackage } from "@destack/object";
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { ObservabilityError } from "./error/error.ts";
 import {
     action,

@@ -1,4 +1,4 @@
-import { installation, build, installationRevision } from "@destack/stack/object";
+import { installation, build, installationRevision } from "@destack/installation/object";
 import { and, asc, eq, inArray } from "@destack/db";
 import { EventTime } from "@destack/event";
 import type { ObjectStore } from "@destack/object/server";

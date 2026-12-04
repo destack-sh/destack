@@ -3,7 +3,7 @@ import { now } from "@destack/db";
 import { EventTime } from "@destack/event";
 import { implementPackage } from "@destack/object/server";
 import { present, schema } from "@destack/schema";
-import { installationRevision } from "@destack/stack/object";
+import { installationRevision } from "@destack/installation/object";
 import { RequestId, Subject } from "@destack/sync";
 import {
     alert,

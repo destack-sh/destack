@@ -1,4 +1,4 @@
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import { through, union } from "@destack/access";
 import { space } from "@destack/account/object";
 import { defineObject, field } from "@destack/object";

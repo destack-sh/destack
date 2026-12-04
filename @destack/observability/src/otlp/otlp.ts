@@ -1,6 +1,6 @@
 import type { SelectRecord } from "@destack/db";
 import type { ObjectConfiguration, ObjectType } from "@destack/object";
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 import type { ObjectReference } from "@destack/sync";
 import { Digest, type DigestCrypto, type Identifier, schema } from "@destack/schema";
 import { ObservabilityError } from "../error/error.ts";

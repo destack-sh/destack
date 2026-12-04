@@ -12,7 +12,7 @@ import { type TestLog, TestEmitter } from "../test/emitter.ts";
 import { NOTES } from "../test/notes.ts";
 import { EMITTER_ATTRIBUTES, OtlpExport } from "@destack/telemetry/otlp";
 import { OtlpResource } from "./otlp.ts";
-import { installation } from "@destack/stack/object";
+import { installation } from "@destack/installation/object";
 
 /** The time the exports record at: 2027-01-15, in Unix milliseconds. */
 const START = Date.UTC(2027, 0, 15, 12);
