@@ -40,15 +40,6 @@ export const ACTION_PARAMETER = "action";
 /** The query parameter of the open path with the address to open. */
 export const ADDRESS_PARAMETER = "address";
 
-/** The state key of an object's address with the view asked for, and a location's view. */
-export const VIEW_PARAMETER = "view";
-
-/** The state key of a location with the location within its view. */
-export const PATH_PARAMETER = "path";
-
-/** The query parameter of a view's address with the object it opens for, as JSON. */
-export const TARGET_PARAMETER = "target";
-
 /** The query parameter of a view's address with the access token launching it. */
 export const TOKEN_PARAMETER = "token";
 
@@ -92,8 +83,8 @@ const viewContext = schema.object({
     home: schema.string().min(1).exactOptional(),
     /** The computer's device whose local objects the page opens, absent for none. */
     device: schema.string().min(1).exactOptional(),
-    /** The object the view opens for, from its address. */
-    target: ObjectReference.exactOptional(),
+    /** The objects the page's address opens, by the parameter of the screen showing them. */
+    objects: schema.record(schema.string(), ObjectReference),
     /** The universe's origin, whose pages keep the person's account. */
     universe: schema.url(),
     /** The catalogs the page's builds serve, by path below its base. */

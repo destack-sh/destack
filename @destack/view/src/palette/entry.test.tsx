@@ -1,7 +1,7 @@
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { Palette, type PaletteEntry, PaletteFocus } from "./entry.ts";
+import { Palette, type PaletteEntry } from "./entry.ts";
 
 /** The package declaring the tasks and their actions. */
 const TASKS = PackageId.parse("package-019f5530-8000-7000-8000-0000000000a1");
@@ -14,9 +14,6 @@ const WORK = schema.identifier("space").parse("space-019f5530-8000-7000-8000-000
 
 /** The person's home, with notes. */
 const HOME = schema.identifier("space").parse("space-019f5530-8000-7000-8000-0000000000b2");
-
-/** The domain the local machine serves origins under. */
-const DOMAIN = "space.localhost";
 
 /** An action of an installation calling a method of one of its types. */
 function action(
@@ -126,42 +123,3 @@ test("offer every source's entries", () => {
         ["Complete task", "Archive project", "Archive note", "Archive journal note", "Notes"],
     ]);
 });
-
-test("read a window's location", () => {
-    const note = { packageId: NOTES, type: "note", scope: HOME, id: "note-1" };
-    const json = encodeURIComponent(JSON.stringify(note));
-
-    expect([
-        PaletteFocus.of(null, HOME, DOMAIN),
-        PaletteFocus.of("http://notes--home--ada.space.localhost:4000/home", HOME, DOMAIN),
-        PaletteFocus.of(
-            `http://notes--home--ada.space.localhost:4000/home?target=${json}`,
-            HOME,
-            DOMAIN,
-        ),
-    ]).toEqual([
-        { objects: [] },
-        { space: HOME, installation: "notes", objects: [] },
-        { space: HOME, installation: "notes", objects: [note] },
-    ]);
-
-    // refuse a location the machine never writes
-    expect(
-        ["not a location", "http://notes--home--ada.space.localhost:4000/home?target=%7B"].map(
-            (location) => thrown(() => PaletteFocus.of(location, HOME, DOMAIN)),
-        ),
-    ).toEqual([
-        ["TypeError", "Invalid URL"],
-        ["SyntaxError", "JSON Parse error: Expected '}'"],
-    ]);
-});
-
-/** Read the name and message of what a read throws, refusing a read that returns. */
-function thrown(read: () => unknown): readonly [string, string] {
-    try {
-        read();
-    } catch (error) {
-        return error instanceof Error ? [error.name, error.message] : ["", String(error)];
-    }
-    throw new TypeError("the read returned");
-}

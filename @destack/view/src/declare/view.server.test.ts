@@ -32,10 +32,9 @@ test("describe a static view lazily", () => {
     expect(describeView(view)).toEqual({
         name: "site",
         title: view.title,
-        presents: [],
+        screens: [],
         opens: [],
         categories: [],
-        links: [],
         audience: "person",
         packages: [],
         render: { mode: "static", origin: "https://example.test", hydrate: "page" },

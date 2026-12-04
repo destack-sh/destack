@@ -1,0 +1,164 @@
+import { isServer } from "@solidjs/web";
+import { present, schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
+import { type Accessor, createMemo, createSignal, onCleanup } from "solid-js";
+import { ViewScreen } from "@destack/package/manifest";
+import type { Screen, ScreenArguments, ScreenParameters, View } from "../declare/view.ts";
+import { ViewError } from "../error/error.ts";
+import { useEnvironment, useMount } from "../page/context.ts";
+
+/** What a history entry keeps of its location: the objects its address opens, by parameter. */
+const EntryState = schema.object({
+    /** The objects, by the parameter of the screen showing them. */
+    objects: schema.record(schema.string(), ObjectReference),
+});
+
+/** What a view's page shows: its path, the screen reading it, its values, and the view's state. */
+export interface ViewLocation<State extends schema.Object> {
+    /** The path below the view, such as `/blog/hello`. */
+    readonly path: string;
+    /** The screen. */
+    readonly screen: Screen;
+    /** The values of the screen's parameters. */
+    readonly parameters: Readonly<Record<string, unknown>>;
+    /** The view's own state. */
+    readonly state: schema.Output<State>;
+}
+
+/** Where to go: another screen and its parameters, other state, or both. */
+export type ViewDestination<State extends schema.Object, Declared extends ScreenParameters> = {
+    /** The state to change, over the current state on the same screen, else over its defaults. */
+    readonly state?: Partial<schema.Output<State>>;
+} & (
+    | {
+          /** The screen, the current one when absent. */
+          readonly screen?: undefined;
+          /** The parameters to change on the current screen. */
+          readonly parameters?: Readonly<Record<string, unknown>>;
+      }
+    | {
+          /** The screen. */
+          readonly screen: Screen<Declared>;
+          /** The arguments of its parameters, an object's row writing its key. */
+          readonly parameters: ScreenArguments<Declared>;
+      }
+);
+
+/** How a move goes through history: a step back can undo, or one replacing the current entry. */
+export interface NavigateOptions {
+    /** Add an entry or replace the current one; other parameters add one, other state replaces. */
+    readonly history?: "push" | "replace";
+}
+
+/** Move a view's page to another location, or write the address of one. */
+export interface Navigate<State extends schema.Object> {
+    /** Move the page to a destination. */
+    <Declared extends ScreenParameters>(
+        destination: ViewDestination<State, Declared>,
+        options?: NavigateOptions,
+    ): void;
+    /** Write the address of a destination below the page's origin. */
+    readonly href: <Declared extends ScreenParameters>(
+        destination: ViewDestination<State, Declared>,
+    ) => string;
+}
+
+/** Follow what a view's page shows, as its address and history say, and move it. */
+export function useLocation<State extends schema.Object>(
+    view: View<State>,
+): [Accessor<ViewLocation<State>>, Navigate<State>] {
+    // read paths below the view's root: a site's origin, or the view's path under its installation
+    const { navigation } = useEnvironment();
+    const mount = view.render.mode === "static" ? null : useMount();
+    const opened = mount === null ? {} : mount.context.objects;
+    const root = mount === null ? "" : `${mount.context.base}/${mount.context.view}`;
+    const below = (pathname: string): string => {
+        // read the path below the root, the start at the installation's own root, which opens its main view
+        if (pathname === root || pathname.startsWith(`${root}/`)) {
+            return pathname.slice(root.length) || "/";
+        } else if (mount !== null && pathname === `${mount.context.base}/`) {
+            return "/";
+        } else {
+            throw ViewError.of("LOCATION_BROKEN", `path '${pathname}' is not below '${root}'`);
+        }
+    };
+    const read = (url: string, state: unknown): ViewLocation<State> => {
+        // take the entry's objects, the opened ones for an entry without any
+        const kept = EntryState.safeParse(state);
+        const objects = kept.success ? kept.data.objects : opened;
+        const address = new URL(url);
+        const path = below(address.pathname);
+
+        // show the first screen that reads the path
+        for (const screen of view.screens) {
+            const parameters = screen.read(path, objects);
+            if (parameters !== null) {
+                const texts = Object.fromEntries(address.searchParams);
+
+                return { path, screen, parameters, state: view.readState(texts) };
+            }
+        }
+        throw ViewError.of(
+            "SCREEN_NOT_FOUND",
+            `screen of '${path}' in view '${view.name}' not found`,
+        );
+    };
+
+    // follow each history entry in the browser, and the requested one on the server
+    const [entry, setEntry] = createSignal(navigation.currentEntry, { ownedWrite: true });
+    if (!isServer) {
+        const subscription = navigation.on((next) => setEntry(next));
+        onCleanup(() => subscription[Symbol.dispose]());
+    }
+    const location = createMemo(() => read(entry().url, entry().state));
+
+    // write a destination's address and the objects its entry keeps
+    const locate = <Declared extends ScreenParameters>(
+        destination: ViewDestination<State, Declared>,
+    ) => {
+        // take the destination's texts and objects over the current ones on the same screen
+        const current = location();
+        const screen: Screen = destination.screen ?? current.screen;
+        const isSameScreen = screen === current.screen;
+        const given = destination.parameters ?? {};
+        const kept = isSameScreen
+            ? present(ViewScreen.match(screen, current.path), "the path")
+            : {};
+        const texts = { ...kept, ...screen.texts(given) };
+        const objects = {
+            ...(isSameScreen ? screen.objects(current.parameters) : {}),
+            ...screen.objects(given),
+        };
+
+        // take its state over the current state on the same screen, else over the defaults
+        const base = isSameScreen ? current.state : view.state.parse({});
+        const state = view.writeState({ ...base, ...destination.state });
+        const query = new URLSearchParams(state).toString();
+        const path = `${root}${ViewScreen.write(screen, texts)}`;
+
+        return {
+            href: query === "" ? path : `${path}?${query}`,
+            objects,
+            isSameParameters: isSameScreen && JSON.stringify(texts) === JSON.stringify(kept),
+        };
+    };
+
+    // move to a destination, adding an entry for other parameters and replacing it for other state
+    const move = <Declared extends ScreenParameters>(
+        destination: ViewDestination<State, Declared>,
+        options: NavigateOptions = {},
+    ) => {
+        if (isServer) {
+            throw ViewError.of("LOCATION_BROKEN", "a page moves in the browser only");
+        }
+        const { href, objects, isSameParameters } = locate(destination);
+        const history = options.history ?? (isSameParameters ? "replace" : "push");
+        navigation.navigate(href, { history, state: { objects } });
+    };
+    const navigate = Object.assign(move, {
+        href: <Declared extends ScreenParameters>(destination: ViewDestination<State, Declared>) =>
+            locate(destination).href,
+    });
+
+    return [location, navigate];
+}

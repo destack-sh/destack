@@ -5,9 +5,10 @@ import { PackageVersion, PackageId } from "@destack/package";
 import { account, space } from "@destack/account/object";
 import { describeView } from "../inspect/index.ts";
 import { Package } from "@destack/object";
-import { defineView, type View } from "./view.ts";
+import { defineScreen, defineView, type View } from "./view.ts";
 import { Failure } from "@destack/error";
 import { argument, plural, t } from "@destack/locale";
+import { schema } from "@destack/schema";
 
 /** The declaring package. */
 const notes = PackageVersion.parse({
@@ -23,6 +24,19 @@ const note = defineObject({
     title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
     scope: space,
     fields: {},
+    access: {
+        permissions: { read: none() },
+    },
+});
+
+/** The pages of a space, addressed by their slug. */
+const page = defineObject({
+    name: "page",
+    plural: "pages",
+    title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+    scope: space,
+    key: "slug",
+    fields: { slug: field.string() },
     access: {
         permissions: { read: none() },
     },
@@ -71,15 +85,19 @@ const card = defineObject({
 test("describe a view without loading it", () => {
     // declare a view of notes calling a package, whose component never loads
     const counter = Package.of(notes, {});
-    const pinned = t`Pinned`;
     const view = defineView(
         {
             name: "notes",
             title: t`Notes`,
             objects: [note],
-            presents: [{ object: note, priority: "default" }],
+            screens: [
+                defineScreen("/", { component: () => Promise.reject(new Error("loaded")) }),
+                defineScreen("/:note", {
+                    parameters: { note },
+                    component: () => Promise.reject(new Error("loaded")),
+                }),
+            ],
             categories: ["home"],
-            links: [{ path: "/?view=pinned", title: pinned }],
             audience: "person",
             packages: [counter],
             component: () => Promise.reject(new Error("loaded")),
@@ -87,22 +105,48 @@ test("describe a view without loading it", () => {
         { package: notes },
     );
 
-    // describe the name, presented types, categories, places, packages and the client mode it renders in by default, and keep the package and opened types
+    // describe the name, screens, categories, packages and the client mode it renders in by default, and keep the package and opened types
     expect([view.package, view.objects, describeView(view)]).toEqual([
         notes,
         [note],
         {
             name: "notes",
             title: view.title,
-            presents: [{ packageId: note.package.id, type: "note", priority: "default" }],
+            screens: [
+                { path: "/", objects: {}, priority: "default" },
+                {
+                    path: "/:note",
+                    objects: { note: { packageId: note.package.id, type: "note" } },
+                    priority: "default",
+                },
+            ],
             opens: [{ packageId: note.package.id, type: "note" }],
             categories: ["home"],
-            links: [{ path: "/?view=pinned", title: pinned }],
             audience: "person",
             packages: [notes.id],
             render: { mode: "client" },
         },
     ]);
+});
+
+test("write screen arguments as path texts and references", () => {
+    // declare a screen of a page, a note and a filter
+    const screen = defineScreen("/:page/:note/:filter", {
+        parameters: { page, note, filter: schema.object({ tag: schema.string() }) },
+        component: async () => ({ default: () => <p /> }),
+    });
+    const scope = "space-019f7480-0000-7000-8000-000000000002";
+    const row = { scope, id: "page-019f7480-0000-7000-8000-000000000003", slug: "groceries" };
+    const shown = note.reference(scope, "note-019f7480-0000-7000-8000-000000000004");
+    const values = { page: row, note: shown, filter: { tag: "home" } };
+
+    // write a keyed row by its key, a reference by its identifier, and other values as JSON
+    expect(screen.texts(values)).toEqual({
+        page: "groceries",
+        note: shown.id,
+        filter: '{"tag":"home"}',
+    });
+    expect(screen.objects(values)).toEqual({ page: page.reference(scope, row.id), note: shown });
 });
 
 test("bind keys to package actions", () => {

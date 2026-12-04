@@ -45,6 +45,7 @@ const CONTEXT: ViewContext = {
     account: "account-ada",
     address: "@example",
     view: "tasks",
+    objects: {},
     build: Digest.parse("a".repeat(64)),
     base: "",
     user: { packageId: tasks.id, type: "anonymous", scope: "universe", id: "anonymous" },

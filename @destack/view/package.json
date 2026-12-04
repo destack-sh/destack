@@ -14,7 +14,6 @@
         "./declare": "./src/declare/index.ts",
         "./error": "./src/error/index.ts",
         "./inspect": "./src/inspect/index.ts",
-        "./router": "./src/router/index.ts",
         "./media": "./src/media/index.ts",
         "./media/asset": "./src/media/asset.ts",
         "./preview": "./src/preview/index.ts",
@@ -105,7 +104,6 @@
         "@fontsource-variable/newsreader": "5.3.0",
         "@fontsource/ibm-plex-mono": "5.3.0",
         "@solidjs/meta": "2.0.0",
-        "@solidjs/router": "2.0.1",
         "@solidjs/signals": "2.0.3",
         "@solidjs/web": "2.0.3",
         "solid-js": "2.0.3"

@@ -205,13 +205,18 @@ test("generate a view's mount", async () => {
         symbol: { package: owner, symbol: { module: "src/view.ts", name: "main" } },
         source: { file: "src/view.ts", line: 0, column: 0 },
         description: {
-            presents: [{ packageId: owner.id, type: "note", priority: "default" }],
+            screens: [
+                {
+                    path: "/:note",
+                    objects: { note: { packageId: owner.id, type: "note" } },
+                    priority: "default",
+                },
+            ],
             opens: [
                 { packageId: owner.id, type: "note" },
                 { packageId: social.id, type: "comment" },
             ],
             categories: ["home"],
-            links: [],
             audience: "person",
             packages: [],
             render: { mode: "client" },
@@ -385,13 +390,18 @@ test("generate a view's mount", async () => {
                     entrypoint: "output/browser/view-main.js",
                     stylesheets: ["output/browser/view-main.css"],
                     sandbox: { camera: {} },
-                    presents: [{ packageId: owner.id, type: "note", priority: "default" }],
+                    screens: [
+                        {
+                            path: "/:note",
+                            objects: { note: { packageId: owner.id, type: "note" } },
+                            priority: "default",
+                        },
+                    ],
                     opens: [
                         { packageId: owner.id, type: "note" },
                         { packageId: social.id, type: "comment" },
                     ],
                     categories: ["home"],
-                    links: [],
                     audience: "person",
                     packages: [],
                     render: { mode: "client" },

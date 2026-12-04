@@ -1,4 +1,3 @@
-import { Place } from "@destack/object";
 import { createSignal } from "solid-js";
 import { hydrate } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
@@ -210,11 +209,7 @@ export async function mount(
             );
             performance.mark(HYDRATED_MARK);
 
-            // act on the object the view opened for, and offer the package's actions and the keyed actions on the types it opens
-            const { target } = context;
-            if (target !== undefined) {
-                actions.provide(() => Place.current(target));
-            }
+            // offer the package's actions and the keyed actions on the types the view opens
             for (const declaration of declared.actions) {
                 const action = view.action(declaration);
                 if (action !== undefined) {

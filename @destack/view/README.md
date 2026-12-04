@@ -11,7 +11,7 @@ A view shows objects to people, and changes as the objects change.
 2. **Live data**: read objects with `useQuery`, and see every change at once.
 3. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
 4. **Actions**: run actions with `handle`, on the objects a part of a page shows.
-5. **Pages**: route between pages with `@destack/view/router`, and set their document, settings and motion.
+5. **Pages**: show screens with `Outlet`, `Link` and `useLocation`, and set the document, settings and motion.
 6. **Frame**: show statuses in the status bar of Home with `defineStatus` and `useStatus`.
 7. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
 
@@ -20,8 +20,8 @@ For example, this is how you declare a notes view that lists notes live.
 ```tsx
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, shareable } from "@destack/object";
-import { useClient, useQuery } from "@destack/view";
-import { defineView } from "@destack/view/declare";
+import { type JSX, Outlet, useClient, useQuery } from "@destack/view";
+import { defineScreen, defineView } from "@destack/view/declare";
 
 // declare a note type
 const note = defineObject({
@@ -41,14 +41,14 @@ function Notes() {
     return <p>{notes().length} notes</p>;
 }
 
-// declare the view, opening and presenting notes
+// declare a view that lists notes
 export const notes = defineView({
     name: "notes",
     title: t`Notes`,
     categories: ["main"],
     objects: [note],
-    presents: [{ object: note, priority: "default" }],
-    component: async () => ({ default: Notes }),
+    screens: [defineScreen("/", { component: async () => ({ default: Notes }) })],
+    component: async () => ({ default: (): JSX.Element => <Outlet view={notes} /> }),
 });
 ```
 
@@ -61,28 +61,24 @@ export const notes = defineView({
 ```ts
 import type { Message } from "@destack/locale";
 import type { ActionKeybindingDefinition, ObjectType, Package } from "@destack/object";
-import type {
-    ViewAudience,
-    ViewCategory,
-    ViewLink,
-    ViewPresentationPriority,
-} from "@destack/package";
+import type { schema } from "@destack/schema";
+import type { ViewAudience, ViewCategory } from "@destack/package";
 import type { Component } from "@destack/view";
-import type { ErrorFallbackProperties, ViewRender } from "@destack/view/declare";
+import type { ErrorFallbackProperties, Screen, ViewRender } from "@destack/view/declare";
 
-interface ViewDefinition {
+interface ViewDefinition<State extends schema.Object> {
     /** The name, unique among the views of the package. */
     name: string;
     /** The title, such as in a window title or a launcher. */
     title: Message;
     /** The object types the view reads and changes. */
     objects?: ObjectType[];
-    /** The object types the view presents, and how strongly. */
-    presents?: { object: ObjectType; priority: ViewPresentationPriority }[];
+    /** The screens of the view, the first matching a path showing it. */
+    screens?: Screen[];
+    /** The view's own state, which its address's query keeps. */
+    state?: State;
     /** The roles of the view, such as `"main"`. */
     categories?: ViewCategory[];
-    /** The places of the view, such as its saved filters. */
-    links?: ViewLink[];
     /** The keys the view binds to the actions of its package. */
     keys?: Record<string, ActionKeybindingDefinition>;
     /** Who the view serves: a signed-in person by default, or anyone. */
@@ -179,15 +175,17 @@ These hooks read the live data of a view.
 
 ```tsx
 import { schema } from "@destack/schema";
-import { useForm } from "@destack/view";
+import { useDraft, useForm } from "@destack/view";
 
 /** Rename the task. */
 declare function rename(title: string): Promise<void>;
 
+const { kept, keep } = useDraft(() => "task-1/title");
 const form = useForm({
     values: () => ({ title: "Plan the launch" }),
     schema: schema.object({ title: schema.string().min(1) }),
     submit: ({ title }) => rename(title),
+    draft: { schema: schema.object({ title: schema.string().exactOptional() }), kept, keep },
 });
 const field = form.field("title");
 ```
@@ -214,6 +212,14 @@ declare class FormField<Value> {
     take(): void;
 }
 ```
+
+Every form keeps its edits in a draft until they are saved.
+A person who leaves the page loses nothing.
+
+| Draft                      | Where it keeps the edits                   |
+| -------------------------- | ------------------------------------------ |
+| `useDraft(key)`            | on all the person's devices, under the key |
+| `FormDraft.memory(schema)` | in the page, for previews and tests        |
 
 ### Actions
 
@@ -340,11 +346,62 @@ The `keybindings` setting rebinds their keys, like `keybindings.json` in VS Code
 
 ### Pages
 
+Each screen has a path pattern below its view, the page shows the first screen that matches its path.
+
+| Pattern       | Path              | Parameters                                  |
+| ------------- | ----------------- | ------------------------------------------- |
+| `/`           | `/`               | none                                        |
+| `/blog/:slug` | `/blog/hello`     | `slug` is `"hello"`                         |
+| `/docs/*path` | `/docs/sync/push` | `path` is `"sync/push"`                     |
+| `/:note`      | `/groceries`      | `note` is the note with the key `groceries` |
+
+`useLocation` gives the current screen, its parameters and the view's state.
+`navigate` moves the page.
+
+```tsx
+import { schema } from "@destack/schema";
+import { useLocation } from "@destack/view";
+import type { Screen, View } from "@destack/view/declare";
+
+/** The state of the notes view: a filter in the query. */
+const NotesState = schema.object({ filter: schema.string().default("") });
+
+declare const notes: View<typeof NotesState>;
+declare const archive: Screen;
+
+const [location, navigate] = useLocation(notes);
+navigate({ screen: archive, parameters: {} });
+navigate({ state: { filter: "draft" } });
+```
+
+Each move adds a history entry _or_ replaces the current one.
+
+| Move                          | History                    |
+| ----------------------------- | -------------------------- |
+| to a screen or new parameters | adds an entry              |
+| to new state alone            | replaces the current entry |
+
+`Outlet` shows the current screen, `Link` is a real anchor that moves the page.
+
+```tsx
+import { Link, Outlet } from "@destack/view";
+import type { Screen, View } from "@destack/view/declare";
+
+declare const notes: View;
+declare const archive: Screen;
+
+<nav>
+    <Link view={notes} to={{ screen: archive, parameters: {} }}>
+        Archive
+    </Link>
+    <Outlet view={notes} />
+</nav>;
+```
+
 Each part of a page has its own module.
 
 | Module                       | What it gives                                                |
 | ---------------------------- | ------------------------------------------------------------ |
-| `@destack/view/router`       | Solid Router, with typed search parameters as in nuqs        |
 | `@destack/view/document`     | fonts, images, metadata and scripts                          |
 | `@destack/view/setting`      | the standard settings, such as `appearance` and `theme`      |
 | `@destack/view/motion`       | view transitions at the timing of the theme                  |
@@ -363,8 +420,8 @@ Home frames the view of each app and draws the space around it.
 | status bar, start | Home  | the statuses of Home, such as the sync and workflows |
 | status bar, end   | app   | the statuses of the app                              |
 
-A package declares each kind of status it shows with `defineStatus`.
-`useStatus` shows the status while its component is mounted, and updates it as it changes.
+`defineStatus` declares a kind of status.
+`useStatus` shows the status while its component is mounted and its content is defined.
 
 ```tsx
 import { t } from "@destack/locale";
@@ -374,7 +431,7 @@ declare const count: () => number;
 
 export const selection = defineStatus({ name: "selection", title: t`Selection`, priority: 20 });
 
-useStatus(selection, () => ({ text: `${count()} selected` }));
+useStatus(selection, () => (count() === 0 ? undefined : { text: `${count()} selected` }));
 ```
 
 The bar shows the statuses of the highest `priority` that fit, and a right click on it hides or shows each one.
@@ -403,8 +460,14 @@ Home and a framed view talk over a `MessageChannel` of their own, which the view
 
 ### Scenarios
 
-`viewInteraction` adds the steps of a page to the general steps of a scenario, such as `wait`.
-A step finds its element by role and name, and its checks read the page after it.
+A scenario plays a component or a view, starting wherever its `set` step puts it.
+
+| Scenario of | Start                                        |
+| ----------- | -------------------------------------------- |
+| component   | the component's properties                   |
+| view        | the path below the view and the view's state |
+
+This scenario clicks a counter's button and checks that it counts one.
 
 ```tsx
 import { t } from "@destack/locale";
@@ -430,7 +493,30 @@ export const counterAdd = defineScenario({
 });
 ```
 
-Each step does what a person does.
+This scenario opens the groceries note with the draft filter.
+
+```tsx
+import { t } from "@destack/locale";
+import { defineScenario } from "@destack/scenario";
+import type { View } from "@destack/view/declare";
+import { viewInteraction } from "@destack/view/scenario";
+import { schema } from "@destack/schema";
+
+/** The state of the notes view: a filter in the query. */
+const NotesState = schema.object({ filter: schema.string().default("") });
+
+declare const notes: View<typeof NotesState>;
+
+export const notesGroceries = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "groceries",
+    description: t`Open the groceries note with the draft filter.`,
+    when: [{ set: { path: "/groceries", state: { filter: "draft" } } }],
+});
+```
+
+With `viewInteraction`, a scenario clicks, types and moves the pointer the way a person does.
 
 | Step          | What it does                       |
 | ------------- | ---------------------------------- |
@@ -478,31 +564,30 @@ export const site = defineView({
 ### Edit values with a form
 
 `useForm` edits values, checks them with a schema and passes them to `submit`.
-`useBlocker` stops navigation while the form has unsaved edits.
+`useDraft` keeps the unsaved edits on all the person's devices.
 
 ```tsx
 import { schema } from "@destack/schema";
-import { Show, useForm } from "@destack/view";
-import { useBlocker } from "@destack/view/router";
+import { Show, useDraft, useForm } from "@destack/view";
 
 /** A note's title. */
 const Title = schema.object({ title: schema.string().min(1).max(20) });
 
-/** Rename a note, asking before leaving with unsaved edits. */
+/** Rename a note, and keep its unsaved edits on all the person's devices. */
 export function RenameNote(properties: {
+    readonly id: string;
     readonly title: string;
     readonly rename: (title: string) => Promise<void>;
 }) {
-    // edit the title, submitted on save
+    // edit the title, kept as a draft until it is saved
+    const { kept, keep } = useDraft(() => `${properties.id}/title`);
     const form = useForm({
         values: () => ({ title: properties.title }),
         schema: Title,
         submit: ({ title }) => properties.rename(title),
+        draft: { schema: schema.object({ title: schema.string().exactOptional() }), kept, keep },
     });
     const title = form.field("title");
-
-    // hold navigation while edits are unsaved
-    const blocker = useBlocker(() => form.isEdited());
 
     return (
         <form onSubmit={(event) => (event.preventDefault(), form.submit())}>
@@ -522,37 +607,8 @@ export function RenameNote(properties: {
                     </button>
                 )}
             </Show>
-            <Show when={blocker.state() === "blocked"}>
-                <button type="button" onClick={blocker.proceed}>
-                    Leave without saving
-                </button>
-            </Show>
         </form>
     );
-}
-```
-
-### Keep a form's edits as a draft
-
-`useDraft` keeps the unsaved edits of a form under a key, on all devices of the person.
-
-```tsx
-import { schema } from "@destack/schema";
-import { useDraft, useForm } from "@destack/view";
-
-/** A note's title. */
-const Title = schema.object({ title: schema.string().min(1).max(20) });
-
-/** Edit a note's title, its unsaved edits kept on all the person's devices. */
-export function useTitle(id: string, title: string, rename: (title: string) => Promise<void>) {
-    const { kept, keep } = useDraft(() => `${id}/title`);
-
-    return useForm({
-        values: () => ({ title }),
-        schema: Title,
-        submit: (values) => rename(values.title),
-        draft: { schema: schema.object({ title: schema.string().exactOptional() }), kept, keep },
-    });
 }
 ```
 
@@ -646,19 +702,45 @@ export function Analytics() {
 }
 ```
 
-### Keep state in the address
+### Open a note by its address
 
-`useQueryState` keeps a value in the search parameters.
+A screen can show an object such as a note, and the note's address then ends in its key, like `/notes/groceries`.
 
 ```tsx
-import { parseAsInteger, useQueryState } from "@destack/view/router";
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, field } from "@destack/object";
+import type { ObjectReference } from "@destack/sync";
+import { type JSX, Outlet } from "@destack/view";
+import { defineScreen, defineView } from "@destack/view/declare";
 
-/** Show the page number kept in the address. */
-export function Pages() {
-    const [page, setPage] = useQueryState("page", parseAsInteger.withDefault(1));
+// declare a note type
+const note = defineObject({
+    name: "note",
+    plural: "notes",
+    title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+    container: "scope",
+    key: "slug",
+    fields: { slug: field.string(), title: field.string() },
+});
 
-    return <p>page {page()}</p>;
+/** Show a note. */
+function Note(properties: { readonly parameters: { readonly note: ObjectReference } }) {
+    return <p>{properties.parameters.note.id}</p>;
 }
+
+// show a note at its key, such as /notes/groceries
+export const notes = defineView({
+    name: "notes",
+    title: t`Notes`,
+    objects: [note],
+    screens: [
+        defineScreen("/:note", {
+            parameters: { note },
+            component: async () => ({ default: Note }),
+        }),
+    ],
+    component: async () => ({ default: (): JSX.Element => <Outlet view={notes} /> }),
+});
 ```
 
 ### Change a person's setting

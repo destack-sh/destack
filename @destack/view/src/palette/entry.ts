@@ -1,10 +1,8 @@
 import { Search } from "@destack/db";
-import { InstallationOrigin } from "@destack/account/address";
 import { DeclarationName, PackageId } from "@destack/package";
 import { type Identifier, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { Shortcut } from "@destack/locale";
-import { TARGET_PARAMETER } from "../declare/context.ts";
 
 /** How much higher an entry ranks for the focused window. */
 const BOOSTS = { space: 0.25, installation: 0.5, object: 1 } as const;
@@ -117,31 +115,6 @@ const paletteFocus = schema.object({
 
 /** What the window the palette opens over shows. */
 export const PaletteFocus = Object.assign(paletteFocus, {
-    /** Read what a window shows in a space from its location under a domain. */
-    of(
-        location: string | null,
-        space: Identifier<"space">,
-        domain: string,
-    ): schema.Infer<typeof paletteFocus> {
-        // read nothing from a window showing no location yet
-        if (location === null) {
-            return { objects: [] };
-        }
-        const url = new URL(location);
-
-        // read the installation of its origin
-        const origin = InstallationOrigin.parse(url.hostname, domain);
-
-        // read the object the view opens for
-        const object = readReference(url.searchParams.get(TARGET_PARAMETER));
-
-        return {
-            space,
-            ...(origin === undefined ? {} : { installation: DeclarationName.parse(origin.name) }),
-            objects: object === undefined ? [] : [object],
-        };
-    },
-
     /** List the identifiers of the focused objects an action's call acts on, those of its type. */
     ids(focus: schema.Infer<typeof paletteFocus>, call: ActionCallEntry): string[] {
         return focus.objects
@@ -249,8 +222,3 @@ export type SpaceEntry = Extract<PaletteEntry, { readonly kind: "space" }>;
 
 /** An object opened lately the palette offers. */
 export type ObjectEntry = Extract<PaletteEntry, { readonly kind: "object" }>;
-
-/** Read an object reference written as JSON, absent for none. */
-function readReference(json: string | null): ObjectReference | undefined {
-    return json === null ? undefined : ObjectReference.parse(JSON.parse(json));
-}

@@ -1,20 +1,21 @@
 import { expect, onTestFinished, test, vi } from "@destack/test";
+import type { JSX } from "@solidjs/web";
 import type { Environment } from "@destack/environment";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { testHost } from "@destack/test/host";
 import { t } from "@destack/locale";
 import { PackageId, PackageVersion } from "@destack/package";
-import { Digest, present } from "@destack/schema";
+import { Digest, present, schema } from "@destack/schema";
 import type { ViewContext } from "../declare/context.ts";
-import { defineView } from "../declare/view.ts";
+import { defineScreen, defineView } from "../declare/view.ts";
 import { none } from "@destack/access";
 import { defineObject, field, ObjectType } from "@destack/object";
 import { useClient, useQuery } from "../scope/index.ts";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type ObjectReplica, ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { createRouter, defineRoutes } from "../router/index.ts";
-import { httpStatus } from "../solid/component.ts";
+import { Outlet } from "../location/index.ts";
+import { createComponent, httpStatus } from "../solid/component.ts";
 import { Site } from "../declare/site.ts";
 import { siteEndpoints } from "./metadata/index.ts";
 import { ViewServer } from "./server.ts";
@@ -46,6 +47,7 @@ const CONTEXT: ViewContext = {
     account: "account-ada",
     address: "@example",
     view: "tasks",
+    objects: {},
     build: Digest.parse("a".repeat(64)),
     base: "",
     user: { packageId: tasks.id, type: "anonymous", scope: "universe", id: "anonymous" },
@@ -61,21 +63,22 @@ const site = defineView(
     {
         name: "site",
         title: t`Site`,
-        component: async () => ({
-            default: createRouter({
-                routes: defineRoutes([
-                    { path: "/", component: () => "Home" },
-                    { path: "/about", component: () => "About" },
-                    {
-                        path: "*path",
-                        component: () => {
-                            httpStatus(404);
+        screens: [
+            defineScreen("/", { component: async () => ({ default: () => "Home" }) }),
+            defineScreen("/about", { component: async () => ({ default: () => "About" }) }),
+            defineScreen("/*path", {
+                parameters: { path: schema.string() },
+                component: async () => ({
+                    default: () => {
+                        httpStatus(404);
 
-                            return "Missing";
-                        },
+                        return "Missing";
                     },
-                ]),
+                }),
             }),
+        ],
+        component: async () => ({
+            default: (): JSX.Element => createComponent(Outlet, { view: site }),
         }),
         render: {
             mode: "static",

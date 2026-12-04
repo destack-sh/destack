@@ -188,6 +188,7 @@ class PreviewPage {
             account: SPACE,
             address: PREVIEW_ADDRESS,
             view: PREVIEW_VIEW,
+            objects: {},
             build: image.root,
             base: "",
             user: Caller.anonymous().subject,

@@ -8,14 +8,9 @@ export function describeView(view: View): ViewDeclaration {
     return {
         name: view.name,
         title: view.title,
-        presents: view.presents.map(({ object, priority }) => ({
-            packageId: object.package.id,
-            type: object.name,
-            priority,
-        })),
+        screens: view.screens.map((screen) => screen.describe()),
         opens: view.objects.map((object) => ({ packageId: object.package.id, type: object.name })),
         categories: [...view.categories],
-        links: [...view.links],
         audience: view.audience,
         packages: view.packages.map((handle) => handle.id),
         render: renderedOf(view),
@@ -34,14 +29,16 @@ function renderedOf(view: View): schema.Infer<typeof ViewRender.declaration> {
     return { mode: "static", origin: render.origin, hydrate: render.hydrate ?? "page" };
 }
 
-/** Present each object type a view presents. */
+/** Relate a view to each object type its screens show. */
 export function viewSymbols(view: View): graph.MemberSymbol[] {
     return schema.array(graph.MemberSymbol).parse([
         {
-            relationships: view.presents.map(({ object }) => ({
-                kind: "presents",
-                symbol: { packageId: object.package.id, kind: "object", name: object.name },
-            })),
+            relationships: view.screens
+                .flatMap((screen) => Object.values(screen.describe().objects))
+                .map((object) => ({
+                    kind: "opens",
+                    symbol: { packageId: object.packageId, kind: "object", name: object.type },
+                })),
         },
     ]);
 }

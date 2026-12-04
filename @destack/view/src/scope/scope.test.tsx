@@ -78,6 +78,7 @@ const CONTEXT = {
     account: "account-01996ab0-0000-7000-8000-000000000002",
     address: "@example",
     view: "cards",
+    objects: {},
     build: Digest.parse("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
     base: "",
     universe: "https://destack.app",

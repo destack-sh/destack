@@ -47,7 +47,7 @@ import { createIntervalCounter, createPolled, createTimer } from "./timer.ts";
 import { createDropzone, createFilePicker } from "./upload.ts";
 import { createVibrate } from "./vibrate.ts";
 import { createVideo, createVideoFrameCallback } from "./video.ts";
-import { createPageLeaveBlocker } from "../router/leave.ts";
+import { createPageLeaveBlocker } from "../location/leave.ts";
 
 /** The element a fixture's ref receives once rendered, none on the server. */
 let element: HTMLElement | undefined;

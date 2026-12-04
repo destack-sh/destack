@@ -15,16 +15,17 @@ export const ViewError = defineErrorFamily({
         OBJECT_INVALID: {},
         PAGE_INVALID: {},
         PRERENDER_INVALID: {},
-        QUERY_VALUE_INVALID: {},
         RENDER_INVALID: {},
         RESPONSE_INVALID: {},
         ROUTE_INVALID: {},
+        SCREEN_INVALID: {},
         SECURITY_LIFETIME_INVALID: {},
         SERVER_FUNCTION_INVALID: {},
         SETTING_SCOPE_INVALID: {},
         SOURCE_INVALID: {},
         TYPE_INVALID: {},
         VIEW_INVALID: {},
+        SCREEN_NOT_FOUND: {},
         VIEW_NOT_FOUND: {},
 
         // required
@@ -55,7 +56,7 @@ export const ViewError = defineErrorFamily({
         PRERENDER_UNREACHABLE: {},
 
         // broken
-        PAGE_ADDRESS_BROKEN: {},
+        LOCATION_BROKEN: {},
         PAGE_CONTEXT_BROKEN: {},
     },
 });

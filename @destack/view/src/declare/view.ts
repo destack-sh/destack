@@ -8,19 +8,19 @@ import {
     type ViewAudience,
     type ViewCategory,
     ViewDescription,
-    type ViewLink,
-    type ViewPresentationPriority,
+    ViewScreen,
+    type ViewScreenPriority,
 } from "@destack/package/manifest";
 import {
     Action,
     ActionKeybinding,
     type ActionKeybindingDefinition,
-    type ObjectType,
+    ObjectType,
 } from "@destack/object";
 import { draft, type Package, RelationGraph } from "@destack/object";
-import type { ObjectTypeReference } from "@destack/sync";
+import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import type { ActionDeclaration } from "../palette/keybinding.ts";
-import type { Component } from "solid-js";
+import { type Component, createContext } from "solid-js";
 import { Failure } from "@destack/error";
 import { createComponent, isServer } from "../solid/component.ts";
 import { Errored, Loading } from "../solid/flow.ts";
@@ -104,20 +104,20 @@ export interface EndpointContext {
     readonly environment: Environment;
 }
 
-/** A view as its package defines it. */
-export interface ViewDefinition {
+/** A view as its package defines it, with the schema of its own state. */
+export interface ViewDefinition<State extends schema.Object = schema.Object> {
     /** The name, unique among the package's views. */
     readonly name: string;
     /** The view's name as people read it, such as in a window's title or a launcher. */
     readonly title: Message;
     /** The object types the view reads and changes, wherever its context opens them. */
     readonly objects?: readonly ObjectType[];
-    /** The object types the view presents, and how strongly. */
-    readonly presents?: readonly Presentation[];
+    /** The view's screens, the first matching a path showing it. */
+    readonly screens?: readonly Screen[];
+    /** The view's own state, which its address's query writes. */
+    readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
     readonly categories?: readonly ViewCategory[];
-    /** The view's places, which hosts list in their navigation, such as its saved filters. */
-    readonly links?: readonly ViewLink[];
     /** The keys the view binds to its package's actions, by action name, over each action's own. */
     readonly keys?: Readonly<Record<string, ActionKeybindingDefinition>>;
     /** Who the view serves: a signed-in person by default, or anyone. */
@@ -150,16 +150,204 @@ export interface ViewFallbacks {
     readonly error: Component<ErrorFallbackProperties>;
 }
 
-/** An object type a view presents: the one it opens by default, or one offered beside it. */
-export interface Presentation {
-    /** The presented object type, among the view's objects. */
-    readonly object: ObjectType;
-    /** How strongly the view presents it. */
-    readonly priority: ViewPresentationPriority;
+/** The parameters of a screen's path: a schema reads a text parameter, an object type an object. */
+export type ScreenParameters = Readonly<Record<string, schema.Schema | ObjectType>>;
+
+/** The values of a screen's parameters: an object type's as a reference, a schema's as it reads. */
+export type ScreenValues<Declared extends ScreenParameters> = {
+    readonly [Name in keyof Declared]: Declared[Name] extends ObjectType
+        ? ObjectReference
+        : Declared[Name] extends schema.Schema
+          ? schema.Output<Declared[Name]>
+          : never;
+};
+
+/** An object a screen's parameter takes: a reference, or a row whose key its address writes. */
+export const ScreenObject = schema.looseObject({
+    /** The object's scope. */
+    scope: schema.string().min(1),
+    /** The object's identifier. */
+    id: schema.string().min(1),
+});
+/** An object a screen's parameter takes. */
+export type ScreenObject = schema.Infer<typeof ScreenObject>;
+
+/** The arguments of a screen's parameters: an object for an object type, else its value. */
+export type ScreenArguments<Declared extends ScreenParameters> = {
+    readonly [Name in keyof Declared]: Declared[Name] extends ObjectType
+        ? ScreenObject
+        : Declared[Name] extends schema.Schema
+          ? schema.Output<Declared[Name]>
+          : never;
+};
+
+/** The names of the parameters of a path pattern, such as `slug` of `/blog/:slug`. */
+export type PathParameters<Path extends string> =
+    Path extends `${string}:${infer Name}/${infer Rest}`
+        ? Name | PathParameters<`/${Rest}`>
+        : Path extends `${string}:${infer Name}`
+          ? Name
+          : Path extends `${string}*${infer Name}`
+            ? Name
+            : never;
+
+/** A screen as a view defines it: its parameters' schemas or types, priority and component. */
+export type ScreenDefinition<Path extends string, Declared extends ScreenParameters> = {
+    /** How strongly the view shows the screen's objects, as its default screen by default. */
+    readonly priority?: ViewScreenPriority;
+    /** Load the module whose default export shows the screen's parameters. */
+    readonly component: () => Promise<{
+        readonly default: Component<ScreenProperties<Declared>>;
+    }>;
+} & ([PathParameters<Path>] extends [never]
+    ? { readonly parameters?: Record<string, never> }
+    : { readonly parameters: Declared & Record<PathParameters<Path>, schema.Schema | ObjectType> });
+
+/** What a screen shows. */
+export interface ScreenProperties<Declared extends ScreenParameters = ScreenParameters> {
+    /** The values of its parameters. */
+    readonly parameters: ScreenValues<Declared>;
 }
 
+/** A screen of a view: a path pattern below it, its parameters, and the component showing them. */
+export class Screen<Declared extends ScreenParameters = ScreenParameters> {
+    /** The path pattern, such as `/`, `/blog/:slug`, `/docs/*path` or `/:task`. */
+    readonly path: string;
+    /** The schema or object type of each parameter. */
+    readonly parameters: Declared;
+    /** How strongly the view shows the screen's objects. */
+    readonly priority: ViewScreenPriority;
+    /** Load the module whose default export shows the parameters, as `defineScreen` typed it. */
+    readonly component: () => Promise<{ readonly default: Component<never> }>;
+
+    /** Create a screen from its path, parameters, priority and component. */
+    constructor(
+        path: string,
+        parameters: Declared,
+        priority: ViewScreenPriority,
+        component: Screen<Declared>["component"],
+    ) {
+        // copy the definition
+        this.path = path;
+        this.parameters = parameters;
+        this.priority = priority;
+        this.component = component;
+    }
+
+    /** Describe the screen as manifests do: its path, object parameters' types and priority. */
+    describe(): ViewScreen {
+        // list the object types of the parameters taking objects
+        const objects = Object.entries(this.parameters).flatMap(([name, parameter]) =>
+            parameter instanceof ObjectType
+                ? [[name, { packageId: parameter.package.id, type: parameter.name }] as const]
+                : [],
+        );
+
+        return { path: this.path, objects: Object.fromEntries(objects), priority: this.priority };
+    }
+
+    /** Read the parameters of a path below the view, null when the screen misses it. */
+    read(
+        path: string,
+        objects: Readonly<Record<string, ObjectReference>>,
+    ): Readonly<Record<string, unknown>> | null {
+        // match the pattern
+        const texts = ViewScreen.match(this, path);
+        if (texts === null) {
+            return null;
+        }
+
+        // take each object parameter's reference of its type, missing the path without one
+        const values: Record<string, unknown> = {};
+        for (const [name, parameter] of Object.entries(this.parameters)) {
+            const text = present(texts[name], `the parameter '${name}' of '${this.path}'`);
+            if (parameter instanceof ObjectType) {
+                const object = objects[name];
+                const isOfType =
+                    object?.packageId === parameter.package.id && object.type === parameter.name;
+                if (!isOfType) {
+                    return null;
+                }
+                values[name] = object;
+            }
+            // read a text as itself where the schema takes it, else as JSON
+            else {
+                values[name] = parameter.parse(
+                    parameter.safeParse(text).success ? text : JSON.parse(text),
+                );
+            }
+        }
+
+        return values;
+    }
+
+    /** Write the arguments as path texts: an object's address, a text itself, else JSON. */
+    texts(values: Readonly<Record<string, unknown>>): Record<string, string> {
+        return Object.fromEntries(
+            Object.entries(values).map(([name, value]) => {
+                // write an object by its key, else its identifier
+                const parameter = this.parameters[name];
+                if (parameter instanceof ObjectType) {
+                    return [name, parameter.address(ScreenObject.parse(value))];
+                }
+                // write a text as itself
+                else if (typeof value === "string") {
+                    return [name, value];
+                }
+                // write any other value as JSON
+                else {
+                    return [name, JSON.stringify(value)];
+                }
+            }),
+        );
+    }
+
+    /** Reference the objects among the arguments, by parameter. */
+    objects(values: Readonly<Record<string, unknown>>): Record<string, ObjectReference> {
+        return Object.fromEntries(
+            Object.entries(values).flatMap(([name, value]) => {
+                // reference an object argument by its type, and skip the others
+                const parameter = this.parameters[name];
+                if (!(parameter instanceof ObjectType)) {
+                    return [];
+                }
+                const { scope, id } = ScreenObject.parse(value);
+
+                return [[name, parameter.reference(scope, id)]];
+            }),
+        );
+    }
+}
+
+/** Declare a screen of a view: a path pattern below the view, its parameters and its component. */
+export function defineScreen<
+    const Path extends `/${string}`,
+    const Declared extends ScreenParameters = {},
+>(path: Path, definition: ScreenDefinition<Path, Declared>): Screen<Declared> {
+    // require the pattern's parameters and the declared ones to be the same
+    ViewScreen.shape.path.parse(path);
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a path without parameters declares the empty parameters
+    const parameters = (definition.parameters ?? {}) as Declared;
+    const named = ViewScreen.names({ path }).toSorted();
+    const declared = Object.keys(parameters).toSorted();
+    if (named.join() !== declared.join()) {
+        throw ViewError.of(
+            "SCREEN_INVALID",
+            `screen '${path}' is invalid: has parameters '${named.join(", ")}' but declares '${declared.join(", ")}'`,
+        );
+    }
+
+    return new Screen(path, parameters, definition.priority ?? "default", definition.component);
+}
+
+/** The components of the mounted view's screens, which the view loads with its root. */
+export const ScreensContext = createContext<ReadonlyMap<Screen, Component<never>>>(new Map());
+
+/** Where a view opens: a path below it and some of its own state. */
+export type ViewProperties<State extends schema.Object> = schema.Output<View<State>["properties"]>;
+
 /** A view a package declares, acting under its user's grant to the package's installation. */
-export class View {
+export class View<State extends schema.Object = schema.Object> {
     /** The declaring package. */
     readonly package: PackageVersion;
     /** The name. */
@@ -168,12 +356,12 @@ export class View {
     readonly title: Message;
     /** The object types the view reads and changes, wherever its context opens them. */
     readonly objects: readonly ObjectType[];
-    /** The object types the view presents. */
-    readonly presents: readonly Presentation[];
+    /** The view's screens, the first matching a path showing it. */
+    readonly screens: readonly Screen[];
+    /** The schema of the view's own state. */
+    readonly state: State;
     /** The roles clients open the view in. */
     readonly categories: readonly ViewCategory[];
-    /** The view's places, in the order hosts list them. */
-    readonly links: readonly ViewLink[];
     /** The keys the view binds to its package's actions, by declaration key. */
     readonly keys: Readonly<Record<DeclarationKey, ActionKeybinding>>;
     /** Who the view serves. */
@@ -190,17 +378,24 @@ export class View {
     readonly render: ViewRender;
     /** Where a host puts the view: across the whole page, as a page is. */
     readonly layout: ScenarioLayout = "fullscreen";
+    /** The schema of where it opens: a path below it and its state, which its scenarios set. */
+    readonly properties: schema.Object<{
+        /** The path below the view, such as `/projects/launch`. */
+        path: schema.Schema<string>;
+        /** Some of the view's own state, its defaults for the rest. */
+        state: ReturnType<State["partial"]>;
+    }>;
 
     /** Create a view from its package and definition. */
-    constructor(owner: PackageVersion, definition: ViewDefinition) {
+    constructor(owner: PackageVersion, definition: ViewDefinition<State>, state: State) {
         // copy the package and the definition
         this.package = owner;
         this.name = definition.name;
         this.title = definition.title;
         this.objects = definition.objects ?? [];
-        this.presents = definition.presents ?? [];
+        this.screens = definition.screens ?? [];
+        this.state = state;
         this.categories = definition.categories ?? [];
-        this.links = definition.links ?? [];
         this.keys = Object.fromEntries(
             Object.entries(definition.keys ?? {}).map(([name, keys]) => [
                 DeclarationReference.key({
@@ -216,16 +411,59 @@ export class View {
         this.loading = definition.loading;
         this.error = definition.error;
         this.render = definition.render ?? { mode: "client" };
+
+        // read where its scenarios open it: a path below it and some of its state
+        const properties = schema.object({
+            path: schema.string().regex(/^\//u),
+            state: state.partial(),
+        });
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the partial of a generic State is that State's own partial
+        this.properties = properties as unknown as View<State>["properties"];
     }
 
-    /** Load the view's root: its component inside its error and loading parts. */
+    /** Read the view's state from its query's texts: text as itself, any other value as JSON. */
+    readState(texts: Readonly<Record<string, string>>): schema.Output<State> {
+        // read each key the schema declares, leaving the query's other keys to their owners
+        const values = Object.fromEntries(
+            Object.entries(this.state.shape).flatMap(([key, field]: [string, schema.Schema]) => {
+                const text = texts[key];
+                const isText = text !== undefined && field.safeParse(text).success;
+
+                return text === undefined ? [] : [[key, isText ? text : JSON.parse(text)]];
+            }),
+        );
+
+        return this.state.parse(values);
+    }
+
+    /** Write the view's state as its query's texts, leaving out the values its defaults give. */
+    writeState(state: schema.Output<State>): Record<string, string> {
+        // write each value that differs from its default, text as itself and anything else as JSON
+        const defaults: Readonly<Record<string, unknown>> = this.state.parse({});
+        const changed = Object.entries(state).filter(
+            ([key, value]) => JSON.stringify(value) !== JSON.stringify(defaults[key]),
+        );
+
+        return Object.fromEntries(
+            changed.map(([key, value]) => [
+                key,
+                typeof value === "string" ? value : JSON.stringify(value),
+            ]),
+        );
+    }
+
+    /** Load the view's root: its component inside its error and loading parts, with its screens. */
     async load(fallbacks: ViewFallbacks): Promise<Component> {
-        // load the three parts together, the runtime's where the view declares none
-        const [shown, waiting, failing] = await Promise.all([
+        // load the three parts and the screens together, the runtime's parts where the view declares none
+        const [shown, waiting, failing, ...screens] = await Promise.all([
             this.component(),
             this.loading?.() ?? { default: fallbacks.loading },
             this.error?.() ?? { default: fallbacks.error },
+            ...this.screens.map(
+                async (screen) => [screen, (await screen.component()).default] as const,
+            ),
         ]);
+        const loaded: ReadonlyMap<Screen, Component<never>> = new Map(screens);
 
         // draw the component inside its failure and wait parts, the view's own where it has them
         return () =>
@@ -238,7 +476,12 @@ export class View {
                             return createComponent(waiting.default, {});
                         },
                         get children() {
-                            return createComponent(shown.default, {});
+                            return createComponent(ScreensContext, {
+                                value: loaded,
+                                get children() {
+                                    return createComponent(shown.default, {});
+                                },
+                            });
                         },
                     });
                 },
@@ -287,25 +530,34 @@ export class View {
 }
 
 /** Declare a view. */
-export function defineView(definition: ViewDefinition, module?: ModuleMetadata): View {
+export function defineView<State extends schema.Object = schema.Object<{}>>(
+    definition: ViewDefinition<State>,
+    module?: ModuleMetadata,
+): View<State> {
     // stamp the declaring package and validate the name
     const owner = ModuleMetadata.require(module, "defineView").package;
     DeclarationName.parse(definition.name);
 
-    // require each presented object type to be one the view opens
+    // require each screen's object types to be ones the view opens
     const opened = definition.objects ?? [];
-    const unpresentable = (definition.presents ?? []).find(
-        ({ object }) => !opened.some((each) => each.same(object)),
+    const shown = (definition.screens ?? []).flatMap((screen) => Object.values(screen.parameters));
+    const unopened = shown.find(
+        (parameter) =>
+            parameter instanceof ObjectType && !opened.some((each) => each.same(parameter)),
     );
-    if (unpresentable !== undefined) {
+    if (unopened instanceof ObjectType) {
         throw ViewError.of(
             "TYPE_INVALID",
-            `view '${definition.name}' is invalid: presents ${unpresentable.object.name} but does not open ${unpresentable.object.name} objects`,
+            `view '${definition.name}' is invalid: has a screen of '${unopened.name}' but does not open '${unopened.name}' objects`,
         );
     }
 
+    // take the schema of the view's state, the empty object's for a view without one
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a view declaring no state takes the empty object schema as its State
+    const state = definition.state ?? (schema.object({}) as unknown as State);
+
     // require the types of each scope to relate whatever their rollups count, as the page's clients relate them
-    const view = new View(owner, definition);
+    const view = new View(owner, definition, state);
     for (const lives of [space, account]) {
         const missing = new RelationGraph(view.opens(lives)).missingRollup();
         if (missing !== undefined) {
