@@ -1,3 +1,4 @@
+import { present } from "@destack/schema";
 import { BrowserError } from "../error.ts";
 
 /** An entry of a browser's session history, as the Navigation API's `currentEntry` has it. */
@@ -137,6 +138,92 @@ class BrowserNavigation implements Navigation {
 
 /** The browser's session history, read through the Navigation interface. */
 const systemNavigation: Navigation = new BrowserNavigation();
+
+/** A session history kept in memory from a first URL, such as a node's or a preview's. */
+export class MemoryNavigation implements Navigation {
+    /** The entries' URLs and states, oldest first. */
+    readonly #entries: { readonly url: string; readonly state: unknown }[];
+    /** The position of the current entry. */
+    #index = 0;
+    /** The changes told so far, which a change told meanwhile overtakes. */
+    #changes = 0;
+    /** The listeners of entry changes. */
+    readonly #listeners = new Set<(entry: NavigationEntry) => void>();
+    /** The URLs loaded as new documents, oldest first. */
+    readonly #loads: string[] = [];
+
+    /** Start a history at a URL. */
+    constructor(url: string) {
+        this.#entries = [{ url, state: undefined }];
+    }
+
+    /** The current entry. */
+    get currentEntry(): NavigationEntry {
+        const entry = present(this.#entries[this.#index], "the current history entry");
+
+        return { ...entry, index: this.#index };
+    }
+
+    /** Go to a URL, adding or replacing an entry. */
+    navigate(url: string, options: NavigateOptions = {}): void {
+        // resolve the URL against the current entry, then add or replace an entry
+        const entry = { url: new URL(url, this.currentEntry.url).href, state: options.state };
+        if (options.history === "replace") {
+            this.#entries[this.#index] = entry;
+        } else {
+            this.#index += 1;
+            this.#entries.splice(this.#index, Infinity, entry);
+        }
+        this.#emit();
+    }
+
+    /** Load a URL as a new document: a new entry, recorded among the loads. */
+    assign(url: string): void {
+        this.navigate(url);
+        this.#loads.push(this.currentEntry.url);
+    }
+
+    /** Load the current entry again as a new document, recorded among the loads. */
+    reload(): void {
+        this.#loads.push(this.currentEntry.url);
+    }
+
+    /** The URLs loaded as new documents, oldest first. */
+    get loads(): readonly string[] {
+        return this.#loads;
+    }
+
+    /** Move through the entries by a number at once, within the first and the last. */
+    go(delta: number): void {
+        // move once to the clamped entry, telling the listeners of a move
+        const index = Math.min(Math.max(this.#index + delta, 0), this.#entries.length - 1);
+        if (index !== this.#index) {
+            this.#index = index;
+            this.#emit();
+        }
+    }
+
+    /** Call a listener on each change of the current entry until the subscription disposes. */
+    on(listener: (entry: NavigationEntry) => void): Disposable {
+        this.#listeners.add(listener);
+
+        return { [Symbol.dispose]: () => this.#listeners.delete(listener) };
+    }
+
+    /** Tell each listener the current entry, stopping once a listener's move told a newer one. */
+    #emit(): void {
+        // number this change, then tell each listener until a newer change overtakes it
+        this.#changes += 1;
+        const change = this.#changes;
+        const entry = this.currentEntry;
+        for (const listener of this.#listeners) {
+            if (this.#changes !== change) {
+                return;
+            }
+            listener(entry);
+        }
+    }
+}
 
 /** Session histories: the browser's, and a server render's. */
 export const Navigation = {

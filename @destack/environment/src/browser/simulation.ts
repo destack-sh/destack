@@ -1,4 +1,3 @@
-import { present } from "@destack/schema";
 import { Compression } from "../compression/compression.ts";
 import { Crypto } from "../crypto/crypto.ts";
 import type { Network } from "../network/network.ts";
@@ -7,7 +6,7 @@ import type { Server } from "../server/server.ts";
 import type { SimulationRuntime } from "../simulation/runtime.ts";
 import { BrowserEnvironment } from "./environment.ts";
 import type { Display } from "./display/display.ts";
-import type { NavigateOptions, Navigation, NavigationEntry } from "./navigation/navigation.ts";
+import { MemoryNavigation } from "./navigation/navigation.ts";
 import type { Broadcast, BroadcastPort } from "./broadcast/broadcast.ts";
 import type { HeldLock, LockMode, LockOptions, LockManager } from "./lock/lock.ts";
 import type { Storage } from "./storage/storage.ts";
@@ -271,92 +270,6 @@ function deliver(ports: readonly SimulatedPort[], message: unknown): unknown[] {
     return errors;
 }
 
-/** A node's session history, kept in memory from a first URL. */
-export class SimulatedNavigation implements Navigation {
-    /** The entries' URLs and states, oldest first. */
-    readonly #entries: { readonly url: string; readonly state: unknown }[];
-    /** The position of the current entry. */
-    #index = 0;
-    /** The changes told so far, which a change told meanwhile overtakes. */
-    #changes = 0;
-    /** The listeners of entry changes. */
-    readonly #listeners = new Set<(entry: NavigationEntry) => void>();
-    /** The URLs loaded as new documents, oldest first. */
-    readonly #loads: string[] = [];
-
-    /** Start a history at a URL. */
-    constructor(url: string) {
-        this.#entries = [{ url, state: undefined }];
-    }
-
-    /** The current entry. */
-    get currentEntry(): NavigationEntry {
-        const entry = present(this.#entries[this.#index], "the current history entry");
-
-        return { ...entry, index: this.#index };
-    }
-
-    /** Go to a URL, adding or replacing an entry. */
-    navigate(url: string, options: NavigateOptions = {}): void {
-        // resolve the URL against the current entry, then add or replace an entry
-        const entry = { url: new URL(url, this.currentEntry.url).href, state: options.state };
-        if (options.history === "replace") {
-            this.#entries[this.#index] = entry;
-        } else {
-            this.#index += 1;
-            this.#entries.splice(this.#index, Infinity, entry);
-        }
-        this.#emit();
-    }
-
-    /** Load a URL as a new document: a new entry, recorded among the loads. */
-    assign(url: string): void {
-        this.navigate(url);
-        this.#loads.push(this.currentEntry.url);
-    }
-
-    /** Load the current entry again as a new document, recorded among the loads. */
-    reload(): void {
-        this.#loads.push(this.currentEntry.url);
-    }
-
-    /** The URLs loaded as new documents, oldest first. */
-    get loads(): readonly string[] {
-        return this.#loads;
-    }
-
-    /** Move through the entries by a number at once, within the first and the last. */
-    go(delta: number): void {
-        // move once to the clamped entry, telling the listeners of a move
-        const index = Math.min(Math.max(this.#index + delta, 0), this.#entries.length - 1);
-        if (index !== this.#index) {
-            this.#index = index;
-            this.#emit();
-        }
-    }
-
-    /** Call a listener on each change of the current entry until the subscription disposes. */
-    on(listener: (entry: NavigationEntry) => void): Disposable {
-        this.#listeners.add(listener);
-
-        return { [Symbol.dispose]: () => this.#listeners.delete(listener) };
-    }
-
-    /** Tell each listener the current entry, stopping once a listener's move told a newer one. */
-    #emit(): void {
-        // number this change, then tell each listener until a newer change overtakes it
-        this.#changes += 1;
-        const change = this.#changes;
-        const entry = this.currentEntry;
-        for (const listener of this.#listeners) {
-            if (this.#changes !== change) {
-                return;
-            }
-            listener(entry);
-        }
-    }
-}
-
 /** A node's display: 60 Hz frames and idle periods on the simulated clock, and emulated media. */
 export class SimulatedDisplay implements Display {
     /** The simulated time. */
@@ -492,7 +405,7 @@ export type SimulatedBrowserEnvironment = Omit<Environment<"workers">, BrowserCa
     /** The origin's broadcast channels, shared by every node. */
     readonly broadcast: Broadcast;
     /** The node's session history. */
-    readonly navigation: SimulatedNavigation;
+    readonly navigation: MemoryNavigation;
     /** The node's display. */
     readonly display: SimulatedDisplay;
 };
@@ -551,7 +464,7 @@ export class BrowserSimulation {
             storage: new SimulatedStorage(options.persistentStorage),
             locks: this.locks.of(node),
             broadcast: this.broadcast.of(node),
-            navigation: new SimulatedNavigation(options.url ?? URL_START),
+            navigation: new MemoryNavigation(options.url ?? URL_START),
             display: new SimulatedDisplay(clock, options.media ?? {}),
         };
         this.#environments.set(node, environment);
