@@ -88,8 +88,11 @@ export const ObjectViewArrangement = Object.assign(arrangementShape, {
     },
 });
 
+/** An object's row: its fields, with its identifier and scope. */
+export type ObjectRow = JsonObject & { readonly id: string; readonly scope: string };
+
 /** One group of a view's objects: a value of its grouping field, and the objects with it. */
-export interface ObjectGroup<Row extends JsonObject = JsonObject> {
+export interface ObjectGroup<Row extends JsonObject = ObjectRow> {
     /** The value, null for the objects without one of the listed values. */
     readonly value: string | number | null;
     /** The objects with the value. */
