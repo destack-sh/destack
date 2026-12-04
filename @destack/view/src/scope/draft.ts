@@ -2,6 +2,7 @@ import { draft } from "@destack/object";
 import { schema } from "@destack/schema";
 import { useEnvironment, useView } from "../page/context.ts";
 import { type Accessor, createSignal, onCleanup } from "../solid/reactive.ts";
+import { makePageLeave } from "../location/leave.ts";
 import { useClient, useQuery } from "./query.ts";
 
 /**
@@ -35,9 +36,12 @@ export function useDraft(key: Accessor<string>): DraftState {
         ownedWrite: true,
     });
     let handle: number | undefined;
+    let release: (() => void) | undefined;
     const write = () => {
-        // take the held edits, none since the last write
+        // take the held edits, none since the last write, letting the page leave again
         clock.clearTimeout(handle);
+        release?.();
+        release = undefined;
         const next = pending();
         setPending(undefined);
         const row = found()[0];
@@ -59,7 +63,9 @@ export function useDraft(key: Accessor<string>): DraftState {
             return held === undefined ? found()[0]?.value : held.edits;
         },
         keep: (edits) => {
+            // hold the edits, asking the person before the page leaves until they are written
             setPending({ edits });
+            release ??= makePageLeave();
             clock.clearTimeout(handle);
             handle = clock.setTimeout(write, KEEP_DELAY);
         },
