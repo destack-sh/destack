@@ -1,3 +1,4 @@
+import { hrTimeToMilliseconds } from "@opentelemetry/core";
 import { Crypto } from "../crypto/crypto.ts";
 import { Environment, type HostCapability } from "../environment/environment.ts";
 import type { Host } from "../host/host.ts";
@@ -31,14 +32,20 @@ const LIVELOCK_TURNS = 200_000;
 /** The real time a short operation may stall in flight before a run fails, ten seconds. */
 const STALL_TIMEOUT = 10_000;
 
-/** The real time long work may run without progress before a run fails: past a build. */
-const LONG_STALL_TIMEOUT = 120_000;
+/** The real time long work may stall before a run fails: past a build, inside a scenario's 60 s. */
+const LONG_STALL_TIMEOUT = 50_000;
 
 /** The turns a livelock's report records the call sites of. */
 const RECORDED_TURNS = 100;
 
 /** The call sites a livelock's report names, most frequent first. */
 const RECORDED_SITES = 5;
+
+/** The last log records a world's description lists: about a screen. */
+const DESCRIBED_RECORDS = 40;
+
+/** The real time a world stands frozen before it describes itself: a second. */
+const FREEZE_TIMEOUT = 1_000;
 
 /** The machine every node runs on unless the simulation gives another, its home aside. */
 const HOST: Omit<Host, "home"> = {
@@ -277,6 +284,8 @@ export interface SimulationOptions {
     readonly isRecordingSites?: boolean;
     /** The stream the world's log records go to as lines while it runs, none when absent. */
     readonly logs?: Process["stderr"];
+    /** The stream a frozen world describes itself to, none when absent. */
+    readonly frozen?: Process["stderr"];
     /** Report the world's telemetry as it ends, such as its span tree or an export. */
     readonly report?: (telemetry: SimulatedTelemetry) => Promise<void>;
     /** Whether the world's telemetry records its events and tracked work, off by default. */
@@ -295,7 +304,10 @@ export const SimulationOptions = {
     of(
         process: Pick<Process, "variables"> & Partial<Pick<Process, "stderr">>,
         runtime: SimulationRuntime,
-    ): Pick<SimulationOptions, "runtime" | "isJittered" | "isRecordingSites" | "logs" | "report"> {
+    ): Pick<
+        SimulationOptions,
+        "runtime" | "isJittered" | "isRecordingSites" | "logs" | "frozen" | "report"
+    > {
         // stream the world's logs and write its span tree when the run reads it back as a tree
         const { variables, stderr } = process;
         const tree = variables[TELEMETRY_VARIABLE] === "tree" ? stderr : undefined;
@@ -303,6 +315,7 @@ export const SimulationOptions = {
             runtime,
             isJittered: variables[JITTER_VARIABLE] === "1",
             isRecordingSites: variables[SITES_VARIABLE] === "1",
+            ...(stderr === undefined ? {} : { frozen: stderr }),
         };
         if (tree === undefined) {
             return base;
@@ -385,6 +398,8 @@ export class Simulation {
     #moves = 0;
     /** The driver's waits moving the world's time, which stands still without one. */
     #drives = 0;
+    /** The move count the world last described itself frozen at, none before. */
+    #described: number | undefined;
     /** The failure of the loop, refusing later waits, thrown at dispose unless a wait took it. */
     #failure: { readonly error: unknown; readonly isTaken: boolean } | undefined;
     /** The proxy host processes reach the world's network through, absent unless bridged. */
@@ -710,6 +725,56 @@ export class Simulation {
         }
     }
 
+    /** Describe the world once per freeze: a timer due, and nothing moving time to it. */
+    async #freeze(signal: AbortSignal): Promise<void> {
+        // wait on the host's clock, the world's standing still
+        const moves = this.#moves;
+        await Clock.system.sleep(FREEZE_TIMEOUT, signal).catch(() => undefined);
+
+        // describe it once while time stays where it froze
+        const { frozen } = this.#options;
+        if (!signal.aborted && moves !== this.#described) {
+            this.#described = moves;
+            frozen?.writeSync(
+                `the world froze, a timer due and nothing moving time to it:\n${this.describe()}\n`,
+            );
+        }
+
+        // keep waiting for new work
+        if (!signal.aborted) {
+            await new Promise<void>((resolve) => {
+                signal.addEventListener("abort", () => resolve(), { once: true });
+            });
+        }
+    }
+
+    /** Describe the world as it stands: time, work in flight, running spans and last records. */
+    describe(): string {
+        // read the time and the work in flight
+        const { clock, scheduler, telemetry } = this;
+        const now = new Date(clock.now()).toISOString();
+        const next = clock.next === undefined ? "none" : new Date(clock.next).toISOString();
+        const pending = scheduler.pending();
+
+        // read the running spans and the last records, each on a line
+        const running = telemetry.running();
+        const records = telemetry.logs.slice(-DESCRIBED_RECORDS).map((record) => {
+            const at = new Date(hrTimeToMilliseconds(record.hrTime)).toISOString();
+            const event = record.eventName ?? String(record.body);
+
+            return `${at} ${record.severityText ?? ""} ${event} ${JSON.stringify(record.attributes)}`;
+        });
+
+        return [
+            `world at ${now}, next timer ${next}, ${pending.length} work in flight:`,
+            ...pending,
+            `${running.length} running spans:`,
+            ...running,
+            `last ${records.length} records:`,
+            ...records,
+        ].join("\n");
+    }
+
     /** Wait for the world's next idle point: nothing left to do before its next timer. */
     idle(): Promise<void> {
         // refuse a wait on a failed world
@@ -858,16 +923,19 @@ export class Simulation {
                         step.answer.reject(error);
                     }
                 }
-                // wait for new work with no timer pending, unless disposed meanwhile
+                // wait for new work unless disposed, describing a world frozen with a timer due
                 else if (this.#isRunning) {
                     const woken = new Promise<void>((resolve) => {
                         this.#wake = resolve;
                     });
+                    const waited = new AbortController();
                     await Promise.race([
                         woken,
                         this.clock.nextActivity(),
                         this.scheduler.nextActivity(),
+                        ...(next === undefined ? [] : [this.#freeze(waited.signal)]),
                     ]);
+                    waited.abort();
                     this.#wake = undefined;
                 }
             }

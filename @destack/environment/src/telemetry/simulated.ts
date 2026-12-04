@@ -66,23 +66,23 @@ interface HostTime {
 
 /** A span processor recording each span's host start and end beside its simulated times. */
 class HostTimes implements SpanProcessor {
-    /** The host time each running span started at, by span. */
-    readonly #started = new Map<string, number>();
+    /** Each running span with the host time it started at, by span. */
+    readonly running = new Map<string, { readonly span: Span; readonly start: number }>();
     /** The host start and end of each ended span, by span. */
     readonly times = new Map<string, HostTime>();
 
     /** Note a span's host start. */
     onStart(span: Span): void {
-        this.#started.set(span.spanContext().spanId, HostTimes.#now());
+        this.running.set(span.spanContext().spanId, { span, start: HostTimes.#now() });
     }
 
     /** Record an ended span's host start and end. */
     onEnd(span: ReadableSpan): void {
         const { spanId } = span.spanContext();
-        const start = this.#started.get(spanId);
-        if (start !== undefined) {
-            this.times.set(spanId, { start, end: HostTimes.#now() });
-            this.#started.delete(spanId);
+        const running = this.running.get(spanId);
+        if (running !== undefined) {
+            this.times.set(spanId, { start: running.start, end: HostTimes.#now() });
+            this.running.delete(spanId);
         }
     }
 
@@ -318,6 +318,19 @@ export class SimulatedTelemetry implements Telemetry {
     /** The host milliseconds in which some span ran, counting overlaps once. */
     get busy(): number {
         return SimulatedTelemetry.#busy([...this.#hostTimes.times.values()]);
+    }
+
+    /** List the running spans, oldest first, with their attributes and host time so far. */
+    running(): string[] {
+        // label each span by its name and attributes, with the host time since its start
+        const now = performance.timeOrigin + Clock.monotonic.now();
+
+        return [...this.#hostTimes.running.values()].map(({ span, start }) => {
+            const { name, attributes } = span;
+            const elapsed = Math.round(now - start);
+
+            return `${name} ${JSON.stringify(attributes)} running ${elapsed} ms`;
+        });
     }
 
     /** The log records emitted so far, oldest first. */
