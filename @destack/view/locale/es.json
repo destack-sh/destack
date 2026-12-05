@@ -275,6 +275,11 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Densidad"
         },
+        "3txn6o6owexpx": {
+            "source": "Results for “{$p0}”",
+            "locations": ["src/scope/search.ts"],
+            "translation": "Resultados de «{$p0}»"
+        },
         "3u593kvupkrx4": {
             "source": "Something went wrong",
             "context": "title",

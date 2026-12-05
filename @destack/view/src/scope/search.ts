@@ -1,4 +1,4 @@
-import type { Localization } from "@destack/locale";
+import { type Localization, t } from "@destack/locale";
 import { Choice } from "@destack/object";
 import {
     type Subscription,
@@ -31,6 +31,8 @@ export interface SearchState {
     readonly text: Accessor<string | undefined>;
     /** Whether that is another text than the one typed. */
     readonly isCorrected: Accessor<boolean>;
+    /** The heading of what a corrected text found, such as Results for “Ada”, none otherwise. */
+    readonly title: Accessor<string | undefined>;
     /** The objects found, pending until the first answer and undefined without a text. */
     readonly choices: Accessor<readonly Choice[] | undefined>;
     /** Whether a newer text's answer is on its way, the last one shown meanwhile. */
@@ -112,6 +114,14 @@ export function useSearch(
     return {
         text: () => result()?.text,
         isCorrected: () => result()?.isCorrected ?? false,
+        title: () => {
+            // title only what a correction found
+            const found = result();
+
+            return found?.isCorrected === true
+                ? locale.render(t`Results for “${found.text}”`)
+                : undefined;
+        },
         choices: () => result()?.choices,
         isPending: () => isPending(() => result()),
     };
