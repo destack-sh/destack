@@ -242,9 +242,9 @@ export class Follower implements Audience {
     }
 
     /** Match exactly the rows of a table the caller may list, for reads of related rows. */
-    async readable(table: Table, permission?: string): Promise<SQL> {
+    async readable(table: Table): Promise<SQL> {
         // leave the journal and the replicas' records to their queries, and match no rows of a table no type here lists
-        const listed = this.#listed(table, permission);
+        const listed = this.#listed(table);
         if (listed === "query") {
             return sql`true`;
         } else if (listed === "none") {

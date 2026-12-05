@@ -645,12 +645,12 @@ test("propagate account keys", async () => {
     const position = await database.log.position();
     const names = (allowed: ReadonlySet<number>) =>
         rows.filter((_row, index) => allowed.has(index)).map((row) => row.name);
-    const selected = async (name?: string) =>
+    const selected = async () =>
         (
             await database
                 .select()
                 .from(key.table)
-                .where(await audience.readable(key.table, name))
+                .where(await audience.readable(key.table))
                 .orderBy(key.table.name)
         ).map((row) => row.name);
 
@@ -659,12 +659,10 @@ test("propagate account keys", async () => {
         listed: names(await audience.visible(key.table, rows, position)),
         used: names(await audience.visible(key.table, rows, position, "use")),
         selected: await selected(),
-        selectedUsed: await selected("use"),
     }).toEqual({
         listed: ["Ada's", "Bob's"],
         used: ["Ada's"],
         selected: ["Ada's", "Bob's"],
-        selectedUsed: ["Ada's"],
     });
 });
 

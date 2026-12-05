@@ -107,7 +107,7 @@ export class Tally implements Result {
         const grouping = node.grouping;
         const summed = Tally.#summedColumns(aggregate.values);
         if (decide !== undefined || summed.some((name) => node.columnKind(name) === "real")) {
-            return Tally.#tally(database, node, selection, visibility, decide);
+            return Tally.#tally(database, node, selection, reading, visibility, decide);
         }
 
         // select the group columns and each measure's terms
@@ -154,6 +154,7 @@ export class Tally implements Result {
         database: DatabaseConnection,
         node: Node,
         selection: SQL,
+        reading: TallyReading,
         visibility: Visibility | undefined,
         decide: ((rows: readonly Row[]) => Promise<ReadonlySet<number>>) | undefined,
     ): Promise<{ readonly sequence: number; readonly tallies: Tally[] }> {
@@ -197,6 +198,13 @@ export class Tally implements Result {
             const tally = tallies.get(key) ?? Tally.empty(node, group, sequence);
             tallies.set(key, tally);
             tally.count(row, 1);
+        }
+
+        // keep only each extreme when read by extreme, as a grouped read does
+        if (reading === "extremes") {
+            for (const tally of tallies.values()) {
+                tally.shed();
+            }
         }
 
         return { sequence, tallies: [...tallies.values()] };

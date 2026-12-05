@@ -232,8 +232,7 @@ test("send rows by permission", async () => {
         watches: [{ table: task, scopes: ["inbox"] }],
         candidates: async (table, permission) =>
             table === task && permission === "edit" ? sql`${task.rank} < 5` : sql`true`,
-        readable: async (table, permission) =>
-            table === task && permission === "edit" ? sql`${task.rank} < 5` : sql`true`,
+        readable: async () => sql`true`,
         visible: async (table, rows, _position, permission) =>
             new Set(
                 rows.flatMap((row, index) =>

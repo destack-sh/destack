@@ -413,7 +413,7 @@ export class Aggregation extends Pipeline {
     ): Promise<Map<string, Tally>> {
         // read the groups in one grouped read
         const node = this.node;
-        const read = await run.view.measure(node, within, this.context.audience, reading);
+        const read = await run.view.measure(node, within, this.context.audience, reading, run);
         const tallies = new Map(
             read.tallies
                 .filter(

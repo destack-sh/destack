@@ -33,8 +33,8 @@ export interface Audience {
     readonly watches: readonly Watch[];
     /** Match a superset of the rows the subscriber may have, which `visible` decides. */
     readonly candidates: (table: Table, permission?: string) => Promise<SQL>;
-    /** Match exactly the rows the subscriber may have, where SQL reads related rows whole. */
-    readonly readable: (table: Table, permission?: string) => Promise<SQL>;
+    /** Match exactly the related rows the subscriber may have, where SQL reads them whole. */
+    readonly readable: (table: Table) => Promise<SQL>;
     /** The name of what the audience decides by, alike for audiences deciding alike. */
     readonly key: string;
     /** Decide which rows the subscriber may have by index, under a query's permission too. */
