@@ -257,7 +257,7 @@ export const installation = defineObject(
         },
         traits: [
             // present it by its package's title, icon and color, as launchers and sidebars show apps
-            presentable({ title: "title", icon: true }),
+            presentable({ title: "title", icon: true, color: true }),
             // deploy each generation, apply approved plans, finalize an uninstall
             controlled({
                 approval: true,
