@@ -220,6 +220,51 @@ test("create from a title and chips", async () => {
     });
 });
 
+test("label a form's object by its field", async () => {
+    // ask for a note's title and its project in one form
+    stubPopovers();
+    const file = defineAction({
+        name: "file",
+        title: t`File`,
+        input: {
+            title: field.string(schema.string()).labeled(t`Title`),
+            project: field.reference(project, { delete: "keep" }).labeled(t`Project`),
+        },
+    });
+    render(
+        () => {
+            handleOnPage(file, { run: () => undefined });
+
+            return (
+                <>
+                    <ActionButton action={file} />
+                    <ActionDialog />
+                </>
+            );
+        },
+        { actions: new ActionRegistry() },
+    );
+    flush();
+    document.querySelector<HTMLButtonElement>("[data-action='file']")?.click();
+    await wait(0);
+    flush();
+
+    // name the project's button by the label above it, and open its picker from it
+    const form = present(document.querySelector("form"), "the form");
+    const button = present(
+        form.querySelector<HTMLButtonElement>("button[aria-haspopup]"),
+        "the project's button",
+    );
+    const named = (button.getAttribute("aria-labelledby") ?? "")
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent);
+
+    expect({ named, text: button.textContent }).toEqual({
+        named: ["Project"],
+        text: "Project",
+    });
+});
+
 test("toast a failed action", async () => {
     // press a button whose action throws, with the page's toaster
     stubPopovers();

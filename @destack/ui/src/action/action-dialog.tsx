@@ -5,7 +5,7 @@ import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { plural, Shortcut, t } from "@destack/locale";
 import type { ActionInput, Choice, Presentation } from "@destack/object";
-import { schema, type JsonObject, type JsonValue } from "@destack/schema";
+import { present, schema, type JsonObject, type JsonValue } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import {
@@ -78,11 +78,17 @@ import {
 import { Highlight } from "../highlight/index.ts";
 import { Icon, LazyIcon } from "../icon/index.ts";
 import { FieldGroup } from "../field/index.ts";
+import { useFieldControl } from "../field/control.ts";
 import { OpenContext } from "../layer/index.ts";
 import { Label } from "../label/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { Switch } from "../switch/index.ts";
-import { FilesContext, GlyphInput, ValueInput } from "../value-field/index.ts";
+import {
+    FilesContext,
+    GlyphInput,
+    type InputProperties,
+    ValueInput,
+} from "../value-field/index.ts";
 import { Form, FormSubmit } from "../form/index.ts";
 
 /** The kinds of input a person picks from a list, however short. */
@@ -834,20 +840,11 @@ function ActionFields(properties: ActionInputsProperties): JSX.Element {
                                 }
                             >
                                 {/* An object, picked from those it offers as they change */}
-                                <ActionChip
+                                <ActionObjectInput
                                     asking={properties.asking}
                                     input={input}
-                                    value={field.value}
                                     values={properties.values()}
-                                    render={(attributes) => (
-                                        <Button
-                                            {...attributes}
-                                            aria-describedby={field["aria-describedby"]}
-                                            variant="outline"
-                                            xstyle={styles.picked}
-                                        />
-                                    )}
-                                    onValueChange={field.onValueChange}
+                                    field={field}
                                 />
                             </Show>
                         )}
@@ -855,6 +852,48 @@ function ActionFields(properties: ActionInputsProperties): JSX.Element {
                 )}
             </For>
         </FieldGroup>
+    );
+}
+
+/** Render a form's object input as a button that opens its picker, labelled by its field. */
+function ActionObjectInput(properties: {
+    /** The question. */
+    readonly asking: Asking;
+    /** The input it sets. */
+    readonly input: ActionInput;
+    /** The values every input has. */
+    readonly values: JsonObject;
+    /** The value, and where changes go, as its field gives them. */
+    readonly field: InputProperties<JsonValue | undefined>;
+}): JSX.Element {
+    // name the button by the field's label, then by the objects it shows once it has some
+    const control = present(useFieldControl(), "the field of an object input");
+    const linked = control.attributes();
+    const button: Render = (attributes) => (
+        <Button
+            {...attributes}
+            aria-labelledby={
+                properties.field.value === undefined
+                    ? control.labelId
+                    : `${control.labelId} ${present(attributes.id, "the picker's id")}`
+            }
+            aria-describedby={linked["aria-describedby"]}
+            aria-invalid={linked["aria-invalid"]}
+            disabled={properties.field.disabled}
+            variant="outline"
+            xstyle={styles.picked}
+        />
+    );
+
+    return (
+        <ActionChip
+            asking={properties.asking}
+            input={properties.input}
+            value={properties.field.value}
+            values={properties.values}
+            render={button}
+            onValueChange={properties.field.onValueChange}
+        />
     );
 }
 
