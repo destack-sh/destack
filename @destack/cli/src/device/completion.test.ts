@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { LocalClientFiles } from "../command/files.ts";
 import { testSimulation } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
 import { CommandTree, type Command } from "../command/command.ts";
@@ -140,7 +141,7 @@ test("complete names and flags", async () => {
     await using context = new CommandContext(
         () => Promise.reject(new Error("completion opens no device")),
         undefined,
-        environment,
+        { ...environment, clientFiles: new LocalClientFiles(environment.files) },
     );
     const tree = new CommandTree(TREE, context);
     const cases = [

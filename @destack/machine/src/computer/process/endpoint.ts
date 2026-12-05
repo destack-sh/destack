@@ -15,7 +15,12 @@ import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
 import { Failure } from "@destack/error";
 import type { computer } from "../device/object/index.ts";
-import { COMMAND_PATH, type CommandLineCall, CommandLineEvent } from "../server/line.ts";
+import {
+    COMMAND_PATH,
+    type CommandLineAnswer,
+    type CommandLineCall,
+    CommandLineEvent,
+} from "../server/line.ts";
 
 /** The file a running machine publishes its endpoint in, within its directory. */
 export const ENDPOINT_FILE = "machine.json";
@@ -169,6 +174,21 @@ export class Loopback {
         // send the bytes, refusing a machine that does not take them
         const response = await this.fetch(
             new Request(`http://127.0.0.1${COMMAND_PATH}/${id}`, { method: "POST", body: bytes }),
+        );
+        if (!response.ok) {
+            throw await Loopback.#refusal(response);
+        }
+    }
+
+    /** Answer a command line's question about its client's files, by the question's number. */
+    async answer(id: string, request: number, answer: CommandLineAnswer): Promise<void> {
+        // send the answer, refusing a machine that does not take it
+        const response = await this.fetch(
+            new Request(`http://127.0.0.1${COMMAND_PATH}/${id}/${request}`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(answer),
+            }),
         );
         if (!response.ok) {
             throw await Loopback.#refusal(response);

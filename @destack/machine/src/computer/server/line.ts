@@ -7,13 +7,45 @@ import {
     type Signal,
 } from "@destack/environment";
 import type { Device } from "../device/device.ts";
+import { CallError } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import type { Authenticator } from "../device/authentication/authenticator.ts";
 import { MachineError } from "../../error/error.ts";
 import machinePackage from "../../package.ts";
 
-/** The environment a command runs in: the computer's, with the command's process. */
-export type CommandLineHost = Environment<"files" | "process" | "host" | "opener" | "server">;
+/** The environment of the computer that command lines run on. */
+export type CommandLineComputer = Environment<"files" | "process" | "host" | "opener" | "server">;
+
+/** The environment a command runs in: the computer's, with its client's process and files. */
+export type CommandLineHost = CommandLineComputer & {
+    /** The files of the client the command runs for. */
+    readonly clientFiles: ClientFiles;
+};
+
+/** A path's status on the client: whether it is a regular file, and its size in bytes. */
+export const ClientFileStatus = schema.object({
+    /** Whether it is a regular file. */
+    isFile: schema.boolean(),
+    /** Its size in bytes. */
+    size: schema.number().int().nonnegative(),
+});
+
+/** A path's status on the client. */
+export type ClientFileStatus = schema.Infer<typeof ClientFileStatus>;
+
+/** The files of the client a command line runs for, which only the client reaches. */
+export interface ClientFiles {
+    /** Read a path's status, absent where nothing is. */
+    readonly stat: (path: string) => Promise<ClientFileStatus | undefined>;
+    /** Read a file's bytes from a start to an end, refusing a file that became shorter. */
+    readonly read: (path: string, start: number, end: number) => Promise<Uint8Array<ArrayBuffer>>;
+    /** Save bytes at a path once whole, refusing an existing file where the path must be new. */
+    readonly save: (
+        path: string,
+        body: ReadableStream<Uint8Array>,
+        isNew: boolean,
+    ) => Promise<void>;
+}
 
 /** Run a command line on a device in an environment, answering its exit code, as the cli does. */
 export type CommandLineRunner = (
@@ -71,12 +103,58 @@ export const CommandLineEvent = schema.discriminatedUnion("kind", [
     schema.object({ kind: schema.literal("raw"), isRaw: schema.boolean() }),
     /** A URL to open in the client's default application. */
     schema.object({ kind: schema.literal("open"), url: schema.string() }),
+    /** A question for a path's status on the client, which the client answers by its number. */
+    schema.object({
+        kind: schema.literal("stat"),
+        request: schema.number().int().nonnegative(),
+        path: schema.string(),
+    }),
+    /** A question for a file's bytes on the client from a start to an end. */
+    schema.object({
+        kind: schema.literal("read"),
+        request: schema.number().int().nonnegative(),
+        path: schema.string(),
+        start: schema.number().int().nonnegative(),
+        end: schema.number().int().nonnegative(),
+    }),
+    /** A file to save on the client, whose bytes the chunks of the same number carry. */
+    schema.object({
+        kind: schema.literal("save"),
+        request: schema.number().int().nonnegative(),
+        path: schema.string(),
+        isNew: schema.boolean(),
+    }),
+    /** Some bytes of a file to save, in base64, an empty chunk ending them. */
+    schema.object({
+        kind: schema.literal("chunk"),
+        request: schema.number().int().nonnegative(),
+        bytes: schema.string(),
+    }),
     /** The command's end, with its exit code. */
     schema.object({ kind: schema.literal("exit"), code: schema.number().int() }),
 ]);
 
 /** One event of a command line running on the machine. */
 export type CommandLineEvent = schema.Infer<typeof CommandLineEvent>;
+
+/** A client's answer to a question about its files, by the question's number. */
+export const CommandLineAnswer = schema.discriminatedUnion("kind", [
+    /** A path's status, absent where nothing is. */
+    schema.object({ kind: schema.literal("stat"), status: ClientFileStatus.nullable() }),
+    /** A file's bytes, in base64. */
+    schema.object({ kind: schema.literal("read"), bytes: schema.string() }),
+    /** The save of a file, done. */
+    schema.object({ kind: schema.literal("saved") }),
+    /** The failure of any question, as the client's call error and the messages of its causes. */
+    schema.object({
+        kind: schema.literal("failed"),
+        error: schema.unknown(),
+        causes: schema.array(schema.string()),
+    }),
+]);
+
+/** A client's answer to a question about its files. */
+export type CommandLineAnswer = schema.Infer<typeof CommandLineAnswer>;
 
 /** The owner's command lines on the machine, each streaming its events back to its client. */
 export class CommandLineServer {
@@ -85,11 +163,14 @@ export class CommandLineServer {
     /** The machine's device, which the command lines open. */
     readonly device: Device;
     /** The computer's environment, which the command lines run in. */
-    readonly environment: CommandLineHost;
+    readonly environment: CommandLineComputer;
     /** The authenticator telling the owner on this computer from other callers. */
     readonly authenticator: Pick<Authenticator, "authenticate">;
-    /** The running command lines, by their client's identifier. */
-    readonly #running = new Map<string, CommandLineProcess>();
+    /** The running command lines' processes and files, by their client's identifier. */
+    readonly #running = new Map<
+        string,
+        { readonly process: CommandLineProcess; readonly files: CommandLineFiles }
+    >();
 
     /** Serve the owner's command lines on a device in the computer's environment. */
     constructor(
@@ -122,12 +203,31 @@ export class CommandLineServer {
             );
         }
 
-        // run a new command line, or give a running one its input
+        // run a new command line
         const { pathname } = new URL(request.url);
+        if (pathname === COMMAND_PATH) {
+            return this.#start(CommandLineCall.parse(await request.json()));
+        }
 
-        return pathname === COMMAND_PATH
-            ? this.#start(CommandLineCall.parse(await request.json()))
-            : this.#input(pathname.slice(COMMAND_PATH.length + 1), await request.bytes());
+        // find the running one a path below names
+        const [id = "", question] = pathname.slice(COMMAND_PATH.length + 1).split("/");
+        const running = this.#running.get(id);
+        if (running === undefined) {
+            throw MachineError.of("COMMAND_NOT_FOUND", `command '${id}' not found`);
+        }
+
+        // give it its input, or an answer about its client's files
+        if (question === undefined) {
+            running.process.input(await request.bytes());
+        } else {
+            const answer = CommandLineAnswer.parse(await request.json());
+            running.files.answer(
+                schema.number().int().nonnegative().parse(Number(question)),
+                answer,
+            );
+        }
+
+        return new Response(null, { status: 204 });
     }
 
     /** Run a command line, streaming its events as JSON lines until it exits. */
@@ -136,17 +236,19 @@ export class CommandLineServer {
         //  a computer serving several people needs the call to name its login
         const encoder = new TextEncoder();
         let process: CommandLineProcess | undefined;
+        let clientFiles: CommandLineFiles | undefined;
         const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
             start: async (controller) => {
                 // send each event as one JSON line, keeping the command for its input
                 const send = (event: CommandLineEvent) =>
                     controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
                 process = new CommandLineProcess(this.environment.process, call, send);
-                this.#running.set(call.id, process);
+                clientFiles = new CommandLineFiles(send);
+                this.#running.set(call.id, { process, files: clientFiles });
 
-                // run it with the client's process and opener
+                // run it with the client's process, opener and files
                 const opener = { openUrl: async (url: string) => send({ kind: "open", url }) };
-                const environment = { ...this.environment, process, opener };
+                const environment = { ...this.environment, process, opener, clientFiles };
                 try {
                     const code = await this.run(
                         call.words,
@@ -165,25 +267,138 @@ export class CommandLineServer {
                     this.#running.delete(call.id);
                 }
             },
-            // interrupt the command once its client left, as Ctrl-C does
-            cancel: () => process?.signal("SIGINT"),
+            // interrupt the command once its client left, as Ctrl-C does, and fail its questions
+            cancel: () => {
+                process?.signal("SIGINT");
+                clientFiles?.cancel();
+            },
         });
 
         return new Response(body, { headers: { "content-type": JsonLines.type } });
     }
+}
 
-    /** Give a running command line its client's input, ending it with an empty one. */
-    #input(id: string, bytes: Uint8Array): Response {
-        // refuse a command that is not running
-        const process = this.#running.get(id);
-        if (process === undefined) {
-            throw MachineError.of("COMMAND_NOT_FOUND", `command '${id}' not found`);
+/** The files of a command line's client, asked about through its event stream. */
+export class CommandLineFiles implements ClientFiles {
+    /** Send an event to the client. */
+    readonly #send: (event: CommandLineEvent) => void;
+    /** The questions waiting for the client's answer, by their number. */
+    readonly #waiting = new Map<number, PromiseWithResolvers<CommandLineAnswer>>();
+    /** The number of the next question. */
+    #next = 0;
+
+    /** Ask a client about its files through its event stream. */
+    constructor(send: (event: CommandLineEvent) => void) {
+        this.#send = send;
+    }
+
+    /** Read a path's status on the client. */
+    readonly stat: ClientFiles["stat"] = async (path) => {
+        // ask for the status, refusing an answer of another kind
+        const { request, answered } = this.#ask();
+        this.#send({ kind: "stat", request, path });
+        const answer = await answered;
+        if (answer.kind !== "stat") {
+            throw CommandLineFiles.#refusal(answer, "stat");
         }
 
-        // take the bytes, or the input's end
-        process.input(bytes);
+        return answer.status ?? undefined;
+    };
 
-        return new Response(null, { status: 204 });
+    /** Read a file's bytes on the client from a start to an end. */
+    readonly read: ClientFiles["read"] = async (path, start, end) => {
+        // ask for the bytes, refusing an answer of another kind
+        const { request, answered } = this.#ask();
+        this.#send({ kind: "read", request, path, start, end });
+        const answer = await answered;
+        if (answer.kind !== "read") {
+            throw CommandLineFiles.#refusal(answer, "read");
+        }
+
+        return Uint8Array.fromBase64(answer.bytes);
+    };
+
+    /** Save bytes at a path on the client, sending them as they arrive, then their end. */
+    readonly save: ClientFiles["save"] = async (path, body, isNew) => {
+        // announce the file, then send its bytes and an empty chunk
+        // TODO #Performance: the event stream buffers the chunks a slow client has not read yet,
+        //  so a large file waits in memory; pull chunks as the client reads instead
+        const { request, answered } = this.#ask();
+        this.#send({ kind: "save", request, path, isNew });
+        for await (const chunk of body) {
+            this.#send({ kind: "chunk", request, bytes: chunk.toBase64() });
+        }
+        this.#send({ kind: "chunk", request, bytes: "" });
+
+        // wait until the client saved it whole
+        const answer = await answered;
+        if (answer.kind !== "saved") {
+            throw CommandLineFiles.#refusal(answer, "saved");
+        }
+    };
+
+    /** Take the client's answer to a question by its number. */
+    answer(request: number, answer: CommandLineAnswer): void {
+        // refuse an answer to no open question
+        const waiting = this.#waiting.get(request);
+        if (waiting === undefined) {
+            throw MachineError.of(
+                "COMMAND_ANSWER_INVALID",
+                `answer '${request}' is invalid: unasked`,
+            );
+        }
+
+        // settle the question
+        this.#waiting.delete(request);
+        waiting.resolve(answer);
+    }
+
+    /** Fail the questions still waiting, as their client left. */
+    cancel(): void {
+        for (const waiting of this.#waiting.values()) {
+            waiting.reject(
+                MachineError.of("COMMAND_BROKEN", "command line is broken: its client left"),
+            );
+        }
+        this.#waiting.clear();
+    }
+
+    /** Open the next question, answering its number and its answer once it arrives. */
+    #ask(): { readonly request: number; readonly answered: Promise<CommandLineAnswer> } {
+        // number it and wait for its answer
+        const request = this.#next++;
+        const waiting = Promise.withResolvers<CommandLineAnswer>();
+        this.#waiting.set(request, waiting);
+
+        return { request, answered: waiting.promise };
+    }
+
+    /** Rebuild a cause chain from its messages, outermost first, absent without any. */
+    static #causes(messages: readonly string[]): Error | undefined {
+        return messages.reduceRight<Error | undefined>(
+            (cause, message) => new Error(message, { cause }),
+            undefined,
+        );
+    }
+
+    /** Read an answer of another kind than the question's as its error: the client's failure. */
+    static #refusal(answer: CommandLineAnswer, kind: CommandLineAnswer["kind"]): Error {
+        // rebuild the client's failure with its cause chain
+        if (answer.kind === "failed") {
+            const cause = CommandLineFiles.#causes(answer.causes);
+
+            return (
+                CallError.fromJson(answer.error, { cause }) ??
+                MachineError.of("COMMAND_BROKEN", "command line is broken: its client failed")
+            );
+        }
+        // refuse an answer to another question
+        else {
+            return MachineError.of(
+                "COMMAND_ANSWER_INVALID",
+                `answer ${answer.kind} is invalid: the question asked for ${kind}`,
+            );
+        }
     }
 }
 

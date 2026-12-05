@@ -1,4 +1,5 @@
 import { SpaceAddress } from "@destack/account/address";
+import type { ClientFiles } from "@destack/machine/computer";
 import { Address, CallError, Claim, Location } from "@destack/object";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -33,7 +34,10 @@ const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
 const HANDLE_PREFIX = "@";
 
 /** The environment capabilities a command line runs with. */
-export type CommandEnvironment = Environment<"files" | "process" | "host" | "opener" | "server">;
+export type CommandEnvironment = Environment<"files" | "process" | "host" | "opener" | "server"> & {
+    /** The files of the terminal the command line runs from. */
+    readonly clientFiles: ClientFiles;
+};
 
 /** What a command line acts in: its environment, this computer's device, the person and a space. */
 export class CommandContext implements AsyncDisposable {

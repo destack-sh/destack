@@ -19,6 +19,7 @@ import { testSimulation } from "@destack/test/world";
 import type { Scheduler, TerminalSize } from "@destack/environment";
 import { type Simulation, SimulatedProcess } from "@destack/environment/simulation";
 import { CommandLineClient } from "../command/client.ts";
+import { LocalClientFiles } from "../command/files.ts";
 import { CommandLine } from "../command/line.ts";
 import { CommandContext } from "../command/context.ts";
 import { DESKTOP_OBJECTS } from "@destack/desktop/object";
@@ -274,7 +275,11 @@ export class TerminalFixture {
         const node = simulation.environment(TERMINAL_NODE);
         const process = TerminalFixture.process(this.#variables, node.scheduler);
 
-        return new CommandContext(async () => this.device, space, { ...node, process });
+        return new CommandContext(async () => this.device, space, {
+            ...node,
+            process,
+            clientFiles: new LocalClientFiles(node.files),
+        });
     }
 
     /** Wait for work the test started outside a command line, running the world meanwhile. */
@@ -314,7 +319,7 @@ export class TerminalFixture {
         const code = await CommandLine.run(
             words,
             () => Promise.reject(new TypeError(`'${words.join(" ")}' opened the device`)),
-            { ...node, process: running },
+            { ...node, process: running, clientFiles: new LocalClientFiles(node.files) },
         );
 
         return {
@@ -335,7 +340,11 @@ export class TerminalFixture {
         const { simulation } = this.computer.world;
         const node = simulation.environment(TERMINAL_NODE);
         const process = TerminalFixture.process(this.#variables, node.scheduler, input);
-        const ended = CommandLine.run(words, async () => this.device, { ...node, process });
+        const ended = CommandLine.run(words, async () => this.device, {
+            ...node,
+            process,
+            clientFiles: new LocalClientFiles(node.files),
+        });
 
         return new TerminalJob(process, simulation, ended);
     }

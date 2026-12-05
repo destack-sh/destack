@@ -29,6 +29,7 @@ const machineError = defineErrorFamily({
         VIEW_NOT_FOUND: {},
 
         // invalid
+        COMMAND_ANSWER_INVALID: {},
         COMMAND_INPUT_INVALID: {},
         ENDPOINT_INVALID: {},
         EXIT_INVALID: {},

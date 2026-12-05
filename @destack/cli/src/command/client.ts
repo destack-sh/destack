@@ -1,7 +1,11 @@
 import type { Loopback } from "@destack/machine/process";
 import { MachineError } from "@destack/machine/error";
+import type { CommandLineAnswer } from "@destack/machine/computer";
+import { CallError, reportError } from "@destack/object";
 import { Uuid } from "@destack/schema";
 import type { CommandEnvironment } from "./context.ts";
+import { CommandFailure } from "./failure.ts";
+import { LocalClientFiles } from "./files.ts";
 
 /** The variable giving the space command lines act in without --space. */
 export const SPACE_VARIABLE = "DESTACK_SPACE";
@@ -14,8 +18,11 @@ export const CommandLineClient = {
     /** Run words on the machine with this terminal's input, outputs and opener. */
     async run(
         words: readonly string[],
-        loopback: Pick<Loopback, "command" | "input">,
-        environment: Pick<CommandEnvironment, "process" | "opener" | "clock" | "random">,
+        loopback: Pick<Loopback, "command" | "input" | "answer">,
+        environment: Pick<
+            CommandEnvironment,
+            "process" | "opener" | "files" | "clock" | "random" | "telemetry"
+        >,
     ): Promise<number> {
         // send the words with this terminal's directory, the variables a command reads, and its terminal
         const { process } = environment;
@@ -59,26 +66,94 @@ export const CommandLineClient = {
             }
         });
 
-        // write each output, switch the terminal's mode and open URLs here, until the exit
+        // answer each question about the files here once its work settles, beside the events,
+        //  failing with the whole error and its causes, as the machine runs the same person's command
+        const files = new LocalClientFiles(environment.files);
+        const saving = new Map<number, ReadableStreamDefaultController<Uint8Array>>();
+        const answering: Promise<void>[] = [];
+        const answer = (request: number, work: () => Promise<CommandLineAnswer>) => {
+            const answered = work()
+                .catch((error: unknown) => {
+                    // send the coded failure and the messages below it, as the terminal prints them
+                    const failure = new CommandFailure(error);
+                    const coded =
+                        CallError.of(failure.cause) ?? reportError(error, environment.telemetry);
+
+                    return {
+                        kind: "failed" as const,
+                        error: coded.toJSON(),
+                        causes: failure.causes,
+                    };
+                })
+                .then((settled) => loopback.answer(id, request, settled));
+            answering.push(answered);
+        };
+
+        // handle each event here until the exit
         try {
             for await (const event of events) {
+                // write an output
                 if (event.kind === "output") {
                     await process[event.stream].write(event.text);
-                } else if (event.kind === "raw") {
+                }
+                // switch the terminal's mode
+                else if (event.kind === "raw") {
                     process.stdin.setRawMode(event.isRaw);
-                } else if (event.kind === "open") {
+                }
+                // open a URL
+                else if (event.kind === "open") {
                     await environment.opener.openUrl(event.url);
-                } else {
+                }
+                // read a path's status or a file's bytes
+                else if (event.kind === "stat") {
+                    answer(event.request, async () => ({
+                        kind: "stat",
+                        status: (await files.stat(event.path)) ?? null,
+                    }));
+                } else if (event.kind === "read") {
+                    answer(event.request, async () => ({
+                        kind: "read",
+                        bytes: (await files.read(event.path, event.start, event.end)).toBase64(),
+                    }));
+                }
+                // save a file from its chunks as they arrive
+                else if (event.kind === "save") {
+                    const body = new ReadableStream<Uint8Array>({
+                        start: (controller) => void saving.set(event.request, controller),
+                        cancel: () => void saving.delete(event.request),
+                    });
+                    answer(event.request, async () => {
+                        await files.save(event.path, body, event.isNew);
+
+                        return { kind: "saved" };
+                    });
+                }
+                // add to the saved bytes, dropping those of a cancelled save
+                else if (event.kind === "chunk") {
+                    const saved = saving.get(event.request);
+
+                    // end the bytes on an empty chunk
+                    if (saved !== undefined && event.bytes.length === 0) {
+                        saved.close();
+                        saving.delete(event.request);
+                    }
+                    // add the bytes
+                    else if (saved !== undefined) {
+                        saved.enqueue(Uint8Array.fromBase64(event.bytes));
+                    }
+                }
+                // end with the exit code
+                else {
                     isExited = true;
 
                     return event.code;
                 }
             }
         }
-        // stop reading the input once the command ended
+        // stop reading the input once the command ended, and finish the answers
         finally {
             await reader.cancel();
-            await forwarding;
+            await Promise.all([forwarding, ...answering]);
         }
 
         // refuse events that end without the exit, which the loopback already refuses

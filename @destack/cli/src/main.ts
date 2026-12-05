@@ -4,6 +4,7 @@ import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { Release, type ReleaseProcess } from "@destack/update/release";
 import { TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
+import { LocalClientFiles } from "./command/files.ts";
 import { CommandLine } from "./command/line.ts";
 import type { Device, LoopbackCredential } from "@destack/machine/device";
 
@@ -74,7 +75,7 @@ else {
     environment.process.exitCode = await CommandLine.run(
         environment.process.arguments,
         () => device.get(open),
-        environment,
+        { ...environment, clientFiles: new LocalClientFiles(environment.files) },
     );
 
     // close the device if a command opened it
