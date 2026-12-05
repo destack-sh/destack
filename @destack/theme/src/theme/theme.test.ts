@@ -552,7 +552,7 @@ test("emit custom properties", () => {
             "light-dark(color-mix(in oklab, #1f1f2233, #1f1f2241 calc(var(--destack-contrast, 0) * 100%)), color-mix(in oklab, #ededf240, #ededf276 calc(var(--destack-contrast, 0) * 100%)))",
         "--destack-color-ring":
             "light-dark(color-mix(in oklab, #83a6ff, #5f85f3 calc(var(--destack-contrast, 0) * 100%)), color-mix(in oklab, #6b92fa, #91b1ff calc(var(--destack-contrast, 0) * 100%)))",
-        "--destack-color-scrim": "light-dark(#1f1f2259, #00000059)",
+        "--destack-color-scrim": "light-dark(#1f1f2233, #00000073)",
         "--destack-font-text-adjust": "none",
         "--destack-font-text":
             '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"',

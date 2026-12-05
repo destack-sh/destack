@@ -82,8 +82,11 @@ const LINE_ALPHA = 0.18;
 /** The opacity of the text color in the lines of controls, as the seventh steps of Radix Colors. */
 const INPUT_ALPHA = { light: 0.2, dark: 0.25 } as const;
 
-/** The opacity of the scrim behind modal surfaces, light enough to read the page behind. */
-const SCRIM_ALPHA = 0.35;
+/** The opacity of the scrim behind modal surfaces, after Primer's backdrops: light by day. */
+const SCRIM_ALPHA = { light: 0.2, dark: 0.45 } as const;
+
+/** The scrim's lightness from the text color: the text's own by day, black by night. */
+const SCRIM_OFFSET: Lightness = { light: 0, dark: -1 };
 
 /** The neutral role names, which the color tokens list in order. */
 export const NEUTRAL_NAMES = [
@@ -565,7 +568,7 @@ export const COLOR_ROLES: Roles = {
     ring: readable("hue", { light: 0.736, dark: 0.532 }, ["background"], GRAPHIC_CONTRAST),
 
     // overlays
-    scrim: tone("base", { light: TEXT_LIGHTNESS.light, dark: 0 }, { alpha: SCRIM_ALPHA }),
+    scrim: shift("foreground", SCRIM_OFFSET, SCRIM_ALPHA),
 
     // the hue as a solid fill with its label, as a tint with its text, and as text and marks on the page
     solid: solid("hue"),

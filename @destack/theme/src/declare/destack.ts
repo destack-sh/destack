@@ -36,4 +36,11 @@ export const destackTheme = defineTheme({
     },
     fonts: DESTACK_FONTS,
     text: DESTACK_TEXT,
+    roles: {
+        // raise cards and popovers a warm step off the page by day, instead of to white
+        card: { from: "background", lightness: { light: 0.008, dark: 0.09 } },
+        popover: { from: "background", lightness: { light: 0.008, dark: 0.115 } },
+        // veil the page in warm umber by day, black water by night
+        scrim: { light: "#2b2119", dark: "#05090b", alpha: { light: 0.2, dark: 0.45 } },
+    },
 });
