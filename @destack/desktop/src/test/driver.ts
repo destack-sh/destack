@@ -3,7 +3,7 @@ import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import type { Scenario, SetStep } from "@destack/scenario";
 import { type JsonValue, schema } from "@destack/schema";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import { Profile } from "@destack/update/release";
 import { Link } from "../link/index.ts";
 import { DESKTOP_OBJECTS } from "../object/index.ts";
@@ -41,6 +41,8 @@ export class DesktopDriver implements Driver<DesktopStep, DesktopObservation> {
     static readonly isRendering = false;
     /** Play one scenario at a time. */
     static readonly isConcurrent = false;
+    /** Leave host processes off its worlds' network. */
+    static readonly isBridged = false;
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = {};
 
