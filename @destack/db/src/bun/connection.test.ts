@@ -164,22 +164,24 @@ onSqlite(
         await reader.log.position();
         await reader.log.position();
 
-        // retitle the note through the writer, unannounced
-        await writer.transaction((transaction) =>
-            transaction
-                .update(note)
-                .set({ title: "Second" })
-                .where(eq(note.id, first.id))
-                .execute(),
-        );
-
-        // append to the title read in a transaction, which loses one race and reads the fresh row
+        // append to the title read in a transaction, retitled through the writer unannounced after the first read
         const before = await Recording.read(telemetry);
+        let isRetitled = false;
         await reader.commit(async (transaction) => {
             const row = present(
                 await transaction.read(note).findFirst({ where: { id: first.id } }),
                 "the note",
             );
+            if (!isRetitled) {
+                isRetitled = true;
+                await writer.transaction((retitle) =>
+                    retitle
+                        .update(note)
+                        .set({ title: "Second" })
+                        .where(eq(note.id, first.id))
+                        .execute(),
+                );
+            }
             await transaction.write({
                 table: note,
                 before: row,

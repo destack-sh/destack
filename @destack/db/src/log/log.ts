@@ -212,9 +212,35 @@ export class Log {
         return new Snapshot(this.database, position, rewind);
     }
 
-    /** Read the position of the latest commit, from memory until a commit writes the log. */
-    position(): Promise<LogPosition> {
-        return this.#position();
+    /** Read the latest commit's position: the watch's while it knows it, else the log's head. */
+    async position(): Promise<LogPosition> {
+        // take a SQLite file's watch before a transaction's writes, while no other connection committed
+        const { commits } = this.database.state;
+        const { transaction } = this.database.driver;
+        if (this.database.dialect === "sqlite") {
+            const version = await this.#dataVersion();
+            const isUnwritten =
+                transaction === undefined ||
+                (transaction.written.size === 0 && transaction.scripted.size === 0);
+
+            return (
+                (isUnwritten ? commits.known(version) : undefined) ??
+                (await this.#position(version))
+            );
+        }
+
+        // take a complete PostgreSQL watch outside a transaction
+        return (
+            (transaction === undefined ? commits.position : undefined) ??
+            (await this.#position(undefined))
+        );
+    }
+
+    /** Read the SQLite file's data version, which another connection's commit changes. */
+    async #dataVersion(): Promise<number> {
+        const [row] = await this.database.driver.session.values(DATA_VERSION, []);
+
+        return LogColumn.integer(row?.[0]);
     }
 
     /** Run a read of the log in its span, recording by whom and whether it found changes. */
@@ -245,8 +271,8 @@ export class Log {
         });
     }
 
-    /** Read the position of the latest commit from the log's head. */
-    async #position(): Promise<LogPosition> {
+    /** Read the position of the latest commit from the log's head, at the file's data version. */
+    async #position(version: number | undefined): Promise<LogPosition> {
         // read the head, with the tables written since the watch caught up on a shared log
         const { commits } = this.database.state;
         const caught = commits.caughtUp;
@@ -259,27 +285,25 @@ export class Log {
         const sequence = latestOf(head.logged, head.logStart);
         const position = { log: head.log, epoch: head.epoch, sequence };
 
-        // keep a head read outside a transaction, which sees committed entries only
+        // catch a shared log's watch up at the head
+        if (isCatching) {
+            // start catching up at the head, the watch having received every commit since delivery began
+            if (caught === undefined) {
+                commits.catchUp(position, []);
+            }
+            // wake every table after a restart, or once compaction removed the changes
+            else if (caught.epoch !== head.epoch || caught.sequence < head.logStart) {
+                commits.catchUp(position, "every");
+            }
+            // wake the tables of the commits the watch has yet to receive
+            else if (sequence > caught.sequence) {
+                commits.catchUp(position, head.written);
+            }
+        }
+
+        // keep a head read outside a transaction, which sees committed entries only, after its wakes
         if (this.database.driver.transaction === undefined) {
-            commits.observe(position);
-        }
-
-        // leave a sole writer's or a transaction's position as read
-        if (!isCatching) {
-            return position;
-        }
-
-        // start catching up at the head, the watch having received every commit since delivery began
-        if (caught === undefined) {
-            commits.catchUp(position, []);
-        }
-        // wake every table after a restart, or once compaction removed the changes
-        else if (caught.epoch !== head.epoch || caught.sequence < head.logStart) {
-            commits.catchUp(position, "every");
-        }
-        // wake the tables of the commits the watch has yet to receive
-        else if (sequence > caught.sequence) {
-            commits.catchUp(position, head.written);
+            commits.observe(position, version);
         }
 
         return position;
@@ -1082,6 +1106,9 @@ const HEAD_READS = {
     changed: changedRead(false),
     changedIn: changedRead(true),
 };
+
+/** The pragma reading a SQLite file's data version, which another connection's commit changes. */
+const DATA_VERSION = "PRAGMA data_version";
 
 /** The statement taking the log's commit lock in a PostgreSQL schema. */
 const SERIALIZE = new Statement(

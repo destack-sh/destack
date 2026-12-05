@@ -12,6 +12,9 @@ import { changeTables, first, lease, note, reading, revision } from "./test/fixt
 import { setting } from "../bun/test/setting.ts";
 import { testSimulation, testSimulationOptions } from "@destack/test/world";
 
+/** Test against SQLite alone, as its files have data versions. */
+const onSqlite = testOn("sqlite");
+
 /** A reader of the notes. */
 function reader(name: string): LogCursor {
     return { name, tables: [note] };
@@ -952,11 +955,12 @@ test("cache the log position", async () => {
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     const afterNote = await counted();
 
-    // read the position again only once the log has a new entry
+    // know the position from the watch, a SQLite commit raising it and a PostgreSQL one read again
+    const read = TestDatabase.target() === "postgresql" ? 1 : 0;
     expect({ warm, afterLease, afterNote }).toEqual({
         warm: { sequence: 0, statements: 0 },
         afterLease: { sequence: 0, statements: 0 },
-        afterNote: { sequence: 1, statements: 1 },
+        afterNote: { sequence: 1, statements: read },
     });
 });
 
@@ -992,6 +996,46 @@ test("cache until other connections commit", async () => {
         cold: { ids: [], statements: 1 },
         warm: { ids: [], statements: 0 },
         received: { ids: [first.id], statements: 1 },
+    });
+});
+
+onSqlite("read the position again after another connection commits", async () => {
+    const { storage, database, simulation } = await open("file");
+    const other = await storage.connect(changeTables);
+    onTestFinished(() => other.close());
+    const counted = async () => {
+        const before = await Recording.read(simulation.telemetry);
+        const { sequence } = await database.log.position();
+
+        return {
+            sequence,
+            statements: (await Recording.read(simulation.telemetry))
+                .since(before)
+                .count(TestDatabase.statements(database)),
+        };
+    };
+
+    // read the position twice without listening, the second time by the file's data version
+    const cold = await counted();
+    const warm = await counted();
+
+    // commit a note through the other connection, then one through this connection
+    await other.transaction((transaction) => transaction.insert(note).values(first).execute());
+    const theirs = await counted();
+    await database.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values({ ...first, id: "b" })
+            .execute(),
+    );
+    const own = await counted();
+
+    // read the head again once the data version shows the other commit, and know the own commit's head
+    expect({ cold, warm, theirs, own }).toEqual({
+        cold: { sequence: 0, statements: 1 },
+        warm: { sequence: 0, statements: 0 },
+        theirs: { sequence: 1, statements: 1 },
+        own: { sequence: 2, statements: 0 },
     });
 });
 

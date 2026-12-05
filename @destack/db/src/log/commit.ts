@@ -321,7 +321,7 @@ export class ChangeSet {
                     // take the commit lock, read the position and send the writes in one round trip
                     const locked = transaction.log.serialize();
                     const reading =
-                        reads.tables.length === 0 ? undefined : ChangeSet.#head(transaction);
+                        reads.tables.length === 0 ? undefined : transaction.log.position();
                     const writing = Promise.all([records(transaction), this.apply(transaction)]);
                     const settled = await Promise.allSettled([locked, reading, writing]);
                     const [, read, written] = settled;
@@ -347,15 +347,6 @@ export class ChangeSet {
             }
             throw error;
         }
-    }
-
-    /** Read the head under the commit lock, which a sole SQLite writer knows already. */
-    static async #head(transaction: DatabaseConnection): Promise<LogPosition> {
-        const { commits } = transaction.state;
-        const known =
-            transaction.dialect === "sqlite" && commits.isSole ? commits.position : undefined;
-
-        return known ?? (await transaction.log.position());
     }
 
     /** Write the set's changes in batched runs, in a transaction deferring its constraints. */
@@ -617,12 +608,9 @@ export class Transaction {
         this.#base = base;
     }
 
-    /** Start a transaction at the latest committed position, read unless the watch knows it. */
+    /** Start a transaction at the latest committed position. */
     static async open(database: DatabaseConnection): Promise<Transaction> {
-        return new Transaction(
-            database,
-            database.state.commits.position ?? (await database.log.position()),
-        );
+        return new Transaction(database, await database.log.position());
     }
 
     /** Run an attempt again at once while it loses a race, in the transaction's span. */
