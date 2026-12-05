@@ -7,16 +7,16 @@ import { FileItem } from "../file-item/index.ts";
 import { FormContext } from "../form/index.ts";
 import type { ValueInputProperties } from "./value-field.tsx";
 
-/** Where a form's files go, and the object it edits, whose stored files show. */
-export interface FormFiles {
-    /** The collection of the objects the form edits, which sends their files. */
+/** Where the files of an object being edited go, and the object, whose stored files show. */
+export interface ObjectFiles {
+    /** The collection of the object, which sends its files. */
     readonly collection: Pick<ObjectCollection<ObjectType>, "upload">;
-    /** The object the form edits, null while the form creates it. */
+    /** The object, null while a form creates it. */
     readonly object: ObjectReference | null;
 }
 
-/** The files of the nearest form, null outside a form that takes files. */
-export const FilesContext = createContext<FormFiles | null>(null);
+/** The files of the nearest object being edited, as in a form or on its page, null outside one. */
+export const FilesContext = createContext<ObjectFiles | null>(null);
 
 /** A file a person dropped, and the upload sending it. */
 interface SentFile {
@@ -32,7 +32,7 @@ export function FileInput(properties: ValueInputProperties): JSX.Element {
     const files = useContext(FilesContext);
     const form = useContext(FormContext);
     if (files === null) {
-        throw new TypeError("a file input needs a form that takes files around it");
+        throw new TypeError("a file input needs an object being edited around it");
     }
 
     // send a dropped file, holding the form until it arrives as the stored file

@@ -7,20 +7,53 @@ import { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { color, radius, size, space, stroke, text } from "@destack/theme/tokens.stylex";
-import { createContext, createSignal, type JSX, Show, useContext, useLocale } from "@destack/view";
+import {
+    createContext,
+    createSignal,
+    type JSX,
+    omit,
+    Show,
+    useContext,
+    useLocale,
+} from "@destack/view";
 import { Button } from "../button/index.ts";
 import { ColorSwatchPicker } from "../color-swatch-picker/index.ts";
 import { Dropzone, type DropzoneProperties } from "../dropzone/index.ts";
-import { EmojiPicker } from "../emoji-picker/index.ts";
+import {
+    EmojiPicker,
+    EmojiPickerCategories,
+    EmojiPickerContent,
+    EmojiPickerSearch,
+    EmojiPickerSkinToneSelector,
+} from "../emoji-picker/index.ts";
 import { FileItem } from "../file-item/index.ts";
-import { Glyph, type GlyphValue } from "../glyph/index.ts";
+import { Glyph, type GlyphSize, type GlyphValue } from "../glyph/index.ts";
 import { Icon } from "../icon/index.ts";
-import { IconPicker, IconPickerIcon } from "../icon-picker/index.ts";
+import {
+    IconPicker,
+    IconPickerCategories,
+    IconPickerContent,
+    IconPickerIcon,
+    IconPickerSearch,
+} from "../icon-picker/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
 import type { ElementProperties } from "../render/index.ts";
+import { Tabs, TabsContent, TabsList, TabsTitle, TabsTrigger } from "../tabs/index.ts";
 
 /** The glyphs in each row of the picker's grids. */
 const COLUMNS = 10;
+
+/** The glyph each trigger size draws, one size below its tile. */
+const TRIGGER_GLYPHS = { default: "sm", lg: "default", xl: "lg" } as const satisfies Record<
+    string,
+    GlyphSize
+>;
+
+/** How large a glyph picker's trigger draws. */
+export type GlyphPickerTriggerSize = keyof typeof TRIGGER_GLYPHS;
+
+/** The media types of an uploaded glyph, which is an image. */
+const IMAGE_TYPES = ["image/*"];
 
 /** The swatches in each row of the color popover, the hues in two rows. */
 const SWATCH_COLUMNS = 5;
@@ -32,8 +65,6 @@ const styles = style.create({
         alignItems: "center",
         justifyContent: "center",
         flexShrink: 0,
-        width: size[2],
-        height: size[2],
         padding: 0,
         borderWidth: 0,
         borderRadius: radius[3],
@@ -94,6 +125,13 @@ const styles = style.create({
     }),
 });
 
+/** The tile of each trigger size, the control heights. */
+const triggerSizes = style.create({
+    default: { width: size[2], height: size[2] },
+    lg: { width: size[3], height: size[3] },
+    xl: { width: size[4], height: size[4] },
+});
+
 /** A glyph and its color as a glyph picker edits them, and how its parts color them. */
 class GlyphPickerControl {
     /** The picker's properties. */
@@ -129,12 +167,16 @@ class GlyphPickerControl {
         this.#properties.onGlyphChange(glyph);
     }
 
+    /** Whether the glyph is an emoji. */
+    get isEmoji(): boolean {
+        const { glyph } = this;
+
+        return glyph !== undefined && "emoji" in glyph;
+    }
+
     /** Lay an icon's tile on its color's tint, the muted fill without a color or for an emoji. */
     tile(): style.Styles {
-        const { glyph } = this;
-        const isEmoji = glyph !== undefined && "emoji" in glyph;
-
-        return this.color === undefined || isEmoji
+        return this.color === undefined || this.isEmoji
             ? undefined
             : styles.tile(swatches[this.color].tint);
     }
@@ -179,18 +221,28 @@ export function GlyphPicker(properties: GlyphPickerProperties): JSX.Element {
 }
 
 /** Render the tile that shows the glyph in its color and opens the picker. */
-export function GlyphPickerTrigger(properties: ElementProperties): JSX.Element {
+export function GlyphPickerTrigger(
+    properties: ElementProperties & {
+        /** How large the tile draws, the default beside a form's other inputs. */
+        readonly size?: GlyphPickerTriggerSize | undefined;
+    },
+): JSX.Element {
+    // draw the glyph one size below its tile
     const picker = useGlyphPicker();
     const locale = useLocale();
+    const drawn = () => properties.size ?? "default";
+    const rest = omit(properties, "size");
 
     return (
         <PopoverTrigger
-            {...properties}
+            {...rest}
             aria-label={locale.render(t.context("action")`Change icon`)}
-            xstyle={[styles.trigger, picker.tile(), properties.xstyle]}
+            xstyle={[styles.trigger, triggerSizes[drawn()], picker.tile(), properties.xstyle]}
         >
             <Show when={picker.glyph} fallback={<Icon icon={shapesIcon} />}>
-                {(glyph) => <Glyph glyph={glyph()} size="sm" xstyle={picker.tint()} />}
+                {(glyph) => (
+                    <Glyph glyph={glyph()} size={TRIGGER_GLYPHS[drawn()]} xstyle={picker.tint()} />
+                )}
             </Show>
         </PopoverTrigger>
     );
@@ -341,6 +393,67 @@ export function GlyphPickerUpload(properties: Omit<DropzoneProperties, "onFiles"
                 </Show>
             )}
         </Show>
+    );
+}
+
+/** Render the picker's emojis, icons and upload as tabs, the upload only for a picker of images. */
+export function GlyphPickerTabs(): JSX.Element {
+    // open on the emojis for an emoji, else on the icons
+    const picker = useGlyphPicker();
+    const locale = useLocale();
+
+    return (
+        <Tabs defaultValue={picker.isEmoji ? "emoji" : "icons"} activationMode="manual">
+            {/* Tabs and removing the icon */}
+            <GlyphPickerHeader>
+                <TabsList variant="line" aria-label={locale.render(t.context("label")`Icon`)}>
+                    <TabsTrigger value="emoji">
+                        <TabsTitle>{locale.render(t.context("title")`Emoji`)}</TabsTitle>
+                    </TabsTrigger>
+                    <TabsTrigger value="icons">
+                        <TabsTitle>{locale.render(t.context("title")`Icons`)}</TabsTitle>
+                    </TabsTrigger>
+                    <Show when={picker.onImage}>
+                        <TabsTrigger value="upload">
+                            <TabsTitle>{locale.render(t.context("title")`Upload`)}</TabsTitle>
+                        </TabsTrigger>
+                    </Show>
+                </TabsList>
+                <GlyphPickerRemove />
+            </GlyphPickerHeader>
+
+            {/* Emoji */}
+            <TabsContent value="emoji">
+                <GlyphPickerEmojis>
+                    <GlyphPickerSearch>
+                        <EmojiPickerSearch autofocus />
+                        <EmojiPickerSkinToneSelector />
+                    </GlyphPickerSearch>
+                    <EmojiPickerContent />
+                    <EmojiPickerCategories />
+                </GlyphPickerEmojis>
+            </TabsContent>
+
+            {/* Icons */}
+            <TabsContent value="icons">
+                <GlyphPickerIcons>
+                    <GlyphPickerSearch>
+                        <IconPickerSearch autofocus />
+                        <GlyphPickerColor>
+                            <GlyphPickerColorTrigger />
+                            <GlyphPickerColorContent />
+                        </GlyphPickerColor>
+                    </GlyphPickerSearch>
+                    <IconPickerContent />
+                    <IconPickerCategories />
+                </GlyphPickerIcons>
+            </TabsContent>
+
+            {/* Image */}
+            <TabsContent value="upload">
+                <GlyphPickerUpload limits={{ accept: IMAGE_TYPES }} />
+            </TabsContent>
+        </Tabs>
     );
 }
 
