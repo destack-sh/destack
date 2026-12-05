@@ -827,23 +827,26 @@ export const Installation = {
 
     /** Report whether its space refuses to serve the generation it targets. */
     isRefused(installed: Installation): boolean {
-        const { reason } = installed;
-        const isRefusal =
-            reason !== null &&
-            reason !== "WaitingForTypes" &&
-            ServingReason.safeParse(reason).success;
+        // read the space's own serve condition, refused at the generation it targets
+        const served = installed.conditions["serve"];
+        if (served === undefined || served.observedGeneration !== installed.generation) {
+            return false;
+        }
 
-        return installed.observedGeneration === installed.generation && isRefusal;
+        return served.reason !== null && served.reason !== "WaitingForTypes";
     },
 
     /** Describe what a space serves of an installation as its reason, its own once served. */
     served(installed: Installation, outcome: Serving | undefined): Observation {
+        // read the space's own serve condition
+        const served = installed.conditions["serve"];
+
         // report why the space serves none of it, waiting on its types or refused
         if (outcome !== undefined && "reason" in outcome) {
             return { reason: outcome.reason, message: outcome.message };
         }
         // clear a serving reason once served, as serving ends its reconciliation
-        else if (outcome !== undefined && ServingReason.safeParse(installed.reason).success) {
+        else if (outcome !== undefined && served !== undefined && served.reason !== null) {
             return { reason: null, message: "", isSynced: true };
         }
         // leave any other reason to the stage that judged it
