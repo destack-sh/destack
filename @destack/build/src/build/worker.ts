@@ -246,7 +246,8 @@ export class CompilerWorker {
             return OtlpExport.traces(spans).body;
         };
 
-        // read the host's messages while requests run
+        // tell the host the compiler loaded, then read its messages while requests run
+        await writeMessage(stdout, { kind: "ready" });
         let responding = Promise.resolve();
         for await (const message of readMessages(stdin.readable, (value) =>
             HostMessage.parse(value),

@@ -215,9 +215,14 @@ export const HostMessage = schema.union([TracedRequest, CacheResponse]);
 /** What the host sends the compiler: work, or the answer to a cache request. */
 export type HostMessage = schema.Infer<typeof HostMessage>;
 
-/** What the compiler sends its host: a result, or a cache request. */
-export const CompilerMessage = schema.union([BuildResponse, CacheRequest]);
-/** What the compiler sends its host: a result, or a cache request. */
+/** The compiler's word that it loaded and reads requests. */
+export const CompilerReady = schema.object({ kind: schema.literal("ready") });
+/** The compiler's word that it loaded and reads requests. */
+export type CompilerReady = schema.Infer<typeof CompilerReady>;
+
+/** What the compiler sends its host: its readiness, a result, or a cache request. */
+export const CompilerMessage = schema.union([CompilerReady, BuildResponse, CacheRequest]);
+/** What the compiler sends its host: its readiness, a result, or a cache request. */
 export type CompilerMessage = schema.Infer<typeof CompilerMessage>;
 
 /** Where compiler messages are written, such as a stream's writer or a process's output. */
