@@ -176,6 +176,9 @@ function openedStorage(
         get database() {
             return opened;
         },
+        get tables() {
+            return opened.tables;
+        },
         get blobs() {
             return indexed;
         },

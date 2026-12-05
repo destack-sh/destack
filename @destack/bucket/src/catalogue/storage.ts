@@ -145,6 +145,11 @@ export class CatalogueStorage implements AsyncDisposable {
         return this.#catalogue.database;
     }
 
+    /** The catalogue's tables, all its connection declares. */
+    get tables(): readonly Table[] {
+        return this.#catalogue.tables;
+    }
+
     /** The bucket's blobs, indexed in the catalogue's connection. */
     get blobs(): BlobStore {
         return this.#catalogue.blobs;

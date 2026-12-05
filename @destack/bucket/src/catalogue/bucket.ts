@@ -57,6 +57,9 @@ export class CatalogueBucket implements S3Bucket, AsyncDisposable {
             get database() {
                 return storage.database;
             },
+            get tables() {
+                return storage.tables;
+            },
             get blobs() {
                 return storage.blobs;
             },
