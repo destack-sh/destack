@@ -29,6 +29,7 @@ import { Simulation, SimulatedClock } from "@destack/environment/simulation";
 import { MemoryKeychain } from "@destack/identity";
 import { ObjectCollection } from "@destack/object/client";
 import { type Digest, Identifier, nth, schema, present } from "@destack/schema";
+import type { PackageId } from "@destack/package";
 import type { HostListening, HostSocketAttachment, SocketRefusal } from "@destack/object/workload";
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import installationPackage from "@destack/installation/package";
@@ -963,6 +964,16 @@ export class TestComputer implements AsyncDisposable {
         await this.world.simulation.wait(
             this.world.distribution.publish(image, publisher, this.machine),
         );
+    }
+
+    /** Open the build of a package's release in the machine's distribution. */
+    async release(packageId: PackageId): Promise<BuildReader> {
+        const shipped = present(
+            this.machine.distribution.release(packageId),
+            `the distribution's release of '${packageId}'`,
+        );
+
+        return await this.machine.builds.root(shipped.image);
     }
 
     /** Install a build's bundled or published release in a space as a person, until applied. */
