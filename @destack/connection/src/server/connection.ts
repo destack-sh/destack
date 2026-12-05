@@ -52,7 +52,7 @@ export function implementConnection(tokens: ConnectionCredential): typeof connec
                     requireClient(context.input);
                     await Connection.requireSource(context);
                 },
-                // address it below the egress at its own identifier, as no provider provisions it
+                // address it below the egress, due now
                 handle: (context, next) => {
                     // take the identifier the call gives, else a new one
                     const given = context.input["id"];
@@ -61,9 +61,15 @@ export function implementConnection(tokens: ConnectionCredential): typeof connec
                             ? connection.identifier(given)
                             : connection.generateId(context.environment);
                     const reference = { id, provider: EGRESS_PROVIDER, reference: id };
+                    const input = { ...context.input, ...reference, renewAt: context.now };
 
-                    return next(context.with({ input: { ...context.input, ...reference } }));
+                    return next(context.with({ input }));
                 },
+            },
+            // refresh a changed connection now
+            update: {
+                handle: (context, next) =>
+                    next(context.with({ input: { ...context.input, renewAt: context.now } })),
             },
             rotate: {
                 authorize: async (context) => {
@@ -79,7 +85,13 @@ export function implementConnection(tokens: ConnectionCredential): typeof connec
 
                     return {};
                 },
-                handle: (context) => context.updateStatus({ storedAt: context.now, failures: 0 }),
+                // store the material, due now
+                handle: (context) =>
+                    context.updateStatus({
+                        storedAt: context.now,
+                        failures: 0,
+                        renewAt: context.now,
+                    }),
             },
             lease: {
                 prepare: (context) => lease(context.target, tokens, context),
@@ -100,15 +112,11 @@ export function implementConnection(tokens: ConnectionCredential): typeof connec
             },
         },
         controllers: [
-            // reconcile a connection once it changed, goes, or comes due
+            // reconcile a deleted or due connection
             {
-                name: "refresh",
+                name: REFRESH_CONDITION,
                 when: {
-                    OR: [
-                        { generation: { gt: { field: "syncedGeneration" } } },
-                        { deletedAt: { isNotNull: true } },
-                        { renewAt: { lte: now } },
-                    ],
+                    OR: [{ deletedAt: { isNotNull: true } }, { renewAt: { lte: now } }],
                 },
                 reconcile: (reconciliation) => reconcile(reconciliation, tokens, authorization),
             },

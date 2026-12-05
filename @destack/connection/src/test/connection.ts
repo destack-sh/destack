@@ -1046,17 +1046,17 @@ export class TestConnection {
 
     /** Run the controllers once at the earliest due time, answering each connection's next one. */
     async control(): Promise<(number | null)[]> {
-        // move the world to the earliest due time ahead while no connection changed
+        // move the world to the earliest due time ahead while no connection is due
         const { database } = this.objects;
         const rows = await database.select().from(connection.table);
         const now = this.environment.clock.now();
-        const isChanged = rows.some(
-            (row) => row.generation > row.syncedGeneration || row.deletedAt !== null,
+        const isDue = rows.some(
+            (row) => row.deletedAt !== null || (row.renewAt !== null && row.renewAt <= now),
         );
         const ahead = rows.flatMap((row) =>
             row.renewAt !== null && row.renewAt > now ? [row.renewAt] : [],
         );
-        if (!isChanged && ahead.length > 0) {
+        if (!isDue && ahead.length > 0) {
             await this.simulation.jump(Math.min(...ahead));
         }
 
