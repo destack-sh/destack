@@ -1,5 +1,5 @@
 import type { BuildStore } from "@destack/build/store";
-import { type Environment, Pipe } from "@destack/environment";
+import type { Environment } from "@destack/environment";
 import { PackageJson, PackageModule } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -77,13 +77,12 @@ export const NpmTarball = {
             .map(([path, bytes]) => TarballEntry.of(`${ROOT}/${path}`, bytes));
 
         // compress the archive, and hash it as npm's subresource integrity
-        const archived = Tarball.stream(
+        const bytes = await Tarball.gzip(
             (async function* () {
                 yield* entries;
             })(),
+            environment.compression,
         );
-        const zipped = Pipe.through(archived, environment.compression.compress("gzip"));
-        const bytes = new Uint8Array(await new Response(zipped).arrayBuffer());
         const digest = new Uint8Array(await environment.crypto.digest("SHA-512", bytes));
 
         return {
