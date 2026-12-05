@@ -7,7 +7,7 @@ import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { transfer } from "@destack/installation/object";
 import accountPackage from "@destack/account/package";
-import { ids, TestSpace } from "../test/index.ts";
+import { causeOf, ids, TestSpace } from "../test/index.ts";
 
 /** The endpoint the laptop's machine publishes. */
 const LAPTOP_ENDPOINT = "https://laptop.test";
@@ -49,7 +49,7 @@ async function choose(fixture: TestSpace, chosen: Tenancy | null): Promise<void>
 /** Read the space's placement reason and the transfers started from the cloud machine. */
 async function placement(fixture: TestSpace) {
     const [row] = await fixture.database
-        .select({ reason: space.table.reason, message: space.table.message })
+        .select()
         .from(space.table)
         .where(eq(space.table.id, ids.space));
     const recorded = await fixture.database.snapshot().read(transfer.table).findMany();
@@ -61,7 +61,7 @@ async function placement(fixture: TestSpace) {
     }));
 
     return {
-        condition: [row?.reason, row?.message],
+        condition: row && Object.values(causeOf(space, row)),
         transfers,
     };
 }

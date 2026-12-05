@@ -10,6 +10,7 @@ import {
     installationRevision,
     type RevisionDescription,
     type ResourceRequirement,
+    DEPLOY_CONDITION,
 } from "@destack/installation/object";
 import type { Machine } from "../machine/machine.ts";
 import type { Space } from "../space/space.ts";
@@ -26,7 +27,7 @@ import {
     PackageDescription,
     SERVER_EXPORT,
     type MethodContextOf,
-    type Observation,
+    type Report,
 } from "@destack/object";
 import { type DependencyRelease, type PackageBuild, PackageId } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -203,10 +204,15 @@ export class InstallationTarget {
         if (resolved === undefined) {
             const { source } = this.row;
             const pinned = InstallationSource.pinned(source);
-            let waiting: Observation;
+            let waiting: Report;
             // wait for a pinned release
             if (pinned !== undefined) {
                 waiting = Installation.waitingForRelease(pinned);
+            }
+            // fail with its checkout's failure
+            else if (source.kind === "checkout" && this.row.failure !== null) {
+                const { message } = this.row.failure;
+                waiting = { decision: { status: "false", reason: "CheckoutFailed", message } };
             }
             // wait for the checkout's machine to serve its declarations
             else if (source.kind === "checkout" && this.checkout === undefined) {
@@ -230,8 +236,11 @@ export class InstallationTarget {
                 waiting =
                     latest.state === "failed"
                         ? {
-                              reason: "BuildFailed",
-                              message: `${named} failed: ${latest.failure.message}`,
+                              decision: {
+                                  status: "false",
+                                  reason: "BuildFailed",
+                                  message: `${named} failed: ${latest.failure.message}`,
+                              },
                           }
                         : Installation.waiting("WaitingForBuild", `waiting for ${named}`);
             }
@@ -240,16 +249,15 @@ export class InstallationTarget {
                 const followed = present(InstallationSource.channel(source), "a followed channel");
                 waiting = Installation.waitingForChannel(followed);
             }
-            await call.observe(installation, this.row, waiting);
+            await call.observe(installation, this.row, waiting, DEPLOY_CONDITION);
 
             return undefined;
         }
-        // record a newly resolved row as its status
-        else if (resolved.row.version?.id !== this.row.version?.id) {
-            const { version } = resolved;
-            await call.observe(installation, this.row, {
-                fields: { version },
-            });
+        // record a newly resolved row
+        const isMoved = resolved.row.version?.id !== this.row.version?.id;
+        if (isMoved) {
+            const fields = { version: resolved.version };
+            await call.observe(installation, this.row, { fields }, DEPLOY_CONDITION);
         }
 
         return resolved.row;

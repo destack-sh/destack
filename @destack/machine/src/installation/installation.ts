@@ -9,7 +9,9 @@ import {
     build,
     installationRevision,
     Build,
+    DEPLOY_CONDITION,
     InstallationPresentation,
+    PLAN_CONDITION,
 } from "@destack/installation/object";
 import type accountPackage from "@destack/account/package";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -41,6 +43,7 @@ import {
     InstallationSource,
     type RowShape,
     Shape,
+    SYNCED,
 } from "@destack/object";
 import { Account, account, claim, Space, space } from "@destack/account/object";
 import { channel } from "@destack/registry/object";
@@ -112,10 +115,12 @@ export function implementInstallations(options: InstallationOptions) {
                 const isMoved =
                     source !== undefined &&
                     canonicalize(source) !== canonicalize(call.target.source);
-                const unresolved = isMoved ? { version: null, declarations: null } : {};
+                const unresolved = isMoved
+                    ? { version: null, declarations: null, failure: null }
+                    : {};
                 const fields = { ...submitted, ...unresolved };
                 if (Object.keys(fields).length > 0) {
-                    await call.observe(installation, updated, { fields });
+                    await call.observe(installation, updated, { fields }, DEPLOY_CONDITION);
                 }
 
                 return { ...updated, ...fields };
@@ -179,9 +184,8 @@ export function implementInstallations(options: InstallationOptions) {
                     if (pulled !== null && call.target.appliedRevision === null) {
                         const root = await options.space.root(call.target.packageId, pulled);
                         const presentation = await InstallationPresentation.of(root);
-                        await call.observe(installation, call.target, {
-                            fields: { ...presentation },
-                        });
+                        const fields = { ...presentation };
+                        await call.observe(installation, call.target, { fields }, DEPLOY_CONDITION);
                     }
 
                     // run the row its source resolved to, leaving one waiting while it is unpublished
@@ -223,7 +227,16 @@ export function implementInstallations(options: InstallationOptions) {
 
                 return stored(call);
             },
-            declare: (call) => call.update({ declarations: call.input.declarations }),
+            declare: async (call) => {
+                // record what the checkout's server declares
+                const { input } = call;
+
+                return call.update(
+                    input.outcome === "served"
+                        ? { declarations: input.declarations, failure: null }
+                        : { declarations: null, failure: input.failure },
+                );
+            },
             follow: (call) => call.update({ hostImage: call.input.hostImage }),
             approve: async (call) => {
                 // accept each plan waiting as the approver reviewed them
@@ -296,11 +309,8 @@ async function stored(
 /** Plan each installation once its spec, what it follows or its space's limits change. */
 function planController(options: InstallationOptions): ObjectController<typeof installation> {
     return {
-        name: "plan",
+        name: PLAN_CONDITION,
         reads: planWatches(options.binder.targets()),
-        // report on no installation, as its deploy records it synced once its revision applies
-        // NOTE #Cleanup: an empty report only turns off the default one on the planned rows
-        reports: { object: installation, identifiers: () => [] },
         reconcile: async (reconciliation) => planInstallation(reconciliation, options),
     };
 }
@@ -339,12 +349,9 @@ async function planOne(
         await telemetry.span("destack.installation.plan", attributes, () =>
             reconciliation.mutate([installation.call("reconcile", installation.target(target))]),
         );
-        await InstallationController.observe(target, reconciliation, (left) => ({
+        await InstallationController.observe(target, reconciliation, () => ({
+            decision: { status: "true", reason: SYNCED, message: "" },
             fields: { plannedGeneration: target.generation },
-            // clear a failed plan of this generation, never a deploy's failure after its plan
-            ...(Installation.isPlanned(left) || installation.progress(left) !== "failed"
-                ? {}
-                : { reason: null, message: "" }),
         }));
 
         return undefined;

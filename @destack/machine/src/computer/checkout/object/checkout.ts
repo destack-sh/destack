@@ -24,6 +24,9 @@ export const DEBOUNCE_MILLISECONDS = 200;
 /** The path below the machine package at which a computer serves development. */
 export const DEVELOPMENT_PATH = "/development";
 
+/** The condition its machine decides on each sync of the working tree. */
+export const DEVELOP_CONDITION = "develop";
+
 /** A Git working tree registered on a machine. */
 export const checkout = defineObject(
     {

@@ -3,6 +3,7 @@ import { testIdentity } from "@destack/object/test";
 import { eq } from "@destack/db";
 import { testBuild } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { Digest, Identifier, nth, present } from "@destack/schema";
 import { type Capability, Package } from "@destack/object";
 import { implementPackage } from "@destack/object/server";
@@ -53,6 +54,17 @@ async function installCaller(connect: readonly string[]) {
     return { fixture, context: present(contexts.at(-1), "the installation's context") };
 }
 
+/** Count a recording's space deploys, and list its failed spans. */
+function deploys(recording: Recording) {
+    return {
+        deploys: recording.spans.filter((span) => span.name === "destack.space.apply.deploy")
+            .length,
+        failed: recording.spans
+            .filter((span) => span.status.message !== undefined)
+            .map((span) => `${span.name}: ${span.status.message}`),
+    };
+}
+
 test("deny undeclared hosts in process", async () => {
     const { context } = await installCaller([DECLARED_HOST]);
 
@@ -76,6 +88,25 @@ test("deny undeclared hosts in process", async () => {
             "network access to 'smtp.example.com:25' is forbidden: undeclared by installation 'caller'",
         ],
     ]);
+});
+
+test("skip deploys while suspended", async () => {
+    // suspend an installed space, then resume it, reading the telemetry after each
+    const { fixture } = await installCaller([DECLARED_HOST]);
+    const installed = await Recording.read(fixture.simulation.telemetry);
+    await fixture.change("suspend");
+    const suspended = await Recording.read(fixture.simulation.telemetry);
+    await fixture.change("resume");
+    const resumed = await Recording.read(fixture.simulation.telemetry);
+
+    // deploy nothing while suspended, and once after the resume, failing nothing
+    expect({
+        suspended: deploys(suspended.since(installed)),
+        resumed: deploys(resumed.since(suspended)),
+    }).toEqual({
+        suspended: { deploys: 0, failed: [] },
+        resumed: { deploys: 1, failed: [] },
+    });
 });
 
 test("follow redirects safely", async () => {

@@ -1,4 +1,5 @@
 import {
+    DEPLOY_CONDITION,
     installation,
     Build,
     Deployment,
@@ -18,12 +19,13 @@ import {
     ObjectController,
     type ObjectReconciliation,
     ObjectType,
-    Observation,
+    Report,
     InstallationBindingSpec,
     InstallationKind,
     type MethodContext,
     type MethodContextOf,
     PackageDescription,
+    SYNCED,
 } from "@destack/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import { ObjectTypeReference } from "@destack/sync";
@@ -174,7 +176,7 @@ export class InstallationController {
     static async observe(
         target: Installation,
         reconciliation: ObjectReconciliation,
-        judge: (left: Installation) => Observation,
+        judge: (left: Installation) => Report,
     ): Promise<void> {
         const left = await reconciliation.database
             .snapshot()
@@ -203,9 +205,9 @@ export class InstallationController {
             return error;
         }
 
-        // record a lasting one until the installation's next change, a refusal as it stands
-        await InstallationController.observe(target, reconciliation, (left) =>
-            Installation.isRefused(left) ? {} : ObjectController.failed(failure),
+        // record a lasting one until the installation's next change
+        await InstallationController.observe(target, reconciliation, () =>
+            ObjectController.failed(failure),
         );
         scope.captureException(error, { isEscaped: true });
 
@@ -341,14 +343,19 @@ export class InstallationController {
             if (revision.id !== target.targetRevision?.id) {
                 isRetargeted = true;
                 await call.mutate(call.self, [
-                    Observation.call(installation, target, {
-                        fields: {
-                            targetRevision: installationRevision.reference(
-                                target.scope,
-                                revision.id,
-                            ),
+                    Report.call(
+                        installation,
+                        target,
+                        {
+                            fields: {
+                                targetRevision: installationRevision.reference(
+                                    target.scope,
+                                    revision.id,
+                                ),
+                            },
                         },
-                    }),
+                        DEPLOY_CONDITION,
+                    ),
                 ]);
             }
         }
@@ -524,9 +531,12 @@ export class InstallationController {
             );
             if (await this.#options.binder.isFinalizing(call, target)) {
                 await this.#relate(call);
-                await call.observe(installation, target, {
-                    ...Installation.waitingForFinalizers(target.name),
-                });
+                await call.observe(
+                    installation,
+                    target,
+                    Installation.waitingForFinalizers(target.name),
+                    DEPLOY_CONDITION,
+                );
 
                 return;
             }
@@ -545,7 +555,10 @@ export class InstallationController {
                 await this.#relate(call);
                 await this.#finalize(call);
                 await call.mutate(call.self, [
-                    installation.call("finalize", installation.target(target)),
+                    installation.call("finalize", {
+                        ...installation.target(target),
+                        finalizer: DEPLOY_CONDITION,
+                    }),
                 ]);
 
                 return;
@@ -593,9 +606,7 @@ export class InstallationController {
         // record what it related once that changed
         if (digest !== target.bound) {
             await call.mutate(call.self, [
-                Observation.call(installation, target, {
-                    fields: { bound: digest },
-                }),
+                Report.call(installation, target, { fields: { bound: digest } }, DEPLOY_CONDITION),
             ]);
         }
     }
@@ -621,18 +632,24 @@ export class InstallationController {
             )
         ) {
             const message = `waiting for the host to move it to a release this machine runs`;
-            await call.observe(installation, target, {
-                ...Installation.waiting("WaitingForHost", message),
-            });
+            await call.observe(
+                installation,
+                target,
+                Installation.waiting("WaitingForHost", message),
+                DEPLOY_CONDITION,
+            );
 
             return;
         }
 
         // wait for a build this machine lacks, which a pull brings, as an image pull waits
         if (!(await this.#options.space.isPulled(built.image))) {
-            await call.observe(installation, target, {
-                ...Installation.waitingForBuild(built.image),
-            });
+            await call.observe(
+                installation,
+                target,
+                Installation.waitingForBuild(built.image),
+                DEPLOY_CONDITION,
+            );
 
             return;
         }
@@ -680,8 +697,10 @@ export class InstallationController {
             fresh.length === 0 &&
             replaced.length === 0
         ) {
-            // leave a revision the installation observed deployed
-            if (target.observedGeneration === target.generation && target.reason === null) {
+            // skip a revision applied at this generation
+            const deployed = target.conditions[DEPLOY_CONDITION];
+            const isApplied = deployed?.status === "true" || deployed?.reason === "WaitingForPlan";
+            if (deployed?.observedGeneration === target.generation && isApplied) {
                 return;
             }
 
@@ -729,9 +748,12 @@ export class InstallationController {
         if (unprovided.length > 0) {
             // wait for the space to serve another installation, as one brings the provider
             const message = `waiting for a provider of ${unprovided.join(", ")} resources`;
-            await call.observe(installation, target, {
-                ...Installation.waiting("WaitingForResources", message),
-            });
+            await call.observe(
+                installation,
+                target,
+                Installation.waiting("WaitingForResources", message),
+                DEPLOY_CONDITION,
+            );
 
             return;
         }
@@ -747,9 +769,12 @@ export class InstallationController {
             ));
         if (unready !== undefined) {
             const message = `waiting for a ${unready.object.name} to be ready`;
-            await call.observe(installation, target, {
-                ...Installation.waiting("WaitingForResources", message),
-            });
+            await call.observe(
+                installation,
+                target,
+                Installation.waiting("WaitingForResources", message),
+                DEPLOY_CONDITION,
+            );
 
             return;
         }
@@ -765,9 +790,12 @@ export class InstallationController {
         if (unset.length > 0) {
             const keys = unset.map((declared) => DeclarationReference.key(declared.reference));
             const message = `waiting for settings ${keys.join(", ")}`;
-            await call.observe(installation, target, {
-                ...Installation.waiting("WaitingForSettings", message),
-            });
+            await call.observe(
+                installation,
+                target,
+                Installation.waiting("WaitingForSettings", message),
+                DEPLOY_CONDITION,
+            );
 
             return;
         }
@@ -803,30 +831,47 @@ export class InstallationController {
         await this.#observeApplied(call);
         const presentation = await InstallationPresentation.of(build);
         await call.mutate(call.self, [
-            Observation.call(installation, target, {
-                fields: {
-                    appliedRevision: installationRevision.reference(target.scope, revision.id),
-                    ...presentation,
+            Report.call(
+                installation,
+                target,
+                {
+                    fields: {
+                        appliedRevision: installationRevision.reference(target.scope, revision.id),
+                        ...presentation,
+                    },
                 },
-            }),
+                DEPLOY_CONDITION,
+            ),
         ]);
     }
 
     /** Observe the applied revision deployed at the installation's generation. */
     async #observeApplied(call: InstallationCall): Promise<void> {
-        // record it synced once it runs its version, unless its space refuses it
+        // decide it true once it runs its version, else wait for its plan
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
-        const isRefused = Installation.isRefused(this.#target);
-        const isSynced =
-            !isRefused &&
-            (await new InstallationTarget(this.#target, this.#options.space).isCurrent(reader));
+        const target = new InstallationTarget(this.#target, this.#options.space);
+        const decision = (await target.isCurrent(reader))
+            ? { status: "true" as const, reason: SYNCED, message: "" }
+            : {
+                  status: "unknown" as const,
+                  reason: "WaitingForPlan",
+                  message: "waiting for a plan to target the release it follows",
+              };
 
-        // observe it deployed and waiting for nothing, keeping a refusal its space recorded
-        await call.observe(installation, this.#target, {
-            ...(isRefused ? {} : { reason: null, message: "" }),
-            ...(isSynced ? { isSynced: true } : {}),
-            fields: { plan: null, approvedPlan: null, boundGeneration: this.#target.generation },
-        });
+        // observe it deployed, clearing its approved plan
+        await call.observe(
+            installation,
+            this.#target,
+            {
+                decision,
+                fields: {
+                    plan: null,
+                    approvedPlan: null,
+                    boundGeneration: this.#target.generation,
+                },
+            },
+            DEPLOY_CONDITION,
+        );
     }
 
     /** Describe an image's build requiring a newer release of a builtin than the machine links. */
@@ -1030,10 +1075,15 @@ export class InstallationController {
         // report the wait on its bound targets' readiness
         const unserved = await describeUngranted(call, this.#target, revision, description);
         if (unserved !== undefined) {
-            await call.observe(installation, this.#target, {
-                ...Installation.waiting("WaitingForSpace", unserved),
-                fields: { boundGeneration: this.#target.generation },
-            });
+            await call.observe(
+                installation,
+                this.#target,
+                {
+                    ...Installation.waiting("WaitingForSpace", unserved),
+                    fields: { boundGeneration: this.#target.generation },
+                },
+                DEPLOY_CONDITION,
+            );
         }
 
         return unserved !== undefined;
@@ -1082,7 +1132,7 @@ export class InstallationController {
         // observe the upgrade waiting for approval
         const waiting = await Approval.waiting(call, target, plan, call.environment.crypto);
         if (waiting !== undefined) {
-            await call.observe(installation, target, waiting);
+            await call.observe(installation, target, waiting, DEPLOY_CONDITION);
         }
 
         return waiting !== undefined;

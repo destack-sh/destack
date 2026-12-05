@@ -775,7 +775,7 @@ test("wait for a deploying installation", async () => {
         async (transaction) =>
             await transaction
                 .update(installation.table)
-                .set({ observedGeneration: 0, syncedGeneration: 0 })
+                .set({ conditions: {} })
                 .where(eq(installation.table.id, ids.notes)),
     );
 

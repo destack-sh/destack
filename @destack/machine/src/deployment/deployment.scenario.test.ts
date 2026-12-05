@@ -79,6 +79,7 @@ import {
     TestSpace,
     workload,
     fixtureSource,
+    causeOf,
 } from "../test/index.ts";
 import { argument, plural, t } from "@destack/locale";
 import installationPackage from "@destack/installation/package";
@@ -549,7 +550,10 @@ async function readiness(database: DatabaseConnection, id: Identifier<"installat
         .where(eq(installation.table.id, id));
     const installed = present(row, "the installation");
 
-    return [installation.progress(installed), installed.message];
+    return [
+        installation.progress(installed),
+        installation.cause(installed)?.condition?.message ?? "",
+    ];
 }
 
 /** Approve the plan an installation waits on as it stands. */
@@ -662,7 +666,7 @@ test("retain an uninstalled app's tables", async () => {
     );
     const bound = await (await fixture.space).blobs.readJson(required, DatabaseState);
     expect({
-        main: [applied.name, applied.ownerId, applied.reason],
+        main: [applied.name, applied.ownerId, causeOf(object.database, applied).reason],
         tables: bound.tables.sqlite.map((state) => state.table.name),
         instance: [running.deployment.id, running.status],
     }).toEqual({
@@ -705,7 +709,7 @@ test("retain an uninstalled app's tables", async () => {
             .from(object.installationRevision.table)
             .where(eq(object.installationRevision.table.installationId, notes.id)),
         main: [
-            retained.reason,
+            causeOf(object.database, retained).reason,
             retained.plan?.steps.map((step) => [step.action, step.risk, step.target]) ?? null,
         ],
         isKept: await isTable(database, "example__notes__note"),
@@ -839,8 +843,12 @@ test("serve again after a restart", async () => {
 
     // keep the applied revision and its one deployment, and start its instance again
     expect({
-        applied: [applied.appliedRevision?.id, applied.reason],
-        restarted: [restarted.appliedRevision?.id, restarted.servedRevision?.id, restarted.reason],
+        applied: [applied.appliedRevision?.id, causeOf(installation, applied).reason],
+        restarted: [
+            restarted.appliedRevision?.id,
+            restarted.servedRevision?.id,
+            causeOf(installation, restarted).reason,
+        ],
         deployments: (await deployments(fixture)).length,
         before: before.started.map((run) => run.instanceId),
         after: after.started.map((run) => run.instanceId),
@@ -1020,7 +1028,7 @@ async function deployBuiltWith(built: string) {
     const installed = await readInstalled(fixture.database, notes.id);
     const deployed = await deployments(fixture);
 
-    return [deployed.length, refused, installed.message];
+    return [deployed.length, refused, causeOf(installation, installed).message];
 }
 
 test("refuse an outdated release", async () => {
@@ -1054,7 +1062,7 @@ test("refuse a build without outputs", async () => {
     expect({
         deployments: await deployments(fixture),
         refused,
-        synced: [installed.reason, installed.message],
+        synced: Object.values(causeOf(installation, installed)),
         applied: installed.appliedRevision,
     }).toEqual({
         deployments: [],
@@ -1116,7 +1124,7 @@ test("refuse a newer builtin", async () => {
     expect({
         deployments: await deployments(fixture),
         refused,
-        synced: [installed.reason, installed.message],
+        synced: Object.values(causeOf(installation, installed)),
     }).toEqual({
         deployments: [],
         refused: ["PRECONDITION_FAILED", "RELEASE_BLOCKED", message],
@@ -1203,7 +1211,7 @@ test("refuse undeployable builds", async () => {
     const of = (at: typeof databases) => ({
         deployments: at.deployments,
         refused: at.refused,
-        synced: [at.installed.reason, at.installed.message],
+        synced: Object.values(causeOf(installation, at.installed)),
     });
     expect({ databases: of(databases), hooks: of(hooks), mounts: of(mounts) }).toEqual({
         databases: refusedAs(
@@ -1456,7 +1464,7 @@ test("bind once addressed", async () => {
     await fixture.simulation.idle();
     const observed = nth(
         await database
-            .select({ reason: object.dependency.table.reason })
+            .select()
             .from(object.dependency.table)
             .where(eq(object.dependency.table.id, declared.id)),
         0,
@@ -1494,7 +1502,7 @@ test("bind once addressed", async () => {
     // report the missing address, run with the declared address, then with the other space's installation apart from the space's own resources
     expect({
         refused,
-        declared: observed.reason,
+        declared: causeOf(object.dependency, observed).reason,
         dependency: [dependency?.name, dependency?.reference, dependency?.provider],
         captured: captured.filter((entry) => entry.name === "tasks"),
         installations: boardRun.installations,
@@ -1548,7 +1556,7 @@ test("drop a retired release's columns", async () => {
         isPlannedAfterRetirement:
             ready.updatedAt >= present(first?.retiredAt, "the first retirement"),
         retired: [
-            ready.reason,
+            causeOf(object.database, ready).reason,
             stored?.plan?.steps.map((step) => [step.action, step.risk, step.detail]) ?? null,
         ],
     }).toEqual({
@@ -1596,7 +1604,7 @@ test("convert narrowed values", async () => {
     const read = async () => {
         const row = nth(await database.select().from(object.database.table), 0);
         return {
-            reason: row.reason,
+            reason: causeOf(object.database, row).reason,
             plan: row.plan ?? undefined,
             id: row.id,
         };
@@ -1796,7 +1804,7 @@ test("grant held access on approval", async () => {
 
     // wait on the grant as a privileged step, ask the managers as one set to approve exactly it, and grant it once approved
     expect({
-        held: [held.reason, plan],
+        held: [causeOf(installation, held).reason, plan],
         before,
         asked: asked.approver,
         call: [opened.call.method, opened.call.input["plan"], opened.as],
@@ -1840,7 +1848,7 @@ test("fail a rejected plan", async () => {
     // fail the installation with the rejection, still running the revision applied before
     expect({
         refused,
-        progress: [installation.progress(held), held.message],
+        progress: [installation.progress(held), causeOf(installation, held).message],
         upgraded: held.appliedRevision?.id === held.targetRevision?.id,
     }).toEqual({
         refused: [
@@ -2210,9 +2218,11 @@ test("wait for an object kind's provider", async () => {
     ]);
 });
 
-/** Read an installation's judged generation, reason and message. */
+/** Read an installation's deployed generation, and its cause's reason and message. */
 function readyOf(installed: Awaited<ReturnType<typeof readInstalled>>) {
-    return [installed.observedGeneration, installed.reason, installed.message];
+    const { reason, message } = causeOf(installation, installed);
+
+    return [installed.conditions[object.DEPLOY_CONDITION]?.observedGeneration, reason, message];
 }
 
 /** The origin the owner's laptop answers at. */

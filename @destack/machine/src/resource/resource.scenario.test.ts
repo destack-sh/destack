@@ -6,8 +6,9 @@ import { eq, Table } from "@destack/db";
 import { databaseProvider } from "@destack/db/database";
 import * as sqlite from "@destack/db/bun";
 import { Identifier, nth, schema, present } from "@destack/schema";
-import { ids, TestSpace, fixtureBuild, imageOf } from "../test/index.ts";
+import { causeOf, ids, TestSpace, fixtureBuild, imageOf } from "../test/index.ts";
 import { principal } from "@destack/access";
+import { Provisioned } from "@destack/object";
 import * as object from "@destack/installation/object";
 import { fixtureGraph } from "@destack/build/test";
 import { buildManifest } from "@destack/build/table";
@@ -118,10 +119,10 @@ test("provision a space's databases", async () => {
     const fenced = await stored();
     expect([
         provisioned.provider,
-        provisioned.observedGeneration,
-        provisioned.reason,
-        fenced.reason,
-        changed?.reason,
+        Provisioned.condition(provisioned)?.observedGeneration,
+        causeOf(object.database, provisioned).reason,
+        causeOf(object.database, fenced).reason,
+        changed && causeOf(object.database, changed).reason,
     ]).toEqual(["sqlite", 2, null, null, null]);
 });
 
@@ -184,11 +185,12 @@ test("retry failed provisioning", async () => {
 
     // retry the provider's failure as unavailable, and provision on the next attempt
     await fixture.simulation.idle();
-    const failure = (await read())?.reason;
+    const failed = await read();
+    const failure = failed && causeOf(object.database, failed).reason;
     const isApplied = async () => {
         const row = await read();
 
-        return row?.observedGeneration === row?.generation && row?.reason === null;
+        return row !== undefined && Provisioned.isSynced(row);
     };
     await fixture.simulation.waitUntil(isApplied);
     fixture.expectRefusals([]);

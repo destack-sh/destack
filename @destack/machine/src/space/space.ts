@@ -7,11 +7,13 @@ import {
     database,
     Database,
     dependency,
+    DEPLOY_CONDITION,
     deployment,
     Deployment,
     installationRevision,
     InstallationRevision,
     Installation,
+    SERVE_CONDITION,
     type PackageRequirement,
     ObjectBindingKind,
     type Serving,
@@ -1490,7 +1492,13 @@ export class Space {
                 })),
                 ...resources,
             ].map((watch) => ({ ...watch, isObserving: true })),
-            reconcile: (_rows, reconciliation) => this.apply(store, reconciliation),
+            // leave a suspended space alone
+            reconcile: async (rows, reconciliation) => {
+                const isSuspended = rows.some((row) => row.suspendedAt !== null);
+                if (!isSuspended) {
+                    await this.apply(store, reconciliation);
+                }
+            },
         };
     }
 
@@ -1527,7 +1535,13 @@ export class Space {
             );
 
         // deploy each one
-        const context = ObjectController.context(store, installation, ordered, reconciliation);
+        const context = ObjectController.context(
+            store,
+            installation,
+            DEPLOY_CONDITION,
+            ordered,
+            reconciliation,
+        );
         const resources = this.#provided();
         const failures: Error[] = [];
         for (const row of ordered) {
@@ -3017,16 +3031,26 @@ export class Space {
             return ["starting", "no installation is applied yet"];
         } else if (lagging !== undefined) {
             const installed = lagging.name;
-            const { reason, message } = lagging;
-            const why = reason === null ? "" : `: ${reason}, ${message}`;
+            const condition = installation.cause(lagging)?.condition ?? null;
+            const why =
+                condition === null || condition.status === "true"
+                    ? ""
+                    : `: ${condition.reason}, ${condition.message}`;
 
             return ["starting", `installation ${installed} does not serve its revision yet${why}`];
         }
-        // serve the rest, listing each installation the space fails to serve
+        // serve the rest, listing each refused installation
         else {
             const failed = rows
                 .filter((row) => Installation.isRefused(row))
-                .map((row) => `${row.name} (${row.reason}: ${row.message})`);
+                .map((row) => {
+                    const served = present(
+                        row.conditions[SERVE_CONDITION],
+                        "a refused installation's serving",
+                    );
+
+                    return `${row.name} (${served.reason}: ${served.message})`;
+                });
 
             return [
                 "up",

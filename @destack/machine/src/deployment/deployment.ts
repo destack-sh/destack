@@ -21,6 +21,7 @@ import {
     type ObjectWatch,
     InstallationBindingState,
     InstallationKind,
+    Provisioned,
 } from "@destack/object";
 import { Space, space } from "@destack/account/object";
 import { ResourceId } from "@destack/resource";
@@ -106,12 +107,8 @@ interface BoundResource {
     readonly reference: string | null;
     /** The provider of the resource once provisioned. */
     readonly provider: string | null;
-    /** The desired state's generation. */
-    readonly generation: number;
-    /** The generation its reason was judged at. */
-    readonly observedGeneration: number;
-    /** Why it is not applied, null once it is. */
-    readonly reason: string | null;
+    /** Whether its provisioner decided its current generation true. */
+    readonly isApplied: boolean;
 }
 
 /** Implement deployments: roll each out on this machine's runtimes. */
@@ -175,7 +172,7 @@ export function implementInstance(options: DeploymentOptions) {
                 },
                 // keep a worker per instance, as a node's agent keeps one per pod
                 concurrency: Infinity,
-                // see each change of a resource of the space
+                // see each change of a resource of the space, and each of its provisioner's decisions
                 reads: options.providers.objects().map((object): ObjectWatch => ({
                     table: object.table,
                     fields: [
@@ -184,9 +181,10 @@ export function implementInstance(options: DeploymentOptions) {
                         "provider",
                         "generation",
                         "appliedStates",
-                        "syncedGeneration",
+                        "conditions",
                     ],
                     on: { scope: "scope" },
+                    isObserving: true,
                 })),
                 follow: async (following) => {
                     // run the instance while it matches, a step per change, reporting caught up once
@@ -680,9 +678,7 @@ class InstanceReconciler {
 
     /** List the bound resources yet to apply their current generation. */
     static #waiting(resources: readonly BoundResource[]): BoundResource[] {
-        return resources.filter(
-            (entry) => entry.observedGeneration !== entry.generation || entry.reason !== null,
-        );
+        return resources.filter((entry) => !entry.isApplied);
     }
 
     /** Describe an instance's start from the revision's build with its resources. */
@@ -784,9 +780,7 @@ class InstanceReconciler {
                     spec: row.spec,
                     reference: row.reference,
                     provider: row.provider,
-                    generation: row.generation,
-                    observedGeneration: row.observedGeneration,
-                    reason: row.reason,
+                    isApplied: Provisioned.isSynced(row),
                 });
             }
         }
@@ -882,12 +876,7 @@ class InstanceReconciler {
     /** Read a bound resource as a workload binds it, refusing one not provisioned. */
     #workloadResource(bound: BoundResource): WorkloadResource {
         // require the provider of an applied resource
-        const {
-            generation: _generation,
-            observedGeneration: _observedGeneration,
-            reason: _reason,
-            ...entry
-        } = bound;
+        const { isApplied: _isApplied, ...entry } = bound;
         if (entry.provider === null || entry.reference === null) {
             throw InstallationError.of(
                 "RESOURCE_UNAVAILABLE",

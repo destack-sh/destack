@@ -58,13 +58,7 @@ import { Account, type Home } from "@destack/account/object";
 import { HOME, OPERATOR_EMAIL, type TestPerson } from "@destack/account/test";
 import accountPackage from "@destack/account/package";
 import { Session } from "@destack/account/client";
-import {
-    AWAITING_APPROVAL,
-    ObjectType,
-    type Package,
-    PackageMount,
-    SpaceMount,
-} from "@destack/object";
+import { ObjectType, type Package, PackageMount, SpaceMount } from "@destack/object";
 import { ObjectStore, type PackageImplementation } from "@destack/object/server";
 import { BunSqliteDatabaseHost, connectBunSqlite } from "@destack/db/bun";
 import { graph, PackageVersion, PackageId, type PackageRelease } from "@destack/package";
@@ -2286,7 +2280,10 @@ export class TestSpace implements AsyncDisposable, TestScope {
             .where(eq(installation.table.id, id));
         const installed = present(deployed, `the installation '${name}'`);
         if (installation.progress(installed) === "failed") {
-            throw new Error(`the installation '${name}' failed: ${installed.message}`);
+            const failed = installation.cause(installed)?.condition;
+            throw new Error(
+                `the installation '${name}' failed: '${failed?.reason}': ${failed?.message}`,
+            );
         }
 
         return id;
@@ -2308,7 +2305,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await this.simulation.idle();
         const stacks = this.as(this.owner.subject).client(installationPackage);
         const waiting = await stacks.installation.get({ scope: this.id, id });
-        if (waiting.reason === AWAITING_APPROVAL) {
+        if (installation.progress(waiting) === "approval") {
             const { digest } = await stacks.installation.plan({ scope: this.id, id });
             await stacks.installation.approve({ scope: this.id, id, plan: digest });
             await this.settle();

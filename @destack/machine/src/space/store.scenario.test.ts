@@ -12,7 +12,7 @@ import { present, Identifier, schema, found } from "@destack/schema";
 import { Scope, RequestId, type ObjectTypeReference, type Page, type Subject } from "@destack/sync";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
 import installationPackage from "@destack/installation/package";
-import { ids, readHome, TestSpace, board, memo, TestPartition } from "../test/index.ts";
+import { causeOf, ids, readHome, TestSpace, board, memo, TestPartition } from "../test/index.ts";
 import { installation } from "@destack/installation/object";
 import type { DatabaseConnection } from "@destack/db/database";
 import {
@@ -36,6 +36,7 @@ import * as accountObject from "@destack/account/object";
 import type { Login } from "@destack/account/native";
 import type { TestPerson } from "@destack/account/test";
 import { activity } from "@destack/notification/object";
+import notificationPackage from "@destack/notification/package";
 import * as stackObject from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
 import boardPackage from "@example/mention/package";
@@ -119,7 +120,7 @@ test("serve tracked types", async () => {
     );
     expect({
         isServed: store.objects.some((type) => type.same(entry)),
-        serving: [installed.reason, installed.message],
+        serving: Object.values(causeOf(installation, installed)),
         health: served.health.status,
     }).toEqual({
         isServed: true,
@@ -157,7 +158,7 @@ test("refuse untracked reads", async () => {
     // refuse it alone, naming why, and keep the space up
     expect({
         installing,
-        serving: [installed.reason, installed.message],
+        serving: Object.values(causeOf(installation, installed)),
         health: served.health.status,
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
@@ -417,9 +418,11 @@ interface Served {
 }
 
 test("project mentions across computers", async () => {
-    // serve the owner's home on the cloud computer, its inbox in process as computers run it
-    const { home, organizations } = await TestComputer.home({ organizations: [PUBLISHER] });
+    // serve the owner's home on the cloud computer with its inbox, as Home requires it
+    const { home, login, organizations } = await TestComputer.home({ organizations: [PUBLISHER] });
     const { world } = home;
+    const inbox = await home.release(notificationPackage.id);
+    await home.install(login, world.owner.home, inbox, "notification");
 
     // serve the board's space on another computer behind the relay, shared with another person
     const relay = home.relay();

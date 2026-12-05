@@ -4,7 +4,7 @@ import { found, present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { Route, route } from "@destack/installation/object";
-import { type RouteInput, TestRoute } from "../test/index.ts";
+import { causeOf, type RouteInput, TestRoute } from "../test/index.ts";
 
 /** Serve each path of an account's hostnames once across the universe. */
 test("reconcile routes on hostnames", async () => {
@@ -91,10 +91,7 @@ test("reconcile routes on hostnames", async () => {
 
     // read why the second space's route on the taken path is not ready
     await fixture.simulation.idle();
-    const [taken] = await fixture
-        .database(second)
-        .select({ reason: route.table.reason, message: route.table.message })
-        .from(route.table);
+    const [taken] = await fixture.database(second).select().from(route.table);
 
     // key each hostname path in the universe's index
     const owner = async (on: string) => {
@@ -106,7 +103,7 @@ test("reconcile routes on hostnames", async () => {
         refused,
         foreign,
         routes,
-        taken: [taken?.reason, taken?.message],
+        taken: taken && Object.values(causeOf(route, taken)),
         owners: [await owner(hostname.name), await owner(own.name)],
     }).toEqual({
         refused: {

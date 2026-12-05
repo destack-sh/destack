@@ -49,6 +49,7 @@ import {
     TestRuntime,
     runNotes,
     TestSpace,
+    causeOf,
 } from "../test/index.ts";
 import * as object from "@destack/installation/object";
 import type { StackClient } from "@destack/installation/client";
@@ -261,11 +262,11 @@ async function serving(
         .catch(async (error: unknown) => {
             // show the installation's reason beside the wait's failure
             const [row] = await database
-                .select({ reason: installation.table.reason, message: installation.table.message })
+                .select()
                 .from(installation.table)
                 .where(eq(installation.table.id, installationId));
             throw new Error(
-                `'${installationId}' runs no instance: '${row?.reason}' ${row?.message}`,
+                `'${installationId}' runs no instance: ${JSON.stringify(row && causeOf(installation, row))}`,
                 {
                     cause: error,
                 },

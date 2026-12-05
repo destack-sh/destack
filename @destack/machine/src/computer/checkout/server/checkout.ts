@@ -17,10 +17,16 @@ import { join } from "node:path";
 import { GitReference } from "@destack/git";
 import { GitLease } from "@destack/git/local";
 import { canonicalize, Commit, Digest, Identifier, present, schema } from "@destack/schema";
-import { type Checkout, checkout, WorkingTree, type WorkingTreeSource } from "../object/index.ts";
+import {
+    type Checkout,
+    checkout,
+    DEVELOP_CONDITION,
+    WorkingTree,
+    type WorkingTreeSource,
+} from "../object/index.ts";
 import { Git } from "./git.ts";
 import { type CompilerPool, type DevelopmentServer, Workspace } from "@destack/build";
-import { Observation, ObjectController, type RowShape, Shape } from "@destack/object";
+import { ObjectController, Report, type RowShape, Shape, SYNCED } from "@destack/object";
 import { type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { Failure } from "@destack/error";
 import { Template } from "@destack/build/template";
@@ -312,9 +318,7 @@ export class CheckoutServer {
                     );
                     ({ server, dependencies, modules } = synced);
                     await CheckoutServer.#observe(store, row.id, {
-                        reason: null,
-                        message: "",
-                        isSynced: true,
+                        decision: { status: "true", reason: SYNCED, message: "" },
                     });
                 } catch (error) {
                     // forget the server the failed sync stopped
@@ -328,8 +332,9 @@ export class CheckoutServer {
                         throw error;
                     }
 
-                    // record it, then sync from scratch at the next save
+                    // record it on the checkout and its installation
                     await CheckoutServer.#observe(store, row.id, ObjectController.failed(failure));
+                    await this.#declare(installed, { outcome: "failed", failure });
                 }
             }
         } finally {
@@ -353,21 +358,21 @@ export class CheckoutServer {
     static async #observe(
         store: ObjectStore,
         id: Identifier<"checkout">,
-        observation: Observation,
+        report: Report,
     ): Promise<void> {
         // read the checkout as it stands, leaving one already recorded
         const row = await store.database
             .snapshot()
             .read(checkout.table)
             .findFirst({ where: { id } });
-        if (row === undefined || Observation.isRecorded(row, observation)) {
+        if (row === undefined || Report.isRecorded(row, report, DEVELOP_CONDITION)) {
             return;
         }
 
         // observe it as the machine
         await store.mutate(store.as(checkout, store.clock.now()), {
             id: RequestId.create(store.environment),
-            calls: [Observation.call(checkout, row, observation)],
+            calls: [Report.call(checkout, row, report, DEVELOP_CONDITION)],
         });
     }
 
@@ -448,7 +453,10 @@ export class CheckoutServer {
                 );
                 running = server;
                 this.#change(installed.id, space, { status: "serving", server });
-                await this.#declare(installed, server);
+                await this.#declare(installed, {
+                    outcome: "served",
+                    declarations: await this.#digest(server),
+                });
 
                 return { server, dependencies, modules: new Set(server.modules) };
             } catch (error) {
@@ -461,17 +469,25 @@ export class CheckoutServer {
         });
     }
 
-    /** Declare the declarations a server serves on its installation, which the space builds. */
-    async #declare(installed: Installation, server: DevelopmentServer): Promise<void> {
-        // digest the declarations
+    /** Digest the declarations a server serves. */
+    #digest(server: DevelopmentServer): Promise<Digest> {
         const descriptions = server.declarations.map((each) => each.description);
-        const declarations = await Digest.json(descriptions, this.machine.environment.crypto);
 
-        // declare them on the installation, calling the space as this machine
+        return Digest.json(descriptions, this.machine.environment.crypto);
+    }
+
+    /** Declare on its installation what a server serves, or the failure it met. */
+    async #declare(
+        installed: Installation,
+        served:
+            | { readonly outcome: "served"; readonly declarations: Digest }
+            | { readonly outcome: "failed"; readonly failure: Failure },
+    ): Promise<void> {
+        // declare it on the installation, calling the space as this machine
         const { scope, id } = installed;
         const space = schema.identifier("space").parse(scope);
         const stack = await this.machine.connect(installationPackage, space);
-        await stack.installation.declare({ scope, id, declarations });
+        await stack.installation.declare({ scope, id, ...served });
     }
 
     /** Forward a development request to the installation's development server. */

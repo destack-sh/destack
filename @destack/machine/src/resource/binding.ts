@@ -20,7 +20,6 @@ import {
     type MethodContext,
     type ObjectType,
     Provisioned,
-    RECREATING,
     type Resource,
     type ResourceType,
     ObjectController,
@@ -30,7 +29,13 @@ import { and, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
 import type { Controller, Projection, Snapshot } from "@destack/db/database";
 import { PackageId, Kind, type Provisioning } from "@destack/package";
 import { RequestId } from "@destack/sync";
-import { type ObjectStore, type PlanWait, Stack, StackPlan } from "@destack/object/server";
+import {
+    type ObjectStore,
+    type PlanWait,
+    ResourceController,
+    Stack,
+    StackPlan,
+} from "@destack/object/server";
 import type { BuildReader } from "@destack/package/manifest";
 import { Digest, type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import { InstallationError } from "@destack/installation/error";
@@ -385,16 +390,18 @@ export class Binder {
         return await this.#declare(context, target, [...owned, ...kept], bindings);
     }
 
-    /** Report whether a requirement is the installation's own: a declared kind nothing binds. */
+    /** Report whether a requirement is the installation's own: a declarable kind nothing binds. */
     #isOwned(target: Installation, requirement: ResourceRequirement): boolean {
+        // leave an external kind's requirement to the stack or the person who supplies it
+        const resource = this.#resources.get(Binder.#key(requirement));
+        const isDeclarable =
+            resource === undefined
+                ? this.#objects.has(Binder.#key(requirement))
+                : resource.kind.provisioned.management !== "external";
         const isSelected =
             target.bindings[requirement.package.id]?.[requirement.name] !== undefined;
 
-        return (
-            (this.#resources.has(Binder.#key(requirement)) ||
-                this.#objects.has(Binder.#key(requirement))) &&
-            !isSelected
-        );
+        return isDeclarable && !isSelected;
     }
 
     /** Retire a removed installation's records: its own kinds' while it runs, then the others. */
@@ -984,12 +991,12 @@ export class Binder {
         return this.#resourceObjects().map((object) => ({
             name: ObjectController.job(object, "drain"),
             table: object.table,
-            // take the resources waiting on a plan, as a draining one does
-            when: object.table[TABLE].condition({ plan: { isNotNull: true } }),
+            // take the resources with an approved plan
+            when: object.table[TABLE].condition({ approvedPlan: { isNotNull: true } }),
             reconcile: async (rows) => {
-                // stop the deployments whose revision binds a draining resource
+                // stop the draining deployments of an approved recreation
                 for (const row of rows.map((each) => Table.record(object.table, each))) {
-                    if (row.reason === RECREATING) {
+                    if (await ResourceController.isStopping(row, store.environment.crypto)) {
                         const isMain = object === database && row.name === MAIN_DATABASE;
                         await this.#stopDraining(row, isMain, store);
                     }
@@ -1039,8 +1046,7 @@ export class Binder {
                 const isApplied =
                     row.reference !== null &&
                     desired.join() === row.appliedStates.join() &&
-                    row.observedGeneration === row.generation &&
-                    row.reason === null;
+                    Provisioned.isSynced(row);
                 const isOwn = (row.provider ?? row.placement?.provider) === SPACE_PROVIDER;
                 if (!isApplied && isOwn) {
                     await store.reconcileResource(call, object, row, async (record, states) => {

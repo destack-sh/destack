@@ -1,4 +1,9 @@
-import { Installation, installation, installationRevision } from "@destack/installation/object";
+import {
+    Installation,
+    installation,
+    installationRevision,
+    SERVE_CONDITION,
+} from "@destack/installation/object";
 import { Plan } from "@destack/resource";
 import { Scope, Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
@@ -35,6 +40,7 @@ import {
     insertInstallation,
     readInstalled,
     TestSpace,
+    causeOf,
 } from "../test/index.ts";
 import installationPackage from "@destack/installation/package";
 import { ObjectCollection } from "@destack/object/client";
@@ -123,9 +129,10 @@ async function openLinked(pins: typeof pinsPackage | typeof grantedPinsPackage) 
 async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
     // read the installation with its rollout
     const rolled = await readInstalled(fixture.database, id);
+    const { reason, message } = causeOf(installation, rolled);
 
     return {
-        status: [installation.progress(rolled), rolled.reason, rolled.message],
+        status: [installation.progress(rolled), reason, message],
         target: present(rolled.targetRevision?.id, "the targeted revision"),
         applied: rolled.appliedRevision?.id ?? null,
         served: rolled.servedRevision?.id ?? null,
@@ -198,7 +205,7 @@ test("uninstall an installation waiting for its channel", async () => {
         .where(eq(installation.table.id, created.id));
 
     // remove it, though its source never resolved
-    expect([waiting.reason, left]).toEqual(["WaitingForChannel", []]);
+    expect([causeOf(installation, waiting).reason, left]).toEqual(["WaitingForChannel", []]);
 });
 
 test("record a person's update as its submitter", async () => {
@@ -657,13 +664,13 @@ test("serve around failing installations", async () => {
     expect({
         status: settled.status,
         reason: settled.reason,
-        serving: installed.reason,
+        serving: installed.conditions[SERVE_CONDITION]?.reason,
         reported: (await restarted.refused()).attributes["exception.message"],
         answered: [answered.status, answered.headers.get("retry-after")],
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
         status: "up",
-        reason: `every installation serves its revision but regional (StartFailed: ${installed.message})`,
+        reason: `every installation serves its revision but regional (StartFailed: ${installed.conditions[SERVE_CONDITION]?.message})`,
         serving: "StartFailed",
         reported: "installation 'regional' serves nothing: its server did not start",
         answered: [503, "1"],
