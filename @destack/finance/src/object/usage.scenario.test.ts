@@ -713,9 +713,12 @@ test("store one credit line", async () => {
                 ],
             }),
         );
-    const other = "seller-019f5530-8000-7000-8000-0000000000ee";
+    const other = await finance.call(
+        "alice",
+        seller.call("create", { account: finance.accounts.payer }),
+    );
 
-    expect([await credit(shop.id), await credit(other), await credit(shop.id)]).toEqual([
+    expect([await credit(shop.id), await credit(other.id), await credit(shop.id)]).toEqual([
         "done",
         "done",
         [
