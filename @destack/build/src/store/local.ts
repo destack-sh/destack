@@ -1,5 +1,5 @@
 import { blobTable, inArray } from "@destack/db";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { LocalBlobStorage } from "@destack/bucket/bun";
 import { BlobStore } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
@@ -47,7 +47,7 @@ const TREES_DIRECTORY = "trees";
 /** The directory below a store's directory with each realized tree's directories, by its inputs. */
 const REALIZED_DIRECTORY = "realized";
 
-/** The directories of a realized tree, by package name. */
+/** The directories of a realized tree by package name, relative to the store inside it. */
 const RealizedTree = schema.record(schema.string(), schema.string());
 
 /** The directory below a store's directory with each process's temporary files, by process. */
@@ -464,9 +464,11 @@ export class LocalBuildStore
         await this.scope.span("destack.build.write_layer.trees", {}, async () => {
             for (const image of isHosting ? shipped.values() : []) {
                 const releases = await BuildImage.releases(image, (digest) => this.get(digest));
-                const resolve = (build: Digest, name: string) =>
+                const resolveName = (build: Digest, name: string) =>
                     BuildImage.resolve(image, build, name);
-                await BuildTree.materialize(this, releases, resolve, trees, { kind: "compile" });
+                await BuildTree.materialize(this, releases, resolveName, trees, {
+                    kind: "compile",
+                });
             }
         });
 
@@ -708,19 +710,37 @@ export class LocalBuildStore
         };
         const record = join(this.realized, `${await Digest.json(inputs, crypto)}.json`);
         if (await files.exists(record)) {
-            const directories = RealizedTree.parse(JSON.parse(await files.readTextFile(record)));
+            const recorded = RealizedTree.parse(JSON.parse(await files.readTextFile(record)));
+            const directories = Object.fromEntries(
+                Object.entries(recorded).map(([name, path]) => [
+                    name,
+                    resolve(this.directory, path),
+                ]),
+            );
 
             return await BuildTree.read(directories, files);
         }
 
-        // realize the tree, then record its directories by renaming a complete file into place
+        // realize the tree, then record its directories, relative inside the store so it moves whole
         const tree = await this.#realize(image, runtime, builtins);
+        const recorded = Object.fromEntries(
+            Object.entries(tree.directories).map(([name, path]) => [name, this.#relative(path)]),
+        );
+
+        // write the record by renaming a complete file into place
         const written = `${record}.${Uuid.v4(random)}`;
         await files.mkdir(this.realized, { recursive: true });
-        await files.writeTextFile(written, JSON.stringify(tree.directories));
+        await files.writeTextFile(written, JSON.stringify(recorded));
         await files.rename(written, record);
 
         return tree;
+    }
+
+    /** Write a path relative to the store when inside it, else as given. */
+    #relative(path: string): string {
+        const inside = relative(this.directory, path);
+
+        return inside === ".." || inside.startsWith("../") || isAbsolute(inside) ? path : inside;
     }
 
     /** Place the builds an image runs with. */
@@ -746,7 +766,7 @@ export class LocalBuildStore
         const hosts = [...builtins.values()];
         const images = [image, ...hosts];
         const host = await BuildImage.host(builtins, find, runtime);
-        const resolve = (build: Digest, name: string) => {
+        const resolveName = (build: Digest, name: string) => {
             // read a build's names through the host's images, else through the image
             const listing = [...hosts, image].find((each) => BuildImage.lists(each, build));
             const pinned =
@@ -772,7 +792,7 @@ export class LocalBuildStore
         );
         const releases = [...new Map(listed.flat().map((each) => [each.manifest, each])).values()];
 
-        return await BuildTree.materialize(this, releases, resolve, this.trees, {
+        return await BuildTree.materialize(this, releases, resolveName, this.trees, {
             kind: "run",
             runtime,
             closure,

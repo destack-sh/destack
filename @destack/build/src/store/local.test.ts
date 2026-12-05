@@ -664,6 +664,34 @@ test("leave builtins out of runs", async () => {
     ]);
 });
 
+test("reopen realized trees in a moved store", async () => {
+    // realize an app's tree in a store
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const parent = await files.realPath(await files.makeTemporaryDirectory("test-stores-"));
+    const [before, after] = [join(parent, "before"), join(parent, "after")];
+    const app = await written("export const app = 1;", crypto, ANSWER);
+    let image: BuildImage;
+    {
+        await using store = await LocalBuildStore.open(before, environment);
+        const root = await store.put(app);
+        image = BuildImage.of(root, { [root]: {} });
+        await store.tree(image, "bun", new Map());
+    }
+
+    // move the store whole, then read the tree it realized at its new place
+    await files.rename(before, after);
+    await using moved = await LocalBuildStore.open(after, environment);
+    const tree = await moved.tree(image, "bun", new Map());
+    const directory = present(tree.directories["@example/answer"], "the app's directory");
+
+    expect({
+        isMoved: directory.startsWith(`${after}/`),
+        isPresent: await files.exists(directory),
+    }).toEqual({ isMoved: true, isPresent: true });
+});
+
 test("share between opens", async () => {
     // open the store twice at once, as two test processes do
     await using simulation = testSimulation();
