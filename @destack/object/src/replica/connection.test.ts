@@ -291,7 +291,7 @@ test("list and describe types lazily", async () => {
     // list the served notes without knowing their types, counting the types and builds described
     const { connection } = await connect();
     const asked: number[] = [];
-    const builds: string[] = [];
+    const builds: { build: string; kind: string; returned: string[] }[] = [];
     const store: typeof connection.store = {
         ...connection.store,
         describe: (input, ...rest) => connection.store.describe(input, ...rest),
@@ -300,10 +300,15 @@ test("list and describe types lazily", async () => {
 
             return connection.store.describeTypes(input, ...rest);
         },
-        describeBuild: (input, ...rest) => {
-            builds.push(input.build);
+        describeBuild: async (input, ...rest) => {
+            const answer = await connection.store.describeBuild(input, ...rest);
+            builds.push({
+                build: input.build,
+                kind: input.kind,
+                returned: [...new Set(answer.declarations.map((each) => each.kind))],
+            });
 
-            return connection.store.describeBuild(input, ...rest);
+            return answer;
         },
     };
     const listed = await ObjectStoreDescription.read(store);
@@ -326,9 +331,9 @@ test("list and describe types lazily", async () => {
         described: ObjectDescription.of(first),
     }).toEqual({
         entry: ObjectTypeEntry.of(notebook),
-        // describe the one type once, and read the build once
+        // describe the one type once, and read the build's actions once, none beside its object types
         asked: [1],
-        builds: [served.build],
+        builds: [{ build: served.build, kind: "action", returned: [] }],
         isSame: true,
         described: ObjectDescription.of(notebook),
     });

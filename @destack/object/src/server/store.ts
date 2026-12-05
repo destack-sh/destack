@@ -2259,7 +2259,16 @@ export class ObjectStore {
                     throw ObjectError.of("BUILD_NOT_FOUND", `build '${input.build}' not found`);
                 }
 
-                return { declarations: await build.declarations() };
+                // answer its declarations of the asked kind
+                const declarations = await build.declarations();
+
+                return {
+                    declarations: declarations.filter(
+                        (declared) =>
+                            declared.kind === input.kind &&
+                            declared.kindPackageId === input.kindPackageId,
+                    ),
+                };
             }),
             describeTypes: store.describeTypes.handler(({ input, context }) => {
                 // describe every type, or a protocol's alone to a caller connected through it

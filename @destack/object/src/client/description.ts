@@ -1,4 +1,4 @@
-import type { graph, Kind } from "@destack/package";
+import { type graph, Kind } from "@destack/package";
 import { type Digest, present, type schema } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
 import { Action } from "../declare/action.ts";
@@ -23,8 +23,8 @@ export class ObjectStoreDescription {
 
     /** The store describing types and builds on their first use, absent among known types alone. */
     readonly #store: Client<StoreProcedures> | undefined;
-    /** The declarations of each build read so far, by its digest. */
-    readonly #builds = new Map<Digest, Promise<readonly graph.Declaration[]>>();
+    /** The declarations of each build read so far, by its digest and their kind. */
+    readonly #builds = new Map<string, Promise<readonly graph.Declaration[]>>();
 
     /** Set a store's description, the known types and the store describing the rest. */
     constructor(
@@ -78,13 +78,17 @@ export class ObjectStoreDescription {
         implementation: PackageImplementationDescription,
         kind: Kind<Description>,
     ): Promise<graph.Declaration<schema.Output<Description>>[]> {
-        // read each build once
+        // read each build's declarations of each kind once
         const { build } = implementation;
-        let read = this.#builds.get(build);
+        const { identity } = kind;
+        const key = `${build} ${Kind.key(identity.kindPackageId, identity.kind)}`;
+        let read = this.#builds.get(key);
         if (read === undefined) {
             const store = present(this.#store, `the store describing build ${build}`);
-            read = store.describeBuild({ build }).then(({ declarations }) => declarations);
-            this.#builds.set(build, read);
+            read = store
+                .describeBuild({ build, ...identity })
+                .then(({ declarations }) => declarations);
+            this.#builds.set(key, read);
         }
 
         return kind.select(await read);

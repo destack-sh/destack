@@ -1,5 +1,5 @@
 import { Digest, schema } from "@destack/schema";
-import { graph, PackageVersion, PackageId } from "@destack/package";
+import { DeclarationName, graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { Location, ViewPage } from "../address/address.ts";
 import { Expression, Condition, OrderBy, Scalar, type FindOptions, LogPosition } from "@destack/db";
@@ -410,11 +410,15 @@ export const storeProcedures = {
             schema.object({
                 /** The digest of a build the store's description lists. */
                 build: Digest,
+                /** The declaration kind, such as `setting` or `view`. */
+                kind: DeclarationName,
+                /** The package defining the kind. */
+                kindPackageId: PackageId,
             }),
         )
         .output(
             schema.object({
-                /** The build's declarations, without the members they derive. */
+                /** The build's declarations of the kind, without the members they derive. */
                 declarations: schema.array(graph.Declaration),
             }),
         ),
