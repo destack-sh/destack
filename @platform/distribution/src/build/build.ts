@@ -56,6 +56,9 @@ const SERVICES = [
     "@platform/site",
 ];
 
+/** The pricing package, whose release declares the features the plans grant. */
+const PRICING = "@platform/pricing";
+
 /** The desktop package, whose workspace builds the release of the program computers run. */
 const DESKTOP = "@destack/desktop";
 
@@ -187,8 +190,8 @@ export class PlatformBuild implements AsyncDisposable {
         root: string,
         files: Environment<"files">["files"],
     ): Promise<WorkspacePackage[]> {
-        // take the closures of the services, the desktop and the template
-        const roots = [...SERVICES, DESKTOP, TEMPLATE];
+        // take the closures of the services, pricing, the desktop and the template
+        const roots = [...SERVICES, PRICING, DESKTOP, TEMPLATE];
         const packages = await Promise.all(
             roots.map((name) => workspace.package(join(root, name))),
         );
