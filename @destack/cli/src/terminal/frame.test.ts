@@ -27,7 +27,7 @@ const card = defineObject({
         /** The card's body. */
         body: field.string(),
     },
-    traits: [presentable({ title: "headline" })],
+    traits: [presentable({ title: "headline", color: true })],
 });
 
 test("order a type's fields", () => {
