@@ -7375,11 +7375,6 @@
             "locations": ["src/code-block/code-block.tsx", "src/rich-text/rich-text.tsx"],
             "translation": "Código"
         },
-        "3txn6o6owexpx": {
-            "source": "Results for “{$p0}”",
-            "locations": ["src/action/search-title.ts"],
-            "translation": "Resultados para “{$p0}”"
-        },
         "3u1uig2083xod": {
             "source": "A task's status and person, each shown on the button that picks another.",
             "locations": ["src/action/action.scenario.tsx"],

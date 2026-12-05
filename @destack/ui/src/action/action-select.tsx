@@ -17,7 +17,7 @@ import {
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { LazyIcon } from "../icon/index.ts";
 import { mergeProperties } from "../render/index.ts";
-import { ChoiceIcon } from "./choice-icon.tsx";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 
 /** The styles of an action's select. */
 const styles = style.create({

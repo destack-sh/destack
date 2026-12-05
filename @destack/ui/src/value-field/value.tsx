@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import type { Localization } from "@destack/locale";
 import { type JSX, useLocale } from "@destack/view";
-import { ChoiceIcon } from "../action/choice-icon.tsx";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 
 /** The text an absent value shows, a dash muted beside present ones. */

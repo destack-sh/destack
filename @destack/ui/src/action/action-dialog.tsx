@@ -45,7 +45,7 @@ import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
 import type { Render } from "../render/index.ts";
 import { ActionInputField } from "./action-input-field.tsx";
-import { ChoiceIcon } from "./choice-icon.tsx";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import {
     Command,
     CommandDialog,

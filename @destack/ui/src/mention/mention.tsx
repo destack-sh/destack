@@ -3,7 +3,7 @@ import * as style from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { radius, space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, Show } from "@destack/view";
-import { ChoiceIcon } from "../action/choice-icon.tsx";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a mention. */

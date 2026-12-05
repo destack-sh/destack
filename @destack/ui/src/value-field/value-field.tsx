@@ -6,7 +6,7 @@ import { canonicalize, type JsonValue, SchemaReference, PlainDate, schema } from
 import * as style from "@destack/style";
 import { font } from "@destack/theme/tokens.stylex";
 import { createSignal, flush, For, Show, type JSX, omit, untrack, useLocale } from "@destack/view";
-import { ChoiceIcon } from "../action/choice-icon.tsx";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import {
     Combobox,
     ComboboxContent,

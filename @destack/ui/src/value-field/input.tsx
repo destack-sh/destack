@@ -3,7 +3,7 @@ import type { JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
 import { For, type JSX, Show, useLocale } from "@destack/view";
 import { t } from "@destack/locale";
-import { ChoiceIcon } from "../action/choice-icon.tsx";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";

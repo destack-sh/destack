@@ -17,7 +17,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { ChoiceIcon } from "../action/choice-icon.tsx";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
 import { ListBox, ListBoxControl, ListBoxEmpty, ListBoxItem } from "../list-box/index.ts";
 import { TopLayer } from "../layer/index.ts";

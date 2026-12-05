@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { type JSX, Show, useLocale } from "@destack/view";
-import { ChoiceIcon } from "../action/index.ts";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { useChoice } from "../avatar/index.ts";
 import {
     Item,

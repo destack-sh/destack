@@ -25,8 +25,7 @@ import {
     selectAll,
     toggleSelection,
 } from "./action.ts";
-import { ChoiceIcon } from "./choice-icon.tsx";
-import { titleOf } from "./search-title.ts";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { useCommandPlatform } from "../kbd/index.ts";
 import type { PaletteGroup, PaletteItem, PalettePage } from "../palette/index.ts";
 import { CommandPalette } from "../palette/index.ts";
@@ -162,7 +161,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
         {
             id: "objects",
             get title() {
-                return titleOf(found, locale) ?? locale.render(t.context("title")`Results`);
+                return found.title() ?? locale.render(t.context("title")`Results`);
             },
             items: objects,
             text: found.text,

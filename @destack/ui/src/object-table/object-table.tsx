@@ -2,7 +2,8 @@ import { creating, Place, type ObjectRow, type ObjectType } from "@destack/objec
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, provide, provideOnPage, useAppearance } from "@destack/view";
-import { ActionSelect, ChoiceIcon } from "../action/index.ts";
+import { ActionSelect } from "../action/index.ts";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Button } from "../button/index.ts";
 import { Table, type TableElementProperties, TableRow } from "../table/index.ts";
 

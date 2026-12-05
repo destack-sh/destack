@@ -16,8 +16,7 @@ import {
     useLocale,
     useSearch,
 } from "@destack/view";
-import { ChoiceIcon } from "../action/choice-icon.tsx";
-import { titleOf } from "../action/search-title.ts";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
 import {
     CommandEmpty,
@@ -119,7 +118,7 @@ export function ObjectPickerList(properties: {
                         : locale.render(t.context("title")`No results.`)}
                 </CommandEmpty>
                 <CommandGroup>
-                    <CommandGroupLabel>{titleOf(found, locale)}</CommandGroupLabel>
+                    <CommandGroupLabel>{found.title()}</CommandGroupLabel>
                     <For each={found.choices() ?? []}>{properties.children}</For>
                 </CommandGroup>
             </Loading>

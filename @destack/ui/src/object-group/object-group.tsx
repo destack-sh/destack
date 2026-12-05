@@ -1,7 +1,7 @@
 import { Choice, type ObjectGroup, type ObjectType, type ObjectView } from "@destack/object";
 import { schema } from "@destack/schema";
 import { type JSX, Show, useActionContext, useLocale } from "@destack/view";
-import { ChoiceIcon } from "../action/index.ts";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
 
 /** The properties of a group's icon. */

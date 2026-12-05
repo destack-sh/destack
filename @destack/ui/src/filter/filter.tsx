@@ -34,7 +34,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { ChoiceIcon } from "../action/choice-icon.tsx";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { ButtonGroup, ButtonGroupText } from "../button-group/index.ts";
 import {

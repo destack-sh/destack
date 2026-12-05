@@ -32,6 +32,7 @@
         "./carousel": "./src/carousel/index.ts",
         "./chart": "./src/chart/index.ts",
         "./chart/*": "./src/chart/module/*.ts",
+        "./choice-icon": "./src/choice-icon/index.ts",
         "./checkbox": "./src/checkbox/index.ts",
         "./code-block": "./src/code-block/index.ts",
         "./collapsible": "./src/collapsible/index.ts",

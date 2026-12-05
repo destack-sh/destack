@@ -52,8 +52,8 @@ import {
 } from "../render/index.ts";
 import { type Direction, Shortcut, t } from "@destack/locale";
 import { type Action, type ActionInputs, field, type ValuesOf } from "@destack/object";
-import { ChoiceIcon } from "../action/choice-icon.tsx";
-import type { IconBodies } from "@destack/icon";
+import { ChoiceIcon } from "../choice-icon/index.ts";
+import type { IconDrawing } from "@destack/icon";
 import { useCommandPlatform } from "../kbd/index.ts";
 import { ListState, tabbablesIn } from "../focus/index.ts";
 import {
@@ -1253,7 +1253,7 @@ export interface MenuActionProperties<Inputs extends ActionInputs = ActionInputs
     /** The values the item gives, the rest from where it runs. */
     readonly given?: Partial<ValuesOf<Inputs>>;
     /** The icon before the title. */
-    readonly icon?: IconBodies;
+    readonly icon?: IconDrawing;
     /** The title, the action's by default. */
     readonly children?: JSX.Element;
 }

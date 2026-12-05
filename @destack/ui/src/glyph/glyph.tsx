@@ -2,8 +2,8 @@ import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
-import type { IconName } from "@destack/icon";
-import { Icon, LazyIcon } from "@destack/ui/icon";
+import type { IconName, IconWeight } from "@destack/icon";
+import { LazyIcon } from "@destack/ui/icon";
 import { color, radius, size } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
 import {
@@ -36,7 +36,6 @@ const GLYPH_PROPERTIES = {
         .labeled(t.context("label")`Size`)
         .described(t`How large the glyph draws.`)
         .default("default"),
-    weight: Icon.properties.weight,
 };
 
 /** The properties of a glyph besides its declared ones: what it shows and its name. */
@@ -45,6 +44,8 @@ export interface GlyphAttributes extends Omit<JSX.HTMLAttributes<HTMLSpanElement
     readonly glyph: GlyphValue;
     /** The accessible name, which exposes the glyph as an image instead of hiding it. */
     readonly label?: string;
+    /** How heavy its icon's strokes are, or whether it is filled, the icon's own when absent. */
+    readonly weight?: IconWeight | undefined;
     /** The StyleX styles applied after the glyph's styles. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
