@@ -194,6 +194,9 @@ const IDENTIFIER = schema.string();
 /** The page of a list method: its rows, each with its included relations nested in it. */
 const LISTED_PAGE = schema.looseObject({ items: schema.array(Row) });
 
+/** Why a store compiles its catalog: on opening, on serving other servers, or on new policies. */
+type CatalogCause = "open" | "apply" | "establish";
+
 /** What a listed page includes: the related records, and each object's relations. */
 type ListIncluded = {
     readonly records: Record<string, JsonObject>;
@@ -716,11 +719,13 @@ export class ObjectStore {
             principal: this.principal,
             ...(partition === undefined ? {} : { partition }),
         };
+        const start = this.environment.clock.now();
         this.#catalog = Catalog.compile({
             ...this.#compiling,
             servers: given.servers,
             isolates: given.isolates ?? [],
         });
+        this.#recordCompile("open", this.#catalog, undefined, start);
         this.feed = new dataflow.Feed(given.database, this.#catalog.tables, {});
         this.#declare();
 
@@ -767,10 +772,12 @@ export class ObjectStore {
         }
 
         // compile the catalog again with them, reusing its reads of the servers
-        const compiled = this.#compile(this.servers, this.isolates, [
-            ...this.#established,
-            ...added,
-        ]);
+        const compiled = this.#compile(
+            this.servers,
+            this.isolates,
+            [...this.#established, ...added],
+            "establish",
+        );
         this.#established = compiled.established;
         this.#catalog = compiled.catalog;
     }
@@ -780,8 +787,10 @@ export class ObjectStore {
         servers: readonly PackageImplementation[],
         isolates: readonly Isolate[],
         established: readonly Policy[],
+        cause: CatalogCause,
     ): { readonly catalog: Catalog; readonly established: readonly Policy[] } {
         // compile what the servers serve, then keep the established policies none of them decides
+        const start = this.environment.clock.now();
         const options = { ...this.#compiling, servers, isolates };
         const served = Catalog.compile(options, this.#catalog);
         const left = established.filter(
@@ -789,10 +798,38 @@ export class ObjectStore {
         );
         const policies = [...(options.policies ?? []), ...left];
 
-        return {
-            catalog: left.length === 0 ? served : Catalog.compile({ ...options, policies }, served),
-            established: left,
-        };
+        // compile again with the policies left, then record the compile
+        const catalog =
+            left.length === 0 ? served : Catalog.compile({ ...options, policies }, served);
+        this.#recordCompile(cause, catalog, this.#catalog, start);
+
+        return { catalog, established: left };
+    }
+
+    /** Record a catalog's compile: its cause, its size, and whether its declared types changed. */
+    #recordCompile(
+        cause: CatalogCause,
+        catalog: Catalog,
+        previous: Catalog | undefined,
+        start: number,
+    ): void {
+        // compare the declared types by reference with the previous catalog's
+        const isChanged =
+            previous === undefined ||
+            previous.references.symmetricDifference(catalog.references).size > 0;
+
+        // record it as a span over its time
+        this.#instruments.span.record(
+            "destack.object.catalog.compile",
+            {
+                "destack.object.catalog.cause": cause,
+                "destack.object.catalog.servers": catalog.servers.length,
+                "destack.object.catalog.isolates": catalog.isolates.length,
+                "destack.object.catalog.types": catalog.declared.length,
+                "destack.object.catalog.is_changed": isChanged,
+            },
+            { start, end: this.environment.clock.now() },
+        );
     }
 
     /** Serve other servers and isolates, keeping the handlers of the packages read before. */
@@ -801,7 +838,7 @@ export class ObjectStore {
         isolates: readonly Isolate[],
     ): readonly (PackageHandler & { readonly objects: ObjectStore })[] {
         // compile the new catalog, reusing the current one's reads of unchanged servers
-        const compiled = this.#compile(servers, isolates, this.#established);
+        const compiled = this.#compile(servers, isolates, this.#established, "apply");
         const { catalog } = compiled;
 
         // refuse methods in a store started without the journal recording them

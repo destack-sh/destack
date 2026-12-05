@@ -171,7 +171,7 @@ export class Catalog {
     private constructor(
         fields: Omit<
             { readonly [Key in keyof Catalog]: Catalog[Key] },
-            "isServing" | "hasMethods" | "objects"
+            "isServing" | "hasMethods" | "objects" | "references"
         >,
     ) {
         // keep each compiled field
@@ -207,6 +207,11 @@ export class Catalog {
     /** The object types served, as its relations hold them. */
     get objects(): readonly ObjectType[] {
         return this.relations.objects;
+    }
+
+    /** The declared types' references, by key. */
+    get references(): ReadonlySet<string> {
+        return new Set(this.declared.map((type) => ObjectTypeReference.key(type.typeReference)));
     }
 
     /** Whether the store serves methods its journal records, beside its local objects. */
