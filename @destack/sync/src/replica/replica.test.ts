@@ -30,6 +30,7 @@ import {
     comment,
     first,
     label,
+    member,
     note,
     open,
     openReplica,
@@ -1784,6 +1785,43 @@ test("replace a moved unique row", async () => {
     }).toEqual({ labels: ["l2"], keys: [`left ${Key.name(label, { id: "l2" })}`] });
 });
 
+test("replace a moved unique row keyed by a composite", async () => {
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 1,
+        start: START,
+    });
+    // include one member in a replica
+    const local = await openReplica({ simulation, tables: [member, ...replicaTables] });
+    const members = new Replica({ name: "members", scope: "inbox", tables: [member] });
+    await members.register(local, {
+        subscription: inboxSubscription(members.name),
+        audience: "contained",
+        direction: "pull",
+    });
+    await replicate(members, local, [
+        {
+            reset: true,
+            complete: true,
+            changes: [memberChange("insert", "m1")],
+            position: inboxPosition(1),
+        },
+    ]);
+
+    // apply one commit deleting the member and inserting its subject under a new key
+    await replicate(members, local, [
+        {
+            reset: false,
+            complete: true,
+            changes: [memberChange("delete", "m1"), memberChange("insert", "m2")],
+            position: inboxPosition(2),
+        },
+    ]);
+    expect((await local.select({ id: member.id }).from(member)).map((row) => row.id)).toEqual([
+        "m2",
+    ]);
+});
+
 test("drop a replica's rows", async () => {
     await using simulation = new Simulation({
         ...testSimulationOptions(),
@@ -2079,6 +2117,23 @@ function labelChange(operation: "insert" | "delete", id: string) {
         table: label[TABLE].sqlName,
         operation,
         row: label[TABLE].encode({ id, scope: "inbox", name: "red" }),
+    };
+}
+
+/** Build a change of a member of the inbox, with one subject for every key. */
+function memberChange(operation: "insert" | "delete", id: string) {
+    return {
+        table: member[TABLE].sqlName,
+        operation,
+        row: member[TABLE].encode({
+            id,
+            scope: "inbox",
+            memberPackageId: "package-01996ab0-0000-7000-8000-000000000001",
+            memberType: "user",
+            memberScope: "universe",
+            memberId: "ada",
+            memberRelation: null,
+        }),
     };
 }
 

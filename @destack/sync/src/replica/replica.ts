@@ -56,7 +56,7 @@ import { Run } from "../dataflow/run.ts";
 import { Trace, type Group, type Upstream } from "../dataflow/upstream.ts";
 import { View } from "../dataflow/view.ts";
 import { scopeTable } from "../scope/table.ts";
-import { RetryPolicy, Telemetry } from "@destack/environment";
+import { exceptionAttributes, RetryPolicy, Telemetry } from "@destack/environment";
 import {
     replica,
     replicaScope,
@@ -1228,10 +1228,11 @@ export class Replica {
                 }
             }
         } catch (error) {
-            // log a failed follow with its failure
+            // log a failed follow with its failure and stack
             this.#scope(database).log.warn("destack.replica.unfollowed", {
                 ...followed,
                 "error.message": Failure.of(error).message,
+                ...exceptionAttributes(error, true),
             });
             throw error;
         } finally {
@@ -1735,7 +1736,10 @@ export class Replica {
                 const isMatched =
                     entries.length === pairs.length && (!isNullish || unique.isNullsNotDistinct);
 
-                return isMatched ? [Object.fromEntries(entries)] : [];
+                // compare each column, a composite's column through its composite
+                const compared = entries.map(([column, value]) => declared.compare(column, value));
+
+                return isMatched ? [{ AND: compared }] : [];
             });
             if (conditions.length === 0) {
                 continue;

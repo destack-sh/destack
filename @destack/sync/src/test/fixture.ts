@@ -5,6 +5,7 @@ import {
     boolean,
     defineRelations,
     defineTable,
+    identifier,
     index,
     integer,
     json,
@@ -18,6 +19,7 @@ import {
 import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase, type TestDatabaseOptions } from "@destack/db/test";
 import type { Replica } from "../replica/replica.ts";
+import { Subject } from "../call/subject.ts";
 import { replicaTables } from "../replica/table.ts";
 import type { Prediction } from "../prediction/prediction.ts";
 import type { Page } from "../query/page.ts";
@@ -157,6 +159,40 @@ export const label = defineTable(
         name: text("name").notNull(),
     },
     { log: {}, constraints: (table) => [uniqueIndex("label_name").on(table.scope, table.name)] },
+);
+
+/** Members of a folder, each subject once per folder. */
+export const member = defineTable(
+    "member",
+    {
+        /** The membership's key. */
+        id: text("id").primaryKey(),
+        /** The folder the member belongs to. */
+        scope: text("scope").notNull(),
+        /** The package of the member. */
+        memberPackageId: identifier("member_package_id", "package").notNull(),
+        /** The type of the member. */
+        memberType: text("member_type").notNull(),
+        /** The scope of the member. */
+        memberScope: text("member_scope").notNull(),
+        /** The identifier of the member. */
+        memberId: text("member_id").notNull(),
+        /** The relation whose members the member is, absent for one principal. */
+        memberRelation: text("member_relation"),
+    },
+    {
+        log: {},
+        composites: { member: Subject.composite("member") },
+        constraints: (table) => [
+            uniqueIndex("member_subject").on(
+                table.scope,
+                table.memberPackageId,
+                table.memberType,
+                table.memberScope,
+                table.memberId,
+            ),
+        ],
+    },
 );
 
 /** The tags of tasks: one row per task and tag. */
