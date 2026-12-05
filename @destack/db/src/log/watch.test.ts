@@ -59,3 +59,50 @@ test("drop own commit echoes", async () => {
     // expect the echo to wake nobody, and the other writer's commit to wake once
     expect([echoed - resumed, watch.generation - echoed]).toEqual([0, 1]);
 });
+
+test("take an own commit's sequence once it follows every commit seen", () => {
+    // watch commits on a channel whose delivery the test drives, from a head at sequence 4
+    let listening: ChannelListener<Commit> | undefined;
+    const channel: Channel<Commit> = {
+        notify: () => undefined,
+        listen: (given) => {
+            listening = given;
+
+            return () => undefined;
+        },
+        delivery: () => DELIVERED,
+        close: async () => {},
+    };
+    const scope = TelemetryScope.of(import.meta.destack.package, Telemetry.none(testHost().clock));
+    const watch = new CommitWatch(channel, new Set(), "writer", scope, "test");
+    watch.declare(["log_note"], ["log_note"]);
+    void watch.listen();
+    const listener = present(listening, "the watch's listener");
+    listener.resume?.();
+    watch.observe({ log: "log", epoch: "epoch", sequence: 4 }, undefined);
+    const tables = new Set(["log_note"]);
+
+    // commit 5 to 6 right after the head, then receive its echo
+    void watch.expect("following");
+    watch.notify(tables, new Set(), watch.follow(5, 6, "following"));
+    const followed = watch.position;
+    const generation = watch.generation;
+    listener.receive({ kind: "commit", tables: ["log_note"], sequence: 6, token: "following" });
+    const echoed = watch.generation - generation;
+
+    // commit 8 while another writer's 7 is still undelivered, then receive both in commit order
+    void watch.expect("gapped");
+    watch.notify(tables, new Set(), watch.follow(8, 8, "gapped"));
+    const gapped = watch.position;
+    listener.receive({ kind: "commit", tables: ["log_note"], sequence: 7 });
+    listener.receive({ kind: "commit", tables: ["log_note"], sequence: 8, token: "gapped" });
+
+    // know 6 without the echo, which wakes nobody, and leave 8 to the head read after the gap
+    expect({ followed, echoed, gapped, after: watch.position, sequence: watch.sequence }).toEqual({
+        followed: { log: "log", epoch: "epoch", sequence: 6 },
+        echoed: 0,
+        gapped: undefined,
+        after: undefined,
+        sequence: 8,
+    });
+});

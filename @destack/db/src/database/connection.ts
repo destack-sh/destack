@@ -642,7 +642,6 @@ export class DatabaseConnection<
         const written = this.driver.transaction?.written ?? new Set<string>();
         const scripted = this.driver.transaction?.scripted ?? new Set<string>();
         let attempt: TransactionIdentity | undefined;
-        let sequence: number | undefined;
         const execute = (connection: Session) =>
             connection.transaction(
                 async (session) => {
@@ -688,7 +687,7 @@ export class DatabaseConnection<
                     });
                     await deferring;
                     if (!isNested) {
-                        sequence = await identity.close(new Set([...written, ...scripted]));
+                        await identity.close(new Set([...written, ...scripted]));
                     }
 
                     return result;
@@ -723,7 +722,7 @@ export class DatabaseConnection<
                         written,
                         scripted,
                         TRANSACTION,
-                        () => sequence,
+                        async () => await attempt?.sequence(),
                     );
                     attempt?.commit();
                     if (written.size > 0) {
