@@ -1,13 +1,14 @@
 import type { BuildStore } from "@destack/build/store";
-import type { Environment } from "@destack/environment";
+import type { Environment, FetchOptions } from "@destack/environment";
 import { Digest, present, schema } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import { RegistryError } from "../error/index.ts";
 
 /** The public npm registry a mirror fetches from. */
 export const NPM_UPSTREAM = "https://registry.npmjs.org";
 
-/** The upstream fetches a mirror runs at once: Home's 470 took 4 s at 16, 14 s at 4, 33 s at 32. */
-const UPSTREAM_FETCHES = 16;
+/** The upstream fetches a mirror runs at once on HTTP/2: Home's 470 took 1.6 s at 64. */
+const UPSTREAM_FETCHES = 64;
 
 /** The packages whose tarballs a mirror notes: 256, as TypeScript's 3k versions take ~300 KB. */
 const LISTED_PACKAGES = 256;
@@ -58,9 +59,11 @@ export class NpmMirror {
     /** The tarballs fetched so far by their integrity, and the listings by their package. */
     readonly #cache: BuildStore["cache"];
     /** The fetch reaching upstream. */
-    readonly #fetch: (request: Request) => Promise<Response>;
+    readonly #fetch: (request: Request, options: FetchOptions) => Promise<Response>;
     /** The crypto the mirror verifies tarballs with, and the clock listings go stale by. */
     readonly #environment: Pick<Environment, "crypto" | "clock">;
+    /** The scope timing the mirror's answers and upstream fetches. */
+    readonly #scope: TelemetryScope;
     /** Each package's tarballs by file name, its least recent first, as npm never changes them. */
     readonly #listings = new Map<string, ReadonlyMap<string, NpmListingEntry>>();
     /** The upstream fetches running. */
@@ -71,16 +74,25 @@ export class NpmMirror {
     /** Mirror npmjs through a fetch, keeping tarballs and listings in a cache. */
     constructor(
         cache: BuildStore["cache"],
-        fetch: (request: Request) => Promise<Response>,
-        environment: Pick<Environment, "crypto" | "clock">,
+        fetch: (request: Request, options: FetchOptions) => Promise<Response>,
+        environment: Pick<Environment, "crypto" | "clock" | "telemetry">,
     ) {
+        // set the cache, the fetch and the environment, and the scope timing them
         this.#cache = cache;
         this.#fetch = fetch;
         this.#environment = environment;
+        this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     }
 
     /** Answer a package's listing, its tarballs addressed below the mirror's address. */
-    async listing(name: string, address: string): Promise<Response> {
+    listing(name: string, address: string): Promise<Response> {
+        return this.#scope.span("destack.npm.listing", { "destack.npm.package": name }, () =>
+            this.#answerListing(name, address),
+        );
+    }
+
+    /** Read a package's listing and address its tarballs below the mirror. */
+    async #answerListing(name: string, address: string): Promise<Response> {
         // answer 404 for a package upstream lacks, as npm clients expect
         const { listing } = await this.#listing(name);
         if (listing === undefined) {
@@ -103,7 +115,14 @@ export class NpmMirror {
     }
 
     /** Answer a release's tarball, fetched from upstream once and stored under its integrity. */
-    async tarball(name: string, file: string): Promise<Response> {
+    tarball(name: string, file: string): Promise<Response> {
+        return this.#scope.span("destack.npm.tarball", { "destack.npm.package": name }, () =>
+            this.#answerTarball(name, file),
+        );
+    }
+
+    /** Read a release's tarball from the cache, else upstream, in the tarball's span. */
+    async #answerTarball(name: string, file: string): Promise<Response> {
         // find the file's entry, reading the listing again once it left the cache, 404 for one upstream lacks
         const known = this.#listings.get(name)?.get(file);
         const entry = known ?? (await this.#listing(name)).entries?.get(file);
@@ -220,6 +239,16 @@ export class NpmMirror {
         request: Request,
         read: (response: Response) => Promise<Read>,
     ): Promise<Read> {
+        // note the fetch as asked, with the fetches running and waiting before it
+        const { clock } = this.#environment;
+        const asked = clock.now();
+        const counted = {
+            "url.full": request.url,
+            "destack.npm.fetch.running": this.#running,
+            "destack.npm.fetch.waiting": this.#waiting.length,
+        };
+        this.#scope.log.debug("destack.npm.fetch.asked", counted);
+
         // wait for a free fetch
         if (this.#running >= UPSTREAM_FETCHES) {
             await new Promise<void>((resolve) => {
@@ -228,18 +257,29 @@ export class NpmMirror {
         }
         this.#running += 1;
 
-        // fetch and read it, handing the fetch on once it ends
+        // fetch and read it in its span, handing the fetch on once it ends
+        const started = clock.now();
+        const waited = { ...counted, "destack.npm.fetch.wait_ms": started - asked };
         try {
-            const response = await this.#fetch(request);
-            if (response.status !== 200 && response.status !== 404) {
-                await response.body?.cancel();
-                throw RegistryError.of(
-                    "REMOTE_UNREACHABLE",
-                    `could not read '${request.url}' from npm: HTTP ${response.status}`,
-                );
-            }
+            return await this.#scope.span("destack.npm.fetch", waited, async (span) => {
+                // send it over HTTP/2, all fetches sharing one connection, then time its headers
+                const response = await this.#fetch(request, { protocol: "http2" });
+                span.setAttributes({
+                    "http.response.status_code": response.status,
+                    "destack.npm.fetch.headers_ms": clock.now() - started,
+                });
 
-            return await read(response);
+                // refuse an answer but 200 or 404
+                if (response.status !== 200 && response.status !== 404) {
+                    await response.body?.cancel();
+                    throw RegistryError.of(
+                        "REMOTE_UNREACHABLE",
+                        `could not read '${request.url}' from npm: HTTP ${response.status}`,
+                    );
+                }
+
+                return await read(response);
+            });
         } finally {
             this.#running -= 1;
             this.#waiting.shift()?.();

@@ -142,19 +142,19 @@ test("verify tarball integrity", async () => {
 });
 
 test("limit npm concurrency", async () => {
-    // ask for forty unknown packages together, npm answering once all wait
+    // ask for a hundred unknown packages together, npm answering once all wait
     await using simulation = testSimulation();
     const environment = simulation.environment("mirror");
     const gate = Promise.withResolvers<void>();
     const npm = await upstream(new TextEncoder().encode("words"), "sha512-unused", gate.promise);
     await using store = await TestBuildStore.create(environment);
     const mirror = new NpmMirror(store.cache, npm.fetch, environment);
-    const names = Array.from({ length: 40 }, (_, index) => `@example/package-${index}`);
+    const names = Array.from({ length: 100 }, (_, index) => `@example/package-${index}`);
     const listed = Promise.all(names.map((name) => mirror.listing(name, ADDRESS)));
     await simulation.idle();
     gate.resolve();
     await listed;
 
-    // never run more than sixteen upstream fetches together
-    expect([npm.requests.length, npm.most()]).toEqual([40, 16]);
+    // never run more than 64 upstream fetches together
+    expect([npm.requests.length, npm.most()]).toEqual([100, 64]);
 });
