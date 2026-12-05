@@ -982,12 +982,11 @@ test("batch inserts updates and deletes", async () => {
             async () => {},
         );
 
-        return (await Recording.read(simulation.telemetry))
-            .since(before)
-            .count(TestDatabase.statements(database));
+        return (await Recording.read(simulation.telemetry)).since(before).queries();
     };
 
-    // commit once, as each database's first logged commit also looks at the log's compaction
+    // listen, then commit once, as each database's first logged commit also looks at the log's compaction
+    await database.log.listening();
     await database.transaction((transaction) =>
         transaction
             .insert(entry)
@@ -1032,11 +1031,27 @@ test("batch inserts updates and deletes", async () => {
         changes.write({ table: entry, before: seen("d", "q"), after: null });
     });
 
-    // write the shifted slugs and real nulls, with a statement per group of rows, a sole SQLite writer knowing its head
-    const statements =
-        TestDatabase.target() === "postgresql"
-            ? { inserting: 4, updating: 4, deleting: 3 }
-            : { inserting: 3, updating: 3, deleting: 2 };
+    // write the slugs and nulls, one statement per group of rows
+    const isPostgres = TestDatabase.target() === "postgresql";
+    const stamp = isPostgres ? { "queries{SELECT}": 1 } : {};
+    const statements = {
+        inserting: {
+            "queries{INSERT:destack__db__commit_entry}": 1,
+            "queries{SELECT:__destack_log_epoch}": 1,
+            ...stamp,
+            "queries{TRANSACTION}": 1,
+        },
+        updating: {
+            ...stamp,
+            "queries{TRANSACTION}": 1,
+            "queries{UPDATE:destack__db__commit_entry}": 2,
+        },
+        deleting: {
+            "queries{DELETE:destack__db__commit_entry}": 1,
+            ...stamp,
+            "queries{TRANSACTION}": 1,
+        },
+    };
     const rows = await database.select().from(entry).orderBy(asc(entry.id));
     const cleared = await database.all(
         sql`SELECT count(*) AS count FROM ${entry} WHERE ${entry.details} IS NULL`,
