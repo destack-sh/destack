@@ -391,15 +391,22 @@ test("record failed syncs on the checkout and its installation", async () => {
         { isSynced: true, reason: null, message: "" },
     ]);
 
-    // expect the installation to record the failure, then serve again
-    expect([stopped.failure, resumed.failure]).toEqual([
-        {
-            code: "BAD_REQUEST",
-            domain: "@destack/build",
-            reason: "INSPECTION_INVALID",
-            message: failure,
-        },
-        null,
+    // expect the installation to record the failure and show it as its reason, then serve again
+    expect([
+        [stopped.failure, stopped.reason, stopped.message],
+        [resumed.failure, resumed.reason, resumed.message],
+    ]).toEqual([
+        [
+            {
+                code: "BAD_REQUEST",
+                domain: "@destack/build",
+                reason: "INSPECTION_INVALID",
+                message: failure,
+            },
+            "CheckoutFailed",
+            failure,
+        ],
+        [null, null, ""],
     ]);
 });
 
