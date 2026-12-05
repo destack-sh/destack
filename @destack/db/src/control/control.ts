@@ -2000,8 +2000,13 @@ export class ControlLoop {
         return this.database.select().from(table).where(where).limit(KEY_ROWS);
     }
 
-    /** Run one pass of a job over a key in its span, recording its lock wait and duration. */
-    #pass(work: Pass, queued: number, run: () => Promise<void>): Promise<void> {
+    /** Run a job's pass over a key in its span, recording its lock wait, duration and failure. */
+    #pass(
+        work: Pass,
+        queued: number,
+        failed: (error: unknown) => void,
+        run: () => Promise<void>,
+    ): Promise<void> {
         // record how long the pass waited for the key's lock
         const attributes = ControlLoop.#attributes(work);
         this.#waits.record((this.#monotonic.now() - queued) / MILLISECONDS_PER_SECOND, attributes);
@@ -2017,8 +2022,15 @@ export class ControlLoop {
             this.#instruments.span(
                 "destack.controller.pass",
                 { ...woken, "destack.key": work.key },
-                // run a follow's body with no span active
-                isFollow ? () => Telemetry.detach(telemetry, () => run()) : run,
+                async () => {
+                    // run a follow's body with no span active, taking a failure within the span
+                    try {
+                        await (isFollow ? Telemetry.detach(telemetry, () => run()) : run());
+                    } catch (error) {
+                        failed(error);
+                        throw error;
+                    }
+                },
                 { duration: isFollow ? false : { attributes: woken }, links: work.links },
             ),
         );
@@ -2060,14 +2072,25 @@ export class ControlLoop {
 
     /** Reconcile or follow one key's matching rows, retrying failures. */
     async #reconcile(work: Pass, stop: AbortController, synced: () => void): Promise<void> {
-        // reconcile under the lock
+        // read the key's failures and the loop's stop
         const { controller, key } = work;
         const failures = found(this.#failures, controller);
         const stopped = stop.signal;
+
+        // report a pass's failure within its span, unless the loop stopped it
+        let reported: unknown;
+        const report = (error: unknown) => {
+            if (!stopped.aborted) {
+                this.#report(work, error);
+                reported = error;
+            }
+        };
+
+        // reconcile under the lock
         try {
             const queued = this.#monotonic.now();
             await this.#locked(work, stopped, (reconciliation) =>
-                this.#pass(work, queued, async () => {
+                this.#pass(work, queued, report, async () => {
                     // take a cursor's changes, then again while changes remain past its checkpoint
                     if (ControlLoop.#isCursor(controller)) {
                         await controller.take(reconciliation);
@@ -2102,7 +2125,10 @@ export class ControlLoop {
                         const watching = this.#stopWhenSettled(compiled, key, watched, stop);
                         try {
                             const caughtUp = this.#caughtUp(work, synced);
-                            await controller.follow(rows, { ...reconciliation, synced: caughtUp });
+                            await controller.follow(rows, {
+                                ...reconciliation,
+                                synced: caughtUp,
+                            });
                         } finally {
                             ended.abort();
                             await watching.catch(() => undefined);
@@ -2148,22 +2174,13 @@ export class ControlLoop {
                 return;
             }
 
-            // report a failure once, a transient one once it persists
-            const previous = failures.get(key);
-            const failure = Failure.of(error);
-            const failed = (previous?.count ?? 0) + 1;
-            const isRepeated =
-                previous?.isReported === true &&
-                previous.failure.domain === failure.domain &&
-                previous.failure.reason === failure.reason &&
-                previous.failure.message === failure.message;
-            const isReported = !isRepeated && this.#recordFailure(work, failure, failed);
-            if (isReported) {
-                this.#capture(controller, key, error);
+            // report a failure outside the pass, such as taking the key's lock
+            if (error !== reported) {
+                this.#report(work, error);
             }
-            failures.set(key, { count: failed, failure, isReported: isRepeated || isReported });
 
             // retry when the failure asks, else on backoff, leaving a declared refusal to the key's next change
+            const { count: failed, failure } = found(failures, key);
             if (!Failure.isRefusal(error)) {
                 const drawn = RetryPolicy.draw(`${controller.name} ${key} ${failed}`);
                 const interval =
@@ -2202,6 +2219,28 @@ export class ControlLoop {
         } else {
             waiter.resolve();
         }
+    }
+
+    /** Record a key's failure, capturing it once, and a transient one once it persists. */
+    #report(work: Due, error: unknown): void {
+        // compare it with the key's reported failure
+        const { controller, key } = work;
+        const failures = found(this.#failures, controller);
+        const previous = failures.get(key);
+        const failure = Failure.of(error);
+        const failed = (previous?.count ?? 0) + 1;
+        const isRepeated =
+            previous?.isReported === true &&
+            previous.failure.domain === failure.domain &&
+            previous.failure.reason === failure.reason &&
+            previous.failure.message === failure.message;
+
+        // capture a new one due a report, in the pass's span when it failed in one
+        const isReported = !isRepeated && this.#recordFailure(work, failure, failed);
+        if (isReported) {
+            this.#capture(controller, key, error);
+        }
+        failures.set(key, { count: failed, failure, isReported: isRepeated || isReported });
     }
 
     /** Capture a failed reconciliation with its controller and key, as escaping the loop. */
