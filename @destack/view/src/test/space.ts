@@ -6,7 +6,7 @@ import type { Fetch } from "@destack/object";
 import { Bookmark } from "@destack/object/client";
 import type { TestProject } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { SHOW_VARIABLE, SPACE_VARIABLE } from "@destack/test/plan";
+import { SHOW_VARIABLE, SPACE_VARIABLE } from "@destack/test";
 import { type APIRequestContext, chromium } from "playwright";
 import { rolldown } from "rolldown";
 import { ScenarioSpace } from "../scenario/index.ts";

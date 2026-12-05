@@ -14,7 +14,7 @@ import {
 } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
-import { SHOW_VARIABLE } from "@destack/test/plan";
+import { SHOW_VARIABLE } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { chromium } from "playwright";
 import { PREVIEW_ADDRESS, PREVIEW_VIEW, ViewContext } from "../declare/context.ts";

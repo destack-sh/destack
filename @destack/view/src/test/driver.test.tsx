@@ -1,6 +1,7 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
-import { Driver, expect, test } from "@destack/test";
+import { expect, test } from "@destack/test";
+import { Driver } from "@destack/test/scenario";
 import { createSignal } from "../solid/reactive.ts";
 import { defineAction } from "@destack/object";
 import { handleOnPage, useActions } from "../page/action.ts";

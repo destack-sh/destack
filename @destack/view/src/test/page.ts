@@ -7,9 +7,10 @@ import type {
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
 import { JsonValue, schema } from "@destack/schema";
-import { Driver, inject, type TestContext } from "@destack/test";
+import { inject, type TestContext } from "@destack/test";
+import { Driver } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
-import { SHOW_VARIABLE } from "@destack/test/plan";
+import { SHOW_VARIABLE } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import { type Browser, type BrowserContext, chromium, type Page, type Response } from "playwright";
 import { SCREEN } from "../preview/screen.ts";
@@ -73,6 +74,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     static readonly isRendering = inject("host").kind === "preview";
     /** Play scenarios side by side, each in a browser context of its own. */
     static readonly isConcurrent = true;
+    /** Leave host processes off its worlds' network. */
+    static readonly isBridged = false;
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = {
         "markup.html": { markup: {} },
