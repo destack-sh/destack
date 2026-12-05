@@ -6,8 +6,8 @@ import { RegistryError } from "../error/index.ts";
 /** The public npm registry a mirror fetches from. */
 export const NPM_UPSTREAM = "https://registry.npmjs.org";
 
-/** The upstream fetches a mirror runs at once: 4, where 48 stalled on npmjs for up to 67 s. */
-const UPSTREAM_FETCHES = 4;
+/** The upstream fetches a mirror runs at once: Home's 470 took 4 s at 16, 14 s at 4, 33 s at 32. */
+const UPSTREAM_FETCHES = 16;
 
 /** The packages whose tarballs a mirror notes: 256, as TypeScript's 3k versions take ~300 KB. */
 const LISTED_PACKAGES = 256;
