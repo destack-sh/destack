@@ -210,6 +210,7 @@ test("place stored and layered files", async () => {
     await using layered = await LocalBuildStore.of({
         blobs: store.blobs,
         directory: join(directory, "layered"),
+        trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
         environment,
         layer,
     });
@@ -257,6 +258,7 @@ test("keep copied-up images", async () => {
         await using layered = await LocalBuildStore.of({
             blobs: store.blobs,
             directory: path,
+            trees: LocalBuildStore.ownedTrees(path),
             environment,
             layer: await BuildLayer.open(distribution, environment),
         });
@@ -270,6 +272,7 @@ test("keep copied-up images", async () => {
     await using reopened = await LocalBuildStore.of({
         blobs: store.blobs,
         directory: path,
+        trees: LocalBuildStore.ownedTrees(path),
         environment,
     });
     const read = await reopened.contents((await reopened.image(image)).root);
@@ -296,6 +299,7 @@ test("keep overlay images while mounted", async () => {
         await using layered = await LocalBuildStore.of({
             blobs: store.blobs,
             directory: join(directory, "layered"),
+            trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
             environment,
             layer: await BuildLayer.open(distribution, environment),
         });
@@ -307,6 +311,7 @@ test("keep overlay images while mounted", async () => {
     await using reopened = await LocalBuildStore.of({
         blobs: store.blobs,
         directory: join(directory, "layered"),
+        trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
         environment,
     });
     expect([isKept, await reopened.contains(image)]).toEqual([true, false]);
@@ -335,6 +340,7 @@ test("pull the outputs a runtime loads once a layer is gone", async () => {
         await using layered = await LocalBuildStore.of({
             blobs: store.blobs,
             directory: join(directory, "layered"),
+            trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
             environment,
             layer: await BuildLayer.open(distribution, environment),
         });
@@ -345,6 +351,7 @@ test("pull the outputs a runtime loads once a layer is gone", async () => {
     await using reopened = await LocalBuildStore.of({
         blobs: store.blobs,
         directory: join(directory, "layered"),
+        trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
         environment,
     });
     const root = { kind: "image" as const, digest: image };
@@ -373,9 +380,11 @@ test("relink old layer formats", async () => {
 
     // write the layer again and read the build's module through it
     await store.writeLayer([image], ["bun"], distribution, "linked");
+    const layeredDirectory = await files.makeTemporaryDirectory("test-layered-");
     await using layered = await LocalBuildStore.of({
         blobs: store.blobs,
-        directory: await files.makeTemporaryDirectory("test-layered-"),
+        directory: layeredDirectory,
+        trees: LocalBuildStore.ownedTrees(layeredDirectory),
         environment,
         layer: await BuildLayer.open(distribution, environment),
     });
@@ -408,6 +417,7 @@ test("ship builds with maps", async () => {
     await using layered = await LocalBuildStore.of({
         blobs: store.blobs,
         directory: join(directory, "layered"),
+        trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
         environment,
         layer: await BuildLayer.open(distribution, environment),
     });
@@ -452,6 +462,7 @@ test("pull partial layers whole", async () => {
     await using layered = await LocalBuildStore.of({
         blobs: store.blobs,
         directory: join(directory, "layered"),
+        trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
         environment,
         layer: await BuildLayer.assets({ fetch }, crypto),
     });
