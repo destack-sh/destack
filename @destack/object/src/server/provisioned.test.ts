@@ -23,7 +23,9 @@ import {
     defineObject,
     ObjectController,
     type ObjectType,
+    PROVISION_CONDITION,
     provisioned,
+    type Status,
     tablesOf,
 } from "../index.ts";
 import { claim, serveClaims } from "../../tests/fixture/claim.ts";
@@ -297,33 +299,20 @@ async function serve(
         origin: { package: box.package },
     });
 
-    // reconcile one resource as its kind's control loop does, whether or not it is pending
+    // project one resource as its kind's control loop does on its change
     const reconcile = async (name: "box" | "wire", id: string) => {
-        const controller = present(
+        const projection = present(
             store
                 .control()
-                .flatMap((set) => set.controllers)
+                .flatMap((set) => set.projections)
                 .find(
                     (each) =>
                         each.name ===
-                        ObjectController.job(name === "box" ? box : wire, "provision"),
+                        ObjectController.job(name === "box" ? box : wire, PROVISION_CONDITION),
                 ),
-            `the ${name} controller`,
+            `the ${name} projection`,
         );
-        if (!("reconcile" in controller)) {
-            throw new TypeError(`controller '${name}' follows its resources`);
-        }
-        const rows =
-            name === "box"
-                ? await database
-                      .select()
-                      .from(box.table)
-                      .where(eq(box.table.id, box.identifier(id)))
-                : await database
-                      .select()
-                      .from(wire.table)
-                      .where(eq(wire.table.id, wire.identifier(id)));
-        await controller.reconcile(rows, reconciliation(world.clock.timeout(5000)));
+        await projection.project(id, reconciliation(world.clock.timeout(5000)));
     };
     const read = async (id: typeof ids.first) =>
         (await database.select().from(box.table).where(eq(box.table.id, id)))[0];
@@ -449,13 +438,13 @@ test("provision and resize a box", async () => {
 
     // record the provider, the reference and the host, and apply each size in turn
     expect({
-        unset: [unset.reference, unset.reason],
-        fenced: [fenced.reference, fenced.reason],
-        suspended: [suspended.reference, suspended.reason],
-        grown: [grown.provider, grown.reference, grown.machineId, grown.reason],
-        waiting: [waiting.reason, plan.steps],
+        unset: [unset.reference, provision(unset).reason],
+        fenced: [fenced.reference, provision(fenced).reason],
+        suspended: [suspended.reference, provision(suspended).reason],
+        grown: [grown.provider, grown.reference, grown.machineId, provision(grown).reason],
+        waiting: [provision(waiting).reason, plan.steps],
         unchanged,
-        shrunk: [shrunk.reason, shrunk.approvedPlan, shrunk.plan],
+        shrunk: [provision(shrunk).reason, shrunk.approvedPlan, shrunk.plan],
         sizes: [...boxes.sizes],
         stored,
         unknown,
@@ -463,7 +452,7 @@ test("provision and resize a box", async () => {
         unset: [null, null],
         fenced: [null, null],
         suspended: [null, null],
-        grown: ["memory", `memory:${ids.first}`, machineId, null],
+        grown: ["memory", `memory:${ids.first}`, machineId, "Synced"],
         waiting: [
             "AwaitingApproval",
             [
@@ -476,7 +465,7 @@ test("provision and resize a box", async () => {
             ],
         ],
         unchanged: waiting,
-        shrunk: [null, null, null],
+        shrunk: ["Synced", null, null],
         sizes: [[ids.first, 1]],
         stored: { size: 1 },
         unknown: [
@@ -535,9 +524,9 @@ test("recreate a box once approved", async () => {
     await reconcile("box", ids.first);
     const applied = present(await read(ids.first), "the recreated box");
     expect({
-        waiting: [waiting.reason, plan.steps.map((step) => [step.action, step.risk])],
-        draining: [draining.reason, draining.approvedPlan, sizeWhileDraining],
-        applied: [applied.reason, boxes.sizes.get(ids.first)],
+        waiting: [provision(waiting).reason, plan.steps.map((step) => [step.action, step.risk])],
+        draining: [provision(draining).reason, draining.approvedPlan, sizeWhileDraining],
+        applied: [provision(applied).reason, boxes.sizes.get(ids.first)],
     }).toEqual({
         waiting: [
             "AwaitingApproval",
@@ -547,7 +536,7 @@ test("recreate a box once approved", async () => {
             ],
         ],
         draining: ["Recreating", null, 2],
-        applied: [null, 3],
+        applied: ["Synced", 3],
     });
 });
 
@@ -629,8 +618,8 @@ test("retain deleted boxes", async () => {
     );
     await reconcile("box", ids.first);
     expect({
-        retained: [retained?.reason, retainedBox.retainedUntil],
-        used: [used?.reason, used?.message],
+        retained: [provision(retained).reason, retainedBox.retainedUntil],
+        used: [provision(used).reason, provision(used).message],
         removed: [await read(ids.first), [...boxes.sizes]],
     }).toEqual({
         retained: ["Retained", now + 86_400_000],
@@ -668,16 +657,16 @@ test("retry failed provisioning", async () => {
         () => "reconciled",
         (error: unknown) => (error instanceof Error ? error.message : error),
     );
-    const failure = present(await read(ids.first), "the failed box").reason;
+    const failure = provision(present(await read(ids.first), "the failed box")).reason;
     await reconcile("box", ids.first);
     const ready = present(await read(ids.first), "the provisioned box");
     expect({
         failed: [failed, failure],
-        provisioned: ready?.reason,
+        provisioned: provision(ready).reason,
         sizes: [...boxes.sizes.keys()],
     }).toEqual({
         failed: ["provider 'memory' is unavailable: the disk is full", null],
-        provisioned: null,
+        provisioned: "Synced",
         sizes: [ids.first],
     });
 });
@@ -721,7 +710,12 @@ test("refuse empty providers", async () => {
                 .where(eq(wire.table.id, ids.wire)),
     );
     await reconcile("wire", ids.wire);
-    expect([thrown, refused?.reason, refused?.message, await readLink()]).toEqual([
+    expect([
+        thrown,
+        provision(refused).reason,
+        provision(refused).message,
+        await readLink(),
+    ]).toEqual([
         [
             "NOT_IMPLEMENTED",
             "PROVISIONING_UNSUPPORTED",
@@ -837,13 +831,20 @@ test("reconcile inside a call", async () => {
     expect({
         packed,
         provider: [...boxes.sizes],
-        reason: row.reason,
+        reason: provision(row).reason,
         applied: row.appliedStates.length,
     }).toEqual({
         packed: [[ids.first, [{ size: 2 }]]],
         // provisioned at no size, as the call's apply ran in the provider's place
         provider: [[ids.first, 0]],
-        reason: null,
+        reason: "Synced",
         applied: 1,
     });
 });
+
+/** Read a resource's provision condition as its reason and message, null before the first. */
+function provision(row: Pick<Status, "conditions"> | undefined) {
+    const condition = row?.conditions[PROVISION_CONDITION];
+
+    return { reason: condition?.reason ?? null, message: condition?.message ?? null };
+}

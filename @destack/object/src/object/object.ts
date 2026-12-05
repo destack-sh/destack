@@ -136,7 +136,7 @@ import {
     type ControlledDefinition,
     type ControlledMethodMap,
 } from "../trait/controlled.ts";
-import { type Progress, Status } from "./status.ts";
+import { type Progress, type Standing, Status } from "./status.ts";
 import { Declarable } from "../trait/declarable.ts";
 import { nested, type NestedDefinition } from "../trait/nested.ts";
 import { movable, type MoveMethodMap } from "../trait/move.ts";
@@ -253,8 +253,8 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     mapping?: TableMapping;
     /** The traits the objects take. */
     traits?: readonly TraitInstance[];
-    /** The reasons the controlled records wait on. */
-    waiting?: readonly string[];
+    /** The conditions and finalizers its controlled trait declares. */
+    controlled?: { readonly conditions: readonly string[]; readonly finalizers: readonly string[] };
     /** The schema of one stack declaration, derived from the create input. */
     declaration?: schema.Schema;
     /** The references a declaration gives, by created field. */
@@ -3448,22 +3448,39 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.traits.some((applied) => applied.trait === controlled);
     }
 
-    /** The reasons its controlled records wait on, as its controlled trait declares them. */
-    get waiting(): readonly string[] {
-        // read them once from the controlled trait's options, none without the trait
-        const waiting =
-            this.cache.waiting ??
-            Controlled.waiting(
-                this.traits.find((each) => each.trait === controlled)?.options ?? true,
-            );
-        this.cache.waiting = waiting;
+    /** The conditions decided at every generation of its controlled records, by name. */
+    get conditions(): readonly string[] {
+        return this.#controlled().conditions;
+    }
 
-        return waiting;
+    /** The conditions that release its deleted controlled records before they go. */
+    get finalizers(): readonly string[] {
+        return this.#controlled().finalizers;
     }
 
     /** Read how far a controlled record is with its latest change. */
     progress(status: Status): Progress {
-        return Status.progress(status, this.waiting);
+        return Status.progress(status, this.conditions);
+    }
+
+    /** Find the condition keeping a controlled record from current, null once it is current. */
+    cause(status: Status): Standing | null {
+        return Status.cause(status, this.conditions);
+    }
+
+    /** Read the conditions and finalizers once from the controlled trait, none without it. */
+    #controlled(): {
+        readonly conditions: readonly string[];
+        readonly finalizers: readonly string[];
+    } {
+        const declared =
+            this.cache.controlled ??
+            Controlled.declared(
+                this.traits.find((each) => each.trait === controlled)?.options ?? true,
+            );
+        this.cache.controlled = declared;
+
+        return declared;
     }
 
     /** Whether the objects hold the properties people define for the type in their space. */

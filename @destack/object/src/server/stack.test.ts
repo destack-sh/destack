@@ -1313,7 +1313,7 @@ const wall = defineObject(
         access: {
             permissions: ["write", "control"],
         },
-        traits: [controlled()],
+        traits: [controlled({ conditions: ["tear"], finalizers: ["tear"] })],
     },
     (method) => ({
         create: method.create("write"),
@@ -1390,7 +1390,12 @@ test("retire a controlled object first", async () => {
     const torn: ObjectType = wall;
     await store.mutate(store.as(wall), {
         id: RequestId.create(world),
-        calls: [torn.call("finalize", wall.target(present(row, "the wall")))],
+        calls: [
+            torn.call("finalize", {
+                ...wall.target(present(row, "the wall")),
+                finalizer: "tear",
+            }),
+        ],
     });
     const finished = await apply({});
     expect([dropped, notes, finished]).toEqual([

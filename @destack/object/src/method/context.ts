@@ -53,7 +53,7 @@ import { Catalog } from "@destack/locale";
 import * as sync from "@destack/sync";
 import type { ObjectOf, ObjectType } from "../object/object.ts";
 import type { ManagedTable } from "../trait/record.ts";
-import { type ControlledRecord, Observation } from "../object/status.ts";
+import { type ControlledRecord, Report } from "../object/status.ts";
 import type { OptionOf, Method, MethodConfiguration } from "./method.ts";
 import { CallSite } from "./site.ts";
 import type { MethodKind } from "./kind.ts";
@@ -306,20 +306,21 @@ export class MethodContext<
         return present(this.requestId, `the request of ${this.object.name}.${this.name}`);
     }
 
-    /** Record an object's reason and observed fields at its generation as the package, once. */
+    /** Record a condition's report on an object at its generation as the package, once. */
     async observe(
         object: ObjectType,
         row: ControlledRecord,
-        observation: Observation,
+        report: Report,
+        condition: string,
     ): Promise<unknown> {
-        // skip an observation the row has
-        if (Observation.isRecorded(row, observation)) {
+        // skip a report the row has
+        if (Report.isRecorded(row, report, condition)) {
             return row;
         }
 
-        // record the generation, the reason and the fields
+        // record the generation, the decision and the fields
         const [written] = await this.mutate(this.self, [
-            Observation.call(object, row, observation),
+            Report.call(object, row, report, condition),
         ]);
 
         return written;

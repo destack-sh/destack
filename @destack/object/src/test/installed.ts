@@ -41,7 +41,7 @@ export const installation = defineObject(
         },
         traits: [
             // let its controller finalize an uninstall
-            controlled(),
+            controlled({ conditions: ["install"], finalizers: ["install"] }),
             // propagate each installation into the scopes inside its scope, read there by permission
             propagated({}),
         ],

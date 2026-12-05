@@ -14,10 +14,16 @@ import {
 import { ResourceError } from "@destack/resource/error";
 import { nth, Digest, Duration, type Identifier, present, schema, zip } from "@destack/schema";
 import type { ObjectController, ObjectReconciliation } from "../object/controller.ts";
-import { AWAITING_APPROVAL, Observation } from "../object/status.ts";
+import { AWAITING_APPROVAL, type Decision, Report, SYNCED } from "../object/status.ts";
 import type { ObjectType } from "../object/object.ts";
 import { CONSUMER } from "../trait/bindable.ts";
-import { RECREATING, type ResourceType, type Resource } from "../trait/provisioned.ts";
+import {
+    PROVISION_CONDITION,
+    Provisioned,
+    RECREATING,
+    type ResourceType,
+    type Resource,
+} from "../trait/provisioned.ts";
 import type { MethodContext } from "../method/context.ts";
 import type { Kind, Provisioning } from "@destack/package";
 
@@ -56,7 +62,7 @@ export type ResourceApply = (
 /** What one pass over a resource reads and writes through, a controller's or a method call's. */
 type ResourcePass = Pick<
     ObjectReconciliation<ResourceType<"space">>,
-    "store" | "database" | "now" | "observe" | "mutate"
+    "store" | "database" | "now" | "mutate"
 >;
 
 /** The control loop of one kind's provisioned objects through a process's providers. */
@@ -109,8 +115,8 @@ export class ResourceController {
 
         return [
             {
-                name: "provision",
-                when: { generation: { gt: { field: "syncedGeneration" } } },
+                // project every resource on start and as it changes, skipping applied ones
+                name: PROVISION_CONDITION,
                 reads: this.#watches,
                 reconcile,
             },
@@ -131,7 +137,6 @@ export class ResourceController {
             store,
             database: store.database,
             now: call.now,
-            observe: (type, record, report) => call.observe(type, record, report),
             mutate: (calls) => call.mutate(store.as(object), calls),
         };
 
@@ -144,7 +149,8 @@ export class ResourceController {
 
         // record a converged resource synced at the generation the call read, as its controller's pass does
         if (outcome !== "waiting") {
-            await call.observe(object, row, { isSynced: true });
+            const decision = { status: "true", reason: SYNCED, message: "" } as const;
+            await call.observe(object, row, { decision }, PROVISION_CONDITION);
         }
 
         return outcome;
@@ -220,7 +226,7 @@ export class ResourceController {
             return "waiting";
         }
         // provision a resource whose specification changed and apply its desired states
-        else if (row.observedGeneration < row.generation || row.reference === null) {
+        else if (!Provisioned.isObserved(row) || row.reference === null) {
             const provisioned = await ResourceController.#provision(
                 object,
                 row,
@@ -270,6 +276,7 @@ export class ResourceController {
         };
 
         return await ResourceController.#observe(object, row, reconciliation, fields, {
+            status: "unknown",
             reason: "Provisioned",
             message: provisioned.reference,
         });
@@ -299,8 +306,7 @@ export class ResourceController {
             row.appliedStates,
             reconciliation.store.environment.crypto,
         );
-        const isJudged = row.observedGeneration === row.generation && row.reason === null;
-        if (appliedDigest === stateDigest && isJudged) {
+        if (appliedDigest === stateDigest && Provisioned.isSynced(row)) {
             return;
         }
 
@@ -323,7 +329,7 @@ export class ResourceController {
                 row,
                 reconciliation,
                 { plan: waiting },
-                { reason: AWAITING_APPROVAL, message },
+                { status: "unknown", reason: AWAITING_APPROVAL, message },
             );
         }
         // report draining for the consumers' owner to stop them
@@ -334,7 +340,7 @@ export class ResourceController {
                 row,
                 reconciliation,
                 { plan: waiting, approvedPlan: null },
-                { reason: RECREATING, message },
+                { status: "unknown", reason: RECREATING, message },
             );
         }
         // apply the plan and record the desired states it applied
@@ -448,7 +454,7 @@ export class ResourceController {
             row,
             reconciliation,
             { appliedStates: [...digests.states], plan: null, approvedPlan: null },
-            { reason: null, message },
+            { status: "true", reason: SYNCED, message },
         );
     }
 
@@ -473,7 +479,7 @@ export class ResourceController {
                 row,
                 reconciliation,
                 { retainedUntil: ends ?? null },
-                { reason: "Retained", message },
+                { status: "unknown", reason: "Retained", message },
             );
 
             return "waiting";
@@ -488,7 +494,7 @@ export class ResourceController {
                 row,
                 reconciliation,
                 {},
-                { reason: "InUse", message },
+                { status: "unknown", reason: "InUse", message },
             );
 
             return "waiting";
@@ -503,7 +509,9 @@ export class ResourceController {
         }
 
         // finish the record's deletion
-        await reconciliation.mutate([object.call("finalize", object.target(row))]);
+        await reconciliation.mutate([
+            object.call("finalize", { ...object.target(row), finalizer: PROVISION_CONDITION }),
+        ]);
     }
 
     /** Read one consumer of a resource from its consumer relationships, if any. */
@@ -529,16 +537,22 @@ export class ResourceController {
         return related?.subjectId;
     }
 
-    /** Observe provider fields and the reason for the current generation, returning the row. */
+    /** Observe provider fields and the provisioner's decision, returning the row. */
     static async #observe(
         object: ResourceType<"space">,
         row: Resource,
         reconciliation: ResourcePass,
-        fields: NonNullable<Observation["fields"]>,
-        judged: { readonly reason: string | null; readonly message: string },
+        fields: NonNullable<Report["fields"]>,
+        decision: Decision,
     ): Promise<Resource> {
-        // observe the generation, the reason and the fields once
-        const observed = await reconciliation.observe(object, row, { ...judged, fields });
+        // observe the generation, the decision and the fields once, as the provisioner
+        const report = { decision, fields };
+        if (Report.isRecorded(row, report, PROVISION_CONDITION)) {
+            return row;
+        }
+        const [observed] = await reconciliation.mutate([
+            Report.call(object, row, report, PROVISION_CONDITION),
+        ]);
 
         return Table.selectSchema(object.table).parse(observed);
     }

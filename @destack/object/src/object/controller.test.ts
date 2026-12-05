@@ -16,6 +16,7 @@ import { ControlLoop } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { schema, present, type Identifier } from "@destack/schema";
 import { defineObject, field, tablesOf, controlled } from "../index.ts";
+import type { ControlledRecord } from "./status.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
@@ -85,7 +86,7 @@ const gate = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [controlled()],
+        traits: [controlled({ conditions: ["sync"] })],
     },
     (method) => ({
         create: method.create("write", { fields: ["outcome"] }),
@@ -95,7 +96,7 @@ const gate = defineObject(
     controllers: [
         {
             name: "sync",
-            when: { generation: { gt: { field: "syncedGeneration" } } },
+            when: { deletedAt: { isNull: true } },
             // refuse, fail or hold each gate as its outcome says
             reconcile: async ({ rows, signal }) => {
                 for (const row of rows) {
@@ -118,6 +119,8 @@ const gate = defineObject(
                         throw Failure.error(
                             Failure.http("SERVICE_UNAVAILABLE", "service unavailable"),
                         );
+                    } else if (row.outcome === "malformed") {
+                        schema.object({ protocol: schema.object({}) }).parse({});
                     }
                 }
             },
@@ -139,7 +142,7 @@ const latch = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [controlled()],
+        traits: [controlled({ conditions: ["derive"] })],
     },
     (method) => ({
         create: method.create("write", { fields: ["outcome"] }),
@@ -177,7 +180,7 @@ const toggle = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [controlled()],
+        traits: [controlled({ conditions: ["derive"] })],
     },
     (method) => ({ create: method.create("write", { fields: [] }) }),
 );
@@ -482,10 +485,7 @@ test("record lasting reconcile failures", async () => {
     const state = async () =>
         Object.fromEntries(
             (await database.select().from(gate.table).orderBy(asc(gate.table.outcome))).map(
-                (row) => [
-                    row.outcome,
-                    [row.syncedGeneration, row.observedGeneration, row.reason, row.message],
-                ],
+                (row) => [row.outcome, reported(row, "sync")],
             ),
         );
     const recorded = await state();
@@ -501,16 +501,100 @@ test("record lasting reconcile failures", async () => {
     expect({ recorded, synced: await state() }).toEqual({
         recorded: {
             refused: [
-                0,
                 1,
+                "false",
                 "PERMISSION_DENIED",
                 "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
             ],
-            unavailable: [0, 0, null, ""],
+            unavailable: null,
         },
         synced: {
-            open: [2, 2, null, ""],
-            unavailable: [0, 0, null, ""],
+            open: [2, "true", "Synced", ""],
+            unavailable: null,
+        },
+    });
+});
+
+test("trace each pass with its type and controller", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const storage = await TestDatabase.create(reminderDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await openSpace(database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([gate]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: gate.package },
+    });
+    const loop = new ControlLoop(database, store.control());
+    const stopping = new AbortController();
+    const running = loop.run(stopping.signal);
+    onTestFinished(async () => {
+        stopping.abort();
+        await running;
+    });
+
+    // create a gate whose reconcile fails a parse
+    const access = userContext(users.frank, spaceId, { environment: world }).access();
+    const [malformed] = await store.mutate(access, {
+        id: RequestId.create(world),
+        calls: [gate.call("create", { spaceId, outcome: "malformed" })],
+    });
+    await loop.idle();
+
+    // read the pass's span and the exception the loop captured
+    const { spans, logs } = simulation.telemetry;
+    const pass = present(
+        spans.find((span) => span.name === "destack.object.reconcile"),
+        "the gate's pass",
+    );
+    const captured = present(
+        logs.find((record) => record.eventName === "exception"),
+        "the captured exception",
+    );
+    worldTelemetry(world).take();
+
+    // trace the pass with the gate's type, controller and key, and capture its parse issues with its key
+    const key = JSON.stringify({ id: present(malformed, "the gate").id });
+    expect({
+        pass: [
+            {
+                "destack.object.type": pass.attributes["destack.object.type"],
+                "destack.controller.name": pass.attributes["destack.controller.name"],
+                "destack.key": pass.attributes["destack.key"],
+            },
+            pass.status.message,
+        ],
+        captured: {
+            "exception.type": captured.attributes["exception.type"],
+            "error.type": captured.attributes["error.type"],
+            "destack.exception.issues": captured.attributes["destack.exception.issues"],
+            "destack.key": captured.attributes["destack.key"],
+        },
+    }).toEqual({
+        pass: [
+            {
+                "destack.object.type": "gate",
+                "destack.controller.name": "sync",
+                "destack.key": key,
+            },
+            captured.attributes["exception.message"],
+        ],
+        captured: {
+            "exception.type": "ZodError",
+            "error.type": "ZodError",
+            "destack.exception.issues": ["protocol: invalid_type"],
+            "destack.key": key,
         },
     });
 });
@@ -569,18 +653,11 @@ test("reconcile changes during a pass", async () => {
     const rows = await database.select().from(gate.table);
     expect({
         outcomes: passes.outcomes,
-        gates: rows.map((row) => [
-            row.outcome,
-            row.generation,
-            row.syncedGeneration,
-            row.observedGeneration,
-            row.reason,
-            row.message,
-        ]),
+        gates: rows.map((row) => [row.outcome, row.generation, reported(row, "sync")]),
         reported: worldTelemetry(world).exceptions(),
     }).toEqual({
         outcomes: ["held", "open"],
-        gates: [["open", 2, 2, 2, null, ""]],
+        gates: [["open", 2, [2, "true", "Synced", ""]]],
         reported: [],
     });
 });
@@ -623,7 +700,7 @@ test("record lasting projection failures", async () => {
     const state = async () => {
         const [row] = await database.select().from(latch.table);
 
-        return [row?.syncedGeneration, row?.observedGeneration, row?.reason, row?.message];
+        return reported(present(row, "the latch"), "derive");
     };
     const refused = await state();
     await store.mutate(access, {
@@ -640,12 +717,12 @@ test("record lasting projection failures", async () => {
     // record the refusal on the latch, then sync it at its next generation
     expect({ refused, opened: await state() }).toEqual({
         refused: [
-            0,
             1,
+            "false",
             "PERMISSION_DENIED",
             "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
         ],
-        opened: [2, 2, null, ""],
+        opened: [2, "true", "Synced", ""],
     });
 });
 
@@ -698,7 +775,7 @@ test("report projections on the object", async () => {
     const state = async () => {
         const [row] = await database.select().from(toggle.table);
 
-        return [row?.syncedGeneration, row?.observedGeneration, row?.reason, row?.message];
+        return reported(present(row, "the toggle"), "derive");
     };
     const refused = await state();
     await store.mutate(access, {
@@ -715,12 +792,12 @@ test("report projections on the object", async () => {
     // record the refusal on the toggle at its generation, then sync it there
     expect({ refused, opened: await state() }).toEqual({
         refused: [
-            0,
             1,
+            "false",
             "PERMISSION_DENIED",
             "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
         ],
-        opened: [1, 1, null, ""],
+        opened: [1, "true", "Synced", ""],
     });
 });
 
@@ -804,3 +881,12 @@ test("project on start and change", async () => {
         reconfigured: ["cake", "tea"],
     });
 });
+
+/** Read a record's condition as generation, status, reason and message, null before the first. */
+function reported(row: ControlledRecord, name: string) {
+    const condition = row.conditions[name];
+
+    return condition === undefined
+        ? null
+        : [condition.observedGeneration, condition.status, condition.reason, condition.message];
+}

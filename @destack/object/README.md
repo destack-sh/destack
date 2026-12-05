@@ -9,7 +9,7 @@ You declare each object type once, and every server, device and agent calls the 
 
 1. **Objects**: declare a type with `defineObject`, and give it fields and traits.
 2. **Composition**: put objects in other objects with `nested`, such as comments on a task.
-3. **Methods**: call `create`, `update` and the other methods of a type, or add your own.
+3. **Methods**: call `create`, `update` and the other methods of a type, add your own, or act on changes with controllers.
 4. **Clients**: read and write objects with a `DeviceReplica`, live and offline.
 5. **Actions**: declare actions with `defineAction`, and people run them from menus and keys.
 6. **Packages**: ship your object types together with `definePackage`.
@@ -286,28 +286,28 @@ export const task = defineObject({
 
 Each trait takes its own options.
 
-| Trait          | What it does                                             | Example                                                     |
-| -------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
-| `shareable`    | shares objects through relationships and invitations     | `shareable({})`                                             |
-| `nested`       | nests objects under a parent, or in a tree of their type | `nested({ in: notebook, delete: "cascade", add: "write" })` |
-| `searchable`   | finds objects by text, and filters and sorts them        | `searchable({ text: ["title"], sort: ["title"] })`          |
-| `orderable`    | orders objects among their siblings                      | `orderable({ within: "state", move: "write" })`             |
-| `presentable`  | shows objects with an icon, a cover, a color and views   | `presentable({ subtitle: "summary" })`                      |
-| `numbered`     | numbers objects, each number issued once                 | `numbered({ within: "team", identifier: "live" })`          |
-| `recoverable`  | deletes objects to a restorable trash                    | `recoverable({ within: { days: 30 }, by: "delete" })`       |
-| `archivable`   | archives objects out of lists until they are unarchived  | `archivable({ by: "manage" })`                              |
-| `expiring`     | removes objects once a window passes                     | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`     |
-| `tracked`      | records the history of objects as activities             | `tracked({ activity, by: "update" })`                       |
-| `controlled`   | reconciles records with a controller                     | `controlled()`                                              |
-| `bindable`     | lets installations and machines bind to objects          | `bindable({ by: "manage" })`                                |
-| `suspendable`  | lets people suspend scope objects                        | `suspendable({ by: "update" })`                             |
-| `fencing`      | fences a scope while it moves between machines           | `fencing({ by: "cancel" })`                                 |
-| `provisioned`  | provisions objects as resources of a kind                | `provisioned({ kind: ConnectionKind })`                     |
-| `propagated`   | copies objects into the scopes inside their own          | `propagated({})`                                            |
-| `published`    | publishes some fields to a scope further up              | `published({ to: "universe", fields: ["title"] })`          |
-| `audited`      | records reads in the audit, beside writes                | `audited({ reads: true })`                                  |
-| `declarable`   | lets stacks declare objects                              | `declarable(["release"])`                                   |
-| `customizable` | lets people add their own fields to the type             | `customizable()`                                            |
+| Trait          | What it does                                             | Example                                                        |
+| -------------- | -------------------------------------------------------- | -------------------------------------------------------------- |
+| `shareable`    | shares objects through relationships and invitations     | `shareable({})`                                                |
+| `nested`       | nests objects under a parent, or in a tree of their type | `nested({ in: notebook, delete: "cascade", add: "write" })`    |
+| `searchable`   | finds objects by text, and filters and sorts them        | `searchable({ text: ["title"], sort: ["title"] })`             |
+| `orderable`    | orders objects among their siblings                      | `orderable({ within: "state", move: "write" })`                |
+| `presentable`  | shows objects with an icon, a cover, a color and views   | `presentable({ subtitle: "summary" })`                         |
+| `numbered`     | numbers objects, each number issued once                 | `numbered({ within: "team", identifier: "live" })`             |
+| `recoverable`  | deletes objects to a restorable trash                    | `recoverable({ within: { days: 30 }, by: "delete" })`          |
+| `archivable`   | archives objects out of lists until they are unarchived  | `archivable({ by: "manage" })`                                 |
+| `expiring`     | removes objects once a window passes                     | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`        |
+| `tracked`      | records the history of objects as activities             | `tracked({ activity, by: "update" })`                          |
+| `controlled`   | reconciles records, one condition per controller         | `controlled({ conditions: ["place"], finalizers: ["place"] })` |
+| `bindable`     | lets installations and machines bind to objects          | `bindable({ by: "manage" })`                                   |
+| `suspendable`  | lets people suspend scope objects                        | `suspendable({ by: "update" })`                                |
+| `fencing`      | fences a scope while it moves between machines           | `fencing({ by: "cancel" })`                                    |
+| `provisioned`  | provisions objects as resources of a kind                | `provisioned({ kind: ConnectionKind })`                        |
+| `propagated`   | copies objects into the scopes inside their own          | `propagated({})`                                               |
+| `published`    | publishes some fields to a scope further up              | `published({ to: "universe", fields: ["title"] })`             |
+| `audited`      | records reads in the audit, beside writes                | `audited({ reads: true })`                                     |
+| `declarable`   | lets stacks declare objects                              | `declarable(["release"])`                                      |
+| `customizable` | lets people add their own fields to the type             | `customizable()`                                               |
 
 `customizable()` lets people add their own fields to a type in their space, and queries read them like any other field.
 
@@ -681,6 +681,55 @@ A method implementation gives one handler, or these phases in order.
 | `handle`    | the server, a sandbox, or a client as a prediction | writes the rows, with `next()` for the standard behaviour           |
 | `confirm`   | the server                                         | finishes the outside work after the transaction, at least once      |
 | `cancel`    | the server                                         | undoes the outside work after the transaction, at least once        |
+
+A `controlled` type has controllers that act on each change, like Kubernetes controllers.
+Each change raises the record's `generation`, and each controller writes its own condition at that generation.
+
+```json
+{
+    "generation": 3,
+    "conditions": {
+        "deploy": {
+            "status": "unknown",
+            "reason": "Certifying",
+            "message": "waiting for the certificate",
+            "observedGeneration": 3,
+            "changedAt": 1764921600000
+        }
+    },
+    "released": []
+}
+```
+
+A controller writes its condition with `observe`, and a pass that writes none reports `true` with the reason `SYNCED`.
+A failed pass reports `false` with the error's reason.
+
+| Call                                              | What it does                                         |
+| ------------------------------------------------- | ---------------------------------------------------- |
+| `reconciliation.observe(type, row, { decision })` | writes the controller's condition                    |
+| `reconciliation.observe(type, row, { fields })`   | writes fields only the controller writes, like `url` |
+| `type.call("finalize", { ...target, finalizer })` | releases a deleted record as one finalizer           |
+
+`ObjectType.progress` reads how far a record is, and `ObjectType.cause` returns the condition that keeps it from `current`.
+A declared condition that is missing or behind counts as `waiting`, and otherwise the worst condition decides.
+
+| Condition                               | Progress   |
+| --------------------------------------- | ---------- |
+| missing, or `observedGeneration` behind | `waiting`  |
+| `status: "false"`                       | `failed`   |
+| `reason: "AwaitingApproval"`            | `approval` |
+| `status: "unknown"`                     | `waiting`  |
+| `status: "true"`                        | `current`  |
+
+A deleted record stays until each of its finalizers calls `finalize`, and `released` lists the ones that did.
+A type without finalizers deletes its records at once.
+
+```ts
+import { controlled } from "@destack/object";
+
+// keep a deleted site until the deploy controller removes its deployment
+controlled({ conditions: ["deploy"], finalizers: ["deploy"] });
+```
 
 ### Clients
 
@@ -1361,6 +1410,68 @@ export const list = defineObject(
     methods: {
         archive: async (call) => call.update({ archivedAt: call.now }),
     },
+});
+```
+
+### Deploy sites with a controller
+
+A controller deploys each site, waits on its certificate, and removes the deployment of a deleted site.
+
+```ts
+import { argument, plural, t } from "@destack/locale";
+import { controlled, defineObject, field } from "@destack/object";
+
+declare function deploy(domain: string): Promise<string>;
+declare function undeploy(domain: string): Promise<void>;
+declare function isCertified(domain: string): Promise<boolean>;
+
+// declare sites, deployed by the deploy controller, which also releases deleted sites
+export const site = defineObject(
+    {
+        name: "site",
+        plural: "sites",
+        title: t`${plural(argument("count"), { one: "Site", other: "Sites" })}`,
+        container: "scope",
+        fields: { domain: field.string(), url: field.string().optional() },
+        access: { permissions: ["write", "control"] },
+        traits: [controlled({ conditions: ["deploy"], finalizers: ["deploy"] })],
+    },
+    (method) => ({
+        create: method.create("write"),
+        update: method.update("write", { fields: ["domain"] }),
+        delete: method.delete("write"),
+    }),
+).implement({
+    controllers: [
+        {
+            name: "deploy",
+            reconcile: async (reconciliation) => {
+                for (const row of reconciliation.rows) {
+                    // release a deleted site once its deployment is gone
+                    if (row.deletedAt !== null) {
+                        await undeploy(row.domain);
+                        await reconciliation.mutate([
+                            site.call("finalize", { ...site.target(row), finalizer: "deploy" }),
+                        ]);
+                    }
+                    // wait on the certificate
+                    else if (!(await isCertified(row.domain))) {
+                        const decision = {
+                            status: "unknown",
+                            reason: "Certifying",
+                            message: "",
+                        } as const;
+                        await reconciliation.observe(site, row, { decision });
+                    }
+                    // deploy, and record the URL
+                    else {
+                        const url = await deploy(row.domain);
+                        await reconciliation.observe(site, row, { fields: { url } });
+                    }
+                }
+            },
+        },
+    ],
 });
 ```
 

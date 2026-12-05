@@ -37,6 +37,7 @@ import type { TraitObject } from "../trait/trait.ts";
 import type { SuspensionColumns } from "../trait/suspendable.ts";
 import {
     controlled,
+    Controlled,
     type ApprovalColumns,
     type ControlledColumns,
     type ControlledDefinition,
@@ -216,15 +217,19 @@ export const ObjectTable = {
         return typeof key === "object" ? key.on : key;
     },
 
-    /** Decide whether deleting a type's objects first records it, for a trash or controller. */
+    /** Decide whether deleting a type's objects first records it, for a trash or finalizers. */
     defersDeletion(
         definition: { readonly recoverable?: unknown },
         traits: readonly TraitInstance[],
     ): boolean {
-        return (
-            definition.recoverable !== undefined ||
-            traits.some((applied) => applied.trait === controlled)
+        // defer to a trash, or to the finalizers of a controlled type, which release it first
+        const isFinalized = traits.some(
+            (applied) =>
+                applied.trait === controlled &&
+                Controlled.declared(applied.options).finalizers.length > 0,
         );
+
+        return definition.recoverable !== undefined || isFinalized;
     },
 
     /** Read the fields an object has: its traits' and its declaration's, by name. */

@@ -10,7 +10,7 @@ export {
     Provisioned,
     type ProvisionedDefinition,
     RECREATING,
-    RESOURCE_WAITING,
+    PROVISION_CONDITION,
     type ResourceType,
     type Resource,
 } from "./provisioned.ts";

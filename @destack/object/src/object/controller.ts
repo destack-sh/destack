@@ -18,19 +18,20 @@ import type {
 } from "@destack/db/database";
 import { AccessContext } from "@destack/access";
 import { Failure, FailureReason } from "@destack/error";
-import { found, schema } from "@destack/schema";
+import { canonicalize, found, schema } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
+import { TelemetryScope } from "@destack/telemetry";
 import { PackageName } from "@destack/package";
 import { ObjectKey, type ObjectType } from "./object.ts";
 import type { MethodName } from "../method/procedure.ts";
-import { type ControlledRecord, Observation, type Status } from "./status.ts";
+import { type ControlledRecord, Condition, Report, type Status, SYNCED } from "./status.ts";
 import type { ResultsOf } from "../method/context.ts";
 import type { MutateOptions, ObjectStore } from "../server/store.ts";
 import { CallSite } from "../method/site.ts";
 import { ObjectError } from "../error/error.ts";
 
 /** The status fields a controller reports to people, which never wake work. */
-const REPORT_FIELDS = new Set(["observedGeneration", "reason", "message"]);
+const REPORT_FIELDS = new Set(["conditions", "released"]);
 
 /** The fields of a controlled object its controller observes. */
 const ObservedFields = schema
@@ -41,14 +42,8 @@ const ObservedFields = schema
         id: schema.string(),
         /** The desired generation. */
         generation: schema.number().int(),
-        /** The latest generation reconciled to the end. */
-        syncedGeneration: schema.number().int(),
-        /** The generation the reason was judged at. */
-        observedGeneration: schema.number().int(),
-        /** Why the record is not current, null for none. */
-        reason: schema.string().nullable(),
-        /** The reason's human-readable text. */
-        message: schema.string(),
+        /** The conditions, by name. */
+        conditions: schema.record(schema.string(), Condition),
     })
     .strip();
 
@@ -141,11 +136,11 @@ export interface ObjectReconciliation<
         calls: Calls,
         options?: Pick<MutateOptions, "transaction" | "scope">,
     ) => Promise<ResultsOf<Calls>>;
-    /** Record an object's reason and observed fields at its generation via observe, once. */
+    /** Record the controller's report on an object at its generation via observe, once. */
     readonly observe: (
         object: ObjectType,
         row: ControlledRecord,
-        observation: Observation,
+        report: Report,
     ) => Promise<unknown>;
 }
 
@@ -164,6 +159,24 @@ export const ObjectController = {
         const { handle } = PackageName.split(object.package.name);
 
         return `${handle}.${object.name.replaceAll("-", "_")}.${verb}`;
+    },
+
+    /** Run one key's pass in its span, with its object type, controller and key. */
+    pass<Result>(
+        scope: TelemetryScope,
+        kind: "reconcile" | "project",
+        object: ObjectType,
+        controller: string,
+        key: string,
+        run: () => Promise<Result>,
+    ): Promise<Result> {
+        const attributes = {
+            "destack.object.type": object.name,
+            "destack.controller.name": controller,
+            "destack.key": key,
+        };
+
+        return scope.span(`destack.object.${kind}`, attributes, run);
     },
 
     /** Read a declared controller's work, a called method as a reconcile calling it per object. */
@@ -203,6 +216,7 @@ export const ObjectController = {
         // list the type again once a scope's fence or suspension changes, which releases its rows
         const key = declared.by ?? ["id"];
         const work = "follow" in declared ? declared : ObjectController.work(object, declared);
+        const scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
         const shape = {
             name: ObjectController.job(object, work.name),
             table: object.table,
@@ -229,10 +243,11 @@ export const ObjectController = {
                           return;
                       }
 
-                      // follow the store's own rows
+                      // follow the store's rows without a span, as the loop runs follows
                       const context = ObjectController.context(
                           store,
                           object,
+                          work.name,
                           originated,
                           following,
                       );
@@ -245,12 +260,20 @@ export const ObjectController = {
                       // leave the rows of replicated scopes to their home, which writes them
                       const originated = await ObjectController.originated(store, object, rows);
                       if (originated.length > 0) {
-                          await ObjectController.reconcileRows(
-                              store,
+                          await ObjectController.pass(
+                              scope,
+                              "reconcile",
                               object,
-                              work,
-                              originated,
-                              reconciliation,
+                              work.name,
+                              reconciliation.key,
+                              () =>
+                                  ObjectController.reconcileRows(
+                                      store,
+                                      object,
+                                      work,
+                                      originated,
+                                      reconciliation,
+                                  ),
                           );
                       }
                   },
@@ -270,6 +293,7 @@ export const ObjectController = {
         const keyColumn = object.table[TABLE].column(field);
         const all = declared.for ?? { table: object.table, column: field };
         const reads = declared.reads ?? [];
+        const scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
 
         // watch the type's own changed rows by the field, unless a declared watch reads them
         const isOwnWatched = reads.some((watch) => watch.table === object.table);
@@ -300,10 +324,13 @@ export const ObjectController = {
                     const context = ObjectController.context(
                         store,
                         object,
+                        work.name,
                         originated,
                         reconciliation,
                     );
-                    await ObjectController.projectKey(store, object, declared, work, context);
+                    await ObjectController.pass(scope, "project", object, work.name, key, () =>
+                        ObjectController.projectKey(store, object, declared, work, context),
+                    );
                 }
             },
         };
@@ -393,6 +420,7 @@ export const ObjectController = {
     context(
         store: ObjectStore,
         object: ObjectType,
+        condition: string,
         rows: readonly Row[],
         reconciliation: Reconciliation,
     ): ObjectReconciliation {
@@ -406,14 +434,14 @@ export const ObjectController = {
                 { id: RequestId.create(store.environment), calls: [...calls] },
                 { ...options, component: object.name, site },
             );
-        const observe: ObjectReconciliation["observe"] = async (observed, row, observation) => {
-            // skip an observation the row has
-            if (Observation.isRecorded(row, observation)) {
+        const observe: ObjectReconciliation["observe"] = async (observed, row, report) => {
+            // skip a report the row has
+            if (Report.isRecorded(row, report, condition)) {
                 return row;
             }
 
-            // record the generation, the reason and the fields
-            const [written] = await mutate([Observation.call(observed, row, observation)]);
+            // record the generation, the decision and the fields
+            const [written] = await mutate([Report.call(observed, row, report, condition)]);
 
             return written;
         };
@@ -441,14 +469,21 @@ export const ObjectController = {
         reconciliation: Reconciliation,
     ): Promise<void> {
         // build the context and the observation of the rows the pass read
-        const context = ObjectController.context(store, object, rows, reconciliation);
+        const context = ObjectController.context(
+            store,
+            object,
+            declared.name,
+            rows,
+            reconciliation,
+        );
         const { mutate } = context;
-        const isObserved = ObjectController.isObserved(store, object);
+        const isObserved =
+            ObjectController.isObserved(store, object) && object.conditions.includes(declared.name);
         const read = (isObserved ? rows : []).map((row) => ({
             ...row,
             ...ObservedFields.parse(row),
         }));
-        const observeRead = async (judge: (current: ControlledRecord) => Observation) => {
+        const observeRead = async (judge: (current: ControlledRecord) => Report) => {
             // observe each row at the generation the pass read, leaving out the ones removed since
             const reread = await ObjectController.reread(
                 store,
@@ -462,11 +497,11 @@ export const ObjectController = {
                 if (left === undefined) {
                     return [];
                 }
-                const observation = judge(left);
+                const report = judge(left);
 
-                return Observation.isRecorded(left, observation)
+                return Report.isRecorded(left, report, declared.name)
                     ? []
-                    : [Observation.call(object, row, observation)];
+                    : [Report.call(object, row, report, declared.name)];
             });
             if (calls.length > 0) {
                 await mutate(calls);
@@ -479,7 +514,9 @@ export const ObjectController = {
             const outcome = await declared.reconcile(context);
             if (outcome !== "waiting") {
                 const before = new Map(read.map((row) => [row.id, row]));
-                await observeRead((left) => ObjectController.synced(before.get(left.id), left));
+                await observeRead((left) =>
+                    ObjectController.synced(before.get(left.id), left, declared.name),
+                );
             }
         } catch (error) {
             // hold a pass a suspension refused midway, until the resume selects it again
@@ -514,7 +551,9 @@ export const ObjectController = {
             object,
             identifiers: (rows) => rows.map((row) => ObjectController.readIdentifier(row)),
         };
-        const isObserved = ObjectController.isObserved(store, reported.object);
+        const isObserved =
+            ObjectController.isObserved(store, reported.object) &&
+            reported.object.conditions.includes(work.name);
         const reread = async () =>
             isObserved
                 ? await ObjectController.reread(
@@ -523,17 +562,17 @@ export const ObjectController = {
                       reported.identifiers(context.rows),
                   )
                 : [];
-        const record = async (judge: (current: ControlledRecord) => Observation) => {
+        const record = async (judge: (current: ControlledRecord) => Report) => {
             // read the objects again as the pass left them, none the store only replicates
             const rows = await reread();
 
             // observe each one lacking it, in one mutation
             const calls = rows.flatMap((row) => {
-                const observation = judge(row);
+                const report = judge(row);
 
-                return Observation.isRecorded(row, observation)
+                return Report.isRecorded(row, report, work.name)
                     ? []
-                    : [Observation.call(reported.object, row, observation)];
+                    : [Report.call(reported.object, row, report, work.name)];
             });
             if (calls.length > 0) {
                 await context.mutate(calls);
@@ -546,7 +585,9 @@ export const ObjectController = {
             const before = new Map((await reread()).map((row) => [row.id, row]));
             const outcome = await work.reconcile(context);
             if (outcome !== "waiting") {
-                await record((left) => ObjectController.synced(before.get(left.id), left));
+                await record((left) =>
+                    ObjectController.synced(before.get(left.id), left, work.name),
+                );
             }
         } catch (error) {
             // hold a pass a suspension refused midway, until the resume projects it again
@@ -563,24 +604,31 @@ export const ObjectController = {
         }
     },
 
-    /** Describe a successful pass's observation, clearing a failure an earlier pass left. */
-    synced(before: Status | undefined, after: Status): Observation {
-        // clear an error's reason only, never a judgment its owner recorded during the pass
-        const isHeld =
-            before !== undefined &&
-            before.reason === after.reason &&
-            before.message === after.message &&
-            FailureReason.safeParse(after.reason).success;
+    /** Describe a successful pass's report: synced, unless its controller decided otherwise. */
+    synced(before: Status | undefined, after: Status, condition: string): Report {
+        // clear an error an earlier pass left, which this pass did not decide again
+        const earlier = before?.conditions[condition];
+        const later = after.conditions[condition];
+        const isLeft =
+            later?.status === "false" &&
+            canonicalize(earlier ?? null) === canonicalize(later) &&
+            FailureReason.safeParse(later.reason).success;
 
-        return isHeld ? { reason: null, message: "", isSynced: true } : { isSynced: true };
+        // keep a wait or a failure the controller decided at this generation
+        const isDecided =
+            later !== undefined &&
+            later.observedGeneration === after.generation &&
+            later.status !== "true" &&
+            !isLeft;
+
+        return isDecided ? {} : { decision: { status: "true", reason: SYNCED, message: "" } };
     },
 
-    /** Describe a pass's lasting failure as the record's reason, its error's reason. */
-    failed(failure: Failure): Observation {
-        return {
-            reason: failure.reason,
-            message: `${failure.domain} ${failure.reason}: ${failure.message}`,
-        };
+    /** Describe a pass's lasting failure as the condition's false decision, its error's reason. */
+    failed(failure: Failure): Report {
+        const message = `${failure.domain} ${failure.reason}: ${failure.message}`;
+
+        return { decision: { status: "false", reason: failure.reason, message } };
     },
 
     /** Read controlled objects again by identifier after a pass, leaving out the removed ones. */

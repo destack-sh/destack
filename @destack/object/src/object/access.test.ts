@@ -469,11 +469,17 @@ test("delete grants on uninstall", async () => {
 
     // uninstall the installation from the store's code, then finalize it as its controller does
     const target = { ...installation.in(SPACE_ID), id: delegate.id };
-    for (const method of ["delete", "finalize"] as const) {
+    const calls = [
+        installation.call("delete", target),
+        installation.call("finalize", { ...target, finalizer: "install" }),
+    ];
+    for (const call of calls) {
         await store.mutate(
             caller,
-            { id: RequestId.create(world), calls: [installation.call(method, target)] },
-            { site: CallSite.store },
+            { id: RequestId.create(world), calls: [call] },
+            {
+                site: CallSite.store,
+            },
         );
     }
 

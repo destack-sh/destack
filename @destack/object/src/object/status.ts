@@ -5,78 +5,113 @@ import type { ObjectType } from "./object.ts";
 /** The reason of a controlled record whose plan waits for approval. */
 export const AWAITING_APPROVAL = "AwaitingApproval";
 
+/** The reason of a condition that reconciled a record's generation to the end. */
+export const SYNCED = "Synced";
+
+/** The condition of a controlled record one of whose names another object holds. */
+export const CLAIM_CONDITION = "claim";
+
 /** How far a controlled record is with its latest change, as kstatus reads a resource. */
 export type Progress = "current" | "waiting" | "approval" | "failed";
 
-/** A judgment of whether something holds, such as an entitlement allowing a use, and why. */
+/** The progress values from worst to best, which rank the conditions of a record. */
+const PROGRESS_RANK: readonly Progress[] = ["failed", "approval", "waiting", "current"];
+
+/** A decision on whether a condition is true, such as an entitlement allowing a use, and why. */
 export const Decision = schema.object({
-    /** Whether it holds, or is not established yet. */
+    /** Whether it is true, false, or not established yet. */
     status: schema.enum(["true", "false", "unknown"]),
     /** The machine-readable explanation. */
     reason: schema.string().min(1),
     /** The human-readable explanation. */
     message: schema.string(),
 });
-/** A judgment of whether something holds, and why. */
+/** A decision on whether a condition is true, and why. */
 export type Decision = schema.Infer<typeof Decision>;
 
-/** A controller's report on one record: why it is not current, whether it synced, its fields. */
-const observation = schema.object({
-    /** Why the record is not current, null once nothing holds it back, unchanged when absent. */
-    reason: schema.string().min(1).nullable().exactOptional(),
-    /** The reason's human-readable text, empty without a reason. */
-    message: schema.string().exactOptional(),
-    /** Whether the controller reconciled the generation to the end. */
-    isSynced: schema.boolean().exactOptional(),
+/** One part of a record's status, decided at a desired generation, as a Kubernetes condition. */
+export const Condition = Object.assign(
+    Decision.extend({
+        /** The desired generation it was decided at. */
+        observedGeneration: schema.number().int().min(0),
+        /** When the status or the reason last changed, in UTC epoch milliseconds. */
+        changedAt: schema.number().int(),
+    }),
+    {
+        /** Build a condition from a decision, keeping changedAt while status and reason match. */
+        of(
+            previous: Condition | undefined,
+            decision: Decision,
+            observedGeneration: number,
+            now: number,
+        ): Condition {
+            const isChanged =
+                previous === undefined ||
+                previous.status !== decision.status ||
+                previous.reason !== decision.reason;
+
+            return {
+                ...decision,
+                observedGeneration,
+                changedAt: isChanged ? now : previous.changedAt,
+            };
+        },
+    },
+);
+/** One part of a record's status, decided at a desired generation. */
+export type Condition = schema.Infer<typeof Condition>;
+
+/** A controller's report on one record: its condition's decision, and the observed fields. */
+const reportSchema = schema.object({
+    /** The decision of the controller's condition, unchanged when absent. */
+    decision: Decision.exactOptional(),
     /** The observed fields the controller writes. */
     fields: schema.jsonObject().exactOptional(),
 });
 
 /** A controller's report on one record, and how a store records it. */
-export const Observation = Object.assign(observation, {
-    /** Describe the call recording an observation of a row at its current generation. */
-    call(object: ObjectType, row: ControlledRecord, report: Observation): Call {
+export const Report = Object.assign(reportSchema, {
+    /** Describe the call recording a report under a condition at the row's current generation. */
+    call(object: ObjectType, row: ControlledRecord, report: Report, condition: string): Call {
         return object.call("observe", {
             ...object.target({ scope: row.scope, id: row.id }),
             observedGeneration: row.generation,
+            condition,
             ...report,
         });
     },
 
-    /** Report whether a record already has an observation at its current generation. */
-    isRecorded(record: ControlledRecord, report: Observation): boolean {
-        // compare the reason, the synced generation and the fields the report names
-        const isJudged =
-            report.reason === undefined ||
-            (record.observedGeneration === record.generation &&
-                record.reason === report.reason &&
-                record.message === (report.message ?? ""));
-        const isSynced = report.isSynced !== true || record.syncedGeneration === record.generation;
+    /** Report whether a record already has a report under a condition at its current generation. */
+    isRecorded(record: ControlledRecord, report: Report, condition: string): boolean {
+        // compare the condition's decision at the generation and the fields the report writes
+        const observed = record.conditions[condition];
+        const { decision } = report;
+        const isDecided =
+            decision === undefined ||
+            (observed !== undefined &&
+                observed.observedGeneration === record.generation &&
+                observed.status === decision.status &&
+                observed.reason === decision.reason &&
+                observed.message === decision.message);
         const isWritten = Object.entries(report.fields ?? {}).every(
             ([name, value]) => canonicalize(record[name] ?? null) === canonicalize(value ?? null),
         );
 
-        return isJudged && isSynced && isWritten;
+        return isDecided && isWritten;
     },
 });
 /** A controller's report on one record, its fields typed as the controller writes them. */
-export type Observation = Omit<schema.Infer<typeof observation>, "fields"> & {
+export type Report = Omit<schema.Infer<typeof reportSchema>, "fields"> & {
     /** The observed fields the controller writes. */
     readonly fields?: Readonly<Record<string, unknown>>;
 };
 
-/** The status of a controlled record: its generations, and why it is not current. */
+/** The status of a controlled record: its desired generation and its conditions. */
 export interface Status {
     /** The desired generation. */
     readonly generation: number;
-    /** The latest generation a controller reconciled to the end, zero before the first. */
-    readonly syncedGeneration: number;
-    /** The generation the reason was judged at, zero before the first judgment. */
-    readonly observedGeneration: number;
-    /** Why the record is not current: a waiting reason, approval or a failure, null for none. */
-    readonly reason: string | null;
-    /** The reason's human-readable text, empty without a reason. */
-    readonly message: string;
+    /** The conditions, by name. */
+    readonly conditions: Readonly<Record<string, Condition>>;
 }
 
 /** A record of a controlled type: its identity, its status and its other fields. */
@@ -84,33 +119,77 @@ export type ControlledRecord = Status &
     Pick<ObjectReference, "scope" | "id"> &
     Readonly<Record<string, unknown>>;
 
+/** How far one condition of a record is: its name, its progress, and the condition once decided. */
+export interface Standing {
+    /** The condition's name. */
+    readonly name: string;
+    /** How far the condition is with the record's latest change. */
+    readonly progress: Progress;
+    /** The condition, null before its first decision. */
+    readonly condition: Condition | null;
+}
+
 /** How far controlled records are with their latest change. */
 export const Status = {
-    /** Read how far a record is, from its generations and its type's waiting reasons. */
-    progress(status: Status, waiting: readonly string[]): Progress {
-        // wait until the latest change is judged
-        if (status.observedGeneration < status.generation) {
-            return "waiting";
-        }
-        // wait on a person approving its plan
-        else if (status.reason === AWAITING_APPROVAL) {
-            return "approval";
-        }
-        // wait on what a declared waiting reason names
-        else if (status.reason !== null && waiting.includes(status.reason)) {
-            return "waiting";
-        }
-        // fail on any other reason, which a failed pass recorded by its error's reason
-        else if (status.reason !== null) {
+    /** Read how far a record is: its worst condition's progress, current with none behind. */
+    progress(status: Status, declared: readonly string[]): Progress {
+        return Status.cause(status, declared)?.progress ?? "current";
+    },
+
+    /** Find the worst condition keeping a record from current, the first declared among equals. */
+    cause(status: Status, declared: readonly string[]): Standing | null {
+        const [worst] = Status.standings(status, declared)
+            .filter((standing) => standing.progress !== "current")
+            .toSorted(
+                (left, right) =>
+                    PROGRESS_RANK.indexOf(left.progress) - PROGRESS_RANK.indexOf(right.progress),
+            );
+
+        return worst ?? null;
+    },
+
+    /** List each condition's standing: the declared ones, then others at the latest generation. */
+    standings(status: Status, declared: readonly string[]): Standing[] {
+        // take each declared condition, which must be decided at every generation
+        const required = declared.map((name) => {
+            const condition = status.conditions[name] ?? null;
+            const progress =
+                condition === null || condition.observedGeneration < status.generation
+                    ? "waiting"
+                    : Status.rank(condition);
+
+            return { name, progress, condition };
+        });
+
+        // take the others, such as a claim, only where decided at the latest generation
+        const others = Object.entries(status.conditions)
+            .filter(
+                ([name, condition]) =>
+                    !declared.includes(name) && condition.observedGeneration === status.generation,
+            )
+            .toSorted(([left], [right]) => left.localeCompare(right))
+            .map(([name, condition]) => ({ name, progress: Status.rank(condition), condition }));
+
+        return [...required, ...others];
+    },
+
+    /** Rank a decision at the latest generation by its status and reason. */
+    rank(decision: Decision): Progress {
+        // fail on a false decision
+        if (decision.status === "false") {
             return "failed";
         }
-        // end once reconciled at the latest change
-        else if (status.syncedGeneration === status.generation) {
-            return "current";
+        // wait on a person approving a plan
+        else if (decision.reason === AWAITING_APPROVAL) {
+            return "approval";
         }
-        // wait on the pass reconciling it
-        else {
+        // wait on what the controller has not established yet
+        else if (decision.status === "unknown") {
             return "waiting";
+        }
+        // end once true
+        else {
+            return "current";
         }
     },
 };

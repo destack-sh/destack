@@ -7,7 +7,7 @@ import { Recoverable } from "./recoverable.ts";
 import { derivePermissions, type TraitBehavior, callableTrait } from "./trait.ts";
 import { ObjectError } from "../error/error.ts";
 import { MethodBuilder } from "../method/builder.ts";
-import { Observation } from "../object/status.ts";
+import { CLAIM_CONDITION, Condition, Report } from "../object/status.ts";
 import type { TraitTable } from "../object/table.ts";
 
 /** The method declarations of controlled objects. */
@@ -22,19 +22,23 @@ const approvalMethod = new MethodBuilder<
 const controlledDefinition = schema.union([
     schema.literal(true),
     schema.object({
-        /** The reasons a record waits on something outside its controller. */
-        waiting: schema.array(schema.string().min(1)).exactOptional(),
+        /** The conditions decided at each generation, by controller or method name. */
+        conditions: schema.array(schema.string().min(1)).exactOptional(),
+        /** The conditions that release a deleted record before it goes, among the conditions. */
+        finalizers: schema.array(schema.string().min(1)).exactOptional(),
         /** Whether plans at the space's approval risk wait for an approver. */
         approval: schema.literal(true).exactOptional(),
     }),
 ]);
 
-/** How a controller reconciles records: the reasons they wait on, and whether risky plans wait. */
+/** How controllers reconcile records: their conditions and finalizers, and whether plans wait. */
 export type ControlledDefinition =
     | true
     | {
-          /** The reasons a record waits on outside its controller, such as its resources. */
-          readonly waiting?: readonly string[];
+          /** The conditions decided at each generation, by controller or method name. */
+          readonly conditions?: readonly string[];
+          /** The conditions that release a deleted record before it goes, among the conditions. */
+          readonly finalizers?: readonly string[];
           /** Whether plans at the space's approval risk wait for an approver. */
           readonly approval?: true;
       };
@@ -84,7 +88,7 @@ export const controlled = callableTrait("controlled", controlledTrait, true);
 
 /** The columns, checks and methods of records a controller reconciles. */
 export const Controlled = {
-    /** Declare the desired generation and the controllers' observations. */
+    /** Declare the desired generation, the conditions and the finalizers' releases. */
     columns: controlledColumns,
 
     /** Declare the approval threshold, the waiting plan and the accepted plan digest. */
@@ -95,11 +99,23 @@ export const Controlled = {
         return definition !== true && definition.approval === true;
     },
 
-    /** List the reasons the records wait on, as a type's trait options declare them. */
-    waiting(options: unknown): readonly string[] {
+    /** Read a type's declared conditions and finalizers from its trait options. */
+    declared(options: unknown): { conditions: readonly string[]; finalizers: readonly string[] } {
+        // read the declaration, none for a bare trait
         const definition = controlledDefinition.parse(options);
+        if (definition === true) {
+            return { conditions: [], finalizers: [] };
+        }
 
-        return definition === true ? [] : (definition.waiting ?? []);
+        // refuse a finalizer that is no condition
+        const conditions = definition.conditions ?? [];
+        const finalizers = definition.finalizers ?? [];
+        const stranger = finalizers.find((finalizer) => !conditions.includes(finalizer));
+        if (stranger !== undefined) {
+            throw new TypeError(`finalizer '${stranger}' must be one of the conditions`);
+        }
+
+        return { conditions, finalizers };
     },
 
     /** Require valid revisions and generations. */
@@ -110,89 +126,117 @@ export const Controlled = {
         ];
     },
 
-    /** Record a controller's judgment of its target at the generation it evaluated. */
+    /** Record a controller's decision on its target's condition at a generation. */
     observe: controlledMethod
         .mutation({
             title: t.context("action")`Observe`,
             permission: "control",
-            input: Observation.extend({
-                /** The desired generation the controller evaluated. */
+            input: Report.extend({
+                /** The desired generation the decision is at. */
                 observedGeneration: schema.number().int().min(0),
+                /** The condition decided: its controller's or method's name. */
+                condition: schema.string().min(1),
             }),
         })
         .handle(async (context) => {
-            // refuse an observation of a generation the record has not arrived at, or of a field it lacks
-            const { observedGeneration, reason, message, isSynced, fields } = context.input;
-            const known = new Set(context.object.table[TABLE].fields);
+            // refuse an observation of a generation the record has not arrived at
+            const { observedGeneration, condition, decision, fields } = context.input;
+            const { target, object } = context;
+            const known = new Set(object.table[TABLE].fields);
             const unknown = Object.keys(fields ?? {}).find((name) => !known.has(name));
-            if (observedGeneration > context.target.generation) {
+            if (observedGeneration > target.generation) {
                 throw ObjectError.of(
                     "GENERATION_CONFLICT",
-                    `cannot reconcile ${context.object.name} at generation '${observedGeneration}': at '${context.target.generation}'`,
+                    `cannot reconcile ${object.name} at generation '${observedGeneration}': at '${target.generation}'`,
+                );
+            }
+            // refuse a condition the type does not declare, besides the claim on its names
+            else if (!object.conditions.includes(condition) && condition !== CLAIM_CONDITION) {
+                throw ObjectError.of(
+                    "OBSERVATION_INVALID",
+                    `condition '${condition}' is invalid: must be a condition of ${object.name}`,
                 );
             }
             // refuse a field the object lacks, which writing would drop
             else if (unknown !== undefined) {
                 throw ObjectError.of(
                     "OBSERVATION_INVALID",
-                    `field '${unknown}' is invalid: must be a field of ${context.object.name}`,
+                    `field '${unknown}' is invalid: must be a field of ${object.name}`,
                 );
             }
 
-            // judge the given reason, or clear an earlier generation's reason on a sync without one
-            const { target } = context;
-            const isLater = observedGeneration >= target.observedGeneration;
-            const judged =
-                reason !== undefined
-                    ? { reason, message: message ?? "" }
-                    : isSynced === true && target.observedGeneration < observedGeneration
-                      ? { reason: null, message: "" }
-                      : undefined;
+            // replace the condition unless it is older, keeping when it last changed
+            const previous = target.conditions[condition];
+            const isNewer =
+                decision !== undefined && observedGeneration >= (previous?.observedGeneration ?? 0);
+            const now = context.environment.clock.now();
+            const conditions =
+                decision === undefined || !isNewer
+                    ? target.conditions
+                    : {
+                          ...target.conditions,
+                          [condition]: Condition.of(previous, decision, observedGeneration, now),
+                      };
 
             // log the observation as a change of the record's state
-            const { name, version } = context.object.package;
+            const { name, version } = object.package;
             context.environment.telemetry.loggers.getLogger(name, version).emit({
                 eventName: "destack.status.observed",
-                timestamp: context.environment.clock.now(),
+                timestamp: now,
                 attributes: {
-                    [STATE_ATTRIBUTE]: `${context.object.name} ${target.scope}/${target.id}`,
+                    [STATE_ATTRIBUTE]: `${object.name} ${target.scope}/${target.id}`,
                     "destack.status.generation": observedGeneration,
-                    "destack.status.reason": reason ?? "",
-                    "destack.status.message": message ?? "",
-                    "destack.status.synced": isSynced === true,
+                    "destack.status.condition": condition,
+                    "destack.status.status": decision?.status ?? "",
+                    "destack.status.reason": decision?.reason ?? "",
+                    "destack.status.message": decision?.message ?? "",
                     "destack.status.fields": Object.keys(fields ?? {}).join(","),
                 },
             });
 
-            // write the observed state, advancing the synced generation on a synced observation
+            // write the observed fields and the conditions
             return context.updateStatus({
-                ...Table.parse(context.object.table, fields ?? {}),
-                ...(judged !== undefined && isLater ? { ...judged, observedGeneration } : {}),
-                syncedGeneration:
-                    isSynced === true
-                        ? Math.max(target.syncedGeneration, observedGeneration)
-                        : target.syncedGeneration,
+                ...Table.parse(object.table, fields ?? {}),
+                conditions,
             });
         }),
 
-    /** Remove a record with a requested deletion after its controller finishes. */
+    /** Release a deleted record as one of its finalizers, removing it once all released it. */
     finalize: controlledMethod
         .mutation({
             title: t.context("action")`Finalize`,
             permission: "control",
+            input: schema.object({
+                /** The finalizer releasing the record. */
+                finalizer: schema.string().min(1),
+            }),
             output: schema.object({}),
         })
         .handle(async (context) => {
             // require a requested deletion
-            if (context.target.deletedAt === null) {
+            const { target, object } = context;
+            const { finalizer } = context.input;
+            if (target.deletedAt === null) {
                 throw ObjectError.of(
                     "DELETION_BLOCKED",
-                    `cannot finish deleting ${context.object.name}: not being deleted`,
+                    `cannot finish deleting ${object.name}: not being deleted`,
+                );
+            }
+            // refuse a finalizer the type does not declare
+            else if (!object.finalizers.includes(finalizer)) {
+                throw ObjectError.of(
+                    "OBSERVATION_INVALID",
+                    `finalizer '${finalizer}' is invalid: must be a finalizer of ${object.name}`,
                 );
             }
 
-            // delete at the loaded revision
-            await context.remove();
+            // remove the record once every finalizer released it, else record the release
+            const released = [...new Set([...target.released, finalizer])];
+            if (object.finalizers.every((each) => released.includes(each))) {
+                await context.remove();
+            } else {
+                await context.updateStatus({ released });
+            }
 
             return {};
         }),
@@ -211,19 +255,17 @@ export const Controlled = {
         .handle((context) => context.update({ approvedPlan: context.input.plan })),
 };
 
-/** Declare the desired generation and the controllers' observations. */
+/** Declare the desired generation, the conditions and the finalizers' releases. */
 function controlledColumns() {
     return {
         /** The desired state's generation. */
         generation: integer("generation").notNull().default(1),
-        /** The latest desired generation a controller synced, zero before its first sync. */
-        syncedGeneration: integer("synced_generation").notNull().default(0),
-        /** The generation its reason was judged at, zero before the first. */
-        observedGeneration: integer("observed_generation").notNull().default(0),
-        /** Why the record is not current: waiting, approval or a failure, absent for none. */
-        reason: text("reason"),
-        /** The reason's human-readable text, empty without a reason. */
-        message: text("message").notNull().default(""),
+        /** The conditions, by name. */
+        conditions: json("conditions", schema.record(schema.string(), Condition))
+            .notNull()
+            .default({}),
+        /** The finalizers that released the deleted record, empty before its deletion. */
+        released: json("released", schema.array(schema.string())).notNull().default([]),
     };
 }
 

@@ -2,9 +2,12 @@ export {
     AWAITING_APPROVAL,
     type ControlledRecord,
     Decision,
-    Observation,
+    Condition,
     type Progress,
+    Report,
+    type Standing,
     Status,
+    SYNCED,
 } from "./status.ts";
 export {
     defineObject,

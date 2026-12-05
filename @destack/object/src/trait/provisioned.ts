@@ -18,6 +18,7 @@ import {
     type ScopeIdentityOf,
 } from "../object/object.ts";
 import type { ObjectConstraint } from "../object/constraint.ts";
+import type { Condition } from "../object/status.ts";
 import type { ObjectTable } from "../object/table.ts";
 import type { ControlledMethodMap } from "./controlled.ts";
 import { CONSUMER } from "./bindable.ts";
@@ -29,8 +30,8 @@ import type { Kind, Provisioning } from "@destack/package";
 /** The reason of a resource waiting for its draining consumers to stop before recreation. */
 export const RECREATING = "Recreating";
 
-/** The reasons a resource waits on: provisioning, recreation, retention and consumers. */
-export const RESOURCE_WAITING = ["Provisioned", RECREATING, "Retained", "InUse"] as const;
+/** The condition and finalizer of a resource: its provisioner, whichever controller runs it. */
+export const PROVISION_CONDITION = "provision";
 
 /** The constraints every resource takes. */
 const RESOURCE_CONSTRAINTS: Readonly<Record<string, ObjectConstraint>> = {
@@ -66,8 +67,6 @@ export interface ProvisionedDefinition<
 > {
     /** The resource kind, whose specification the objects store. */
     readonly kind: Provisioned;
-    /** The reasons the resources wait on besides every resource's, such as a person authorizing. */
-    readonly waiting?: readonly string[];
 }
 
 /** The fields of a kind's resources. */
@@ -153,7 +152,8 @@ export type ProvisionedTraitsOf<Provisioned> = [Provisioned] extends [undefined]
     : {
           readonly controlled: {
               readonly approval: true;
-              readonly waiting: readonly string[];
+              readonly conditions: readonly string[];
+              readonly finalizers: readonly string[];
           };
           readonly bindable: true;
       };
@@ -217,7 +217,8 @@ export const Provisioned = {
             ...definition,
             controlled: {
                 approval: true,
-                waiting: [...RESOURCE_WAITING, ...(provisioned.waiting ?? [])],
+                conditions: [PROVISION_CONDITION],
+                finalizers: [PROVISION_CONDITION],
             },
             // bind consumers by the binder, or also one at a time where the definition gates it
             bindable: definition.bindable ?? true,
@@ -245,6 +246,21 @@ export const Provisioned = {
     /** Report whether a provider provisioned a resource, which then has its reference. */
     isProvisioned(row: { readonly reference: string | null }): boolean {
         return row.reference !== null;
+    },
+
+    /** Read a resource's provision condition, absent before its first decision. */
+    condition(row: Pick<Resource, "conditions">): Condition | undefined {
+        return row.conditions[PROVISION_CONDITION];
+    },
+
+    /** Report whether its provisioner observed a resource's current generation. */
+    isObserved(row: Pick<Resource, "generation" | "conditions">): boolean {
+        return Provisioned.condition(row)?.observedGeneration === row.generation;
+    },
+
+    /** Report whether its provisioner synced a resource's current generation. */
+    isSynced(row: Pick<Resource, "generation" | "conditions">): boolean {
+        return Provisioned.isObserved(row) && Provisioned.condition(row)?.status === "true";
     },
 };
 

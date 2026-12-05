@@ -41,7 +41,7 @@ const machine = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner"), provision: none() },
         },
-        traits: [controlled()],
+        traits: [controlled({ conditions: ["place", "limit"], finalizers: ["place", "limit"] })],
     },
     (method) => ({
         create: method.create("write", { fields: ["size"] }),
@@ -113,15 +113,16 @@ test("observe and finalize", async () => {
     });
     const created = present(await read(), "the machine");
 
-    // observe it twice, the later reason replacing the earlier
-    const ready = { reason: "Provisioning", message: "" } as const;
+    // observe it twice, the later message replacing the earlier at the same status and reason
+    const provisioning = { status: "unknown", reason: "Provisioning", message: "" } as const;
     await store.mutate(await at(2_000), {
         id: RequestId.create(world),
         calls: [
             machine.call("observe", {
                 ...machine.target(created),
                 observedGeneration: 1,
-                ...ready,
+                condition: "place",
+                decision: provisioning,
             }),
         ],
     });
@@ -131,31 +132,36 @@ test("observe and finalize", async () => {
             machine.call("observe", {
                 ...machine.target(present(await read(), "the machine")),
                 observedGeneration: 1,
-                ...ready,
-                message: "waiting for capacity",
+                condition: "place",
+                decision: { ...provisioning, message: "waiting for capacity" },
                 fields: { address: "10.0.0.1" },
             }),
         ],
     });
     const observed = present(await read(), "the machine");
 
-    // delete it through its controller, requesting and finalizing inside an open transaction
+    // delete it, then release it as one finalizer inside an open transaction and as the other
     await store.mutate(await at(4_000), {
         id: RequestId.create(world),
         calls: [machine.call("delete", machine.target(observed))],
     });
     const requested = present(await read(), "the machine");
-    const transaction = await Transaction.open(storage.database);
-    await store.mutate(
-        await at(5_000),
-        {
-            id: RequestId.create(world),
-            calls: [machine.call("finalize", { spaceId, id: created.id })],
-        },
-        { transaction },
-    );
-    await transaction.commit();
-    const finalized = await read();
+    const finalize = async (finalizer: string, time: number) => {
+        const transaction = await Transaction.open(storage.database);
+        await store.mutate(
+            await at(time),
+            {
+                id: RequestId.create(world),
+                calls: [machine.call("finalize", { spaceId, id: created.id, finalizer })],
+            },
+            { transaction },
+        );
+        await transaction.commit();
+
+        return await read();
+    };
+    const released = present(await finalize("place", 5_000), "the released machine");
+    const finalized = await finalize("limit", 5_500);
 
     // refuse system work once the space moves to another machine
     await store.mutate(await at(6_000), {
@@ -175,6 +181,7 @@ test("observe and finalize", async () => {
             machine.call("observe", {
                 ...machine.target(present(await read(), "the machine")),
                 observedGeneration: 1,
+                condition: "place",
             }),
         ],
     });
@@ -184,21 +191,30 @@ test("observe and finalize", async () => {
         `space '${spaceId}' moved to '${TARGET}'`,
     ]);
 
-    // observations leave the generation, deletion advances it
+    // conditions leave the generation and keep when the decision changed, deletion advances it
     expect([
         [created.id, created.generation, created.revision],
-        [
-            observed.generation,
-            observed.revision,
-            observed.address,
-            [observed.observedGeneration, observed.reason, observed.message],
-        ],
+        [observed.generation, observed.revision, observed.address, observed.conditions],
         [requested.generation, requested.revision, requested.deletedAt],
+        released.released,
         finalized,
     ]).toEqual([
         [MACHINE, 1, 1],
-        [1, 3, "10.0.0.1", [1, "Provisioning", "waiting for capacity"]],
+        [
+            1,
+            3,
+            "10.0.0.1",
+            {
+                place: {
+                    ...provisioning,
+                    message: "waiting for capacity",
+                    observedGeneration: 1,
+                    changedAt: 2_000,
+                },
+            },
+        ],
         [2, 4, 4_000],
+        ["place"],
         undefined,
     ]);
 });
@@ -271,7 +287,7 @@ test("refuse prepared work whose spec changed", async () => {
     expect(await spec()).toEqual({ generation: 3, size: "large", address: "resized large" });
 });
 
-test("keep newer reasons", async () => {
+test("keep newer conditions", async () => {
     // run in a world of its own
     const simulation = testSimulation({ start: 0 });
     const world = simulation.environment("test");
@@ -305,29 +321,35 @@ test("keep newer reasons", async () => {
         }),
     );
     await call(machine.call("update", { ...target, size: "large" }));
-    await call(machine.call("observe", { ...target, observedGeneration: 2, isSynced: true }));
+    const synced = { status: "true", reason: "Synced", message: "" } as const;
+    await call(
+        machine.call("observe", {
+            ...target,
+            observedGeneration: 2,
+            condition: "place",
+            decision: synced,
+        }),
+    );
 
     // observe it again as a pass that read its first generation
     await call(
         machine.call("observe", {
             ...target,
             observedGeneration: 1,
-            reason: "ReconcileError",
-            message: "stale",
+            condition: "place",
+            decision: { status: "false", reason: "ReconcileError", message: "stale" },
         }),
     );
 
-    // keep the reason and the synced generation of the later observation
+    // keep the condition of the later generation
     const [row] = await storage.database.select().from(machine.table);
-    expect([row?.generation, row?.syncedGeneration, row?.observedGeneration, row?.reason]).toEqual([
+    expect([row?.generation, row?.conditions]).toEqual([
         2,
-        2,
-        2,
-        null,
+        { place: { ...synced, observedGeneration: 2, changedAt: 0 } },
     ]);
 });
 
-test("refuse unknown observed fields", async () => {
+test("decide progress from each condition", async () => {
     // run in a world of its own
     const simulation = testSimulation({ start: 0 });
     const world = simulation.environment("test");
@@ -352,7 +374,7 @@ test("refuse unknown observed fields", async () => {
         await store.mutate(access, { id: RequestId.create(world), calls });
     const target = machine.target({ scope: spaceId, id: MACHINE });
 
-    // provision a machine, then observe it with a field it has and one it lacks
+    // provision a machine, then wait on one condition while the other syncs it
     await call(
         machine.call("provision", {
             ...target,
@@ -360,19 +382,118 @@ test("refuse unknown observed fields", async () => {
             size: "small",
         }),
     );
+    const read = async () =>
+        present((await storage.database.select().from(machine.table))[0], "the machine");
+    const unobserved = await read();
+    const synced = { status: "true", reason: "Synced", message: "" } as const;
+    const cancelled = {
+        status: "unknown",
+        reason: "Cancelled",
+        message: "the move was cancelled",
+    } as const;
+    await call(
+        machine.call("observe", {
+            ...target,
+            observedGeneration: 1,
+            condition: "limit",
+            decision: cancelled,
+        }),
+    );
+    await call(
+        machine.call("observe", {
+            ...target,
+            observedGeneration: 1,
+            condition: "place",
+            decision: synced,
+        }),
+    );
+    const waiting = await read();
+
+    // sync it as the condition that waited
+    await call(
+        machine.call("observe", {
+            ...target,
+            observedGeneration: 1,
+            condition: "limit",
+            decision: synced,
+        }),
+    );
+    const current = await read();
+
+    // wait on the conditions yet to observe, then on the one waiting across the other's sync, then end
+    expect({
+        unobserved: [machine.progress(unobserved), machine.cause(unobserved)],
+        waiting: [machine.progress(waiting), machine.cause(waiting)],
+        current: [machine.progress(current), machine.cause(current), current.conditions],
+    }).toEqual({
+        unobserved: ["waiting", { name: "place", progress: "waiting", condition: null }],
+        waiting: [
+            "waiting",
+            { name: "limit", progress: "waiting", condition: { ...cancelled, ...observedAtStart } },
+        ],
+        current: [
+            "current",
+            null,
+            { limit: { ...synced, ...observedAtStart }, place: { ...synced, ...observedAtStart } },
+        ],
+    });
+});
+
+test("refuse unknown conditions and observed fields", async () => {
+    // run in a world of its own
+    const simulation = testSimulation({ start: 0 });
+    const world = simulation.environment("test");
+    const storage = await TestDatabase.create(machineDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([machine]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: machine.package },
+        environment: world,
+    });
+    const access = AccessContext.of(Caller.of(spacePrincipal(spaceId)), 1_000);
+    const call = async (...calls: Parameters<typeof store.mutate>[1]["calls"]) =>
+        await store.mutate(access, { id: RequestId.create(world), calls });
+    const target = machine.target({ scope: spaceId, id: MACHINE });
+
+    // provision a machine, then observe it as a stranger, and with a field it has and one it lacks
+    await call(
+        machine.call("provision", {
+            ...target,
+            owner: principal.user.reference(Scope.universe.id, users.frank),
+            size: "small",
+        }),
+    );
+    const stranger = await refusal(
+        call(machine.call("observe", { ...target, observedGeneration: 1, condition: "build" })),
+    );
     const refused = await refusal(
         call(
             machine.call("observe", {
                 ...target,
                 observedGeneration: 1,
+                condition: "place",
                 fields: { address: "10.0.0.1", icon: "cpu" },
             }),
         ),
     );
 
-    // refuse the observation whole, writing neither field
+    // refuse each observation whole, writing neither field
     const [row] = await storage.database.select().from(machine.table);
-    expect([refused, row?.address]).toEqual([
+    expect([stranger, refused, row?.address]).toEqual([
+        [
+            "BAD_REQUEST",
+            "OBSERVATION_INVALID",
+            "condition 'build' is invalid: must be a condition of machine",
+        ],
         [
             "BAD_REQUEST",
             "OBSERVATION_INVALID",
@@ -454,7 +575,7 @@ const agent = defineObject(
             represents: principal.contact,
             permissions: { read: none(), write: none() },
         },
-        traits: [controlled()],
+        traits: [controlled({ conditions: ["reconcile"] })],
     },
     (method) => ({ create: method.create("write") }),
 );
@@ -507,7 +628,8 @@ test("control one's own row", async () => {
                 spaceId,
                 id: first,
                 observedGeneration: 1,
-                isSynced: true,
+                condition: "reconcile",
+                decision: { status: "true", reason: "Synced", message: "" },
             }),
         );
     await observe(first);
@@ -517,7 +639,7 @@ test("control one's own row", async () => {
         .from(agent.table)
         .where(eq(agent.table.id, schema.identifier("contact").parse(first)));
 
-    expect({ observed: observed?.observedGeneration, refused }).toEqual({
+    expect({ observed: observed?.conditions["reconcile"]?.observedGeneration, refused }).toEqual({
         observed: 1,
         refused: ["NOT_FOUND", "NOT_FOUND", `contact '${first}' not found`],
     });
@@ -536,7 +658,7 @@ test("control local objects", async () => {
             access: {
                 permissions: { write: none() },
             },
-            traits: [controlled()],
+            traits: [controlled({ conditions: ["reconcile"], finalizers: ["reconcile"] })],
         },
         (method) => ({
             create: method.create("write", { fields: ["color"] }),
@@ -566,7 +688,10 @@ test("control local objects", async () => {
 
         return row === undefined
             ? undefined
-            : { generation: row.generation, synced: row.syncedGeneration };
+            : {
+                  generation: row.generation,
+                  observed: row.conditions["reconcile"]?.observedGeneration,
+              };
     };
 
     // create a lamp, observe it ready, change it, then delete and finalize it
@@ -574,20 +699,24 @@ test("control local objects", async () => {
     await client.lamp.observe({
         id: created.id,
         observedGeneration: 1,
-        isSynced: true,
+        condition: "reconcile",
+        decision: { status: "true", reason: "Synced", message: "" },
     });
     const observed = await read(created.id);
     await client.lamp.update({ id: created.id, color: "blue" });
     const changed = await read(created.id);
     await client.lamp.delete({ id: created.id });
     const deleting = await read(created.id);
-    await client.lamp.finalize({ id: created.id });
+    await client.lamp.finalize({ id: created.id, finalizer: "reconcile" });
 
     // expect the observation at generation 1, the change and the deletion each advancing it, and no row once finalized
     expect({ observed, changed, deleting, finalized: await read(created.id) }).toEqual({
-        observed: { generation: 1, synced: 1 },
-        changed: { generation: 2, synced: 1 },
-        deleting: { generation: 3, synced: 1 },
+        observed: { generation: 1, observed: 1 },
+        changed: { generation: 2, observed: 1 },
+        deleting: { generation: 3, observed: 1 },
         finalized: undefined,
     });
 });
+
+/** The generation and change time of conditions made at the start of a world at generation 1. */
+const observedAtStart = { observedGeneration: 1, changedAt: 0 };
