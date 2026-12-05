@@ -258,11 +258,11 @@ export const installation = defineObject(
         traits: [
             // present it by its package's title, icon and color, as launchers and sidebars show apps
             presentable({ title: "title", icon: true, color: true }),
-            // deploy each generation, apply approved plans, finalize an uninstall
+            // plan and deploy each generation, then release an uninstall
             controlled({
                 approval: true,
-                conditions: [DEPLOY_CONDITION],
-                finalizers: [DEPLOY_CONDITION],
+                conditions: [DEPLOY_CONDITION, PLAN_CONDITION],
+                finalizers: [DEPLOY_CONDITION, PLAN_CONDITION],
             }),
             // propagate each installation into the scopes inside its scope, read there by permission
             propagated({}),
@@ -335,6 +335,7 @@ export const installation = defineObject(
             permission: "apply",
             visibility: "package",
             input: schema.object({}),
+            output: schema.object({}),
         }),
 
         /** Record what its checkout's server serves, or the failure it met instead. */
