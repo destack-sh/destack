@@ -33,12 +33,13 @@ import {
     InstallationName,
     InstallationSource,
     ObjectDescription,
-    Observation,
     type ObjectType,
     PackageDescription,
     propagated,
     presentable,
+    Report,
     shareable,
+    SYNCED,
     type ObjectOf,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
@@ -52,6 +53,7 @@ import {
 } from "@destack/package";
 import { type BuildReader, ViewDescription, ViewPath } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
+import { Failure } from "@destack/error";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
@@ -63,6 +65,15 @@ import { Hue } from "@destack/style";
 
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
 const NOT_SERVED_RETRY_MILLISECONDS = 1000;
+
+/** The condition a space decides on what it serves. */
+export const SERVE_CONDITION = "serve";
+
+/** The condition a space decides on each revision it deploys. */
+export const DEPLOY_CONDITION = "deploy";
+
+/** The condition the plan controller decides on the revision it targets. */
+export const PLAN_CONDITION = "plan";
 
 /** A view of an installation's revision, as a client opens it. */
 export const InstallationView = schema.object({
@@ -88,7 +99,7 @@ export const InstallationView = schema.object({
 /** A view of an installation's revision, as a client opens it. */
 export type InstallationView = schema.Infer<typeof InstallationView>;
 
-/** Why an installation is not ready yet, as its status reason. */
+/** Why an installation's deploy waits, as its deploy condition's reason. */
 export const WaitingReason = schema.enum([
     "WaitingForResources",
     "WaitingForSettings",
@@ -98,6 +109,7 @@ export const WaitingReason = schema.enum([
     "WaitingForBuild",
     "WaitingForChannel",
     "WaitingForRelease",
+    "WaitingForPlan",
     "WaitingForFinalizers",
     "WaitingForTypes",
 ]);
@@ -123,6 +135,8 @@ export const installation = defineObject(
             machine: field.reference(principal.machine).optional(),
             /** The digest of the declarations its checkout serves, which its machine observes. */
             declarations: field.string(Digest).optional(),
+            /** The failure its checkout's server met instead of serving. */
+            failure: field.json(Failure).optional(),
             /** The targets it selects for its package's declarations. */
             bindings: field.json(InstallationBindings).default({}).guard({ read: "update" }),
             /** The space-local address. */
@@ -186,6 +200,13 @@ export const installation = defineObject(
                 references: { object: "self", on: ["scope", "id"] },
                 onDelete: "no action",
             },
+            // record a checkout's declarations or its failure, never both
+            served: {
+                kind: "check",
+                condition: {
+                    OR: [{ declarations: { isNull: true } }, { failure: { isNull: true } }],
+                },
+            },
             scopePackage: { kind: "unique", on: ["scope", "packageId"] },
             scopeId: { kind: "unique", on: ["scope", "id"] },
             scopeIdPackage: { kind: "unique", on: ["scope", "id", "packageId"] },
@@ -237,8 +258,12 @@ export const installation = defineObject(
         traits: [
             // present it by its package's title, icon and color, as launchers and sidebars show apps
             presentable({ title: "title", icon: true }),
-            // let its controller reconcile it, apply its plans once approved, and finalize an uninstall
-            controlled({ approval: true, waiting: WaitingReason.options }),
+            // deploy each generation, apply approved plans, finalize an uninstall
+            controlled({
+                approval: true,
+                conditions: [DEPLOY_CONDITION],
+                finalizers: [DEPLOY_CONDITION],
+            }),
             // propagate each installation into the scopes inside its scope, read there by permission
             propagated({}),
             // bind roles on an installation directly
@@ -312,14 +337,24 @@ export const installation = defineObject(
             input: schema.object({}),
         }),
 
-        /** Record the declarations its checkout's server serves, which its space builds. */
+        /** Record what its checkout's server serves, or the failure it met instead. */
         declare: method.mutation({
             title: t.context("action")`Declare`,
             permission: "control",
-            input: schema.object({
-                /** The digest of the declarations. */
-                declarations: Digest,
-            }),
+            input: schema.discriminatedUnion("outcome", [
+                schema.object({
+                    /** The server serves. */
+                    outcome: schema.literal("served"),
+                    /** The digest of the declarations. */
+                    declarations: Digest,
+                }),
+                schema.object({
+                    /** The server met a failure instead of serving. */
+                    outcome: schema.literal("failed"),
+                    /** The failure. */
+                    failure: Failure,
+                }),
+            ]),
         }),
 
         /** Record the image of the host's release it follows now. */
@@ -451,20 +486,20 @@ export const Installation = {
         });
     },
 
-    /** Describe an installation waiting for a reason. */
-    waiting(reason: WaitingReason, message: string): Observation {
-        return { reason, message };
+    /** Describe an installation's deploy waiting for a reason. */
+    waiting(reason: WaitingReason, message: string): Report {
+        return { decision: { status: "unknown", reason, message } };
     },
 
     /** Describe an installation waiting for an image's builds this machine lacks. */
-    waitingForBuild(image: Digest): Observation {
+    waitingForBuild(image: Digest): Report {
         const message = `waiting for build ${image}, which this machine does not have yet`;
 
         return Installation.waiting("WaitingForBuild", message);
     },
 
     /** Describe an installation waiting for its channel's first release. */
-    waitingForChannel(name: string): Observation {
+    waitingForChannel(name: string): Report {
         return Installation.waiting(
             "WaitingForChannel",
             `waiting for a release on channel '${name}'`,
@@ -472,7 +507,7 @@ export const Installation = {
     },
 
     /** Describe an installation waiting for its selected release to be published. */
-    waitingForRelease(version: string): Observation {
+    waitingForRelease(version: string): Report {
         return Installation.waiting(
             "WaitingForRelease",
             `waiting for release '${version}' to be published`,
@@ -480,7 +515,7 @@ export const Installation = {
     },
 
     /** Describe a deleted installation waiting for its code to finalize its records. */
-    waitingForFinalizers(name: string): Observation {
+    waitingForFinalizers(name: string): Report {
         return Installation.waiting(
             "WaitingForFinalizers",
             `waiting for '${name}' to finalize the records it declared before it is removed`,
@@ -694,27 +729,33 @@ export const Installation = {
             const served =
                 outcome !== undefined && "revisionId" in outcome ? outcome.revisionId : null;
             const refusal = outcome === undefined ? undefined : Installation.refusal(row, outcome);
-            const report = Installation.served(row, outcome);
+            const report = Installation.served(outcome);
             const isRecorded =
-                (row.servedRevision?.id ?? null) === served && Observation.isRecorded(row, report);
+                (row.servedRevision?.id ?? null) === served &&
+                Report.isRecorded(row, report, SERVE_CONDITION);
 
             // answer a refusal once it changes
-            if (refusal !== undefined && !Observation.isRecorded(row, report)) {
+            if (refusal !== undefined && !Report.isRecorded(row, report, SERVE_CONDITION)) {
                 refusals.set(row.id, refusal);
             }
 
             return isRecorded
                 ? []
                 : [
-                      Observation.call(installation, row, {
-                          ...report,
-                          fields: {
-                              servedRevision:
-                                  served === null
-                                      ? null
-                                      : installationRevision.reference(row.scope, served),
+                      Report.call(
+                          installation,
+                          row,
+                          {
+                              ...report,
+                              fields: {
+                                  servedRevision:
+                                      served === null
+                                          ? null
+                                          : installationRevision.reference(row.scope, served),
+                              },
                           },
-                      }),
+                          SERVE_CONDITION,
+                      ),
                   ];
         });
         const context = AccessContext.of(Caller.of(store.principal), store.clock.now());
@@ -801,28 +842,28 @@ export const Installation = {
 
     /** Report whether its space refuses to serve the generation it targets. */
     isRefused(installed: Installation): boolean {
-        const { reason } = installed;
-        const isRefusal =
-            reason !== null &&
-            reason !== "WaitingForTypes" &&
-            ServingReason.safeParse(reason).success;
+        const served = installed.conditions[SERVE_CONDITION];
 
-        return installed.observedGeneration === installed.generation && isRefusal;
+        return served?.observedGeneration === installed.generation && served.status === "false";
     },
 
-    /** Describe what a space serves of an installation as its reason, its own once served. */
-    served(installed: Installation, outcome: Serving | undefined): Observation {
-        // report why the space serves none of it, waiting on its types or refused
-        if (outcome !== undefined && "reason" in outcome) {
-            return { reason: outcome.reason, message: outcome.message };
-        }
-        // clear a serving reason once served, as serving ends its reconciliation
-        else if (outcome !== undefined && ServingReason.safeParse(installed.reason).success) {
-            return { reason: null, message: "", isSynced: true };
-        }
-        // leave any other reason to the stage that judged it
-        else {
+    /** Decide the serve condition: served, waiting on types, or refused. */
+    served(outcome: Serving | undefined): Report {
+        // decide nothing for one the space has not loaded
+        if (outcome === undefined) {
             return {};
+        }
+        // decide a served one true
+        else if ("revisionId" in outcome) {
+            return { decision: { status: "true", reason: SYNCED, message: "" } };
+        }
+        // wait on the installation's types
+        else if (outcome.reason === "WaitingForTypes") {
+            return { decision: { status: "unknown", ...outcome } };
+        }
+        // fail a refused one
+        else {
+            return { decision: { status: "false", ...outcome } };
         }
     },
 
@@ -876,13 +917,13 @@ export const Installation = {
                       .select({
                           name: installation.table.name,
                           status: installation.table.status,
-                          reason: installation.table.reason,
-                          message: installation.table.message,
+                          conditions: installation.table.conditions,
                       })
                       .from(installation.table)
                       .where(and(installation.inScope(spaceId), eq(installation.table.id, id)));
+        const deployed = row?.conditions[DEPLOY_CONDITION];
         const isAwaiting =
-            row?.reason === "WaitingForChannel" || row?.reason === "WaitingForRelease";
+            deployed?.reason === "WaitingForChannel" || deployed?.reason === "WaitingForRelease";
 
         // answer a moving space's installation with where it moves
         const moved =
@@ -907,10 +948,10 @@ export const Installation = {
             );
         }
         // refuse at once an installation waiting for a release nobody published, which no wait serves
-        else if (isAwaiting) {
+        else if (row !== undefined && isAwaiting) {
             throw InstallationError.of(
                 "RELEASE_UNAVAILABLE",
-                `installation '${row.name}' is unavailable: ${row.message}`,
+                `installation '${row.name}' is unavailable: ${deployed.message}`,
             );
         }
         // retry an installation the space does not serve yet
