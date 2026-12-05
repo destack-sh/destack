@@ -190,7 +190,7 @@ export class SimulatedFileSystem implements FileSystem {
         return this.#write(target, () => this.#host.copyFile(this.#resolve(from), target));
     }
 
-    /** Copy a path to another, with everything inside a directory. */
+    /** Copy a path to a new one, with everything inside a directory and links as written. */
     copy(from: string, to: string): Promise<void> {
         const target = this.#resolve(to);
 

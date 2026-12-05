@@ -53,8 +53,9 @@ async function play(files: FileSystem, base: string): Promise<unknown[]> {
     await run(() => status("a/link", false).then((read) => read.kind));
     await run(() => status("a/link"));
 
-    // move, copy and remove
+    // move, copy, refuse a copy onto an existing path, and remove
     await run(() => files.rename(at("a/b"), at("c")));
+    await run(() => files.copy(at("a"), at("d")));
     await run(() => files.copy(at("a"), at("d")));
     await run(() => files.readDirectory(at("d"), { recursive: true }));
     await run(() => files.readLink(at("d/link")));

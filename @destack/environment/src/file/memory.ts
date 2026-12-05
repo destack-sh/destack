@@ -418,30 +418,25 @@ export class MemoryFileSystem implements FileSystem {
         this.#file(to, action).mode = source.mode;
     }
 
-    /** Copy a path to another, merging a directory into an existing one, copying links as links. */
+    /** Copy a path to a new one, with everything inside a directory and links as written. */
     async copy(from: string, to: string): Promise<void> {
-        // copy a link as a link, and a file by its bytes
+        // refuse copying a directory into itself, then an existing target
         const action = `copy ${from} to ${to}`;
         const source = this.#existing(from, false, action);
         const { node } = source;
+        if (`${this.#resolve(to)}/`.startsWith(`${source.path}/`)) {
+            throw FileSystemError.posix("ERR_FS_CP_EINVAL", action);
+        } else if (this.#locate(to, false, action).node !== undefined) {
+            throw FileSystemError.posix("EEXIST", action);
+        }
+
+        // copy a link as a link, a file by its bytes, and a directory entry by entry
         if (node.kind === "symlink") {
-            await this.remove(to, { force: true });
             await this.symlink(node.target, to);
         } else if (node.kind === "file") {
             await this.copyFile(from, to);
-        }
-        // refuse copying a directory into itself
-        else if (`${this.#resolve(to)}/`.startsWith(`${source.path}/`)) {
-            throw FileSystemError.posix("ERR_FS_CP_EINVAL", action);
-        }
-        // copy a directory's entries into one at the target
-        else {
-            const target = this.#locate(to, true, action).node;
-            if (target === undefined) {
-                await this.mkdir(to, { mode: node.mode });
-            } else {
-                this.#asDirectory(target, action);
-            }
+        } else {
+            await this.mkdir(to, { mode: node.mode });
             for (const name of node.entries.keys()) {
                 await this.copy(this.join(source.path, name), this.join(this.#resolve(to), name));
             }
