@@ -1047,26 +1047,6 @@ export class BuildStore<
         ];
     }
 
-    /** List the builtins bundled in the store's layer, by package name. */
-    async builtins(): Promise<string[]> {
-        const bundled = await this.#bundled();
-
-        return bundled
-            .filter(({ manifest }) => manifest.role === "builtin")
-            .map(({ manifest }) => manifest.package.name);
-    }
-
-    /** Read the root build and manifest of each package bundled in the store's layer. */
-    #bundled(): Promise<{ readonly root: Digest; readonly manifest: BuildManifest }[]> {
-        return Promise.all(
-            this.layer.releases.map(async (image) => {
-                const { root } = await this.image(image);
-
-                return { root, manifest: await this.get(root) };
-            }),
-        );
-    }
-
     /** Digest an image's content: its builds' content and links, the same across releases. */
     async identify(digest: Digest): Promise<Digest> {
         // map each build and each of its links to its content
