@@ -195,9 +195,10 @@ export class LocalUniverse {
 
     /** Serve the universe, its managed machines and this computer's machine until aborted. */
     async serve(signal: AbortSignal): Promise<void> {
-        // create the database once
+        // create the database once, and record the variables the stage's cli runs with
         const { deployment, environment } = this;
         await this.#administer((pool) => pool.create(this.stage.database, environment));
+        await this.stage.record(environment);
 
         // read the fixed keys, then build the checkout
         const custody = await this.custody();

@@ -7,9 +7,6 @@ const deployment = () => import("./deployment/command.ts");
 /** Load the local universe's commands. */
 const local = () => import("./local/command.ts");
 
-/** Load the local cli command, which reads the stage alone. */
-const cli = () => import("./local/cli.ts");
-
 /** Load the site's commands. */
 const site = () => import("./site/site.ts");
 
@@ -35,7 +32,6 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     "local publish": Command.load(local, "publishLocal"),
     "local seed": Command.load(local, "seedLocal"),
     "local desktop": Command.load(local, "desktopLocal"),
-    "local cli": Command.load(cli, "cliLocal"),
     "local login": Command.load(local, "loginLocal"),
 };
 

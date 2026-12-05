@@ -12,7 +12,7 @@ export const LOCAL_DOMAIN = "destack.localhost";
 
 /** The usage of a local universe's flags. */
 export const USAGE =
-    "use local <serve|reset|publish|seed|desktop|cli> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
+    "use local <serve|reset|publish|seed|desktop> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
 
 /** The default local universe's universe port, which its other ports follow. */
 const UNIVERSE_PORT = 4100;
@@ -28,6 +28,9 @@ const PORT_BLOCK = 10;
 
 /** The file in a local universe's directory with the universe port it took at its first open. */
 const PORTS_FILE = "ports.json";
+
+/** The file a served stage records its variables in, which `just local cli` reads. */
+const VARIABLES_FILE = "variables.env";
 
 /** The ports file: the universe's port, which its other services follow. */
 const Ports = schema.object({ universe: schema.number().int().positive() });
@@ -178,6 +181,13 @@ export class LocalStage {
             ...(this.home.isCustom ? { DESTACK_DIRECTORY: this.home.directory } : {}),
             DESTACK_DISTRIBUTION: this.distribution,
         };
+    }
+
+    /** Record the stage's variables as `KEY=value` lines for the cli runs of `just local cli`. */
+    async record(environment: Environment<"files">): Promise<void> {
+        const lines = Object.entries(this.variables).map(([key, value]) => `${key}=${value}\n`);
+        await environment.files.mkdir(this.directory, { recursive: true });
+        await environment.files.writeTextFile(join(this.directory, VARIABLES_FILE), lines.join(""));
     }
 
     /** Read the universe port a stage took at its first open, else take its block. */
