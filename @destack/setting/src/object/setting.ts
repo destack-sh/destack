@@ -199,7 +199,7 @@ export const SettingValue = {
     /** Read a scope and the scopes above it, nearest first, refusing a scope this store lacks. */
     async chain(reader: Pick<Snapshot, "read">, scope: string): Promise<string[]> {
         const chain = (await Scope.chain(reader, scope)).map((link) => link.object.id);
-        if (chain.length === 0) {
+        if (chain[0] !== scope) {
             throw SettingError.of("SCOPE_NOT_FOUND", `scope '${scope}' not found`);
         }
 
