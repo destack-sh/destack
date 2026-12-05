@@ -1,8 +1,9 @@
-import type { ObjectType } from "@destack/object";
+import { ObjectFile, type ObjectType } from "@destack/object";
 import type { ObjectReplica } from "@destack/object/client";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
+import { ScopePath } from "../declare/context.ts";
 import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
 import { isServer } from "../solid/component.ts";
 import { readOnce } from "./query.ts";
@@ -41,6 +42,13 @@ export class ObjectLookup {
     constructor(mount: ViewMount) {
         this.mount = mount;
         this.#owner = getOwner();
+    }
+
+    /** Write the address of an object's file below the page's origin, to show it from. */
+    address(reference: ObjectReference, field: string): string {
+        const path = ScopePath.package(reference.scope, reference.packageId);
+
+        return ObjectFile.address(this.mount.origin(path).url, reference, field);
     }
 
     /** Hold an object by reference until the scope ends: pending, then undefined when missing. */

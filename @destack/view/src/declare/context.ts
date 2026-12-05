@@ -1,4 +1,5 @@
 import { SpaceAddress } from "@destack/account/address";
+import { PackageMount } from "@destack/object";
 import { DeclarationName, OriginPath } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -14,6 +15,11 @@ export const ScopePath = {
     /** Write a scope's path, such as `/.destack/space-<uuid>`, the packages' mounts below it. */
     of(scope: string): `${typeof OriginPath.root}/${string}` {
         return `${OriginPath.root}/${scope}`;
+    },
+
+    /** Write the path of a package's mount below a scope's path, where its store serves. */
+    package(scope: string, packageId: string): string {
+        return `${ScopePath.of(scope)}${PackageMount.path(packageId)}`;
     },
 
     /** Read the scope a path addresses and the path below it, absent for another reserved path. */

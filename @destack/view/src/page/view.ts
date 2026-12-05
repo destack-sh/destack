@@ -1,4 +1,4 @@
-import { type Package, PackageMount } from "@destack/object";
+import type { Package } from "@destack/object";
 import {
     type ObjectClient,
     type ObjectsOf,
@@ -64,9 +64,6 @@ export function mountPackages(
     origin: (path: string) => ClientOptions,
 ): ReadonlyMap<string, ClientOptions> {
     return new Map(
-        handles.map((handle) => [
-            handle.id,
-            origin(`${ScopePath.of(space)}${PackageMount.path(handle.id)}`),
-        ]),
+        handles.map((handle) => [handle.id, origin(ScopePath.package(space, handle.id))]),
     );
 }

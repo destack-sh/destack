@@ -13,6 +13,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import {
     ObjectCollection,
     type ObjectClient,
+    ObjectFileClient,
     type ObjectReplica,
     ObjectSource,
     type ObjectQuery,
@@ -20,7 +21,7 @@ import {
     Subscription,
 } from "@destack/object/client";
 import { t } from "@destack/locale";
-import { type ContextScope, ViewContext } from "../declare/context.ts";
+import { type ContextScope, ScopePath, ViewContext } from "../declare/context.ts";
 import { RENDER_DEADLINE } from "../declare/render.ts";
 import { abortable, type Scheduler } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
@@ -173,6 +174,17 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
             );
         },
         ask: async (object, name, input) => (await opened(object)).$ask(object, name, input),
+        upload: (object, body, input) => {
+            // send it below the page's origin, to the store of the type's scope
+            const mount = mounted();
+            const path = ScopePath.package(
+                scopeOf(mount.context, object, options),
+                object.package.id,
+            );
+            const files = new ObjectFileClient({ ...mount.origin(path), environment });
+
+            return files.upload(body, input);
+        },
     };
 
     // bind each type's views for the person, in the type's scope once the view mounts

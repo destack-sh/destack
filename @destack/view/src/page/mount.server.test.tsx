@@ -11,7 +11,6 @@ import { renderToString } from "@solidjs/web";
 import { Loading } from "../solid/flow.ts";
 import { useActionContext, useAppearance, useClient, useQuery } from "../scope/query.ts";
 import { useDraft } from "../scope/draft.ts";
-import { useFiles } from "../scope/file.ts";
 import { useSetting } from "../scope/scope.ts";
 import { useSearch } from "../scope/search.ts";
 import { useSync } from "../scope/sync.ts";
@@ -52,7 +51,6 @@ test("prerender loading fallbacks", () => {
                 useSync();
                 useSetting(objectViews);
                 useDraft(() => "note");
-                useFiles(note);
                 usePackage(notebook);
                 useSearch(() => "", { types: [note], limit: 1, scope: () => view().space });
 
@@ -78,6 +76,6 @@ test("prerender loading fallbacks", () => {
 
     // expect both fallbacks rendered and marked as fallbacks for the browser's hydration, as a host mounts the view only there
     expect(html.replace(/<!--[^>]*-->/gu, "")).toEqual(
-        'loading notesloading space<script>(self.$R=self.$R||{})[""]=[];_$HY.r["00f"]="$$f";_$HY.r["00g"]="$$f";</script>',
+        'loading notesloading space<script>(self.$R=self.$R||{})[""]=[];_$HY.r["00e"]="$$f";_$HY.r["00f"]="$$f";</script>',
     );
 });
