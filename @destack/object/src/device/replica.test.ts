@@ -1,6 +1,7 @@
 import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
-import { expect, test, onTestFinished, refusal, Recording } from "@destack/test";
+import { expect, test, onTestFinished, refusal } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { field } from "../field/index.ts";
 import { defineObject, ObjectType } from "../object/index.ts";
 import { type Clock, Environment } from "@destack/environment";
@@ -1300,12 +1301,12 @@ test("create and trash in bulk efficiently", async () => {
     };
 
     // spend a few statements per batch of rows and one attributing the transaction,
-    //  PostgreSQL assigning its transaction identity and reading the head at the start of back-to-back calls
+    //  PostgreSQL setting its transaction time and stamping its log entries before the commit
     const extra = TestDatabase.target() === "postgresql" ? 2 : 0;
     expect(statements).toEqual({
-        createOne: 8 + extra,
-        createThousand: 8 + extra,
-        trashThousand: 10 + extra,
+        createOne: 7 + extra,
+        createThousand: 7 + extra,
+        trashThousand: 9 + extra,
     });
 });
 
