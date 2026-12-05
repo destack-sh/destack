@@ -20,6 +20,7 @@ import { AccessContext } from "@destack/access";
 import { Failure, FailureReason } from "@destack/error";
 import { found, schema } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
+import { TelemetryScope } from "@destack/telemetry";
 import { PackageName } from "@destack/package";
 import { ObjectKey, type ObjectType } from "./object.ts";
 import type { MethodName } from "../method/procedure.ts";
@@ -168,6 +169,24 @@ export const ObjectController = {
         return `${handle}.${object.name.replaceAll("-", "_")}.${verb}`;
     },
 
+    /** Run one key's pass in its span, with its object type, condition and key. */
+    pass<Result>(
+        scope: TelemetryScope,
+        kind: "reconcile" | "project",
+        object: ObjectType,
+        condition: string,
+        key: string,
+        run: () => Promise<Result>,
+    ): Promise<Result> {
+        const attributes = {
+            "destack.object.type": object.name,
+            "destack.controller.condition": condition,
+            "destack.key": key,
+        };
+
+        return scope.span(`destack.object.${kind}`, attributes, run);
+    },
+
     /** Read a declared controller's work, a called method as a reconcile calling it per object. */
     work(
         object: ObjectType,
@@ -205,6 +224,7 @@ export const ObjectController = {
         // list the type again once a scope's fence or suspension changes, which releases its rows
         const key = declared.by ?? ["id"];
         const work = "follow" in declared ? declared : ObjectController.work(object, declared);
+        const scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
         const shape = {
             name: ObjectController.job(object, work.name),
             table: object.table,
@@ -231,7 +251,7 @@ export const ObjectController = {
                           return;
                       }
 
-                      // follow the store's own rows
+                      // follow the store's own rows, with no span, as the loop runs follows
                       const context = ObjectController.context(
                           store,
                           object,
@@ -248,12 +268,20 @@ export const ObjectController = {
                       // leave the rows of replicated scopes to their home, which writes them
                       const originated = await ObjectController.originated(store, object, rows);
                       if (originated.length > 0) {
-                          await ObjectController.reconcileRows(
-                              store,
+                          await ObjectController.pass(
+                              scope,
+                              "reconcile",
                               object,
-                              work,
-                              originated,
-                              reconciliation,
+                              work.name,
+                              reconciliation.key,
+                              () =>
+                                  ObjectController.reconcileRows(
+                                      store,
+                                      object,
+                                      work,
+                                      originated,
+                                      reconciliation,
+                                  ),
                           );
                       }
                   },
@@ -273,6 +301,7 @@ export const ObjectController = {
         const keyColumn = object.table[TABLE].column(field);
         const all = declared.for ?? { table: object.table, column: field };
         const reads = declared.reads ?? [];
+        const scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
 
         // watch the type's own changed rows by the field, unless a declared watch reads them
         const isOwnWatched = reads.some((watch) => watch.table === object.table);
@@ -307,7 +336,9 @@ export const ObjectController = {
                         originated,
                         reconciliation,
                     );
-                    await ObjectController.projectKey(store, object, declared, work, context);
+                    await ObjectController.pass(scope, "project", object, work.name, key, () =>
+                        ObjectController.projectKey(store, object, declared, work, context),
+                    );
                 }
             },
         };
