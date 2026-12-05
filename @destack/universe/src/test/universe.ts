@@ -1,4 +1,6 @@
 import { PackageId } from "@destack/package";
+import { LocalBuildStore } from "@destack/build";
+import { testHost } from "@destack/test/host";
 import { TestPlan } from "@destack/finance/test/plan";
 import { type FeatureGrant } from "@destack/finance/feature";
 import { Entitlement, quota, type Quota } from "@destack/finance/object";
@@ -23,7 +25,7 @@ import {
 import { MemoryBucket } from "@destack/bucket";
 import { TestDatabase } from "@destack/db/test";
 import type { Clock, Environment } from "@destack/environment";
-import { testSimulation } from "@destack/object/test";
+import { testBuild, testSimulation } from "@destack/object/test";
 import type { Simulation } from "@destack/environment/simulation";
 import { LocalKeyring, MemoryKeychain, PublicKey } from "@destack/identity";
 import {
@@ -40,8 +42,8 @@ import objectPackage from "@destack/object/package";
 import { Identifier, present, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import type { UniverseDefinition } from "../universe/definition.ts";
-import { BuildLayer } from "@destack/package/manifest";
-import { Universe, type UniverseOptions } from "../universe/universe.ts";
+import { BuildImage, BuildLayer, BuildManifest, type BuildReader } from "@destack/package/manifest";
+import { Universe, UNIVERSE_BUILTINS, type UniverseOptions } from "../universe/universe.ts";
 import { TestMachine } from "./machine.ts";
 
 /** The package declaring the features a test grants, by resource too. */
@@ -255,6 +257,36 @@ export class TestUniverse implements AsyncDisposable {
         };
     }
 
+    /** Build each builtin every universe serves, as its compiler would. */
+    static builtins(crypto: Environment["crypto"]): Promise<BuildReader[]> {
+        return Promise.all(UNIVERSE_BUILTINS.map((handle) => testBuild(handle, crypto)));
+    }
+
+    /** Ship the universe's builtins as its distribution does: a test build of each, in a layer. */
+    static async #distribution(
+        opening: AsyncDisposableStack,
+    ): Promise<Pick<UniverseOptions, "distribution" | "layer">> {
+        // store a test build of each builtin as an image of its own, the store open as long as the universe
+        const environment = testHost();
+        const store = opening.use(await LocalBuildStore.temporary(environment));
+        const builds = await TestUniverse.builtins(environment.crypto);
+        const distribution = await Promise.all(
+            builds.map(async (build) => {
+                const image = await store.putImage(BuildImage.of(await store.put(build)));
+
+                return { package: BuildManifest.package(build.manifest), image };
+            }),
+        );
+
+        // link the images into a layer of their own, as a distribution ships them, removed with the universe
+        const directory = await environment.files.makeTemporaryDirectory("test-universe-");
+        opening.defer(() => environment.files.remove(directory, { recursive: true }));
+        const images = distribution.map((release) => release.image);
+        await store.writeLayer(images, ["bun"], directory, "linked");
+
+        return { distribution, layer: await BuildLayer.open(directory, environment) };
+    }
+
     /** Start a universe over a database of the project's target, mail and storage in memory. */
     static async open(options: TestUniverseOptions = {}): Promise<TestUniverse> {
         // take the given database or migrate one, closed again should the start fail, and keep its mail, keys and call events in memory
@@ -339,8 +371,12 @@ export class TestUniverse implements AsyncDisposable {
                 ipAddress: { disableIpTracking: true },
                 environment,
                 report: (error) => simulation.scheduler.fail(error),
-                distribution: options.distribution ?? [],
-                layer: options.layer ?? BuildLayer.empty(),
+                ...(options.distribution === undefined
+                    ? await TestUniverse.#distribution(opening)
+                    : {
+                          distribution: options.distribution,
+                          layer: options.layer ?? BuildLayer.empty(),
+                      }),
             }),
         );
 

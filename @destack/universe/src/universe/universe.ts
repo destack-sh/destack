@@ -38,7 +38,11 @@ import {
     tablesOf,
 } from "@destack/object";
 import { ObjectConnectionHost, Health, Server } from "@destack/object/server";
-import objectServer, { implementPackage, ObjectStore } from "@destack/object/server";
+import objectServer, {
+    implementPackage,
+    ObjectStore,
+    type PackageServer,
+} from "@destack/object/server";
 import { PackageVersion, PackageId, PackageRelease } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
 import { Digest, Identifier, present, schema } from "@destack/schema";
@@ -107,6 +111,9 @@ export interface UniverseOptions {
     /** The builds of the distribution's releases. */
     readonly layer: BuildLayer;
 }
+
+/** The packages every universe serves as builtins, from the releases its distribution ships. */
+export const UNIVERSE_BUILTINS = [objectPackage, accountPackage, settingPackage, universePackage];
 
 /** A registry of package releases, opened by version, and the releases it ships. */
 export interface ReleaseRegistry {
@@ -334,6 +341,21 @@ export class Universe implements AsyncDisposable {
                 shapes,
             }),
         ];
+
+        // serve each as a builtin, from a build
+        const builtins = await Promise.all(
+            implementations.map(async (implementation): Promise<PackageServer> => {
+                // open the build of the newest release the distribution ships
+                const { package: builtin } = implementation;
+                const shipped = present(
+                    PackageRelease.newest(releases.distribution, builtin.id),
+                    `the release of builtin '${builtin.name}'`,
+                );
+                const build = await releases.open(builtin.id, shipped.package.version);
+
+                return { kind: "builtin", implementation, build };
+            }),
+        );
         const store: ObjectStore = new ObjectStore({
             // open the version a value names, else the release the universe runs: the distribution's
             release: async (_view, _scope, packageId, version) => {
@@ -342,7 +364,7 @@ export class Universe implements AsyncDisposable {
 
                 return named === undefined ? undefined : await releases.open(packageId, named);
             },
-            servers: implementations,
+            servers: builtins,
             // follow no chain at the universe, the root of every chain
             chain: async () => undefined,
             principal: Scope.universe,

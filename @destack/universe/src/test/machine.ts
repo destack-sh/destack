@@ -165,10 +165,10 @@ export class TestMachine implements AsyncDisposable {
         const replica = new ObjectStore({
             blobs: new MemoryBlobStorage(environment.crypto),
             servers: [
-                implementPackage(handle, {
-                    follows: MACHINE_FOLLOWS,
-                    shapes,
-                }),
+                {
+                    kind: "local",
+                    implementation: implementPackage(handle, { follows: MACHINE_FOLLOWS, shapes }),
+                },
             ],
             chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
             principal: principal.machine.reference(Scope.universe.id, id),
