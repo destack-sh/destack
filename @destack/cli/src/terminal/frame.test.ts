@@ -185,8 +185,6 @@ const step = defineObject({
     },
     presentable: {
         title: "name",
-        icon: false,
-        color: false,
         views: [
             {
                 name: "tree",
@@ -307,7 +305,7 @@ const record = defineObject({
         attributes: field.json(schema.record(schema.string(), schema.json())),
         data: field.json(schema.object({})),
     },
-    presentable: { title: "name", icon: false, color: false },
+    presentable: { title: "name" },
 });
 
 /** A save's records, newest first as a feed reads them: a sync, its serve and a failed link. */
