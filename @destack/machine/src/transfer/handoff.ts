@@ -1,4 +1,4 @@
-import { type Environment, Pipe } from "@destack/environment";
+import { type Environment, JsonLines } from "@destack/environment";
 import { type Row, type Table, DatabaseState, LogPosition } from "@destack/db";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import { Failure } from "@destack/error";
@@ -188,25 +188,8 @@ export const Handoff = {
 
 /** Read the pages of an NDJSON answer, one page per line. */
 async function* pagesOf(response: Response): AsyncGenerator<Page> {
-    // decode the body as it arrives, parsing each complete line as a page
-    const text = Pipe.through(
-        present(response.body, "the handoff's pages"),
-        new TextDecoderStream(),
-    );
-    const reader = text.getReader();
-    let pending = "";
-    for (let read = await reader.read(); !read.done; read = await reader.read()) {
-        const lines = `${pending}${read.value}`.split("\n");
-        pending = lines.pop() ?? "";
-        for (const line of lines.filter((each) => each.length > 0)) {
-            yield Page.parse(JSON.parse(line));
-        }
-    }
-
-    // parse a last line without its newline
-    const last = pending;
-    if (last.length > 0) {
-        yield Page.parse(JSON.parse(last));
+    for await (const line of JsonLines.read(present(response.body, "the handoff's pages"))) {
+        yield Page.parse(line);
     }
 }
 
@@ -214,7 +197,7 @@ async function* pagesOf(response: Response): AsyncGenerator<Page> {
 function ndjson(pages: AsyncIterable<Page>): Response {
     const lines = streamOf(linesOf(pages));
 
-    return new Response(lines, { headers: { "content-type": "application/x-ndjson" } });
+    return new Response(lines, { headers: { "content-type": JsonLines.type } });
 }
 
 /** Stream the values of an iterable, ending it once the stream is cancelled. */
