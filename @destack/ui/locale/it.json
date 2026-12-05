@@ -1793,6 +1793,11 @@
             "locations": ["src/date-time-field/date-time-field.scenario.tsx"],
             "translation": "Quando inizia una prenotazione, nella sua stagione, in un modulo che la richiede."
         },
+        "1ok1vo2qqe2de": {
+            "source": "A task's states: one with an icon, one with a color, one with neither.",
+            "locations": ["src/choice-icon/choice-icon.scenario.tsx"],
+            "translation": "Gli stati di un'attività: uno con un'icona, uno con un colore, uno senza nessuno dei due."
+        },
         "1om9kvf2oy8xw": {
             "source": "Files in panes, which open and split with files from the desktop.",
             "locations": ["src/pane/pane.scenario.tsx"],
@@ -6372,6 +6377,11 @@
             "locations": ["src/board/board.scenario.tsx"],
             "translation": "Un piano di lancio in tre colonne, schede e colonne spostate con puntatore, tocco e tasti."
         },
+        "3fl2npfabbhuq": {
+            "source": "A search for a project, its list empty until projects are found.",
+            "locations": ["src/object-picker/object-picker.scenario.tsx"],
+            "translation": "Una ricerca di un progetto, con l'elenco vuoto finché non si trovano progetti."
+        },
         "3fnd35ftutz6s": {
             "source": "Contain",
             "context": "option",
@@ -7237,7 +7247,10 @@
                 "one {{Project}}",
                 "* {{Projects}}"
             ],
-            "locations": ["src/object-header/object-header.scenario.tsx"],
+            "locations": [
+                "src/object-header/object-header.scenario.tsx",
+                "src/object-picker/object-picker.scenario.tsx"
+            ],
             "translation": ".input {$count :number} .match $count one {{Progetto}} * {{Progetti}}"
         },
         "3t05or9terlts": {
@@ -8978,7 +8991,10 @@
         "plqdzfocykzo": {
             "source": "Name",
             "context": "label",
-            "locations": ["src/object-header/object-header.scenario.tsx"],
+            "locations": [
+                "src/object-header/object-header.scenario.tsx",
+                "src/object-picker/object-picker.scenario.tsx"
+            ],
             "translation": "Nome"
         },
         "pys3xd1l5xq4": {

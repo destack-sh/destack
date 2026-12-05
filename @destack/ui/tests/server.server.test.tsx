@@ -93,11 +93,11 @@ test("render sidebar and toaster", async () => {
     // the server renders the defaults with their hydration keys: an expanded sidebar on a wide screen and an empty stack
     expect(html.replaceAll(CLASS_ATTRIBUTE, "").replaceAll(ICON_BODY, "$1$2")).toBe(
         '<div _hk=005040 data-slot="sidebar-wrapper">' +
-            '<div _hk=00504140 data-slot="sidebar" id="000" data-open data-variant="sidebar" data-side="left"><div _hk=00504141>' +
-            '<div _hk=0050414240 data-slot="sidebar-content">Notebooks</div></div></div>' +
-            '<button _hk=00504a50 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="000" aria-expanded="true" data-slot="sidebar-trigger">' +
-            '<svg _hk=00504a51 viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
-            '<section _hk=00504k1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
+            '<div _hk=00504240 data-slot="sidebar" id="000" data-open data-variant="sidebar" data-side="left"><div _hk=00504241>' +
+            '<div _hk=0050424240 data-slot="sidebar-content">Notebooks</div></div></div>' +
+            '<button _hk=00504c50 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="000" aria-expanded="true" data-slot="sidebar-trigger">' +
+            '<svg _hk=00504c52 viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
+            '<section _hk=00504n1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );
 });
