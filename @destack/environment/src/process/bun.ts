@@ -1,6 +1,7 @@
 import { ProcessError } from "./error.ts";
 import { closeSync, openSync, writeSync } from "node:fs";
 import { availableParallelism } from "node:os";
+import { isatty } from "node:tty";
 import { createRequire } from "node:module";
 import type * as ffi from "bun:ffi";
 import { nth } from "@destack/schema";
@@ -20,6 +21,9 @@ import {
     type StandardStream,
     Subprocess,
 } from "./process.ts";
+
+/** The file descriptor of standard input, as POSIX fixes it. */
+const STDIN = 0;
 
 /** The file descriptor of standard output, as POSIX fixes it. */
 const STDOUT = 1;
@@ -79,7 +83,8 @@ export class BunProcess implements Process {
     get stdin(): Input {
         this.#stdin ??= {
             readable: Bun.stdin.stream(),
-            isTerminal: process.stdin.isTTY,
+            // ask the descriptor, as Node's isTTY is absent off a terminal
+            isTerminal: isatty(STDIN),
             setRawMode: (isRaw) => {
                 // switch a terminal's mode, refusing a pipe, which has none
                 if (!process.stdin.isTTY) {
@@ -497,7 +502,8 @@ export class BunProcess implements Process {
             writeSync: (chunk) => {
                 writeSync(descriptor, typeof chunk === "string" ? Buffer.from(chunk) : chunk);
             },
-            isTerminal: stream.isTTY,
+            // ask the descriptor, as Node's isTTY is absent off a terminal
+            isTerminal: isatty(descriptor),
             get columns() {
                 return stream.isTTY ? stream.columns : undefined;
             },
