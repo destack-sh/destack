@@ -223,7 +223,7 @@ export class Follower implements Audience {
         return this.#authorization.access.scopes[0];
     }
 
-    /** Match a superset of the rows of a table the caller may list, which `visible` decides. */
+    /** Match the rows of a table the caller may list, which `visible` decides unless exact. */
     async candidates(table: Table, permission?: string): Promise<SQL> {
         // leave the journal and the replicas' records to their queries, and match no rows of a table no type here lists
         const listed = this.#listed(table, permission);
@@ -238,13 +238,20 @@ export class Follower implements Audience {
         }
 
         // match the candidates of the query's permission
-        return this.#authorization.candidates(listed.object, listed.listing, listed.required);
+        return await this.#authorization.candidates(listed.object, listed.listing, listed.required);
+    }
+
+    /** Report whether the candidates match exactly, as for the journal and unlisted tables. */
+    isExact(table: Table, permission?: string): boolean {
+        const listed = this.#listed(table, permission);
+
+        return listed === "query" || listed === "none";
     }
 
     /** Match exactly the rows of a table the caller may list, for reads of related rows. */
-    async readable(table: Table, permission?: string): Promise<SQL> {
+    async readable(table: Table): Promise<SQL> {
         // leave the journal and the replicas' records to their queries, and match no rows of a table no type here lists
-        const listed = this.#listed(table, permission);
+        const listed = this.#listed(table);
         if (listed === "query") {
             return sql`true`;
         } else if (listed === "none") {
