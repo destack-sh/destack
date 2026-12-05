@@ -44,7 +44,7 @@ import type { CallInput } from "../method/index.ts";
 import type { ConditionOf } from "../query/index.ts";
 import type { ObjectType } from "../object/index.ts";
 import { definePackage } from "./package.ts";
-import { archivable, controlled, nested, recoverable } from "../index.ts";
+import { archivable, controlled, nested, presentable, recoverable } from "../index.ts";
 
 /** The declaring package. */
 const notes = PackageVersion.parse({
@@ -1000,6 +1000,30 @@ test("offer field setters", () => {
         ],
         method: "edit",
     });
+});
+
+test("offer icon and cover setters", () => {
+    // present a board with an image icon, a color and a cover, edited by one update
+    const board = defineObject(
+        {
+            name: "board",
+            plural: "boards",
+            title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+            scope: device,
+            fields: { name: field.string(schema.string()) },
+            access: { permissions: { update: none() } },
+            traits: [presentable({ icon: { accept: ["image/*"] }, color: true, cover: {} })],
+        },
+        (method) => ({ edit: method.update("update") }),
+    );
+
+    // set the icon and the cover as people set the name and the color
+    expect(board.setters().map(({ name }) => name)).toEqual([
+        "board.setName",
+        "board.setIcon",
+        "board.setColor",
+        "board.setCover",
+    ]);
 });
 
 test("offer setters of a replicated type", () => {

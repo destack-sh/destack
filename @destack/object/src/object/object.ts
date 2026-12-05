@@ -2284,12 +2284,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             (name) => this.method(name).kind === "update" && this.#isClientMethod(name),
         );
 
+        // take the fields the presentation stores an icon or a cover in, which people set too
+        const { icon, cover } = this.presentation;
+        const presented = new Set([
+            cover?.field,
+            icon !== undefined && "field" in icon ? icon.field : undefined,
+        ]);
+
         // keep each input whose field people set, at the first update taking it
         const settable = new Map<string, string>();
         for (const method of updates) {
             for (const { name } of this.inputs(method)) {
                 const type = this.#fieldOf(name)?.type;
-                if (type !== undefined && SET_TYPES.has(type) && !settable.has(name)) {
+                const isSet = type !== undefined && (SET_TYPES.has(type) || presented.has(name));
+                if (isSet && !settable.has(name)) {
                     settable.set(name, method);
                 }
             }
