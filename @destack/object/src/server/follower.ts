@@ -194,11 +194,10 @@ export class Follower implements Audience {
         // read the scopes' chains at once
         const chains = await Scope.chains(store.database.snapshot(), via);
 
-        return via.map((id) => {
-            // read the scope's object, refusing an unknown scope
-            const links = chains.get(id) ?? [];
-            const scope = links[0]?.object;
-            if (scope === undefined) {
+        return [...chains].map(([id, links]) => {
+            // refuse an unknown scope
+            const [{ object: scope }] = links;
+            if (scope.id !== id) {
                 throw SyncError.of("SCOPE_NOT_FOUND", `scope '${id}' not found`);
             }
 
