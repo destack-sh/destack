@@ -443,18 +443,20 @@ export class DatabaseConnection<
             .map(([name]) => name)
             .toSorted();
 
-        // skip a declaration the manager applied last with the same tables left to others
+        // stamp the declaration in its built key order, as a reordering only plans once more
         const stamp = await scope.span("destack.database.stamp", {}, () =>
-            Digest.json(
-                {
+            Digest.of(
+                JSON.stringify({
                     declared,
                     states,
                     ...(left.length === 0 ? {} : { left }),
                     ...(purged.length === 0 ? {} : { purged }),
-                },
+                }),
                 this.state.environment.crypto,
             ),
         );
+
+        // skip a declaration the manager applied last with the same tables left to others
         const stamped = await readStamp(this, manager, existing);
         if (stamped.kind === "stamped" && stamped.digest === stamp) {
             // declare the tables, reading which of them the applied states replicate when it declares replicas
