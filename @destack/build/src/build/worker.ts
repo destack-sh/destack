@@ -435,7 +435,7 @@ export class CompilerWorker {
 
         // write the manifest
         const source = opened.primary.packageJson.package;
-        const requires = PackageJson.ranges(opened.packageJson);
+        const requires = CompilerWorker.#requires(opened.packageJson, compiled.outputs);
         const described = DeclarationGraph.describe(
             source,
             declarations.map((declaration) => declaration.description),
@@ -844,7 +844,10 @@ export class CompilerWorker {
         transformer: ModuleTransformer,
         mode: BundleMode,
     ): Promise<{
-        outputs: Map<string, Pick<OutputBuild, "output" | "inspection" | "npm" | "effectful">>;
+        outputs: Map<
+            string,
+            Pick<OutputBuild, "output" | "inspection" | "destack" | "npm" | "effectful">
+        >;
         sourceMaps: SourceMapReference[];
     }> {
         // compile every output at once
@@ -874,12 +877,32 @@ export class CompilerWorker {
         return { outputs, sourceMaps };
     }
 
+    /** Read the declared ranges of the packages the shipped outputs import from outside them. */
+    static #requires(
+        packageJson: PackageJson,
+        outputs: ReadonlyMap<string, Pick<OutputBuild, "destack" | "npm">>,
+    ): Record<string, string> {
+        // take the imports of every output but the prerender one, which never ships
+        const imported = new Set(
+            [...outputs].flatMap(([name, output]) =>
+                name === PRERENDER_OUTPUT ? [] : [...output.destack, ...output.npm],
+            ),
+        );
+
+        // keep their ranges, leaving the workspace libraries the outputs compile in
+        return Object.fromEntries(
+            Object.entries(PackageJson.ranges(packageJson)).filter(([name]) => imported.has(name)),
+        );
+    }
+
     /** Compile a module output with the extensions' plugins and write its files. */
     #module(
         name: string,
         output: ModuleOptions,
         context: CompileContext,
-    ): Promise<Pick<OutputBuild, "output" | "inspection" | "npm" | "effectful" | "sourceMaps">> {
+    ): Promise<
+        Pick<OutputBuild, "output" | "inspection" | "destack" | "npm" | "effectful" | "sourceMaps">
+    > {
         const attributes = {
             "destack.package.directory": context.options.directory,
             "destack.compiler.output": name,
@@ -896,7 +919,9 @@ export class CompilerWorker {
         name: string,
         output: ModuleOptions,
         context: CompileContext,
-    ): Promise<Pick<OutputBuild, "output" | "inspection" | "npm" | "effectful" | "sourceMaps">> {
+    ): Promise<
+        Pick<OutputBuild, "output" | "inspection" | "destack" | "npm" | "effectful" | "sourceMaps">
+    > {
         // compile the output, kept warm in development, and write its files
         const { options, files } = context;
         const compilation =

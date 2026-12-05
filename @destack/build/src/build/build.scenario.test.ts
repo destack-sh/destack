@@ -309,6 +309,24 @@ test("build members once", async () => {
     });
 });
 
+test("require only the packages the outputs import", async () => {
+    // lay out a library declaring left-pad, which none of its modules imports
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { workspace, library: libraryDirectory, application } = await layOut(environment);
+    await installLeftPad(workspace, libraryDirectory, environment.files);
+    await using store = await LocalBuildStore.temporary(environment);
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+
+    // build the library as the application's member
+    const opened = await (await Workspace.open(application, compilers)).package();
+    const inputs = await opened.storeDependencies({});
+    const built = present(inputs[LIBRARY], "the library member");
+
+    // leave left-pad out, as no running module asks for it
+    expect((await store.get(built.manifest)).requires).toEqual({});
+});
+
 test("refuse stale caches", async () => {
     // commit the workspace, open it, then edit a committed library file
     await using simulation = testSimulation();
