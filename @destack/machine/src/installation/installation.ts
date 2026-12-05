@@ -297,7 +297,7 @@ async function stored(
 function planController(options: InstallationOptions): ObjectController<typeof installation> {
     return {
         name: "plan",
-        reads: planWatches(),
+        reads: planWatches(options.binder.targets()),
         // report on no installation, as its deploy records it synced once its revision applies
         // NOTE #Cleanup: an empty report only turns off the default one on the planned rows
         reports: { object: installation, identifiers: () => [] },
@@ -460,10 +460,18 @@ const PLANNED_SPACES: Relation = {
 };
 
 /** List what an installation's plan reads: its spec, what it follows and its space's limits. */
-function planWatches(): ObjectWatch[] {
+function planWatches(targets: readonly ObjectType[]): ObjectWatch[] {
     return [
         // the installation once its spec changes, or it is uninstalled
         { table: installation.table, fields: ["generation", "deletedAt"] },
+        // the installation once a record it declares arrives, which its next revision binds
+        ...targets
+            .filter((object) => !object.same(installation))
+            .map((object): ObjectWatch => ({
+                table: object.table,
+                fields: ["managerInstallationId"],
+                on: { id: "managerInstallationId" },
+            })),
         // the installations following a channel once it moves to another release
         {
             table: channel.table,

@@ -176,6 +176,7 @@ import { SpaceTransfer } from "../transfer/transfer.ts";
 import { stopInstances } from "../deployment/deployment.ts";
 import { Approval } from "../installation/approval.ts";
 import { InstallationController } from "../installation/controller.ts";
+import type { Binder } from "../resource/binding.ts";
 import type { SpaceRole } from "./placement.ts";
 import type { OtlpSignal } from "@destack/telemetry/otlp";
 import { Gateway } from "../gateway/index.ts";
@@ -303,7 +304,7 @@ export interface SpaceStart {
     /** The graphs of the space's builds, served as external objects. */
     readonly external: ExternalStorage;
     /** The start's own controllers: the space's reconcile and a rated primary's meter. */
-    readonly controllers: readonly ((store: ObjectStore) => Controller)[];
+    readonly controllers: readonly ((store: ObjectStore, binder: Binder) => Controller)[];
     /** The start's own cursors, such as a rated primary's readings. */
     readonly cursors: readonly ((store: ObjectStore) => Cursor)[];
     /** The installations a primary serves at the start, from the machine's builds. */
@@ -534,7 +535,7 @@ export class Space {
                     },
                     external: volume.graphs(this.builds),
                     controllers: [
-                        (store) => this.controller(store),
+                        (store, binder) => this.controller(store, binder),
                         () => this.builds.cache.controller(),
                         ...(isMetered
                             ? [
@@ -1451,20 +1452,15 @@ export class Space {
     }
 
     /** Build the controller applying the space's installations at each start and change of them. */
-    controller(store: ObjectStore): Controller<typeof Scope.table> {
-        // watch the resources this machine provides the space, whose readiness deploys wait for
-        const resources = this.#provided().map((object) => ({
-            table: object.table,
-            fields: [
-                "reference",
-                "appliedStates",
-                "drainingStates",
-                "plan",
-                "syncedGeneration",
-                "managerInstallationId",
-                "detachedAt",
-            ],
-        }));
+    controller(store: ObjectStore, binder: Binder): Controller<typeof Scope.table> {
+        // watch every type a binding targets, whose readiness its kind reads alone
+        const resources = binder
+            .targets()
+            .filter((object) => !object.same(installation))
+            .map((object) => ({
+                table: object.table,
+                fields: Object.keys(object.table[TABLE].logged),
+            }));
 
         return {
             name: "destack.space.apply",

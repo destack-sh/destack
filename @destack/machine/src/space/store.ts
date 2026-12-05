@@ -251,7 +251,7 @@ function spaceControl(
             ...(isPrimary ? providers.flatMap((provider) => provider.controllers ?? []) : []),
             ...(isPrimary ? binder.drains(store) : []),
             ...(isStandby ? [SpaceTransfer.controller(transfers, store)] : []),
-            ...start.controllers.map((controller) => controller(store)),
+            ...start.controllers.map((controller) => controller(store, binder)),
         ],
         projections: isPrimary
             ? [
