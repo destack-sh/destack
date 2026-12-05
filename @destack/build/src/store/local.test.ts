@@ -692,6 +692,26 @@ test("reopen realized trees in a moved store", async () => {
     }).toEqual({ isMoved: true, isPresent: true });
 });
 
+test("keep realized trees across a prune", async () => {
+    // realize an app's tree, then prune the store
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.realPath(await files.makeTemporaryDirectory("test-store-"));
+    await using store = await LocalBuildStore.open(directory, environment);
+    const root = await store.put(await written("export const app = 1;", crypto, ANSWER));
+    await store.tree(BuildImage.of(root, { [root]: {} }), "bun", new Map());
+    const before = await files.readDirectory(store.realized);
+    await store.prune();
+
+    // keep the one record, as its directories still stand
+    const after = await files.readDirectory(store.realized);
+    expect({ records: before.length, kept: after.map((entry) => entry.name) }).toEqual({
+        records: 1,
+        kept: before.map((entry) => entry.name),
+    });
+});
+
 test("share between opens", async () => {
     // open the store twice at once, as two test processes do
     await using simulation = testSimulation();

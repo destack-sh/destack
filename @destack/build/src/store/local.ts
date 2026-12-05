@@ -941,7 +941,9 @@ export class LocalBuildStore
                 ? RealizedTree.parse(JSON.parse(await files.readTextFile(path)))
                 : {};
             const isWhole = await Promise.all(
-                Object.values(directories).map((directory) => files.exists(directory)),
+                Object.values(directories).map((directory) =>
+                    files.exists(resolve(this.directory, directory)),
+                ),
             );
             if (!name.endsWith(".json") || isWhole.includes(false)) {
                 await files.remove(path, { force: true });
