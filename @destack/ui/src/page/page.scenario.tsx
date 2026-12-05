@@ -4,7 +4,16 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, weight } from "@destack/theme/tokens.stylex";
 import { Header, HeaderTitle } from "../header/index.ts";
-import { Page, PageAside, PageMain } from "./page.tsx";
+import { Glyph } from "../glyph/index.ts";
+import {
+    Page,
+    PageAside,
+    PageDescription,
+    PageHeader,
+    PageIcon,
+    PageMain,
+    PageTitle,
+} from "./page.tsx";
 
 /** The styles of the example: a framed screen, its title and its muted labels. */
 const styles = style.create({
@@ -50,6 +59,32 @@ export const pageIssue = defineScenario({
                         <p>Ada</p>
                     </section>
                 </PageAside>
+            </Page>
+        </div>
+    ),
+});
+
+/** A project's page head: its icon, its name and what it delivers. */
+export const pageHeader = defineScenario({
+    of: PageHeader,
+    name: "header",
+    description: t`A project's page head with its icon, its name and what it delivers.`,
+    layout: "fullscreen",
+    render: (properties) => (
+        <div {...style.attrs(text.sm, styles.screen)}>
+            <Page>
+                <PageMain>
+                    <PageHeader {...properties}>
+                        <PageIcon>
+                            <Glyph glyph={{ icon: "rocket" }} size="xl" />
+                        </PageIcon>
+                        <PageTitle>Launch the new site</PageTitle>
+                        <PageDescription>
+                            Move the docs, the blog and the pricing page to the new design by
+                            spring.
+                        </PageDescription>
+                    </PageHeader>
+                </PageMain>
             </Page>
         </div>
     ),

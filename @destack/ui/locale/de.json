@@ -368,6 +368,12 @@
             "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Tabs auswählen, während die Pfeiltasten den Fokus bewegen, deaktivierte überspringend und umlaufend."
         },
+        "15brj17vjgmld": {
+            "source": "Summary",
+            "context": "label",
+            "locations": ["src/object-header/object-header.scenario.tsx"],
+            "translation": "Zusammenfassung"
+        },
         "15d9vdd6a3b3g": {
             "source": "Assignee",
             "context": "label",
@@ -489,7 +495,7 @@
         "17k5u9sylew4m": {
             "source": "Icon",
             "context": "label",
-            "locations": ["src/value-field/glyph.tsx"],
+            "locations": ["src/glyph-picker/glyph-picker.tsx"],
             "translation": "Symbol"
         },
         "17mzqepdfdkq6": {
@@ -657,6 +663,12 @@
             "context": "label",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Spuren"
+        },
+        "1atqpkxdgk5zx": {
+            "source": "Add a description…",
+            "context": "label",
+            "locations": ["src/object-header/object-header.tsx"],
+            "translation": "Beschreibung hinzufügen…"
         },
         "1aw48k88061g2": {
             "source": "An error's details beside their labels, to read out to support.",
@@ -855,6 +867,11 @@
             "source": "Move the focus between an accordion's triggers with the arrow keys, Home and End, skipping a disabled one and wrapping.",
             "locations": ["src/accordion/accordion.scenario.tsx"],
             "translation": "Den Fokus mit Pfeiltasten, Pos1 und Ende zwischen den Auslösern eines Akkordeons bewegen, einen deaktivierten überspringend und umlaufend."
+        },
+        "1da7jnn4x2mem": {
+            "source": "A project's page head with its icon, its name and what it delivers.",
+            "locations": ["src/page/page.scenario.tsx"],
+            "translation": "Der Seitenkopf eines Projekts mit Symbol, Namen und dem, was es liefert."
         },
         "1dc7qwoy0bgth": {
             "source": "A notebook form whose name field reports an error until it has a value.",
@@ -1199,6 +1216,11 @@
             "source": "Where it stands beside the message, as under a bubble's tail.",
             "locations": ["src/message/message.tsx"],
             "translation": "Wo es neben der Nachricht steht, etwa unter dem Ende einer Blase."
+        },
+        "1hfdhaqs0m04q": {
+            "source": "Show a project's head, then open its icon's picker on the icons.",
+            "locations": ["src/object-header/object-header.browser.scenario.tsx"],
+            "translation": "Den Kopf eines Projekts zeigen, dann die Auswahl seines Symbols bei den Symbolen öffnen."
         },
         "1hg7uq8odxcvc": {
             "source": "Feed",
@@ -2505,7 +2527,7 @@
         "1yrhagg32cb5q": {
             "source": "Upload",
             "context": "title",
-            "locations": ["src/value-field/glyph.tsx"],
+            "locations": ["src/glyph-picker/glyph-picker.tsx"],
             "translation": "Hochladen"
         },
         "1yv62selmh5py": {
@@ -3917,7 +3939,7 @@
         "2gp5ulvs2elgv": {
             "source": "Emoji",
             "context": "title",
-            "locations": ["src/emoji-picker/emoji-picker.tsx", "src/value-field/glyph.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.tsx", "src/glyph-picker/glyph-picker.tsx"],
             "translation": "Emoji"
         },
         "2grp9sx7x1mko": {
@@ -6540,6 +6562,11 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Emoji suchen"
         },
+        "3iou5gm24ve13": {
+            "source": "A project's head, its icon, name and summary each set in place.",
+            "locations": ["src/object-header/object-header.scenario.tsx"],
+            "translation": "Der Kopf eines Projekts, sein Symbol, Name und seine Zusammenfassung, jeweils direkt änderbar."
+        },
         "3ipfimnoulopg": {
             "source": "Bottom center",
             "context": "option",
@@ -7195,6 +7222,16 @@
             "source": "The smallest unit written, below which it is now.",
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Die kleinste geschriebene Einheit, darunter heißt es jetzt."
+        },
+        "3sxcx2d9je172": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Project}}",
+                "* {{Projects}}"
+            ],
+            "locations": ["src/object-header/object-header.scenario.tsx"],
+            "translation": ".input {$count :number} .match $count one {{Projekt}} * {{Projekte}}"
         },
         "3t05or9terlts": {
             "source": "A toggle in a toolbar, framed so its edge shows while it is off.",
@@ -8109,7 +8146,7 @@
         "dl7oalambhnv": {
             "source": "Icons",
             "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx", "src/value-field/glyph.tsx"],
+            "locations": ["src/glyph-picker/glyph-picker.tsx", "src/icon-picker/icon-picker.tsx"],
             "translation": "Symbole"
         },
         "dqx95w7y3d7": {
@@ -8935,6 +8972,12 @@
             "context": "action",
             "locations": ["src/motion-field/stage.tsx"],
             "translation": "Erneut abspielen"
+        },
+        "plqdzfocykzo": {
+            "source": "Name",
+            "context": "label",
+            "locations": ["src/object-header/object-header.scenario.tsx"],
+            "translation": "Name"
         },
         "pys3xd1l5xq4": {
             "source": "A note's tags in a row that wraps at narrow widths.",

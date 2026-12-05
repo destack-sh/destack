@@ -1,6 +1,7 @@
 import * as style from "@destack/style";
-import { color, space, stroke, width } from "@destack/theme/tokens.stylex";
-import type { JSX } from "@destack/view";
+import { text } from "@destack/theme/text";
+import { color, radius, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
+import { type JSX, omit } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a page and its parts. */
@@ -42,6 +43,37 @@ const styles = style.create({
         borderInlineStartStyle: "solid",
         borderInlineStartColor: color.border,
     },
+    // stack the cover, icon, title and description, as a document's head does
+    header: {
+        display: "grid",
+        gap: space[3],
+    },
+    // draw a banner as wide as the header, as tall as a third of the screen as documents do
+    cover: {
+        display: "block",
+        width: "100%",
+        height: "30vh",
+        objectFit: "cover",
+        borderRadius: radius[3],
+    },
+    focus: (focus: number) => ({
+        objectPosition: `center ${String(focus * 100)}%`,
+    }),
+    // keep the icon at its own size, as a grid would stretch it
+    icon: {
+        display: "flex",
+        justifySelf: "start",
+    },
+    title: {
+        margin: 0,
+        fontWeight: weight.semibold,
+    },
+    description: {
+        margin: 0,
+        maxWidth: width.page,
+        whiteSpace: "pre-wrap",
+        color: color.mutedForeground,
+    },
 });
 
 /** The properties of a page's part, its native element's attributes included. */
@@ -68,4 +100,51 @@ export function PageMain(properties: PageElementProperties<HTMLDivElement>): JSX
 /** Render the column beside a page's main content, such as the properties of its object. */
 export function PageAside(properties: PageElementProperties): JSX.Element {
     return renderElement("aside", "page-aside", properties, styles.aside);
+}
+
+/** Render a page's head: its cover, icon, title and description, in that order. */
+export function PageHeader(properties: PageElementProperties): JSX.Element {
+    return renderElement("header", "page-header", properties, styles.header);
+}
+
+/** The properties of a page's cover: its image and the point it centres on. */
+export type PageCoverProperties = Omit<JSX.ImgHTMLAttributes<HTMLImageElement>, "class" | "src"> &
+    ElementProperties & {
+        /** The address of the image. */
+        readonly source: string;
+        /** The point the banner centres on, from 0 at the top to 1 at the bottom. */
+        readonly focus: number;
+    };
+
+/** Render a page's cover, a banner of its image. */
+export function PageCover(properties: PageCoverProperties): JSX.Element {
+    const rest = omit(properties, "source", "focus");
+
+    return renderElement(
+        "img",
+        "page-cover",
+        rest,
+        () => [styles.cover, styles.focus(properties.focus)],
+        {
+            get src() {
+                return properties.source;
+            },
+            alt: "",
+        },
+    );
+}
+
+/** Render a page's icon, such as its object's glyph or the picker that changes it. */
+export function PageIcon(properties: PageElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "page-icon", properties, styles.icon);
+}
+
+/** Render a page's title, its one top heading. */
+export function PageTitle(properties: PageElementProperties<HTMLHeadingElement>): JSX.Element {
+    return renderElement("h1", "page-title", properties, [text["2xl"], styles.title]);
+}
+
+/** Render what a page is about, under its title. */
+export function PageDescription(properties: PageElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "page-description", properties, styles.description);
 }

@@ -156,6 +156,7 @@
         "./object-list": "./src/object-list/index.ts",
         "./object-list.stylex": "./src/object-list/object-list.stylex.ts",
         "./object-display": "./src/object-display/index.ts",
+        "./object-header": "./src/object-header/index.ts",
         "./object-properties": "./src/object-properties/index.ts",
         "./object-table": "./src/object-table/index.ts",
         "./icon": "./src/icon/index.ts",
