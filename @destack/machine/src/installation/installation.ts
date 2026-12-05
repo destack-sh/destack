@@ -226,12 +226,26 @@ export function implementInstallations(options: InstallationOptions) {
 
                 return stored(call);
             },
-            declare: (call) =>
-                call.update(
-                    call.input.outcome === "served"
-                        ? { declarations: call.input.declarations, failure: null }
-                        : { declarations: null, failure: call.input.failure },
-                ),
+            declare: async (call) => {
+                // record what the checkout's server declares, which reconciles the installation again
+                const { input } = call;
+                const updated = await call.update(
+                    input.outcome === "served"
+                        ? { declarations: input.declarations, failure: null }
+                        : { declarations: null, failure: input.failure },
+                );
+
+                // judge its failure as this method's reason, or clear it once the server serves
+                await call.observe(
+                    installation,
+                    updated,
+                    input.outcome === "served"
+                        ? { reason: null, message: "" }
+                        : { reason: "CheckoutFailed", message: input.failure.message },
+                );
+
+                return stored(call);
+            },
             follow: (call) => call.update({ hostImage: call.input.hostImage }),
             approve: async (call) => {
                 // accept each plan waiting as the approver reviewed them
