@@ -67,7 +67,13 @@ import { Session } from "@destack/account/client";
 import { ObjectType, type Package, PackageMount, SpaceMount } from "@destack/object";
 import { ObjectStore, type PackageImplementation } from "@destack/object/server";
 import { BunSqliteDatabaseHost, connectBunSqlite } from "@destack/db/bun";
-import { graph, PackageVersion, PackageId, type PackageRelease } from "@destack/package";
+import {
+    Distribution,
+    graph,
+    PackageVersion,
+    PackageId,
+    type PackageRelease,
+} from "@destack/package";
 import settingPackage from "@destack/setting/package";
 import { describeSetting } from "@destack/setting/inspect";
 import { buildRetention } from "@destack/installation/setting";
@@ -1157,6 +1163,17 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 release,
             ]),
         );
+
+        // ship the empty Home beside the builtins
+        const home = {
+            package: BuildManifest.package(releases.home.manifest),
+            image: releases.homeImage,
+        };
+        const distribution = new Distribution(
+            [home, ...builtins.values()],
+            new Set(builtins.keys()),
+        );
+
         // read the machine's row at the universe, which says how it enrolled
         const enrolledAs = async () =>
             (
@@ -1238,14 +1255,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                             machine.distribution.builtins.get(server.package.id)?.image === image,
                     ),
                 views: async () => undefined,
-                builtins: world.machines.get(test.id)?.distribution.builtins ?? builtins,
-                releases: [
-                    {
-                        package: BuildManifest.package(releases.home.manifest),
-                        image: releases.homeImage,
-                    },
-                    ...servers,
-                ],
+                distribution,
                 endpoint:
                     options.origin ?? (await test.directory.answering(test.id, test.clock.now())),
                 destack: changed.destack ?? { oldest: DESTACK_VERSION, newest: DESTACK_VERSION },
@@ -1385,13 +1395,10 @@ export class TestSpace implements AsyncDisposable, TestScope {
         });
         await gateway.serve(machine);
 
-        // store and link the builds the space ships on a machine that started without them
+        // refuse a space whose servers the world's running machine does not ship
         for (const build of withForge.builtins ?? []) {
-            const released = BuildManifest.package(build.manifest);
-            if (machine.distribution.builtins.get(released.id) === undefined) {
-                const { image } = await imageBuild(machine.builds, build, []);
-                machine.link({ package: released, image });
-            }
+            const { id } = BuildManifest.package(build.manifest);
+            present(machine.distribution.builtins.get(id), `the world machine's builtin '${id}'`);
         }
 
         // hold the fixture, closed with its lifetime
@@ -1751,13 +1758,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const { version: row } = await this.machine.select(packageId, source);
 
         return present(row, `the release ${version} of ${packageId}`);
-    }
-
-    /** Link a build as its package's release on the machine, as a newer distribution does. */
-    async link(build: BuildReader): Promise<void> {
-        // store the build in the machine's builds, then link its image there
-        const { image } = await imageBuild(this.machine.builds, build, []);
-        this.machine.link({ package: BuildManifest.package(build.manifest), image });
     }
 
     /** Wait until the machine serves the space live, refusing the failures its servers report. */

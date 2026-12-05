@@ -46,7 +46,6 @@ import {
     WebSocketUpgrade,
 } from "@destack/environment";
 import { Release, packageObject, release } from "@destack/registry/object";
-import { Distribution } from "./distribution.ts";
 import registryPackage from "@destack/registry/package";
 import { RegistryError } from "@destack/registry/error";
 import { NPM_PREFIX_HEADER, NpmMirror } from "@destack/registry/npm";
@@ -77,7 +76,8 @@ import {
     Health,
     type Voucher,
 } from "@destack/object/server";
-import { PackageId, PackageName, PackageRelease } from "@destack/package";
+import { Distribution, PackageId, PackageName, PackageRelease } from "@destack/package";
+import { InstallationError } from "@destack/installation/error";
 import {
     TUNNEL_PATH,
     TUNNEL_TOKEN_LIFETIME_MILLISECONDS,
@@ -179,8 +179,6 @@ export type MachineOptions = Pick<
     readonly instances: SocketDelivery | undefined;
     /** Open the memory of the instances this machine runs in its process, by partition. */
     readonly memory?: (partition: string | undefined) => EphemeralHost;
-    /** The releases the machine runs in its own process and provides its apps, by package. */
-    readonly builtins: ReadonlyMap<PackageId, PackageRelease>;
     /** Read the machine's enrollment, through a controller's view when given. */
     readonly enrollment: (view?: Pick<Snapshot, "read">) => Promise<MachineEnrollment | undefined>;
     /** Serve the machine's own partition while it serves, absent for a machine without one. */
@@ -189,8 +187,8 @@ export type MachineOptions = Pick<
     readonly describe: () => Promise<
         Omit<MethodInput<typeof accountObject.machine, "report">, "id" | "version" | "runtimes">
     >;
-    /** Every release the machine ships, whose manifests its registry answers before any forge's. */
-    readonly releases: readonly PackageRelease[];
+    /** The releases the machine ships, whose manifests its registry answers before any forge's. */
+    readonly distribution: Distribution;
     /** The Destack versions whose releases the machine runs: the oldest it supports and its own. */
     readonly destack: VersionRange;
     /** The relay a personal machine tunnels through while enrolled, absent for none. */
@@ -375,7 +373,7 @@ export class Machine {
         this.server = options.server;
         this.views = options.views;
         this.memory = options.memory;
-        this.distribution = new Distribution(options.releases, options.builtins);
+        this.distribution = options.distribution;
         this.#mirror = new NpmMirror(
             options.builds.cache,
             (request) => this.send(request),
@@ -474,14 +472,22 @@ export class Machine {
         );
     }
 
-    /** Open the build of the distribution's release of a package, its builtin first. */
-    async build(packageId: PackageId): Promise<BuildReader> {
-        const found = present(
-            this.distribution.release(packageId),
-            `the distribution's release of '${packageId}'`,
-        );
+    /** Read the distribution's release of a package, refusing a package it ships none of. */
+    require(packageId: PackageId): PackageRelease {
+        const found = this.distribution.release(packageId);
+        if (found === undefined) {
+            throw InstallationError.of(
+                "TARGET_BLOCKED",
+                `cannot follow the distribution's release of '${packageId}': not provided by this machine`,
+            );
+        }
 
-        return await this.builds.root(found.image);
+        return found;
+    }
+
+    /** Open the build of the distribution's release of a package. */
+    async build(packageId: PackageId): Promise<BuildReader> {
+        return await this.builds.root(this.require(packageId).image);
     }
 
     /** Resolve a release's image: the distribution's first, else at its publisher's forge. */
@@ -723,13 +729,6 @@ export class Machine {
         );
 
         return found === undefined ? undefined : release.reference(found.scope, found.id);
-    }
-
-    /** Link a package's release in place of the earlier one, reading the builtin images anew. */
-    link(replacement: PackageRelease): void {
-        this.distribution.link(replacement);
-        this.#builtinImages = undefined;
-        this.#provides = undefined;
     }
 
     /** Follow the directory, the identities and a machine's own placements from the universe. */

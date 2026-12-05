@@ -17,7 +17,7 @@ import { checkout } from "./checkout/index.ts";
 import { defineDatabase, TABLE } from "@destack/db";
 import { BUILD_STORE_TABLES } from "@destack/build/store";
 import { join } from "node:path";
-import { Distribution, DISTRIBUTION_DIRECTORY } from "@destack/update";
+import { Install, DISTRIBUTION_DIRECTORY } from "@destack/update";
 import { Toolchain } from "@destack/check/toolchain";
 import { distribution } from "@destack/update/object";
 import { MachineKey } from "@destack/account/client";
@@ -310,8 +310,8 @@ export class Computer implements AsyncDisposable {
 
                 // read the releases the distribution ships on the host, its builtins linked to the servers the machine loads
                 const platform = DistributionPlatform.of(options.environment.host);
-                const releases = DistributionManifest.releases(options.manifest, platform);
-                const builtins = DistributionManifest.builtins(options.manifest, platform);
+                const releases = DistributionManifest.distribution(options.manifest, platform);
+                const { builtins } = releases;
 
                 // run at the Destack version the distribution ships the machine at, as a deployed machine does
                 const shipped = present(
@@ -427,8 +427,7 @@ export class Computer implements AsyncDisposable {
                     alarm: undefined,
                     server: (image) => processes.server(image),
                     views: (image) => processes.views(image),
-                    builtins,
-                    releases,
+                    distribution: releases,
                     endpoint,
                     destack: { oldest: OLDEST_DESTACK, newest: shipped.package.version },
                     ...(options.relay === undefined
@@ -1078,7 +1077,7 @@ export class Computer implements AsyncDisposable {
         // ship the distribution the environment names, else the one in a release's resources
         const { executable, runtime } = host.process;
         const standalone = runtime.isStandalone
-            ? join(Distribution.resources(executable), DISTRIBUTION_DIRECTORY)
+            ? join(Install.resources(executable), DISTRIBUTION_DIRECTORY)
             : undefined;
         const resources = environment["DESTACK_DISTRIBUTION"] ?? standalone;
         if (resources === undefined) {

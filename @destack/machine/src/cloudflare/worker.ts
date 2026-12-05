@@ -552,8 +552,7 @@ export class PartitionObject {
             // run in process the servers the deploy bundled with the machine
             server: (image) => Promise.resolve(bundle.server(image)),
             views: (image) => Promise.resolve(bundle.views(image)),
-            builtins: DistributionManifest.builtins(bundled, "workerd"),
-            releases: DistributionManifest.releases(bundled, "workerd"),
+            distribution: DistributionManifest.distribution(bundled, "workerd"),
             endpoint: bindings.DESTACK_ORIGIN,
             destack: { oldest: OLDEST_DESTACK, newest: machinePackage.version },
             authenticate: async (request, audience, partition) => {

@@ -29,7 +29,7 @@ import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { OWNER_EMAIL, TestComputer } from "../test/index.ts";
 import { testHost } from "@destack/test/host";
 import { join } from "node:path";
-import { Distribution, Release, Profile } from "@destack/update";
+import { Install, Release, Profile } from "@destack/update";
 import { distribution } from "@destack/update/object";
 import updatePackage from "@destack/update/package";
 import { SignedRepository } from "@destack/update/publish";
@@ -664,7 +664,7 @@ test("stage a distribution release", async () => {
     const { files } = world.simulation.environment(FILES_NODE);
     const home = await files.makeTemporaryDirectory("destack-distribution-");
     const activations: string[] = [];
-    const installed = new Distribution({
+    const installed = new Install({
         home,
         repository: repository.options.repository,
         root: SignedRepository.encode(repository.root).toString(),
@@ -732,7 +732,7 @@ test("report a refused repository", async () => {
         fetch: () => new Response(null, { status: 404 }),
     });
     try {
-        const installed = new Distribution({
+        const installed = new Install({
             home,
             repository: new URL("stable/", refusing.url),
             root: fixture.options.root,

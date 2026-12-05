@@ -384,9 +384,7 @@ export class InstallationTarget {
         }
 
         // leave a distribution's release already on the machine
-        const shipped = this.isDistribution
-            ? this.space.machine.distribution.require(packageId)
-            : undefined;
+        const shipped = this.isDistribution ? this.space.machine.require(packageId) : undefined;
         if (shipped !== undefined && (await this.space.isPulled(shipped.image))) {
             return undefined;
         }
@@ -545,7 +543,7 @@ export class InstallationTarget {
     ): Promise<PackageBuild> {
         // read each release's description until one implements the protocol
         const { distribution, builds } = reading.machine;
-        for (const each of [...distribution.releases.values(), ...distribution.builtins.values()]) {
+        for (const each of distribution.releases.values()) {
             const { root } = await builds.image(each.image);
             const described = await PackageDescription.of(
                 await reading.read(each.package.id, root),
@@ -570,9 +568,7 @@ export class InstallationTarget {
         // index the machine's releases by package name
         const { distribution } = machine;
         const releases = new Map(
-            [...distribution.releases.values(), ...distribution.builtins.values()].map(
-                (each) => [each.package.name, each] as const,
-            ),
+            [...distribution.releases.values()].map((each) => [each.package.name, each] as const),
         );
 
         // take each required package's build from the image, else from the machine's release
@@ -661,7 +657,7 @@ async function selectBuild(
 
     // take the release the machine provides for one following the distribution, reusing its current build
     if (target.isDistribution) {
-        const { image } = options.space.machine.distribution.require(packageId);
+        const { image } = options.space.machine.require(packageId);
         const source = current?.source;
         if (source?.kind === "release" && current !== undefined && Build.image(current) === image) {
             return { image, source, build: current.id };

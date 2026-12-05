@@ -867,7 +867,7 @@ export class Space {
         }
         // read the release the machine carries for one following the distribution
         else if (target?.isDistribution === true) {
-            return this.root(packageId, this.machine.distribution.require(packageId).image);
+            return this.root(packageId, this.machine.require(packageId).image);
         }
         // read the revision's build
         else if (found !== undefined && found.targetRevision !== null) {
@@ -2266,7 +2266,8 @@ export class Space {
                 locale,
                 timeZone,
             },
-            distribution: this.machine.builds.layer,
+            distribution: this.machine.distribution,
+            layer: this.machine.builds.layer,
             settings: await machine.scope.span("destack.space.serve.context.settings", {}, () =>
                 this.settings(this.database, reader, id),
             ),

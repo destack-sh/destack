@@ -1,6 +1,6 @@
 import type { Environment } from "@destack/environment";
 import { dirname, join, resolve } from "node:path";
-import { Distribution, Release } from "@destack/update";
+import { Install, Release } from "@destack/update";
 import type { DistributionHost } from "@destack/update/server";
 import type {} from "@destack/package/import-meta";
 import { Profile } from "@destack/update/release";
@@ -67,10 +67,10 @@ export class UniverseHome {
         const { variables, executable } = environment.process;
         const { os, architecture } = environment.host;
         const applications = this.isCustom ? resolve(this.directory) : this.#user;
-        const distribution = new Distribution({
+        const distribution = new Install({
             home: this.directory,
-            repository: new URL(variables["DESTACK_UPDATE_URL"] ?? Distribution.feed()),
-            root: Distribution.root(),
+            repository: new URL(variables["DESTACK_UPDATE_URL"] ?? Install.feed()),
+            root: Install.root(),
             running: new Release(
                 import.meta.destack.package.version,
                 Release.target(os, architecture),
