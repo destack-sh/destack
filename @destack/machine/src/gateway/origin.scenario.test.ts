@@ -878,7 +878,7 @@ test("launch a view", async () => {
         url: launched.url.replace(/token=[^&]+/u, "token=…"),
         target: launched.target,
         traded: [traded.status, header(traded, "location"), cookie.split("=")[0]],
-        cookie: header(traded, "set-cookie").split("; ").slice(1),
+        cookie: traded.headers.getSetCookie(),
         document: document.status,
         context,
         policies: [policy, allowed.headers.get("permissions-policy")],
@@ -893,7 +893,12 @@ test("launch a view", async () => {
         url: `http://${notesLabel(opened.address)}.space.localhost:${port}/home?token=…`,
         target: installation.id,
         traded: [303, "/home", SESSION_COOKIE],
-        cookie: ["Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=1209600"],
+        cookie: [
+            expect.stringMatching(
+                /^destack-session=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=1209600$/u,
+            ),
+            "destack-session.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+        ],
         document: 200,
         context: {
             installation: installation.id,
@@ -1005,7 +1010,7 @@ test("serve notes' origin by session", async () => {
         unopened: [unopened.status, await contextOf(unopened)],
         telemetry: await summary(telemetry),
         forgedToken: forgedToken.status,
-        forgedSession: [...(await summary(forgedSession)), header(forgedSession, "set-cookie")],
+        forgedSession: [...(await summary(forgedSession)), ...forgedSession.headers.getSetCookie()],
         foreign: [foreign.status, new URL(header(foreign, "location")).pathname],
         loaded: loaded.status,
         client: [
@@ -1014,7 +1019,7 @@ test("serve notes' origin by session", async () => {
             authorize.searchParams.get("client_id"),
         ],
         back: back.origin + back.pathname,
-        completed: [completed.status, completed.headers.getSetCookie().at(-1)],
+        completed: [completed.status, completed.headers.getSetCookie().slice(-2)],
         traded: traded.status,
         page: [page.status, Launched.pick({ view: true }).parse(await contextOf(page)).view],
         redirected: [redirected.status, header(redirected, "location")],
@@ -1047,6 +1052,7 @@ test("serve notes' origin by session", async () => {
                 "authentication required: the page's session is invalid or expired",
             ),
             `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+            `${SESSION_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
         ],
         foreign: [302, "/oauth/oauth2/authorize"],
         loaded: 302,
@@ -1056,7 +1062,13 @@ test("serve notes' origin by session", async () => {
             origin,
         ],
         back: `${origin}/.destack/open`,
-        completed: [303, "destack-sign-in=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"],
+        completed: [
+            303,
+            [
+                "destack-sign-in=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+                "destack-sign-in.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+            ],
+        ],
         traded: 303,
         page: [200, "home"],
         // at the space's origin, with the asking origin as host
@@ -1267,7 +1279,7 @@ test("share articles by link and with anyone", async () => {
     const other = await edit("192.0.2.2", "Plans");
 
     expect({
-        linked: [linked.status, header(linked, "location"), header(linked, "set-cookie")],
+        linked: [linked.status, header(linked, "location"), linked.headers.getSetCookie()],
         outside: header(outside, "location"),
         malformed: await summary(malformed),
         withLink,
@@ -1277,7 +1289,14 @@ test("share articles by link and with anyone", async () => {
         again,
         other,
     }).toEqual({
-        linked: [303, "/reader", `${LINK_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax`],
+        linked: [
+            303,
+            "/reader",
+            [
+                `${LINK_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax`,
+                `${LINK_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+            ],
+        ],
         outside: "/evil.example/reader",
         malformed: answered(
             "FORBIDDEN",
