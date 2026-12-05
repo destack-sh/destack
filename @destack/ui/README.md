@@ -104,21 +104,21 @@ Components draw one line between properties and children:
 
 Parts take their names from one vocabulary:
 
-| Suffix    | What it is                                 | Example                         |
-| --------- | ------------------------------------------ | ------------------------------- |
-| `Root`    | the element a block's parts share          | `ScrollAreaRoot`                |
-| `Control` | the headless state the parts share         | `GridListControl`               |
-| `Header`  | the top of a region                        | `DialogHeader`                  |
-| `Title`   | the name of a region                       | `PopoverTitle`                  |
-| `Group`   | a subset of items under a label            | `MenuGroup`                     |
-| `Label`   | the name of a group or a field             | `MenuLabel`, `FieldLabel`       |
-| `Item`    | one of the items                           | `MenuItem`                      |
-| `Trigger` | what opens a popup                         | `PopoverTrigger`                |
-| `Content` | what a trigger opens, or a region's middle | `PopoverContent`, `CardContent` |
-| `Input`   | the element a person types into            | `NumberFieldInput`              |
-| `Bar`     | a strip of controls                        | `ActionBar`, `FilterBar`        |
-| `Empty`   | what shows without items                   | `GridListEmpty`                 |
-| `Loading` | what shows while items load                | `ListBoxLoading`                |
+| Suffix  | What it is                                 | Example                           |
+| ------- | ------------------------------------------ | --------------------------------- |
+| Root    | the element a block's parts share          | `ScrollAreaRoot`                  |
+| Control | the headless state the parts share         | `GridListControl`                 |
+| Header  | the top of a region                        | `DialogHeader`                    |
+| Title   | the name of a region                       | `PopoverTitle`                    |
+| Group   | a subset of items under a label            | `DropdownMenuGroup`               |
+| Label   | the name of a group or a field             | `DropdownMenuLabel`, `FieldLabel` |
+| Item    | one of the items                           | `MenuItem`                        |
+| Trigger | what opens a popup                         | `PopoverTrigger`                  |
+| Content | what a trigger opens, or a region's middle | `PopoverContent`, `CardContent`   |
+| Input   | the element a person types into            | `NumberFieldInput`                |
+| Bar     | a strip of controls                        | `ActionBar`, `FilterBar`          |
+| Empty   | what shows without items                   | `GridListEmpty`                   |
+| Loading | what shows while items load                | `ListBoxLoading`                  |
 
 The example uses Base UI's delays, controlled state and render.
 
