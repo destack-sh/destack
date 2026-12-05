@@ -62,6 +62,7 @@ import {
     Edition,
     schema,
     toJsonSchema,
+    toJsonSchemas,
     type Uuid,
     type UuidEnvironment,
     zip,
@@ -900,7 +901,7 @@ export const MethodDescription = schema.object({
     }),
     /** The input as JSON Schema, without the request a change replays under. */
     input: schema.jsonObject(),
-    /** The output as JSON Schema. */
+    /** The output as JSON Schema, such as a `$ref` to the type's row. */
     output: schema.jsonObject(),
     /** The input fields each edition computes from an earlier input's fields, by edition. */
     convert: schema.record(
@@ -2028,11 +2029,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** List the inputs a method takes from a person, a reference's columns as one. */
     inputs(this: ObjectType, method: string): ActionInput[] {
         // read the method's input as callers write it
-        const described = present(
-            this.describeMethods()[method],
-            `the method '${method}' of ${this.name}`,
-        );
-        const { properties = {}, required = [] } = METHOD_INPUT.parse(described.input);
+        const input = toJsonSchema(this.input(method));
+        const { properties = {}, required = [] } = METHOD_INPUT.parse(input);
 
         // leave out the target, the scope, what calls fill, and a reference's further columns
         const route = this.route.field;
@@ -2461,6 +2459,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return built;
     }
 
+    /** Read a method's output schema as callers read it. */
+    output(name: string): schema.Schema {
+        const procedure = present(
+            callableProcedures(this)[name],
+            `the method '${name}' of ${this.name}`,
+        );
+
+        return schema.instanceof(schema.Schema).parse(procedure["~orpc"].outputSchema);
+    }
+
     /** Read a method's input schema as clients call it, without a mutation's replay field. */
     input(name: string): InputSchema {
         // build each input once, which methods of traits share
@@ -2499,18 +2507,30 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return built;
     }
 
-    /** Describe the methods callers call, by name: kind, permission, route, input and output. */
-    describeMethods(): Record<string, MethodDescription> {
-        // describe each callable method by its procedure
-        const described: Record<string, MethodDescription> = {};
-        for (const [name, procedure] of Object.entries(callableProcedures(this))) {
-            // read the method and the route and output of its procedure
-            const declared = this.method(name);
-            const { route, outputSchema } = procedure["~orpc"];
-            const output = schema.instanceof(schema.Schema).parse(outputSchema);
+    /** Describe the methods callers call, by name, with the schema parts they share. */
+    describeMethods(): {
+        readonly methods: Record<string, MethodDescription>;
+        readonly schemas: Record<string, JsonObject>;
+    } {
+        // describe every callable method's input and output as one document
+        const procedures = Object.entries(callableProcedures(this));
+        const payloads = Object.fromEntries(
+            procedures.flatMap(([name, procedure]) => [
+                [`${name}.input`, this.input(name)],
+                [
+                    `${name}.output`,
+                    schema.instanceof(schema.Schema).parse(procedure["~orpc"].outputSchema),
+                ],
+            ]),
+        );
+        const { $defs, schemas } = toJsonSchemas(payloads);
 
-            // describe its input as callers write it, and its output
-            described[name] = {
+        // describe each method by its procedure's route and its payloads
+        const methods: Record<string, MethodDescription> = {};
+        for (const [name, procedure] of procedures) {
+            const declared = this.method(name);
+            const { route } = procedure["~orpc"];
+            methods[name] = {
                 kind: declared.kind,
                 permission: declared.permission,
                 mutates: declared.mutates,
@@ -2519,13 +2539,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     method: present(route.method, `the route method of ${name}`),
                     path: present(route.path, `the route path of ${name}`),
                 },
-                input: JsonValue.object(toJsonSchema(this.input(name))),
-                output: JsonValue.object(toJsonSchema(output)),
+                input: JsonValue.object(schemas[`${name}.input`]),
+                output: JsonValue.object(schemas[`${name}.output`]),
                 convert: this.conversions(name),
             };
         }
 
-        return described;
+        return { methods, schemas: mapValues($defs, (part) => JsonValue.object(part)) };
     }
 
     /** Read the event log's kind of an events type. */

@@ -2,9 +2,9 @@ import { TABLE } from "@destack/db";
 import { graph } from "@destack/package";
 import { Address, Plan, type Comparator } from "@destack/resource";
 import { unreachablePlan } from "@destack/resource/error";
-import { Edition, schema, type JsonValue } from "@destack/schema";
+import { Edition, present, schema, type JsonValue } from "@destack/schema";
 import { ObjectDescription } from "../object/description.ts";
-import { type MethodDescription, ObjectType } from "../object/object.ts";
+import { ObjectType } from "../object/object.ts";
 import { Method } from "../method/method.ts";
 
 /** The address of an object type's methods in its release plans. */
@@ -41,7 +41,7 @@ export function objectSymbols(object: ObjectType): graph.MemberSymbol[] {
     const table = object.table[TABLE].sqlName;
 
     return schema.array(graph.MemberSymbol).parse(
-        Object.entries(object.describeMethods()).map(([name, described]) => ({
+        Object.entries(object.describeMethods().methods).map(([name, described]) => ({
             member: { kind: "method", name, description: described },
             relationships: [
                 {
@@ -56,14 +56,16 @@ export function objectSymbols(object: ObjectType): graph.MemberSymbol[] {
 /** Plan an object type's method changes between releases for the callers of earlier ones. */
 export const compareObject: Comparator = (earlier, later) => {
     // read both releases' methods
-    const before = ObjectDescription.parse(earlier.description).methods;
-    const after = ObjectDescription.parse(later.description).methods;
+    const earlierType = ObjectDescription.parse(earlier.description);
+    const laterType = ObjectDescription.parse(later.description);
+    const before = earlierType.methods;
+    const after = laterType.methods;
     const from = earlier.symbol.package.version;
     const release = later.symbol.package.version;
 
     // add each new method, and plan each kept one's payloads for earlier callers
     const plans: (() => Plan)[] = [];
-    for (const [name, method] of Object.entries(after)) {
+    for (const name of Object.keys(after)) {
         const previous = before[name];
         const target = Address.join(METHOD_TARGET, name);
         if (previous === undefined) {
@@ -75,7 +77,7 @@ export const compareObject: Comparator = (earlier, later) => {
             } as const;
             plans.push(() => ({ steps: [step] }));
         } else {
-            plans.push(...payloadPlans(previous, method, target, { from, release }));
+            plans.push(...payloadPlans(earlierType, laterType, name, { from, release }));
         }
     }
 
@@ -95,11 +97,22 @@ export const compareObject: Comparator = (earlier, later) => {
 
 /** Plan a kept method's input for earlier callers' inputs, and its output for them. */
 function payloadPlans(
-    previous: MethodDescription,
-    method: MethodDescription,
-    target: string,
+    earlier: ObjectDescription,
+    later: ObjectDescription,
+    name: string,
     releases: { readonly from: string; readonly release: string },
 ): (() => Plan)[] {
+    // read the method in both releases
+    const target = Address.join(METHOD_TARGET, name);
+    const previous = present(
+        earlier.methods[name],
+        `the method ${name} of release ${releases.from}`,
+    );
+    const method = present(
+        later.methods[name],
+        `the method ${name} of release ${releases.release}`,
+    );
+
     // read whether the later release converts earlier callers' inputs: its edition is higher
     const isConverted = Edition.of(method.convert) > Edition.of(previous.convert);
 
@@ -117,8 +130,8 @@ function payloadPlans(
         () =>
             Plan.of({
                 target: Address.join(target, "input"),
-                before: previous.input,
-                after: method.input,
+                before: ObjectDescription.payload(earlier, name, "input"),
+                after: ObjectDescription.payload(later, name, "input"),
                 release: releases.release,
                 compatibility: "backward",
                 isConverted,
@@ -126,8 +139,8 @@ function payloadPlans(
         () =>
             Plan.of({
                 target: Address.join(target, "output"),
-                before: previous.output,
-                after: method.output,
+                before: ObjectDescription.payload(earlier, name, "output"),
+                after: ObjectDescription.payload(later, name, "output"),
                 release: releases.release,
                 compatibility: "forward",
                 isConverted: false,

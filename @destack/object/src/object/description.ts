@@ -227,6 +227,8 @@ const objectDescription = schema.object({
     definition: schema.jsonObject(),
     /** The methods callers call, by name, which releases compare for earlier callers. */
     methods: schema.record(schema.string().min(1), MethodDescription),
+    /** The JSON Schema parts the methods share, as `#/$defs/<name>` refers to them. */
+    schemas: schema.record(schema.string().min(1), schema.jsonObject()),
 });
 
 /** The verb a person reads for each standard permission, any other permission its own name. */
@@ -267,8 +269,18 @@ export const ObjectDescription = Object.assign(objectDescription, {
             name: type.name,
             package: identity(type.package),
             definition,
-            methods: type.describeMethods(),
+            ...type.describeMethods(),
         };
+    },
+
+    /** Read a method's input or output as a standalone JSON Schema. */
+    payload(description: ObjectDescription, name: string, side: "input" | "output"): JsonObject {
+        const described = present(
+            description.methods[name],
+            `the method ${description.name}.${name}`,
+        );
+
+        return { ...described[side], $defs: description.schemas };
     },
 
     /** Key a description's type by its policy: the type's, or the principal kind it represents. */

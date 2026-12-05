@@ -1421,8 +1421,9 @@ export class ObjectStore {
     /** Find the name of a type's get method. */
     static #get(type: ObjectType): string {
         const [name] =
-            Object.entries(type.describeMethods()).find(([, method]) => method.kind === "get") ??
-            [];
+            Object.entries(type.methods).find(
+                ([, method]) => Method.isRouted(method) && method.kind === "get",
+            ) ?? [];
 
         return present(name, `the get method of ${type.name}`);
     }

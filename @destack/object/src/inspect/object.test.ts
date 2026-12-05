@@ -165,7 +165,7 @@ test("list methods as symbols", () => {
         member: {
             kind: "method",
             name: "archive",
-            description: task.describeMethods()["archive"],
+            description: task.describeMethods().methods["archive"],
         },
         relationships: [
             { kind: "writes", symbol: { kind: "table", name: "destack__object__task" } },
@@ -201,24 +201,25 @@ test("describe callable methods", () => {
             tidy: method.mutation({ title: t`Tidy`, permission: "reset", visibility: "package" }),
         }),
     );
-    const described = gauge.describeMethods();
+    const { methods, schemas } = gauge.describeMethods();
     const { $schema: _schema, ...identifier } = toJsonSchema(gauge.idSchema);
 
     // describe each method but the package one, a mutation's input without its request
+    const call = { target: "object", convert: {} };
     expect({
-        names: Object.keys(described),
-        measure: described["measure"],
-        reset: described["reset"],
+        names: Object.keys(methods),
+        measure: methods["measure"],
+        reset: methods["reset"],
+        shared: { get: methods["get"]?.output, parts: Object.keys(schemas) },
     }).toEqual({
         names: ["measure", "reset", "get", "list"],
         measure: {
+            ...call,
             kind: "custom",
             permission: "read",
             mutates: false,
-            target: "object",
             route: { method: "POST", path: "/gauges/{id}/measure" },
             input: {
-                $schema: "https://json-schema.org/draft/2020-12/schema",
                 type: "object",
                 properties: {
                     id: identifier,
@@ -228,34 +229,36 @@ test("describe callable methods", () => {
                 additionalProperties: false,
             },
             output: {
-                $schema: "https://json-schema.org/draft/2020-12/schema",
                 type: "object",
                 properties: { value: { type: "number" } },
                 required: ["value"],
                 additionalProperties: false,
             },
-            convert: {},
         },
         reset: {
+            ...call,
             kind: "custom",
             permission: "reset",
             mutates: true,
-            target: "object",
             route: { method: "POST", path: "/gauges/{id}/reset" },
             input: {
-                $schema: "https://json-schema.org/draft/2020-12/schema",
                 type: "object",
                 properties: { id: identifier },
                 required: ["id"],
                 additionalProperties: false,
             },
-            output: {
-                $schema: "https://json-schema.org/draft/2020-12/schema",
-                type: "object",
-                properties: {},
-                additionalProperties: false,
-            },
-            convert: {},
+            output: { type: "object", properties: {}, additionalProperties: false },
+        },
+        // share the row get and list answer, and keep the list filter's own parts by name
+        shared: {
+            get: { $ref: "#/$defs/0" },
+            parts: [
+                "0",
+                "1",
+                "list.input.__schema0",
+                "list.input.__schema1",
+                "list.input.__schema2",
+            ],
         },
     });
 });
