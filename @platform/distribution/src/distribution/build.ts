@@ -1,5 +1,5 @@
 import { DistributionPlatform } from "@destack/package";
-import { CHECKOUT } from "./distribution.ts";
+import { CHECKOUT } from "./checkout.ts";
 import { Profile } from "@destack/update/release";
 import { checkDistribution } from "./check.ts";
 import { buildSandboxTools } from "./tools.ts";

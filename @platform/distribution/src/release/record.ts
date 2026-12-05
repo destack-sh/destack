@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import type { Environment, HostCapability } from "@destack/environment";
 import { read, run } from "../distribution/command.ts";
-import { CHECKOUT, readCommit } from "../distribution/distribution.ts";
+import { CHECKOUT } from "../distribution/checkout.ts";
+import { readCommit } from "../distribution/distribution.ts";
 
 /** Record a published release as its version tag and a GitHub Release listing its commits. */
 export async function recordRelease(environment: Environment<HostCapability>): Promise<void> {

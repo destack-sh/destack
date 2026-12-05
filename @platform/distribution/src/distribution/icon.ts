@@ -1,4 +1,4 @@
-import { CHECKOUT } from "./distribution.ts";
+import { CHECKOUT } from "./checkout.ts";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Environment, HostCapability } from "@destack/environment";

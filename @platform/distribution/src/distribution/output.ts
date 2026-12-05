@@ -35,6 +35,15 @@ export const Command = {
         }
         await selected(host, arguments_);
     },
+
+    /** Load a module's command once it runs, so each command loads only its own modules. */
+    load<Name extends string>(
+        module: () => Promise<Readonly<Record<Name, Command>>>,
+        name: Name,
+    ): Command {
+        return async (environment, arguments_) =>
+            await (await module())[name](environment, arguments_);
+    },
 };
 
 /** Write a line of a command's output to standard output. */

@@ -1,12 +1,8 @@
-import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import type { Environment } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { Release } from "@destack/update/release";
 import { read } from "./command.ts";
-
-/** The checkout the release tooling runs in, four directories above each source module. */
-export const CHECKOUT = fileURLToPath(new URL("../../../..", import.meta.url));
 
 /** The workspace manifest's field a release reads: its pinned Bun. */
 export const WorkspaceManifest = schema.looseObject({

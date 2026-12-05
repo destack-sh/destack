@@ -4,7 +4,9 @@
     "description": "Ship Destack: build, sign and publish the desktop, the CLI and the machine as one distribution, with the first-party releases it bundles.",
     "exports": {
         ".": "./src/index.ts",
-        "./catalog": "./src/distribution/catalog.ts"
+        "./catalog": "./src/distribution/catalog.ts",
+        "./checkout": "./src/distribution/checkout.ts",
+        "./output": "./src/distribution/output.ts"
     },
     "scripts": {
         "build": "bun run src/main.ts distribution build",

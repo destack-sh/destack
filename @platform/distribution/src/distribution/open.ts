@@ -1,4 +1,4 @@
-import { CHECKOUT } from "./distribution.ts";
+import { CHECKOUT } from "./checkout.ts";
 import { join } from "node:path";
 import { Release } from "@destack/update/release";
 import type { Environment, HostCapability } from "@destack/environment";

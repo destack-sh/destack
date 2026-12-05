@@ -1,4 +1,4 @@
-import { CHECKOUT } from "../distribution/distribution.ts";
+import { CHECKOUT } from "../distribution/checkout.ts";
 import { resolve } from "node:path";
 import type { Environment, HostCapability } from "@destack/environment";
 import { RepositoryConfiguration } from "./configuration.ts";
