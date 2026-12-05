@@ -179,16 +179,14 @@ export const PackageVersion = Object.assign(packageSchema, {
         return isOwned ? { ...entry, package: identity } : entry;
     },
 
-    /** Read the package a declaration has, under the package key or its `package` property. */
-    declaring(value: unknown): PackageVersion | undefined {
+    /** Read the package stamped on a declaration, unchecked, under the package key or `package`. */
+    read(value: unknown): unknown {
         // read no package from a value that is not an object
         if (typeof value !== "object" || value === null) {
             return undefined;
         }
-        const declared =
-            PACKAGE in value ? value[PACKAGE] : "package" in value ? value.package : undefined;
 
-        return declared === undefined ? undefined : packageSchema.parse(declared);
+        return PACKAGE in value ? value[PACKAGE] : "package" in value ? value.package : undefined;
     },
 });
 
