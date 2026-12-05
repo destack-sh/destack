@@ -41,7 +41,7 @@ export interface TranslationOptions {
     readonly selection: readonly string[];
     /** The files with the catalogs. */
     readonly files: FileSystem;
-    /** Whether to write the catalogs from the code, dropping the translations of no message. */
+    /** Whether to write the catalogs from the code, marking unused translations stale. */
     readonly isFix: boolean;
     /** The toolchain whose formatter writes the catalogs. */
     readonly toolchain: Toolchain;
@@ -192,7 +192,7 @@ function stale(
     });
 }
 
-/** Write each catalog's messages as the code has them, dropping the unused. */
+/** Write each catalog's messages as the code has them, marking each unused translation stale. */
 async function rewrite(
     phrases: readonly Phrase[],
     used: ReadonlySet<string> | undefined,
@@ -218,8 +218,17 @@ async function rewrite(
             }
         }
 
-        // drop the translations of no message, once every source was read
-        const kept = Object.entries(messages).filter(([id]) => used === undefined || used.has(id));
+        // mark the translations of no message stale, once every source was read,
+        //  and drop the unused entries without a translation, which lose nothing
+        const kept = Object.entries(messages).flatMap(([id, entry]): [string, typeof entry][] => {
+            if (used === undefined || used.has(id)) {
+                return [[id, entry]];
+            } else if (entry.translation === undefined) {
+                return [];
+            }
+
+            return [[id, { ...entry, locations: [] }]];
+        });
         const written = { ...catalog, messages: Object.fromEntries(kept) };
 
         // write it as the formatter lays out package files, where that changes the file
@@ -259,7 +268,7 @@ function locationsOf(phrases: readonly Phrase[]): Map<string, readonly string[]>
     );
 }
 
-/** Refuse the translations of no message. */
+/** Refuse the entries of no message, a stale translation until a person moves or removes it. */
 function unused(
     used: ReadonlySet<string>,
     catalogs: ReadonlyMap<string, CatalogSource>,
@@ -268,9 +277,12 @@ function unused(
     return [...catalogs].flatMap(([path, catalog]) =>
         Object.entries(catalog.messages)
             .filter(([id]) => !used.has(id))
-            .map(([id, { source }]): Diagnostic => ({
+            .map(([id, { source, translation }]): Diagnostic => ({
                 code: UNUSED,
-                message: `'${id}' ('${oneLine(source)}') translates no message: run destack fix`,
+                message:
+                    translation === undefined
+                        ? `'${id}' ('${oneLine(source)}') translates no message: run destack fix`
+                        : `'${id}' ('${oneLine(source)}') translates no message: move its translation to the message that replaced it, or remove it`,
                 severity: "error",
                 filename: relative(directory, path),
                 labels: [],
