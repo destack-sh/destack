@@ -4,6 +4,7 @@ import { radius, space } from "@destack/theme/tokens.stylex";
 import { type Choice, PresentableField } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { createMemo, type JSX, ObjectLookupContext, Show, useContext } from "@destack/view";
+import type { IconWeight } from "@destack/icon";
 import { Glyph, type GlyphValue } from "../glyph/index.ts";
 
 /** The styles of a choice's icon and of its color. */
@@ -29,6 +30,8 @@ const styles = style.create({
 export function ChoiceIcon(properties: {
     /** The choice. */
     readonly choice: Choice;
+    /** How heavy an icon's strokes are, or whether it is filled, regular by default. */
+    readonly weight?: IconWeight | undefined;
 }): JSX.Element {
     // follow the choice, showing an image icon from the object it is on
     const lookup = useContext(ObjectLookupContext);
@@ -64,7 +67,13 @@ export function ChoiceIcon(properties: {
                 </Show>
             }
         >
-            {(shown) => <Glyph glyph={shown()} xstyle={[styles.glyph, colorOf(tint())]} />}
+            {(shown) => (
+                <Glyph
+                    glyph={shown()}
+                    weight={properties.weight ?? "regular"}
+                    xstyle={[styles.glyph, colorOf(tint())]}
+                />
+            )}
         </Show>
     );
 }

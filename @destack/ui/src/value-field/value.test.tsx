@@ -1,4 +1,5 @@
 import type { ObjectValue } from "@destack/object";
+import { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { Value } from "./value.tsx";
@@ -12,7 +13,7 @@ test("draw each value kind", () => {
         { kind: "boolean", value: false },
         { kind: "choice", value: 1, title: "Urgent", color: "red" },
         { kind: "state", value: "done", title: "Done", stage: "final" },
-        { kind: "reference", value: "list-1", target: "list" },
+        { kind: "reference", value: reference("list-1") },
         { kind: "json", value: { count: 1 } },
     ];
     const drawn = values.map(
@@ -20,8 +21,8 @@ test("draw each value kind", () => {
     );
     const related = render(() => (
         <Value
-            value={{ kind: "subject", value: "user-1" }}
-            related={{ value: "user-1", title: "Ada", icon: { emoji: "🦊" } }}
+            value={{ kind: "subject", value: reference("user-1") }}
+            related={{ value: reference("user-1"), title: "Ada", icon: { emoji: "🦊" } }}
         />
     )).container.textContent;
 
@@ -30,3 +31,13 @@ test("draw each value kind", () => {
         related: "🦊Ada",
     });
 });
+
+/** Refer to an object in a space by its identifier. */
+function reference(id: string): ObjectReference {
+    return ObjectReference.parse({
+        packageId: "package-01996ab0-0000-7000-8000-000000000009",
+        type: "object",
+        scope: "space",
+        id,
+    });
+}

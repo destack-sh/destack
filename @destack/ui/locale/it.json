@@ -1834,6 +1834,7 @@
                 "src/composer/mention.tsx",
                 "src/data-table/data-table.tsx",
                 "src/filter/filter.tsx",
+                "src/object-picker/object-picker.tsx",
                 "src/palette/palette.tsx",
                 "src/sort/sort.tsx",
                 "src/value-field/money.tsx",
@@ -2987,6 +2988,12 @@
             "source": "How each month's caption reads.",
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "Come si legge l'intestazione di ogni mese."
+        },
+        "250neue5x5c29": {
+            "source": "Search…",
+            "context": "label",
+            "locations": ["src/object-picker/object-picker.tsx"],
+            "translation": "Cerca…"
         },
         "255kut4j67v3e": {
             "source": "Number field",
@@ -9686,7 +9693,7 @@
         "zls0csn0ecb8": {
             "source": "Searching…",
             "context": "option",
-            "locations": ["src/action/action-dialog.tsx", "src/palette/palette.tsx"],
+            "locations": ["src/object-picker/object-picker.tsx", "src/palette/palette.tsx"],
             "translation": "Ricerca…"
         },
         "zobhg1w2nev8": {

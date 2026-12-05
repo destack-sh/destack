@@ -54,7 +54,7 @@ import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { OpenContext } from "../layer/index.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
-import { iconMarker } from "./command.stylex.ts";
+import { iconMarker, itemMarker } from "./command.stylex.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -629,7 +629,7 @@ export const CommandItem = defineComponent({
             <ListBoxItem
                 data-slot="command-item"
                 {...properties}
-                xstyle={[styles.item, isDialog && dialogStyles.item, properties.xstyle]}
+                xstyle={[itemMarker, styles.item, isDialog && dialogStyles.item, properties.xstyle]}
             />
         );
     },

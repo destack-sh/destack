@@ -1,21 +1,21 @@
-import type { ActionInput, Choice } from "@destack/object";
+import type { ActionInput } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
 import { type JSX, useLocale } from "@destack/view";
 import type { FieldOrientation } from "../field/index.ts";
-import { type MIXED, ValueField, ValueInput } from "../value-field/index.ts";
+import { type InputProperties, type MIXED, ValueField } from "../value-field/index.ts";
 
 /** The properties of an input's field. */
 export interface ActionInputFieldProperties {
     /** The input, with its name, label, icon, description, value type, presence and default. */
     readonly input: ActionInput;
-    /** The choices a person picks it from, none for one they type. */
-    readonly choices?: readonly Choice[] | undefined;
     /** Whether the label sits above the field or beside it, above by default. */
     readonly orientation?: FieldOrientation | undefined;
     /** The value given, none to leave the default in force, or mixed across objects. */
     readonly value: JsonValue | undefined | typeof MIXED;
     /** Handle a person giving a value, undefined to give none. */
     readonly onValueChange: (value: JsonValue | undefined) => void;
+    /** Render the input of the value, such as a value input of the input's type. */
+    readonly children: (input: InputProperties<JsonValue | undefined>) => JSX.Element;
 }
 
 /** Render the field of an action's input, by its label, its value's type and its default. */
@@ -46,7 +46,7 @@ export function ActionInputField(properties: ActionInputFieldProperties): JSX.El
             }
             required={input().presence === "required"}
         >
-            {(field) => <ValueInput {...field} type={input().value} choices={properties.choices} />}
+            {(field) => properties.children(field)}
         </ValueField>
     );
 }

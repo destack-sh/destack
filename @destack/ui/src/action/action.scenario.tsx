@@ -16,6 +16,7 @@ import { Stack } from "../stack/index.ts";
 import { Toaster } from "../toast/index.ts";
 import { ActionButton } from "./action-button.tsx";
 import { ActionDialog } from "./action-dialog.tsx";
+import { ValueInput } from "../value-field/index.ts";
 import { ActionInputField } from "./action-input-field.tsx";
 import { ActionSelect } from "./action-select.tsx";
 
@@ -247,7 +248,9 @@ function ButtonProperties(): JSX.Element {
                                     [input.name]: value ?? null,
                                 }))
                             }
-                        />
+                        >
+                            {(given) => <ValueInput {...given} type={input.value} />}
+                        </ActionInputField>
                     )}
                 </For>
             </FieldGroup>

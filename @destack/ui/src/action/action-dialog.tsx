@@ -1,6 +1,6 @@
-import { Search } from "@destack/db";
 import check from "@destack/icon/phosphor/check";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { plural, Shortcut, t } from "@destack/locale";
@@ -29,7 +29,6 @@ import {
     useClient,
     useForm,
     FormDraft,
-    useSearch,
 } from "@destack/view";
 import {
     AlertDialog,
@@ -44,9 +43,9 @@ import {
 import { useChoice } from "../avatar/index.ts";
 import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
+import type { Render } from "../render/index.ts";
 import { ActionInputField } from "./action-input-field.tsx";
 import { ChoiceIcon } from "./choice-icon.tsx";
-import { titleOf } from "./search-title.ts";
 import {
     Command,
     CommandDialog,
@@ -57,10 +56,17 @@ import {
     CommandItemMeta,
     CommandList,
     CommandShortcut,
-    useCommand,
-    CommandGroupLabel,
     CommandItemIcon,
 } from "../command/index.ts";
+import { itemMarker } from "../command/command.stylex.ts";
+import {
+    ObjectPicker,
+    ObjectPickerInput,
+    ObjectPickerItem,
+    ObjectPickerList,
+    ObjectPickerValues,
+    useObjectPicker,
+} from "../object-picker/index.ts";
 import {
     Dialog,
     DialogClose,
@@ -85,9 +91,6 @@ const PICKED_KINDS: ReadonlySet<string> = new Set(["object", "choice", "person"]
 /** The kinds of input a creation sets as a chip beside its title, as property rows show them. */
 const CHIP_KINDS: ReadonlySet<string> = new Set([...PICKED_KINDS, "date", "number"]);
 
-/** The most objects a picker finds, as many as a person reads. */
-const FOUND = 50;
-
 /** The most choices digits pick from. */
 const NUMBERED = 9;
 
@@ -98,6 +101,14 @@ const KEPT_VALUES = schema.record(schema.string(), schema.json());
 const styles = style.create({
     beside: {
         padding: 0,
+    },
+    // show a choice's digit on the highlighted one and under the pointer
+    digit: {
+        opacity: {
+            default: 0,
+            [style.when.ancestor(":is([data-highlighted])", itemMarker)]: 1,
+            [style.when.ancestor(":hover", itemMarker)]: { default: null, [media.hover]: 1 },
+        },
     },
     target: {
         display: "flex",
@@ -158,6 +169,24 @@ const styles = style.create({
         flexWrap: "wrap",
         gap: space[2],
     },
+    // a relation's chips, read left to right as one sentence
+    sentence: {
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: space[1],
+        paddingBlock: space[2],
+    },
+    // a form's object, its button as wide as the field
+    picked: {
+        width: "100%",
+        justifyContent: "flex-start",
+    },
+    // an empty chip's name, quieter than a value
+    empty: {
+        display: "contents",
+        color: color.mutedForeground,
+    },
     // how many more objects a chip has
     count: {
         color: color.mutedForeground,
@@ -195,17 +224,12 @@ export function ActionDialog(): JSX.Element {
     const cancel = () => untrack(asking)?.answer(undefined);
     onCleanup(cancel);
     const prompt: ActionPrompt = async (question) => {
-        // read the choices of each input, but a creation's objects other than one picked alone,
-        //  which its chips find once opened
-        const { action, element, asked } = question;
-        const isChip = (input: ActionInput) =>
-            action.call?.isCreation === true &&
-            input.value.kind === "object" &&
-            !(asked.length === 1 && asked[0]?.name === input.name);
+        // read the choices of each input but objects, which their picker follows once opened
+        const { action, element } = question;
         const choices = new Map(
             await Promise.all(
                 inputsOf(question)
-                    .filter((input) => !isChip(input))
+                    .filter((input) => input.value.kind !== "object")
                     .map(
                         async (input) =>
                             [
@@ -305,6 +329,7 @@ function ActionPick(properties: {
             input={properties.input}
             chosen={chosen()}
             listed={properties.asking.choices.get(properties.input.name) ?? []}
+            values={question.values}
             onPick={pick}
         />
     );
@@ -344,111 +369,143 @@ function ActionPick(properties: {
     );
 }
 
-/** Render the search and the list of an input's choices, those it has marked. */
-function ActionChoices(properties: {
+/** The properties of an input's choices. */
+interface ActionChoicesProperties {
     /** The question. */
     readonly asking: Asking;
     /** The input to pick. */
     readonly input: ActionInput;
     /** The values it has, as JSON. */
     readonly chosen: readonly string[];
-    /** The choices listed before any search. */
+    /** The choices listed without a search. */
     readonly listed: readonly Choice[];
+    /** The values the inputs have, whose objects the list leaves out. */
+    readonly values: JsonObject;
     /** Take the choice a person picks. */
     readonly onPick: (choice: Choice) => void;
-}): JSX.Element {
-    // list the choices, and hand on the one picked
-    const locale = useLocale();
+}
+
+/** Render the search and the list of an input's choices, those it has marked. */
+function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
+    // pick an object from those the input offers, live, besides those the other inputs have
     const actions = useActions();
     const { question } = properties.asking;
-    const command = useCommand();
     const input = untrack(() => properties.input);
-    const listed = untrack(() => properties.listed);
     const { value } = input;
     const client = actions.clientOf(question.action, input, question.element);
-    const searched =
-        value.kind !== "object" || client === undefined
-            ? []
-            : actions.searchable(value, client).filter((type) => type.search !== undefined);
-    const isSearched = searched.length > 0;
+    if (value.kind === "object" && client !== undefined) {
+        const where = createMemo(
+            async () =>
+                await actions.where(question.action, input, question.element, properties.values),
+        );
 
-    // search the objects an input takes as a person types, and list any other once
-    const found = useSearch(
-        () => (isSearched && !command.search.search().isEmpty ? command.search.value() : undefined),
-        {
-            types: searched,
-            limit: FOUND,
-            ...(value.kind === "object" && value.where !== undefined ? { where: value.where } : {}),
-            ...(client === undefined ? {} : { scope: () => client.$scope }),
-        },
+        return (
+            <ObjectPicker
+                types={actions.searchable(value, client)}
+                where={where}
+                scope={() => client.$scope}
+            >
+                <ActionObjects {...properties} />
+            </ObjectPicker>
+        );
+    }
+
+    // pick any other value from those listed
+    return <ActionValues {...properties} />;
+}
+
+/** Render the objects the picker around it found, numbered while short. */
+function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
+    const { found } = useObjectPicker();
+    const digits = numbered(() => found.choices() ?? [], properties.onPick);
+
+    return (
+        <>
+            <ObjectPickerInput onKeyDown={digits.pick} />
+            <ObjectPickerList>
+                {(choice, index) => (
+                    <ObjectPickerItem choice={choice} onSelect={properties.onPick}>
+                        <ObjectPickerValues choice={choice} />
+                        <ActionChoiceMarks
+                            choice={choice}
+                            chosen={properties.chosen}
+                            digit={digits.isNumbered() ? index() + 1 : undefined}
+                        />
+                    </ObjectPickerItem>
+                )}
+            </ObjectPickerList>
+        </>
     );
-    const choices = () => found.choices() ?? listed;
+}
 
-    // number a short list, unless its titles have digits a person searches for
-    const isNumbered = () =>
-        choices().length <= NUMBERED && choices().every((choice) => !/\d/u.test(choice.title));
-    const digit = (event: KeyboardEvent) => {
-        // pick the choice of a digit typed into an empty search
-        const isPlain = !event.metaKey && !event.ctrlKey && !event.altKey;
-        const choice = /^[1-9]$/u.test(event.key) ? choices()[Number(event.key) - 1] : undefined;
-        const { target } = event;
-        const isEmpty = target instanceof HTMLInputElement && target.value === "";
-        if (isNumbered() && isPlain && isEmpty && choice !== undefined) {
-            event.preventDefault();
-            properties.onPick(choice);
-        }
-    };
+/** Render the values listed for an input, numbered while short. */
+function ActionValues(properties: ActionChoicesProperties): JSX.Element {
+    // title the search by the value a creation asks for, else by the action
+    const locale = useLocale();
+    const { action } = properties.asking.question;
+    const input = untrack(() => properties.input);
+    const listed = untrack(() => properties.listed);
+    const digits = numbered(() => listed, properties.onPick);
 
     return (
         <>
             <CommandInput
                 placeholder={
-                    question.action.call?.isCreation === true
+                    action.call?.isCreation === true
                         ? input.title(locale)
-                        : locale.render(question.action.title)
+                        : locale.render(action.title)
                 }
-                onKeyDown={digit}
+                onKeyDown={digits.pick}
             />
             <CommandList>
-                <CommandEmpty>
-                    {found.isPending()
-                        ? locale.render(t.context("option")`Searching…`)
-                        : locale.render(t.context("title")`No results.`)}
-                </CommandEmpty>
+                <CommandEmpty>{locale.render(t.context("title")`No results.`)}</CommandEmpty>
                 <CommandGroup>
-                    <CommandGroupLabel>{titleOf(found, locale)}</CommandGroupLabel>
-                    <For each={choices()}>
+                    <For each={listed}>
                         {(choice, index) => (
                             <CommandItem
                                 value={JSON.stringify(choice.value)}
                                 keywords={[choice.title]}
-                                forceMount={found.choices() !== undefined}
                                 onSelect={() => properties.onPick(choice)}
                             >
                                 <CommandItemIcon>
                                     <ChoiceIcon choice={choice} />
                                 </CommandItemIcon>
-                                <Highlight text={choice.title} search={searchOf(found.text())} />
+                                <Highlight text={choice.title} />
                                 <CommandItemMeta>
-                                    <Show
-                                        when={properties.chosen.includes(
-                                            JSON.stringify(choice.value),
-                                        )}
-                                    >
-                                        <Icon
-                                            icon={check}
-                                            label={locale.render(t.context("option")`Chosen`)}
-                                        />
-                                    </Show>
-                                    <Show when={isNumbered()}>
-                                        <CommandShortcut keys={String(index() + 1)} />
-                                    </Show>
+                                    <ActionChoiceMarks
+                                        choice={choice}
+                                        chosen={properties.chosen}
+                                        digit={digits.isNumbered() ? index() + 1 : undefined}
+                                    />
                                 </CommandItemMeta>
                             </CommandItem>
                         )}
                     </For>
                 </CommandGroup>
             </CommandList>
+        </>
+    );
+}
+
+/** Render whether a choice is chosen, and the digit that picks it while the list is short. */
+function ActionChoiceMarks(properties: {
+    /** The choice. */
+    readonly choice: Choice;
+    /** The values the input has, as JSON. */
+    readonly chosen: readonly string[];
+    /** The digit that picks it, none in a long list. */
+    readonly digit: number | undefined;
+}): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <>
+            <Show when={properties.chosen.includes(JSON.stringify(properties.choice.value))}>
+                <Icon icon={check} label={locale.render(t.context("option")`Chosen`)} />
+            </Show>
+            <Show when={properties.digit}>
+                {(digit) => <CommandShortcut keys={String(digit())} xstyle={styles.digit} />}
+            </Show>
         </>
     );
 }
@@ -657,6 +714,10 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
             !notes.includes(input) &&
             !chips.includes(input),
     );
+    const isSentence = heading === undefined && notes.length === 0 && fields.length === 0;
+    const chip: Render = isSentence
+        ? (attributes) => <Button {...attributes} variant="secondary" />
+        : (attributes) => <Button {...attributes} variant="outline" size="sm" />;
     const hue = (): Hue | undefined => {
         const value = tint === undefined ? undefined : values()[tint.name];
 
@@ -728,14 +789,19 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                 <ActionFields {...properties} inputs={fields} />
             </Show>
 
-            {/* Properties */}
-            <div data-slot="action-chips" {...style.attrs(styles.chips)}>
+            {/* Properties, as a sentence for a relation without a title */}
+            <div
+                data-slot="action-chips"
+                {...style.attrs(isSentence ? [text.base, styles.sentence] : styles.chips)}
+            >
                 <For each={chips}>
                     {(input) => (
                         <ActionChip
                             asking={properties.asking}
                             input={input}
                             value={values()[input.name]}
+                            values={values()}
+                            render={chip}
                             onValueChange={(value) => onValueChange(input.name, value)}
                         />
                     )}
@@ -753,10 +819,39 @@ function ActionFields(properties: ActionInputsProperties): JSX.Element {
                 {(input) => (
                     <ActionInputField
                         input={input}
-                        choices={properties.asking.choices.get(input.name) ?? []}
                         value={properties.values()[input.name]}
                         onValueChange={(value) => properties.onValueChange(input.name, value)}
-                    />
+                    >
+                        {(field) => (
+                            <Show
+                                when={input.value.kind === "object"}
+                                fallback={
+                                    <ValueInput
+                                        {...field}
+                                        type={input.value}
+                                        choices={properties.asking.choices.get(input.name) ?? []}
+                                    />
+                                }
+                            >
+                                {/* An object, picked from those it offers as they change */}
+                                <ActionChip
+                                    asking={properties.asking}
+                                    input={input}
+                                    value={field.value}
+                                    values={properties.values()}
+                                    render={(attributes) => (
+                                        <Button
+                                            {...attributes}
+                                            aria-describedby={field["aria-describedby"]}
+                                            variant="outline"
+                                            xstyle={styles.picked}
+                                        />
+                                    )}
+                                    onValueChange={field.onValueChange}
+                                />
+                            </Show>
+                        )}
+                    </ActionInputField>
                 )}
             </For>
         </FieldGroup>
@@ -771,26 +866,24 @@ function ActionChip(properties: {
     readonly input: ActionInput;
     /** The value given, none for its default. */
     readonly value: JsonValue | undefined;
+    /** The values every input has. */
+    readonly values: JsonObject;
+    /** Render its button. */
+    readonly render: Render;
     /** Take a value the person sets, undefined to clear it. */
     readonly onValueChange: (value: JsonValue | undefined) => void;
 }): JSX.Element {
     // show the value or its default as its choice, listed or titled by the input, else its name
     const locale = useLocale();
-    const actions = useActions();
     const input = untrack(() => properties.input);
-    const { action, element } = untrack(() => properties.asking.question);
     const isObject = input.value.kind === "object" || input.value.kind === "person";
-    const [listed, setListed] = createSignal<readonly Choice[] | undefined>(
-        input.value.kind === "object"
-            ? undefined
-            : untrack(() => properties.asking.choices.get(input.name) ?? []),
-    );
+    const listed = (): readonly Choice[] => properties.asking.choices.get(input.name) ?? [];
     const [isOpen, setOpen] = createSignal(false);
     const shown = () => properties.value ?? input.default;
     const found = () => {
         const key = JSON.stringify(shown());
 
-        return (listed() ?? []).find((each) => JSON.stringify(each.value) === key);
+        return listed().find((each) => JSON.stringify(each.value) === key);
     };
     const chosen = (): Choice | undefined => {
         const value = shown();
@@ -798,26 +891,18 @@ function ActionChip(properties: {
         return value === undefined || isObject ? found() : (found() ?? input.choice(value, locale));
     };
 
-    // find the objects to pick once the person opens the chip
-    const open = (isOpening: boolean) => {
-        setOpen(isOpening);
-        if (isOpening && untrack(listed) === undefined) {
-            void actions.choices(action, input, element, locale).then(setListed, reportError);
-        }
-    };
+    // name the chip by its input
     const name = () => (
-        <>
+        <span {...style.attrs(styles.empty)}>
             <Show when={input.icon}>{(icon) => <LazyIcon name={icon()} />}</Show>
             {input.title(locale)}
-        </>
+        </span>
     );
-    const isListed = () => PICKED_KINDS.has(input.value.kind) || (listed() ?? []).length > 0;
+    const isListed = () => PICKED_KINDS.has(input.value.kind) || listed().length > 0;
 
     return (
-        <Popover open={isOpen()} onOpenChange={open}>
-            <PopoverTrigger
-                render={(attributes) => <Button {...attributes} variant="outline" size="sm" />}
-            >
+        <Popover open={isOpen()} onOpenChange={setOpen}>
+            <PopoverTrigger render={(attributes) => properties.render(attributes)}>
                 {/* The objects it has, its value as a choice, else its name */}
                 <Show
                     when={isObject && found() === undefined ? referencesOf(shown()) : undefined}
@@ -853,31 +938,21 @@ function ActionChip(properties: {
                     }
                 >
                     <Command aria-label={input.title(locale)}>
-                        <Show
-                            when={listed()}
-                            fallback={
-                                <CommandEmpty>
-                                    {locale.render(t.context("option")`Searching…`)}
-                                </CommandEmpty>
+                        <ActionChoices
+                            asking={properties.asking}
+                            input={input}
+                            listed={listed()}
+                            values={properties.values}
+                            chosen={
+                                properties.value === undefined
+                                    ? []
+                                    : [JSON.stringify(properties.value)]
                             }
-                        >
-                            {(choices) => (
-                                <ActionChoices
-                                    asking={properties.asking}
-                                    input={input}
-                                    listed={choices()}
-                                    chosen={
-                                        properties.value === undefined
-                                            ? []
-                                            : [JSON.stringify(properties.value)]
-                                    }
-                                    onPick={(choice) => {
-                                        properties.onValueChange(choice.value);
-                                        setOpen(false);
-                                    }}
-                                />
-                            )}
-                        </Show>
+                            onPick={(choice) => {
+                                properties.onValueChange(choice.value);
+                                setOpen(false);
+                            }}
+                        />
                     </Command>
                 </Show>
             </PopoverContent>
@@ -911,9 +986,27 @@ function ActionChipObjects(properties: {
     );
 }
 
-/** Read the search of a text, the nearest list's without one. */
-function searchOf(typed: string | undefined): Search | undefined {
-    return typed === undefined ? undefined : Search.of(typed);
+/** Pick the choice of a digit typed into an empty search, while a list is short. */
+function numbered(
+    choices: Accessor<readonly Choice[]>,
+    onPick: (choice: Choice) => void,
+): { readonly isNumbered: Accessor<boolean>; readonly pick: (event: KeyboardEvent) => void } {
+    // number a short list, unless its titles have digits a person searches for
+    const isNumbered = () =>
+        choices().length <= NUMBERED && choices().every((choice) => !/\d/u.test(choice.title));
+    const pick = (event: KeyboardEvent) => {
+        // pick the choice of a digit typed into an empty search
+        const isPlain = !event.metaKey && !event.ctrlKey && !event.altKey;
+        const choice = /^[1-9]$/u.test(event.key) ? choices()[Number(event.key) - 1] : undefined;
+        const { target } = event;
+        const isEmpty = target instanceof HTMLInputElement && target.value === "";
+        if (isNumbered() && isPlain && isEmpty && choice !== undefined) {
+            event.preventDefault();
+            onPick(choice);
+        }
+    };
+
+    return { isNumbered, pick };
 }
 
 /** List the inputs a question shows: a creation's every one but optional JSON, else those asked. */

@@ -69,8 +69,8 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 <ObjectCover reference={reference()} row={properties.row} field={cover.field} />
             )}
 
-            {/* Icon: the type's own, else the object's in a picker */}
-            {icon !== undefined && (
+            {/* Icon: the object's own in a picker, else the type's; a choice's shows with its field */}
+            {icon !== undefined && !("choice" in icon) && (
                 <PageIcon>
                     {"fixed" in icon ? (
                         <Glyph glyph={{ icon: icon.fixed }} size="lg" />

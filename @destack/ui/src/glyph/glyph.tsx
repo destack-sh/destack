@@ -3,7 +3,7 @@ import { field } from "@destack/object";
 import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
 import type { IconName } from "@destack/icon";
-import { LazyIcon } from "@destack/ui/icon";
+import { Icon, LazyIcon } from "@destack/ui/icon";
 import { color, radius, size } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
 import {
@@ -36,6 +36,7 @@ const GLYPH_PROPERTIES = {
         .labeled(t.context("label")`Size`)
         .described(t`How large the glyph draws.`)
         .default("default"),
+    weight: Icon.properties.weight,
 };
 
 /** The properties of a glyph besides its declared ones: what it shows and its name. */
@@ -83,7 +84,7 @@ export const Glyph = defineComponent({
     properties: GLYPH_PROPERTIES,
     render(properties: RenderProperties<GlyphAttributes, typeof GLYPH_PROPERTIES>): JSX.Element {
         // split the native attributes from the glyph's own
-        const rest = omit(properties, "glyph", "size", "label", "children");
+        const rest = omit(properties, "glyph", "size", "weight", "label", "children");
 
         // draw the emoji, the icon or the image
         const content = (): JSX.Element => {
@@ -91,7 +92,7 @@ export const Glyph = defineComponent({
             if ("emoji" in shown) {
                 return shown.emoji;
             } else if ("icon" in shown) {
-                return <LazyIcon name={shown.icon} size="100%" />;
+                return <LazyIcon name={shown.icon} size="100%" weight={properties.weight} />;
             } else {
                 return <img src={shown.source} alt="" {...style.attributes(styles.image)} />;
             }

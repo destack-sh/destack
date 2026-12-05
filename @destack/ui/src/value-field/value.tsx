@@ -35,7 +35,7 @@ const styles = style.create({
 export interface ValueProperties {
     /** The value, as its field's type reads it. */
     readonly value: ObjectValue;
-    /** The object a reference or a subject points to, as a choice, none to show its key. */
+    /** The object a reference or a subject points to, as a choice, none to show its identifier. */
     readonly related?: Choice | undefined;
 }
 
@@ -78,7 +78,7 @@ function draw(value: ObjectValue, related: Choice | undefined, locale: Localizat
         return (
             <span {...style.attrs(styles.choice)}>
                 {related === undefined ? null : <ChoiceIcon choice={related} />}
-                <span {...style.attrs(styles.title)}>{related?.title ?? value.value}</span>
+                <span {...style.attrs(styles.title)}>{related?.title ?? value.value.id}</span>
             </span>
         );
     }

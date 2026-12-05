@@ -154,6 +154,7 @@
         "./number-field": "./src/number-field/index.ts",
         "./object-group": "./src/object-group/index.ts",
         "./object-list": "./src/object-list/index.ts",
+        "./object-picker": "./src/object-picker/index.ts",
         "./object-list.stylex": "./src/object-list/object-list.stylex.ts",
         "./object-display": "./src/object-display/index.ts",
         "./object-header": "./src/object-header/index.ts",
