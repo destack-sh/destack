@@ -714,6 +714,64 @@ test("open a realized tree from its record alone", async () => {
     }).toEqual({ reads: 1, packages: realized.packages });
 });
 
+test("clone layered outputs whole into run trees", async () => {
+    // layer an app whose output has a map, beside a file no run loads
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.realPath(await files.makeTemporaryDirectory("test-stores-"));
+    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
+    const build = await written(
+        "export const app = 1;",
+        crypto,
+        ANSWER,
+        {},
+        {
+            "src/answer.ts.map": '{"version":3,"sources":["answer.ts"],"mappings":""}',
+            "README.md": "read me",
+        },
+    );
+    const root = await store.put(build);
+    const image = BuildImage.of(root, { [root]: {} });
+    const distribution = join(directory, "distribution");
+    await store.writeLayer([await store.putImage(image)], ["bun"], distribution, "linked");
+    await using layered = await LocalBuildStore.of({
+        blobs: store.blobs,
+        directory: join(directory, "layered"),
+        environment,
+        layer: await BuildLayer.open(distribution, environment),
+    });
+
+    // realize the app's run tree from the layer, and from the store's blobs
+    const realize = async (each: LocalBuildStore) => {
+        const before = await Recording.read(simulation.telemetry);
+        const tree = await each.tree(image, "bun", new Map());
+        const recorded = (await Recording.read(simulation.telemetry)).since(before);
+        const placed = present(tree.directories["@example/answer"], "the app's directory");
+        const entries = await files.readDirectory(placed, { recursive: true });
+        const span = recorded.spans.find(
+            (recordedSpan) => recordedSpan.name === "destack.build.place",
+        );
+
+        return {
+            files: entries
+                .filter((entry) => entry.kind === "file")
+                .map((entry) => entry.name)
+                .toSorted(),
+            clones: span?.attributes["destack.build.place.clone.count"],
+            copies: span?.attributes["destack.build.place.copy.count"],
+        };
+    };
+    const runFiles = (await build.runFiles(["bun"])).map((file) => file.path);
+
+    // place exactly the files a run loads, cloning the output once from the layer
+    const expected = [...new Set([...runFiles, "manifest.json", "destack.package.js"])].toSorted();
+    expect([await realize(layered), await realize(store)]).toEqual([
+        { files: expected, clones: 1, copies: 6 },
+        { files: expected, clones: 0, copies: 8 },
+    ]);
+});
+
 test("keep realized trees across a prune", async () => {
     // realize an app's tree, then prune the store
     await using simulation = testSimulation();
