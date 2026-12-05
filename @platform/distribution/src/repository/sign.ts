@@ -5,7 +5,7 @@ import { readReleaseKeys } from "../key/key.ts";
 import { RootHistory } from "./renewal.ts";
 import { Release, type Target } from "@destack/update/release";
 import { Installer, Platform, readCommit, releaseVersion } from "../distribution/index.ts";
-import { Distribution, Manifest, TOOLCHAIN_DIRECTORY } from "@destack/update";
+import { Install, Manifest, TOOLCHAIN_DIRECTORY } from "@destack/update";
 import { run } from "../distribution/command.ts";
 import { RepositoryConfiguration } from "./index.ts";
 import { writeBootstrap } from "./bootstrap.ts";
@@ -121,8 +121,8 @@ async function readToolchain(
     // read the manifest the release's resources list for its architecture
     const { bundle, architecture, signer } = Platform.of(target);
     const helpers = join(release, bundle.application, bundle.helpers);
-    const resources = Distribution.resources(join(helpers, "destack"));
-    const listed = join(resources, Distribution.toolchainManifest(architecture));
+    const resources = Install.resources(join(helpers, "destack"));
+    const listed = join(resources, Install.toolchainManifest(architecture));
     const manifest = Manifest.parse(await environment.files.readTextFile(listed));
 
     // take the files from the artifact of the job that signed them, else the build's

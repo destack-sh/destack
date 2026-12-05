@@ -4,7 +4,7 @@ import type { Environment } from "@destack/environment";
 import { run } from "../distribution/command.ts";
 import { APPLE_BUNDLE } from "../distribution/platform.ts";
 import type { Signer } from "./signer.ts";
-import { Distribution } from "@destack/update";
+import { Install } from "@destack/update";
 
 /** The first bytes of 64-bit and universal Mach-O files (mach-o/loader.h, mach-o/fat.h). */
 const MACH_O_MAGICS: readonly (readonly number[])[] = [
@@ -49,7 +49,7 @@ export class MacSigning implements Signer {
         // sign the commands, the native code of the packages they load and the desktop before the outer bundle
         const helpers = join(application, APPLE_BUNDLE.helpers);
         await this.executables(helpers, true);
-        const resources = Distribution.resources(join(helpers, "destack"));
+        const resources = Install.resources(join(helpers, "destack"));
         await this.signNative(join(resources, "node_modules"));
         await this.executables(join(application, dirname(APPLE_BUNDLE.executable)), false);
         await this.signFile(application, false);

@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, sep } from "node:path";
 import type { Architecture, Environment, FileSystem } from "@destack/environment";
-import { Distribution, Manifest } from "@destack/update";
+import { Install, Manifest } from "@destack/update";
 import { Release } from "@destack/update/release";
 import type { Target } from "@destack/update/release";
 import { schema } from "@destack/schema";
@@ -116,7 +116,7 @@ export async function writeToolchainManifest(
     // read the toolchain's files and the earlier manifest
     const { files } = environment;
     const read = await Manifest.read(toolchain, environment);
-    const path = join(resources, Distribution.toolchainManifest(architecture));
+    const path = join(resources, Install.toolchainManifest(architecture));
     const written = (await files.exists(path))
         ? Manifest.parse(await files.readTextFile(path))
         : read;
@@ -135,7 +135,7 @@ export function toolchainPlugin(target: Target, files: FileSystem): Bun.BunPlugi
         bundle.helpers,
         Release.executable(Release.system(target)),
     );
-    const resources = relative(dirname(executable), Distribution.resources(executable));
+    const resources = relative(dirname(executable), Install.resources(executable));
 
     return {
         name: "destack-executable-toolchain",

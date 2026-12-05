@@ -22,7 +22,7 @@ import { read, run } from "./command.ts";
 import { print } from "./output.ts";
 import { configureApplication } from "./application.ts";
 import { Signer } from "../signing/signer.ts";
-import { Distribution, DISTRIBUTION_DIRECTORY, TOOLCHAIN_DIRECTORY } from "@destack/update";
+import { Install, DISTRIBUTION_DIRECTORY, TOOLCHAIN_DIRECTORY } from "@destack/update";
 
 /** The directory beside a built distribution with its bundles' source maps, outside archives. */
 const MAPS_DIRECTORY = "maps";
@@ -208,7 +208,7 @@ async function placeExecutable(
     const { files } = environment;
     const bin = join(directory, "bin");
     const name = Release.executable(Release.system(platform.target));
-    const resources = Distribution.resources(join(helpers, name));
+    const resources = Install.resources(join(helpers, name));
     await files.mkdir(helpers, { recursive: true });
     await files.mkdir(resources, { recursive: true });
 

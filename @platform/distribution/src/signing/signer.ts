@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { Environment } from "@destack/environment";
-import { Distribution, TOOLCHAIN_DIRECTORY } from "@destack/update";
+import { Install, TOOLCHAIN_DIRECTORY } from "@destack/update";
 import { writeToolchainManifest } from "../distribution/toolchain.ts";
 import type { Platform } from "../distribution/platform.ts";
 import { MacSigning } from "./apple.ts";
@@ -44,7 +44,7 @@ export const Signer = {
         await signer.signNative(toolchain);
         await writeToolchainManifest(
             toolchain,
-            Distribution.resources(join(helpers, "destack")),
+            Install.resources(join(helpers, "destack")),
             platform.architecture,
             environment,
         );
