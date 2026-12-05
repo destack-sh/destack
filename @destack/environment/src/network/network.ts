@@ -24,6 +24,8 @@ export interface FetchOptions {
     readonly decompress?: boolean;
     /** Whether to refuse a host resolving into this computer or a private network. */
     readonly isPublicOnly?: boolean;
+    /** The HTTP version to send over where the host's fetch takes one, such as HTTP/2. */
+    readonly protocol?: "http2";
 }
 
 /** A WebSocket a client opened, its binary messages arriving as ArrayBuffers. */
