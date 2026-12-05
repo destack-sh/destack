@@ -8,7 +8,7 @@ import { CatalogSource, type LocaleTag } from "@destack/locale";
 import { type TestMailAnswer, TestMailTransport } from "@destack/mail/test";
 import { mailConnector } from "@destack/mail/transport";
 import { MAIL_PROVIDER, subscribeBrowser, TestMessage, type Browser } from "@destack/message/test";
-import { message } from "@destack/message/object";
+import { message, SEND_CONDITION } from "@destack/message/object";
 import { MethodContext, ViewSource } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { implementPackage } from "@destack/object/server";
@@ -536,7 +536,11 @@ export class TestNotification implements AsyncDisposable {
         return rows
             .map((row) => Table.record(message.table, row))
             .filter((row) => Notification.from(row) === id)
-            .map((row) => ({ to: row.to, status: row.status, reason: row.reason }))
+            .map((row) => ({
+                to: row.to,
+                status: row.status,
+                reason: row.conditions[SEND_CONDITION]?.reason ?? null,
+            }))
             .toSorted((left, right) => left.to.channel.localeCompare(right.to.channel));
     }
 

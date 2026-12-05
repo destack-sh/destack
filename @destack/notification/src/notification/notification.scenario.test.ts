@@ -4,7 +4,7 @@ import { notification, subscription, activity, Notification } from "../object/in
 import { document, documentParent, review, change } from "../test/notes.ts";
 import { TestNotification, type Person } from "../test/notification.ts";
 import { eq, Table } from "@destack/db";
-import { message } from "@destack/message/object";
+import { message, SEND_CONDITION } from "@destack/message/object";
 import { focus, preferences } from "../setting/index.ts";
 import { Subject, type Page, Scope } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
@@ -401,7 +401,7 @@ test("defer through quiet hours", async () => {
                               id: row.id,
                               client: row.to.client,
                               status: row.status,
-                              reason: row.reason,
+                              reason: row.conditions[SEND_CONDITION]?.reason ?? null,
                           },
                       ]
                     : [],
@@ -480,7 +480,7 @@ test("push to phones", async () => {
         pushed: [phone.url, old.url],
         messages: [
             [old.id, "failed", "RECIPIENT_GONE_NOT_FOUND"],
-            [phone.id, "sent", null],
+            [phone.id, "sent", "Synced"],
         ].toSorted((left, right) => String(left[0]).localeCompare(String(right[0]))),
     });
 });
@@ -1043,7 +1043,7 @@ test("deliver mentions", async () => {
             {
                 to: { channel: "push", client: phone.id, user: fixture.subject("bob").id },
                 status: "sent",
-                reason: null,
+                reason: "Synced",
             },
         ],
     ]);
@@ -1188,7 +1188,11 @@ test("collect summaries", async () => {
         fixture.mails.sent.map((mail) => [mail.to, mail.subject, mail.text]),
         await settled(planned),
         await settled(drafted),
-    ]).toEqual([[["erin@example.test", "Scheduled summary", "2 changes"]], [["sent", null]], []]);
+    ]).toEqual([
+        [["erin@example.test", "Scheduled summary", "2 changes"]],
+        [["sent", "Synced"]],
+        [],
+    ]);
 });
 
 test("translate emails and summaries", async () => {
