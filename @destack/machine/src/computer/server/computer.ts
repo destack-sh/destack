@@ -1,6 +1,12 @@
 import type { Environment, OperatingSystem } from "@destack/environment";
 import { principal, StepUp, type TableMapping } from "@destack/access";
-import { assignment, placement, Platform } from "@destack/account/object";
+import {
+    assignment,
+    placement,
+    Platform,
+    SPACE_ROLES,
+    type SpaceRole,
+} from "@destack/account/object";
 import { SPACE_NAME_LENGTH } from "@destack/account/address";
 import type { Session, UserIdentity } from "@destack/account/client";
 import {
@@ -11,7 +17,6 @@ import {
     type ObjectType,
     Package,
 } from "@destack/object";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { eq } from "@destack/db";
 import type { TunnelStatus } from "@destack/tunnel";
 import { PackageVersion } from "@destack/package";
@@ -401,6 +406,20 @@ export class ComputerServer {
                     prepare: (context) => this.#provision(context),
                     handle: async (context) => context.target,
                 },
+                space: async (call) => {
+                    // find the person's space of the role
+                    const session = await this.session(call.input.login);
+                    const placed = await this.#placed(session);
+                    const space = placed.get(call.input.role);
+                    if (space === undefined) {
+                        throw MachineError.of(
+                            "SPACE_REQUIRED",
+                            `'${call.input.role}' space of this computer is required: sign in on it to provision your spaces`,
+                        );
+                    }
+
+                    return space;
+                },
                 revoke: {
                     prepare: async (context) => {
                         // require a valid enrollment
@@ -408,6 +427,9 @@ export class ComputerServer {
                         if (enrollment?.status !== "enrolled") {
                             throw MachineError.unenrolled("revoking its enrollment");
                         }
+
+                        // drain the machine before its enrollment goes
+                        await this.machine.drain();
 
                         return enrollment;
                     },
@@ -418,6 +440,10 @@ export class ComputerServer {
                     // revoke the machine at its issuer once revoked here
                     confirm: async (_call, prepared) => {
                         await this.machine.revoke(prepared);
+                    },
+                    // serve again when the revoke did not commit
+                    cancel: async () => {
+                        await this.machine.resume();
                     },
                 },
             },
@@ -461,10 +487,8 @@ export class ComputerServer {
         );
     }
 
-    /** Create the machine's local and sandbox spaces as the person, keeping those it has. */
-    async #provision(
-        context: MethodContextOf<typeof computer, "provision", unknown>,
-    ): Promise<{ readonly local: Identifier<"space">; readonly sandbox: Identifier<"space"> }> {
+    /** Host the person's account and create their local and sandbox spaces it lacks. */
+    async #provision(context: MethodContextOf<typeof computer, "provision", unknown>): Promise<{}> {
         // refuse an unenrolled machine, and wait until the machine serves to place spaces on it
         const { target, input } = context;
         const { enrollment } = target;
@@ -473,55 +497,47 @@ export class ComputerServer {
         }
         await this.machine.health.waitUp(context.environment.clock.timeout(SERVE_MILLISECONDS));
 
-        // read the machine as its account records it
-        const accounts = (await this.session(input.login)).client(accountPackage);
-        const scope = enrollment.accountId;
-        const machine = await accounts.machine.get({ scope, id: this.machine.id });
+        // host the person's account, and read the spaces it has on the machine
+        const session = await this.session(input.login);
+        const personal = await session.personal(session.credential.userId);
+        await this.machine.host(personal.id);
+        const placed = await this.#placed(session);
 
-        // take each of its spaces, creating a missing one
-        const local = await this.#space(accounts, scope, machine.name, machine.local, "local");
-        const sandbox = await this.#space(
-            accounts,
-            scope,
-            machine.name,
-            machine.sandbox,
-            "sandbox",
-        );
-
-        // record them once it lacked one
-        if (machine.local === null || machine.sandbox === null) {
-            await accounts.machine.provision({
-                accountId: scope,
-                id: this.machine.id,
-                local: principal.space.reference(Scope.universe.id, local),
-                sandbox: principal.space.reference(Scope.universe.id, sandbox),
+        // create each missing one
+        const machine = await this.machine.record();
+        const accounts = session.client(accountPackage);
+        for (const role of SPACE_ROLES.filter((each) => each !== "regular" && !placed.has(each))) {
+            await accounts.space.create({
+                accountId: personal.id,
+                name: ComputerServer.#spaceName(machine.name, role),
+                machine: this.machine.id,
+                role,
             });
         }
 
-        return { local, sandbox };
+        return {};
     }
 
-    /** Take a space of the machine, creating a missing one on it in its account, named after it. */
-    async #space(
-        accounts: ObjectClient<ObjectsOf<typeof accountPackage>>,
-        accountId: Identifier<"account">,
-        machine: string,
-        space: { readonly id: string } | null,
-        suffix: string,
-    ): Promise<Identifier<"space">> {
-        // keep the space it has
-        if (space !== null) {
-            return schema.identifier("space").parse(space.id);
-        }
-
-        // create one on it, named after it
-        const created = await accounts.space.create({
-            accountId,
-            name: ComputerServer.#spaceName(machine, suffix),
-            machine: this.machine.id,
+    /** Read the person's spaces of this machine placed on it, by role. */
+    async #placed(session: Session<UserIdentity>): Promise<Map<SpaceRole, Identifier<"space">>> {
+        // read the placements of the person's account on this machine
+        const personal = await session.personal(session.credential.userId);
+        const accounts = session.client(accountPackage);
+        const placements = await accounts.placement.findMany({
+            scope: personal.id,
+            where: { machine: { id: this.machine.id } },
         });
 
-        return created.id;
+        // take the local and sandbox spaces among them
+        const spaces = await accounts.space.findMany({
+            scope: personal.id,
+            where: {
+                id: { in: placements.map((each) => each.space.id) },
+                role: { ne: "regular" },
+            },
+        });
+
+        return new Map(spaces.map((each) => [each.role, each.id]));
     }
 
     /** Name a space of a machine: its name cut to fit, then the suffix. */

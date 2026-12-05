@@ -10,6 +10,7 @@ import {
     PlacementEndpoint,
     Platform,
     type Region,
+    type SpaceRole,
 } from "@destack/account/object";
 import {
     Issuer,
@@ -929,6 +930,18 @@ export class Device<
             : located;
     }
 
+    /** Read a signed-in person's space of a role on this computer's machine. */
+    async space(login: Identifier<"login">, role: SpaceRole): Promise<Identifier<"space">> {
+        const recorded = await this.loopback.computer();
+
+        return await this.machine().computer.space({
+            deviceId: recorded.scope,
+            id: recorded.id,
+            login,
+            role,
+        });
+    }
+
     /** The origin this computer's machine answers at on loopback. */
     async origin(): Promise<string> {
         const { port } = await this.loopback.read();
@@ -956,7 +969,7 @@ export class Device<
         return signedIn;
     }
 
-    /** Enroll the machine in the signed-in person's own account, then provision its spaces. */
+    /** Enroll the machine in the person's account unless enrolled, then provision their spaces. */
     async enroll(signedIn: Login["row"]): Promise<void> {
         // enroll a machine that is not enrolled, as the person
         const recorded = await this.loopback.computer();
@@ -971,16 +984,12 @@ export class Device<
             });
         }
 
-        // provision its spaces unless it serves another account, keeping those it has
-        const enrolled = await this.loopback.computer();
-        const { accountId } = present(enrolled.enrollment, "the enrollment of the machine");
-        if (accountId === personal.id) {
-            await this.machine().computer.provision({
-                deviceId: recorded.scope,
-                id: recorded.id,
-                login: signedIn.id,
-            });
-        }
+        // provision the person's spaces on it, keeping those they have
+        await this.machine().computer.provision({
+            deviceId: recorded.scope,
+            id: recorded.id,
+            login: signedIn.id,
+        });
     }
 }
 

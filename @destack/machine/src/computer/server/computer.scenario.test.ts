@@ -12,7 +12,7 @@ import {
     Manager,
 } from "@destack/access";
 import * as accountObject from "@destack/account/object";
-import { eq, or } from "@destack/db";
+import { eq, ne, or } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Identifier, present, schema } from "@destack/schema";
 import { CallError } from "@destack/object";
@@ -319,6 +319,8 @@ test("send desktop telemetry", async () => {
     const { device, machine } = computer;
     const session = await device.session(login);
     const home = accountObject.Account.home((await session.personal(session.credential.userId)).id);
+    const observability = await computer.release(observabilityPackage.id);
+    await computer.install(login, home, observability, "observability");
 
     // export a desktop's failure log to the home's observability as its person
     const now = computer.clock.now();
@@ -425,6 +427,94 @@ test("serve only while enrolled", async () => {
             "cannot enroll this machine: was revoked, and a revoked machine can only enroll as a new machine",
         ],
         registered: [{ name: "workstation", isDeleted: true }],
+    });
+});
+
+test("provision each person's spaces on one machine", async () => {
+    const opened = await TestComputer.open();
+    const { machine } = opened;
+    const { owner, universe } = opened.world;
+    const client = opened.connect(machinePackage);
+    const target = { deviceId: opened.device.id, id: machine.id };
+
+    // enroll as the owner, then sign a second person in and provision theirs, twice
+    await opened.enroll(await opened.signIn(OWNER_EMAIL), owner.account);
+    const second = await opened.signIn("second@example.com");
+    await client.computer.provision({ ...target, login: second.id });
+    await client.computer.provision({ ...target, login: second.id });
+
+    // read each person's spaces of this machine, and where the universe placed them
+    const { database } = universe.storage;
+    const spaces = await database
+        .select({
+            account: accountObject.space.table.scope,
+            role: accountObject.space.table.role,
+            machine: accountObject.placement.table.machineId,
+        })
+        .from(accountObject.space.table)
+        .innerJoin(
+            accountObject.placement.table,
+            eq(accountObject.placement.table.spaceId, accountObject.space.table.id),
+        )
+        .where(ne(accountObject.space.table.role, "regular"));
+
+    // keep one local and one sandbox space per person, each in their account on this machine
+    expect({
+        spaces: spaces
+            .map((each) => [each.account === owner.account, each.role, each.machine])
+            .toSorted((left, right) => String(left).localeCompare(String(right))),
+        captured: opened.captured(),
+    }).toEqual({
+        spaces: [
+            [false, "local", machine.id],
+            [false, "sandbox", machine.id],
+            [true, "local", machine.id],
+            [true, "sandbox", machine.id],
+        ],
+        captured: [],
+    });
+});
+
+test("drain the spaces before a revoke", async () => {
+    const opened = await TestComputer.open();
+    const { machine, device } = opened;
+    const { owner } = opened.world;
+    const signedIn = await opened.signIn(OWNER_EMAIL);
+    await opened.enroll(signedIn, owner.account);
+
+    // create a space and start it, its installations still starting
+    const session = await device.session(signedIn.id);
+    const created = await opened.world.simulation.wait(
+        session.client(accountPackage).space.create({
+            accountId: owner.account,
+            name: "work",
+            machine: machine.id,
+        }),
+    );
+    const space = await opened.world.simulation.wait(machine.space(created.id));
+
+    // wait until an installation is bound, the space serving it next
+    await opened.waitUntil(space.database, async () => {
+        const rows = await space.database.snapshot().read(installation.table).findMany();
+
+        return rows.some((row) => row.boundGeneration > 0 && row.servedRevision === null);
+    });
+
+    // revoke the machine while the space's controllers serve its installations
+    await opened.connect(machinePackage).computer.revoke({
+        deviceId: device.id,
+        id: machine.id,
+    });
+
+    // close the space before the enrollment goes, so no installation fails to start
+    expect({
+        machine: [machine.health.status, machine.health.reason],
+        space: [space.health.status, space.health.reason],
+        spaces: await machine.spaces(),
+    }).toEqual({
+        machine: ["down", "it is revoked"],
+        space: ["stopped", "the space closed"],
+        spaces: [],
     });
 });
 
