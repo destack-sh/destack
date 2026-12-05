@@ -1056,13 +1056,6 @@ export class BuildStore<
             .map(({ manifest }) => manifest.package.name);
     }
 
-    /** Read the root build of a package bundled in the store's layer, undefined for none. */
-    async bundled(name: string): Promise<Digest | undefined> {
-        const bundled = await this.#bundled();
-
-        return bundled.find(({ manifest }) => manifest.package.name === name)?.root;
-    }
-
     /** Read the root build and manifest of each package bundled in the store's layer. */
     #bundled(): Promise<{ readonly root: Digest; readonly manifest: BuildManifest }[]> {
         return Promise.all(
