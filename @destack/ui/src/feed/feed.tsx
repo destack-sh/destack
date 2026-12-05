@@ -3,13 +3,19 @@ import { tabbablesIn } from "../focus/index.ts";
 import { LoadMore } from "../load-more/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { Spinner } from "../spinner/index.ts";
-import { VirtualList, type VirtualListProperties } from "../virtual-list/index.ts";
+import {
+    VirtualList,
+    VirtualListItems,
+    VirtualListLoader,
+    type VirtualListItemsProperties,
+    type VirtualListProperties,
+} from "../virtual-list/index.ts";
 
 /** The properties of a feed, the native element's attributes included. */
-export interface FeedProperties<Item> extends Omit<
-    VirtualListProperties<Item>,
-    "orientation" | "lanes" | "before" | "after" | "itemProperties"
-> {
+export interface FeedProperties<Item>
+    extends
+        Omit<VirtualListProperties, "orientation" | "lanes" | "children">,
+        Pick<VirtualListItemsProperties<Item>, "each" | "estimateSize" | "itemKey"> {
     /** Read the label of an item, which labels its article. */
     readonly label: (item: Item) => string;
     /** Load more items: older ones in a feed that stays at its end, later ones otherwise. */
@@ -21,9 +27,6 @@ export interface FeedProperties<Item> extends Omit<
     /** Render an item. */
     readonly children: (item: Item, index: Accessor<number>) => JSX.Element;
 }
-
-/** The row that loads more items, at the end of the feed it loads at, as React Aria's loader. */
-const LOADER = Symbol("loader");
 
 /** Render an endless list of articles that loads more as it scrolls, as the ARIA feed pattern. */
 export function Feed<Item>(properties: FeedProperties<Item>): JSX.Element {
@@ -41,15 +44,8 @@ export function Feed<Item>(properties: FeedProperties<Item>): JSX.Element {
     );
     const isLoading = () => properties.isLoading === true;
     const isReversed = untrack(() => properties.anchorTo === "end");
-
-    // add the loader as a row at the end it loads at, with the items shifted past it
     const hasLoader = untrack(() => properties.onLoadMore) !== undefined;
-    const offset = hasLoader && isReversed ? 1 : 0;
-    const rows = (): readonly (Item | typeof LOADER)[] => {
-        const items = properties.each;
-
-        return !hasLoader ? items : isReversed ? [LOADER, ...items] : [...items, LOADER];
-    };
+    const itemKey = untrack(() => properties.itemKey);
 
     // move between articles with the page keys, and past the feed with control and Home or End
     const keys = {
@@ -90,6 +86,16 @@ export function Feed<Item>(properties: FeedProperties<Item>): JSX.Element {
         },
     };
 
+    // load more at the edge the feed loads at
+    const loader = () =>
+        hasLoader ? (
+            <VirtualListLoader>
+                <LoadMore onLoadMore={() => properties.onLoadMore?.()} isLoading={isLoading()}>
+                    <Spinner />
+                </LoadMore>
+            </VirtualListLoader>
+        ) : undefined;
+
     return (
         <VirtualList
             role="feed"
@@ -97,41 +103,29 @@ export function Feed<Item>(properties: FeedProperties<Item>): JSX.Element {
             aria-busy={isLoading() ? "true" : "false"}
             {...mergeProperties(keys, rest)}
             data-slot="feed"
-            each={rows()}
-            estimateSize={(index) => {
-                // estimate the loader as the item beside it, the first one in an empty feed
-                const last = Math.max(properties.each.length - 1, 0);
-
-                return properties.estimateSize(Math.min(Math.max(index - offset, 0), last));
-            }}
-            itemKey={(item, index) =>
-                // key the items apart from the loader
-                item === LOADER
-                    ? "loader"
-                    : `item ${String(properties.itemKey?.(item, index - offset) ?? index - offset)}`
-            }
-            itemProperties={(item, index) =>
-                item === LOADER
-                    ? {}
-                    : {
-                          role: "article",
-                          tabindex: 0,
-                          "aria-label": properties.label(item),
-                          "aria-posinset": index - offset + 1,
-                          // tell assistive technology the total is unknown with -1, as ARIA defines
-                          "aria-setsize": properties.total ?? -1,
-                      }
-            }
         >
-            {(item, index) =>
-                item === LOADER ? (
-                    <LoadMore onLoadMore={() => properties.onLoadMore?.()} isLoading={isLoading()}>
-                        <Spinner />
-                    </LoadMore>
-                ) : (
-                    properties.children(item, () => index() - offset)
-                )
-            }
+            {/* Loader before the items of a feed that stays at its end */}
+            {isReversed ? loader() : undefined}
+
+            {/* Articles */}
+            <VirtualListItems
+                each={properties.each}
+                estimateSize={properties.estimateSize}
+                {...(itemKey === undefined ? {} : { itemKey })}
+                itemProperties={(item, index) => ({
+                    role: "article",
+                    tabindex: 0,
+                    "aria-label": properties.label(item),
+                    "aria-posinset": index + 1,
+                    // tell assistive technology the total is unknown with -1, as ARIA defines
+                    "aria-setsize": properties.total ?? -1,
+                })}
+            >
+                {properties.children}
+            </VirtualListItems>
+
+            {/* Loader after the items otherwise */}
+            {isReversed ? undefined : loader()}
         </VirtualList>
     );
 }

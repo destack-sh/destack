@@ -72,6 +72,7 @@ import {
     type VirtualHost,
     VirtualHostContext,
     VirtualList,
+    VirtualListItems,
     type VirtualWindow,
 } from "../virtual-list/index.ts";
 import type { DragItem } from "../drag/index.ts";
@@ -2182,14 +2183,14 @@ function BoardCards<Item>(properties: {
     const render = (item: Item): JSX.Element => items.children(item);
 
     return isVirtual ? (
-        <VirtualList
-            each={items.each}
-            estimateSize={(index) => items.estimateSize?.(index) ?? CARD_HEIGHT}
-            gap={space[2]}
-            itemKey={(item) => items.itemKey(item)}
-            xstyle={styles.virtual}
-        >
-            {render}
+        <VirtualList gap={space[2]} xstyle={styles.virtual}>
+            <VirtualListItems
+                each={items.each}
+                estimateSize={(index) => items.estimateSize?.(index) ?? CARD_HEIGHT}
+                itemKey={(item) => items.itemKey(item)}
+            >
+                {render}
+            </VirtualListItems>
         </VirtualList>
     ) : (
         <For each={items.each} keyed={(item) => items.itemKey(item)}>

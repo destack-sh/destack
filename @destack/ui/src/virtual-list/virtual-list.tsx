@@ -16,6 +16,8 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
+import { createElementSize } from "@destack/view/primitives/resize-observer";
+import { CollectionBuilder } from "../collection/index.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import type { Axis } from "../position/index.ts";
 import {
@@ -28,6 +30,13 @@ import {
 
 /** The reach of an item's focus ring outside its box: the ring and its offset. */
 const REACH = `calc(${stroke.ring} + ${stroke.border})`;
+
+/** The layout of a list before its items part gives it items: none, keyed and sized by nothing. */
+const EMPTY = {
+    count: 0,
+    key: (index: number): string | number => index,
+    estimateSize: (_index: number) => 0,
+};
 
 /** The styles of a virtual list and its items. */
 const styles = style.create({
@@ -46,6 +55,9 @@ const styles = style.create({
     },
     roomDown: {
         marginBlock: REACH,
+    },
+    roomAround: {
+        padding: REACH,
     },
     item: {
         position: "absolute",
@@ -99,32 +111,61 @@ export interface VirtualHost {
 /** The list around the nearest virtual list, null where none reads its window. */
 export const VirtualHostContext = createContext<VirtualHost | null>(null);
 
-/** The virtualizer of the nearest virtual list, null outside one. */
-const VirtualizerContext = createContext<Virtualizer | null>(null);
+/** The items of a virtual list as the list measures them, whatever their type. */
+interface VirtualListCollection {
+    /** Read the number of items. */
+    readonly count: Accessor<number>;
+    /** Read the key of each item by its index, as the items stand now. */
+    readonly key: Accessor<(index: number) => string | number>;
+    /** Estimate the size of an item along the scroll before it is measured, in pixels. */
+    readonly estimateSize: (index: number) => number;
+    /** Whether the items have keys of their own, beyond their indexes. */
+    readonly isKeyed: boolean;
+}
 
-/** Read the virtualizer of the nearest virtual list, refusing elements outside one. */
-export function useVirtualizer(): Virtualizer {
-    const virtualizer = useContext(VirtualizerContext);
-    if (virtualizer === null) {
+/** A virtual list as its parts read it. */
+interface VirtualListParts {
+    /** The virtualizer that says which items are in view. */
+    readonly virtualizer: Virtualizer;
+    /** The room after each item but the last, in pixels or as a CSS length. */
+    readonly gap: Accessor<number | string>;
+    /** The pixels from the scrolling element's start to the first item. */
+    readonly scrollMargin: Accessor<number>;
+    /** Take the items, which the list measures, until the items part unmounts. */
+    readonly addItems: (items: VirtualListCollection) => void;
+    /** Take the loader's element, which the list measures, until the loader unmounts. */
+    readonly addLoader: (element: Accessor<HTMLElement | undefined>) => void;
+}
+
+/** The nearest virtual list, null outside one. */
+const VirtualListContext = createContext<VirtualListParts | null>(null);
+
+/** Read the nearest virtual list, refusing parts outside one. */
+function useVirtualList(): VirtualListParts {
+    const list = useContext(VirtualListContext);
+    if (list === null) {
         throw new TypeError("virtual list part is invalid: renders outside a virtual list");
     }
 
-    return virtualizer;
+    return list;
 }
 
-/** The properties of the items of a virtualizer, the native element's attributes included. */
-export interface VirtualItemsProperties<Item> extends Omit<
+/** Read the virtualizer of the nearest virtual list, refusing elements outside one. */
+export function useVirtualizer(): Virtualizer {
+    return useVirtualList().virtualizer;
+}
+
+/** The properties of a virtual list's items, the native element's attributes included. */
+export interface VirtualListItemsProperties<Item> extends Omit<
     JSX.HTMLAttributes<HTMLDivElement>,
     "class" | "children"
 > {
-    /** The virtualizer that says which items are in view. */
-    readonly virtualizer: Virtualizer;
     /** Every item, in order. */
     readonly each: readonly Item[];
-    /** The pixels from the scrolling element's start to the first item, 0 by default. */
-    readonly scrollMargin?: number;
-    /** The room after each item but the last, in pixels or as a CSS length, measured with it. */
-    readonly gap?: number | string;
+    /** Estimate the size of an item along the scroll before it is measured, in pixels. */
+    readonly estimateSize: (index: number) => number;
+    /** Read the key of an item, its index by default. */
+    readonly itemKey?: (item: Item, index: number) => string | number;
     /** Read the attributes of an item's element, such as its role. */
     readonly itemProperties?:
         | ((item: Item, index: number) => JSX.HTMLAttributes<HTMLDivElement>)
@@ -137,20 +178,27 @@ export interface VirtualItemsProperties<Item> extends Omit<
     readonly render?: Render;
 }
 
-/** Render the items a virtualizer has in view, each at its place in the room all of them take. */
-export function VirtualItems<Item>(properties: VirtualItemsProperties<Item>): JSX.Element {
+/** Render the items in view of the virtual list around, each at its place. */
+export function VirtualListItems<Item>(properties: VirtualListItemsProperties<Item>): JSX.Element {
     // size the room by every item along the virtualizer's axis, the virtualizer fixed at mount
-    const virtualizer = untrack(() => properties.virtualizer);
+    const list = useVirtualList();
+    const { virtualizer } = list;
     const isVertical = virtualizer.orientation === "vertical";
-    const rest = omit(
-        properties,
-        "virtualizer",
-        "each",
-        "scrollMargin",
-        "gap",
-        "itemProperties",
-        "children",
-    );
+    const rest = omit(properties, "each", "estimateSize", "itemKey", "itemProperties", "children");
+
+    // give the list the items to measure, keyed as they stand now
+    const itemKey = untrack(() => properties.itemKey);
+    list.addItems({
+        count: () => properties.each.length,
+        key: createMemo(() => {
+            const { each } = properties;
+
+            return (index: number) =>
+                itemKey === undefined ? index : itemKey(nth(each, index), index);
+        }),
+        estimateSize: untrack(() => properties.estimateSize),
+        isKeyed: itemKey !== undefined,
+    });
 
     return renderElement(
         "div",
@@ -172,8 +220,8 @@ export function VirtualItems<Item>(properties: VirtualItemsProperties<Item>): JS
                                 virtual={virtual}
                                 virtualizer={virtualizer}
                                 each={properties.each}
-                                scrollMargin={properties.scrollMargin ?? 0}
-                                gap={properties.gap ?? 0}
+                                scrollMargin={list.scrollMargin()}
+                                gap={list.gap()}
                                 itemProperties={properties.itemProperties}
                             >
                                 {properties.children}
@@ -184,6 +232,34 @@ export function VirtualItems<Item>(properties: VirtualItemsProperties<Item>): JS
             },
         },
     );
+}
+
+/** The properties of a virtual list's loader, the native element's attributes included. */
+export interface VirtualListLoaderProperties extends Omit<
+    JSX.HTMLAttributes<HTMLDivElement>,
+    "class"
+> {
+    /** The StyleX styles applied after the loader's styles. */
+    readonly xstyle?: style.Styles;
+    /** Render another element with its attributes, its own by default. */
+    readonly render?: Render;
+}
+
+/**
+ * Render what loads more items, at the edge of the virtual list around that loads.
+ *
+ * It goes before the items in a list anchored to its end, and after them otherwise.
+ * A list anchored to its end then keeps its place by an item, never by the loader.
+ */
+export function VirtualListLoader(properties: VirtualListLoaderProperties): JSX.Element {
+    // give the list the loader's element, which it measures as the room before its items
+    const list = useVirtualList();
+    const [element, setElement] = createSignal<HTMLElement>();
+    list.addLoader(element);
+
+    return renderElement("div", "virtual-list-loader", properties, () => [styles.roomAround], {
+        ref: setElement,
+    });
 }
 
 /** Render one item in view at its place, measured as it renders. */
@@ -199,7 +275,7 @@ function VirtualItemView<Item>(properties: {
     /** The room after the item unless it is the last. */
     readonly gap: number | string;
     /** The attributes of the item's element, such as its role. */
-    readonly itemProperties: VirtualItemsProperties<Item>["itemProperties"];
+    readonly itemProperties: VirtualListItemsProperties<Item>["itemProperties"];
     /** Render the item's content. */
     readonly children: (item: Item, index: Accessor<number>) => JSX.Element;
 }): JSX.Element {
@@ -246,16 +322,10 @@ function VirtualItemView<Item>(properties: {
 }
 
 /** The properties of a virtual list, the native element's attributes included. */
-export interface VirtualListProperties<Item> extends Omit<
+export interface VirtualListProperties extends Omit<
     JSX.HTMLAttributes<HTMLDivElement>,
     "class" | "children"
 > {
-    /** Every item, in order. */
-    readonly each: readonly Item[];
-    /** Estimate the size of an item along the scroll before it is measured, in pixels. */
-    readonly estimateSize: (index: number) => number;
-    /** Read the key of an item, its index by default. */
-    readonly itemKey?: (item: Item, index: number) => string | number;
     /** The axis the items run along, vertical by default. */
     readonly orientation?: Axis;
     /** The number of lanes across the scroll, such as the columns of a grid, one by default. */
@@ -272,35 +342,71 @@ export interface VirtualListProperties<Item> extends Omit<
     readonly scrollEndThreshold?: number;
     /** The size the list is taken to have before it is measured. */
     readonly initialRect?: VirtualRect;
-    /** Read the attributes of an item's element, such as its role. */
-    readonly itemProperties?:
-        | ((item: Item, index: number) => JSX.HTMLAttributes<HTMLDivElement>)
-        | undefined;
-    /** Render an item. */
-    readonly children: (item: Item, index: Accessor<number>) => JSX.Element;
+    /** The list's parts: its items, and a loader at the edge it loads at. */
+    readonly children: JSX.Element;
     /** The StyleX styles applied after the list's styles, usually its size. */
     readonly xstyle?: style.Styles;
 }
 
 /** Render a long list that scrolls, with only the items in view in the document. */
-export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.Element {
+export function VirtualList(properties: VirtualListProperties): JSX.Element {
     // follow the scrolling element
     const locale = useLocale();
     const environment = useEnvironment();
     const [scroller, setScroller] = createSignal<HTMLElement>();
     const orientation = untrack(() => properties.orientation ?? "vertical");
+    const isAnchoredToEnd = untrack(() => properties.anchorTo === "end");
 
-    // read the list around, which needs every item's key
+    // take the loader's size as the room before the items in a list anchored to its end
+    const loaders = new CollectionBuilder<Accessor<HTMLElement | undefined>>();
+    const addLoader = (element: Accessor<HTMLElement | undefined>) => {
+        // refuse a second loader
+        if (untrack(() => loaders.size()) > 0) {
+            throw new TypeError("virtual list is invalid: has several loaders");
+        }
+
+        // take the loader's element until the loader unmounts
+        loaders.add(element);
+    };
+    const loaderSize = createElementSize(() => loaders.items()[0]?.());
+    const scrollMargin = () => {
+        // take no room for a loader after the items, nor before it is measured
+        const size = orientation === "vertical" ? loaderSize.height : loaderSize.width;
+
+        return !isAnchoredToEnd || size === null ? 0 : size;
+    };
+
+    // take the items its items part adds as it mounts, one part per list
+    const collections = new CollectionBuilder<VirtualListCollection>();
+    const items = (): VirtualListCollection | undefined => collections.items()[0];
     const host = useContext(VirtualHostContext);
-    const itemKey = untrack(() => properties.itemKey);
-    if (host !== null && itemKey === undefined) {
-        throw new TypeError("virtual list inside a list that reads it needs an item key");
-    }
-    const keys = createMemo(() =>
-        host === null || itemKey === undefined
-            ? []
-            : properties.each.map((item, index) => String(itemKey(item, index))),
-    );
+    const addItems = (given: VirtualListCollection) => {
+        // refuse a second items part
+        if (untrack(items) !== undefined) {
+            throw new TypeError("virtual list is invalid: has several items parts");
+        }
+        // refuse unkeyed items a list around reads
+        else if (host !== null && !given.isKeyed) {
+            throw new TypeError("virtual list inside a list that reads it needs an item key");
+        }
+
+        // take the items until the items part unmounts
+        collections.add(given);
+    };
+
+    // read every item's key for the list around
+    const keys = createMemo(() => {
+        // read none without a list around or items
+        const collection = items();
+        if (host === null || collection === undefined) {
+            return [];
+        }
+
+        // key each item as the items stand now
+        const key = collection.key();
+
+        return Array.from({ length: collection.count() }, (_, index) => String(key(index)));
+    });
     const positions = createMemo(() => new Map(keys().map((key, index) => [key, index] as const)));
     const persisted = createMemo(
         () =>
@@ -314,7 +420,6 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
 
     // say which items are in view
     const fixed = untrack(() => ({
-        estimateSize: properties.estimateSize,
         overscan: properties.overscan,
         anchorTo: properties.anchorTo,
         followOnAppend: properties.followOnAppend,
@@ -328,35 +433,37 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
     // leave the items room for their focus rings, none until it is measured on mount
     const reachLength = new Length(() => REACH);
     const reach = () => reachLength.pixels() ?? 0;
-    const estimate = createMemo(() => {
+    const layout = createMemo(() => {
+        // lay out no items before the items part gives them
+        const collection = items();
+        if (collection === undefined) {
+            return EMPTY;
+        }
+
         // estimate every item but the last with the gap after it, as its measure has it
         const pixels = gapPixels();
-        const last = properties.each.length - 1;
+        const count = collection.count();
+        const last = count - 1;
+        const estimateSize = (index: number) => {
+            const size = collection.estimateSize(index);
 
-        return (index: number) =>
-            index < last
-                ? fixed.estimateSize(index) + present(pixels, "the virtual list's gap")
-                : fixed.estimateSize(index);
+            return index < last ? size + present(pixels, "the virtual list's gap") : size;
+        };
+
+        return { count, key: collection.key(), estimateSize };
     });
     const virtualizer = new Virtualizer({
-        count: () => properties.each.length,
-        estimateSize: estimate,
+        count: () => layout().count,
+        estimateSize: () => layout().estimateSize,
         paddingStart: reach,
         paddingEnd: reach,
         isEnabled: () => gapPixels() !== undefined,
         scrollElement: scroller,
         orientation,
         lanes: () => properties.lanes ?? 1,
+        scrollMargin,
         direction: () => locale.direction,
-        itemKey:
-            itemKey === undefined
-                ? undefined
-                : createMemo(() => {
-                      // key the items as they stand now, which the count reads from too
-                      const each = properties.each;
-
-                      return (index: number) => itemKey(nth(each, index), index);
-                  }),
+        itemKey: () => layout().key,
         overscan: fixed.overscan,
         anchorTo: fixed.anchorTo,
         followOnAppend: fixed.followOnAppend,
@@ -380,7 +487,6 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
     });
 
     // start a list that stays at its end at its end
-    const isAnchoredToEnd = untrack(() => properties.anchorTo === "end");
     createEffect(scroller, (element) => {
         // leave a list that starts at its start alone
         if (element === undefined || !isAnchoredToEnd) {
@@ -409,9 +515,6 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
     });
     const rest = omit(
         properties,
-        "each",
-        "estimateSize",
-        "itemKey",
         "orientation",
         "lanes",
         "gap",
@@ -420,12 +523,20 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
         "followOnAppend",
         "scrollEndThreshold",
         "initialRect",
-        "itemProperties",
         "children",
     );
 
+    // give the parts the list
+    const parts: VirtualListParts = {
+        virtualizer,
+        gap: () => properties.gap ?? 0,
+        scrollMargin,
+        addItems,
+        addLoader,
+    };
+
     return (
-        <VirtualizerContext value={virtualizer}>
+        <VirtualListContext value={parts}>
             {renderElement(
                 "div",
                 "virtual-list",
@@ -446,17 +557,8 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
                                     </Show>
                                     {reachLength.render()}
 
-                                    {/* Items */}
-                                    <VirtualItems
-                                        virtualizer={virtualizer}
-                                        each={properties.each}
-                                        itemProperties={properties.itemProperties}
-                                        {...(properties.gap === undefined
-                                            ? {}
-                                            : { gap: properties.gap })}
-                                    >
-                                        {properties.children}
-                                    </VirtualItems>
+                                    {/* Parts */}
+                                    {properties.children}
                                 </>
                             );
                         },
@@ -464,7 +566,7 @@ export function VirtualList<Item>(properties: VirtualListProperties<Item>): JSX.
                     { ref: setScroller },
                 ),
             )}
-        </VirtualizerContext>
+        </VirtualListContext>
     );
 }
 

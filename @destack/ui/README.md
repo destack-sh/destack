@@ -348,16 +348,19 @@ export function Steps() {
 
 ### Show a long list
 
-Give `VirtualList` every item and a function that renders one.
+Give `VirtualListItems` every item and a function that renders one, inside the `VirtualList` that scrolls them.
+Put a `VirtualListLoader` at the edge the list loads more at.
 
 ```tsx
-import { VirtualList } from "@destack/ui/virtual-list";
+import { VirtualList, VirtualListItems } from "@destack/ui/virtual-list";
 
 /** Show a log's lines, only the ones in view in the document. */
 export function Log(properties: { readonly lines: readonly string[] }) {
     return (
-        <VirtualList each={properties.lines} estimateSize={() => 32} style={{ height: "20rem" }}>
-            {(line) => <div>{line}</div>}
+        <VirtualList style={{ height: "20rem" }}>
+            <VirtualListItems each={properties.lines} estimateSize={() => 32}>
+                {(line) => <div>{line}</div>}
+            </VirtualListItems>
         </VirtualList>
     );
 }
