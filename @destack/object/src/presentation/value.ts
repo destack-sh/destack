@@ -27,8 +27,8 @@ export type ObjectValue =
     | { readonly kind: "date"; readonly value: PlainDate }
     | (Choice & { readonly kind: "choice"; readonly value: string | number })
     | (Choice & { readonly kind: "state"; readonly value: string; readonly stage: StateStage })
-    | { readonly kind: "reference"; readonly value: string; readonly target: string }
-    | { readonly kind: "subject"; readonly value: string }
+    | { readonly kind: "reference"; readonly value: ObjectReference }
+    | { readonly kind: "subject"; readonly value: ObjectReference }
     | { readonly kind: "json"; readonly value: JsonValue };
 
 /** The kind of value each field type stores, besides absence. */
@@ -95,7 +95,6 @@ export const ObjectValue = {
         const kind =
             field.choices !== undefined && field.type === "integer" ? "choice" : KINDS[field.type];
         const machine = field.machine;
-        const target = field.target?.().name;
         if (kind === "number") {
             return { kind, value: schema.number().parse(value), format: field.format };
         } else if (kind === "time") {
@@ -109,16 +108,12 @@ export const ObjectValue = {
             const stage = StateMachine.stage(machine, state);
 
             return { ...field.choice(state, localization), kind, value: state, stage };
-        } else if (kind === "reference" && target !== undefined) {
-            return { kind, value: ObjectReference.parse(value).id, target };
-        } else if (kind === "subject") {
-            return { kind, value: ObjectReference.parse(value).id };
+        } else if (kind === "reference" || kind === "subject") {
+            return { kind, value: ObjectReference.parse(value) };
         } else if (kind === "choice") {
             const chosen = schema.union([schema.string(), schema.number()]).parse(value);
 
             return { ...field.choice(chosen, localization), kind, value: chosen };
-        } else if (kind === "reference") {
-            return { kind: "text", value: ObjectReference.parse(value).id };
         } else if (kind === "text" && field.type === "message") {
             return { kind: "text", value: localization.render(Message.parse(value)) };
         } else if (kind === "text") {
