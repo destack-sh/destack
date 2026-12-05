@@ -1,5 +1,5 @@
 import { OWNER_EMAIL, TestComputer } from "@destack/machine/computer/test";
-import { schema } from "@destack/schema";
+import accountPackage from "@destack/account/package";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { Profile } from "@destack/update/release";
@@ -7,35 +7,26 @@ import { Link } from "../link/index.ts";
 import { openShell } from "../test/index.ts";
 import { Desktop } from "./desktop.ts";
 import { DESKTOP_OBJECTS } from "../object/index.ts";
+import type { Command } from "../shell/index.ts";
 
-/** The fields of a command the desktop sends its shell that the test reads. */
-const Sent = schema.looseObject({
-    /** The command's action. */
-    action: schema.string(),
-    /** The kind of a window it opens. */
-    kind: schema.string().exactOptional(),
-    /** The title of a window it opens. */
-    title: schema.string().exactOptional(),
-    /** The address of a window it opens. */
-    url: schema.string().exactOptional(),
-    /** The entries of a menu it sets. */
-    items: schema
-        .array(schema.looseObject({ title: schema.string().exactOptional() }))
-        .exactOptional(),
-});
+/** The tray's tooltip while the laptop serves the owner's two spaces. */
+const SERVING = "Destack: ⁨Serving 2 spaces⁩";
 
 /** Report whether a command sets a menu offering an entry of a title. */
-function isOffered(title: string): (command: unknown) => boolean {
-    return (command) => {
-        const { action, items = [] } = Sent.parse(command);
+function isOffered(title: string): (command: Command) => boolean {
+    return (command) =>
+        command.action === "menu.set" &&
+        command.items.some((item) => item.kind !== "separator" && item.title === title);
+}
 
-        return action === "menu.set" && items.some((item) => item.title === title);
-    };
+/** Report whether a command sets the tray's tooltip to a text. */
+function isTooltip(tooltip: string): (command: Command) => boolean {
+    return (command) => command.action === "tray.set" && command.tooltip === tooltip;
 }
 
 /** Report whether a command is of an action. */
-function isAction(action: string): (command: unknown) => boolean {
-    return (command) => Sent.parse(command).action === action;
+function isAction(action: Command["action"]): (command: Command) => boolean {
+    return (command) => command.action === action;
 }
 
 test("follow sign-in and sign-out", async () => {
@@ -51,54 +42,112 @@ test("follow sign-in and sign-out", async () => {
     const device = laptop.device;
 
     // start the desktop, which opens the issuer's sign-in in a window while nobody is signed in
-    const { shell, sent, next, emit, close } = openShell();
+    const { shell, sent, next, emit, close, view } = openShell();
     const environment = { ...laptop.environment, process: testHost().process };
     const desktop = await Desktop.open(device, shell, Link.of(new Profile("local")), environment);
     const running = desktop.run(undefined);
     await world.simulation.wait(next(isAction("window.open")));
 
-    // sign in by mail and enroll the laptop as the CLI does, and see the desktop show them and their start page
-    const shown = next(isOffered("Sign Out"));
+    // sign in by mail and enroll the laptop as the CLI does, and see the desktop show them, their start page and both spaces
+    const offering = next(isOffered("Sign Out"));
     const opened = next(isAction("window.open"));
+    const serving = next(isTooltip(SERVING));
     const signedIn = await laptop.signIn(OWNER_EMAIL);
     await laptop.enroll(signedIn, world.owner.account);
-    await world.simulation.wait(Promise.all([shown, opened]));
+    await world.simulation.wait(Promise.all([offering, opened, serving]));
+    const signedInView = view();
+
+    // read the owner's spaces placed on the laptop, by title as the tray lists them
+    const accounts = world.owner.client(accountPackage);
+    const scope = world.owner.account;
+    const placed = await accounts.placement.findMany({
+        scope,
+        where: { machine: { id: laptop.machine.id } },
+    });
+    const spaces = await accounts.space.findMany({
+        scope,
+        where: { id: { in: placed.map((each) => each.space.id) } },
+    });
+    const served = spaces
+        .map((each) => ({ id: each.id, title: each.title ?? each.name }))
+        .toSorted((left, right) => left.title.localeCompare(right.title))
+        .map(({ id, title }) => ({ kind: "action", id: `serving.${id}`, title }));
 
     // press the palette's shortcut, and see the palette float over the start page
     const floated = next(isAction("window.open"));
     emit({ action: "shortcut.pressed", id: "palette" });
-    const { kind, title, url = "" } = Sent.parse(await world.simulation.wait(floated));
+    const palette = await world.simulation.wait(floated);
+    if (palette.action !== "window.open") {
+        throw new TypeError("the palette opens a window");
+    }
+    const { kind, title, url } = palette;
     const { origin, pathname } = new URL(url);
 
-    // sign them out as the CLI does, and see the desktop offer signing in
+    // sign them out as the CLI does, and see the desktop offer signing in and serve nothing
     const offered = next(isOffered("Sign In…"));
+    const cleared = next(isTooltip("Destack"));
     await device.signOut(await device.signedIn(signedIn.id));
-    await world.simulation.wait(offered);
+    await world.simulation.wait(Promise.all([offered, cleared]));
+    const signedOutView = view();
 
     // stop the desktop
     close();
     await world.simulation.wait(running);
     await desktop[Symbol.asyncDispose]();
 
-    // drop the offline status and the menus and tray it renders as spaces start: they depend on when work finishes
-    const settled = sent.filter((command) => !JSON.stringify(command).includes("Offline"));
-    const actions = settled
-        .map((command) => Sent.parse(command).action)
+    // list every other command in order, as the views above cover the menus and the tray
+    const actions = sent
+        .map((command) => command.action)
         .filter((action) => action !== "menu.set" && action !== "tray.set");
-    const tray = settled.filter(isAction("tray.set"));
 
-    // expect the palette over the start space, the tray serving both spaces, and every other command in order
+    // expect the palette over the start space, the views signed in and out, and every other command in order
     expect({
         palette: [kind, title, `${origin}${pathname}`],
-        tray: tray.slice(-2),
+        signedIn: signedInView,
+        signedOut: signedOutView,
         actions,
-        last: sent.at(-1),
     }).toEqual({
         palette: ["palette", "Commands", `https://${world.owner.handle}.destack.space/command/`],
-        tray: [
-            { action: "tray.set", tooltip: "Destack: ⁨Serving 2 spaces⁩" },
-            { action: "tray.set", tooltip: "Destack" },
-        ],
+        signedIn: {
+            menus: {
+                application: [
+                    { kind: "action", id: "settings.open", title: "Settings…", shortcut: "mod+," },
+                ],
+                tray: [
+                    { kind: "label", id: "serving.label.0", title: "Serving 2 spaces" },
+                    ...served,
+                    { kind: "separator" },
+                    { kind: "action", id: "settings.open", title: "Settings…", shortcut: "mod+," },
+                    {
+                        kind: "toggle",
+                        id: "autostart.toggle",
+                        title: "Open at Login",
+                        isChecked: true,
+                    },
+                    { kind: "separator" },
+                    { kind: "label", id: "account.label.0", title: OWNER_EMAIL },
+                    { kind: "action", id: "account.switch", title: "Switch Account…" },
+                    { kind: "action", id: "account.signOut", title: "Sign Out" },
+                ],
+            },
+            tooltip: SERVING,
+        },
+        signedOut: {
+            menus: {
+                application: [],
+                tray: [
+                    {
+                        kind: "toggle",
+                        id: "autostart.toggle",
+                        title: "Open at Login",
+                        isChecked: true,
+                    },
+                    { kind: "separator" },
+                    { kind: "action", id: "account.signIn", title: "Sign In…" },
+                ],
+            },
+            tooltip: "Destack",
+        },
         actions: [
             "menu.title",
             "autostart.set",
@@ -114,19 +163,5 @@ test("follow sign-in and sign-out", async () => {
             "shortcut.unregister",
             "profile.remove",
         ],
-        last: {
-            action: "menu.set",
-            menu: "tray",
-            items: [
-                {
-                    kind: "toggle",
-                    id: "autostart.toggle",
-                    title: "Open at Login",
-                    isChecked: true,
-                },
-                { kind: "separator" },
-                { kind: "action", id: "account.signIn", title: "Sign In…" },
-            ],
-        },
     });
 });
