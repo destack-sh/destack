@@ -16,11 +16,17 @@ export interface JsonSchemaSet {
     readonly schemas: Readonly<Record<string, JsonSchema>>;
 }
 
+/** Schemas by id that readers have as code, which references resolve against. */
+export type SchemaRegistry = Readonly<Record<string, z.ZodType<JsonValue>>>;
+
 /** The descriptions of the schemas described so far, each derived once from its schema. */
 const DESCRIPTIONS = new WeakMap<z.ZodType, JsonSchema>();
 
 /** The prefix of a reference to one of the document's own definitions. */
 const DEFINITION = "#/$defs/";
+
+/** The prefix of a reference to a registered schema by its id, such as `destack:object.icon`. */
+const REGISTERED = "destack:";
 
 /** The shortest part `toJsonSchemas` shares: its 20-character `$ref` saves over 90%. */
 const SHARED_LENGTH = 256;
@@ -124,18 +130,20 @@ const OBJECT_KEYWORDS = ["type", "properties", "required", "additionalProperties
 /** The keywords any node may have beside its validation keywords. */
 const DOCUMENT_KEYWORDS = new Set<string>(["$schema", "$defs", ...ANNOTATIONS]);
 
-/** A reference within one JSON Schema document: the document itself, or one of its definitions. */
-export const LocalReference = {
-    /** Read the definition a reference points at, null for the document itself. */
+/** A schema reference: the document itself, one of its definitions, or a registered schema. */
+export const SchemaReference = {
+    /** Read the definition or registered schema a reference points at, null for the document. */
     definition(reference: string): string | null {
         if (reference === "#") {
             return null;
         } else if (reference.startsWith(DEFINITION) && reference.length > DEFINITION.length) {
             return reference.slice(DEFINITION.length);
+        } else if (reference.startsWith(REGISTERED) && reference.length > REGISTERED.length) {
+            return reference.slice(REGISTERED.length);
         }
 
         throw new TypeError(
-            `schema reference '${reference}' points outside the document's definitions`,
+            `schema reference '${reference}' points outside the document and its registry`,
         );
     },
 
@@ -143,24 +151,45 @@ export const LocalReference = {
     root(description: JsonObject): string | null {
         const reference = description["$ref"];
 
-        return typeof reference === "string" ? LocalReference.definition(reference) : null;
+        return typeof reference === "string" ? SchemaReference.definition(reference) : null;
     },
 };
 
-/** Describe a schema using JSON Schema Draft 2020-12, once per schema, the description frozen. */
-export function toJsonSchema(schema: z.ZodType): JsonSchema {
-    // answer a schema described before, as a schema never changes
-    const described = DESCRIPTIONS.get(schema);
-    if (described !== undefined) {
-        return described;
+/** Describe a schema as JSON Schema Draft 2020-12, referring to registered ones by their ids. */
+export function toJsonSchema(schema: z.ZodType, registry: SchemaRegistry = {}): JsonSchema {
+    // describe a declarable schema once, frozen for every caller sharing it
+    let description = DESCRIPTIONS.get(schema);
+    if (description === undefined) {
+        requireDeclarable(schema);
+        description = freeze(describe(schema));
+        DESCRIPTIONS.set(schema, description);
     }
 
-    // describe a declarable schema, frozen for every caller sharing it
-    requireDeclarable(schema);
-    const description = freeze(describe(schema));
-    DESCRIPTIONS.set(schema, description);
+    return Object.keys(registry).length === 0
+        ? description
+        : referRegistered(description, registry);
+}
 
-    return description;
+/** Drop a description's definitions of registered schemas, and refer to them by their ids. */
+function referRegistered(description: JsonSchema, registry: SchemaRegistry): JsonSchema {
+    // keep the definitions readers lack, and point every reference to a registered one outside
+    const { $defs = {}, ...rest } = description;
+    const kept = Object.entries($defs).filter(([id]) => !Object.hasOwn(registry, id));
+    const node = kept.length === 0 ? rest : { ...rest, $defs: Object.fromEntries(kept) };
+
+    return pointRegistered(node, registry);
+}
+
+/** Point a node's references to registered definitions at their ids, and each subschema's. */
+function pointRegistered(node: JsonSchema, registry: SchemaRegistry): JsonSchema {
+    // map the subschemas, then the node's own reference
+    const { $ref } = node;
+    const mapped = mapSubschemas(node, (child) => pointRegistered(child, registry));
+    const id = $ref?.startsWith(DEFINITION) === true ? $ref.slice(DEFINITION.length) : undefined;
+
+    return id !== undefined && Object.hasOwn(registry, id)
+        ? { ...mapped, $ref: `${REGISTERED}${id}` }
+        : mapped;
 }
 
 /** Freeze a description and every object and array in it. */
@@ -176,12 +205,15 @@ function freeze<Value>(value: Value): Value {
 }
 
 /** Describe named schemas as one document, each repeated part once. */
-export function toJsonSchemas(schemas: Readonly<Record<string, z.ZodType>>): JsonSchemaSet {
+export function toJsonSchemas(
+    schemas: Readonly<Record<string, z.ZodType>>,
+    registry: SchemaRegistry = {},
+): JsonSchemaSet {
     // describe each schema, its own parts named after the first schema defining them
     const described: [string, JsonSchema][] = [];
     const prefixes = new Map<string, string>();
     for (const [name, each] of Object.entries(schemas)) {
-        const { $defs = {}, $schema: _schema, ...description } = toJsonSchema(each);
+        const { $defs = {}, $schema: _schema, ...description } = toJsonSchema(each, registry);
         const defined = canonicalize($defs);
         const prefix = prefixes.get(defined) ?? name;
         described.push([name, prefixReferences(description, prefix)]);
@@ -358,11 +390,15 @@ function sortRequiredInPlace(node: unknown): void {
 }
 
 /** Build a validator from JSON Schema as `toJsonSchema` describes declarable schemas. */
-export function fromJsonSchema(description: JsonSchema): z.ZodType<JsonValue> {
+export function fromJsonSchema(
+    description: JsonSchema,
+    registry: SchemaRegistry = {},
+): z.ZodType<JsonValue> {
     // resolve the document's own reference to the validator built for it
     let root: z.ZodType<JsonValue> | undefined;
     const context = {
         root: description,
+        registry,
         references: new Map<string, z.ZodType<JsonValue>>(),
     };
     context.references.set(
@@ -383,6 +419,8 @@ type JsonSchemaValue = z.core.JSONSchema._JSONSchema;
 interface ImportContext {
     /** The whole document, which local references point into. */
     readonly root: JsonSchema;
+    /** The registered schemas, which references to their ids resolve to. */
+    readonly registry: SchemaRegistry;
     /** The validator of each local reference, by pointer. */
     readonly references: Map<string, z.ZodType<JsonValue>>;
 }
@@ -862,8 +900,19 @@ function primitive(value: unknown): string | number | boolean | null {
     throw new TypeError(`json schema literal ${JSON.stringify(value)} is not declarable`);
 }
 
-/** Resolve a local reference lazily, building its target once, so references may recurse. */
+/** Resolve a reference: a registered schema by its id, else a local one lazily, built once. */
 function referenced(reference: string, context: ImportContext): z.ZodType<JsonValue> {
+    // resolve a registered schema by its id, refusing an id the registry lacks
+    if (reference.startsWith(REGISTERED)) {
+        const id = reference.slice(REGISTERED.length);
+        const found = Object.hasOwn(context.registry, id) ? context.registry[id] : undefined;
+        if (found === undefined) {
+            throw new TypeError(`registered schema '${id}' not found`);
+        }
+
+        return found;
+    }
+
     // reuse the validator a reference already resolved to
     const known = context.references.get(reference);
     if (known !== undefined) {
@@ -882,7 +931,7 @@ function referenced(reference: string, context: ImportContext): z.ZodType<JsonVa
 /** Read the schema a reference points at: the document itself, or one of its definitions. */
 function targetOf(root: JsonSchema, reference: string): JsonSchemaValue {
     // read the document or one of its definitions, refusing one it lacks
-    const definition = LocalReference.definition(reference);
+    const definition = SchemaReference.definition(reference);
     const target = definition === null ? root : root.$defs?.[definition];
     if (target === undefined) {
         throw new TypeError(`schema reference '${reference}' does not resolve`);

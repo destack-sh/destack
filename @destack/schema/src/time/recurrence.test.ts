@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { fromJsonSchema, JsonValue, LocalReference, toJsonSchema } from "../json/index.ts";
+import { fromJsonSchema, JsonValue, SchemaReference, toJsonSchema } from "../json/index.ts";
 import { Duration } from "./duration.ts";
 import { Recurrence, RecurrenceRule } from "./recurrence.ts";
 import type { Week } from "./week.ts";
@@ -172,7 +172,7 @@ test("roundtrip rules as JSON Schema", () => {
 
     expect({
         names: [Duration, RecurrenceRule].map((each) =>
-            LocalReference.root(JsonValue.object(toJsonSchema(each))),
+            SchemaReference.root(JsonValue.object(toJsonSchema(each))),
         ),
         taken: [0, -1, 54].map((nth) => [
             RecurrenceRule.safeParse(monthlyOn(nth)).success,

@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { canonicalize, JsonValue } from "./json.ts";
-import { fromJsonSchema, LocalReference, toJsonSchema, toJsonSchemas } from "./schema.ts";
+import { fromJsonSchema, SchemaReference, toJsonSchema, toJsonSchemas } from "./schema.ts";
 import * as schema from "../validate/index.ts";
 import { present } from "../presence/presence.ts";
 
@@ -217,7 +217,7 @@ test("read the description's name", () => {
 
     expect(
         [named, named.min(1), schema.string()].map((each) =>
-            LocalReference.root(JsonValue.object(toJsonSchema(each))),
+            SchemaReference.root(JsonValue.object(toJsonSchema(each))),
         ),
     ).toEqual(["tags", "tags", null]);
 });
@@ -232,6 +232,35 @@ test("validate narrowed named schemas", () => {
             (value) => narrowed.safeParse(value).success,
         ),
     ).toEqual([false, true, false, false]);
+});
+
+test("refer to registered schemas by id", () => {
+    // describe a named list inside an object, the list registered
+    const tags = schema.array(schema.string()).meta({ id: "tags" });
+    const registry = { tags };
+    const described = toJsonSchema(schema.object({ tags, first: tags.exactOptional() }), registry);
+    const read = fromJsonSchema(described, registry);
+
+    expect({
+        described,
+        root: SchemaReference.root(JsonValue.object(toJsonSchema(tags, registry))),
+        valid: [{ tags: ["a"] }, { tags: [1] }].map((value) => read.safeParse(value).success),
+    }).toEqual({
+        described: {
+            $schema: "https://json-schema.org/draft/2020-12/schema",
+            type: "object",
+            properties: { tags: { $ref: "destack:tags" }, first: { $ref: "destack:tags" } },
+            required: ["tags"],
+            additionalProperties: false,
+        },
+        root: "tags",
+        valid: [true, false],
+    });
+
+    // refuse an id the reader lacks
+    expect(() => fromJsonSchema(described)).toThrow(
+        new TypeError("registered schema 'tags' not found"),
+    );
 });
 
 test("refuse unresolved references", () => {
