@@ -1,5 +1,5 @@
 import { Simulation } from "@destack/environment/simulation";
-import { Distribution } from "@destack/update";
+import { Install } from "@destack/update";
 import { expect, test } from "@destack/test";
 import { CompilerFingerprint } from "./fingerprint.ts";
 import { testSimulation } from "../test/world.ts";
@@ -36,7 +36,7 @@ async function identify(revision: string, bundle: string, manifest: string): Pro
     await environment.files.mkdir("/$bunfs/root", { recursive: true });
     await environment.files.mkdir(RESOURCES, { recursive: true });
     await environment.files.writeTextFile(SCRIPT, bundle);
-    const shipped = Distribution.toolchainManifest(environment.host.architecture);
+    const shipped = Install.toolchainManifest(environment.host.architecture);
     await environment.files.writeTextFile(`${RESOURCES}/${shipped}`, manifest);
 
     return await CompilerFingerprint.of(environment).digest();

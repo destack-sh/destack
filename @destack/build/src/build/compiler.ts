@@ -4,7 +4,7 @@ import { type Environment, Telemetry } from "@destack/environment";
 import { fileURLToPath } from "node:url";
 import { Sandbox } from "@destack/sandbox";
 import { Toolchain } from "@destack/check/toolchain";
-import { Distribution } from "@destack/update";
+import { Install } from "@destack/update";
 import { Release } from "@destack/update/release";
 import { FamilyError } from "@destack/error";
 import type { DeclarationExport } from "../declaration/index.ts";
@@ -72,7 +72,7 @@ export const CompilerCommand = {
         }
 
         // load rolldown's native binding from where the release lays it out in its resources
-        const resources = Distribution.resources(executable);
+        const resources = Install.resources(executable);
         const platform = Toolchain.platform(environment.host);
         const binding = join(resources, "node_modules", "@rolldown", `binding-${platform}`);
 
