@@ -67,8 +67,6 @@ export const log = defineObject(
         },
         // present logs as lines: the time, severity, name and attributes
         presentable: {
-            icon: false,
-            color: false,
             views: [
                 {
                     name: "feed",
