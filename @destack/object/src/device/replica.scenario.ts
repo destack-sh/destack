@@ -42,3 +42,23 @@ export const predictAndConfirm = defineScenario({
         },
     ],
 });
+
+/** Follow a person's notebooks through their client's replica until its first result. */
+export const followNotebooks = defineScenario({
+    of: DeviceReplica,
+    interaction: clientInteraction,
+    name: "followNotebooks",
+    description: t`Follow a person's hundred notebooks through their client until the first result.`,
+    from: notesExample,
+    parameters: { notebooks: 100 },
+    when: [
+        {
+            call: "notebook.create",
+            as: "alice",
+            input: { name: "book {n}" },
+            until: "confirmed",
+            times: "{notebooks}",
+        },
+        { query: "notebook", as: "alice", operation: "notebook.follow", times: 1 },
+    ],
+});

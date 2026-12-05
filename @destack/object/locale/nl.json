@@ -260,6 +260,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "is na"
         },
+        "24lw5mp9n2yom": {
+            "source": "Follow a person's hundred notebooks through their client until the first result.",
+            "locations": ["src/device/replica.scenario.ts"],
+            "translation": "De honderd notitieboeken van een persoon via de client volgen tot het eerste resultaat."
+        },
         "2660nygl6ctje": {
             "source": [".input {$count :number}", ".match $count", "one {{Link}}", "* {{Links}}"],
             "locations": ["src/link/link.ts"],
