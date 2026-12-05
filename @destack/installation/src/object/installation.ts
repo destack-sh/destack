@@ -130,7 +130,7 @@ export const installation = defineObject(
             /** Where its code comes from: a release, channel, distribution, build or checkout. */
             source: field.json(InstallationSource),
             /** The row its source resolves to, which its controller observes. */
-            version: field.object().optional(),
+            version: field.reference().optional(),
             /** The machine whose checkout it selects, absent for another source. */
             machine: field.reference(principal.machine).optional(),
             /** The digest of the declarations its checkout serves, which its machine observes. */
