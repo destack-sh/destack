@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { Locale, Localization } from "@destack/locale";
 import { Errored, For, flush, LocaleContext } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
-import { VirtualList } from "../virtual-list/index.ts";
+import { VirtualList, VirtualListItems } from "../virtual-list/index.ts";
 import { layOutElements } from "../virtualizer/test/layout.ts";
 import {
     Sortable,
@@ -229,12 +229,14 @@ test("refuse unknown virtual ids", () => {
         <Errored fallback={(error) => String(error())}>
             <Sortable>
                 <SortableContainer id="tasks">
-                    <VirtualList
-                        each={["Pack"]}
-                        estimateSize={() => 20}
-                        itemKey={(task) => `task ${task}`}
-                    >
-                        {(task) => <SortableItem id={task}>{task}</SortableItem>}
+                    <VirtualList>
+                        <VirtualListItems
+                            each={["Pack"]}
+                            estimateSize={() => 20}
+                            itemKey={(task) => `task ${task}`}
+                        >
+                            {(task) => <SortableItem id={task}>{task}</SortableItem>}
+                        </VirtualListItems>
                     </VirtualList>
                 </SortableContainer>
             </Sortable>
@@ -255,8 +257,10 @@ test("leave nested lists to items", () => {
             <SortableContainer id="steps" label="Steps">
                 <SortableItem id="Pack" label="Pack">
                     <SortableHandle /> Pack
-                    <VirtualList each={["socks", "map"]} estimateSize={() => 20}>
-                        {(thing) => thing}
+                    <VirtualList>
+                        <VirtualListItems each={["socks", "map"]} estimateSize={() => 20}>
+                            {(thing) => thing}
+                        </VirtualListItems>
                     </VirtualList>
                 </SortableItem>
                 <SortableItem id="Board">
@@ -278,11 +282,23 @@ test("refuse two virtual lists", () => {
         <Errored fallback={(error) => String(error())}>
             <Sortable>
                 <SortableContainer id="tasks">
-                    <VirtualList each={["Pack"]} estimateSize={() => 20} itemKey={(task) => task}>
-                        {(task) => <SortableItem id={task}>{task}</SortableItem>}
+                    <VirtualList>
+                        <VirtualListItems
+                            each={["Pack"]}
+                            estimateSize={() => 20}
+                            itemKey={(task) => task}
+                        >
+                            {(task) => <SortableItem id={task}>{task}</SortableItem>}
+                        </VirtualListItems>
                     </VirtualList>
-                    <VirtualList each={["Board"]} estimateSize={() => 20} itemKey={(task) => task}>
-                        {(task) => <SortableItem id={task}>{task}</SortableItem>}
+                    <VirtualList>
+                        <VirtualListItems
+                            each={["Board"]}
+                            estimateSize={() => 20}
+                            itemKey={(task) => task}
+                        >
+                            {(task) => <SortableItem id={task}>{task}</SortableItem>}
+                        </VirtualListItems>
                     </VirtualList>
                 </SortableContainer>
             </Sortable>

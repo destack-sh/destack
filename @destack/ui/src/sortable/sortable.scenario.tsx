@@ -3,7 +3,7 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For } from "@destack/view";
-import { VirtualList } from "../virtual-list/index.ts";
+import { VirtualList, VirtualListItems } from "../virtual-list/index.ts";
 import {
     Sortable,
     SortableContainer,
@@ -149,24 +149,23 @@ export const sortableLongList = defineScenario({
                 }
             >
                 <SortableContainer id="tasks" label="Tasks">
-                    <VirtualList
-                        each={tasks()}
-                        estimateSize={() => ROW_HEIGHT}
-                        itemKey={(task) => task}
-                        itemProperties={(_, index) => ({
-                            role: "listitem",
-                            "aria-posinset": index + 1,
-                            "aria-setsize": tasks().length,
-                        })}
-                        role="list"
-                        aria-label="Tasks"
-                        xstyle={styles.list}
-                    >
-                        {(task) => (
-                            <SortableItem id={task} xstyle={styles.row}>
-                                <SortableHandle /> {task}
-                            </SortableItem>
-                        )}
+                    <VirtualList role="list" aria-label="Tasks" xstyle={styles.list}>
+                        <VirtualListItems
+                            each={tasks()}
+                            estimateSize={() => ROW_HEIGHT}
+                            itemKey={(task) => task}
+                            itemProperties={(_, index) => ({
+                                role: "listitem",
+                                "aria-posinset": index + 1,
+                                "aria-setsize": tasks().length,
+                            })}
+                        >
+                            {(task) => (
+                                <SortableItem id={task} xstyle={styles.row}>
+                                    <SortableHandle /> {task}
+                                </SortableItem>
+                            )}
+                        </VirtualListItems>
                     </VirtualList>
                 </SortableContainer>
             </Sortable>
