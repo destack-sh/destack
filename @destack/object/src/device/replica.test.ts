@@ -1301,8 +1301,8 @@ test("create and trash in bulk efficiently", async () => {
     };
 
     // spend a few statements per batch of rows and one attributing the transaction,
-    //  PostgreSQL assigning its transaction identity and reading the head, which a SQLite file's data version spares
-    const extra = TestDatabase.target() === "postgresql" ? 3 : 0;
+    //  PostgreSQL setting its transaction time and stamping its log entries before the commit
+    const extra = TestDatabase.target() === "postgresql" ? 2 : 0;
     expect(statements).toEqual({
         createOne: 7 + extra,
         createThousand: 7 + extra,
