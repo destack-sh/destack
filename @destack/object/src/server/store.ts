@@ -3232,9 +3232,11 @@ export class ObjectStore {
 
     /** Report whether a query of a replicated type runs at its rows' home. */
     #isHomeQuery(object: ObjectType, method: Method): boolean {
-        // run a handled query here only over propagated rows, as only the chain brings all of them
+        // run a handled query here only when every row is here: propagated or published to this store
+        const isWhole = object.propagated !== undefined || Published.is(object);
+
         return (
-            (method.handler === undefined || object.propagated === undefined) &&
+            (method.handler === undefined || !isWhole) &&
             !method.mutates &&
             this.#queryable.some((replica) => replica.same(object)) &&
             !this.objects.some((served) => served.same(object))
