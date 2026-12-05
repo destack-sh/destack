@@ -6,6 +6,7 @@ import { ReplicaMark } from "../database/transaction.ts";
 import { TABLE, type RowImage, Table } from "../table/table.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { assertNever, DatabaseError } from "../error/error.ts";
+import { SpanPath } from "@destack/environment";
 import {
     COMMIT_LOCK,
     LOG_EPOCH,
@@ -217,23 +218,25 @@ export class Log {
         // take a SQLite file's watch before a transaction's writes, while no other connection committed
         const { commits } = this.database.state;
         const { transaction } = this.database.driver;
-        if (this.database.dialect === "sqlite") {
-            const version = await this.#dataVersion();
-            const isUnwritten =
-                transaction === undefined ||
-                (transaction.written.size === 0 && transaction.scripted.size === 0);
-
-            return (
-                (isUnwritten ? commits.known(version) : undefined) ??
-                (await this.#position(version))
-            );
-        }
+        const isSqlite = this.database.dialect === "sqlite";
+        const version = isSqlite ? await this.#dataVersion() : undefined;
+        const isUnwritten =
+            transaction === undefined ||
+            (transaction.written.size === 0 && transaction.scripted.size === 0);
+        const sqlite = version !== undefined && isUnwritten ? commits.known(version) : undefined;
 
         // take a complete PostgreSQL watch outside a transaction
-        return (
-            (transaction === undefined ? commits.position : undefined) ??
-            (await this.#position(undefined))
-        );
+        const postgres = !isSqlite && transaction === undefined ? commits.position : undefined;
+
+        // count on the running spans how each position was answered: from the watch or by a head read
+        const watched = sqlite ?? postgres;
+        const { context } = this.database.state.environment.telemetry;
+        SpanPath.add(context.active(), {
+            "destack.log.position.watched": watched === undefined ? 0 : 1,
+            "destack.log.position.read": watched === undefined ? 1 : 0,
+        });
+
+        return watched ?? (await this.#position(version));
     }
 
     /** Read the SQLite file's data version, which another connection's commit changes. */
