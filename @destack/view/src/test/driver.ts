@@ -76,10 +76,11 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
         document.body.append(container);
         mounted.defer(() => container.remove());
 
-        // render the declaration with its start's properties in the world's tab
+        // render the declaration with its start's properties in the world's tab, waiting on its time
         const tab = new BrowserSimulation(simulation).environment(TAB_NODE);
         const properties = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
-        const stage = Stage.render(container, scenario, properties, tab);
+        const wait = async <Value>(result: Promise<Value>) => simulation.wait(result);
+        const stage = Stage.render(container, scenario, properties, tab, wait);
         mounted.defer(() => stage.dispose());
         const driver = new ViewDriver(container, tab.clock, simulation, stage, mounted);
 
@@ -100,15 +101,13 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
 
     /** Take one step: a person's on the page, or a fault in the world. */
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
-        // take a world's fault in the simulation, else the step on the page bound to the outputs, waiting in the world
+        // take a world's fault in the simulation, else the step on the page, failing with the world
         if (SimulationStep.is(step) && !("wait" in step)) {
             await this.#simulation.take(step);
         } else {
             const input = Step.safeParse(step);
             const bound = input.success ? Step.parse(this.#bind(input.data)) : step;
-            await this.#stage.act(bound, async (milliseconds) =>
-                this.#simulation.sleep(milliseconds),
-            );
+            await Promise.race([this.#stage.act(bound), this.#simulation.scheduler.failed]);
         }
     }
 

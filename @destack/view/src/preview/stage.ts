@@ -42,6 +42,9 @@ interface Rendered {
     readonly set: (properties: JsonObject) => void;
 }
 
+/** Wait for a result, moving a world's time meanwhile. */
+type Wait = <Value>(result: Promise<Value>) => Promise<Value>;
+
 /** A scenario's declaration rendered on a page, which steps act on and observations read. */
 export class Stage {
     /** The page's document, where the steps find their targets and the checks read. */
@@ -58,6 +61,8 @@ export class Stage {
     readonly #frame: Frame;
     /** How action steps run. */
     readonly #mode: ActionMode;
+    /** Sleep on the page's clock, moving a world's time meanwhile. */
+    readonly #sleep: (milliseconds: number) => Promise<void>;
 
     /** Create a stage of a rendered declaration. */
     private constructor(
@@ -70,6 +75,7 @@ export class Stage {
         tasks: ReadonlySet<Promise<unknown>>,
         scheduler: Scheduler,
         clock: Clock,
+        wait: Wait,
     ) {
         // store the declaration, its unmounting and frame, the pointer and the keyboard
         this.#rendered = rendered;
@@ -78,18 +84,19 @@ export class Stage {
         this.#mode = mode;
         this.#pointer = pointer;
         this.#keyboard = new Keyboard(container.ownerDocument);
+        this.#sleep = async (milliseconds) => wait(clock.sleep(milliseconds));
 
         // settle the screen once the world has no task in flight, including those the finished ones started
         const idle = async () => {
             // run the pending reactive work and the tasks it starts, until a turn of the event loop starts none
             do {
                 flush();
-                await Promise.allSettled(tasks);
+                await wait(Promise.allSettled(tasks));
                 await scheduler.yield();
                 flush();
             } while (tasks.size > 0);
         };
-        this.screen = new Screen(container, idle, clock);
+        this.screen = new Screen(container, idle, { sleep: this.#sleep });
     }
 
     /** Render a scenario's declaration into a container, translated by the catalogs. */
@@ -98,6 +105,7 @@ export class Stage {
         scenario: Scenario<Of, Step, Observation, Scope, JSX.Element>,
         properties: JsonObject,
         environment: BrowserEnvironment,
+        wait: Wait,
         page: {
             readonly catalogs?: readonly Catalog[];
             readonly globals?: Globals;
@@ -184,6 +192,7 @@ export class Stage {
             tasks,
             environment.scheduler,
             environment.clock,
+            wait,
         );
     }
 
@@ -282,11 +291,10 @@ export class Stage {
             readonly checks: readonly unknown[];
         }[],
         index: number,
-        pause: (milliseconds: number) => Promise<void>,
     ): Promise<CheckResult[]> {
-        // act the step, waiting out a pause by the page's clock
+        // act the step
         const { step, checks } = present(steps[index], `step ${String(index)} of the scenario`);
-        await this.act(step, pause);
+        await this.act(step);
 
         // observe each check, comparing what it saw with what it expects
         const results = checks.flatMap((check) => {
@@ -306,11 +314,8 @@ export class Stage {
         return results;
     }
 
-    /** Take one step on the page as a person would, waiting by a clock. */
-    async act(
-        step: SetStep | Step | CallStep | SimulationStep,
-        wait: (milliseconds: number) => Promise<void>,
-    ): Promise<void> {
+    /** Take one step on the page as a person would. */
+    async act(step: SetStep | Step | CallStep | SimulationStep): Promise<void> {
         // focus, point, click, scroll or press as a person
         if ("focus" in step) {
             (await this.screen.reach(step.focus)).focus();
@@ -342,7 +347,7 @@ export class Stage {
             await this.run(step);
         } else if ("run" in step) {
             for (const each of await this.steps(step)) {
-                await this.act(each, wait);
+                await this.act(each);
             }
         }
         // change the declaration's properties
@@ -357,7 +362,7 @@ export class Stage {
         }
         // let time pass, refusing the simulation's faults, which a page has none of
         else if ("wait" in step) {
-            await wait(step.wait);
+            await this.#sleep(step.wait);
         } else {
             throw new TypeError(`a page takes no '${Object.keys(step).join(", ")}' step`);
         }
@@ -612,13 +617,9 @@ async function showScenario(
     page: Page,
     player: Address["start"],
 ): Promise<Presentation> {
-    // stage it with its start's properties, waiting by the page's clock
+    // stage it with its start's properties
     const start = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
     const stage = stageOf(scenario, start, page);
-    const wait = async (milliseconds: number) =>
-        new Promise<void>((resolve) => {
-            page.environment.clock.setTimeout(resolve, milliseconds);
-        });
 
     // take the start's steps other than properties and opening calls, each once the page settles,
     //  unless the host takes them with real input
@@ -626,7 +627,7 @@ async function showScenario(
     for (const step of started) {
         if (!("set" in Object(step)) && !("call" in Object(step))) {
             await stage.screen.settle();
-            await stage.act(StageStep.parse(step), wait);
+            await stage.act(StageStep.parse(step));
         }
     }
     const entries = scenario.when.map((each) => Reference.resolve(each, scenario.parameters));
@@ -651,7 +652,7 @@ async function showScenario(
             // act the step asked for, then tell the host what its checks saw
             if (request.destack === "act") {
                 const { index } = request;
-                void stage.play(steps, index, wait).then((results) => {
+                void stage.play(steps, index).then((results) => {
                     PreviewEvent.send({ destack: "step", index, results }, page.origin);
                 });
             }
@@ -669,13 +670,20 @@ function stageOf(
     properties: JsonObject,
     page: Page,
 ): Stage {
-    // render the declaration, and expose the stage
-    const stage = Stage.render(page.element, scenario, properties, page.environment, {
-        catalogs: page.catalogs,
-        globals: page.globals,
-        objects: page.objects,
-        declared: page.declared,
-    });
+    // render the declaration on the page's own time, and expose the stage
+    const stage = Stage.render(
+        page.element,
+        scenario,
+        properties,
+        page.environment,
+        async (result) => await result,
+        {
+            catalogs: page.catalogs,
+            globals: page.globals,
+            objects: page.objects,
+            declared: page.declared,
+        },
+    );
     Reflect.set(globalThis, STAGE, stage);
     Reflect.set(globalThis, SCREEN, stage.screen);
 
