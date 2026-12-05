@@ -989,7 +989,7 @@ export class Binder {
             reconcile: async (rows) => {
                 // stop the deployments whose revision binds a draining resource
                 for (const row of rows.map((each) => Table.record(object.table, each))) {
-                    if (row.reason === RECREATING) {
+                    if (Provisioned.condition(row)?.reason === RECREATING) {
                         const isMain = object === database && row.name === MAIN_DATABASE;
                         await this.#stopDraining(row, isMain, store);
                     }
@@ -1039,8 +1039,7 @@ export class Binder {
                 const isApplied =
                     row.reference !== null &&
                     desired.join() === row.appliedStates.join() &&
-                    row.observedGeneration === row.generation &&
-                    row.reason === null;
+                    Provisioned.isJudged(row);
                 const isOwn = (row.provider ?? row.placement?.provider) === SPACE_PROVIDER;
                 if (!isApplied && isOwn) {
                     await store.reconcileResource(call, object, row, async (record, states) => {

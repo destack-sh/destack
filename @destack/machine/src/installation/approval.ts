@@ -1,4 +1,5 @@
 import {
+    DEPLOY_CONDITION,
     installation,
     Database,
     installationRevision,
@@ -14,6 +15,7 @@ import {
     MethodContext,
     type ObjectReconciliation,
     type Observation,
+    Provisioned,
     type ResourceType,
     type Resource,
 } from "@destack/object";
@@ -84,7 +86,7 @@ export class Approval {
 
             // take its own waiting plan
             const installed = entry;
-            const isAwaiting = installed.reason === AWAITING_APPROVAL;
+            const isAwaiting = installed.conditions[DEPLOY_CONDITION]?.reason === AWAITING_APPROVAL;
             if (installed.plan !== null && isAwaiting) {
                 const { plan } = installed;
                 waiting.push({
@@ -98,7 +100,7 @@ export class Approval {
             // take the waiting plans of its managed, owned or bound resources
             for (const { object, row } of await readResources(view, resources, entry)) {
                 const plan = row.plan;
-                const isWaiting = row.reason === AWAITING_APPROVAL;
+                const isWaiting = Provisioned.condition(row)?.reason === AWAITING_APPROVAL;
                 if (isWaiting && plan !== null && !seen.has(row.id)) {
                     seen.add(row.id);
                     const address = Address.join(object.name, row.name);

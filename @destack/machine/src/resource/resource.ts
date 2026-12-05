@@ -250,7 +250,7 @@ export function appliedDigests(row: Resource): Digest[] {
     // block a transfer while a plan waits for a person's approval
     const desired = [...row.states, ...row.drainingStates];
     const isApplied = canonicalize(row.appliedStates) === canonicalize(desired);
-    if (row.reason === AWAITING_APPROVAL) {
+    if (Provisioned.condition(row)?.reason === AWAITING_APPROVAL) {
         throw InstallationError.of(
             "PLAN_BLOCKED",
             `cannot transfer resource '${row.id}': its plan waits for approval, so approve or reject it first`,
