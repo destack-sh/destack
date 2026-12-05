@@ -956,10 +956,7 @@ export const Installation = {
             );
         }
         // retry an installation the space does not serve yet
-        else if (
-            (id !== undefined && served === undefined) ||
-            (await Installation.isSettling(database, spaceId))
-        ) {
+        else if (id !== undefined) {
             throw InstallationError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation '${installed.installation}' is unavailable: this space does not serve it yet`,
@@ -973,22 +970,6 @@ export const Installation = {
                 `installation '${installed.installation}' served by this machine in this space not found`,
             );
         }
-    },
-
-    /** Report whether a space may still install more: nothing installed yet, or one not current. */
-    async isSettling(database: DatabaseConnection, spaceId: Identifier<"space">): Promise<boolean> {
-        // read the space's enabled installations
-        const installed = await database
-            .snapshot()
-            .read(installation.table)
-            .findMany({
-                where: { scope: spaceId, status: "enabled", deletedAt: { isNull: true } },
-            });
-
-        return (
-            installed.length === 0 ||
-            installed.some((row) => installation.progress(row) !== "current")
-        );
     },
 
     /** Read the one installation a machine serves of a package, or of one serving its protocols. */
@@ -1015,14 +996,8 @@ export const Installation = {
             );
         const [only] = installed;
 
-        // retry while the space may still install one, else refuse
-        if (only === undefined && (await Installation.isSettling(database, spaceId))) {
-            throw InstallationError.of(
-                "INSTALLATION_UNAVAILABLE",
-                `installation serving package '${packageId}' is unavailable: this space does not serve it yet`,
-                { data: { retryAfter: NOT_SERVED_RETRY_MILLISECONDS } },
-            );
-        } else if (only === undefined) {
+        // refuse a package no installation in the space serves
+        if (only === undefined) {
             throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
                 `installation serving package '${packageId}' in this space not found`,
