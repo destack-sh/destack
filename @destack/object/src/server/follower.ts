@@ -7,7 +7,7 @@ import {
     replica,
     replicaPosition,
 } from "@destack/sync";
-import { type Audience, Watch } from "@destack/sync/dataflow";
+import { type Audience, type Candidates, Watch } from "@destack/sync/dataflow";
 import {
     AccessContext,
     type Permission,
@@ -223,22 +223,28 @@ export class Follower implements Audience {
         return this.#authorization.access.scopes[0];
     }
 
-    /** Match a superset of the rows of a table the caller may list, which `visible` decides. */
-    async candidates(table: Table, permission?: string): Promise<SQL> {
+    /** Match the rows of a table the caller may list, which `visible` decides unless exact. */
+    async candidates(table: Table, permission?: string): Promise<Candidates> {
         // leave the journal and the replicas' records to their queries, and match no rows of a table no type here lists
         const listed = this.#listed(table, permission);
         if (listed === "query") {
-            return sql`true`;
+            return { where: sql`true`, isExact: true };
         } else if (listed === "none") {
-            return sql`false`;
+            return { where: sql`false`, isExact: true };
         }
         // match every row at its home in another scope, or published here, each decided apart
         else if (this.#isElsewhere(listed.object) || this.#authorization.isTarget(listed.object)) {
-            return sql`true`;
+            return { where: sql`true`, isExact: false };
         }
 
         // match the candidates of the query's permission
-        return this.#authorization.candidates(listed.object, listed.listing, listed.required);
+        const where = await this.#authorization.candidates(
+            listed.object,
+            listed.listing,
+            listed.required,
+        );
+
+        return { where, isExact: false };
     }
 
     /** Match exactly the rows of a table the caller may list, for reads of related rows. */

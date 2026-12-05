@@ -162,8 +162,10 @@ test("follow visibility changes", async () => {
                 }),
             );
         },
-        candidates: async (table) =>
-            table === task ? sql`${task.id} IN (SELECT ${note.id} FROM ${note})` : sql`true`,
+        candidates: async (table) => ({
+            where: table === task ? sql`${task.id} IN (SELECT ${note.id} FROM ${note})` : sql`true`,
+            isExact: false,
+        }),
         readable: async (table) =>
             table === task ? sql`${task.id} IN (SELECT ${note.id} FROM ${note})` : sql`true`,
         key: "granted",
@@ -230,8 +232,10 @@ test("send rows by permission", async () => {
     const audience: Audience = {
         ...EVERYONE,
         watches: [{ table: task, scopes: ["inbox"] }],
-        candidates: async (table, permission) =>
-            table === task && permission === "edit" ? sql`${task.rank} < 5` : sql`true`,
+        candidates: async (table, permission) => ({
+            where: table === task && permission === "edit" ? sql`${task.rank} < 5` : sql`true`,
+            isExact: false,
+        }),
         readable: async () => sql`true`,
         visible: async (table, rows, _position, permission) =>
             new Set(

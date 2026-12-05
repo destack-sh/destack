@@ -284,16 +284,14 @@ export class View {
             node.bind(matching),
         );
 
-        // decide each candidate as of the run, as its changes are decided
-        // TODO #Performance: a table the audience shows whole could count in one grouped read again,
-        //  which needs the audience to say it decides no row
+        // count exact candidates in one grouped read, else decide each as of the run like its changes
         return Tally.measure(
             this.database,
             node,
-            and(selection, candidates),
+            and(selection, candidates.where),
             reading,
             matching,
-            View.#decide(node, run),
+            candidates.isExact ? undefined : View.#decide(node, run),
         );
     }
 
@@ -479,7 +477,7 @@ export class View {
             orderBy: node.orderBy,
             namespace: node.namespace(matching),
             limit: count,
-            visible: { candidates, decide: View.#decide(node, run) },
+            visible: { candidates: candidates.where, decide: View.#decide(node, run) },
             ...(relations === undefined ? {} : { relations }),
         };
     }
