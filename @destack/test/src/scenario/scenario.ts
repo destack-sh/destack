@@ -142,6 +142,8 @@ export interface Measurement {
     readonly failures: readonly string[];
     /** The CPU profile of its repetitions, absent unless the bench profiles. */
     readonly profile: JsonValue | undefined;
+    /** The spans its repetitions ended. */
+    readonly trace: OtlpExport;
 }
 
 /** The verbs of drivers. */
@@ -642,8 +644,12 @@ async function save(
         { append: true },
     );
 
-    // write each operation's profile, a later counted run's replacing an earlier one's
-    for (const { operation, profile } of measured) {
+    // write each operation's spans and profile, a later counted run's replacing an earlier one's
+    for (const { operation, profile, trace } of measured) {
+        await files.writeTextFile(
+            join(directory, `${name}-${operation ?? "step"}.otlp.jsonl`),
+            `${JSON.stringify(trace.body)}\n`,
+        );
         if (profile !== undefined) {
             await files.writeTextFile(
                 join(directory, `${name}-${operation ?? "step"}.cpuprofile`),
@@ -805,6 +811,7 @@ async function measure(
         },
         failures: emitted.failures(labelOf(operation), times, checks),
         profile,
+        trace: OtlpExport.traces(emitted.spans),
     };
 }
 
