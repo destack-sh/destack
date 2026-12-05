@@ -706,14 +706,11 @@ test("restart with a channel's release installed", async () => {
         name: "journal",
         source: { kind: "channel", channel: "latest" },
     });
-    await computer.waitUntil(
-        (await computer.machine.space(spaceId)).database,
-        async () => {
-            const row = await installer.installation.get({ scope: spaceId, id: created.id });
+    await computer.waitUntil((await computer.machine.space(spaceId)).database, async () => {
+        const row = await installer.installation.get({ scope: spaceId, id: created.id });
 
-            return installation.progress(row) === "current";
-        },
-    );
+        return installation.progress(row) === "current";
+    });
 
     // restart the computer, then wait until the space serves every installation again
     const restarted = await computer.restart();
