@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { type Package, PackageMount } from "@destack/object";
-import { PARTITION_PARAMETER } from "@destack/object/workload";
+import { PARTITION_PARAMETER } from "@destack/object/workload/start";
 import {
     type Bookmark,
     type ClientOptions,
