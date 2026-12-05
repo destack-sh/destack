@@ -307,7 +307,7 @@ Menus, buttons, keys and the palette all run actions through it.
 ```ts
 import type { Shortcut } from "@destack/locale";
 import type { Action } from "@destack/object";
-import type { ActionPrompt, ActionReport, ActionSubject } from "@destack/view";
+import type { ActionPrompt, ActionReport, ActionTarget } from "@destack/view";
 
 declare class ActionRegistry {
     /** Run an action as a person does, and tell them where it fails. */
@@ -324,8 +324,8 @@ declare class ActionRegistry {
     at(element: Element | null): Promise<Action[]>;
     /** List the actions on the nearest row, card or page. */
     on(element: Element | null): Promise<Action[]>;
-    /** Find the nearest row, card or page. */
-    subjectAt(element: Element | null): ActionSubject | undefined;
+    /** Find the nearest row, card or page around an element, undefined for none. */
+    targetAt(element: Element | null): ActionTarget | undefined;
     /** Let a part of the page ask the person for missing inputs, until the stop function runs. */
     prompt(prompt: ActionPrompt): () => void;
     /** Let a part of the page show failures to the person, until the stop function runs. */
@@ -895,6 +895,15 @@ src/
 Write each file in the same order: constants, styles, properties, the component, then its functions.
 
 ```tsx
+import * as style from "@destack/style";
+import type { JSX } from "@destack/view";
+
+/** A task, as its row reads it. */
+declare interface Task {
+    /** The title. */
+    readonly title: string;
+}
+
 /** The most characters of a title a row shows: a 640px row at about 8px per character. */
 const TITLE_LENGTH = 80;
 
