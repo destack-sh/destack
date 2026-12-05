@@ -52,6 +52,9 @@ import type { TokenIssuer } from "@destack/access/token";
 import { InstallationError } from "@destack/installation/error";
 import { InstallationTarget, type RevisionOptions } from "./target.ts";
 
+/** The condition the plan controller reports on an installation, its controller's name. */
+const PLAN_CONDITION = "plan";
+
 /** The options a machine serves installations with. */
 export interface InstallationOptions extends RevisionOptions {
     /** The kinds of objects bindings target. */
@@ -301,7 +304,7 @@ async function stored(
 /** Plan each installation once its spec, what it follows or its space's limits change. */
 function planController(options: InstallationOptions): ObjectController<typeof installation> {
     return {
-        name: "plan",
+        name: PLAN_CONDITION,
         reads: planWatches(options.binder.targets()),
         // report on no installation, as its deploy records it synced once its revision applies
         // NOTE #Cleanup: an empty report only turns off the default one on the planned rows
@@ -346,8 +349,8 @@ async function planOne(
         );
         await InstallationController.observe(target, reconciliation, (left) => ({
             fields: { plannedGeneration: target.generation },
-            // clear a failed plan of this generation, never a deploy's failure after its plan
-            ...(Installation.isPlanned(left) || installation.progress(left) !== "failed"
+            // clear the plan's own failure
+            ...((left.conditions[PLAN_CONDITION]?.reason ?? null) === null
                 ? {}
                 : { reason: null, message: "" }),
         }));
