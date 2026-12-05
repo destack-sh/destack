@@ -180,6 +180,7 @@ import type { Binder } from "../resource/binding.ts";
 import type { SpaceRole } from "./placement.ts";
 import type { OtlpSignal } from "@destack/telemetry/otlp";
 import { Gateway } from "../gateway/index.ts";
+import { STATE_ATTRIBUTE } from "@destack/environment";
 import { DRAIN_TIMEOUT_MILLISECONDS, type Machine } from "../machine/index.ts";
 import { Reading, SpaceMeter } from "../meter/index.ts";
 import { MachineError } from "../error/index.ts";
@@ -1560,6 +1561,16 @@ export class Space {
                 }
             }
         }
+
+        // log what each deploy left, as a change of the space's state
+        const deployed = await store.database
+            .snapshot()
+            .read(installation.table)
+            .findMany({ where: { id: { in: ordered.map((row) => row.id) } } });
+        this.machine.scope.log.info("destack.space.deployed", {
+            [STATE_ATTRIBUTE]: `space ${this.id}`,
+            "destack.space.deploys": deployed.map((row) => `${row.name} ${row.reason ?? "Ready"}`),
+        });
 
         return failures;
     }
