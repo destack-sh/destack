@@ -64,13 +64,15 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
         );
     }
 
-    /** Make a database's folder, then open its file once, which creates it. */
+    /** Make a database's folder and its file, empty unless it exists, which SQLite reads as new. */
     async #create(reference: string): Promise<void> {
-        // make the folder, then open the file once
+        // make the folder, then the file without a connection, which its first connection sets up
         const file = fileURLToPath(this.resolve(reference));
         await this.environment.files.mkdir(dirname(file), { recursive: true });
-        const connection = await this.connect(reference, []);
-        await connection.close();
+        await using _created = await this.environment.files.open(file, {
+            write: true,
+            create: true,
+        });
     }
 
     /** Connect to a database's file at its resolved reference, with a schema or some tables. */
