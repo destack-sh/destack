@@ -6,7 +6,7 @@ import { render } from "@destack/view/test";
 import { ShaderMount } from "../mount/mount.ts";
 import { Shader } from "./shader.tsx";
 import { ActionInput } from "@destack/object";
-import { JsonValue, LocalReference } from "@destack/schema";
+import { JsonValue, SchemaReference } from "@destack/schema";
 import type { Component } from "@destack/view/declare";
 import { VERTEX_SHADER } from "../mount/vertex.ts";
 
@@ -177,9 +177,9 @@ function otherValue(
         return value.choices.find((choice) => choice.value !== current)?.value ?? "";
     } else if (value.kind === "boolean") {
         return current !== true;
-    } else if (value.kind === "json" && LocalReference.root(value.schema) === "style.color") {
+    } else if (value.kind === "json" && SchemaReference.root(value.schema) === "style.color") {
         return CHANGED_COLOR;
-    } else if (value.kind === "json" && LocalReference.root(value.schema) === "style.palette") {
+    } else if (value.kind === "json" && SchemaReference.root(value.schema) === "style.palette") {
         return [CHANGED_COLOR];
     } else if (value.kind === "number") {
         const low = value.minimum ?? 0;
