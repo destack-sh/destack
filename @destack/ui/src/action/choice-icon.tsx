@@ -1,9 +1,10 @@
 import { swatches } from "@destack/theme/swatch";
 import * as style from "@destack/style";
 import { radius, space } from "@destack/theme/tokens.stylex";
-import type { Choice } from "@destack/object";
-import { createMemo, type JSX, Show } from "@destack/view";
-import { Glyph } from "../glyph/index.ts";
+import { type Choice, PresentableField } from "@destack/object";
+import { ObjectReference } from "@destack/sync";
+import { createMemo, type JSX, Show, useFileAddress } from "@destack/view";
+import { Glyph, type GlyphValue } from "../glyph/index.ts";
 
 /** The styles of a choice's icon and of its color. */
 const styles = style.create({
@@ -29,12 +30,15 @@ export function ChoiceIcon(properties: {
     /** The choice. */
     readonly choice: Choice;
 }): JSX.Element {
-    // follow the choice, whose icon may be a file this draws nothing of
+    // follow the choice, showing an image icon from the object it is on
+    const address = useFileAddress();
     const hue = () => properties.choice.color;
-    const glyph = createMemo(() => {
-        const { icon } = properties.choice;
+    const glyph = createMemo((): GlyphValue | undefined => {
+        const { icon, value } = properties.choice;
 
-        return icon === undefined || "file" in icon ? undefined : icon;
+        return icon === undefined || !("file" in icon)
+            ? icon
+            : { source: address(ObjectReference.parse(value), PresentableField.icon) };
     });
     const tint = () => {
         const own = hue();

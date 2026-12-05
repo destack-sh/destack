@@ -15,11 +15,14 @@ import {
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
-/** What a form asks of its draft. */
-type Draft = Pick<FormControl<never>, "status" | "error" | "isEdited" | "submit" | "reset">;
+/** What a form and its inputs ask of its draft. */
+type Draft = Pick<
+    FormControl<never>,
+    "status" | "error" | "isEdited" | "isWaiting" | "submit" | "reset" | "wait"
+>;
 
-/** The draft of the nearest form, null outside one. */
-const FormContext = createContext<Draft | null>(null);
+/** The draft of the nearest form, which inputs hold submits by, null outside one. */
+export const FormContext = createContext<Draft | null>(null);
 
 /** The styles of a form's parts. */
 const styles = style.create({
@@ -103,7 +106,7 @@ export function FormError(properties: FormErrorProperties): JSX.Element {
     );
 }
 
-/** Render the button that submits the nearest form, busy while it does. */
+/** Render the button that submits the nearest form, busy while it does or while work runs. */
 export function FormSubmit(properties: ButtonProperties): JSX.Element {
     const form = useDraft();
 
@@ -111,7 +114,7 @@ export function FormSubmit(properties: ButtonProperties): JSX.Element {
         <Button
             data-slot="form-submit"
             type="submit"
-            loading={form.status() === "pending"}
+            loading={form.status() === "pending" || form.isWaiting()}
             {...properties}
         />
     );

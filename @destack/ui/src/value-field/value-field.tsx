@@ -2,10 +2,10 @@ import arrowsLeftRightIcon from "@destack/icon/phosphor/arrows-left-right";
 import { type NumberFormat, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
 import { type ActionValue, Choice } from "@destack/object";
-import { canonicalize, type JsonValue, PlainDate, schema } from "@destack/schema";
+import { canonicalize, type JsonValue, LocalReference, PlainDate, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { font } from "@destack/theme/tokens.stylex";
-import { createSignal, flush, For, Show, type JSX, untrack, useLocale } from "@destack/view";
+import { createSignal, flush, For, Show, type JSX, omit, untrack, useLocale } from "@destack/view";
 import { ChoiceIcon } from "../action/choice-icon.tsx";
 import {
     Combobox,
@@ -29,6 +29,8 @@ import { Icon } from "@destack/ui/icon";
 import { Switch } from "../switch/index.ts";
 import { Textarea } from "../textarea/index.ts";
 import { NumberInput } from "./dimension.tsx";
+import { FileInput } from "./file.tsx";
+import { GlyphInput } from "./glyph.tsx";
 import { ValueSet } from "./group.tsx";
 import { ChoiceInput, type InputProperties, keyOf } from "./input.tsx";
 import {
@@ -280,8 +282,23 @@ export function ValueInput(properties: ValueInputProperties): JSX.Element {
         case "object":
             return <FoundInput {...properties} />;
         case "json":
-            return <JsonText {...properties} />;
+            return <NamedInput {...properties} schema={LocalReference.root(type.schema)} />;
     }
+}
+
+/** Render the input of a named schema, such as an icon's or a file's, JSON as text for the rest. */
+function NamedInput(
+    properties: ValueInputProperties & { readonly schema: string | null },
+): JSX.Element {
+    const rest = omit(properties, "schema");
+
+    return properties.schema === "object.icon" || properties.schema === "object.chosen-icon" ? (
+        <GlyphInput {...rest} />
+    ) : properties.schema === "object.file" ? (
+        <FileInput {...rest} />
+    ) : (
+        <JsonText {...rest} />
+    );
 }
 
 /** Render the input of a text. */

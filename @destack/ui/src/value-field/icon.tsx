@@ -54,6 +54,10 @@ const NAMED_ICONS: Readonly<Partial<Record<string, IconName>>> = {
     "schema.money": "coins",
     "schema.rating": "star",
     "schema.url": "link",
+    "object.icon": "smiley",
+    "object.chosen-icon": "smiley",
+    "object.file": "paperclip",
+    "object.cover": "image",
 };
 
 /** The properties of a value's icon, with its icon's own. */

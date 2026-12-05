@@ -3,6 +3,8 @@ export * from "./value-field.tsx";
 export * from "./group.tsx";
 export * from "./state.tsx";
 export * from "./icon.tsx";
+export * from "./file.tsx";
+export * from "./glyph.tsx";
 export * from "./bezier.tsx";
 export * from "./bindable.tsx";
 export * from "./box.tsx";
