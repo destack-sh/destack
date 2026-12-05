@@ -419,9 +419,11 @@ export class PopoverControl<Payload = unknown> {
 
     /** Move the focus into the shown popover, where it was or to its first control. */
     protected enter(content: HTMLElement): void {
-        // leave a focus already inside, as an autofocused control has
+        // leave a focus already inside, else focus the first shown autofocused control or the first one
         if (!content.contains(document.activeElement)) {
-            const target = this.#focused ?? tabbablesIn(content)[0] ?? content;
+            const tabbables = tabbablesIn(content);
+            const autofocused = tabbables.find((element) => element.autofocus);
+            const target = this.#focused ?? autofocused ?? tabbables[0] ?? content;
             target.focus({ preventScroll: true });
         }
         this.#focused = undefined;

@@ -24,6 +24,7 @@ import {
     type JSX,
     merge,
     omit,
+    Show,
     untrack,
     useContext,
     useLocale,
@@ -1089,12 +1090,14 @@ export function TabsTitle(
     );
 }
 
-/** Render the panel of a tab, hidden while another tab is selected. */
+/** Render the panel of a tab, hidden and empty while another tab is selected. */
 export function TabsContent(
     properties: TabsValueProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
+    // read whether its tab is selected
     const control = useTabs();
-    const rest = omit(properties, "value");
+    const rest = omit(properties, "value", "children");
+    const isSelected = () => control.value() === properties.value;
 
     return renderElement("div", "tabs-content", rest, [state.focus, styles.panel], {
         role: "tabpanel" as const,
@@ -1106,10 +1109,14 @@ export function TabsContent(
         },
         tabindex: 0,
         get hidden() {
-            return control.value() !== properties.value;
+            return !isSelected();
         },
         get "data-hidden"() {
-            return control.value() === properties.value ? undefined : "";
+            return isSelected() ? undefined : "";
+        },
+        // render the content only while its tab is selected
+        get children() {
+            return <Show when={isSelected()}>{properties.children}</Show>;
         },
         get "data-orientation"() {
             return control.properties.orientation;
