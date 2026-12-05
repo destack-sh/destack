@@ -27,6 +27,9 @@ const TITLE_FIELDS = ["title", "name"] as const;
 /** The longest emoji in UTF-16 code units: 15, the longest RGI sequence. */
 const EMOJI_LENGTH = 15;
 
+/** The fields a presented type stores each object's icon, color and cover in. */
+export const PresentableField = { icon: "icon", color: "color", cover: "cover" } as const;
+
 /** An object's icon chosen from an emoji or an icon set. */
 const ChosenIcon = [
     schema.object({
@@ -40,23 +43,27 @@ const ChosenIcon = [
 ] as const;
 
 /** An object's icon: an emoji, an icon set's icon, or an image. */
-export const Icon = schema.union([
-    ...ChosenIcon,
-    schema.object({
-        /** The image. */
-        file: ObjectFile,
-    }),
-]);
+export const Icon = schema
+    .union([
+        ...ChosenIcon,
+        schema.object({
+            /** The image. */
+            file: ObjectFile,
+        }),
+    ])
+    .meta({ id: "object.icon", title: "Icon" });
 /** An object's icon. */
 export type Icon = schema.Infer<typeof Icon>;
 
 /** An object's cover: an image, and the banner's vertical centre. */
-export const Cover = schema.object({
-    /** The image. */
-    file: ObjectFile,
-    /** The point the banner centres on, from 0 at the top to 1 at the bottom. */
-    focus: schema.number().min(0).max(1),
-});
+export const Cover = schema
+    .object({
+        /** The image. */
+        file: ObjectFile,
+        /** The point the banner centres on, from 0 at the top to 1 at the bottom. */
+        focus: schema.number().min(0).max(1),
+    })
+    .meta({ id: "object.cover", title: "Cover" });
 /** An object's cover. */
 export type Cover = schema.Infer<typeof Cover>;
 
@@ -66,10 +73,10 @@ export interface PresentableOptions {
     readonly title?: string;
     /** The field shown under the title. */
     readonly subtitle?: string;
-    /** Each object's icon: chosen, with images of given limits, one icon set name, or none. */
-    readonly icon?: boolean | string | ObjectFileLimits;
-    /** Each object's color: stored, none, or by conditions, the first met winning. */
-    readonly color?: boolean | readonly { readonly where: OpenCondition; readonly swatch: Hue }[];
+    /** Each object's icon: chosen, with images of given limits, or one icon set name. */
+    readonly icon?: true | string | ObjectFileLimits;
+    /** Each object's color: stored, or by conditions, the first met winning. */
+    readonly color?: true | readonly { readonly where: OpenCondition; readonly swatch: Hue }[];
     /** The limits of each object's cover image, none when absent. */
     readonly cover?: ObjectFileLimits;
     /** The views its fields and traits cannot derive, such as a waterfall of spans. */
@@ -78,23 +85,23 @@ export interface PresentableOptions {
     readonly card?: readonly string[];
 }
 
-/** The presentation an object type declares: every decoration at its default, or each piece set. */
+/** The presentation a type declares: a chosen icon and a stored color, or each piece set. */
 export type PresentableDefinition = true | PresentableOptions;
 
 /** The fields presentation adds: the chosen icon, the color and the cover. */
 export type PresentationFieldsOf<Presenting> = Presenting extends PresentableDefinition
-    ? (Presenting extends { readonly icon: false | string }
-          ? {}
-          : {
+    ? (Presenting extends true | { readonly icon: true | ObjectFileLimits }
+          ? {
                 /** The object's icon. */
                 readonly icon: ReturnType<typeof Presentable.iconField>;
-            }) &
-          (Presenting extends { readonly color: false | readonly unknown[] }
-              ? {}
-              : {
+            }
+          : {}) &
+          (Presenting extends true | { readonly color: true }
+              ? {
                     /** The object's color. */
                     readonly color: ReturnType<typeof Presentable.colorField>;
-                }) &
+                }
+              : {}) &
           (Presenting extends { readonly cover: ObjectFileLimits }
               ? {
                     /** The object's cover image. */
@@ -171,9 +178,7 @@ export const Presentable = {
 
         // add each piece's field
         const added: Record<string, Field> = {
-            ...(options.icon === undefined ||
-            options.icon === false ||
-            typeof options.icon === "string"
+            ...(options.icon === undefined || typeof options.icon === "string"
                 ? {}
                 : {
                       icon:
@@ -181,9 +186,7 @@ export const Presentable = {
                               ? Presentable.chosenIconField()
                               : Presentable.iconField(options.icon),
                   }),
-            ...(options.color === false || typeof options.color === "object"
-                ? {}
-                : { color: Presentable.colorField() }),
+            ...(options.color === true ? { color: Presentable.colorField() } : {}),
             ...(options.cover === undefined
                 ? {}
                 : { cover: Presentable.coverField(options.cover) }),
@@ -202,7 +205,7 @@ export const Presentable = {
     /** Resolve a definition's presentation to its fields, a title for every type. */
     of(definition: Pick<ObjectDefinition, "name" | "presentable" | "fields">): Presentation {
         // title by the given field or the first title field, decorating only a presentable type
-        const options = Presentable.options(definition) ?? { icon: false, color: false };
+        const options = Presentable.options(definition) ?? {};
         const fields = definition.fields ?? {};
         const title = options.title ?? TITLE_FIELDS.find((name) => Object.hasOwn(fields, name));
         for (const named of [title, options.subtitle]) {
@@ -217,31 +220,31 @@ export const Presentable = {
         return PresentationSchema.parse({
             ...(title === undefined ? {} : { title }),
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
-            ...(icon === false || icon === undefined
+            ...(icon === undefined
                 ? {}
                 : typeof icon === "string"
                   ? { icon: { fixed: icon } }
                   : {
                         icon: {
-                            field: "icon",
+                            field: PresentableField.icon,
                             ...(icon === true ? {} : { limits: icon }),
                         },
                     }),
-            ...(options.color === false
+            ...(options.color === undefined
                 ? {}
-                : typeof options.color === "object"
-                  ? {
+                : options.color === true
+                  ? { color: { field: PresentableField.color } }
+                  : {
                         color: {
                             conditions: options.color.map((each) => ({
                                 where: Condition.json(each.where),
                                 swatch: each.swatch,
                             })),
                         },
-                    }
-                  : { color: { field: "color" } }),
+                    }),
             ...(options.cover === undefined
                 ? {}
-                : { cover: { field: "cover", limits: options.cover } }),
+                : { cover: { field: PresentableField.cover, limits: options.cover } }),
             ...(options.views === undefined
                 ? {}
                 : {
@@ -255,7 +258,7 @@ export const Presentable = {
         });
     },
 
-    /** Read a definition's presentation options, every piece at its default for `true`. */
+    /** Read a definition's presentation options, a chosen icon and a stored color for `true`. */
     options(definition: Pick<ObjectDefinition, "presentable">): PresentableOptions | undefined {
         // present nothing without the trait
         const presentable = definition.presentable;
@@ -264,7 +267,8 @@ export const Presentable = {
         }
 
         // refuse an option presentation does not know, such as a misspelt one
-        const options = presentable === true ? {} : presentable;
+        const options: PresentableOptions =
+            presentable === true ? { icon: true, color: true } : presentable;
         const unknown = Object.keys(options).find((key) => !PRESENTABLE_OPTIONS.has(key));
         if (unknown !== undefined) {
             throw new TypeError(
@@ -272,8 +276,7 @@ export const Presentable = {
             );
         }
 
-        // choose an icon and a color unless told otherwise
-        return { icon: true, color: true, ...options };
+        return options;
     },
 
     /** Decide whether a field stores text a title shows: plain text, a choice or a message. */
@@ -290,7 +293,11 @@ export const Presentable = {
 
     /** The field storing an object's icon chosen from an emoji or an icon set, without images. */
     chosenIconField() {
-        return field.json<Icon>(schema.union([...ChosenIcon])).optional();
+        return field
+            .json<Icon>(
+                schema.union([...ChosenIcon]).meta({ id: "object.chosen-icon", title: "Icon" }),
+            )
+            .optional();
     },
 
     /** The field storing an object's color. */

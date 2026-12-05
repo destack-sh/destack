@@ -19,7 +19,7 @@ const project = defineObject({
     scope: space,
     fields: { name: field.string(), lead: field.string().optional() },
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
-    presentable: { icon: "folder", color: false },
+    presentable: { icon: "folder" },
 });
 
 /** Tasks in a project, with a state, a due time, a declared card, and a declared view. */
@@ -37,6 +37,7 @@ const task = defineObject({
     },
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
     presentable: {
+        color: true,
         card: ["state", "dueAt"],
         views: [
             {

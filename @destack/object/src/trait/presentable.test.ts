@@ -41,7 +41,12 @@ const board = defineObject(
             permissions: { read: relation("owner"), write: relation("owner") },
         },
         traits: [
-            presentable({ subtitle: "excerpt", cover: { accept: ["image/*"] } }),
+            presentable({
+                subtitle: "excerpt",
+                icon: true,
+                color: true,
+                cover: { accept: ["image/*"] },
+            }),
             searchable({ text: ["name", "excerpt"], filter: ["ownerId"], sort: ["rank"] }),
         ],
     },
@@ -79,7 +84,7 @@ test("present an object", async () => {
         origin: { package: board.package },
     });
     const file = await ObjectFile.sign(
-        { parts: [], size: 0, name: "roadmap.png", type: "image/png", picture: null },
+        { parts: [], size: 0, name: "roadmap.png", type: "image/png", image: null },
         await store.fileKey(),
     );
     const created = await store

@@ -24,6 +24,7 @@ export {
     type PresentableDefinition,
     Cover,
     Icon,
+    PresentableField,
     Presentation,
 } from "./presentable.ts";
 export {
