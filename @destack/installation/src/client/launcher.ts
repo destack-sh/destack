@@ -9,7 +9,7 @@ import { RequestedPermission } from "@destack/account/authentication";
 import type { Session, UserIdentity } from "@destack/account/client";
 import { PlacementEndpoint, space } from "@destack/account/object";
 import { Address, Location, type ViewPage } from "@destack/object";
-import { ObjectStoreDescription } from "@destack/object/client";
+import { type ObjectConnection, ObjectStoreDescription } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import { PackageId } from "@destack/package";
 import { type ViewCategory, ViewPath } from "@destack/package/manifest";
@@ -109,6 +109,25 @@ export class Launcher {
         return universe.installation({ ...SpaceAddress.origin(address), name }, place.url);
     }
 
+    /** List the views each named installation's build declares. */
+    static async #views(store: ObjectConnection["store"]) {
+        // read the description, then each installation's views from its build
+        const description = await ObjectStoreDescription.read(store);
+        const installed = description.packages.flatMap((served) =>
+            served.installation === null ? [] : [{ served, name: served.installation.name }],
+        );
+        const listed = await Promise.all(
+            installed.map(async ({ served, name }) =>
+                (await description.declarations(served, VIEW_KIND)).map((declared) => ({
+                    installation: name,
+                    ...declared,
+                })),
+            ),
+        );
+
+        return listed.flat();
+    }
+
     /** Find the view of a category the space serves at a path, the first by installation. */
     async view(address: SpaceAddress, category: ViewCategory, path = "/"): Promise<Address> {
         // list the views the space's named installations declare
@@ -116,18 +135,7 @@ export class Launcher {
         const connection = this.session.connection(objectPackage, place.placement.space, async () =>
             PlacementEndpoint.host(place),
         );
-        const description = await ObjectStoreDescription.read(connection.store, {
-            kinds: [VIEW_KIND],
-        }).finally(() => connection.close());
-        const views = description.packages.flatMap((served) => {
-            const name = served.installation?.name;
-
-            return name === undefined
-                ? []
-                : description
-                      .declarations(served, VIEW_KIND)
-                      .map((declared) => ({ installation: name, ...declared }));
-        });
+        const views = await Launcher.#views(connection.store).finally(() => connection.close());
 
         // take the view of the category, the first by installation and name
         const [found] = views
