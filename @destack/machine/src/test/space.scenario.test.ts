@@ -1,4 +1,5 @@
-import { expect, Recording, test } from "@destack/test";
+import { expect, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { fixtureBuild } from "./build.ts";
 import { ids, TestSpace } from "./space.ts";
 

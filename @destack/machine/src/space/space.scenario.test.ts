@@ -2,7 +2,8 @@ import { installation, database, installationRevision } from "@destack/installat
 import { testIdentity } from "@destack/object/test";
 import { eq } from "@destack/db";
 import { testBuild } from "@destack/object/test";
-import { expect, Recording, refusal, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { Digest, Identifier, nth, present } from "@destack/schema";
 import { type Capability, Package } from "@destack/object";
 import { implementPackage } from "@destack/object/server";

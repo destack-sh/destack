@@ -2,7 +2,7 @@ import type { Scenario, SetStep } from "@destack/scenario";
 import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { type JsonValue, present, schema } from "@destack/schema";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import {
     terminalInteraction,
     type TerminalObservation,

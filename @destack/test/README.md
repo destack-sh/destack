@@ -102,11 +102,11 @@ interface Driver<Step, Observation> extends AsyncDisposable {
 }
 ```
 
-A scenario module plays its scenarios as tests through the drivers of the package.
+A scenario module plays its scenarios as tests through the drivers of the package, imported from `@destack/test/scenario`.
 
 ```ts
 import type { Scenario } from "@destack/scenario";
-import type { DriverType } from "@destack/test";
+import type { DriverType } from "@destack/test/scenario";
 import type { TestProject } from "vitest/node";
 
 /** Play each exported scenario of a module as a test. */

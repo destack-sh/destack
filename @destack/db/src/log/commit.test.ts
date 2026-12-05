@@ -1,5 +1,6 @@
 import { nth, present, schema } from "@destack/schema";
-import { expect, onTestFinished, Recording, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { asc, eq, sql } from "../sql/index.ts";
 import { TestDatabase, type TestDatabaseOptions } from "../test/database.ts";
 import { defineTable, TABLE } from "../table/table.ts";

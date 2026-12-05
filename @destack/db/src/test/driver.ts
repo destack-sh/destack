@@ -4,7 +4,7 @@ import type { Simulation, SimulatedTelemetry } from "@destack/environment/simula
 import type { Scenario, SetStep } from "@destack/scenario";
 import { MemoryBlobStorage } from "@destack/resource";
 import { type Digest, type JsonValue, present } from "@destack/schema";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import {
     type DatabaseObservation,
     type DatabaseStep,

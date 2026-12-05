@@ -1,6 +1,7 @@
 import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
-import { expect, test, onTestFinished, refusal, Recording } from "@destack/test";
+import { expect, test, onTestFinished, refusal } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { field } from "../field/index.ts";
 import { defineObject, ObjectType } from "../object/index.ts";
 import { type Clock, Environment } from "@destack/environment";

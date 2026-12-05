@@ -3,7 +3,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import type { Scenario, SetStep } from "@destack/scenario";
 import { Simulation, type SimulatedTelemetry } from "@destack/environment/simulation";
 import { type JsonValue, present } from "@destack/schema";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import { Replica } from "../replica/replica.ts";
 import type { Query } from "../query/index.ts";
 import { comment, open, openReplica, project, relations, task } from "./fixture.ts";

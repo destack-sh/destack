@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { expect, onTestFinished, Recording, testOn } from "@destack/test";
+import { expect, onTestFinished, testOn } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { SimulatedTelemetry } from "@destack/environment/simulation";
 import { channelHub } from "../channel/channel.ts";
 import { socketChannel } from "../channel/socket.ts";

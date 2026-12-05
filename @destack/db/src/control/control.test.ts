@@ -1,4 +1,5 @@
-import { expect, onTestFinished, Recording, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import {
     Condition,
     defineRelations,

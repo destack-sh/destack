@@ -3,7 +3,7 @@ import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry, Simulation } from "@destack/environment/simulation";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, type JsonValue, present, schema } from "@destack/schema";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { DeviceReplica } from "../device/index.ts";

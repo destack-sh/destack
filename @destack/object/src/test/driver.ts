@@ -3,7 +3,7 @@ import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry, Simulation } from "@destack/environment/simulation";
 import { Identifier, type JsonObject, type JsonValue, present, schema } from "@destack/schema";
 import { isDeepStrictEqual } from "node:util";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { ObjectConnection } from "../client/index.ts";

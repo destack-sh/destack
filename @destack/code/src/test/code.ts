@@ -1,7 +1,7 @@
 import type { Clock } from "@destack/environment";
 import type { Simulation, SimulatedTelemetry } from "@destack/environment/simulation";
 import { type JsonValue, present } from "@destack/schema";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import type { Scenario, SetStep } from "@destack/scenario";
 import { Difference } from "../difference/index.ts";
 import type { Syntax } from "../grammar/index.ts";

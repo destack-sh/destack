@@ -26,7 +26,7 @@ import {
     type Simulation,
     SimulationStep,
 } from "@destack/environment/simulation";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import {
     type MachineAction,
     type MachineCall,

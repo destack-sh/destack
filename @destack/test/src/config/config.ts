@@ -15,6 +15,7 @@ import { BunFileSystem } from "@destack/environment/bun";
 import { Digest, present, schema, Version } from "@destack/schema";
 import type { TestMatrix } from "../project/index.ts";
 import { TEST_TIERS, type TestTier } from "./tier.ts";
+import { RESULTS_VARIABLE, TIERS_VARIABLE } from "./variable.ts";
 import type { WorldSummary } from "../world/world.ts";
 import type { Reporter, TestCase, TestModule } from "vitest/node";
 
@@ -49,24 +50,6 @@ function withCaches(
 
 /** How often `expect.poll` rechecks in milliseconds, a local sync round trip taking a few. */
 const POLL_INTERVAL = 5;
-
-/** The variable listing the tiers a run includes, comma separated, every tier when absent. */
-export const TIERS_VARIABLE = "DESTACK_TEST_TIERS";
-
-/** The variable naming the file a run writes its test files' outcomes to, as Vitest's JSON. */
-export const RESULTS_VARIABLE = "DESTACK_TEST_RESULTS";
-
-/** The variable asking a run to show its pages in a headed browser, which stay open. */
-export const SHOW_VARIABLE = "DESTACK_TEST_SHOW";
-
-/** The variable listing the observations a run reads after each step, by file name. */
-export const OBSERVE_VARIABLE = "DESTACK_TEST_OBSERVE";
-
-/** The variable listing the axes a run plays each scenario across, as `path=value,value;...`. */
-export const MATRIX_VARIABLE = "DESTACK_TEST_MATRIX";
-
-/** The variable naming the space a run plays view scenarios in, as JSON, a preview when absent. */
-export const SPACE_VARIABLE = "DESTACK_TEST_SPACE";
 
 /** The test options a tier sets, which configurations leave to it. */
 type TierOption = "testTimeout" | "hookTimeout" | "slowTestThreshold";
@@ -411,7 +394,7 @@ export function scenarioPlugin(modules: readonly string[]): Plugin {
                     .map((_, index) => `...__destackDriversOf(__DestackDrivers${index})`)
                     .join(", ");
                 const played = [
-                    `import { driversOf as __destackDriversOf, testModule as __destackTestModule } from "@destack/test";`,
+                    `import { driversOf as __destackDriversOf, testModule as __destackTestModule } from "@destack/test/scenario";`,
                     `import * as __destackScenarios from ${self};`,
                     ...imported,
                     `__destackTestModule(__destackScenarios, [${types}], ${JSON.stringify(id)});`,

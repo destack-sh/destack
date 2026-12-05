@@ -11,7 +11,8 @@ import {
     BuildListCache,
 } from "@destack/package/manifest";
 import { Digest, found, present } from "@destack/schema";
-import { expect, Recording, refusal, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "../test/world.ts";
 import { LocalBuildStore } from "./local.ts";

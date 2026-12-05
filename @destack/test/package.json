@@ -11,6 +11,7 @@
         ".": "./src/index.ts",
         "./config": "./src/config/index.ts",
         "./host": "./src/host/index.ts",
+        "./scenario": "./src/scenario/index.ts",
         "./world": "./src/world/index.ts"
     },
     "dependencies": {

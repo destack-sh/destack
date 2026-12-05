@@ -1,7 +1,8 @@
 import { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { sql } from "../sql/index.ts";
-import { expect, onTestFinished, Recording, refusal, test, testOn } from "@destack/test";
+import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "../test/database.ts";
 import { DatabaseError, eq, TABLE } from "../index.ts";
 import type { LogCursor } from "../database.ts";

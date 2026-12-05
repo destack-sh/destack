@@ -157,7 +157,7 @@ import { t } from "@destack/locale";
 import { machineInteraction } from "@destack/machine/scenario";
 import { MachineDriver } from "@destack/machine/test";
 import { defineScenario } from "@destack/scenario";
-import { Driver } from "@destack/test";
+import { Driver } from "@destack/test/scenario";
 
 // sign the owner in on the home computer
 export const userSignIn = defineScenario({

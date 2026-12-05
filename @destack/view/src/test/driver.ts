@@ -4,7 +4,7 @@ import {
     type Simulation,
     SimulationStep,
 } from "@destack/environment/simulation";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import type { Clock } from "@destack/environment";
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import type { Globals } from "../scenario/interaction.ts";

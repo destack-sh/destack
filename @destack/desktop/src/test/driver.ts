@@ -3,7 +3,7 @@ import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import type { Scenario, SetStep } from "@destack/scenario";
 import { type JsonValue, schema } from "@destack/schema";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import { Profile } from "@destack/update/release";
 import { Link } from "../link/index.ts";
 import { DESKTOP_OBJECTS } from "../object/index.ts";

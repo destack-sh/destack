@@ -29,7 +29,7 @@ import { planTables, upsertPredefined } from "../migration/plan.ts";
 import { type TestProject, testTarget } from "@destack/test";
 import { type DigestCrypto, present, Uuid } from "@destack/schema";
 import { DatabaseImage } from "./image.ts";
-import { testImages } from "@destack/test";
+import { testImages } from "@destack/test/scenario";
 
 /** The host the harness keeps files and schemas on, shared by the test processes of a run. */
 const HOST = testHost();

@@ -7,9 +7,10 @@ import type {
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
 import { JsonValue, schema } from "@destack/schema";
-import { Driver, inject, type TestContext } from "@destack/test";
+import { inject, type TestContext } from "@destack/test";
+import { Driver } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
-import { SHOW_VARIABLE } from "@destack/test/plan";
+import { SHOW_VARIABLE } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import { type Browser, type BrowserContext, chromium, type Page, type Response } from "playwright";
 import { SCREEN } from "../preview/screen.ts";
