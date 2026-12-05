@@ -5,6 +5,9 @@ import { schema } from "@destack/schema";
 import { controlled } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
+/** The condition the desktop decides once it shows a window's row, releasing a closed one. */
+export const SHOW_CONDITION = "show";
+
 /** A window's place on its screen, in logical pixels from the screen's top left corner. */
 export const WindowBounds = schema.object({
     /** The left edge. */
@@ -54,7 +57,7 @@ export const window = defineObject(
         },
         traits: [
             // let the desktop showing the windows observe them and remove the closed ones
-            controlled(),
+            controlled({ conditions: [SHOW_CONDITION], finalizers: [SHOW_CONDITION] }),
         ],
     },
     (method) => ({

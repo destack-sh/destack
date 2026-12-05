@@ -1,7 +1,13 @@
 import type { DeviceReplica } from "@destack/object/device";
-import type { Address } from "@destack/object";
+import { type Address, SYNCED } from "@destack/object";
 import { Link } from "../link/index.ts";
-import { type DESKTOP_OBJECTS, type WindowBounds, type WindowRow } from "../object/index.ts";
+import {
+    type DESKTOP_OBJECTS,
+    SHOW_CONDITION,
+    window,
+    type WindowBounds,
+    type WindowRow,
+} from "../object/index.ts";
 import type { Shell } from "../shell/index.ts";
 
 /** The browser profile of the person signed in on this computer, removed once they sign out. */
@@ -161,7 +167,7 @@ export class Window {
             return [{ kind: "focus", row }];
         }
         // observe a shown window's change the shell already shows, such as its place
-        else if (row.syncedGeneration < row.generation) {
+        else if (window.progress(row) !== "current") {
             return [{ kind: "settle", row }];
         }
         // leave a shown window as it is
@@ -268,7 +274,8 @@ export class Window {
         await this.#context.objects.window.observe({
             id: row.id,
             observedGeneration: row.generation,
-            isSynced: true,
+            condition: SHOW_CONDITION,
+            decision: { status: "true", reason: SYNCED, message: "" },
             ...(fields === undefined ? {} : { fields }),
         });
     }

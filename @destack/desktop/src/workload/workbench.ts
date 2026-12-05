@@ -18,7 +18,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import type { Telemetry } from "@destack/telemetry/sdk";
-import { type DESKTOP_OBJECTS, type WindowRow } from "../object/index.ts";
+import { type DESKTOP_OBJECTS, SHOW_CONDITION, type WindowRow } from "../object/index.ts";
 import { Link } from "../link/index.ts";
 import {
     Badge,
@@ -416,7 +416,7 @@ export class Workbench {
             if (row.deletedAt === null) {
                 await this.#rows().close({ id: row.id });
             }
-            await this.#rows().finalize({ id: row.id });
+            await this.#rows().finalize({ id: row.id, finalizer: SHOW_CONDITION });
         }
 
         // withdraw the banners, then empty the badge, the tray, the shortcut and the settings item
@@ -509,7 +509,7 @@ export class Workbench {
             this.#windows.delete(step.id);
             await shown?.close();
             if (step.isClosing) {
-                await this.#rows().finalize({ id: step.id });
+                await this.#rows().finalize({ id: step.id, finalizer: SHOW_CONDITION });
             }
         }
     }
