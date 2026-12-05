@@ -2,6 +2,7 @@ import type {} from "@destack/package/import-meta";
 import { COMPLETE, Completion } from "../device/completion.ts";
 import { Launcher } from "../device/launcher.ts";
 import type { Device } from "@destack/machine/device";
+import { SPACE_VARIABLE } from "./client.ts";
 import { type CommandEnvironment, CommandContext } from "./context.ts";
 import { CommandTree, GLOBAL_OPTIONS, SEPARATOR } from "./command.ts";
 import { root } from "./root.ts";
@@ -13,9 +14,6 @@ import { TelemetryScope } from "@destack/telemetry";
 
 /** The program's executable name, which names its root span by OpenTelemetry's CLI conventions. */
 const PROGRAM = "destack";
-
-/** The variable giving the space command lines act in without --space. */
-export const SPACE_VARIABLE = "DESTACK_SPACE";
 
 /** A command line as the terminal passes it: its global flags and the words they leave. */
 export class CommandLine {

@@ -6,6 +6,7 @@ import type {} from "@destack/package/import-meta";
 const machineError = defineErrorFamily({
     reasons: {
         // not found
+        COMMAND_NOT_FOUND: {},
         ACCOUNT_NOT_FOUND: {},
         CALLS_NOT_FOUND: {},
         CHECKOUT_NOT_FOUND: {},
@@ -28,6 +29,7 @@ const machineError = defineErrorFamily({
         VIEW_NOT_FOUND: {},
 
         // invalid
+        COMMAND_INPUT_INVALID: {},
         ENDPOINT_INVALID: {},
         EXIT_INVALID: {},
         METRIC_INVALID: {},

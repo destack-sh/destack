@@ -1,22 +1,16 @@
 import { expect, test } from "@destack/test";
 import { TerminalFixture } from "../test/terminal.ts";
 
-test("run a command line on the machine as in the terminal", async () => {
-    // print who is signed in, in the terminal and on the machine behind its device
+test("print a command line's output from the machine as in the terminal", async () => {
+    // print who is signed in, on a pipe and on a terminal, here and through the machine
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" });
-    const words = ["whoami", "--json"];
-    const printed = await terminal.printed(words);
-    const written = { stdout: "", stderr: "" };
-    const code = await terminal.device.loopback.command(
-        { words, directory: terminal.device.home, variables: { NO_COLOR: "1" } },
-        async (event) => {
-            written[event.stream] += event.text;
-        },
-    );
+    const piped = ["whoami", "--json"];
+    const shown = { terminal: { columns: 80, rows: 24 } };
 
-    // stream the code and output the terminal printed, a success there
-    expect([printed.code, { code, output: written.stdout, error: written.stderr }]).toEqual([
-        0,
-        printed,
-    ]);
+    // print the same bytes and code both ways, a success here
+    const printed = [await terminal.printed(piped), await terminal.printed(["whoami"], shown)];
+    expect([
+        printed.map((each) => each.code),
+        [await terminal.sent(piped), await terminal.sent(["whoami"], shown)],
+    ]).toEqual([[0, 0], printed]);
 });

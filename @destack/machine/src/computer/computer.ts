@@ -1256,7 +1256,11 @@ export class Computer implements AsyncDisposable {
             return Computer.#observe(this.machine, request);
         }
         // run the owner's command line
-        else if (isLoopback && url.pathname === COMMAND_PATH && request.method === "POST") {
+        else if (
+            isLoopback &&
+            (url.pathname === COMMAND_PATH || url.pathname.startsWith(`${COMMAND_PATH}/`)) &&
+            request.method === "POST"
+        ) {
             return this.commands
                 .fetch(request)
                 .catch((error: unknown) => refusal(error, this.machine.environment.telemetry));

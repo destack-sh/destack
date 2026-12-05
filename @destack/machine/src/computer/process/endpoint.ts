@@ -147,11 +147,8 @@ export class Loopback {
         });
     }
 
-    /** Run a command line on the running machine as its owner, taking each event as it arrives. */
-    async command(
-        call: CommandLineCall,
-        take: (event: Exclude<CommandLineEvent, { readonly kind: "exit" }>) => Promise<void>,
-    ): Promise<number> {
+    /** Start a command line on the running machine as its owner, answering its events in order. */
+    async command(call: CommandLineCall): Promise<AsyncGenerator<CommandLineEvent>> {
         // send the call, refusing a machine that does not run it
         const response = await this.fetch(
             new Request(`http://127.0.0.1${COMMAND_PATH}`, {
@@ -161,32 +158,56 @@ export class Loopback {
             }),
         );
         if (!response.ok) {
-            const body: unknown = await response.json();
-            throw (
-                CallError.fromJson(body) ??
-                MachineError.of(
-                    "COMMAND_BROKEN",
-                    `command line is broken: the machine answered ${response.status}`,
-                )
-            );
+            throw await Loopback.#refusal(response);
         }
 
-        // take its events until it exits
-        for await (const line of JsonLines.read(present(response.body, "the command's events"))) {
+        return Loopback.#events(present(response.body, "the command's events"));
+    }
+
+    /** Give a command line running on the machine its input, ending it with an empty chunk. */
+    async input(id: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+        // send the bytes, refusing a machine that does not take them
+        const response = await this.fetch(
+            new Request(`http://127.0.0.1${COMMAND_PATH}/${id}`, { method: "POST", body: bytes }),
+        );
+        if (!response.ok) {
+            throw await Loopback.#refusal(response);
+        }
+    }
+
+    /** Send a request to the running machine as its owner. */
+    fetch(request: Request): Promise<Response> {
+        return this.#send(request, undefined);
+    }
+
+    /** Read a command line's events until its exit, refusing a stream that ends before it. */
+    static async *#events(
+        body: ReadableStream<Uint8Array<ArrayBuffer>>,
+    ): AsyncGenerator<CommandLineEvent> {
+        // read each event, ending at the exit
+        for await (const line of JsonLines.read(body)) {
             const event = CommandLineEvent.parse(line);
+            yield event;
             if (event.kind === "exit") {
-                return event.code;
+                return;
             }
-            await take(event);
         }
 
         // refuse a stream that ends before the command exits
         throw MachineError.of("COMMAND_BROKEN", "command line is broken: ended without its exit");
     }
 
-    /** Send a request to the running machine as its owner. */
-    fetch(request: Request): Promise<Response> {
-        return this.#send(request, undefined);
+    /** Read a command line's refusal as the call error it is. */
+    static async #refusal(response: Response): Promise<Error> {
+        const body: unknown = await response.json();
+
+        return (
+            CallError.fromJson(body) ??
+            MachineError.of(
+                "COMMAND_BROKEN",
+                `command line is broken: the machine answered ${response.status}`,
+            )
+        );
     }
 
     /** Address a request to the running machine's current port with its current credential. */

@@ -18,6 +18,7 @@ import { onTestFinished } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import type { Scheduler, TerminalSize } from "@destack/environment";
 import { type Simulation, SimulatedProcess } from "@destack/environment/simulation";
+import { CommandLineClient } from "../command/client.ts";
 import { CommandLine } from "../command/line.ts";
 import { CommandContext } from "../command/context.ts";
 import { DESKTOP_OBJECTS } from "@destack/desktop/object";
@@ -337,6 +338,17 @@ export class TerminalFixture {
         const ended = CommandLine.run(words, async () => this.device, { ...node, process });
 
         return new TerminalJob(process, simulation, ended);
+    }
+
+    /** Send a command line to the machine on its input, returning what it printed here. */
+    sent(words: readonly string[], input: TerminalInput = {}): Promise<Printed> {
+        // run the words on the machine from the terminal's node, as its thin client does
+        const { simulation } = this.computer.world;
+        const node = simulation.environment(TERMINAL_NODE);
+        const process = TerminalFixture.process(this.#variables, node.scheduler, input);
+        const ended = CommandLineClient.run(words, this.device.loopback, { ...node, process });
+
+        return new TerminalJob(process, simulation, ended).printed;
     }
 
     /** List the URLs the terminal's command lines opened in the person's browser, in order. */
