@@ -13,7 +13,7 @@ import {
     implementPackage,
     type ObjectPackage,
     ObjectStore,
-    type PackageImplementation,
+    type PackageServer,
     RemoteStore,
 } from "@destack/object/server";
 import { PackageVersion } from "@destack/package";
@@ -511,15 +511,18 @@ export class Preview {
         environment: Environment,
         lifetime: AsyncDisposableStack,
     ): Promise<{
-        readonly servers: readonly PackageImplementation[];
+        readonly servers: readonly PackageServer[];
         readonly database: SqliteDatabase;
         readonly events: EventStore;
         readonly callKey: CallKey;
         readonly ephemeral?: EphemeralStorage;
     }> {
         // migrate the database in memory, as the core and the packages declare it, with the scope types' rows
-        const servers = packages.map((each) => implementPackage(each, {}));
-        const declared = ObjectStore.declare(servers, [account.table, space.table]);
+        const servers = packages.map((each): PackageServer => ({
+            kind: "local",
+            implementation: implementPackage(each, {}),
+        }));
+        const declared = ObjectStore.declare(packages, [account.table, space.table]);
         const stored = await WasmClient.memory(environment);
         const database = new SqliteDatabase(stored, declared, "embedded", "writer", {
             environment,
@@ -531,8 +534,8 @@ export class Preview {
         // log its calls and events in memory once per kind, sealing personal values under a new keyring
         const bucket = new MemoryBucket(environment);
         const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
-        const kinds = servers
-            .flatMap((each) => Object.values(each.package.objects))
+        const kinds = packages
+            .flatMap((each) => Object.values(each.objects))
             .filter((type) => type.storage === "events")
             .map((type) => type.eventKind());
         const events = new EventStore({
@@ -546,7 +549,7 @@ export class Preview {
         });
 
         // keep the ephemeral types' rows in a database of their own, as a host does
-        const objects = servers.flatMap((each) => Object.values(each.package.objects));
+        const objects = packages.flatMap((each) => Object.values(each.objects));
         const ephemeral = await EphemeralStorage.open(objects, database.tracker, async (tables) => {
             const client = await WasmClient.memory(environment);
 
