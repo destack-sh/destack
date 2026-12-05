@@ -14,7 +14,7 @@ export const favourite = defineObject(
             /** The principal. */
             owner: field.subject().caller(),
             /** The object starred, of any type and in any space. */
-            object: field.object().inverse("favourites"),
+            object: field.reference().inverse("favourites"),
         },
         constraints: {
             owner: { kind: "unique", on: ["owner", "object"] },

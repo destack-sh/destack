@@ -18,7 +18,7 @@ export const review = defineObject(
             /** The principal reviewing. */
             owner: field.subject().caller(),
             /** The object reviewed, of any type and in any space. */
-            object: field.object().inverse("reviews"),
+            object: field.reference().inverse("reviews"),
             /** The rating, from one to five stars. */
             rating: field.integer(schema.int().min(1).max(5)),
             /** What the reviewer writes. */

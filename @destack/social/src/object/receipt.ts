@@ -14,7 +14,7 @@ export const receipt = defineObject(
             /** The reader. */
             owner: field.subject().caller(),
             /** The object read, of any type and in any space. */
-            object: field.object(),
+            object: field.reference(),
         },
         constraints: {
             owner: { kind: "unique", on: ["owner", "object"] },
