@@ -1,7 +1,7 @@
-import type { IconBodies } from "../../icon/icon.ts";
+import type { IconDrawing } from "../../icon/icon.ts";
 
 /** The SVG body of the caret-up icon in each weight. */
-const icon: IconBodies = {
+const icon: IconDrawing = {
     thin: '<path d="M210.83,162.83a4,4,0,0,1-5.66,0L128,85.66,50.83,162.83a4,4,0,0,1-5.66-5.66l80-80a4,4,0,0,1,5.66,0l80,80A4,4,0,0,1,210.83,162.83Z"/>',
     light: '<path d="M212.24,164.24a6,6,0,0,1-8.48,0L128,88.49,52.24,164.24a6,6,0,0,1-8.48-8.48l80-80a6,6,0,0,1,8.48,0l80,80A6,6,0,0,1,212.24,164.24Z"/>',
     regular:

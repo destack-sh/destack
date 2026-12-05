@@ -88,7 +88,7 @@ async function generate(files: FileSystem): Promise<void> {
 
             return `    ${weight}: ${JSON.stringify(body)},\n`;
         });
-        const source = `import type { IconBodies } from "../../icon/icon.ts";\n\n/** The SVG body of the ${name} icon in each weight. */\nconst icon: IconBodies = {\n${entries.join("")}};\n\nexport default icon;\n`;
+        const source = `import type { IconDrawing } from "../../icon/icon.ts";\n\n/** The SVG body of the ${name} icon in each weight. */\nconst icon: IconDrawing = {\n${entries.join("")}};\n\nexport default icon;\n`;
         await writeModule(files, join(ICONS, `${name}.ts`), source);
     }
 }

@@ -1,7 +1,7 @@
-import type { IconBodies } from "../../icon/icon.ts";
+import type { IconDrawing } from "../../icon/icon.ts";
 
 /** The SVG body of the wifi-none icon in each weight. */
-const icon: IconBodies = {
+const icon: IconDrawing = {
     thin: '<path d="M136,204a8,8,0,1,1-8-8A8,8,0,0,1,136,204Z"/>',
     light: '<path d="M138,204a10,10,0,1,1-10-10A10,10,0,0,1,138,204Z"/>',
     regular: '<path d="M140,204a12,12,0,1,1-12-12A12,12,0,0,1,140,204Z"/>',
