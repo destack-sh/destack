@@ -226,22 +226,13 @@ export class BuildLink {
             return image;
         }
 
-        // reuse the link of the same content, released at the root's version
+        // reuse the link of the same content, released at the root's version, as package modules carry versions
         const { crypto } = store.environment;
         const isMinified = Version.isRelease(root.manifest.package.version);
         const content = await store.identify(image);
         const builtinContents = await Promise.all(
             [...builtins.values()].map((builtin) => store.content(builtin.root)),
         );
-
-        // key the versions of the packages it bundles, as their modules carry them
-        const others = [value, ...builtins.values()]
-            .flatMap((each) => BuildImage.builds(each))
-            .filter((build) => build !== value.root);
-        const manifests = await Promise.all(others.map((build) => store.get(build)));
-        const versions = manifests
-            .filter((manifest) => BuildManifest.isPackage(manifest))
-            .map((manifest) => `${manifest.package.id}@${manifest.package.version}`);
         const key = await Digest.json(
             {
                 kind: "link",
@@ -249,7 +240,6 @@ export class BuildLink {
                 compiler: COMPILER_VERSION,
                 image: content,
                 builtins: builtinContents.toSorted(),
-                versions: [...new Set(versions)].toSorted(),
                 isMinified,
             },
             crypto,
