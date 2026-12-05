@@ -313,7 +313,7 @@ export class Machine {
     readonly #connections = new Map<string, ObjectConnection>();
     /** The connection to the account package of this machine's enrollment, once enrolled. */
     #accountConnection: Promise<ObjectConnection> | undefined;
-    /** Settles once the machine's own job read an enrollment, renewed when it is revoked. */
+    /** Settles once the machine's own job read an enrollment, renewed when it drains. */
     #enrolling = Promise.withResolvers<void>();
     /** Whether the machine serves its spaces, and why not. */
     readonly health: Health;
@@ -936,6 +936,23 @@ export class Machine {
             });
     }
 
+    /** Read this machine's record in its account. */
+    async record() {
+        const enrollment = await this.enrolled("reading its record");
+
+        return await this.#session(enrollment)
+            .client(accountPackage)
+            .machine.get({ scope: enrollment.accountId, id: this.id });
+    }
+
+    /** Host an account's spaces on this machine. */
+    async host(account: Identifier<"account">): Promise<void> {
+        const enrollment = await this.enrolled("hosting an account");
+        await this.#session(enrollment)
+            .client(accountPackage)
+            .machine.host({ accountId: enrollment.accountId, id: this.id, account });
+    }
+
     /** Enroll this machine under an account as a self-hosted machine with a new key. */
     enroll(
         accounts: ObjectClient<ObjectsOf<typeof accountPackage>>,
@@ -967,18 +984,46 @@ export class Machine {
         });
     }
 
+    /** Drain the machine: refuse requests, pause its follows, close its spaces and connections. */
+    drain(): Promise<void> {
+        return this.scope.span("destack.machine.drain", {}, async () => {
+            // refuse requests and pause the follows
+            this.health.set("draining", "it drains its spaces");
+            this.#enrolling = Promise.withResolvers();
+
+            // close every space and the hosted relay before the connections they follow through
+            try {
+                await this.#closeSpaces();
+            } finally {
+                await (await this.#relay.take())?.[Symbol.asyncDispose]();
+                this.#closeConnections();
+            }
+        });
+    }
+
+    /** Resume a drained machine: serve its spaces again as its enrollment and replicas declare. */
+    resume(): Promise<void> {
+        return this.scope.span("destack.machine.resume", {}, async () => {
+            // leave draining, and resume the follows while enrolled
+            this.health.set("starting", "it resumes");
+            if (await this.isEnrolled()) {
+                this.#enrolling.resolve();
+            }
+
+            // serve the spaces as the replicas declare
+            await this.#reconcile(await this.#replicated());
+        });
+    }
+
     /** Revoke an enrollment of this machine at its universe as itself and forget its key. */
     revoke(enrollment: MachineEnrollment): Promise<void> {
         return this.scope.span("destack.machine.revoke", {}, () => this.#revoke(enrollment));
     }
 
-    /** Revoke the machine: close its spaces, delete it at its universe and forget its key. */
+    /** Revoke the drained machine: delete it at its universe and forget its key. */
     async #revoke(enrollment: MachineEnrollment): Promise<void> {
-        // hold the follows of its universe again, and close the spaces before the key goes
-        this.#enrolling = Promise.withResolvers();
+        // refuse requests as revoked
         this.health.set("down", "it is revoked");
-        await this.#closeSpaces();
-        this.#closeConnections();
 
         // delete the machine at its universe, then forget its key
         const accounts = this.#session(enrollment).client(accountPackage);
@@ -1589,28 +1634,8 @@ export class Machine {
                     tunnel ??= await this.#openTunnel();
                 }
 
-                // close the spaces while not enrolled
-                if (!isEnrolled) {
-                    this.health.set("down", "it is not enrolled");
-                    await this.#closeSpaces();
-                }
-                // serve while the account enables the machine
-                else if (current.status === "enabled") {
-                    await this.#sync(current.placements);
-                }
-                // pause while it drains or disables the machine
-                else if (current.status !== undefined) {
-                    await this.#pause(current.status);
-                }
-                // wait for the status
-                else {
-                    this.health.set(
-                        "starting",
-                        "its status has not replicated from the universe yet",
-                    );
-                }
-
-                // report caught up once this machine acted on its first replicas
+                // serve the spaces, then report caught up
+                await this.#reconcile(current);
                 synced();
             }
         }
@@ -1699,6 +1724,35 @@ export class Machine {
         };
     }
 
+    /** Serve, pause or close the spaces as the replicas declare. */
+    async #reconcile(current: {
+        readonly status: SelectRecord<typeof accountObject.machine.table>["status"] | undefined;
+        readonly placements: readonly SelectRecord<typeof placement.table>[];
+    }): Promise<void> {
+        // leave a drained machine closed until it resumes
+        if (this.health.status === "draining") {
+            return;
+        }
+
+        // close the spaces while not enrolled
+        if (!(await this.isEnrolled())) {
+            this.health.set("down", "it is not enrolled");
+            await this.#closeSpaces();
+        }
+        // serve while the account enables the machine
+        else if (current.status === "enabled") {
+            await this.#sync(current.placements);
+        }
+        // pause while it drains or disables the machine
+        else if (current.status !== undefined) {
+            await this.#pause(current.status);
+        }
+        // wait for the status
+        else {
+            this.health.set("starting", "its status has not replicated from the universe yet");
+        }
+    }
+
     /** Sync the machine's spaces to the directory. */
     async #sync(rows: readonly SelectRecord<typeof placement.table>[]): Promise<void> {
         // start serving the spaces this machine stores
@@ -1757,20 +1811,15 @@ export class Machine {
         await this.#closeSpaces();
     }
 
-    /** Stop serving: close every space, even when one fails, and close the tunnel. */
+    /** Stop serving: drain the machine, then close the tunnel. */
     async #stopServing(
         tunnel: AsyncDisposable | undefined,
         announced: Promise<void>,
     ): Promise<void> {
-        // refuse requests until the next serve
-        this.health.set("draining", "it stops serving");
-
-        // close every space and the hosted relay before the connections they follow through, then the tunnel
+        // drain the machine, then close the tunnel its spaces answered through
         try {
-            await this.#closeSpaces();
+            await this.drain();
         } finally {
-            await (await this.#relay.take())?.[Symbol.asyncDispose]();
-            this.#closeConnections();
             await tunnel?.[Symbol.asyncDispose]();
             await announced;
             this.health.set("stopped", "it stopped serving");
