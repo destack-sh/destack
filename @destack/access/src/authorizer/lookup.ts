@@ -623,6 +623,11 @@ export class Lookup {
 
     /** Match a scope that is one of some scopes, or lies below one by its scope row's ancestors. */
     #within(scope: SQLWrapper, scopes: readonly string[]): SQL {
+        // match every scope below the universe
+        if (scopes.includes(Scope.universe.id)) {
+            return sql`true`;
+        }
+
         // match the scope, or an ancestor its scope row lists
         const values = sql`${JSON.stringify(scopes)}`;
         this.#record(Scope.table);

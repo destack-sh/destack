@@ -395,7 +395,7 @@ export class Reader {
         const chain =
             expression.scope === "row"
                 ? [scope]
-                : [scope, ...(await this.#chain(scope)).map((link) => link.id), Scope.universe.id];
+                : [scope, ...(await this.#chain(scope)).map((link) => link.id)];
 
         // grant to the set in each scope once
         const subjects = [...new Set(chain)].map((at) => ({
@@ -1019,11 +1019,10 @@ export class Reader {
         }
     }
 
-    /** Read the role bindings on the objects of a scope's chain. */
+    /** Read the role bindings on a scope's chain. */
     async #scopeBindings(scope: string): Promise<RoleBinding[]> {
-        const bindings = await Promise.all(
-            (await this.#chain(scope)).map((object) => this.#relationships(object)),
-        );
+        const chain = await this.#chain(scope);
+        const bindings = await Promise.all(chain.map((object) => this.#relationships(object)));
 
         return bindings.flat().filter((relationship) => Relationship.isBinding(relationship));
     }
@@ -1045,7 +1044,7 @@ export class Reader {
         });
     }
 
-    /** Read a scope's chain once, nearest first: known, else from the scope rows. */
+    /** Read a scope's chain once, nearest first. */
     #chain(scope: string): Promise<readonly ObjectReference[]> {
         // reuse a chain known or read before
         const known = this.#chains.get(scope);
