@@ -108,8 +108,8 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
         return { ...super.toJSON(), reason: this.reason, domain: this.domain };
     }
 
-    /** Read a failure from its body, a body without a reason as HTTP's. */
-    static fromJson(body: unknown): CallError<string, unknown> | undefined {
+    /** Read a failure from its body, a body without a reason as HTTP's, with a cause if given. */
+    static fromJson(body: unknown, options?: ErrorOptions): CallError<string, unknown> | undefined {
         // leave a body of no failure to its reader
         const parsed = CallErrorJson.safeParse(body);
         if (!parsed.success) {
@@ -127,6 +127,7 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
             data: read.data,
             status: read.status,
             defined: read.defined,
+            ...options,
         });
     }
 
