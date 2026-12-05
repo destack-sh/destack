@@ -430,6 +430,49 @@ test("serve only while enrolled", async () => {
     });
 });
 
+test("drain the spaces before a revoke", async () => {
+    const opened = await TestComputer.open();
+    const { machine, device } = opened;
+    const { owner } = opened.world;
+    const signedIn = await opened.signIn(OWNER_EMAIL);
+    await opened.enroll(signedIn, owner.account);
+
+    // create a space and start it, its installations still starting
+    const session = await device.session(signedIn.id);
+    const created = await opened.world.simulation.wait(
+        session.client(accountPackage).space.create({
+            accountId: owner.account,
+            name: "work",
+            machine: machine.id,
+        }),
+    );
+    const space = await opened.world.simulation.wait(machine.space(created.id));
+
+    // wait until an installation is bound, the space serving it next
+    await opened.waitUntil(space.database, async () => {
+        const rows = await space.database.snapshot().read(installation.table).findMany();
+
+        return rows.some((row) => row.boundGeneration > 0 && row.servedRevision === null);
+    });
+
+    // revoke the machine while the space's controllers serve its installations
+    await opened.connect(machinePackage).computer.revoke({
+        deviceId: device.id,
+        id: machine.id,
+    });
+
+    // close the space before the enrollment goes, so no installation fails to start
+    expect({
+        machine: [machine.health.status, machine.health.reason],
+        space: [space.health.status, space.health.reason],
+        spaces: await machine.spaces(),
+    }).toEqual({
+        machine: ["down", "it is revoked"],
+        space: ["stopped", "the space closed"],
+        spaces: [],
+    });
+});
+
 test("pause while draining", async () => {
     const opened = await TestComputer.open();
     const { machine, device } = opened;

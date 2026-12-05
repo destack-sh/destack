@@ -409,6 +409,9 @@ export class ComputerServer {
                             throw MachineError.unenrolled("revoking its enrollment");
                         }
 
+                        // drain the machine before its enrollment goes, as nothing it serves outlives it
+                        await this.machine.drain();
+
                         return enrollment;
                     },
                     handle: (context) =>
@@ -418,6 +421,10 @@ export class ComputerServer {
                     // revoke the machine at its issuer once revoked here
                     confirm: async (_call, prepared) => {
                         await this.machine.revoke(prepared);
+                    },
+                    // serve again when the revoke did not commit
+                    cancel: async () => {
+                        await this.machine.resume();
                     },
                 },
             },
