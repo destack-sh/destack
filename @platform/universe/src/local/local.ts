@@ -114,7 +114,7 @@ const USAGE =
     "use local <serve|reset|publish|seed|desktop|cli> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
 
 /** The directories of a local universe's state, which a reset removes. */
-const STATE_DIRECTORIES = ["universe", "machines", "workers"] as const;
+const STATE_DIRECTORIES = ["universe", "machines", "workers", "distribution"] as const;
 
 /** How long the local universe's machine may take to answer after it starts, in milliseconds. */
 const MACHINE_START_MILLISECONDS = 30_000;
@@ -504,7 +504,7 @@ export class LocalUniverse {
         );
         await this.#administer((pool) => pool.drop(this.database, environment));
 
-        // remove the universe's state, leaving the build store and the distribution, which content addresses
+        // remove the universe's state and the distribution it ran, leaving the content-addressed build store
         for (const state of STATE_DIRECTORIES) {
             const path = join(this.directory, state);
             await environment.files.remove(path, { recursive: true, force: true });
