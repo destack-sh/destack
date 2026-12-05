@@ -36,8 +36,8 @@
         "@destack/update": "workspace:*",
         "cjs-module-lexer": "2.3.0",
         "magic-string": "1.4.1",
-        "rolldown": "1.3.3",
-        "vite": "8.4.0-beta.1"
+        "rolldown": "1.3.4",
+        "vite": "8.4.1"
     },
     "peerDependenciesMeta": {
         "@cloudflare/workers-types": {
@@ -105,8 +105,8 @@
         "@types/bun": "1.4.4",
         "cjs-module-lexer": "2.3.0",
         "magic-string": "1.4.1",
-        "rolldown": "1.3.3",
-        "vite": "8.4.0-beta.1"
+        "rolldown": "1.3.4",
+        "vite": "8.4.1"
     },
     "scripts": {
         "update": "UPDATE_BUILD_FIXTURES=1 bun run --cwd ../cli dev test ../build --update"
