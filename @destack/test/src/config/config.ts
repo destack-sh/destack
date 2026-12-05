@@ -154,7 +154,7 @@ function worldReporter(environment: Environment<"process">): Reporter {
     const { stderr } = environment.process;
 
     return {
-        onTestCaseResult: (test: TestCase) => {
+        onTestCaseResult: async (test: TestCase) => {
             // report only a test that ran, as a skipped one has no diagnostic
             if (test.result().state === "skipped") {
                 return;
@@ -164,21 +164,25 @@ function worldReporter(environment: Environment<"process">): Reporter {
             const worlds: readonly WorldSummary[] = test.meta().worlds ?? [];
 
             // print each world's busy time and statements, then its description
+            const lines: string[] = [];
             for (const world of worlds) {
                 const duration = world.duration.toFixed(0);
                 const busy = world.busy.toFixed(0);
-                stderr.writeSync(
-                    `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration} ms: its world was busy ${busy} ms and ran ${world.statements} statements\n`,
+                lines.push(
+                    `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration} ms: its world was busy ${busy} ms and ran ${world.statements} statements`,
+                    world.description,
+                    ...(world.trace === undefined ? [] : [`trace: ${world.trace}`]),
                 );
-                stderr.writeSync(`${world.description}\n`);
-                if (world.trace !== undefined) {
-                    stderr.writeSync(`trace: ${world.trace}\n`);
-                }
             }
 
             // print the objects of each store the failed test listed
             for (const objects of test.meta().objects ?? []) {
-                stderr.writeSync(`test '${test.fullName}' objects:\n${objects}\n`);
+                lines.push(`test '${test.fullName}' objects:\n${objects}`);
+            }
+
+            // write them once, waiting while a full pipe drains
+            if (lines.length > 0) {
+                await stderr.write(`${lines.join("\n")}\n`);
             }
         },
     };
