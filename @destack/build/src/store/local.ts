@@ -25,7 +25,7 @@ import {
     BuildLayerIndex,
     type BuildLayerFile,
 } from "@destack/package/manifest";
-import { BuildTree } from "../dependency/tree.ts";
+import { BuildTree, BuildTreePackage } from "../dependency/tree.ts";
 import { Digest, JsonValue, present, schema, Uuid } from "@destack/schema";
 import { HOST_RUNTIME, type Runtime } from "@destack/package/runtime";
 
@@ -47,8 +47,8 @@ const TREES_DIRECTORY = "trees";
 /** The directory below a store's directory with each realized tree's directories, by its inputs. */
 const REALIZED_DIRECTORY = "realized";
 
-/** The directories of a realized tree by package name, relative to the store inside it. */
-const RealizedTree = schema.record(schema.string(), schema.string());
+/** The packages of a realized tree by name, their directories relative to the store inside it. */
+const RealizedTree = schema.record(schema.string(), BuildTreePackage);
 
 /** The directory below a store's directory with each process's temporary files, by process. */
 const TEMPORARY_DIRECTORY = "tmp";
@@ -68,8 +68,8 @@ const DIRECTORY_ROOT_PREFIX = "directory:";
 /** The files placed at once: well below the default limit of 256 open files on macOS. */
 const PLACE_BATCH = 64;
 
-/** The version of how realized trees resolve names, which keys them. */
-const REALIZED_FORMAT = 3;
+/** The version of how realized trees resolve names and record packages, which keys them. */
+const REALIZED_FORMAT = 4;
 
 /** The file every process using a store locks shared. */
 const STORE_LOCK = "store.lock";
@@ -711,20 +711,23 @@ export class LocalBuildStore
         const record = join(this.realized, `${await Digest.json(inputs, crypto)}.json`);
         if (await files.exists(record)) {
             const recorded = RealizedTree.parse(JSON.parse(await files.readTextFile(record)));
-            const directories = Object.fromEntries(
-                Object.entries(recorded).map(([name, path]) => [
+            const packages = Object.fromEntries(
+                Object.entries(recorded).map(([name, entry]) => [
                     name,
-                    resolve(this.directory, path),
+                    { ...entry, directory: resolve(this.directory, entry.directory) },
                 ]),
             );
 
-            return await BuildTree.read(directories, files);
+            return BuildTree.of(packages);
         }
 
-        // realize the tree, then record its directories, relative inside the store so it moves whole
+        // realize the tree, then record its packages, relative inside the store so it moves whole
         const tree = await this.#realize(image, runtime, builtins);
         const recorded = Object.fromEntries(
-            Object.entries(tree.directories).map(([name, path]) => [name, this.#relative(path)]),
+            Object.entries(tree.packages).map(([name, entry]) => [
+                name,
+                { ...entry, directory: this.#relative(entry.directory) },
+            ]),
         );
 
         // write the record by renaming a complete file into place
@@ -934,18 +937,18 @@ export class LocalBuildStore
             }
         }
 
-        // delete interrupted records, and the records of realized trees whose directories are gone
+        // delete interrupted records, records of earlier formats, and those whose directories are gone
         for (const name of await LocalBuildStore.#entries(this.realized, files)) {
             const path = join(this.realized, name);
-            const directories = name.endsWith(".json")
-                ? RealizedTree.parse(JSON.parse(await files.readTextFile(path)))
-                : {};
+            const recorded = name.endsWith(".json")
+                ? RealizedTree.safeParse(JSON.parse(await files.readTextFile(path))).data
+                : undefined;
             const isWhole = await Promise.all(
-                Object.values(directories).map((directory) =>
-                    files.exists(resolve(this.directory, directory)),
+                Object.values(recorded ?? {}).map((entry) =>
+                    files.exists(resolve(this.directory, entry.directory)),
                 ),
             );
-            if (!name.endsWith(".json") || isWhole.includes(false)) {
+            if (recorded === undefined || isWhole.includes(false)) {
                 await files.remove(path, { force: true });
             }
         }

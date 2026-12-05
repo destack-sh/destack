@@ -11,7 +11,7 @@ import {
     BuildListCache,
 } from "@destack/package/manifest";
 import { Digest, found, present } from "@destack/schema";
-import { expect, refusal, test } from "@destack/test";
+import { expect, Recording, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "../test/world.ts";
 import { LocalBuildStore } from "./local.ts";
@@ -690,6 +690,28 @@ test("reopen realized trees in a moved store", async () => {
         isMoved: directory.startsWith(`${after}/`),
         isPresent: await files.exists(directory),
     }).toEqual({ isMoved: true, isPresent: true });
+});
+
+test("open a realized tree from its record alone", async () => {
+    // realize an app's tree, then open it again
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.realPath(await files.makeTemporaryDirectory("test-store-"));
+    await using store = await LocalBuildStore.open(directory, environment);
+    const root = await store.put(await written("export const app = 1;", crypto, ANSWER));
+    const image = BuildImage.of(root, { [root]: {} });
+    const realized = await store.tree(image, "bun", new Map());
+    const opened = await store.tree(image, "bun", new Map());
+
+    // read the record and no package file, and open the same packages
+    const spans = (await Recording.read(simulation.telemetry)).spans.filter(
+        (span) => span.name === "destack.build.tree",
+    );
+    expect({
+        reads: spans.at(-1)?.attributes["destack.file.read.count"],
+        packages: opened.packages,
+    }).toEqual({ reads: 1, packages: realized.packages });
 });
 
 test("keep realized trees across a prune", async () => {
