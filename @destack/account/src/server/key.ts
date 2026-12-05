@@ -79,7 +79,6 @@ async function holderOf(context: MethodContext, parent: ObjectReference) {
             version: found.version,
             runtimes: found.runtimes,
             osVersion: found.osVersion,
-            startedAt: found.startedAt,
             update: found.update,
             host,
         };

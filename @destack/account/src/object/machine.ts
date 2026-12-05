@@ -1,9 +1,15 @@
 import { none, permission, principal, relation, through, union } from "@destack/access";
 import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { type MethodContext, defineObject, field, recoverable } from "@destack/object";
+import {
+    type MethodContext,
+    type MethodInput,
+    defineObject,
+    field,
+    recoverable,
+} from "@destack/object";
 import { ServerRuntime } from "@destack/package/runtime";
-import { type Identifier, schema } from "@destack/schema";
+import { canonicalize, type Identifier, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
 import type { AssertionKey } from "@destack/access/token";
 import { CompactProof, PublicKey } from "@destack/identity";
@@ -154,8 +160,6 @@ export const machine = defineObject(
             runtimes: field.json(schema.array(ServerRuntime)).default([]),
             /** The operating system version the machine last reported. */
             osVersion: field.string().optional(),
-            /** When the machine's running process started, in UTC epoch milliseconds. */
-            startedAt: field.time().optional(),
             /** The Destack update state the machine last reported, absent for one updating none. */
             update: field.json(MachineUpdate).optional(),
             /** When the machine last left its home, or enrolled, in UTC epoch milliseconds. */
@@ -312,8 +316,6 @@ export const machine = defineObject(
                 runtimes: schema.array(ServerRuntime),
                 /** The operating system version, null where none is known. */
                 osVersion: schema.string().min(1).nullable(),
-                /** When the running process started, in epoch milliseconds, null when unknown. */
-                startedAt: schema.number().int().nonnegative().nullable(),
                 /** The Destack update state, null for a machine updating none. */
                 update: MachineUpdate.nullable(),
                 /** A self-hosted machine's platform and architecture, null for a managed one. */
@@ -361,7 +363,6 @@ export const machine = defineObject(
                 version: input.version,
                 runtimes: input.runtimes,
                 osVersion: input.osVersion,
-                startedAt: input.startedAt,
                 update: input.update,
                 ...(input.host === null ? {} : input.host),
             });
@@ -378,6 +379,27 @@ export type Machine = Omit<
 
 /** The checks and reads of machines that methods and the token endpoint route by. */
 export const Machine = {
+    /** Report whether a machine's record matches a report. */
+    isReported(
+        row: SelectRecord<typeof machine.table>,
+        report: Omit<MethodInput<typeof machine, "report">, "id">,
+    ): boolean {
+        // shape the record like the report
+        const host =
+            row.platform === null || row.architecture === null
+                ? null
+                : { platform: row.platform, architecture: row.architecture };
+        const shown = {
+            version: row.version,
+            runtimes: row.runtimes,
+            osVersion: row.osVersion,
+            update: row.update,
+            host,
+        };
+
+        return canonicalize(shown) === canonicalize(report);
+    },
+
     /** Read the tenancy a machine runs an account's spaces at: shared, self or dedicated. */
     tenancy(
         row: Pick<SelectRecord<typeof machine.table>, "kind" | "scope">,

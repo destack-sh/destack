@@ -7,7 +7,7 @@ import { Subject } from "@destack/sync";
 import { MemoryKeychain } from "@destack/identity";
 import { expect, test, refusal } from "@destack/test";
 import { MachineKey } from "../client/index.ts";
-import { account, key, Key, machine } from "../object/index.ts";
+import { account, key, Key, Machine, machine } from "../object/index.ts";
 import { TestAccount, type TestPerson, OWNER_EMAIL, STRANGER_EMAIL } from "../test/index.ts";
 
 /** A year and a day, past every key's lifetime, in milliseconds. */
@@ -176,23 +176,21 @@ test("operate a machine", async () => {
 });
 
 test("record a machine's contact", async () => {
-    // report the version, runtimes, host, system, start and update state as the machine at a clock standing still
+    // report the version, runtimes, host, system and update state as the machine at a clock standing still
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
     const { id: accountId } = await fixture.createAccount(owner);
     const enrolled = await fixture.enroll(accountId, owner);
     const machines = fixture.as(enrolled).client(accountPackage);
     const before = await machines.machine.get({ scope: accountId, id: enrolled.machineId });
-    await machines.machine.report({
-        accountId: accountId,
-        id: enrolled.machineId,
+    const report: Parameters<typeof Machine.isReported>[1] = {
         version: "2026.9.1",
         runtimes: ["bun", "workerd"],
         osVersion: "25.1.0",
-        startedAt: 1_000,
         update: { installed: "2026.9.1", staged: "2026.9.2", status: "staged" },
         host: { platform: "Linux", architecture: "x64" },
-    });
+    };
+    await machines.machine.report({ accountId: accountId, id: enrolled.machineId, ...report });
     const seen = await machines.machine.get({ scope: accountId, id: enrolled.machineId });
     const hostless = await refusal(
         machines.machine.report({
@@ -201,7 +199,6 @@ test("record a machine's contact", async () => {
             version: "2026.9.1",
             runtimes: [],
             osVersion: null,
-            startedAt: null,
             update: null,
             host: null,
         }),
@@ -220,12 +217,18 @@ test("record a machine's contact", async () => {
         version: "2026.9.1",
         runtimes: ["bun", "workerd"],
         osVersion: "25.1.0",
-        startedAt: 1_000,
         update: { installed: "2026.9.1", staged: "2026.9.2", status: "staged" },
         platform: "Linux",
         architecture: "x64",
         lastSeenAt: fixture.clock.now(),
     });
+
+    // match the record only after the report, and not another version
+    expect([
+        Machine.isReported(before, report),
+        Machine.isReported(seen, report),
+        Machine.isReported(seen, { ...report, version: "2026.9.2" }),
+    ]).toEqual([false, true, false]);
 });
 
 test("refuse machine self-sharing", async () => {
@@ -284,7 +287,6 @@ test("refuse a cloud machine's tunnel", async () => {
                 version: "2026.9.1",
                 runtimes: ["workerd"],
                 osVersion: null,
-                startedAt: null,
                 update: null,
                 host: { platform: "Linux", architecture: "x64" },
             }),
