@@ -7,6 +7,7 @@ import type { Hit } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { FieldChoice } from "../field/choice.ts";
 import type { Icon } from "../trait/presentable.ts";
+import type { ObjectValue } from "./value.ts";
 import type { ObjectGroup, ObjectView } from "./view.ts";
 
 /** One of the values a person picks, groups or filters by, with how it looks. */
@@ -23,6 +24,8 @@ export interface Choice {
     readonly description?: string | undefined;
     /** The passage a search matched, none without one. */
     readonly excerpt?: string | undefined;
+    /** The values an object's card shows beside its title, none for a plain value. */
+    readonly card?: readonly ObjectValue[] | undefined;
 }
 
 /** One of the values a person picks, groups or filters by, with how it looks. */

@@ -86,10 +86,13 @@ export interface PresentableOptions {
     readonly title?: string;
     /** The field shown under the title. */
     readonly subtitle?: string;
-    /** Each object's icon: chosen, with images of given limits, or one icon set name. */
-    readonly icon?: true | string | ObjectFileLimits;
-    /** Each object's color: stored, or by conditions, the first met winning. */
-    readonly color?: true | readonly { readonly where: OpenCondition; readonly swatch: Hue }[];
+    /** Each object's icon: chosen, with images within limits, a set's icon, or a choice's. */
+    readonly icon?: true | string | ObjectFileLimits | PresentableChoice;
+    /** Each object's color: stored, by conditions, the first met winning, or a choice's. */
+    readonly color?:
+        | true
+        | readonly { readonly where: OpenCondition; readonly swatch: Hue }[]
+        | PresentableChoice;
     /** The limits of each object's cover image, none when absent. */
     readonly cover?: ObjectFileLimits;
     /** The views its fields and traits cannot derive, such as a waterfall of spans. */
@@ -98,17 +101,25 @@ export interface PresentableOptions {
     readonly card?: readonly string[];
 }
 
+/** The enum or state field whose current choice gives each object its icon or color. */
+export interface PresentableChoice {
+    /** The field, such as a task's status. */
+    readonly choice: string;
+}
+
 /** The presentation a type declares: a chosen icon and a stored color, or each piece set. */
 export type PresentableDefinition = true | PresentableOptions;
 
 /** The fields presentation adds: the chosen icon, the color and the cover. */
 export type PresentationFieldsOf<Presenting> = Presenting extends PresentableDefinition
-    ? (Presenting extends true | { readonly icon: true | ObjectFileLimits }
-          ? {
-                /** The object's icon. */
-                readonly icon: ReturnType<typeof Presentable.iconField>;
-            }
-          : {}) &
+    ? (Presenting extends { readonly icon: PresentableChoice }
+          ? {}
+          : Presenting extends true | { readonly icon: true | ObjectFileLimits }
+            ? {
+                  /** The object's icon. */
+                  readonly icon: ReturnType<typeof Presentable.iconField>;
+              }
+            : {}) &
           (Presenting extends true | { readonly color: true }
               ? {
                     /** The object's color. */
@@ -137,12 +148,14 @@ const PresentationSchema = schema.object({
                 limits: ObjectFileLimits.exactOptional(),
             }),
             schema.object({ fixed: IconName }),
+            schema.object({ choice: schema.string().min(1) }),
         ])
         .exactOptional(),
     /** Each object's color: its field, or conditions, the first met winning. */
     color: schema
         .union([
             schema.object({ field: schema.string().min(1) }),
+            schema.object({ choice: schema.string().min(1) }),
             schema.object({
                 conditions: schema.array(schema.object({ where: Condition.schema, swatch: Hue })),
             }),
@@ -189,16 +202,16 @@ export const Presentable = {
             return definition;
         }
 
-        // add each piece's field
+        // add each stored piece's field: a chosen icon, or one with images
+        const { icon } = options;
+        const stored =
+            icon === true
+                ? Presentable.chosenIconField()
+                : typeof icon === "object" && !("choice" in icon)
+                  ? Presentable.iconField(icon)
+                  : undefined;
         const added: Record<string, Field> = {
-            ...(options.icon === undefined || typeof options.icon === "string"
-                ? {}
-                : {
-                      icon:
-                          options.icon === true
-                              ? Presentable.chosenIconField()
-                              : Presentable.iconField(options.icon),
-                  }),
+            ...(stored === undefined ? {} : { icon: stored }),
             ...(options.color === true ? { color: Presentable.colorField() } : {}),
             ...(options.cover === undefined
                 ? {}
@@ -228,33 +241,24 @@ export const Presentable = {
                 );
             }
         }
-        const icon = options.icon;
+        const { icon, color } = options;
+
+        // take a choice's icon and color only from a field with choices
+        for (const chosen of [icon, color]) {
+            const name = Presentable.choiceField(chosen);
+            const type = name === undefined ? undefined : fields[name]?.type;
+            if (name !== undefined && type !== "enum" && type !== "state") {
+                throw new TypeError(
+                    `object '${definition.name}' presents the choice of '${name}', which is not an enum or a state field`,
+                );
+            }
+        }
 
         return PresentationSchema.parse({
             ...(title === undefined ? {} : { title }),
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
-            ...(icon === undefined
-                ? {}
-                : typeof icon === "string"
-                  ? { icon: { fixed: icon } }
-                  : {
-                        icon: {
-                            field: PresentableField.icon,
-                            ...(icon === true ? {} : { limits: icon }),
-                        },
-                    }),
-            ...(options.color === undefined
-                ? {}
-                : options.color === true
-                  ? { color: { field: PresentableField.color } }
-                  : {
-                        color: {
-                            conditions: options.color.map((each) => ({
-                                where: Condition.json(each.where),
-                                swatch: each.swatch,
-                            })),
-                        },
-                    }),
+            ...(icon === undefined ? {} : { icon: Presentable.icon(icon) }),
+            ...(color === undefined ? {} : { color: Presentable.color(color) }),
             ...(options.cover === undefined
                 ? {}
                 : { cover: { field: PresentableField.cover, limits: options.cover } }),
@@ -290,6 +294,54 @@ export const Presentable = {
         }
 
         return options;
+    },
+
+    /** Resolve a declared icon to the field it is read from, or to the one icon it is. */
+    icon(icon: NonNullable<PresentableOptions["icon"]>): Presentation["icon"] {
+        // store an icon chosen per object
+        if (icon === true) {
+            return { field: PresentableField.icon };
+        }
+        // show one icon of a set
+        else if (typeof icon === "string") {
+            return { fixed: IconName.parse(icon) };
+        }
+        // show the icon of a field's choice
+        else if ("choice" in icon) {
+            return { choice: icon.choice };
+        }
+        // store an icon per object, images within limits
+        else {
+            return { field: PresentableField.icon, limits: icon };
+        }
+    },
+
+    /** Resolve a declared color to the field it is read from, or to its conditions. */
+    color(color: NonNullable<PresentableOptions["color"]>): Presentation["color"] {
+        // store a color chosen per object
+        if (color === true) {
+            return { field: PresentableField.color };
+        }
+        // show the color of a field's choice
+        else if ("choice" in color) {
+            return { choice: color.choice };
+        }
+        // color by the first condition met
+        else {
+            return {
+                conditions: color.map((each) => ({
+                    where: Condition.json(each.where),
+                    swatch: each.swatch,
+                })),
+            };
+        }
+    },
+
+    /** Read the field a piece takes its choice from, none for a piece stored or fixed. */
+    choiceField(
+        piece: PresentableOptions["icon"] | PresentableOptions["color"],
+    ): string | undefined {
+        return typeof piece === "object" && "choice" in piece ? piece.choice : undefined;
     },
 
     /** Decide whether a field stores text a title shows: plain text, a choice or a message. */

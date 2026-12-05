@@ -460,6 +460,17 @@ A type takes its title from the first available source.
 | the `name` field                   | the name of an installation       |
 | the identifier                     | the `id` of a session             |
 
+Each object also shows an icon, a color and a card: the values beside its title in rows and pickers.
+
+| Piece | Declared as                                  | Example                                        |
+| ----- | -------------------------------------------- | ---------------------------------------------- |
+| icon  | one icon of the set                          | `presentable({ icon: "folder" })`              |
+| icon  | chosen per object                            | `presentable({ icon: true })`                  |
+| icon  | the icon of an enum or state field's choice  | `presentable({ icon: { choice: "status" } })`  |
+| color | stored per object                            | `presentable({ color: true })`                 |
+| color | the color of an enum or state field's choice | `presentable({ color: { choice: "status" } })` |
+| card  | the fields beside the title                  | `presentable({ card: ["priority", "dueOn"] })` |
+
 ### Composition
 
 An object can nest in, attach to, extend or link to any other object.

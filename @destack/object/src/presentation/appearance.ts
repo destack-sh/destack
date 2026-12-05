@@ -5,8 +5,10 @@ import type { Localization } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
 import { Numbered } from "../trait/numbered.ts";
 import { Icon, Presentation } from "../trait/presentable.ts";
+import type { Choice } from "./choice.ts";
+import { ObjectValue } from "./value.ts";
 
-/** How an object looks wherever it shows: its title, icon and color. */
+/** How an object looks wherever it shows: its title, icon, color and card. */
 export interface ObjectAppearance {
     /** The object's title, else its identifier. */
     readonly title: string;
@@ -14,6 +16,8 @@ export interface ObjectAppearance {
     readonly icon: Icon | undefined;
     /** The object's color, stored or by the first condition it meets, none without one. */
     readonly color: Hue | undefined;
+    /** The values of the fields its card shows beside the title, such as a task's status. */
+    readonly card: readonly ObjectValue[];
 }
 
 /** How an object looks, read from its row through its type's presentation. */
@@ -26,34 +30,74 @@ export const ObjectAppearance = {
         localization: Localization,
         key: string | undefined,
     ): ObjectAppearance {
-        // read the icon from its field or the type's fixed one
-        const { presentation } = type;
-        const icon = presentation.icon;
-        const stored = icon === undefined || "fixed" in icon ? undefined : row[icon.field];
-
-        // read the color from its field, else from the first condition the row meets
-        const colored = presentation.color;
-        const color =
-            colored === undefined
-                ? undefined
-                : "field" in colored
-                  ? row[colored.field]
-                  : colored.conditions.find((each) =>
-                        ActionContext.matches(each.where, type.table, row, context),
-                    )?.swatch;
-
         return {
             title: ObjectAppearance.title(type, row, localization, key),
-            icon:
-                icon === undefined
-                    ? undefined
-                    : "fixed" in icon
-                      ? { icon: icon.fixed }
-                      : stored === null || stored === undefined
-                        ? undefined
-                        : Icon.parse(stored),
-            color: color === null || color === undefined ? undefined : Hue.parse(color),
+            icon: ObjectAppearance.icon(type, row, localization),
+            color: ObjectAppearance.color(type, row, context, localization),
+            card: type.card.map((name) => ObjectValue.of(type, name, row[name], localization)),
         };
+    },
+
+    /** Read an object's icon: the type's one, its choice's, or its own, none without one. */
+    icon(type: ObjectType, row: JsonObject, localization: Localization): Icon | undefined {
+        // show the type's one icon
+        const { icon } = type.presentation;
+        if (icon === undefined || "fixed" in icon) {
+            return icon === undefined ? undefined : { icon: icon.fixed };
+        }
+        // show the icon of the choice a field has, such as a task's status
+        else if ("choice" in icon) {
+            return ObjectAppearance.chosen(type, icon.choice, row, localization)?.icon;
+        }
+        // show the icon stored, none without one
+        else {
+            const value = row[icon.field];
+
+            return value === null || value === undefined ? undefined : Icon.parse(value);
+        }
+    },
+
+    /** Read an object's color: stored, its choice's, or by the first condition met. */
+    color(
+        type: ObjectType,
+        row: JsonObject,
+        context: ActionContext,
+        localization: Localization,
+    ): Hue | undefined {
+        // color by the first condition the row meets
+        const { color } = type.presentation;
+        if (color === undefined || "conditions" in color) {
+            return color?.conditions.find((each) =>
+                ActionContext.matches(each.where, type.table, row, context),
+            )?.swatch;
+        }
+        // show the color of the choice a field has
+        else if ("choice" in color) {
+            return ObjectAppearance.chosen(type, color.choice, row, localization)?.color;
+        }
+        // show the color stored, none without one
+        else {
+            const value = row[color.field];
+
+            return value === null || value === undefined ? undefined : Hue.parse(value);
+        }
+    },
+
+    /** Read the choice a field of an object has, as the field lists it, none without a value. */
+    chosen(
+        type: ObjectType,
+        name: string,
+        row: JsonObject,
+        localization: Localization,
+    ): Choice | undefined {
+        // read the value as the field's choice, none without one
+        const value = row[name];
+        const field = present(type.fields[name], `field '${name}'`);
+        const chosen = schema.union([schema.string(), schema.number()]);
+
+        return value === null || value === undefined
+            ? undefined
+            : field.choice(chosen.parse(value), localization);
     },
 
     /** Read an object's title, else its type and number, such as Cycle 3, else its identifier. */
