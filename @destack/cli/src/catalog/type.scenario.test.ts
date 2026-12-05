@@ -242,7 +242,7 @@ test("call cards from the command line", async () => {
         targetless: await printedOf(targetlessId),
         // print the card as created, then as retitled, and exit as interrupted
         watch: { code: 130, lines: [before, after], error: "" },
-        cover: { name: "Lisboa é.JPG", picture: null, size: bytes.byteLength, type: "image/jpeg" },
+        cover: { name: "Lisboa é.JPG", image: null, size: bytes.byteLength, type: "image/jpeg" },
         isSigned: "string",
         parts: 2,
         saved: { path: copy, size: bytes.byteLength, type: "image/jpeg" },
