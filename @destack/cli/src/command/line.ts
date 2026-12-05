@@ -4,7 +4,7 @@ import { Launcher } from "../device/launcher.ts";
 import type { Device } from "@destack/machine/device";
 import type { Loopback } from "@destack/machine/process";
 import { CommandLineClient, SPACE_VARIABLE } from "./client.ts";
-import { type CommandEnvironment, CommandContext } from "./context.ts";
+import type { CommandEnvironment } from "./context.ts";
 import { CommandTree, GLOBAL_OPTIONS, SEPARATOR } from "./command.ts";
 import { root } from "./root.ts";
 import { CommandFailure } from "./failure.ts";
@@ -126,12 +126,17 @@ export class CommandLine {
         environment: CommandEnvironment,
     ): Promise<number> {
         try {
-            // answer a completion script's candidates for the typed words
+            // read the words, without a completion script's marker
             const line = CommandLine.read(words[0] === COMPLETE ? words.slice(1) : words);
             const space = line.space ?? environment.process.variables[SPACE_VARIABLE];
+
+            // load the context's modules only for a command run here, as nouns run on the machine
+            const { CommandContext } = await import("./context.ts");
             await using context = new CommandContext(open, space, environment);
             await using terminal = context.terminal;
             const tree = new CommandTree(root, context);
+
+            // answer a completion script's candidates for the typed words
             if (words[0] === COMPLETE) {
                 for (const candidate of await Completion.candidates(tree, line.words)) {
                     await terminal.print(Completion.line(candidate));

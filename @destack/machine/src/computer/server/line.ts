@@ -7,11 +7,11 @@ import {
     type Signal,
 } from "@destack/environment";
 import type { Device } from "../device/device.ts";
-import { CallError } from "@destack/object";
+import { CallError } from "@destack/object/error";
 import { present, schema } from "@destack/schema";
 import type { Authenticator } from "../device/authentication/authenticator.ts";
 import { MachineError } from "../../error/error.ts";
-import machinePackage from "../../package.ts";
+import type {} from "@destack/package/import-meta";
 
 /** The environment of the computer that command lines run on. */
 export type CommandLineComputer = Environment<"files" | "process" | "host" | "opener" | "server">;
@@ -195,7 +195,10 @@ export class CommandLineServer {
     /** Run the command line a request sends, or take its input, refusing anyone but the owner. */
     async fetch(request: Request): Promise<Response> {
         // refuse anyone but the owner on this computer
-        const verified = await this.authenticator.authenticate(request, machinePackage.id);
+        const verified = await this.authenticator.authenticate(
+            request,
+            import.meta.destack.package.id,
+        );
         if (verified?.credential.kind !== "local") {
             throw MachineError.of(
                 "COMMAND_UNAUTHENTICATED",

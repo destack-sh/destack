@@ -1,7 +1,7 @@
 import type { Loopback } from "@destack/machine/process";
 import { MachineError } from "@destack/machine/error";
 import type { CommandLineAnswer } from "@destack/machine/computer";
-import { CallError, reportError } from "@destack/object";
+import { CallError, reportError } from "@destack/object/error";
 import { Uuid } from "@destack/schema";
 import type { CommandEnvironment } from "./context.ts";
 import { CommandFailure } from "./failure.ts";
