@@ -6,7 +6,7 @@ import { Release } from "@destack/update/release";
 import { RequestId } from "@destack/sync";
 import { present } from "@destack/schema";
 import {
-    Distribution,
+    Install,
     type InstalledRelease,
     type Installer,
     type StagedRelease,
@@ -87,17 +87,17 @@ export class Setup {
         }
         const { os } = environment.host;
         if (os === "linux") {
-            Distribution.requireRegularUser(environment.process);
+            Install.requireRegularUser(environment.process);
         }
 
         // find a native package's installed payload, else the Mac application this executable runs from
         const setup = await Setup.current(environment);
         const isDownloaded = source !== undefined;
         const native =
-            !isDownloaded && os !== "darwin" ? await Distribution.native(environment) : undefined;
+            !isDownloaded && os !== "darwin" ? await Install.native(environment) : undefined;
         const application =
             !isDownloaded && os === "darwin"
-                ? Distribution.bundle(environment.process.executable)
+                ? Install.bundle(environment.process.executable)
                 : undefined;
 
         // register a native package from its payload, without consulting the update feed
@@ -134,7 +134,7 @@ export class Setup {
     }
 
     /** The universe's installed distribution in the home. */
-    distribution(): Distribution {
+    distribution(): Install {
         return this.home.distribution(this.environment).distribution;
     }
 
@@ -319,8 +319,7 @@ export class Setup {
         const installed = await installer.current();
         const application =
             os === "darwin"
-                ? (registration?.application ??
-                  Distribution.bundle(this.environment.process.executable))
+                ? (registration?.application ?? Install.bundle(this.environment.process.executable))
                 : undefined;
         if (installed === undefined && application === undefined && !isNative) {
             throw CliError.of(
@@ -490,7 +489,7 @@ export class Setup {
         if (os !== "win32" && (await this.autostart.isRegistered())) {
             const program =
                 os === "darwin" && application !== undefined
-                    ? Distribution.bundled(application, machine)
+                    ? Install.bundled(application, machine)
                     : executable;
             await this.autostart.register(program);
         }
