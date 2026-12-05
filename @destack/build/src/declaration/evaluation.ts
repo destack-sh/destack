@@ -350,7 +350,7 @@ async function evaluateProject(
             seen.add(value);
 
             // describe it as each kind its constructor describes, refusing another package's
-            requireDeclaringPackage(value, owner, name);
+            requirePackage(value, owner, name);
             for (const { kind } of constructorKinds(kinds, site)) {
                 const located = { owner, name, site, kind };
                 const description = await scope.span("destack.evaluate.describe", {}, () =>
@@ -769,27 +769,37 @@ function nameOf(description: unknown, fallback: string): string {
 }
 
 /** Require an exported declaration to record the package that exports it. */
-function requireDeclaringPackage(value: unknown, owner: PackageVersion, name: string): void {
-    const stamped = PackageVersion.declaring(value);
+function requirePackage(value: unknown, owner: PackageVersion, name: string): void {
+    // read the package stamped on the declaration, and whether it is a package version
+    const stamp = PackageVersion.read(value);
+    const result = PackageVersion.safeParse(stamp);
+
     // refuse a declaration without a package
-    if (stamped === undefined) {
+    if (stamp === undefined) {
         throw BuildError.of(
             "INSPECTION_INVALID",
             `declaration '${name}' is invalid: missing package`,
         );
     }
-    // refuse a declaration of another package
-    else if (stamped.id !== owner.id || stamped.name !== owner.name) {
+    // refuse a declaration whose package is no package version, such as a bare name
+    else if (!result.success) {
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `declaration '${name}' is invalid: package '${stamped.name}' declares it, not '${owner.name}'`,
+            `declaration '${name}' is invalid: its package ${JSON.stringify(stamp)} is no package version`,
+        );
+    }
+    // refuse a declaration of another package
+    else if (result.data.id !== owner.id || result.data.name !== owner.name) {
+        throw BuildError.of(
+            "INSPECTION_INVALID",
+            `declaration '${name}' is invalid: package '${result.data.name}' declares it, not '${owner.name}'`,
         );
     }
     // refuse a declaration its package stamped at another version than the build evaluates
-    else if (stamped.version !== owner.version) {
+    else if (result.data.version !== owner.version) {
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `declaration '${name}' is invalid: '${owner.name}' stamped it at '${stamped.version}', but the build evaluates '${owner.version}'`,
+            `declaration '${name}' is invalid: '${owner.name}' stamped it at '${result.data.version}', but the build evaluates '${owner.version}'`,
         );
     }
 }

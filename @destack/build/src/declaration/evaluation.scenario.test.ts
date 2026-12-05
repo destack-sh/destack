@@ -190,6 +190,37 @@ test("refuse unexported kinds", async () => {
     ]);
 });
 
+test("refuse a declaration stamped with a bare package name", async () => {
+    // stamp each thing with its package's name in place of its package
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await thingPackage(
+        'import { defineThing } from "@example/owner";\n\nexport const greeting = defineThing({ name: "greeting" });\n',
+        environment,
+    );
+    const owner = join(directory, "../owner/index.ts");
+    const text = await files.readTextFile(owner);
+    expect(text.includes("package: module!.package }")).toBe(true);
+    await files.writeTextFile(
+        owner,
+        text
+            .replace("package: object", "package: { name: string }")
+            .replace("package: module!.package }", "package: module!.package.name }"),
+    );
+
+    // refuse the build by the declaration and the package it has
+    await using store = await LocalBuildStore.temporary(environment);
+    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+
+    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
+        "BAD_REQUEST",
+        "INSPECTION_INVALID",
+        `declaration 'greeting' is invalid: its package "@example/app" is no package version`,
+    ]);
+});
+
 test("report syntax errors", async () => {
     // declare a thing in a module with a syntax error
     await using simulation = testSimulation();
