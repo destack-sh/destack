@@ -91,6 +91,11 @@ export class InstrumentedProcess implements Process {
         return this.source.id;
     }
 
+    /** When the process started. */
+    get startedAt(): number {
+        return this.source.startedAt;
+    }
+
     /** The user running the process. */
     get userId(): number | undefined {
         return this.source.userId;

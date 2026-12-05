@@ -183,6 +183,8 @@ export interface Process {
     readonly workingDirectory: string;
     /** The process identifier. */
     readonly id: number;
+    /** When the process started, in UTC epoch milliseconds. */
+    readonly startedAt: number;
     /** The user the process runs as, absent on Windows, as `process.getuid` reads it. */
     readonly userId: number | undefined;
     /** The path of the running executable. */

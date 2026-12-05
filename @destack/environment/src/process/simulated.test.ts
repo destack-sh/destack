@@ -23,10 +23,10 @@ test("report terminal size and raw mode", async () => {
     await using simulation = testSimulation();
     const terminal = new SimulatedProcess(
         { ...OPTIONS, terminal: TerminalSize.VT100 },
-        simulation.scheduler,
+        simulation,
         PAGE,
     );
-    const piped = new SimulatedProcess(OPTIONS, simulation.scheduler, PAGE);
+    const piped = new SimulatedProcess(OPTIONS, simulation, PAGE);
 
     // switch the terminal to raw mode, and refuse it on the pipe
     terminal.stdin.setRawMode(true);

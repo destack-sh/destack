@@ -1,3 +1,4 @@
+import type { Clock } from "../clock/clock.ts";
 import type { Scheduler } from "../scheduler/scheduler.ts";
 import type { SimulationRuntime } from "../simulation/runtime.ts";
 import { ProcessError } from "./error.ts";
@@ -59,6 +60,8 @@ export class SimulatedProcess implements Process {
     readonly workingDirectory: string;
     /** The process identifier. */
     readonly id: number;
+    /** When the process started, in UTC epoch milliseconds on the node's clock. */
+    readonly startedAt: number;
     /** The user the process runs as, absent on Windows. */
     readonly userId: number | undefined;
     /** The path of the running executable. */
@@ -93,10 +96,10 @@ export class SimulatedProcess implements Process {
         return this.#host.loader;
     }
 
-    /** Give a node its process from given values, its children counted on a scheduler. */
+    /** Start a node's process now from given values. */
     constructor(
         options: ProcessOptions,
-        scheduler: Scheduler,
+        node: { readonly scheduler: Scheduler; readonly clock: Pick<Clock, "now"> },
         runtime: Pick<SimulationRuntime, "host" | "which">,
     ) {
         // keep the runtime
@@ -112,7 +115,8 @@ export class SimulatedProcess implements Process {
         this.script = options.script;
         this.runtime = options.runtime;
         this.parent = options.parent;
-        this.#scheduler = scheduler;
+        this.startedAt = node.clock.now();
+        this.#scheduler = node.scheduler;
 
         // read the given stream on standard input, else the given bytes then its end, and write output into chunks
         const { stdin, terminal } = options;

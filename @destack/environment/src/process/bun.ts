@@ -121,6 +121,11 @@ export class BunProcess implements Process {
         return process.pid;
     }
 
+    /** When the process started: its time origin, in UTC epoch milliseconds. */
+    get startedAt(): number {
+        return performance.timeOrigin;
+    }
+
     /** The user the process runs as, absent on Windows. */
     get userId(): number | undefined {
         return process.getuid?.();

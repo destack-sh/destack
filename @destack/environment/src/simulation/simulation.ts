@@ -616,7 +616,12 @@ export class Simulation {
             host: this.#host,
             opener: this.opener.of(name),
         };
-        const spawn = () => new SimulatedProcess(this.#process, scheduler, this.#options.runtime);
+        const spawn = () =>
+            new SimulatedProcess(
+                this.#process,
+                { scheduler, clock: effects.clock },
+                this.#options.runtime,
+            );
         const instrumented = Environment.instrument(effects, effects.telemetry);
         const node = new SimulatedNode(name, this, instrumented, spawn, () => this.#release(name));
         this.#nodes.set(name, node);
