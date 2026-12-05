@@ -12,6 +12,7 @@ import {
 } from "@destack/package/manifest";
 import { Digest, found, present } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "../test/world.ts";
 import { LocalBuildStore } from "./local.ts";
@@ -673,6 +674,135 @@ test("leave builtins out of runs", async () => {
         "@example/answer",
         "@example/library",
     ]);
+});
+
+test("reopen realized trees in a moved store", async () => {
+    // realize an app's tree in a store
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const parent = await files.realPath(await files.makeTemporaryDirectory("test-stores-"));
+    const [before, after] = [join(parent, "before"), join(parent, "after")];
+    const app = await written("export const app = 1;", crypto, ANSWER);
+    let image: BuildImage;
+    {
+        await using store = await LocalBuildStore.open(before, environment);
+        const root = await store.put(app);
+        image = BuildImage.of(root, { [root]: {} });
+        await store.tree(image, "bun", new Map());
+    }
+
+    // move the store whole, then read the tree it realized at its new place
+    await files.rename(before, after);
+    await using moved = await LocalBuildStore.open(after, environment);
+    const tree = await moved.tree(image, "bun", new Map());
+    const directory = present(tree.directories["@example/answer"], "the app's directory");
+
+    expect({
+        isMoved: directory.startsWith(`${after}/`),
+        isPresent: await files.exists(directory),
+    }).toEqual({ isMoved: true, isPresent: true });
+});
+
+test("open a realized tree from its record alone", async () => {
+    // realize an app's tree, then open it again
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.realPath(await files.makeTemporaryDirectory("test-store-"));
+    await using store = await LocalBuildStore.open(directory, environment);
+    const root = await store.put(await written("export const app = 1;", crypto, ANSWER));
+    const image = BuildImage.of(root, { [root]: {} });
+    const realized = await store.tree(image, "bun", new Map());
+    const opened = await store.tree(image, "bun", new Map());
+
+    // read the record and no package file, and open the same packages
+    const spans = (await Recording.read(simulation.telemetry)).spans.filter(
+        (span) => span.name === "destack.build.tree",
+    );
+    expect({
+        reads: spans.at(-1)?.attributes["destack.file.read.count"],
+        packages: opened.packages,
+    }).toEqual({ reads: 1, packages: realized.packages });
+});
+
+test("clone layered outputs whole into run trees", async () => {
+    // layer an app whose output has a map, beside a file no run loads
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.realPath(await files.makeTemporaryDirectory("test-stores-"));
+    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
+    const build = await written(
+        "export const app = 1;",
+        crypto,
+        ANSWER,
+        {},
+        {
+            "src/answer.ts.map": '{"version":3,"sources":["answer.ts"],"mappings":""}',
+            "README.md": "read me",
+        },
+    );
+    const root = await store.put(build);
+    const image = BuildImage.of(root, { [root]: {} });
+    const distribution = join(directory, "distribution");
+    await store.writeLayer([await store.putImage(image)], ["bun"], distribution, "linked");
+    await using layered = await LocalBuildStore.of({
+        blobs: store.blobs,
+        directory: join(directory, "layered"),
+        trees: LocalBuildStore.ownedTrees(join(directory, "layered")),
+        environment,
+        layer: await BuildLayer.open(distribution, environment),
+    });
+
+    // realize the app's run tree from the layer, and from the store's blobs
+    const realize = async (each: LocalBuildStore) => {
+        const before = await Recording.read(simulation.telemetry);
+        const tree = await each.tree(image, "bun", new Map());
+        const recorded = (await Recording.read(simulation.telemetry)).since(before);
+        const placed = present(tree.directories["@example/answer"], "the app's directory");
+        const entries = await files.readDirectory(placed, { recursive: true });
+        const span = recorded.spans.find(
+            (recordedSpan) => recordedSpan.name === "destack.build.place",
+        );
+
+        return {
+            files: entries
+                .filter((entry) => entry.kind === "file")
+                .map((entry) => entry.name)
+                .toSorted(),
+            clones: span?.attributes["destack.build.place.clone.count"],
+            copies: span?.attributes["destack.build.place.copy.count"],
+        };
+    };
+    const runFiles = (await build.runFiles(["bun"])).map((file) => file.path);
+
+    // place exactly the files a run loads, cloning the output once from the layer
+    const expected = [...new Set([...runFiles, "manifest.json", "destack.package.js"])].toSorted();
+    expect([await realize(layered), await realize(store)]).toEqual([
+        { files: expected, clones: 1, copies: 6 },
+        { files: expected, clones: 0, copies: 8 },
+    ]);
+});
+
+test("keep realized trees across a prune", async () => {
+    // realize an app's tree, then prune the store
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.realPath(await files.makeTemporaryDirectory("test-store-"));
+    await using store = await LocalBuildStore.open(directory, environment);
+    const root = await store.put(await written("export const app = 1;", crypto, ANSWER));
+    await store.tree(BuildImage.of(root, { [root]: {} }), "bun", new Map());
+    const before = await files.readDirectory(store.realized);
+    await store.prune();
+
+    // keep the one record, as its directories still stand
+    const after = await files.readDirectory(store.realized);
+    expect({ records: before.length, kept: after.map((entry) => entry.name) }).toEqual({
+        records: 1,
+        kept: before.map((entry) => entry.name),
+    });
 });
 
 test("share between opens", async () => {
