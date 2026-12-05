@@ -10,6 +10,7 @@ import {
     omit,
     provide,
     Show,
+    untrack,
     useActions,
     useAppearance,
     useClient,
@@ -39,16 +40,20 @@ export type ObjectHeaderProperties = PageElementProperties & {
 
 /** Render an object's page header: its cover, icon, title and description, each set in place. */
 export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
-    // read where the object's fields show, and set each through its action where the header is
+    // read how the type presents its objects, which stays for the header's lifetime
+    const object = untrack(() => properties.object);
+    const { title, subtitle, icon, cover } = object.presentation;
+    const locale = useLocale();
+    const appearance = useAppearance(object);
+
+    // set each field through its action where the header is, the object's place
     const actions = useActions();
-    const appearance = useAppearance(properties.object);
-    const presentation = () => properties.object.presentation;
-    const reference = () => properties.object.reference(properties.row.scope, properties.row.id);
+    const reference = () => object.reference(properties.row.scope, properties.row.id);
     const [header, setHeader] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
     const set = (field: string, value: JsonValue | undefined) =>
-        actions.start(properties.object.setter(field), header() ?? null, { [field]: value });
+        actions.start(object.setter(field), header() ?? null, { [field]: value });
     const place = provide(() => Place.current(reference()));
 
     return (
@@ -60,56 +65,63 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
             }}
         >
             {/* Cover */}
-            <Show when={presentation().cover}>
-                {(cover) => (
-                    <ObjectCover
-                        reference={reference()}
-                        row={properties.row}
-                        field={cover().field}
-                    />
-                )}
-            </Show>
+            {cover !== undefined && (
+                <ObjectCover reference={reference()} row={properties.row} field={cover.field} />
+            )}
 
-            {/* Icon */}
-            <Show when={presentation().icon}>
-                {(icon) => (
-                    <PageIcon>
+            {/* Icon: the type's own, else the object's in a picker */}
+            {icon !== undefined && (
+                <PageIcon>
+                    {"fixed" in icon ? (
+                        <Glyph glyph={{ icon: icon.fixed }} size="lg" />
+                    ) : (
                         <ObjectIcon
-                            object={properties.object}
+                            object={object}
                             row={properties.row}
+                            field={icon.field}
                             set={set}
-                            icon={icon()}
                         />
-                    </PageIcon>
-                )}
-            </Show>
+                    )}
+                </PageIcon>
+            )}
 
             {/* Title */}
             <PageTitle>
-                <Show when={presentation().title} fallback={appearance(properties.row).title}>
-                    {(field) => (
-                        <Editable
-                            required
-                            value={schema.string().parse(properties.row[field()])}
-                            onValueCommitted={(title) => set(field(), title)}
-                        />
-                    )}
-                </Show>
+                {title === undefined ? (
+                    appearance(properties.row).title
+                ) : (
+                    <Editable
+                        required
+                        value={schema.string().parse(properties.row[title])}
+                        onValueCommitted={(value) => set(title, value)}
+                    />
+                )}
             </PageTitle>
 
-            {/* Description */}
-            <Show when={presentation().subtitle}>
-                {(field) => (
-                    <PageDescription>
-                        <ObjectDescription
-                            object={properties.object}
-                            row={properties.row}
-                            field={field()}
-                            set={set}
+            {/* Description: rich text as it reads, which its own editor changes, else a string */}
+            {subtitle !== undefined && (
+                <PageDescription>
+                    {object.fields[subtitle]?.type === "text" ? (
+                        <Show when={properties.row.id} keyed>
+                            {(id) => (
+                                <ObjectText
+                                    object={object}
+                                    scope={properties.row.scope}
+                                    id={id}
+                                    field={subtitle}
+                                />
+                            )}
+                        </Show>
+                    ) : (
+                        <Editable
+                            multiline
+                            placeholder={locale.render(t.context("label")`Add a description…`)}
+                            value={schema.string().nullish().parse(properties.row[subtitle]) ?? ""}
+                            onValueCommitted={(value) => set(subtitle, value)}
                         />
-                    </PageDescription>
-                )}
-            </Show>
+                    )}
+                </PageDescription>
+            )}
         </PageHeader>
     );
 }
@@ -143,40 +155,42 @@ function ObjectCover(properties: {
     );
 }
 
-/** Render an object's icon: the type's own, else its stored one in a picker that changes it. */
+/** Render an object's stored icon in a picker that changes it, tinted by its color. */
 function ObjectIcon(properties: {
     /** The object's type. */
     readonly object: ObjectType;
     /** The object. */
     readonly row: ObjectRow;
-    /** The icon's field, or the icon of every object of the type. */
-    readonly icon: NonNullable<ObjectType["presentation"]["icon"]>;
+    /** The field storing the icon. */
+    readonly field: string;
     /** Set a field through its action. */
     readonly set: (field: string, value: JsonValue | undefined) => void;
 }): JSX.Element {
-    // show the type's fixed icon as it is
+    // read the type and the icon's field, which stay for the picker's lifetime
+    const { object, field } = untrack(() => ({
+        object: properties.object,
+        field: properties.field,
+    }));
+    const { icon, color } = object.presentation;
     const locale = useLocale();
-    const { icon } = properties;
-    if ("fixed" in icon) {
-        return <Glyph glyph={{ icon: icon.fixed }} size="lg" />;
-    }
+    const objects = useClient({ type: object });
 
     // send images to the object's collection where its icons take images
-    const files =
-        icon.limits === undefined
-            ? null
-            : {
-                  collection: useClient({ type: properties.object }).type,
-                  object: properties.object.reference(properties.row.scope, properties.row.id),
-              };
+    const hasImages = icon !== undefined && "limits" in icon && icon.limits !== undefined;
+    const files = () =>
+        hasImages
+            ? {
+                  collection: objects.type,
+                  object: object.reference(properties.row.scope, properties.row.id),
+              }
+            : null;
 
     // set the icon through its action, tinting icons by the object's color where it has one
-    const setter = properties.object.setter(icon.field);
+    const setter = object.setter(field);
     const input = present(
-        setter.inputs.find(({ name }) => name === icon.field),
+        setter.inputs.find(({ name }) => name === field),
         `the input of '${setter.name}'`,
     );
-    const color = properties.object.presentation.color;
     const colorField = color !== undefined && "field" in color ? color.field : undefined;
     const hue = () => {
         const stored = colorField === undefined ? undefined : properties.row[colorField];
@@ -185,15 +199,15 @@ function ObjectIcon(properties: {
     };
 
     return (
-        <FilesContext value={files}>
+        <FilesContext value={files()}>
             <GlyphInput
                 type={input.value}
                 aria-label={locale.render(setter.title)}
                 required={false}
                 disabled={false}
                 size="xl"
-                value={properties.row[icon.field] ?? undefined}
-                onValueChange={(value) => properties.set(icon.field, value)}
+                value={properties.row[field] ?? undefined}
+                onValueChange={(value) => properties.set(field, value)}
                 color={hue()}
                 onColorChange={
                     colorField === undefined
@@ -205,44 +219,24 @@ function ObjectIcon(properties: {
     );
 }
 
-/** Render an object's description, its text changed in place. */
-function ObjectDescription(properties: {
+/** Render an object's rich text as it reads, following it live. */
+function ObjectText(properties: {
     /** The object's type. */
     readonly object: ObjectType;
-    /** The object. */
-    readonly row: ObjectRow;
-    /** The field storing the description. */
+    /** The object's scope. */
+    readonly scope: string;
+    /** The object's identifier. */
+    readonly id: string;
+    /** The field storing the text. */
     readonly field: string;
-    /** Set a field through its action. */
-    readonly set: (field: string, value: JsonValue | undefined) => void;
 }): JSX.Element {
-    // follow a text field live, else set the field's string through its action
-    const locale = useLocale();
-    const placeholder = () => locale.render(t.context("label")`Add a description…`);
-    const isText = properties.object.fields[properties.field]?.type === "text";
+    // follow the one object's text, which a new object renders anew
+    const { object, id, field } = untrack(() => ({
+        object: properties.object,
+        id: properties.id,
+        field: properties.field,
+    }));
+    const text = useText(object, id, field, { scope: () => properties.scope });
 
-    // edit a text field as one change of its whole value
-    if (isText) {
-        const text = useText(properties.object, properties.row.id, properties.field, {
-            scope: () => properties.row.scope,
-        });
-
-        return (
-            <Editable
-                multiline
-                placeholder={placeholder()}
-                value={text.text()}
-                onValueCommitted={(value) => void text.replace(value)}
-            />
-        );
-    }
-
-    return (
-        <Editable
-            multiline
-            placeholder={placeholder()}
-            value={schema.string().nullish().parse(properties.row[properties.field]) ?? ""}
-            onValueCommitted={(value) => properties.set(properties.field, value)}
-        />
-    );
+    return <>{text.text()}</>;
 }
