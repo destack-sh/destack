@@ -1207,16 +1207,37 @@ export class BuildStore<
 
     /** Store a build's graph: each module's file, all attached together at its module's path. */
     async attachGraph(subject: Digest, modules: readonly graph.Module[]): Promise<void> {
-        // encode each module's file, storing them in one put
+        // encode each module's file, then attach them at once
         const { crypto } = this.environment;
         const encoded = await Promise.all(
             modules.map(async (module) => ({
                 path: `${GRAPH_PREFIX}${module.path}`,
-                ...(await graph.Module.file(module, crypto)),
+                bytes: (await graph.Module.file(module, crypto)).bytes,
+                mediaType: "application/json",
+            })),
+        );
+        await this.attachBytes(subject, encoded);
+    }
+
+    /** Store files' bytes in one put and attach them to a build together. */
+    async attachBytes(
+        subject: Digest,
+        attached: readonly {
+            readonly path: string;
+            readonly bytes: Uint8Array<ArrayBuffer>;
+            readonly mediaType: string;
+        }[],
+    ): Promise<void> {
+        // digest and store the bytes in one put
+        const { crypto } = this.environment;
+        const digested = await Promise.all(
+            attached.map(async (file) => ({
+                ...file,
+                digest: await Digest.of(file.bytes, crypto),
             })),
         );
         await this.blobs.put(
-            encoded.map(({ digest, bytes }) => ({
+            digested.map(({ digest, bytes }) => ({
                 digest,
                 size: bytes.byteLength,
                 open: async () => BuildStore.#chunks(bytes),
@@ -1224,12 +1245,12 @@ export class BuildStore<
             this.#leasedUntil,
         );
 
-        // attach the files at once, so a build carries its whole graph or none
-        const files = encoded.map(({ path, digest, bytes }) => ({
+        // attach them at once
+        const files = digested.map(({ path, digest, bytes, mediaType }) => ({
             path,
             digest,
             size: bytes.byteLength,
-            mediaType: "application/json",
+            mediaType,
         }));
         await this.attach(subject, files);
     }
