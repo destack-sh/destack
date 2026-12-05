@@ -38,28 +38,28 @@ test("declare a package handle", async () => {
         mounts: [npm, hook, sync],
         since: "2026.9.0",
     });
-    const declaring = PackageVersion.declaring(handle);
+    const owner = PackageVersion.read(handle);
 
     expect({
         identity: [handle.id, handle.name],
-        declaring: PackageVersion.declaring(handle),
+        owner,
         since: handle.since,
         routes: Object.keys(handle.router),
         mounts: handle.mounts,
     }).toEqual({
         identity: ["package-01a0d462-1b26-7401-be27-6258e0a32141", "@destack/object"],
-        declaring: { id: handle.id, name: handle.name, version: handle.version },
+        owner: { id: handle.id, name: handle.name, version: handle.version },
         since: "2026.9.0",
         routes: ["note"],
         mounts: {
-            npm: { package: declaring, name: "npm", path: "/npm" },
+            npm: { package: owner, name: "npm", path: "/npm" },
             hook: {
-                package: declaring,
+                package: owner,
                 name: "hook",
                 path: "/hook",
                 callers: [{ packageId: principal.user.definition.packageId, type: "user" }],
             },
-            sync: { package: declaring, name: "sync", path: "/sync", callers: "self" },
+            sync: { package: owner, name: "sync", path: "/sync", callers: "self" },
         },
     });
 });
