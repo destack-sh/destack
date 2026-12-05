@@ -180,7 +180,7 @@ const task = defineObject(
         access: {
             permissions: { read: relation("owner"), manage: relation("owner") },
         },
-        traits: [presentable({ icon: false, color: false })],
+        traits: [presentable({})],
     },
     (method) => ({
         get: method.get("read"),
@@ -386,7 +386,7 @@ const article = defineObject(
             /** The title. */
             title: field.string(schema.string().min(1)),
         },
-        traits: [presentable({ icon: false, color: false }), shareable({ isPublic: true })],
+        traits: [presentable({}), shareable({ isPublic: true })],
     },
     (method) => ({
         update: method.update("write", {
