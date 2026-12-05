@@ -9,10 +9,11 @@ You declare each object type once, and every server, device and agent calls the 
 
 1. **Objects**: declare a type with `defineObject`, and give it fields and traits.
 2. **Composition**: put objects in other objects with `nested`, such as comments on a task.
-3. **Methods**: call `create`, `update` and the other methods of a type, add your own, or act on changes with controllers.
-4. **Clients**: read and write objects with a `DeviceReplica`, live and offline.
-5. **Actions**: declare actions with `defineAction`, and people run them from menus and keys.
-6. **Packages**: ship your object types together with `definePackage`.
+3. **Methods**: call `create`, `update` and the other methods of a type, or add your own.
+4. **Controllers**: act on each change of a `controlled` type, and report it as conditions.
+5. **Clients**: read and write objects with a `DeviceReplica`, live and offline.
+6. **Actions**: declare actions with `defineAction`, and people run them from menus and keys.
+7. **Packages**: ship your object types together with `definePackage`.
 
 For example, this is how you declare projects and tasks, and then create, finish and list tasks.
 
@@ -572,7 +573,7 @@ export const task = defineObject(
 );
 ```
 
-Conditions are the JSON conditions of `@destack/db`, and you use them in `where`, `check` constraints, partial indexes, rollups and `propagated`.
+A `where` takes a `Condition` of `@destack/db`, and so do `check` constraints, partial indexes, rollups and `propagated`.
 
 ```ts
 import { t } from "@destack/locale";
@@ -682,8 +683,10 @@ A method implementation gives one handler, or these phases in order.
 | `confirm`   | the server                                         | finishes the outside work after the transaction, at least once      |
 | `cancel`    | the server                                         | undoes the outside work after the transaction, at least once        |
 
+### Controllers
+
 A `controlled` type has controllers that act on each change, like Kubernetes controllers.
-Each change raises the record's `generation`, and each controller writes its own condition at that generation.
+Each change raises the record's `generation`, and each controller decides its own condition at that generation.
 
 ```json
 {
@@ -701,8 +704,16 @@ Each change raises the record's `generation`, and each controller writes its own
 }
 ```
 
+A condition is one named entry in `conditions`, and a package exports each name as a constant, such as `PROVISION_CONDITION`.
+The trait's `conditions` lists the ones a record needs.
+
+| Condition                  | Counts toward progress                                    |
+| -------------------------- | --------------------------------------------------------- |
+| listed in `conditions`     | at every generation, as `waiting` while missing or behind |
+| any other, such as `claim` | only at the generation it was decided at                  |
+
 A controller writes its condition with `observe`, and a pass that writes none reports `true` with the reason `SYNCED`.
-A failed pass reports `false` with the error's reason.
+(A failed pass reports `false` with the error's reason.)
 
 | Call                                              | What it does                                         |
 | ------------------------------------------------- | ---------------------------------------------------- |
@@ -711,7 +722,7 @@ A failed pass reports `false` with the error's reason.
 | `type.call("finalize", { ...target, finalizer })` | releases a deleted record as one finalizer           |
 
 `ObjectType.progress` reads how far a record is, and `ObjectType.cause` returns the condition that keeps it from `current`.
-A declared condition that is missing or behind counts as `waiting`, and otherwise the worst condition decides.
+The first row that matches a counted condition decides the overall condition.
 
 | Condition                               | Progress   |
 | --------------------------------------- | ---------- |
