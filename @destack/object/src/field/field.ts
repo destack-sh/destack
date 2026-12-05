@@ -63,6 +63,7 @@ import {
     TextSchema,
     type TextSpan,
 } from "../sequence/index.ts";
+import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 /** The operators a reference's condition takes beside its parts, as `Composite.condition` does. */
 const REFERENCE_OPERATORS = ["in", "isNull", "isNotNull"] as const;
 
@@ -796,7 +797,9 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                       : source.builder === "json"
                         ? {
                               kind: "json",
-                              schema: JsonValue.object(toJsonSchema(source.arguments[0])),
+                              schema: JsonValue.object(
+                                  toJsonSchema(source.arguments[0], OBJECT_SCHEMAS),
+                              ),
                           }
                         : this.principals !== undefined
                           ? { kind: "person" }

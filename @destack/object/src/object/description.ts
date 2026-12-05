@@ -30,6 +30,7 @@ import * as addressExports from "../address/index.ts";
 import * as fieldExports from "../field/index.ts";
 import * as methodExports from "../method/index.ts";
 import * as traitExports from "../trait/index.ts";
+import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 import * as replicaExports from "../replica/index.ts";
 import * as queryExports from "../query/index.ts";
 import * as errorExports from "../error/index.ts";
@@ -523,7 +524,7 @@ export class ObjectTypePool {
             case "$lazy":
                 return () => this.decode(present(value, "the lazy declaration"));
             case "$schema":
-                return fromJsonSchema(schema.jsonObject().parse(value));
+                return fromJsonSchema(schema.jsonObject().parse(value), OBJECT_SCHEMAS);
             case "$field":
                 return this.#replay(field, FIELD_MODIFIERS, BuilderCalls.parse(value));
             case "$method":
@@ -744,7 +745,7 @@ class Position {
         } else if (Method.is(value) && value.source !== undefined) {
             return { $method: [this.encodeCall(value.source)] };
         } else if (value instanceof schema.Schema) {
-            return { $schema: JsonValue.object(toJsonSchema(value)) };
+            return { $schema: JsonValue.object(toJsonSchema(value, OBJECT_SCHEMAS)) };
         }
         // tag a lazy reference where the definition takes one
         else if (typeof value === "function" && this.isLazy) {

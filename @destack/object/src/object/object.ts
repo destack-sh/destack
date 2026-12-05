@@ -187,6 +187,7 @@ import { attachments } from "../trait/attachment.ts";
 import { tracked, type TrackedDefinition, type TrackedMethodMap } from "../trait/tracked.ts";
 import { text, type TextMethodMap } from "../trait/text.ts";
 import {
+    OBJECT_SCHEMAS,
     Presentable,
     type PresentableDefinition,
     type PresentationFieldsOf,
@@ -2525,7 +2526,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 ],
             ]),
         );
-        const { $defs, schemas } = toJsonSchemas(payloads);
+        const { $defs, schemas } = toJsonSchemas(payloads, OBJECT_SCHEMAS);
 
         // describe each method by its procedure's route and its payloads
         const methods: Record<string, MethodDescription> = {};

@@ -1,7 +1,7 @@
 import { callableTrait } from "./trait.ts";
 import { IconName } from "@destack/icon/name";
 import { Hue, HUES } from "@destack/style";
-import { type JsonValue, schema } from "@destack/schema";
+import { type SchemaRegistry, type JsonValue, schema } from "@destack/schema";
 import { type Localization, Message, t } from "@destack/locale";
 import { field, type Field } from "../field/field.ts";
 import type { ObjectDefinition } from "../object/object.ts";
@@ -30,8 +30,8 @@ const EMOJI_LENGTH = 15;
 /** The fields a presented type stores each object's icon, color and cover in. */
 export const PresentableField = { icon: "icon", color: "color", cover: "cover" } as const;
 
-/** An object's icon chosen from an emoji or an icon set. */
-const ChosenIcon = [
+/** The ways to choose an object's icon: an emoji or an icon set's icon. */
+const CHOICES = [
     schema.object({
         /** The emoji. */
         emoji: schema.emoji().max(EMOJI_LENGTH),
@@ -42,10 +42,15 @@ const ChosenIcon = [
     }),
 ] as const;
 
+/** An object's icon chosen from an emoji or an icon set, without images. */
+export const ChosenIcon = schema
+    .union([...CHOICES])
+    .meta({ id: "object.chosen-icon", title: "Icon" });
+
 /** An object's icon: an emoji, an icon set's icon, or an image. */
 export const Icon = schema
     .union([
-        ...ChosenIcon,
+        ...CHOICES,
         schema.object({
             /** The image. */
             file: ObjectFile,
@@ -66,6 +71,14 @@ export const Cover = schema
     .meta({ id: "object.cover", title: "Cover" });
 /** An object's cover. */
 export type Cover = schema.Infer<typeof Cover>;
+
+/** The schemas every reader of a description has as code, which descriptions refer to by id. */
+export const OBJECT_SCHEMAS: SchemaRegistry = {
+    "object.chosen-icon": ChosenIcon,
+    "object.icon": Icon,
+    "object.cover": Cover,
+    "object.file": ObjectFile,
+};
 
 /** How an object type presents its objects, piece by piece. */
 export interface PresentableOptions {
@@ -293,11 +306,7 @@ export const Presentable = {
 
     /** The field storing an object's icon chosen from an emoji or an icon set, without images. */
     chosenIconField() {
-        return field
-            .json<Icon>(
-                schema.union([...ChosenIcon]).meta({ id: "object.chosen-icon", title: "Icon" }),
-            )
-            .optional();
+        return field.json<Icon>(ChosenIcon).optional();
     },
 
     /** The field storing an object's color. */
