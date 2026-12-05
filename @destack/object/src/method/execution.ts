@@ -1,7 +1,9 @@
-import { type Identifier, schema } from "@destack/schema";
+import { found, type Identifier, schema } from "@destack/schema";
 import type { Snapshot, Transaction, RowChange } from "@destack/db/database";
 import { type Row, TABLE } from "@destack/db";
 import type { Permission, Manager } from "@destack/access";
+import { type ObjectReference, Scope } from "@destack/sync";
+import { ObjectError } from "../error/error.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Authorization } from "../server/authorization.ts";
 import type { ObjectStore } from "../server/store.ts";
@@ -65,7 +67,7 @@ export const Execution = {
         context: Pick<MethodContext, "objects" | "now">,
         ...changes: readonly RowChange[]
     ): Promise<void> {
-        // keep each row's references within their shared fields, then write through the transaction
+        // keep each row's references within their shared fields
         const { transaction } = execution;
         const constrained = await Promise.all(
             changes.map(async (change) => {
@@ -80,12 +82,29 @@ export const Execution = {
                       );
             }),
         );
-        await transaction.write(...constrained);
 
-        // leave removed access to the home a prediction's changes reach
+        // write a prediction as it is, leaving reference checks and removed access to the home
         if (execution.isPredicted) {
+            await transaction.write(...constrained);
+
             return;
         }
+
+        // require the objects the changes refer to anew in the store's space to exist
+        const targets = constrained.flatMap(
+            (change) =>
+                context.objects.find((object) => object.table === change.table)?.targets(change) ??
+                [],
+        );
+        await Execution.requireTargets(
+            targets,
+            context.objects,
+            execution.store.space,
+            transaction.view(),
+        );
+        await transaction.write(...constrained);
+
+        // clear the access of removed scopes and principals
         const { authorization } = execution;
         for (const change of constrained) {
             const type = context.objects.find((object) => object.table === change.table);
@@ -100,6 +119,40 @@ export const Execution = {
                 if (type.represents !== undefined) {
                     await authorization.authorizer.cascade(transaction, removed);
                 }
+            }
+        }
+    },
+
+    /** Require the objects references point at in a space to exist, as a foreign key does. */
+    async requireTargets(
+        targets: readonly ObjectReference[],
+        objects: readonly ObjectType[],
+        space: string | undefined,
+        view: Pick<Snapshot, "read">,
+    ): Promise<void> {
+        // keep the targets in the space, whose scopes chain to it
+        const chains = await Scope.chains(
+            view,
+            targets.map(({ scope }) => scope),
+        );
+        const inSpace = targets.filter(
+            ({ scope }) =>
+                scope === space || found(chains, scope).some(({ object }) => object.id === space),
+        );
+
+        // refuse a target of a type the store lacks, or a stored target its table lacks
+        for (const target of inSpace) {
+            const type = objects.find((object) => object.policy.is(target));
+            const isMissing =
+                type === undefined ||
+                (type.storage === "durable" &&
+                    (await view.read(type.table).findFirst({ where: { id: target.id } })) ===
+                        undefined);
+            if (isMissing) {
+                throw ObjectError.of(
+                    "REFERENCE_NOT_FOUND",
+                    `${target.type} '${target.id}' not found`,
+                );
             }
         }
     },

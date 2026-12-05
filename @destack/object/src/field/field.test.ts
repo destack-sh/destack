@@ -112,9 +112,14 @@ test("store a reference's columns", async () => {
             context,
         );
 
-    // mark two labels, one of them twice, and refuse a note
-    const first = label.reference(spaceId, label.generateId(world));
-    const second = label.reference(spaceId, label.generateId(world));
+    // mark two of frank's labels, one of them twice, and refuse a note
+    const labeled = async () => {
+        const { id } = await request(store, label, "create", spaceId, {}, context);
+
+        return label.reference(spaceId, id);
+    };
+    const first = await labeled();
+    const second = await labeled();
     await create(first);
     await create(first);
     await create(second);

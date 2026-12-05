@@ -107,23 +107,6 @@ export const RecordExecution = {
                     );
                 }
             }
-
-            // require the parent to exist
-            const mapping = authorizer.schema.requireMapping(parent);
-            const [found] = await authorization.transaction
-                .view()
-                .read(mapping.table)
-                .findMany({
-                    where: {
-                        [mapping.id]: parent.id,
-                        ...(mapping.scope === undefined ? {} : { [mapping.scope]: parent.scope }),
-                    },
-                });
-            if (found === undefined) {
-                throw CallError.http("NOT_FOUND", {
-                    message: `${parent.type} '${parent.id}' not found`,
-                });
-            }
         }
 
         // require adding under the parent by the subject's own rights, hiding a parent it cannot read

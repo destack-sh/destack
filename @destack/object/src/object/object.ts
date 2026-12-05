@@ -2927,6 +2927,30 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { ...change, after };
     }
 
+    /** List the objects a change starts to refer to through its fields of several or any types. */
+    targets(change: RowChange): ObjectReference[] {
+        // read each such field's reference after the change
+        const { before, after } = change;
+
+        return Object.entries(this.fields).flatMap(([name, field]) => {
+            // skip other fields and an empty reference
+            const value = after?.[name];
+            if (field.source.builder !== "object" || value === undefined || value === null) {
+                return [];
+            }
+
+            // leave out a reference the row held before
+            const target = ObjectReference.parse(value);
+            const held = before?.[name];
+            const isHeld =
+                held !== undefined &&
+                held !== null &&
+                ObjectReference.key(ObjectReference.parse(held)) === ObjectReference.key(target);
+
+            return isHeld ? [] : [target];
+        });
+    }
+
     /** Read the identifier a reference's value holds, absent for none. */
     static #idOf(value: unknown): string | undefined {
         return REFERENCE_KEY.safeParse(value).data?.id;

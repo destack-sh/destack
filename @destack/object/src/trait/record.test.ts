@@ -4,6 +4,7 @@ import {
     serversOf,
     TestObjectStore,
     testCallKey,
+    testIdentity,
 } from "../test/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { AccessContext, Caller, none, principal, relation, through } from "@destack/access";
@@ -14,6 +15,7 @@ import { RequestId, ObjectReference, Scope, Subject } from "@destack/sync";
 import {
     type MethodInput,
     defineObject,
+    definePackage,
     field,
     recoverable,
     tablesOf,
@@ -1410,3 +1412,79 @@ test("insert from another method", async () => {
         ],
     });
 });
+
+/** Diaries, which only their owner reads. */
+const diary = defineObject(
+    {
+        name: "diary",
+        plural: "diaries",
+        title: t`${plural(argument("count"), { one: "Diary", other: "Diaries" })}`,
+        scope: [principal.space],
+        fields: { owner: field.reference(principal.user) },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({ create: method.create("write") }),
+);
+
+/** Pins on any object, which only their owner reads and moves. */
+const pin = defineObject(
+    {
+        name: "pin",
+        plural: "pins",
+        title: t`${plural(argument("count"), { one: "Pin", other: "Pins" })}`,
+        scope: [principal.space],
+        fields: { owner: field.reference(principal.user), target: field.object() },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({
+        create: method.create("write"),
+        update: method.update("write", { fields: ["target"] }),
+    }),
+);
+
+/** Diaries and the pins on them. */
+const pinPackage = definePackage({
+    ...testIdentity,
+    objects: [...Object.values(objectPackage.objects), diary, pin],
+});
+
+test("refuse references to missing objects", async () => {
+    // serve bob's space, where alice owns only her own diary and pins
+    await using objects = await TestObjectStore.open({
+        packages: [pinPackage],
+        owners: [person(users.bob)],
+    });
+    const { scope } = objects;
+    const alice = objects.as(users.alice).client(pinPackage);
+    const bob = objects.as(users.bob).client(pinPackage);
+    const mine = await alice.diary.create({ scope, owner: person(users.alice) });
+    const theirs = await bob.diary.create({ scope, owner: person(users.bob) });
+    const missing = "diary-019f5530-8000-7000-8000-0000000000ee";
+    const at = (id: string) => Subject.object({ ...diary.typeReference, scope, id });
+
+    // pin alice's diary and bob's, then a missing one on creation and on update
+    const pinned = await alice.pin.create({
+        scope,
+        owner: person(users.alice),
+        target: at(mine.id),
+    });
+    const create = (id: string) =>
+        alice.pin.create({ scope, owner: person(users.alice), target: at(id) });
+    const update = (id: string) => alice.pin.update({ scope, id: pinned.id, target: at(id) });
+
+    // take an object alice cannot read, as a foreign key would
+    expect([
+        await refusal(create(theirs.id)),
+        await refusal(create(missing)),
+        await refusal(update(missing)),
+    ]).toEqual([
+        "done",
+        ["NOT_FOUND", "REFERENCE_NOT_FOUND", `diary '${missing}' not found`],
+        ["NOT_FOUND", "REFERENCE_NOT_FOUND", `diary '${missing}' not found`],
+    ]);
+});
+
+/** Refer to a person by their identifier in the universe. */
+function person(id: string) {
+    return principal.user.reference(Scope.universe.id, id);
+}

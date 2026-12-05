@@ -938,14 +938,14 @@ export class MethodContext<
         // write the changes over the target as the transaction has it, whose commit refuses a target changed since
         const table: Table = this.object.table;
         const target = RecordedRow.parse(this.target);
-        const { transaction } = this.#store;
+        const location = this.#store;
+        const { transaction } = location;
         const current = await this.#current(transaction);
-        const change = await this.object.constrain(
-            { table, before: current, after: Row.parse({ ...current, ...stamped }) },
-            transaction.view(),
-            this.#store.isPredicted ? "keep" : "refuse",
-        );
-        await transaction.write(change);
+        await Execution.write(location, this, {
+            table,
+            before: current,
+            after: Row.parse({ ...current, ...stamped }),
+        });
 
         return present(
             await transaction.read(table).findFirst({ where: { id: target.id } }),
