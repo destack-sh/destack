@@ -681,3 +681,53 @@ test("serve around failing installations", async () => {
         ],
     });
 });
+
+test("restart with a channel's release installed", async () => {
+    // open a home computer, and a space of the owner's on another computer
+    const { home } = await TestComputer.home();
+    const { world } = home;
+    const served = await TestComputer.serve(world, world.owner.account, "journal");
+    const { computer, login, space: spaceId } = served;
+
+    // publish the journal fixture, then install it in the space following its latest channel
+    const build = await TestDistribution.fixture("journal");
+    await home.publish(TestDistribution.imageOf("journal"));
+    const installer = ObjectCollection.http(
+        installationPackage,
+        (await computer.device.session(login.id)).endpoint(
+            installationPackage.id,
+            await computer.device.host({ space: spaceId }),
+        ),
+        computer.device.environment,
+    );
+    const created = await installer.installation.create({
+        scope: spaceId,
+        packageId: BuildManifest.package(build.manifest).id,
+        name: "journal",
+        source: { kind: "channel", channel: "latest" },
+    });
+    await computer.waitUntil(
+        (await computer.machine.space(spaceId)).database,
+        async () => {
+            const row = await installer.installation.get({ scope: spaceId, id: created.id });
+
+            return installation.progress(row) === "current";
+        },
+    );
+
+    // restart the computer, then wait until the space serves every installation again
+    const restarted = await computer.restart();
+    await restarted.ready(spaceId);
+    await world.simulation.idle();
+    const started = await restarted.machine.space(spaceId);
+
+    // serve its release again, reconciled on both starts without a failure
+    const restored = await started.database
+        .snapshot()
+        .read(installation.table)
+        .findFirst({ where: { id: created.id } });
+    expect({
+        progress: restored === undefined ? undefined : installation.progress(restored),
+        refusals: restarted.takeRefusals(),
+    }).toEqual({ progress: "current", refusals: [] });
+});

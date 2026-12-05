@@ -235,6 +235,9 @@ test("deliver changes after a restart", async () => {
     }
 
     expect(elapsed).toBeLessThanOrEqual(5000);
+
+    // serve both starts without a failure
+    expect(restarted.takeRefusals()).toEqual([]);
 });
 
 /** Find the start installation among a watch's rows, absent once the watch ends. */
