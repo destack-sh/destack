@@ -186,14 +186,23 @@ export class LineExporter {
         }
     }
 
-    /** Render a log record in the exporter's format. */
+    /** Render a log record in the exporter's format, with the span it was written in. */
     #record(record: ReadableLogRecord): string {
         // read the record's name, severity and time
         const name = record.eventName ?? textOf(record.body);
         const severity = String(record.severityText ?? SeverityNumber[record.severityNumber ?? 0]);
         const [seconds] = record.hrTime;
 
-        return this.#render(seconds * MILLISECONDS_PER_SECOND, severity, name, record.attributes);
+        // join the record to the span it was written in, as span lines are
+        const context = record.spanContext;
+        const attributes = {
+            ...record.attributes,
+            ...(context === undefined
+                ? {}
+                : { trace_id: context.traceId, span_id: context.spanId }),
+        };
+
+        return this.#render(seconds * MILLISECONDS_PER_SECOND, severity, name, attributes);
     }
 
     /** Render a record in the exporter's format: a readable line, or one JSON object. */
