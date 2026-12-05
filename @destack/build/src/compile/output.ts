@@ -1361,11 +1361,7 @@ function serverPlugin(plugin: Plugin): Plugin {
                       transform,
                       (handler) =>
                           function (code, id, options) {
-                              return handler.call(this, code, id, {
-                                  moduleType: options?.moduleType ?? "js",
-                                  ...options,
-                                  ssr: true,
-                              });
+                              return handler.call(this, code, id, { ...options, ssr: true });
                           },
                   ),
               }),
