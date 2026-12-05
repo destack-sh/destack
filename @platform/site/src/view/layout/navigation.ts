@@ -1,4 +1,4 @@
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import bookOpen from "@destack/icon/phosphor/book-open";
 import house from "@destack/icon/phosphor/house";
 import discordLogo from "@destack/icon/phosphor/discord-logo";
@@ -18,7 +18,7 @@ export interface Destination {
     /** The key combination that opens the destination. */
     readonly keybinding: Shortcut;
     /** The destination's icon. */
-    readonly icon: IconBodies;
+    readonly icon: IconDrawing;
 }
 
 /** The site's menu in order. */

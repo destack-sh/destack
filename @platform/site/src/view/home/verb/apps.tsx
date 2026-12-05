@@ -1,5 +1,5 @@
 import type { Hue } from "@destack/style";
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import archive from "@destack/icon/phosphor/archive";
@@ -351,7 +351,7 @@ function StatusBadge(properties: { color: Hue | undefined; children: JSX.Element
 }
 
 /** Draw a tool of the mail toolbar: an icon button with its name for assistive technology. */
-function MailTool(properties: { icon: IconBodies; label: string }) {
+function MailTool(properties: { icon: IconDrawing; label: string }) {
     return (
         <Button isIconOnly variant="ghost" size="sm" aria-label={properties.label}>
             <Icon icon={properties.icon} />

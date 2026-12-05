@@ -1,5 +1,5 @@
 import { Search } from "@destack/db";
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import arrowsLeftRight from "@destack/icon/phosphor/arrows-left-right";
 import circleHalf from "@destack/icon/phosphor/circle-half";
 import compass from "@destack/icon/phosphor/compass";
@@ -83,7 +83,7 @@ export type Action = {
     detail: string;
 
     /** The icon beside the label. */
-    icon: IconBodies;
+    icon: IconDrawing;
 
     /** The key combination that runs the action, for actions that have one. */
     keybinding?: Shortcut;
@@ -269,7 +269,7 @@ export function matchActions(
 }
 
 /** The appearances the theme menu offers: each value, its label and its icon. */
-const themes: readonly (readonly [appearance: Appearance, label: string, icon: IconBodies])[] = [
+const themes: readonly (readonly [appearance: Appearance, label: string, icon: IconDrawing])[] = [
     ["light", "Light", sun],
     ["dark", "Dark", moon],
     ["system", "System", monitor],
@@ -280,7 +280,7 @@ function rootAction(
     id: string,
     label: string,
     detail: string,
-    icon: IconBodies,
+    icon: IconDrawing,
     effect: ActionEffect,
 ): Action {
     return {
@@ -300,7 +300,7 @@ function rootAction(
 function menuAction(
     id: string,
     label: string,
-    icon: IconBodies,
+    icon: IconDrawing,
     menu: Menu,
     group: string,
 ): Action {
@@ -323,7 +323,7 @@ function submenuAction(
     id: string,
     label: string,
     detail: string,
-    icon: IconBodies,
+    icon: IconDrawing,
     effect: ActionEffect,
 ): Action {
     return {
