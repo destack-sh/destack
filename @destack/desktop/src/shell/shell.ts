@@ -4,25 +4,29 @@ import { DesktopError } from "../error/index.ts";
 
 /** The native shell on the other end of the host's private pipes: commands out, events in. */
 export class Shell {
-    /** Write one line to the shell. */
-    readonly #write: (line: string) => Promise<void>;
+    /** Write one command to the shell. */
+    readonly #write: (command: Command) => Promise<void>;
     /** The stream of the shell's event lines. */
     readonly #input: ReadableStream<Uint8Array>;
 
-    /** Talk to the shell through a line writer and an event stream. */
-    constructor(write: (line: string) => Promise<void>, input: ReadableStream<Uint8Array>) {
+    /** Talk to the shell through a command writer and an event stream. */
+    constructor(write: (command: Command) => Promise<void>, input: ReadableStream<Uint8Array>) {
         this.#write = write;
         this.#input = input;
     }
 
     /** Talk to the shell over a process's standard output and input, its private pipes. */
     static of(running: Environment<"process">["process"]): Shell {
-        return new Shell((line) => running.stdout.write(line), running.stdin.readable);
+        // write each command as one line of the pipe the shell reads, which refuses any other line
+        return new Shell(
+            (command) => running.stdout.write(`${JSON.stringify(command)}\n`),
+            running.stdin.readable,
+        );
     }
 
-    /** Send one command as one line of the pipe the shell reads, which refuses any other line. */
+    /** Send one command to the shell. */
     send(command: Command): Promise<void> {
-        return this.#write(`${JSON.stringify(command)}\n`);
+        return this.#write(command);
     }
 
     /** Read the shell's events until it closes the pipe, refusing a line that is no event. */
