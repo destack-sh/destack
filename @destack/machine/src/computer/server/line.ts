@@ -54,6 +54,9 @@ export type CommandLineRunner = (
     environment: CommandLineHost,
 ) => Promise<number>;
 
+/** The bytes of events a command line queues for a client that reads slowly: 16 reads of 64 KiB. */
+const QUEUED_BYTES = 1 << 20;
+
 /** The loopback path the owner's command lines run on the machine through. */
 export const COMMAND_PATH = "/.destack/command";
 
@@ -235,71 +238,118 @@ export class CommandLineServer {
 
     /** Run a command line, streaming its events as JSON lines until it exits. */
     #start(call: CommandLineCall): Response {
-        // NOTE #Security: run as the device's current login, as the owner is the one loopback client;
-        //  a computer serving several people needs the call to name its login
-        const encoder = new TextEncoder();
-        let process: CommandLineProcess | undefined;
-        let clientFiles: CommandLineFiles | undefined;
-        const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
-            start: async (controller) => {
-                // send each event as one JSON line, keeping the command for its input
-                const send = (event: CommandLineEvent) =>
-                    controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
-                process = new CommandLineProcess(this.environment.process, call, send);
-                clientFiles = new CommandLineFiles(send);
-                this.#running.set(call.id, { process, files: clientFiles });
-
-                // run it with the client's process, opener and files
-                const opener = { openUrl: async (url: string) => send({ kind: "open", url }) };
-                const environment = { ...this.environment, process, opener, clientFiles };
-                try {
-                    const code = await this.run(
-                        call.words,
-                        () => Promise.resolve(this.device),
-                        environment,
-                    );
-                    send({ kind: "exit", code });
-                    controller.close();
-                }
-                // fail the stream once the runner itself fails
-                catch (error) {
-                    controller.error(error);
-                }
-                // forget it once it ended
-                finally {
-                    this.#running.delete(call.id);
-                }
-            },
-            // interrupt the command once its client left, as Ctrl-C does, and fail its questions
-            cancel: () => {
-                process?.signal("SIGINT");
-                clientFiles?.cancel();
-            },
+        // interrupt the command once its client left, as Ctrl-C does, and fail its questions
+        const events = new CommandLineEvents(() => {
+            process.signal("SIGINT");
+            clientFiles.cancel();
         });
+        const process = new CommandLineProcess(this.environment.process, call, events);
+        const clientFiles = new CommandLineFiles(events);
+        this.#running.set(call.id, { process, files: clientFiles });
 
-        return new Response(body, { headers: { "content-type": JsonLines.type } });
+        // NOTE #Security: run it with the client's process, opener and files as the device's current login,
+        //  as the owner is the one loopback client; a computer serving several people needs the call to name its login
+        const opener = { openUrl: async (url: string) => events.send({ kind: "open", url }) };
+        const environment = { ...this.environment, process, opener, clientFiles };
+        void this.run(call.words, () => Promise.resolve(this.device), environment)
+            .then((code) => {
+                events.send({ kind: "exit", code });
+                events.close();
+            })
+            // fail the stream once the runner itself fails
+            .catch((error: unknown) => events.error(error))
+            // forget it once it ended
+            .finally(() => this.#running.delete(call.id));
+
+        return new Response(events.readable, { headers: { "content-type": JsonLines.type } });
+    }
+}
+
+/** A command line's events to its client as JSON lines, holding writers while it lags. */
+export class CommandLineEvents {
+    /** The JSON lines the client reads. */
+    readonly readable: ReadableStream<Uint8Array<ArrayBuffer>>;
+    /** The controller of the lines. */
+    readonly #controller: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>;
+    /** The encoder of each line. */
+    readonly #encoder = new TextEncoder();
+    /** The wait for the client to read, absent while none waits. */
+    #reading: PromiseWithResolvers<void> | undefined;
+    /** Whether the client left. */
+    #isCancelled = false;
+
+    /** Stream events to a client, calling back once it leaves. */
+    constructor(cancel: () => void) {
+        // queue up to a bounded number of bytes, resuming a waiting writer once the client reads
+        let opened: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>> | undefined;
+        this.readable = new ReadableStream<Uint8Array<ArrayBuffer>>(
+            {
+                start: (controller) => void (opened = controller),
+                pull: () => this.#reading?.resolve(),
+                cancel: () => {
+                    this.#isCancelled = true;
+                    this.#reading?.resolve();
+                    cancel();
+                },
+            },
+            new ByteLengthQueuingStrategy({ highWaterMark: QUEUED_BYTES }),
+        );
+        this.#controller = present(opened, "the events' controller");
+    }
+
+    /** Send an event as one JSON line, unless the client left, which reads no more. */
+    send(event: CommandLineEvent): void {
+        if (!this.#isCancelled) {
+            this.#controller.enqueue(this.#encoder.encode(`${JSON.stringify(event)}\n`));
+        }
+    }
+
+    /** Wait until the client read the queue below its bytes, failing once it left. */
+    async ready(): Promise<void> {
+        // wait for each read while the queue stays full
+        while (!this.#isCancelled && (this.#controller.desiredSize ?? 0) <= 0) {
+            this.#reading = Promise.withResolvers();
+            await this.#reading.promise;
+        }
+
+        // refuse writing for a client that left
+        if (this.#isCancelled) {
+            throw MachineError.of("COMMAND_BROKEN", "command line is broken: its client left");
+        }
+    }
+
+    /** End the events, unless the client left, which ended them. */
+    close(): void {
+        if (!this.#isCancelled) {
+            this.#controller.close();
+        }
+    }
+
+    /** Fail the events. */
+    error(error: unknown): void {
+        this.#controller.error(error);
     }
 }
 
 /** The files of a command line's client, asked about through its event stream. */
 export class CommandLineFiles implements ClientFiles {
-    /** Send an event to the client. */
-    readonly #send: (event: CommandLineEvent) => void;
+    /** The events to the client. */
+    readonly #events: CommandLineEvents;
     /** The questions waiting for the client's answer, by their number. */
     readonly #waiting = new Map<number, PromiseWithResolvers<CommandLineAnswer>>();
     /** The number of the next question. */
     #next = 0;
 
     /** Ask a client about its files through its event stream. */
-    constructor(send: (event: CommandLineEvent) => void) {
-        this.#send = send;
+    constructor(events: CommandLineEvents) {
+        this.#events = events;
     }
 
     /** Read a path's status on the client. */
     readonly stat: ClientFiles["stat"] = async (path) => {
         // ask for the status, refusing an answer of another kind
         const { request, answered } = this.#ask();
-        this.#send({ kind: "stat", request, path });
+        this.#events.send({ kind: "stat", request, path });
         const answer = await answered;
         if (answer.kind !== "stat") {
             throw CommandLineFiles.#refusal(answer, "stat");
@@ -312,7 +362,7 @@ export class CommandLineFiles implements ClientFiles {
     readonly read: ClientFiles["read"] = async (path, start, end) => {
         // ask for the bytes, refusing an answer of another kind
         const { request, answered } = this.#ask();
-        this.#send({ kind: "read", request, path, start, end });
+        this.#events.send({ kind: "read", request, path, start, end });
         const answer = await answered;
         if (answer.kind !== "read") {
             throw CommandLineFiles.#refusal(answer, "read");
@@ -323,15 +373,14 @@ export class CommandLineFiles implements ClientFiles {
 
     /** Save bytes at a path on the client, sending them as they arrive, then their end. */
     readonly save: ClientFiles["save"] = async (path, body, isNew) => {
-        // announce the file, then send its bytes and an empty chunk
-        // TODO #Performance: the event stream buffers the chunks a slow client has not read yet,
-        //  so a large file waits in memory; pull chunks as the client reads instead
+        // announce the file, then send its bytes as the client reads them, and an empty chunk
         const { request, answered } = this.#ask();
-        this.#send({ kind: "save", request, path, isNew });
+        this.#events.send({ kind: "save", request, path, isNew });
         for await (const chunk of body) {
-            this.#send({ kind: "chunk", request, bytes: chunk.toBase64() });
+            await this.#events.ready();
+            this.#events.send({ kind: "chunk", request, bytes: chunk.toBase64() });
         }
-        this.#send({ kind: "chunk", request, bytes: "" });
+        this.#events.send({ kind: "chunk", request, bytes: "" });
 
         // wait until the client saved it whole
         const answer = await answered;
@@ -427,7 +476,7 @@ export class CommandLineProcess implements Process {
     exitCode: number | undefined;
 
     /** Run a client's command line in the machine's process. */
-    constructor(source: Process, call: CommandLineCall, send: (event: CommandLineEvent) => void) {
+    constructor(source: Process, call: CommandLineCall, events: CommandLineEvents) {
         // take the call
         this.source = source;
         this.call = call;
@@ -450,13 +499,13 @@ export class CommandLineProcess implements Process {
                         "terminal is required: the client's input is a pipe",
                     );
                 }
-                send({ kind: "raw", isRaw });
+                events.send({ kind: "raw", isRaw });
             },
         };
 
         // write to the client's outputs as its terminal is
-        this.stdout = new CommandLineOutput("stdout", terminal.isOutput, terminal, send);
-        this.stderr = new CommandLineOutput("stderr", terminal.isError, terminal, send);
+        this.stdout = new CommandLineOutput("stdout", terminal.isOutput, terminal, events);
+        this.stderr = new CommandLineOutput("stderr", terminal.isError, terminal, events);
     }
 
     /** The words after the program's name. */
@@ -590,8 +639,8 @@ export class CommandLineProcess implements Process {
 export class CommandLineOutput implements Output {
     /** The stream it writes. */
     readonly stream: "stdout" | "stderr";
-    /** Send an event to the command's client. */
-    readonly #send: (event: CommandLineEvent) => void;
+    /** The events to the command's client. */
+    readonly #events: CommandLineEvents;
     /** The decoder of written bytes, which keeps a character split across writes. */
     readonly #decoder = new TextDecoder();
     /** Whether the client's stream is a terminal. */
@@ -606,11 +655,11 @@ export class CommandLineOutput implements Output {
         stream: "stdout" | "stderr",
         isTerminal: boolean,
         terminal: CommandLineTerminal,
-        send: (event: CommandLineEvent) => void,
+        events: CommandLineEvents,
     ) {
         // take the stream and its terminal's size
         this.stream = stream;
-        this.#send = send;
+        this.#events = events;
         this.isTerminal = isTerminal;
         this.columns = isTerminal ? (terminal.columns ?? undefined) : undefined;
         this.rows = isTerminal ? (terminal.rows ?? undefined) : undefined;
@@ -622,14 +671,14 @@ export class CommandLineOutput implements Output {
         const text =
             typeof chunk === "string" ? chunk : this.#decoder.decode(chunk, { stream: true });
         if (text.length > 0) {
-            this.#send({ kind: "output", stream: this.stream, text });
+            this.#events.send({ kind: "output", stream: this.stream, text });
         }
     };
 
-    /** Write text or bytes, settling at once. */
+    /** Write text or bytes, settling once the client read the queue below its bytes. */
     readonly write: Output["write"] = (chunk) => {
         this.writeSync(chunk);
 
-        return Promise.resolve();
+        return this.#events.ready();
     };
 }
