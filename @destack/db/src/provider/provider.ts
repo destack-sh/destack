@@ -5,13 +5,12 @@ import type { DatabaseConnection } from "../database/connection.ts";
 import type { Table } from "../table/table.ts";
 import type { DatabaseSchema } from "../declare/database.ts";
 
-/** Where a backend stores databases: creating, migrating, opening, copying and destroying them. */
+/** Where a backend stores databases: creating, migrating, opening and destroying them. */
 export interface DatabaseHost
     extends
         Provisioner<typeof DatabaseKind>,
         Reconciler<typeof DatabaseKind>,
-        Opener<typeof DatabaseKind, DatabaseHandle>,
-        Snapshotter<typeof DatabaseKind> {
+        Opener<typeof DatabaseKind, DatabaseHandle> {
     /** The provider code of the backend, such as `sqlite`. */
     readonly provider: string;
     /** Resolve a reference to where a workload on this host reaches a local database file. */
@@ -19,7 +18,8 @@ export interface DatabaseHost
 }
 
 /** A host keeping many databases by reference, as SQLite files or a cluster's schemas. */
-export interface DatabaseCluster extends DatabaseHost, AsyncDisposable {
+export interface DatabaseCluster
+    extends DatabaseHost, Snapshotter<typeof DatabaseKind>, AsyncDisposable {
     /** Name the database of an identifier in a scope. */
     readonly reference: (scope: string, id: string) => string;
     /** Create an empty database unless it exists. */
@@ -37,17 +37,16 @@ export interface DatabaseCluster extends DatabaseHost, AsyncDisposable {
     readonly scopes: (prefix: string) => Promise<string[]>;
 }
 
-/** A database provider: provisioning, migrating, opening and snapshotting one host's databases. */
+/** A database provider: provisioning, migrating and opening one host's databases. */
 export type DatabaseProvider<Object> = Provider<typeof DatabaseKind, Object, DatabaseHandle> & {
     readonly provision: Provisioner<typeof DatabaseKind>;
     readonly reconcile: Reconciler<typeof DatabaseKind>;
     readonly open: Opener<typeof DatabaseKind, DatabaseHandle>;
-    readonly snapshot: Snapshotter<typeof DatabaseKind>;
 };
 
-/** Provide a host's databases under its provider code, as an object, copied where stored. */
+/** Provide a host's databases under its provider code, as an object, copied where it copies. */
 export function databaseProvider<Object>(
-    host: DatabaseHost,
+    host: DatabaseHost | (DatabaseHost & Snapshotter<typeof DatabaseKind>),
     object: Object,
 ): DatabaseProvider<Object> {
     return {
@@ -57,7 +56,7 @@ export function databaseProvider<Object>(
         provision: host,
         reconcile: host,
         open: host,
-        snapshot: host,
+        ...("snapshot" in host ? { snapshot: host } : {}),
         ...(host.resolve === undefined ? {} : { resolve: host.resolve }),
     };
 }
