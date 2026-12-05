@@ -1301,12 +1301,12 @@ test("create and trash in bulk efficiently", async () => {
     };
 
     // spend a few statements per batch of rows and one attributing the transaction,
-    //  PostgreSQL assigning its transaction identity and reading the head at the start of back-to-back calls
-    const extra = TestDatabase.target() === "postgresql" ? 2 : 0;
+    //  PostgreSQL assigning its transaction identity and reading the head, which a SQLite file's data version spares
+    const extra = TestDatabase.target() === "postgresql" ? 3 : 0;
     expect(statements).toEqual({
-        createOne: 8 + extra,
-        createThousand: 8 + extra,
-        trashThousand: 10 + extra,
+        createOne: 7 + extra,
+        createThousand: 7 + extra,
+        trashThousand: 9 + extra,
     });
 });
 
