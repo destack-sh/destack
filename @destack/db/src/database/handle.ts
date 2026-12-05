@@ -62,6 +62,8 @@ type Connect = (
 
 /** Plan, apply and open a host's databases. */
 export const DatabaseHandle = {
+    // TODO #Performance: plan and apply open a connection each, about 22 opens at 5 ms per join;
+    //  a provider session holding one connection across a pass would remove them
     /** Diff the applied state of a resource's tables against its desired states. */
     async plan(
         connect: Connect,
