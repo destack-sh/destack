@@ -30,6 +30,7 @@ import {
     definePackage,
     PackageMount,
     PART_BYTES,
+    ObjectFile,
     ObjectFilePart,
     EDITION_HEADER,
     VERSION_HEADER,
@@ -1390,8 +1391,9 @@ test("serve the tasks board's calls", async () => {
     const unshared = (await visitor.list(task)).map((row) => row["title"]);
 
     // send two parts of a photo from the page, and create a task with it
+    const mounted = `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(installation.packageId)}`;
     const files = new ObjectFileClient({
-        url: `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(installation.packageId)}`,
+        url: mounted,
         fetch: page.fetch,
         environment,
     });
@@ -1402,7 +1404,7 @@ test("serve the tasks board's calls", async () => {
 
     // show a range across its parts as an image of the page does, and refuse another site
     const reference = task.reference(home.spaceId, ride.id);
-    const photoAddress = files.address(reference, "photo");
+    const photoAddress = ObjectFile.address(mounted, reference, "photo");
     const range = { range: `bytes=${PART_BYTES - 4}-${PART_BYTES + 3}` };
     const shown = await page.fetch(new Request(photoAddress, { headers: range }));
     const foreignFile = await listener.fetch(
