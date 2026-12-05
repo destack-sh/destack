@@ -181,15 +181,17 @@ function recordedKey(description: ChangeDescription, source: "NEW" | "OLD"): str
 
 /** Encode a row image's recorded columns as a JSON object. */
 function recordedRow(description: ChangeDescription, source: "NEW" | "OLD"): string {
-    const recorded = description.columns.map(
-        (name) => `${literal(name)}, ${recordedValue(description, source, name)}`,
-    );
+    // build the first group within the argument limit as an object
+    const [first = [], ...rest] = chunks(description.columns, JSON_PAIR_LIMIT);
+    const value = (name: string) => recordedValue(description, source, name);
+    const pairs = first.map((name) => `${literal(name)}, ${value(name)}`);
 
-    return recorded.length
-        ? chunks(recorded, JSON_PAIR_LIMIT)
-              .map((chunk) => `json_object(${chunk.join(", ")})`)
-              .reduce((merged, next) => `json_patch(${merged}, ${next})`)
-        : "json_object()";
+    // insert each later group by path, keeping nulls, which a merge patch drops
+    return rest.reduce(
+        (merged, chunk) =>
+            `json_insert(${merged}, ${chunk.map((name) => `${literal(`$."${name.replaceAll('"', '\\"')}"`)}, ${value(name)}`).join(", ")})`,
+        `json_object(${pairs.join(", ")})`,
+    );
 }
 
 /** Encode each changed column's old value as a JSON object. */

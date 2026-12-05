@@ -4,7 +4,7 @@ import { sql } from "../sql/index.ts";
 import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "../test/database.ts";
-import { DatabaseError, eq, TABLE } from "../index.ts";
+import { DatabaseError, defineTable, eq, TABLE, text } from "../index.ts";
 import type { LogCursor } from "../database.ts";
 import { Change } from "./change.ts";
 import { LogPosition } from "./position.ts";
@@ -14,6 +14,20 @@ import { testSimulation, testSimulationOptions } from "@destack/test/world";
 
 /** Test against SQLite alone, as its files have data versions. */
 const onSqlite = testOn("sqlite");
+
+/** The value columns of the wide table, past the 63 pairs one SQLite JSON call takes. */
+const WIDE_COLUMNS = Array.from({ length: 71 }, (_, index) => `column${index}`);
+
+/** A logged table with more columns than one JSON call takes. */
+const wide = defineTable(
+    "wide",
+    {
+        id: text("id").primaryKey(),
+        scope: text("scope").notNull(),
+        ...Object.fromEntries(WIDE_COLUMNS.map((name) => [name, text(name)])),
+    },
+    { log: {} },
+);
 
 /** A reader of the notes. */
 function reader(name: string): LogCursor {
@@ -32,6 +46,31 @@ async function open(kind?: "memory" | "file", simulation: Simulation = testSimul
 
     return { storage, database: storage.database, clock: environment.clock, simulation };
 }
+
+test("log the nulls of a table wider than one JSON call takes", async () => {
+    const { database } = await open();
+    await database.migrate([...changeTables, wide]);
+
+    // insert a row with every column past the first 63 null but the last
+    const row = Object.fromEntries(
+        WIDE_COLUMNS.map((name, index) => [
+            name,
+            index === 70 ? "last" : index < 61 ? `${index}` : null,
+        ]),
+    );
+    await database.transaction((transaction) =>
+        transaction
+            .insert(wide)
+            .values({ id: "a", scope: "inbox", ...row })
+            .execute(),
+    );
+
+    // log the whole row image, nulls included
+    const { changes } = await database.log.read({ tables: [wide], after: 0 });
+    expect(changes.map((change) => Change.after(change))).toEqual([
+        { id: "a", scope: "inbox", ...row },
+    ]);
+});
 
 test("log in commit order", async () => {
     const { database, clock } = await open();
