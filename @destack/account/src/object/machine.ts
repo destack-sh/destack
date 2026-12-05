@@ -110,6 +110,18 @@ export const MachinePlatform = SelfMachine.pick({ platform: true, architecture: 
 /** The platform and architecture a self-hosted machine reports. */
 export type MachinePlatform = schema.Infer<typeof MachinePlatform>;
 
+/** An account's spaces on a machine, which stay on it. */
+export const MachineSpaces = schema.object({
+    /** The account the spaces belong to. */
+    account: schema.identifier("account"),
+    /** The space for what stays on the machine. */
+    local: schema.identifier("space"),
+    /** The space where development runs. */
+    sandbox: schema.identifier("space"),
+});
+/** An account's spaces on a machine. */
+export type MachineSpaces = schema.Infer<typeof MachineSpaces>;
+
 /** A runner identity spaces are placed on. */
 export const machine = defineObject(
     {
@@ -162,10 +174,8 @@ export const machine = defineObject(
             lastSeenAt: field.time().optional(),
 
             // its spaces, which stay on it
-            /** The machine's local space, for what stays on it, absent until provisioned. */
-            local: field.reference(principal.space).optional(),
-            /** The machine's sandbox space, where development runs, absent until provisioned. */
-            sandbox: field.reference(principal.space).optional(),
+            /** The spaces of each account the machine serves on its computer. */
+            spaces: field.json(schema.array(MachineSpaces)).default([]),
         },
         constraints: {
             scopeId: { kind: "unique", on: ["scope", "id"] },
@@ -203,7 +213,7 @@ export const machine = defineObject(
                 // the people of other accounts who operate and observe the machine
                 operator: { subjects: [account.members("member")], grantedBy: "share" },
                 // the accounts whose spaces and steps the machine hosts, every account for a shared pool
-                tenant: { subjects: [account.policy, account.all()], grantedBy: "share" },
+                tenant: { subjects: [account.policy, account.all()], grantedBy: "admit" },
                 self: { subjects: [principal.machine], grantedBy: null },
                 // NOTE #Security: every machine verifies every machine's keys, to check its peers in moves
                 peers: { subjects: [principal.machine.all()] },
@@ -230,6 +240,8 @@ export const machine = defineObject(
                 operate: union(relation("operator"), relation("self")),
                 // let the accounts it admits place their spaces and steps on it
                 host: relation("tenant"),
+                // NOTE #Security: let the machine admit everyone signed in on its computer, and managers anyone
+                admit: union(relation("self"), through("account", "manage")),
                 // let the machine record its own endpoint and tunnel
                 record: relation("self"),
                 relay: relation("self"),
@@ -250,7 +262,7 @@ export const machine = defineObject(
                 revoke: relation("self"),
                 update: none(),
                 leave: none(),
-                // let the account's managers share the machine with operators and tenants
+                // let the account's managers share the machine with operators
                 share: through("account", "manage"),
                 declare: none(),
                 rate: none(),
@@ -324,8 +336,21 @@ export const machine = defineObject(
                 host: MachinePlatform.nullable(),
             }),
         }),
-        /** Record the machine's local and sandbox spaces. */
-        provision: method.update("provision", { fields: ["local", "sandbox"] }),
+        /** Admit an account to place its spaces on the machine. */
+        admit: method.mutation({
+            title: t.context("action")`Admit`,
+            permission: "admit",
+            input: schema.object({
+                /** The account admitted. */
+                account: schema.identifier("account"),
+            }),
+        }),
+        /** Record an account's spaces on the machine, replacing those it recorded. */
+        provision: method.mutation({
+            title: t.context("action")`Provision`,
+            permission: "provision",
+            input: MachineSpaces,
+        }),
         rename: method.mutation({
             title: t.context("action")`Rename`,
             permission: "rename",
@@ -375,9 +400,9 @@ export type Machine = Omit<
 
 /** The checks and reads of machines that methods and the token endpoint route by. */
 export const Machine = {
-    /** List the machine's provisioned spaces: its local and its sandbox space. */
-    spaces(row: Pick<SelectRecord<typeof machine.table>, "local" | "sandbox">): string[] {
-        return [row.local, row.sandbox].flatMap((space) => (space === null ? [] : [space.id]));
+    /** List the machine's provisioned spaces: each account's local and sandbox space. */
+    spaces(row: Pick<SelectRecord<typeof machine.table>, "spaces">): string[] {
+        return row.spaces.flatMap((spaces) => [spaces.local, spaces.sandbox]);
     },
 
     /** Read the tenancy a machine runs an account's spaces at: shared, self or dedicated. */

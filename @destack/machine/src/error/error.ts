@@ -47,6 +47,7 @@ const machineError = defineErrorFamily({
         // required
         LAUNCH_TOKEN_REQUIRED: {},
         OBJECTS_REQUIRED: {},
+        SPACE_REQUIRED: {},
 
         // unauthenticated
         CONNECTION_UNAUTHENTICATED: {},

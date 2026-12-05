@@ -430,6 +430,48 @@ test("serve only while enrolled", async () => {
     });
 });
 
+test("provision each person's spaces on one machine", async () => {
+    const opened = await TestComputer.open();
+    const { machine } = opened;
+    const { owner, universe } = opened.world;
+    const client = opened.connect(machinePackage);
+    const target = { deviceId: opened.device.id, id: machine.id };
+
+    // enroll as the owner, then sign a second person in and provision theirs, twice
+    await opened.enroll(await opened.signIn(OWNER_EMAIL), owner.account);
+    const second = await opened.signIn("second@example.com");
+    await client.computer.provision({ ...target, login: second.id });
+    await client.computer.provision({ ...target, login: second.id });
+
+    // read the spaces the universe records on the machine, and where it placed them
+    const { database } = universe.storage;
+    const [recorded] = await database
+        .select({ spaces: accountObject.machine.table.spaces })
+        .from(accountObject.machine.table)
+        .where(eq(accountObject.machine.table.id, machine.id));
+    const spaces = present(recorded, "the machine's record").spaces;
+    const placed = await database
+        .select({
+            space: accountObject.placement.table.spaceId,
+            machine: accountObject.placement.table.machineId,
+        })
+        .from(accountObject.placement.table);
+    const machineOf = new Map(placed.map((row) => [row.space, row.machine]));
+
+    // keep one local and one sandbox space per person, each in their account on this machine
+    expect({
+        accounts: spaces.map((each) => each.account === owner.account),
+        machines: spaces.flatMap((each) =>
+            [each.local, each.sandbox].map((id) => machineOf.get(id)),
+        ),
+        captured: opened.captured(),
+    }).toEqual({
+        accounts: [true, false],
+        machines: [machine.id, machine.id, machine.id, machine.id],
+        captured: [],
+    });
+});
+
 test("drain the spaces before a revoke", async () => {
     const opened = await TestComputer.open();
     const { machine, device } = opened;

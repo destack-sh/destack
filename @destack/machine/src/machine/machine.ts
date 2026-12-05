@@ -936,6 +936,31 @@ export class Machine {
             });
     }
 
+    /** Read this machine as its account records it, as the machine. */
+    async record() {
+        const enrollment = await this.enrolled("reading its record");
+
+        return await this.#session(enrollment)
+            .client(accountPackage)
+            .machine.get({ scope: enrollment.accountId, id: this.id });
+    }
+
+    /** Admit an account to place its spaces on this machine, as the machine. */
+    async admit(account: Identifier<"account">): Promise<void> {
+        const enrollment = await this.enrolled("admitting an account");
+        await this.#session(enrollment)
+            .client(accountPackage)
+            .machine.admit({ accountId: enrollment.accountId, id: this.id, account });
+    }
+
+    /** Record an account's spaces on this machine, as the machine. */
+    async provision(spaces: accountObject.MachineSpaces): Promise<void> {
+        const enrollment = await this.enrolled("recording an account's spaces");
+        await this.#session(enrollment)
+            .client(accountPackage)
+            .machine.provision({ accountId: enrollment.accountId, id: this.id, ...spaces });
+    }
+
     /** Enroll this machine under an account as a self-hosted machine with a new key. */
     enroll(
         accounts: ObjectClient<ObjectsOf<typeof accountPackage>>,

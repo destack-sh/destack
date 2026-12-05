@@ -172,7 +172,7 @@ test("develop a checkout", async () => {
     // develop in the machine's sandbox, leaving the home without the package
     expect({
         codes: [developed.code, developed.error, removed.code, removed.error],
-        isSandbox: space === own.sandbox?.id && space !== home,
+        isSandbox: own.spaces.some((spaces) => spaces.sandbox === space) && space !== home,
         homed: homed.length,
         checkout,
     }).toEqual({

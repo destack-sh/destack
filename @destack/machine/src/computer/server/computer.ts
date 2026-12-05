@@ -1,6 +1,6 @@
 import type { Environment, OperatingSystem } from "@destack/environment";
 import { principal, StepUp, type TableMapping } from "@destack/access";
-import { assignment, placement, Platform } from "@destack/account/object";
+import { assignment, type MachineSpaces, placement, Platform } from "@destack/account/object";
 import { SPACE_NAME_LENGTH } from "@destack/account/address";
 import type { Session, UserIdentity } from "@destack/account/client";
 import {
@@ -401,6 +401,7 @@ export class ComputerServer {
                     prepare: (context) => this.#provision(context),
                     handle: async (context) => context.target,
                 },
+                spaces: (call) => this.#spaces(call.input.login),
                 revoke: {
                     prepare: async (context) => {
                         // require a valid enrollment
@@ -468,10 +469,10 @@ export class ComputerServer {
         );
     }
 
-    /** Create the machine's local and sandbox spaces as the person, keeping those it has. */
+    /** Admit the person's account and take its local and sandbox spaces, creating missing ones. */
     async #provision(
         context: MethodContextOf<typeof computer, "provision", unknown>,
-    ): Promise<{ readonly local: Identifier<"space">; readonly sandbox: Identifier<"space"> }> {
+    ): Promise<MachineSpaces> {
         // refuse an unenrolled machine, and wait until the machine serves to place spaces on it
         const { target, input } = context;
         const { enrollment } = target;
@@ -480,48 +481,52 @@ export class ComputerServer {
         }
         await this.machine.health.waitUp(context.environment.clock.timeout(SERVE_MILLISECONDS));
 
-        // read the machine as its account records it
-        const accounts = (await this.session(input.login)).client(accountPackage);
-        const scope = enrollment.accountId;
-        const machine = await accounts.machine.get({ scope, id: this.machine.id });
+        // admit the person's account, and read the spaces the machine records for it
+        const session = await this.session(input.login);
+        const personal = await session.personal(session.credential.userId);
+        await this.machine.admit(personal.id);
+        const machine = await this.machine.record();
+        const recorded = machine.spaces.find((spaces) => spaces.account === personal.id);
 
-        // take each of its spaces, creating a missing one
-        const local = await this.#space(accounts, scope, machine.name, machine.local, "local");
-        const sandbox = await this.#space(
-            accounts,
-            scope,
-            machine.name,
-            machine.sandbox,
-            "sandbox",
-        );
-
-        // record them once it lacked one
-        if (machine.local === null || machine.sandbox === null) {
-            await accounts.machine.provision({
-                accountId: scope,
-                id: this.machine.id,
-                local: principal.space.reference(Scope.universe.id, local),
-                sandbox: principal.space.reference(Scope.universe.id, sandbox),
-            });
+        // keep the person's spaces, else create and record them
+        if (recorded !== undefined) {
+            return recorded;
         }
+        const accounts = session.client(accountPackage);
+        const spaces = {
+            account: personal.id,
+            local: await this.#space(accounts, personal.id, machine.name, "local"),
+            sandbox: await this.#space(accounts, personal.id, machine.name, "sandbox"),
+        };
+        await this.machine.provision(spaces);
 
-        return { local, sandbox };
+        return spaces;
     }
 
-    /** Take a space of the machine, creating a missing one on it in its account, named after it. */
+    /** Read a signed-in person's spaces as the machine records them, refusing a person without. */
+    async #spaces(login: Identifier<"login">): Promise<MachineSpaces> {
+        // find the person's account among the machine's spaces
+        const session = await this.session(login);
+        const personal = await session.personal(session.credential.userId);
+        const machine = await this.machine.record();
+        const spaces = machine.spaces.find((each) => each.account === personal.id);
+        if (spaces === undefined) {
+            throw MachineError.of(
+                "SPACE_REQUIRED",
+                "sandbox of this computer is required: sign in on it to provision your spaces",
+            );
+        }
+
+        return spaces;
+    }
+
+    /** Create a space of the person on the machine, in their account, named after the machine. */
     async #space(
         accounts: ObjectClient<ObjectsOf<typeof accountPackage>>,
         accountId: Identifier<"account">,
         machine: string,
-        space: { readonly id: string } | null,
         suffix: string,
     ): Promise<Identifier<"space">> {
-        // keep the space it has
-        if (space !== null) {
-            return schema.identifier("space").parse(space.id);
-        }
-
-        // create one on it, named after it
         const created = await accounts.space.create({
             accountId,
             name: ComputerServer.#spaceName(machine, suffix),

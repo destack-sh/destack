@@ -1,7 +1,7 @@
 import { contained, principal } from "@destack/access";
 import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
 import { PlacementEndpoint } from "@destack/account/object";
-import { MachineName } from "@destack/account/object";
+import { MachineName, MachineSpaces } from "@destack/account/object";
 import { defineObject, device, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { TUNNEL_STATUSES } from "@destack/tunnel";
@@ -78,20 +78,15 @@ export const computer = defineObject(
             }),
             prepared: MachineEnrollment,
         }),
-        /** Provision the machine's local and sandbox spaces, keeping those it has. */
+        /** Provision the person's local and sandbox spaces on the machine, keeping theirs. */
         provision: method.mutation({
             title: t.context("action")`Provision`,
             permission: "enroll",
             input: schema.object({
-                /** The signed-in person the spaces are created as. */
+                /** The signed-in person whose spaces they are. */
                 login: schema.identifier("login"),
             }),
-            prepared: schema.object({
-                /** The machine's local space. */
-                local: schema.identifier("space"),
-                /** The machine's sandbox space. */
-                sandbox: schema.identifier("space"),
-            }),
+            prepared: MachineSpaces,
         }),
         revoke: method.mutation({
             title: t.context("action")`Revoke`,
@@ -108,6 +103,16 @@ export const computer = defineObject(
                 space: schema.union([schema.identifier("space"), SpaceAddress]),
             }),
             output: PlacementEndpoint,
+        }),
+        /** Read a signed-in person's spaces on the machine, refusing a person without them. */
+        spaces: method.query({
+            title: t.context("action")`Spaces`,
+            permission: "read",
+            input: schema.object({
+                /** The signed-in person whose spaces they are. */
+                login: schema.identifier("login"),
+            }),
+            output: MachineSpaces,
         }),
         /** Stop the machine process once the answer is sent. */
         stop: method.mutation({ title: t.context("action")`Stop`, permission: "stop" }),
