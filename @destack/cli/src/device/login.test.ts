@@ -9,7 +9,7 @@ const EMAIL = "ada@example.test";
 /** A terminal's environment with some environment variables, in UTC and US English. */
 function environment(variables: Readonly<Record<string, string>> = {}) {
     return {
-        process: TerminalFixture.process(variables, testHost().scheduler),
+        process: TerminalFixture.process(variables, testHost()),
         timeZone: "UTC",
         locale: "en-US",
     };

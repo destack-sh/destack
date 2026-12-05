@@ -7,7 +7,7 @@ import { Terminal } from "./terminal.ts";
 /** Open a terminal over a process, a person's or a program's, with colour or without. */
 function open(isTerminal: boolean, variables: Readonly<Record<string, string>> = {}): Terminal {
     const input = isTerminal ? { terminal: TerminalSize.VT100 } : {};
-    const running = TerminalFixture.process(variables, testHost().scheduler, input);
+    const running = TerminalFixture.process(variables, testHost(), input);
 
     return new Terminal(running, { timeZone: "UTC", locale: "en-US" });
 }

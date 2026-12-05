@@ -16,7 +16,7 @@ import { Installation, installation } from "@destack/installation/object";
 import { type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import { onTestFinished } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
-import type { Scheduler, TerminalSize } from "@destack/environment";
+import type { Environment, TerminalSize } from "@destack/environment";
 import { type Simulation, SimulatedProcess } from "@destack/environment/simulation";
 import { CommandLine } from "../command/line.ts";
 import { CommandContext } from "../command/context.ts";
@@ -163,7 +163,7 @@ export class TerminalFixture {
     /** Open a terminal without colour of a size, else a program's pipe. */
     static terminal(size?: TerminalSize): Terminal {
         const input = size === undefined ? {} : { terminal: size };
-        const running = TerminalFixture.process({ NO_COLOR: "1" }, testHost().scheduler, input);
+        const running = TerminalFixture.process({ NO_COLOR: "1" }, testHost(), input);
 
         return new Terminal(running, { timeZone: "UTC", locale: "en-US" });
     }
@@ -171,7 +171,7 @@ export class TerminalFixture {
     /** Make a terminal's process with only some environment variables, writing into its chunks. */
     static process(
         variables: Readonly<Record<string, string>>,
-        scheduler: Scheduler,
+        node: Pick<Environment, "scheduler" | "clock">,
         input: TerminalInput = {},
     ): SimulatedProcess {
         return new SimulatedProcess(
@@ -190,7 +190,7 @@ export class TerminalFixture {
                 script: "destack.js",
                 runtime: { revision: "0".repeat(40), isStandalone: false },
             },
-            scheduler,
+            node,
             testSimulationOptions().runtime,
         );
     }
@@ -269,7 +269,7 @@ export class TerminalFixture {
         // run on the terminal's node with a process of the terminal's variables
         const { simulation } = this.computer.world;
         const node = simulation.environment(TERMINAL_NODE);
-        const process = TerminalFixture.process(this.#variables, node.scheduler);
+        const process = TerminalFixture.process(this.#variables, node);
 
         return new CommandContext(async () => this.device, space, { ...node, process });
     }
@@ -307,7 +307,7 @@ export class TerminalFixture {
     static async printed(words: readonly string[], input: TerminalInput = {}): Promise<Printed> {
         // run the command line in a world of its own, refusing to open a device
         const node = testSimulation().environment(TERMINAL_NODE);
-        const running = TerminalFixture.process({}, node.scheduler, input);
+        const running = TerminalFixture.process({}, node, input);
         const code = await CommandLine.run(
             words,
             () => Promise.reject(new TypeError(`'${words.join(" ")}' opened the device`)),
@@ -331,7 +331,7 @@ export class TerminalFixture {
         // run the command line on the terminal's node through the computer's client device
         const { simulation } = this.computer.world;
         const node = simulation.environment(TERMINAL_NODE);
-        const process = TerminalFixture.process(this.#variables, node.scheduler, input);
+        const process = TerminalFixture.process(this.#variables, node, input);
         const ended = CommandLine.run(words, async () => this.device, { ...node, process });
 
         return new TerminalJob(process, simulation, ended);
