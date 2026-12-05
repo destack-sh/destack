@@ -39,7 +39,7 @@ import { implementPackage, ObjectStore } from "./index.ts";
 import { spaceId } from "../../tests/fixture/device.ts";
 import { argument, plural, t } from "@destack/locale";
 import { TestRemote } from "../test/publisher.ts";
-import { PackageVersion } from "@destack/package";
+import { PackageVersion, Distribution } from "@destack/package";
 import { Authorizer } from "@destack/access/authorizer";
 import { Health } from "./health.ts";
 import { Procedure } from "../procedure/index.ts";
@@ -405,7 +405,8 @@ test("act by installation delegation", async () => {
                 throw new TypeError("the fixture streams no replicas");
             },
         }),
-        distribution: BuildLayer.empty(),
+        distribution: new Distribution([], new Set()),
+        layer: BuildLayer.empty(),
         settings: {},
         capabilities: ["push"],
         keys: await testKeys(world),

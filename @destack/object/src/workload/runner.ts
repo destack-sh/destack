@@ -1,5 +1,5 @@
 import { present } from "@destack/schema";
-import { OriginPath } from "@destack/package";
+import { OriginPath, Distribution } from "@destack/package";
 import { CallFrame } from "../replica/frame.ts";
 import { Caller } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
@@ -279,7 +279,8 @@ export class WorkloadRunner implements AsyncDisposable {
             scope: start.scope,
             ...(start.partition === undefined ? {} : { partition: start.partition }),
             build,
-            distribution: BuildLayer.empty(),
+            distribution: new Distribution([], new Set()),
+            layer: BuildLayer.empty(),
             settings: start.settings,
             capabilities: start.capabilities,
             resources,

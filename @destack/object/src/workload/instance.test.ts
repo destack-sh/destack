@@ -8,7 +8,7 @@ import { TestDatabase } from "@destack/db/test";
 import { expect, onTestFinished, test } from "@destack/test";
 import { defineWorkload, type ServerContext } from "./workload.ts";
 import { WorkloadInstance } from "./instance.ts";
-import { PackageVersion } from "@destack/package";
+import { PackageVersion, Distribution } from "@destack/package";
 import { Package } from "../declare/index.ts";
 import { hosting, authenticateByName } from "../test/fixture.ts";
 import { testCallKey } from "../test/context.ts";
@@ -70,7 +70,8 @@ const serverIn = async (world: Environment): Promise<ServerContext> => ({
     scope: "space-01996ab0-0000-7000-8000-000000000001",
     build: await MemoryBuild.write(new Map(), { role: "app", package: first }, world.crypto),
     environment: world,
-    distribution: BuildLayer.empty(),
+    distribution: new Distribution([], new Set()),
+    layer: BuildLayer.empty(),
     settings: {},
     capabilities: [],
     resources: new ResourceContext(),

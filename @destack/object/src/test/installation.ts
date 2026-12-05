@@ -1,3 +1,4 @@
+import { Distribution } from "@destack/package";
 import { BuildLayer } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import type { Deriver } from "@destack/identity";
@@ -43,7 +44,8 @@ export async function testServerContext(
             { role: "app", package: owner },
             environment.crypto,
         ),
-        distribution: BuildLayer.empty(),
+        distribution: new Distribution([], new Set()),
+        layer: BuildLayer.empty(),
         settings: {},
         capabilities: [],
         resources: new ResourceContext(),

@@ -14,6 +14,7 @@ import type { DatabaseSchema, Table } from "@destack/db";
 import type { Identifier, JsonValue } from "@destack/schema";
 import type { ObjectRemote } from "../replica/remote.ts";
 import type { Declaration } from "@destack/package/declare";
+import type { Distribution } from "@destack/package";
 import {
     type BuildLayer,
     type BuildReader,
@@ -131,8 +132,10 @@ export interface ServerContext {
     readonly partition?: string;
     /** The build the installation's deployment runs. */
     readonly build: BuildReader;
-    /** The builds of the host's distribution, which the installation's stores read in place. */
-    readonly distribution: BuildLayer;
+    /** The releases the host ships, which its builtins serve without a push. */
+    readonly distribution: Distribution;
+    /** The builds the host has on disk, which the installation's stores read in place. */
+    readonly layer: BuildLayer;
     /** The installation's resolved value of each setting its package declares. */
     readonly settings: Readonly<Record<string, JsonValue>>;
     /** The package's capabilities the installation runs with: required and allowed ones. */

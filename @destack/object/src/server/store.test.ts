@@ -35,7 +35,7 @@ import { Failure } from "@destack/error";
 import { principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { type Identifier, nth, schema, present, type JsonValue } from "@destack/schema";
-import { graph, PackageVersion } from "@destack/package";
+import { graph, PackageVersion, Distribution } from "@destack/package";
 import { OBJECT_KIND, PACKAGE_KIND, type PackageIdentity, defineMount } from "@destack/object";
 import { describePackage } from "@destack/object/inspect";
 import { testCallKey, testServerContext, testKeys } from "@destack/object/test";
@@ -1232,7 +1232,8 @@ async function serveInstalledNotes(world: Environment) {
                 throw new TypeError("the fixture streams no replicas");
             },
         }),
-        distribution: BuildLayer.empty(),
+        distribution: new Distribution([], new Set()),
+        layer: BuildLayer.empty(),
         settings: {},
         capabilities: [],
         keys: await testKeys(world),
