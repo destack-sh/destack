@@ -15,7 +15,7 @@ import {
     DurableObjectMeasurement,
 } from "@destack/db/cloudflare";
 import { PartitionName } from "./runtime/index.ts";
-import { type ContentStore, Plan, type ResourceRecord } from "@destack/resource";
+import { type ContentStore, Plan, type ResourceRecord, type Snapshotter } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { Bearer } from "@destack/access/token";
 import { InstallationError } from "@destack/installation/error";
@@ -31,7 +31,9 @@ export const CACHE_NAMESPACE = "cache";
 const COPY_TOKEN_BYTES = 32;
 
 /** The databases a cloud machine stores for a space. */
-export class DurableObjectSpaceDatabaseHost implements DatabaseHost {
+export class DurableObjectSpaceDatabaseHost
+    implements DatabaseHost, Snapshotter<typeof DatabaseKind>
+{
     /** The provider code of databases in Durable Objects. */
     readonly provider = DURABLE_OBJECT_PROVIDER;
     /** Whether provisioning creates nothing outside the store, false as it creates the database. */
@@ -156,7 +158,7 @@ export class DurableObjectSpaceDatabaseHost implements DatabaseHost {
     }
 
     /** Restore a copy from a store into a database in its object. */
-    async restore(...copy: Parameters<DatabaseHost["restore"]>): Promise<void> {
+    async restore(...copy: Parameters<Snapshotter<typeof DatabaseKind>["restore"]>): Promise<void> {
         // restore the space's own database here
         const [record, desired, digest, store, recipient, base] = copy;
         const object = await this.#object(record);
