@@ -1,7 +1,7 @@
 import { Installation, installation, bucket, database } from "@destack/installation/object";
 import { Subscription } from "@destack/object/client";
 import { principal } from "@destack/access";
-import { approval, type Progress, type Resource, RESOURCE_WAITING, Status } from "@destack/object";
+import { approval, type Progress, type Standing } from "@destack/object";
 import { Plan, type Risk, type StepKind } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import objectPackage from "@destack/object/package";
@@ -68,21 +68,15 @@ export class InstallationStatus {
         | "name"
         | "scope"
         | "generation"
-        | "syncedGeneration"
-        | "observedGeneration"
-        | "reason"
-        | "message"
+        | "conditions"
         | "targetRevision"
         | "appliedRevision"
         | "servedRevision"
     >;
     /** The version the installation runs, in words. */
     readonly version: string;
-    /** The resources the installation manages or owns. */
-    readonly resources: readonly Pick<
-        Resource,
-        "name" | "generation" | "syncedGeneration" | "observedGeneration" | "reason" | "message"
-    >[];
+    /** The resources the installation manages or owns, with what keeps each from current. */
+    readonly resources: readonly { readonly name: string; readonly cause: Standing | null }[];
     /** The plan the installation waits on with its digest, absent unless it awaits approval. */
     readonly waiting: Waiting | undefined;
 
@@ -109,12 +103,12 @@ export class InstallationStatus {
     render(terminal: Terminal): string {
         // say where the installation stands, its version, and its failure or wait
         const { resources, waiting, installation: installed, progress } = this;
-        const { message } = installed;
+        const cause = installation.cause(installed)?.condition ?? null;
         const [word, state] = PROGRESS_EVENTS[progress];
         const named = `installation '${installed.name ?? installed.scope}'`;
-        const said = message === "" ? named : `${named}: ${message}`;
+        const said = cause === null || cause.message === "" ? named : `${named}: ${cause.message}`;
         const lines = [
-            terminal.event(word, state, said, installed.reason ?? undefined),
+            terminal.event(word, state, said, cause?.reason),
             `  ${terminal.style("dim", "version ")}  ${this.version}`,
             `  ${terminal.style("dim", "revision")}  ${this.installation.appliedRevision?.id ?? "-"}`,
         ];
@@ -124,12 +118,15 @@ export class InstallationStatus {
             const width = Math.max(...resources.map((resource) => resource.name.length));
             lines.push("");
             for (const resource of resources) {
-                const status = RESOURCE_STATUSES[Status.progress(resource, RESOURCE_WAITING)];
-                const { message: reported, reason } = resource;
-                const facts = [
-                    ...(reported === "" ? [] : [reported]),
-                    ...(reason === null ? [] : [terminal.style("dim", reason)]),
-                ];
+                const status = RESOURCE_STATUSES[resource.cause?.progress ?? "current"];
+                const condition = resource.cause?.condition ?? null;
+                const facts =
+                    condition === null
+                        ? []
+                        : [
+                              ...(condition.message === "" ? [] : [condition.message]),
+                              terminal.style("dim", condition.reason),
+                          ];
                 const name = facts.length === 0 ? resource.name : resource.name.padEnd(width);
                 lines.push(`  ${terminal.dot(status)} ${[name, ...facts].join("  ")}`);
             }
@@ -272,7 +269,11 @@ export class InstallationWatch {
         let described: { readonly id: string | null; readonly version: string } | undefined;
         for await (const { installed, databases, buckets, vaults } of status) {
             // refuse more resources than the status shows, and an installation gone
-            const resources = [...databases, ...buckets, ...vaults];
+            const resources = [
+                ...databases.map((row) => ({ name: row.name, cause: database.cause(row) })),
+                ...buckets.map((row) => ({ name: row.name, cause: bucket.cause(row) })),
+                ...vaults.map((row) => ({ name: row.name, cause: vault.cause(row) })),
+            ];
             if (resources.length > STATUS_RESOURCES) {
                 throw CliError.of(
                     "RESOURCE_LIMIT_INVALID",
@@ -335,8 +336,9 @@ export class InstallationWatch {
             }
 
             // show the wait it reports
-            if (!json && installed.reason !== null) {
-                await live.show(context.terminal.event("Removing", "running", installed.message));
+            const cause = installation.cause(installed)?.condition ?? null;
+            if (!json && cause !== null) {
+                await live.show(context.terminal.event("Removing", "running", cause.message));
             }
         }
 
@@ -365,7 +367,7 @@ export class InstallationWatch {
             else if (progress === "failed") {
                 throw CliError.of(
                     "INSTALLATION_BLOCKED",
-                    `cannot follow '${name}': failed with ${status.installation.message}`,
+                    `cannot follow '${name}': failed with ${installation.cause(status.installation)?.condition?.message ?? ""}`,
                 );
             }
             // approve a waiting plan once, when approving or once the person types yes on a terminal

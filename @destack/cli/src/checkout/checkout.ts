@@ -6,9 +6,8 @@ import { InstallationTarget } from "../catalog/installation.ts";
 import { Claim, PackageDirectory } from "@destack/object";
 import { account } from "@destack/account/object";
 import { GitAuthor } from "@destack/git";
-import { type Commit, type Identifier, schema } from "@destack/schema";
+import type { Commit, Identifier } from "@destack/schema";
 import type { CommandContext } from "../command/context.ts";
-import { CliError } from "../error/index.ts";
 import type { WorkingTreeSource } from "@destack/machine/checkout";
 import installationPackage from "@destack/installation/package";
 import accountPackage from "@destack/account/package";
@@ -64,29 +63,12 @@ export class LocalCheckout {
         this.author = fields.author;
     }
 
-    /** Read this computer's sandbox space, where development runs, refusing one not provisioned. */
+    /** Read the person's sandbox space on this computer, refusing one not provisioned. */
     static async sandbox(context: CommandContext): Promise<Identifier<"space">> {
-        // read the machine as its account records it
-        const computer = await (await context.device()).loopback.computer();
-        const accountId = computer.enrollment?.accountId;
-        const session = await context.session();
-        const machine =
-            accountId === undefined
-                ? undefined
-                : await session
-                      .client(accountPackage)
-                      .machine.get({ scope: accountId, id: computer.machine.id });
+        // ask this computer's machine for the person's sandbox
+        const device = await context.device();
 
-        // refuse a computer without its sandbox
-        const sandbox = machine?.sandbox?.id;
-        if (sandbox === undefined) {
-            throw CliError.of(
-                "SPACE_REQUIRED",
-                "sandbox of this computer is required: sign in on it to enroll it with its spaces",
-            );
-        }
-
-        return schema.identifier("space").parse(sandbox);
+        return await device.space((await context.signedIn()).row.id, "sandbox");
     }
 
     /** Open the checkout of a package directory, registering it once, in a fork when asked. */

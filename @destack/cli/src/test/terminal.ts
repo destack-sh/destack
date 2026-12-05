@@ -256,7 +256,7 @@ export class TerminalFixture {
                 // name the installation's reason
                 const row = await read();
                 throw new TypeError(
-                    `installation '${id}' fell short of the check at version ${JSON.stringify(row?.version ?? null)} and served revision ${JSON.stringify(row?.servedRevision ?? null)}, its reason '${row?.reason ?? null}': ${row?.message ?? ""}`,
+                    `installation '${id}' fell short of the check at version ${JSON.stringify(row?.version ?? null)} and served revision ${JSON.stringify(row?.servedRevision ?? null)}, its cause ${JSON.stringify(row === undefined ? null : installation.cause(row))}`,
                     { cause },
                 );
             });

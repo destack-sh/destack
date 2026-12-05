@@ -143,7 +143,7 @@ test("sign up", async () => {
     const person = Person.parse(JSON.parse(whoami.output));
     const listed = Listed.parse(JSON.parse(spaces.output));
 
-    // sign Ada up into a new home, signed in there, which is the one space
+    // sign Ada up into a new home, signed in there, beside her spaces on this computer's machine
     expect({
         signedUp,
         whoami: [whoami.code, whoami.error, person.name, person.status, person.space],

@@ -4,7 +4,8 @@ import { expect, test } from "@destack/test";
 import { schema } from "@destack/schema";
 import { TerminalFixture } from "../test/terminal.ts";
 import { Plan } from "@destack/resource";
-import { installationRevision } from "@destack/installation/object";
+import { DEPLOY_CONDITION, installationRevision } from "@destack/installation/object";
+import { PROVISION_CONDITION, SYNCED } from "@destack/object";
 import { InstallationStatus } from "./status.ts";
 
 /** The approval a waiting plan's change request asks. */
@@ -72,9 +73,13 @@ test("render a plan", async () => {
 
 /** Describe a status judged at a generation, synced there once nothing holds it back. */
 function judged(observedGeneration: number, reason: string | null, message = "") {
-    const syncedGeneration = reason === null ? observedGeneration : 0;
-
-    return { observedGeneration, syncedGeneration, reason, message };
+    return {
+        status: reason === null ? "true" : "unknown",
+        reason: reason ?? SYNCED,
+        message,
+        observedGeneration,
+        changedAt: 0,
+    } as const;
 }
 
 test("render resource readiness", async () => {
@@ -93,15 +98,21 @@ test("render resource readiness", async () => {
         targetRevision: null,
         appliedRevision: null,
         servedRevision: null,
-        ...judged(1, "WaitingForResources"),
+        conditions: { [DEPLOY_CONDITION]: judged(1, "WaitingForResources") },
     };
     const resources: InstallationStatus["resources"] = [
-        { name: "main", generation: 1, ...judged(1, null) },
-        { name: "credentials", generation: 1, ...judged(0, null) },
+        { name: "main", cause: null },
+        {
+            name: "credentials",
+            cause: { name: PROVISION_CONDITION, progress: "waiting", condition: null },
+        },
         {
             name: "notes",
-            generation: 1,
-            ...judged(1, "AwaitingApproval", "waiting for approval of 2 steps"),
+            cause: {
+                name: PROVISION_CONDITION,
+                progress: "approval",
+                condition: judged(1, "AwaitingApproval", "waiting for approval of 2 steps"),
+            },
         },
     ];
     const waiting: Plan = {
@@ -167,8 +178,13 @@ test("render a pending grant", async () => {
             targetRevision: installationRevision.reference(spaceId, revisionId),
             appliedRevision: installationRevision.reference(spaceId, revisionId),
             servedRevision: null,
-            ...judged(2, "AwaitingApproval", "waiting for approval of 2 steps"),
-            syncedGeneration: 2,
+            conditions: {
+                [DEPLOY_CONDITION]: judged(
+                    2,
+                    "AwaitingApproval",
+                    "waiting for approval of 2 steps",
+                ),
+            },
         },
         version: "latest · updates automatically",
         resources: [],

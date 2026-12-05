@@ -95,10 +95,15 @@ async function git(directory: string, ...command: readonly string[]): Promise<st
 
 /** Read an installation's name, its version and its status. */
 function readiness(target: Installation) {
-    const { name, version, observedGeneration, reason, message } = target;
+    const { name, version, generation } = target;
     const versionType = version?.type ?? null;
+    const cause = installation.cause(target)?.condition ?? null;
 
-    return { name, versionType, ready: { observedGeneration, reason, message } };
+    return {
+        name,
+        versionType,
+        ready: { generation, reason: cause?.reason ?? null, message: cause?.message ?? "" },
+    };
 }
 
 /** Report whether an installation is current with its latest change. */
@@ -138,7 +143,7 @@ test("follow latest then pin", async () => {
         .looseObject({ id: schema.string() })
         .parse(JSON.parse(await files.readTextFile(join(directory, "destack.json"))));
     const source = { kind: "release", package: declared.id, version, image };
-    const ready = { observedGeneration: 1, reason: null, message: "" };
+    const ready = { generation: 1, reason: null, message: "" };
     expect({
         version,
         installations: [readiness(first), readiness(second)],
@@ -150,7 +155,7 @@ test("follow latest then pin", async () => {
             {
                 name: "notebooks",
                 versionType: "release",
-                ready: { ...ready, observedGeneration: 2 },
+                ready: { ...ready, generation: 2 },
             },
         ],
         builds: [

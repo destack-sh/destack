@@ -36,10 +36,10 @@ test("open a link", async () => {
     // expect one view window of the link, which no desktop observed yet
     expect({
         answered,
-        windows: rows.map((row) => [row.link, row.kind, row.observedGeneration]),
+        windows: rows.map((row) => [row.link, row.kind, window.progress(row)]),
     }).toEqual({
         answered: { link },
-        windows: [[link, "view", 0]],
+        windows: [[link, "view", "waiting"]],
     });
 });
 

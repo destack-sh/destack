@@ -1,4 +1,5 @@
 import { installation } from "@destack/installation/object";
+import { checkout } from "@destack/machine/checkout";
 import * as accountObject from "@destack/account/object";
 import { SpaceAddress } from "@destack/account/address";
 import { Location } from "@destack/object";
@@ -10,7 +11,6 @@ import { expect, test } from "@destack/test";
 import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 import greeterPackage from "../../tests/fixture/greeter/src/package.ts";
 import { ObjectCollection } from "@destack/object/client";
-import accountPackage from "@destack/account/package";
 import { ViewAddress } from "@destack/view/declare";
 
 /** The world of every scenario: the example organization publishing the starter template. */
@@ -131,7 +131,8 @@ test("develop a checkout", async () => {
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const { directory } = await notes(terminal);
     const developed = await terminal.printed(["dev", directory, "--json"]);
-    const { id, space, checkout, machine } = Development.parse(jsonLines(developed.output)[0]);
+    const development = Development.parse(jsonLines(developed.output)[0]);
+    const { id, space } = development;
     const first = await terminal.installation(id, (row) => row.version?.type === "build", space);
 
     // change the package's declaration and wait for the next build
@@ -148,9 +149,8 @@ test("develop a checkout", async () => {
     // stop developing by uninstalling, then read the machine's sandbox and the home's installations of the package
     const { name } = Development.parse(jsonLines(developed.output)[0]);
     const removed = await terminal.printed(["--space", space, "uninstall", name, "--yes"]);
-    const { home, account } = terminal.computer.world.owner;
-    const session = await terminal.device.session(terminal.login.id);
-    const own = await session.client(accountPackage).machine.get({ scope: account, id: machine });
+    const { home } = terminal.computer.world.owner;
+    const sandbox = await terminal.device.space(terminal.login.id, "sandbox");
     const homed = await (
         await terminal.computer.machine.space(home)
     ).database
@@ -172,9 +172,9 @@ test("develop a checkout", async () => {
     // develop in the machine's sandbox, leaving the home without the package
     expect({
         codes: [developed.code, developed.error, removed.code, removed.error],
-        isSandbox: space === own.sandbox?.id && space !== home,
+        isSandbox: space === sandbox && space !== home,
         homed: homed.length,
-        checkout,
+        checkout: development.checkout,
     }).toEqual({
         codes: [0, "", 0, ""],
         isSandbox: true,
@@ -337,7 +337,7 @@ test("serve views live", async () => {
     });
 });
 
-test("record failed syncs on the checkout", async () => {
+test("record failed syncs on the checkout and its installation", async () => {
     // make a package with a view from its template, without dependencies
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const directory = join(terminal.device.home, "viewer");
@@ -349,16 +349,19 @@ test("record failed syncs on the checkout", async () => {
 
     // develop it until it runs
     const developed = await terminal.printed(["dev", directory, "--json"]);
-    const { id, space, checkout, machine } = Development.parse(jsonLines(developed.output)[0]);
+    const developing = Development.parse(jsonLines(developed.output)[0]);
+    const { id, space, machine } = developing;
     await terminal.installation(id, (row) => installation.progress(row) === "current", space);
     const synced = async () => {
-        const row = await terminal.device.machine().checkout.get({ scope: machine, id: checkout });
-        const { reason, message } = row;
+        const row = await terminal.device
+            .machine()
+            .checkout.get({ scope: machine, id: developing.checkout });
+        const cause = checkout.cause(row)?.condition ?? null;
 
         return {
-            isSynced: row.syncedGeneration === row.generation && reason === null,
-            reason,
-            message,
+            isSynced: cause === null,
+            reason: cause?.reason ?? null,
+            message: cause?.message ?? "",
         };
     };
 
@@ -370,9 +373,19 @@ test("record failed syncs on the checkout", async () => {
     await files.writeTextFile(view, `${source}export const broken = ;\n`);
     await simulation.waitUntil(async () => (seen = await synced()).reason !== null);
     const failed = seen;
+    const stopped = await terminal.installation(
+        id,
+        (row) => row.failure !== null && installation.progress(row) === "failed",
+        space,
+    );
     await files.writeTextFile(view, source);
     await simulation.waitUntil(async () => (seen = await synced()).isSynced);
     const recovered = seen;
+    const resumed = await terminal.installation(
+        id,
+        (row) => row.failure === null && installation.progress(row) === "current",
+        space,
+    );
 
     // expect the failure naming the file and position, then the recovery
     const failure = `declaration evaluation of '${name}' is invalid: failed with 'src/view/view.ts:21:23: Unexpected token'`;
@@ -383,6 +396,25 @@ test("record failed syncs on the checkout", async () => {
             message: `@destack/build INSPECTION_INVALID: ${failure}`,
         },
         { isSynced: true, reason: null, message: "" },
+    ]);
+
+    // expect the installation to record the failure and show it as its cause, then serve again
+    const causes = [stopped, resumed].map((row) => installation.cause(row)?.condition ?? null);
+    expect([
+        [stopped.failure, causes[0]?.reason ?? null, causes[0]?.message ?? ""],
+        [resumed.failure, causes[1]?.reason ?? null, causes[1]?.message ?? ""],
+    ]).toEqual([
+        [
+            {
+                code: "BAD_REQUEST",
+                domain: "@destack/build",
+                reason: "INSPECTION_INVALID",
+                message: failure,
+            },
+            "CheckoutFailed",
+            failure,
+        ],
+        [null, null, ""],
     ]);
 });
 
