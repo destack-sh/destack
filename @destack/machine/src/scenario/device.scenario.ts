@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import { device } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
+import { home } from "./home.ts";
 
 /** Sync a team's fifty issues onto a member's new device. */
 export const sync = defineScenario({
@@ -10,6 +11,7 @@ export const sync = defineScenario({
     name: "sync",
     description: t`Sync a team's fifty issues onto a member's new device.`,
 
+    from: home,
     parameters: { members: 3, issues: 50 },
     when: [
         { publish: "apps" },
