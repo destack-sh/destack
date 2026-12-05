@@ -355,7 +355,7 @@ export class ResourceController {
                 object,
                 row,
                 reconciliation,
-                { plan: waiting, approvedPlan: null },
+                { plan: waiting },
                 { status: "unknown", reason: RECREATING, message },
             );
         }

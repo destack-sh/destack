@@ -507,7 +507,7 @@ test("recreate a box once approved", async () => {
     const waiting = present(await read(ids.first), "the waiting box");
     const plan = present(waiting.plan, "the recreation plan");
 
-    // report draining once approved, leaving the size until the draining consumers stop
+    // report draining once approved, keeping the approval and the size
     await database.transaction(
         async (transaction) =>
             await transaction
@@ -517,6 +517,7 @@ test("recreate a box once approved", async () => {
     );
     await reconcile("box", ids.first);
     const draining = present(await read(ids.first), "the draining box");
+    const isApproved = draining.approvedPlan === (await Plan.digest(plan, world.crypto));
     const sizeWhileDraining = boxes.sizes.get(ids.first);
 
     // apply the growth once the draining consumers stopped and end the drain
@@ -525,7 +526,7 @@ test("recreate a box once approved", async () => {
     const applied = present(await read(ids.first), "the recreated box");
     expect({
         waiting: [provision(waiting).reason, plan.steps.map((step) => [step.action, step.risk])],
-        draining: [provision(draining).reason, draining.approvedPlan, sizeWhileDraining],
+        draining: [provision(draining).reason, isApproved, sizeWhileDraining],
         applied: [provision(applied).reason, boxes.sizes.get(ids.first)],
     }).toEqual({
         waiting: [
@@ -535,7 +536,8 @@ test("recreate a box once approved", async () => {
                 ["update", "safe"],
             ],
         ],
-        draining: ["Recreating", null, 2],
+        // keep the approval while the consumers stop
+        draining: ["Recreating", true, 2],
         applied: ["Synced", 3],
     });
 });
