@@ -1693,7 +1693,7 @@ test("save positions periodically", async () => {
     });
 });
 
-test("continue projections in the next loop", async () => {
+test("continue jobs in the next loop", async () => {
     // reconcile open jobs, leaving the kept one open, and project the spaces with notes
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [note, job, lock]);
@@ -1762,22 +1762,66 @@ test("continue projections in the next loop", async () => {
     const listed = passed.splice(0).toSorted();
     await first.stop();
 
-    // change a space and open a job between the loops, then continue the first loop's projection
+    // change a space and open a job between the loops, then continue the first loop's jobs
     await append("second", "b");
     await open("next");
     const second = await start(first.loop);
     const continued = passed.splice(0).toSorted();
     await second.stop();
 
-    // list the controller again in a loop continuing none, its projection continuing from the position
+    // restart from the saved position, passing nothing
     const third = await start();
     const relisted = passed.splice(0).toSorted();
     await third.stop();
     expect({ listed, continued, relisted }).toEqual({
         listed: ["job kept", "space a"],
-        continued: ["job kept", "job next", "space b"],
-        relisted: ["job kept"],
+        continued: ["job next", "space b"],
+        relisted: [],
     });
+});
+
+test("list a timed controller at every start", async () => {
+    // record a job due later
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    const started = simulation.clock.now();
+    await write([{ id: "later", status: "open", dueAt: started + 50 }]);
+
+    // close each open job once due
+    const reconciled: string[] = [];
+    const controller: Controller<typeof job> = {
+        name: "job",
+        table: job,
+        when: { status: "open", dueAt: { lte: now } },
+        reconcile: async (rows) => {
+            for (const row of rows) {
+                reconciled.push(row.id);
+                await database.transaction((transaction) =>
+                    transaction
+                        .update(job)
+                        .set({ status: "done" })
+                        .where(eq(job.id, row.id))
+                        .execute(),
+                );
+            }
+        },
+    };
+    const start = async () => {
+        const stopping = new AbortController();
+        const set = { controllers: [controller], projections: [], cursors: [], position: "set" };
+        const loop = new ControlLoop(database, [set], { positionInterval: 0 });
+        const run = loop.run(stopping.signal);
+        await loop.idle();
+        stopping.abort();
+        await run;
+    };
+
+    // pass nothing early, then list the job once due
+    await start();
+    const early = reconciled.splice(0);
+    await simulation.jump(started + 50);
+    await start();
+    expect({ early, late: reconciled }).toEqual({ early: [], late: ["later"] });
 });
 
 test("wake at the earliest branch", async () => {

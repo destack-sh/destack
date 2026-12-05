@@ -211,15 +211,15 @@ export interface ControllerSet {
     readonly cursors: readonly Cursor[];
     /** Wait until the set may run. */
     readonly activation?: (signal: AbortSignal) => Promise<void>;
-    /** The name of its position in the log, none to list its projections at every start. */
+    /** The name of its position in the log, none to list its jobs at every start. */
     readonly position?: string;
 }
 
 /** What a stopped loop leaves of one set: the last change its jobs saw, and the keys still owed. */
 interface Handover {
-    /** The sequence of the last change the set's projections were woken for. */
+    /** The sequence of the last change the set's continued jobs were woken for. */
     readonly after: number;
-    /** The keys each projection still owed a pass, by the projection's name. */
+    /** The keys each continued job still owed a pass, by the job's name. */
     readonly owed: ReadonlyMap<string, readonly string[]>;
 }
 
@@ -414,7 +414,7 @@ export class ControlLoop {
     readonly #changes = new Map<Job, Map<string, (() => void)[]>>();
     /** Aborts once work arrives after the worker last looked for it. */
     #woken = new AbortController();
-    /** The projections a start continues: in a set with a position, over logged rows alone. */
+    /** The jobs a start continues from their set's position. */
     readonly #continued: ReadonlySet<Job>;
     /** Each set's position as the loop last read or wrote it, absent before the first. */
     readonly #checkpointed = new Map<ControllerSet, number>();
@@ -426,7 +426,7 @@ export class ControlLoop {
     readonly #previous: ReadonlyMap<string, Handover>;
     /** What this loop leaves of each set once stopped, by the set's position name. */
     #handover: ReadonlyMap<string, Handover> = new Map();
-    /** The sets whose projections owed nothing when the loop was stopped. */
+    /** The sets whose continued jobs owed nothing when the loop was stopped. */
     #settledAtStop: readonly ControllerSet[] = [];
 
     /** Create the loop. */
@@ -469,11 +469,11 @@ export class ControlLoop {
         this.#continued = new Set(
             sets
                 .filter((set) => set.position !== undefined)
-                .flatMap((set) => set.projections)
+                .flatMap((set): Job[] => [...set.controllers, ...set.projections])
                 .filter(
-                    (projection) =>
-                        projection.result === "rows" &&
-                        ControlLoop.#tables(projection).every(
+                    (job) =>
+                        ControlLoop.#isContinuable(job) &&
+                        ControlLoop.#tables(job).every(
                             (table) => table[TABLE].retention !== "none",
                         ),
                 ),
@@ -794,6 +794,20 @@ export class ControlLoop {
         return "project" in job;
     }
 
+    /** Report whether the log alone decides a job's keys. */
+    static #isContinuable(job: Job): boolean {
+        return ControlLoop.#isProjection(job)
+            ? job.result === "rows"
+            : !ControlLoop.#isCursor(job) &&
+                  "reconcile" in job &&
+                  ControlLoop.#countNows(job.when) === 0;
+    }
+
+    /** List a set's continued jobs. */
+    #continuedOf(set: ControllerSet): (Controller | Projection)[] {
+        return [...set.controllers, ...set.projections].filter((each) => this.#continued.has(each));
+    }
+
     /** List the tables a job reads: its own and watched tables, or a cursor's. */
     static #tables(job: Job): readonly Table[] {
         if (ControlLoop.#isCursor(job)) {
@@ -887,7 +901,7 @@ export class ControlLoop {
             }
         }
 
-        // continue the running sets' projections at the first listing, else list every job
+        // continue the running sets' jobs at the first listing, else list every job
         const active = () => this.#jobs.filter((job) => !this.#inactive.has(job));
         let isFirst = true;
         while (!signal.aborted) {
@@ -899,8 +913,8 @@ export class ControlLoop {
                 : [];
             for (const set of running) {
                 if (await this.#resume(set, after, signal)) {
-                    for (const projection of set.projections) {
-                        continued.add(projection);
+                    for (const job of this.#continuedOf(set)) {
+                        continued.add(job);
                     }
                 }
             }
@@ -948,10 +962,10 @@ export class ControlLoop {
         }
     }
 
-    /** Continue a set's projections from where they stopped, false to list them. */
+    /** Continue a set's jobs from where they stopped, false to list them. */
     async #resume(set: ControllerSet, until: number, signal: AbortSignal): Promise<boolean> {
-        // read where the set's projections stopped, in this process or by its saved position
-        const continued = set.projections.filter((each) => this.#continued.has(each));
+        // read where the set's jobs stopped, in this process or by its saved position
+        const continued = this.#continuedOf(set);
         const left = set.position === undefined ? undefined : this.#previous.get(set.position);
         const from = left?.after ?? this.#checkpointed.get(set);
         if (continued.length === 0 || from === undefined) {
@@ -962,9 +976,9 @@ export class ControlLoop {
         if (!(await this.#replay(continued, from, until, signal))) {
             return false;
         }
-        for (const projection of continued) {
-            for (const key of left?.owed.get(projection.name) ?? []) {
-                this.#enqueue(projection, key, this.#clock.now(), "start");
+        for (const job of continued) {
+            for (const key of left?.owed.get(job.name) ?? []) {
+                this.#enqueue(job, key, this.#clock.now(), "start");
             }
         }
 
@@ -995,16 +1009,11 @@ export class ControlLoop {
             }
             const until = this.#selected;
 
-            // list the controllers and cursors
-            for (const job of [...set.controllers, ...set.cursors]) {
-                await this.#list(job, "activation");
-            }
-
-            // continue the projections kept in rows, and list the others
+            // continue from the position, else list
             const isResumed = await this.#resume(set, until, signal);
-            for (const projection of set.projections) {
-                if (!isResumed || !this.#continued.has(projection)) {
-                    await this.#list(projection, "activation");
+            for (const job of jobs) {
+                if (!isResumed || !this.#continued.has(job)) {
+                    await this.#list(job, "activation");
                 }
             }
         } finally {
@@ -1013,9 +1022,9 @@ export class ControlLoop {
         }
     }
 
-    /** Wake projections for the changes in a range of the log, false when compacted. */
+    /** Wake jobs for the changes in a range of the log, false when compacted. */
     async #replay(
-        projections: readonly Projection[],
+        jobs: readonly (Controller | Projection)[],
         from: number,
         until: number,
         signal: AbortSignal,
@@ -1024,7 +1033,7 @@ export class ControlLoop {
         if (until <= from) {
             return true;
         }
-        const tables = [...new Set(projections.flatMap((each) => ControlLoop.#tables(each)))];
+        const tables = [...new Set(jobs.flatMap((each) => ControlLoop.#tables(each)))];
         const reading = new AbortController();
         try {
             const selection = { tables, after: from };
@@ -1037,13 +1046,8 @@ export class ControlLoop {
             );
             for await (const page of pages) {
                 for (const change of page.changes.filter((each) => each.sequence <= until)) {
-                    for (const projection of projections) {
-                        await this.#wakeWatched(
-                            projection,
-                            change,
-                            Change.isObservation(change),
-                            (fields) => ProjectionKey.parse(fields[projection.key]),
-                        );
+                    for (const job of jobs) {
+                        await this.#wakeJob(job, change, this.#clock.now());
                     }
                 }
                 if (page.sequence >= until) {
@@ -1065,10 +1069,9 @@ export class ControlLoop {
 
     /** Select the keys a committed change makes match, wakes or changes. */
     async #changed(change: Change): Promise<void> {
-        // read the change's table, time and active projections
+        // read the change's table and time
         const name = change.table[TABLE].sqlName;
         const at = this.#clock.now();
-        const projections = this.#control.projections.filter((each) => !this.#inactive.has(each));
         this.#selected = change.sequence;
 
         // leave an observation to the jobs reading observations, as they alone wait for it
@@ -1082,41 +1085,52 @@ export class ControlLoop {
                 this.#enqueue(cursor, ONE_CHECKPOINT, at + (cursor.batch ?? 0), change);
             }
         }
-        for (const compiled of this.#compiled.values()) {
-            // take a change of the controller's own rows
-            const { controller } = compiled;
-            if (this.#inactive.has(controller)) {
-                continue;
-            }
-            if (controller.table[TABLE].sqlName === name) {
-                // tell the running key of the row before its change, then select the row after it
-                //  unless an observation leaves every field the condition reads as it was
-                const before = Change.before(change);
-                const after = Change.after(change);
-                if (before !== null) {
-                    this.#notify(controller, ControlLoop.#keyOf(compiled, before));
-                }
-                const isRead = [...compiled.fields].some(
-                    (field) =>
-                        canonicalize(before?.[field] ?? null) !==
-                        canonicalize(after?.[field] ?? null),
-                );
-                if (after !== null && (!isObservation || isRead)) {
-                    this.#select(compiled, after, at, change);
-                }
-            }
 
-            // take the keys a watched table's change selects
-            await this.#wakeWatched(controller, change, isObservation, (fields) =>
-                canonicalize(fields),
+        // wake the active jobs
+        for (const job of [...this.#control.controllers, ...this.#control.projections]) {
+            if (!this.#inactive.has(job)) {
+                await this.#wakeJob(job, change, at);
+            }
+        }
+    }
+
+    /** Select the keys a committed change wakes in a job. */
+    async #wakeJob(job: Controller | Projection, change: Change, at: number): Promise<void> {
+        // take the keys a projection's watched inputs' change touches
+        const isObservation = Change.isObservation(change);
+        if (ControlLoop.#isProjection(job)) {
+            await this.#wakeWatched(job, change, isObservation, (fields) =>
+                ProjectionKey.parse(fields[job.key]),
             );
         }
+        // wake its own rows, then its watched tables
+        else {
+            this.#wakeOwn(found(this.#compiled, job), change, isObservation, at);
+            await this.#wakeWatched(job, change, isObservation, (fields) => canonicalize(fields));
+        }
+    }
 
-        // take the keys a projection's watched inputs' change touches
-        for (const projection of projections) {
-            await this.#wakeWatched(projection, change, isObservation, (fields) =>
-                ProjectionKey.parse(fields[projection.key]),
-            );
+    /** Select the row a committed change of a controller's own table leaves. */
+    #wakeOwn(compiled: Compiled, change: Change, isObservation: boolean, at: number): void {
+        // skip other tables
+        const { controller } = compiled;
+        if (controller.table[TABLE].sqlName !== change.table[TABLE].sqlName) {
+            return;
+        }
+
+        // tell the running key of the row before its change, then select the row after it
+        //  unless an observation leaves every field the condition reads as it was
+        const before = Change.before(change);
+        const after = Change.after(change);
+        if (before !== null) {
+            this.#notify(controller, ControlLoop.#keyOf(compiled, before));
+        }
+        const isRead = [...compiled.fields].some(
+            (field) =>
+                canonicalize(before?.[field] ?? null) !== canonicalize(after?.[field] ?? null),
+        );
+        if (after !== null && (!isObservation || isRead)) {
+            this.#select(compiled, after, at, change);
         }
     }
 
@@ -1776,18 +1790,16 @@ export class ControlLoop {
         }
     }
 
-    /** Report whether a set's continued projections owe no key a pass. */
+    /** Report whether a set's continued jobs owe no key a pass. */
     #isSettled(set: ControllerSet): boolean {
-        return set.projections
-            .filter((each) => this.#continued.has(each))
-            .every(
-                (projection) =>
-                    !this.#inactive.has(projection) &&
-                    found(this.#due, projection).size === 0 &&
-                    found(this.#running, projection).size === 0 &&
-                    found(this.#failures, projection).size === 0 &&
-                    (this.#waiting.get(projection)?.size ?? 0) === 0,
-            );
+        return this.#continuedOf(set).every(
+            (job) =>
+                !this.#inactive.has(job) &&
+                found(this.#due, job).size === 0 &&
+                found(this.#running, job).size === 0 &&
+                found(this.#failures, job).size === 0 &&
+                (this.#waiting.get(job)?.size ?? 0) === 0,
+        );
     }
 
     /** Note what the loop leaves once stopped: the settled sets, and the keys the others owe. */
@@ -1803,7 +1815,7 @@ export class ControlLoop {
         const left = new Map<string, Handover>();
         for (const set of this.sets) {
             const { position } = set;
-            const continued = set.projections.filter((each) => this.#continued.has(each));
+            const continued = this.#continuedOf(set);
             const received = position === undefined ? undefined : this.#previous.get(position);
             if (position === undefined) {
                 continue;
@@ -1814,14 +1826,14 @@ export class ControlLoop {
                 continue;
             }
             const owed = new Map(
-                continued.map((projection) => [
-                    projection.name,
+                continued.map((job) => [
+                    job.name,
                     [
                         ...new Set([
-                            ...found(this.#due, projection).keys(),
-                            ...found(this.#running, projection).keys(),
-                            ...found(this.#failures, projection).keys(),
-                            ...(this.#waiting.get(projection) ?? []),
+                            ...found(this.#due, job).keys(),
+                            ...found(this.#running, job).keys(),
+                            ...found(this.#failures, job).keys(),
+                            ...(this.#waiting.get(job) ?? []),
                         ]),
                     ],
                 ]),
@@ -1839,7 +1851,7 @@ export class ControlLoop {
 
             return (
                 set.position !== undefined &&
-                set.projections.some((each) => this.#continued.has(each)) &&
+                this.#continuedOf(set).length > 0 &&
                 this.#followed !== this.#checkpointed.get(set) &&
                 (written === undefined || this.#clock.now() - written >= interval)
             );
@@ -1852,10 +1864,10 @@ export class ControlLoop {
         const after = this.#followed;
         const settled = sets.filter((set) => this.#isSettled(set));
 
-        // leave each position to the instance leading every projection it covers
+        // leave each position to the instance leading every job it covers
         const cursors: { readonly set: ControllerSet; readonly cursor: LogCursor }[] = [];
         for (const set of settled) {
-            const continued = set.projections.filter((each) => this.#continued.has(each));
+            const continued = this.#continuedOf(set);
             const leading = await Promise.all(
                 continued.map(async (each) => (await this.#leading.get(each)) ?? true),
             );
