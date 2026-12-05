@@ -8,7 +8,9 @@ import {
     call,
     type MethodContext,
     type ObjectReconciliation,
-    Observation,
+    type Decision,
+    Report,
+    SYNCED,
 } from "@destack/object";
 import { secret } from "@destack/vault/object";
 import { type DigestCrypto, nth, Identifier, present } from "@destack/schema";
@@ -18,7 +20,15 @@ import {
     type WebhookContent,
 } from "../webhook/message.ts";
 import { MessageError } from "../error/error.ts";
-import { Endpoint, endpoint, type Message, message, MessageKey } from "../object/index.ts";
+import {
+    DELIVER_CONDITION,
+    Endpoint,
+    endpoint,
+    type Message,
+    message,
+    MessageKey,
+    SEND_CONDITION,
+} from "../object/index.ts";
 
 /** The reason of an endpoint whose last settled message failed. */
 const FAILING = "Failing";
@@ -73,7 +83,7 @@ export function implementEndpoint(keys: Pick<Deriver, "derivePrivateKey">) {
         },
         controllers: [
             {
-                name: "deliver",
+                name: DELIVER_CONDITION,
                 when: { status: "enabled", deletedAt: { isNull: true } },
                 reads: [
                     // wake the endpoint of a sent message
@@ -176,21 +186,28 @@ async function mark(
     reconciliation: ObjectReconciliation<typeof endpoint>,
     row: Endpoint,
 ): Promise<void> {
-    // describe the reason its last settled message sets
+    // decide by its last settled message
     const settled = await lastSettled(reconciliation.database, row);
     if (settled === undefined) {
         return;
     }
-    const delivered =
-        settled.status === "failed"
-            ? { reason: FAILING, message: `${settled.reason}: ${settled.message}` }
-            : { reason: null, message: "" };
-    if (Observation.isRecorded(row, delivered)) {
+    let decision: Decision;
+    // fail with the send's refusal
+    if (settled.status === "failed") {
+        const sent = present(settled.conditions[SEND_CONDITION], "a failed message's send");
+        decision = { status: "false", reason: FAILING, message: `${sent.reason}: ${sent.message}` };
+    }
+    // deliver otherwise
+    else {
+        decision = { status: "true", reason: SYNCED, message: "" };
+    }
+    const delivered = { decision };
+    if (Report.isRecorded(row, delivered, DELIVER_CONDITION)) {
         return;
     }
 
-    // observe the changed reason
-    await reconciliation.mutate([Observation.call(endpoint, row, delivered)]);
+    // record the changed decision
+    await reconciliation.mutate([Report.call(endpoint, row, delivered, DELIVER_CONDITION)]);
 }
 
 /** Report whether an endpoint receives a call: one of its events, by anyone but its deliverer. */
@@ -289,14 +306,13 @@ async function describeMessage(
 async function lastSettled(
     database: DatabaseConnection,
     row: Endpoint,
-): Promise<Pick<Message, "status" | "reason" | "message"> | undefined> {
+): Promise<Pick<Message, "status" | "conditions"> | undefined> {
     // read the newest settled message on the source index
     const source = endpoint.reference(row.scope, row.id);
     const [last] = await database
         .select({
             status: message.table.status,
-            reason: message.table.reason,
-            message: message.table.message,
+            conditions: message.table.conditions,
         })
         .from(message.table)
         .where(

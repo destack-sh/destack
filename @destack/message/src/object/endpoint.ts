@@ -13,6 +13,9 @@ const MAX_ENDPOINT_EVENTS = 100;
 /** How long the log keeps an endpoint's undelivered calls: a week, past its longest retry. */
 const ENDPOINT_HOLD: Duration = { days: 7 };
 
+/** The condition its controller decides by the last message it sent. */
+export const DELIVER_CONDITION = "deliver";
+
 /** A scope's webhook subscription to its audit history. */
 export const endpoint = defineObject(
     {

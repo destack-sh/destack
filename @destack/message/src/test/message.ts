@@ -34,6 +34,7 @@ import {
     message,
     messageAttempt,
     MessageKey,
+    SEND_CONDITION,
 } from "../object/index.ts";
 import messagePackage from "../package.ts";
 import messageServer from "../server.ts";
@@ -154,7 +155,7 @@ export class TestReceiver {
 export interface TestSending {
     /** Whether it sends, went out, reached its client, or failed. */
     readonly status: string;
-    /** Why it is not sent: a retry or a refusal's reason, null once sent or before a try. */
+    /** Its send condition's reason, null before a try. */
     readonly reason: string | null;
     /** Whether its sealed content is dropped. */
     readonly isErased: boolean;
@@ -353,7 +354,7 @@ export class TestMessage {
 
         return {
             status: found.status,
-            reason: found.reason,
+            reason: found.conditions[SEND_CONDITION]?.reason ?? null,
             isErased: found.ciphertext === null,
             attempts: attempts.map(({ outcome }) => outcome.kind),
         };

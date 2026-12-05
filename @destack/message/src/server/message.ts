@@ -3,7 +3,7 @@ import { client, type Recipient, user } from "@destack/account/object";
 import { Scope } from "@destack/sync";
 import { count, eq, now, Table } from "@destack/db";
 import type { Deriver } from "@destack/identity";
-import type { ObjectReconciliation } from "@destack/object";
+import { type ObjectReconciliation, Report, SYNCED } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { nth, present, schema } from "@destack/schema";
 import { endpoint } from "../object/endpoint.ts";
@@ -14,6 +14,7 @@ import {
     messageAttempt,
     MessageKey,
     RETRYING,
+    SEND_CONDITION,
     task,
 } from "../object/index.ts";
 import type { Delivery, MessageProvider, Outcome } from "../provider/index.ts";
@@ -120,7 +121,7 @@ export function implementMessage(options: MessageOptions) {
         controllers: [
             // send pending messages, and each refused one again once its next try is due
             {
-                name: "send",
+                name: SEND_CONDITION,
                 when: {
                     status: "pending",
                     OR: [{ retryAt: { isNull: true } }, { retryAt: { lte: now } }],
@@ -158,7 +159,7 @@ async function reconcile(
     await observe(reconciliation, whole, outcome, settled);
 }
 
-/** Record a try of a message with the controller's observation: its fields and its reason. */
+/** Record a try of a message with the controller's report: its fields and its decision. */
 async function observe(
     reconciliation: ObjectReconciliation<typeof message>,
     row: Message,
@@ -167,7 +168,7 @@ async function observe(
 ): Promise<void> {
     // forget a browser its push service forgot, as the space its recipient lets read its clients
     const { to } = row;
-    const isGone = to.channel === "push" && observed.judged.reason === "RECIPIENT_GONE_NOT_FOUND";
+    const isGone = to.channel === "push" && observed.decision.reason === "RECIPIENT_GONE_NOT_FOUND";
     const forget = isGone
         ? [
               task.start(
@@ -190,12 +191,7 @@ async function observe(
                 parent: { id: row.id },
                 outcome,
             }),
-            message.call("observe", {
-                ...message.target(row),
-                observedGeneration: row.generation,
-                ...observed.judged,
-                fields: observed.fields,
-            }),
+            Report.call(message, row, observed, SEND_CONDITION),
             ...forget,
         ],
         { scope: row.scope },
@@ -279,7 +275,7 @@ async function countAttempts(
     return present(tried, "a count's row").count;
 }
 
-/** Decide a message's fields and reason after a try. */
+/** Decide a message's fields and send condition after a try. */
 function settle(
     outcome: Outcome,
     retry: RetryPolicy,
@@ -291,7 +287,7 @@ function settle(
     if (outcome.kind === "sent") {
         return {
             fields: { status: "sent" as const, settledAt: time, retryAt: null, ciphertext: null },
-            judged: { reason: null, message: "", isSynced: true },
+            decision: { status: "true" as const, reason: SYNCED, message: "" },
         };
     }
     // try again after the provider's wait or the policy's interval, while the policy allows
@@ -304,7 +300,11 @@ function settle(
 
         return {
             fields: { retryAt },
-            judged: { reason: RETRYING, message: outcome.refusal.message },
+            decision: {
+                status: "unknown" as const,
+                reason: RETRYING,
+                message: outcome.refusal.message,
+            },
         };
     }
     // fail a refusal for good or one the policy no longer retries
@@ -316,7 +316,11 @@ function settle(
                 retryAt: null,
                 ciphertext: null,
             },
-            judged: { reason: outcome.refusal.reason, message: outcome.refusal.message },
+            decision: {
+                status: "false" as const,
+                reason: outcome.refusal.reason,
+                message: outcome.refusal.message,
+            },
         };
     }
 }

@@ -127,6 +127,9 @@ export const Refusal = schema.object({
 /** Why a provider refused a message. */
 export type Refusal = schema.Infer<typeof Refusal>;
 
+/** The condition its provider decides on each message it sends. */
+export const SEND_CONDITION = "send";
+
 /** The reason of a message a provider deferred, which its controller tries again. */
 export const RETRYING = "Retrying";
 
@@ -180,8 +183,8 @@ export const message = defineObject(
             permissions: ["read", "send"],
         },
         traits: [
-            // wait on a retry, and fail with a refusal's reason
-            controlled({ waiting: [RETRYING] }),
+            // decide each provider's send
+            controlled(),
             // expire a settled message 7 days after it settles
             expiring([
                 {

@@ -101,7 +101,7 @@ test("settle provider outcomes", async () => {
         sendings: [
             {
                 status: "sent",
-                reason: null,
+                reason: "Synced",
                 isErased: true,
                 attempts: ["deferred", "sent"],
             },

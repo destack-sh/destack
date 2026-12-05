@@ -5,7 +5,7 @@ import { schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { secret } from "@destack/vault/object";
 import vaultPackage from "@destack/vault/package";
-import { endpoint, message } from "../object/index.ts";
+import { DELIVER_CONDITION, endpoint, message } from "../object/index.ts";
 import messagePackage from "../package.ts";
 import { documentsPackage, TestMessage, type TestRequest } from "../test/index.ts";
 
@@ -41,7 +41,7 @@ function documents(fixture: TestMessage) {
 /** Read an endpoint's message count and its reason. */
 async function delivery(fixture: TestMessage, id: string) {
     const [row] = await fixture.space.database
-        .select({ reason: endpoint.table.reason, message: endpoint.table.message })
+        .select({ conditions: endpoint.table.conditions })
         .from(endpoint.table)
         .where(eq(endpoint.table.id, endpoint.identifier(id)));
     const sent = await fixture.space.database
@@ -49,9 +49,11 @@ async function delivery(fixture: TestMessage, id: string) {
         .from(message.table)
         .where(eq(message.table.sourceId, id));
 
+    const delivered = row?.conditions[DELIVER_CONDITION];
+
     return {
         messages: sent.length,
-        delivered: row && [row.reason, row.message],
+        delivered: delivered && [delivered.status, delivered.reason, delivered.message],
     };
 }
 
@@ -209,7 +211,7 @@ test("post subscribed calls", async () => {
             ),
         ],
     }).toEqual({
-        delivery: { messages: 2, delivered: [null, ""] },
+        delivery: { messages: 2, delivered: ["true", "Synced", ""] },
         events: ["document.update", "document.update"],
         methods: ["document.create", "document.delete"],
         headers: [JSON.stringify([SECRET_VALUE, null, "application/x-ndjson"])],
@@ -249,9 +251,9 @@ test("deliver after re-enabling", async () => {
         after: await delivery(fixture, id),
         types: await readPosts(fixture, fixture.hooks.requests),
     }).toEqual({
-        before: { messages: 1, delivered: [null, ""] },
+        before: { messages: 1, delivered: ["true", "Synced", ""] },
         resting: 1,
-        after: { messages: 2, delivered: [null, ""] },
+        after: { messages: 2, delivered: ["true", "Synced", ""] },
         types: ["document.create", "document.delete"],
     });
 });
@@ -311,6 +313,6 @@ test("fail rejected webhooks", async () => {
         deleted: ["failed", "RECIPIENT_GONE_NOT_FOUND", ["deferred", "failed"]],
         redirected: ["failed", "MESSAGE_INVALID", ["failed"]],
         posts: 3,
-        marked: { messages: 1, delivered: ["Failing", "MESSAGE_INVALID: answered 302"] },
+        marked: { messages: 1, delivered: ["false", "Failing", "MESSAGE_INVALID: answered 302"] },
     });
 });
