@@ -25,7 +25,13 @@ import {
     Server,
     RequestContext,
 } from "@destack/object/server";
-import { testEvents, TestBearer, testCallKey, testServerContext } from "@destack/object/test";
+import {
+    testLocal,
+    testEvents,
+    TestBearer,
+    testCallKey,
+    testServerContext,
+} from "@destack/object/test";
 import type { EventStore } from "@destack/event/store";
 import { Identifier, present, schema, Uuid } from "@destack/schema";
 import { defineConnection } from "../declare/connection.ts";
@@ -681,19 +687,25 @@ export class TestConnection {
             principal: TestConnection.#installation(scope),
             ...(primary === undefined ? { partitions: [Scope.universe.id] } : {}),
             servers: [
-                implementPackage(connectionPackage, {
-                    objects: [
-                        implementConnection(tokens),
-                        authorizationRequest,
-                        ...(primary === undefined ? [implementIntegration(tokens)] : []),
-                    ],
-                    ...(primary === undefined
-                        ? {}
-                        : { follows: [integration], shapes: [Connection.shape()] }),
-                }).at(installed),
-                implementPackage(vaultPackage, {
-                    objects: [implementVault(), implementSecret(), implementSecretVersion()],
-                }),
+                {
+                    kind: "installation",
+                    implementation: implementPackage(connectionPackage, {
+                        objects: [
+                            implementConnection(tokens),
+                            authorizationRequest,
+                            ...(primary === undefined ? [implementIntegration(tokens)] : []),
+                        ],
+                        ...(primary === undefined
+                            ? {}
+                            : { follows: [integration], shapes: [Connection.shape()] }),
+                    }),
+                    server: installed,
+                },
+                testLocal(
+                    implementPackage(vaultPackage, {
+                        objects: [implementVault(), implementSecret(), implementSecretVersion()],
+                    }),
+                ),
             ],
             policies: [account, space, placement],
             database,
@@ -732,9 +744,13 @@ export class TestConnection {
             environment,
             principal: principal.installation.reference(serving.id, ISSUER_INSTALLATION),
             servers: [
-                implementPackage(TestConnection.#issuing(issuer), { objects: [issuer] }).at(
-                    issuing,
-                ),
+                {
+                    kind: "installation",
+                    implementation: implementPackage(TestConnection.#issuing(issuer), {
+                        objects: [issuer],
+                    }),
+                    server: issuing,
+                },
             ],
             policies: [account, space, placement],
             database,
