@@ -1,6 +1,12 @@
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
-import { type MethodContextOf, type ObjectReconciliation, type ResultOf } from "@destack/object";
+import {
+    type Decision,
+    type MethodContextOf,
+    type ObjectReconciliation,
+    Report,
+    type ResultOf,
+} from "@destack/object";
 import { Duration, present, schema } from "@destack/schema";
 import type { Token } from "../credential/credential.ts";
 import type { FamilyFailure } from "@destack/error";
@@ -16,6 +22,7 @@ import {
     AUTHORIZED,
     type Connection,
     connection,
+    REFRESH_CONDITION,
 } from "../object/connection.ts";
 import { Pkce } from "@destack/access/token";
 import { DEVICE_CODE } from "../oauth/server.ts";
@@ -155,18 +162,22 @@ export class ConnectionAuthorization {
             authorizationRequest.call("delete", { id: grant.request }),
         ]);
 
-        // record the grant
-        return context.updateStatus({
-            // store when the credential was granted
+        // record the grant, and when the credential was granted
+        const fields = {
             ...(grant.subject === undefined
                 ? { storedAt: context.now }
                 : { subject: grant.subject }),
             failures: 0,
             granted: grant.scopes,
             expiresAt: grant.expiresAt ?? null,
-            ...AUTHORIZED,
-            observedGeneration: target.generation,
-        });
+        };
+
+        // decide it authorized under the refresh condition
+        const [observed] = await context.mutate(context.self, [
+            Report.call(connection, target, { decision: AUTHORIZED, fields }, REFRESH_CONDITION),
+        ]);
+
+        return observed;
     }
 
     /** Poll a device authorization once (RFC 8628 3.4), returning its next poll or null. */
@@ -337,8 +348,11 @@ export class ConnectionAuthorization {
 
         // record the refusal (RFC 8628 3.5)
         if (ConnectionError.is(answer, "AUTHORIZATION_UNREACHABLE")) {
-            const reason = ConnectionAuthorization.#refusal(OAuthRefusal.code(answer));
-            await this.#tokens.observe(runner, row, { reason, message: answer.message }, {});
+            const refused = ConnectionAuthorization.#refusal(
+                OAuthRefusal.code(answer),
+                answer.message,
+            );
+            await this.#tokens.observe(runner, row, refused, {});
         }
         // store the token and mark the connection authorized
         else {
@@ -374,19 +388,19 @@ export class ConnectionAuthorization {
         }
     }
 
-    /** Read the Authorized reason of a refused device poll (RFC 8628 3.5). */
-    static #refusal(error: string | undefined): "Denied" | "Expired" | "Failing" {
+    /** Decide the refresh condition of a refused device poll (RFC 8628 3.5). */
+    static #refusal(error: string | undefined, message: string): Decision {
         // the person denied it
         if (error === "access_denied") {
-            return "Denied";
+            return { status: "false", reason: "Denied", message };
         }
-        // restart after an expired device code
+        // wait for a person to restart after an expired device code
         else if (error === "expired_token") {
-            return "Expired";
+            return { status: "unknown", reason: "Expired", message };
         }
-        // any other refusal is a failure
+        // fail any other refusal
         else {
-            return "Failing";
+            return { status: "false", reason: "Failing", message };
         }
     }
 }

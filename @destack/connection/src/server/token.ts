@@ -13,7 +13,9 @@ import {
     ObjectCollection,
 } from "@destack/object/client";
 import {
+    type Decision,
     Egress,
+    Report,
     PackageMount,
     type MethodContext,
     type ResultsOf,
@@ -38,11 +40,11 @@ import { IssuedInstallation, Issuer } from "../object/issuer.ts";
 import {
     ACCESS_TOKEN_TYPE,
     AUTHORIZED,
-    type Authorized,
     Connection,
     type ConnectionProtocolKind,
     connection,
     DISCONNECTED,
+    REFRESH_CONDITION,
 } from "../object/connection.ts";
 import { Assertion } from "../oauth/assertion.ts";
 import { SecretReading } from "@destack/resource";
@@ -366,7 +368,7 @@ export class ConnectionCredential {
     async observe(
         runner: Runner,
         row: Connection,
-        authorized: Authorized,
+        decision: Decision,
         fields: Readonly<Record<string, JsonValue>>,
     ): Promise<void> {
         // read the connection at its current revision
@@ -376,15 +378,11 @@ export class ConnectionCredential {
         }
 
         // observe it at that revision, never over a revocation, which its controller then withdraws
-        const isDisconnected = Connection.authorized(current) === "Disconnected";
-        const judged = isDisconnected ? DISCONNECTED : authorized;
+        const isDisconnected = Connection.authorization(current)?.reason === "Disconnected";
+        const observed = isDisconnected ? DISCONNECTED : decision;
         await runner.mutate(runner.self, [
-            connection.call("observe", {
-                ...connection.target(current),
-                observedGeneration: current.generation,
-                ...judged,
-                fields,
-            }),
+            // decide under the refresh condition
+            Report.call(connection, current, { decision: observed, fields }, REFRESH_CONDITION),
         ]);
     }
 
@@ -466,7 +464,7 @@ export class ConnectionCredential {
                 await this.observe(
                     runner,
                     row,
-                    { reason: "Expired", message },
+                    { status: "unknown", reason: "Expired", message },
                     { expiresAt: null },
                 );
             }

@@ -78,7 +78,7 @@ async function authorized(fixture: TestConnection, reference: ObjectReference) {
     const row = await readConnection(fixture, reference);
     const isLeasable = Connection.isLeasable(row, fixture.environment.clock.now());
 
-    return [isLeasable, Connection.authorized(row), row.expiresAt !== null];
+    return [isLeasable, Connection.authorization(row)?.reason ?? null, row.expiresAt !== null];
 }
 
 /** Read a connection's row. */
@@ -201,7 +201,7 @@ test("authorize with code and PKCE", async () => {
             "AUTHORIZATION_NOT_FOUND",
             "pending authorization for this state not found",
         ],
-        authorized: [true, null, true],
+        authorized: [true, "Synced", true],
         leased: "Bearer access-1",
     });
 });
@@ -277,13 +277,17 @@ test("back off failing refreshes", async () => {
         const renewals = await fixture.control();
         const row = await readConnection(fixture, reference);
 
-        return { renewals, failures: row.failures, reason: Connection.authorized(row) };
+        return {
+            renewals,
+            failures: row.failures,
+            reason: Connection.authorization(row)?.reason ?? null,
+        };
     };
     expect([await refresh(), await refresh(), await refresh()]).toEqual([
         // retry after the jittered refresh intervals, then refresh a minute before expiry
         { renewals: [now + 688], failures: 1, reason: "Failing" },
         { renewals: [now + 688 + 9737], failures: 2, reason: "Failing" },
-        { renewals: [now + 688 + 9737 + 3_540_000], failures: 0, reason: null },
+        { renewals: [now + 688 + 9737 + 3_540_000], failures: 0, reason: "Synced" },
     ]);
 });
 
@@ -328,7 +332,7 @@ test("keep tokens during refresh failures", async () => {
     expect([failing, during, await authorized(fixture, reference)]).toEqual([
         [true, "Failing", true],
         before,
-        [true, null, true],
+        [true, "Synced", true],
     ]);
 });
 
@@ -414,7 +418,7 @@ test("poll device authorization", async () => {
         url: "https://auth.test/activate",
         userCode: "USER-1",
         waiting: [now + 1000],
-        authorized: [true, null, true],
+        authorized: [true, "Synced", true],
         leased: "Bearer access-1",
     });
 });
@@ -696,7 +700,7 @@ test("send keys without storing them", async () => {
         leaking,
     }).toEqual({
         header: key,
-        authorized: [true, null, false],
+        authorized: [true, "Synced", false],
         leaking: [],
     });
 });
@@ -717,7 +721,7 @@ test("rotate refresh tokens", async () => {
     await fixture.control();
 
     expect({ refreshed, expired: await authorized(fixture, reference) }).toEqual({
-        refreshed: ["Bearer access-2", [true, null, true]],
+        refreshed: ["Bearer access-2", [true, "Synced", true]],
         expired: [false, "Expired", false],
     });
 });

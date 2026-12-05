@@ -15,7 +15,14 @@ import { ObjectReference } from "@destack/sync";
 import { Credential, Material } from "../credential/credential.ts";
 import { ConnectionKind } from "../declare/connection.ts";
 import { account, space } from "@destack/account/object";
-import { bindable, propagated, provisioned } from "@destack/object";
+import {
+    bindable,
+    type Condition,
+    type Decision,
+    propagated,
+    provisioned,
+    SYNCED,
+} from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** The token type of an access token exchanged for another (RFC 8693 3). */
@@ -156,36 +163,18 @@ export const AuthorizationGrant = schema.object({
 /** What a completed authorization granted. */
 export type AuthorizationGrant = schema.Infer<typeof AuthorizationGrant>;
 
-/** Why a connection is not authorized, as its status reason. */
-export const AUTHORIZED_REASONS = [
-    "Pending",
-    "Denied",
-    "Expired",
-    "Failing",
-    "Disconnected",
-] as const;
+/** The refresh decision of an authorized connection. */
+export const AUTHORIZED: Decision = { status: "true", reason: SYNCED, message: "" };
 
-/** Why a connection is not authorized. */
-export const AuthorizedReason = schema.enum(AUTHORIZED_REASONS);
-/** Why a connection is not authorized. */
-export type AuthorizedReason = schema.Infer<typeof AuthorizedReason>;
+/** The refresh decision of a disconnected connection. */
+export const DISCONNECTED: Decision = {
+    status: "false",
+    reason: "Disconnected",
+    message: "disconnected",
+};
 
-/** The reasons a connection waits on: a person authorizing it, or authorizing it again. */
-export const CONNECTION_WAITING = ["Pending", "Expired"] as const;
-
-/** A connection's authorization: why it is not authorized, null once it is. */
-export interface Authorized {
-    /** Why the connection is not authorized, null once it is. */
-    readonly reason: AuthorizedReason | null;
-    /** What a person reads about it. */
-    readonly message: string;
-}
-
-/** The authorization of an authorized connection. */
-export const AUTHORIZED: Authorized = { reason: null, message: "" };
-
-/** The authorization of a disconnected connection. */
-export const DISCONNECTED: Authorized = { reason: "Disconnected", message: "disconnected" };
+/** The condition its refresh controller decides on a connection's authorization. */
+export const REFRESH_CONDITION = "refresh";
 
 /** One external account's credential, the resource of the connection kind, leased to calls. */
 export const connection = defineObject(
@@ -230,7 +219,7 @@ export const connection = defineObject(
             reserved: ["use"],
         },
         traits: [
-            provisioned({ kind: ConnectionKind, waiting: CONNECTION_WAITING }),
+            provisioned({ kind: ConnectionKind, conditions: [REFRESH_CONDITION] }),
             // let people bind a connection they manage to one installation at a time, such as per repository
             bindable({ by: "manage" }),
             // replicate the connections of accounts and organizations into their scopes
@@ -328,44 +317,31 @@ export const Connection = {
         });
     },
 
-    /** Read why a connection is not authorized, null once it is, absent before judged. */
-    authorized(
-        row: Pick<Connection, "reason" | "observedGeneration">,
-    ): AuthorizedReason | null | undefined {
-        // wait for the first judgment
-        if (row.observedGeneration === 0) {
-            return undefined;
-        }
-        // read no reason as authorized
-        else if (row.reason === null) {
-            return null;
-        }
-        // read why it is not
-        else {
-            return AuthorizedReason.parse(row.reason);
-        }
+    /** Read a connection's refresh condition, absent before the first refresh. */
+    authorization(row: Pick<Connection, "conditions">): Condition | undefined {
+        return row.conditions[REFRESH_CONDITION];
     },
 
     /** Report whether a connection leases: authorized, or failing to refresh a live token. */
     isLeasable(
-        row: Pick<Connection, "reason" | "observedGeneration" | "storedAt" | "expiresAt">,
+        row: Pick<Connection, "conditions" | "storedAt" | "expiresAt">,
         now: number,
     ): boolean {
-        const reason = Connection.authorized(row);
+        const authorization = Connection.authorization(row);
         const isLive = row.storedAt !== null && row.expiresAt !== null && row.expiresAt > now;
 
-        return reason === null || (reason === "Failing" && isLive);
+        return authorization?.status === "true" || (authorization?.reason === "Failing" && isLive);
     },
 
     /** Read the installation an authorized connection holds of an integration, null otherwise. */
     installation(
-        row: Pick<Connection, "protocol" | "reason" | "observedGeneration" | "subject">,
+        row: Pick<Connection, "protocol" | "conditions" | "subject">,
         integrated: { readonly clientId: string } | undefined,
         clientId: string,
     ): string | null {
         const isAuthorized =
             row.protocol.kind === "installation" &&
-            Connection.authorized(row) === null &&
+            Connection.authorization(row)?.status === "true" &&
             integrated?.clientId === clientId;
 
         return isAuthorized ? row.subject : null;

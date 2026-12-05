@@ -5,7 +5,12 @@ import { present, Identifier } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { journal } from "@destack/object";
 import { Credential } from "../credential/credential.ts";
-import { authorizationRequest, connection, integration } from "../object/index.ts";
+import {
+    authorizationRequest,
+    connection,
+    integration,
+    REFRESH_CONDITION,
+} from "../object/index.ts";
 import { OWNER, TestConnection, RESOURCE, TEST_CONNECTION } from "../test/index.ts";
 
 /** The redirect URI the test integration registered. */
@@ -202,7 +207,10 @@ test("refuse replicated client credentials", async () => {
     );
 
     expect({
-        connection: [reference.id, present(row, "the connection").message],
+        connection: [
+            reference.id,
+            present(row, "the connection").conditions[REFRESH_CONDITION]?.message,
+        ],
         asPerson,
         requested: primary.server.requests,
     }).toEqual({
