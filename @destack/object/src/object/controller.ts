@@ -523,7 +523,9 @@ export const ObjectController = {
             const outcome = await declared.reconcile(context);
             if (outcome !== "waiting") {
                 const before = new Map(read.map((row) => [row.id, row]));
-                await observeRead((left) => ObjectController.synced(before.get(left.id), left));
+                await observeRead((left) =>
+                    ObjectController.synced(before.get(left.id), left, declared.name),
+                );
             }
         } catch (error) {
             // hold a pass a suspension refused midway, until the resume selects it again
@@ -590,7 +592,9 @@ export const ObjectController = {
             const before = new Map((await reread()).map((row) => [row.id, row]));
             const outcome = await work.reconcile(context);
             if (outcome !== "waiting") {
-                await record((left) => ObjectController.synced(before.get(left.id), left));
+                await record((left) =>
+                    ObjectController.synced(before.get(left.id), left, work.name),
+                );
             }
         } catch (error) {
             // hold a pass a suspension refused midway, until the resume projects it again
@@ -608,13 +612,16 @@ export const ObjectController = {
     },
 
     /** Describe a successful pass's observation, clearing a failure an earlier pass left. */
-    synced(before: Status | undefined, after: Status): Observation {
-        // clear an error's reason only, never a judgment its owner recorded during the pass
+    synced(before: Status | undefined, after: Status, condition: string): Observation {
+        // clear its own error's reason only, never a judgment its owner recorded during the pass
+        const earlier = before?.conditions[condition];
+        const judged = after.conditions[condition];
         const isHeld =
-            before !== undefined &&
-            before.reason === after.reason &&
-            before.message === after.message &&
-            FailureReason.safeParse(after.reason).success;
+            earlier !== undefined &&
+            judged !== undefined &&
+            earlier.reason === judged.reason &&
+            earlier.message === judged.message &&
+            FailureReason.safeParse(judged.reason).success;
 
         return isHeld ? { reason: null, message: "", isSynced: true } : { isSynced: true };
     },

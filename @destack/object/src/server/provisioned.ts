@@ -17,12 +17,15 @@ import type { ObjectController, ObjectReconciliation } from "../object/controlle
 import { AWAITING_APPROVAL, Observation } from "../object/status.ts";
 import type { ObjectType } from "../object/object.ts";
 import { CONSUMER } from "../trait/bindable.ts";
-import { RECREATING, type ResourceType, type Resource } from "../trait/provisioned.ts";
+import {
+    PROVISION_CONDITION,
+    Provisioned,
+    RECREATING,
+    type ResourceType,
+    type Resource,
+} from "../trait/provisioned.ts";
 import type { MethodContext } from "../method/context.ts";
 import type { Kind, Provisioning } from "@destack/package";
-
-/** The condition a resource's provisioner reports, whichever controller runs it. */
-const PROVISION_CONDITION = "provision";
 
 /** The plan step's target stopping a recreated resource's draining consumers. */
 export const DRAINING = "Draining";
@@ -222,7 +225,7 @@ export class ResourceController {
             return "waiting";
         }
         // provision a resource whose specification changed and apply its desired states
-        else if (row.observedGeneration < row.generation || row.reference === null) {
+        else if (!Provisioned.isObserved(row) || row.reference === null) {
             const provisioned = await ResourceController.#provision(
                 object,
                 row,
@@ -301,8 +304,7 @@ export class ResourceController {
             row.appliedStates,
             reconciliation.store.environment.crypto,
         );
-        const isJudged = row.observedGeneration === row.generation && row.reason === null;
-        if (appliedDigest === stateDigest && isJudged) {
+        if (appliedDigest === stateDigest && Provisioned.isJudged(row)) {
             return;
         }
 
