@@ -3,7 +3,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { call, CallEvent, Numbered } from "@destack/object";
 import { Duration, type Identifier, schema } from "@destack/schema";
 import { Binding, installation } from "@destack/installation/object";
-import { ids, TestSpace } from "@destack/machine/test";
+import { ids, TestPackage, TestSpace, VAULT } from "@destack/machine/test";
 import { Subject } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
 import { defineSecret, defineVault } from "../declare/index.ts";
@@ -620,6 +620,29 @@ test("generate declared keys", async () => {
             [secret.reference(ids.space, row.id), secretVersion.reference(ids.space, version.id)],
         ],
     });
+});
+
+test("deploy once the vault arrives", async () => {
+    // install the application declaring its credentials vault before the space serves vaults
+    const space = await TestSpace.open(TestPackage.options([VAULT]));
+    await space.serve();
+    const build = await TestVault.build(
+        APPLICATION,
+        [TestVault.declare(CREDENTIALS)],
+        [],
+        space.environment.crypto,
+    );
+    const application = await space.install(build);
+
+    // install the vault, which serves the declared vault
+    await space.install(VAULT.build);
+    const installed = await space.database
+        .select()
+        .from(installation.table)
+        .where(eq(installation.table.id, application));
+
+    // deploy the application on its ready vault, without another change to wake it
+    expect(installed.map((row) => installation.progress(row))).toEqual(["current"]);
 });
 
 test("read a bound secret", async () => {
