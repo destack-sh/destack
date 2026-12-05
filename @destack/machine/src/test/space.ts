@@ -20,7 +20,7 @@ import {
 } from "@destack/environment";
 import { TestTelemetry } from "@destack/telemetry/test";
 import { Refusal } from "./refusal.ts";
-import type { Connector, Plan } from "@destack/resource";
+import type { Connector } from "@destack/resource";
 import { join } from "node:path";
 import { LocalBucketHost } from "@destack/bucket/bun";
 import { defineDatabase, eq, hashName, type Table, TABLE } from "@destack/db";
@@ -29,7 +29,6 @@ import {
     ControlLoop,
     type DatabaseConnection,
     databaseProvider,
-    DatabaseHandle,
 } from "@destack/db/database";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import {
@@ -784,11 +783,12 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const { simulation, databases, value } = copy;
         const defer = TestSpace.#afterTest();
 
-        // copy the machine's files and the registry's builds the write kept
+        // clone the machine's files and the registry's builds the write kept into a new path
         const environment = simulation.environment(UNIVERSE_NODE);
-        const directory = await environment.files.makeTemporaryDirectory("destack-stack-files-");
+        const parent = await environment.files.makeTemporaryDirectory("destack-stack-files-");
+        const directory = join(parent, "files");
         await environment.files.copy(value.files, directory);
-        defer(() => environment.files.remove(directory, { recursive: true }));
+        defer(() => environment.files.remove(parent, { recursive: true }));
 
         // restore the universe and its machine from the world's keys on a running clock, closed in turn once the test ends
         const closing = new AsyncDisposableStack();
@@ -1148,8 +1148,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
                     new BunSqliteDatabaseHost(pathToFileURL(`${databases}/`), environment),
                     object.database,
                 ),
-                TestSpaceDatabaseHost.over(main, environment, (space) => spaces.database(space)),
             ],
+            references: new BunSqliteDatabaseHost(pathToFileURL(`${main}/`), environment),
             connectors: [...(withForge.connectors ?? []), ...(local?.connectors ?? [])],
         });
 
@@ -2478,74 +2478,6 @@ export interface TestSpaceOptions {
     readonly releases?: readonly BuildReader[];
     /** Whether the region's forge holds the fixtures' account and releases, true by default. */
     readonly isPublishingFixtures?: boolean;
-}
-
-/** Plan and apply a test space's main database on the space's own volume, as the space provider. */
-export class TestSpaceDatabaseHost extends BunSqliteDatabaseHost {
-    /** The provider code of the spaces' own databases. */
-    override readonly provider: string = object.SPACE_PROVIDER;
-    /** Read the volume database of a space the machine stores. */
-    readonly #volume: (space: Identifier<"space">) => TestDatabase;
-
-    /** Serve the spaces' own databases from their volumes, other files below a directory. */
-    constructor(
-        root: URL,
-        environment: Environment<"files" | "server">,
-        volume: (space: Identifier<"space">) => TestDatabase,
-    ) {
-        super(root, environment);
-        this.#volume = volume;
-    }
-
-    /** Provide spaces' own databases in a world from the machine's volumes. */
-    static over(
-        directory: string,
-        environment: Environment<"files" | "server">,
-        volume: (space: Identifier<"space">) => TestDatabase,
-    ): SpaceProvider {
-        return databaseProvider(
-            new TestSpaceDatabaseHost(pathToFileURL(`${directory}/`), environment, volume),
-            object.database,
-        );
-    }
-
-    /** Open further connections to a volume, each closed once disposed. */
-    static #connect(volume: TestDatabase) {
-        return async (tables: readonly Table[]) => {
-            const connection = await volume.connect(tables);
-
-            return Object.assign(connection, {
-                [Symbol.asyncDispose]: () => connection.close(),
-            });
-        };
-    }
-
-    /** Diff the volume's applied state against the desired states. */
-    override plan(...[record, desired]: Parameters<BunSqliteDatabaseHost["plan"]>): Promise<Plan> {
-        const volume = this.#volume(schema.identifier("space").parse(record.scope));
-        const { dialect } = volume.database;
-
-        return DatabaseHandle.plan(
-            TestSpaceDatabaseHost.#connect(volume),
-            desired.map((state) => state.tables[dialect]),
-            record.id,
-        );
-    }
-
-    /** Apply the reviewed plan to the volume, refusing one that changed since review. */
-    override apply(
-        ...[record, desired, digest]: Parameters<BunSqliteDatabaseHost["apply"]>
-    ): Promise<void> {
-        const volume = this.#volume(schema.identifier("space").parse(record.scope));
-        const { dialect } = volume.database;
-
-        return DatabaseHandle.apply(
-            TestSpaceDatabaseHost.#connect(volume),
-            desired.map((state) => state.tables[dialect]),
-            digest,
-            record.id,
-        );
-    }
 }
 
 /** Reconcile one key of a served type's controller once, else project the object of its key. */

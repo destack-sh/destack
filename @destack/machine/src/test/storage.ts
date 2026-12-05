@@ -11,6 +11,9 @@ import type { Connector } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import { SettingValue } from "@destack/setting/object";
 import type { SpaceProvider, StoreProvider } from "@destack/installation/object";
+import * as stackObject from "@destack/installation/object";
+import { type DatabaseCluster, databaseProvider } from "@destack/db/database";
+import { SpaceDatabaseHost } from "../space/database.ts";
 import { BunGraphStorage } from "../computer/graph.ts";
 import { SocketRegistry } from "../space/socket.ts";
 import type { SpaceStorage, Volume } from "../space/storage.ts";
@@ -69,7 +72,7 @@ export class TestSpaceStorage implements SpaceStorage {
     /** Open a space's volume over its database, a new one for a space it stores not yet. */
     async open(space: Identifier<"space">): Promise<Volume> {
         // take the space's database, creating it migrated for a new space
-        const { environment, files } = this.#options;
+        const { environment, files, references } = this.#options;
         const test = this.#databases.get(space) ?? (await this.#options.create(space));
         this.#databases.set(space, test);
         const { database } = test;
@@ -103,7 +106,17 @@ export class TestSpaceStorage implements SpaceStorage {
             events,
             blobs,
             sockets,
-            providers: this.#options.providers,
+            providers: [
+                ...this.#options.providers,
+                databaseProvider(
+                    new SpaceDatabaseHost(
+                        database,
+                        references.reference(space, space),
+                        references.resolve,
+                    ),
+                    stackObject.database,
+                ),
+            ],
             connectors: this.#options.connectors,
             buckets: () => files.buckets,
             graphs: (builds) => {
@@ -161,8 +174,10 @@ export interface TestSpaceStorageOptions {
     readonly environment: Environment<HostCapability>;
     /** The machine's files: its directory and its buckets. */
     readonly files: { readonly directory: string; readonly buckets: LocalBucketHost };
-    /** The providers every volume offers. */
+    /** The providers every volume offers beside its own database's. */
     readonly providers: readonly (SpaceProvider | StoreProvider)[];
+    /** The host the spaces' own databases take their references and local paths from. */
+    readonly references: Pick<DatabaseCluster, "reference" | "resolve">;
     /** The connectors every volume offers. */
     readonly connectors: readonly Connector[];
 }
