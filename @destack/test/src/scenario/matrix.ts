@@ -1,7 +1,7 @@
 import type { Scenario } from "@destack/scenario";
 import { type JsonObject, JsonValue, present } from "@destack/schema";
 import { join } from "node:path";
-import { MATRIX_VARIABLE } from "../config/config.ts";
+import { MATRIX_VARIABLE } from "../config/variable.ts";
 import { testHost } from "../host/index.ts";
 
 /** The room around each cell of a sheet, and the height of its label, in pixels. */
