@@ -4,6 +4,7 @@ import house from "@destack/icon/phosphor/house";
 import notebook from "@destack/icon/phosphor/notebook";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
+import { Avatar, AvatarFallback } from "../avatar/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
     Sidebar,
@@ -16,7 +17,7 @@ import {
     SidebarMenuItem,
     SidebarProvider,
 } from "../sidebar/index.ts";
-import { Rail, RailContent, RailFooter, RailItem } from "./rail.tsx";
+import { Rail, RailContent, RailFooter, RailHeader, RailItem } from "./rail.tsx";
 
 /** A space's apps down a rail, its tasks shown. */
 export const railApps = defineScenario({
@@ -25,6 +26,13 @@ export const railApps = defineScenario({
     description: t`A space's apps down a rail, its tasks shown.`,
     render: () => (
         <Rail aria-label="Apps">
+            <RailHeader>
+                <RailItem aria-label="@example">
+                    <Avatar shape="square">
+                        <AvatarFallback>E</AvatarFallback>
+                    </Avatar>
+                </RailItem>
+            </RailHeader>
             <RailContent>
                 <RailItem aria-label="Home">
                     <Icon icon={house} />
