@@ -618,6 +618,22 @@ test("wait for a watermark elsewhere", async () => {
     ).toBe(true);
 });
 
+test("end a late watermark wait with the caller's abort", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // take a position past the home's head, which the room's replica never arrives at
+    const served = await serveHomes(world);
+    const head = await served.homeDatabase.log.position();
+    const late = { scope: personId, ...head, sequence: head.sequence + 1 };
+
+    // end the wait with the caller's reason rather than refuse the replica as late
+    const reason = new Error("the caller stopped");
+    await expect(served.replica.waitWatermarks([late], AbortSignal.abort(reason))).rejects.toBe(
+        reason,
+    );
+});
+
 test("enter a scope after its chain", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");

@@ -38,7 +38,8 @@ export const RemoteStore = {
     /** Call a store elsewhere in one scope through a remote, as a signer if given. */
     of(remote: ObjectRemote, scope: string, signer?: Signer): RemoteStore {
         return {
-            mutate: (mutation) => ObjectRemote.mutate(remote, scope, mutation, signer),
+            mutate: async (mutation) =>
+                (await ObjectRemote.mutate(remote, scope, mutation, signer)).results,
             query: (call) => remote.call(scope, call, signer),
         };
     },
