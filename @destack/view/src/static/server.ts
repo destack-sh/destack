@@ -1,7 +1,6 @@
 import { abortable, type Environment, yieldToEventLoop } from "@destack/environment";
 import { BrowserEnvironment } from "@destack/environment/browser";
-import { account, space } from "@destack/account/object";
-import { ObjectType } from "@destack/object";
+import { DeviceRole } from "../browser/request.ts";
 import type { ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import type { EphemeralHost, Workload, WorkloadContext } from "@destack/object/workload";
@@ -376,16 +375,21 @@ export class ViewServer {
         stack: AsyncDisposableStack,
         signal: AbortSignal,
     ): Promise<DeviceReplica> {
-        // keep the types the view opens in the scope's role in memory, refusing a scope it opens none in
+        // keep the types the scope's role opens in memory, as the browser does, refusing a scope it opens none in
         const { view } = this.page;
-        const opened = view.opens(scope === asked.context.account ? account : space);
-        if (opened.length === 0) {
+        const { context } = asked;
+        const role =
+            scope === context.user.id ? "user" : scope === context.account ? "account" : "space";
+        const opened = Object.entries(DeviceRole.objects(view.objects, [role]));
+
+        // leave out types local to a device, which the scope's store never holds
+        const named = Object.fromEntries(opened.filter(([, type]) => type.storage !== "local"));
+        if (Object.keys(named).length === 0) {
             throw ViewError.of(
                 "OBJECT_INVALID",
                 `view '${view.name}' is invalid: missing objects in scope '${scope}'`,
             );
         }
-        const named = ObjectType.keyed(opened);
 
         // refuse the open at its step once the signal aborts
         const refuse = (step: string) => () =>

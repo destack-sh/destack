@@ -21,7 +21,7 @@ export function useReplica(object: ObjectType, options: ScopeOptions): Accessor<
         onCleanup(() => stopping.abort());
         const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
-        // refuse a replica without the type, at once for an open one as every read of the mount
+        // refuse a replica without the type, as a failed open for an open one too
         const held = (replica: ObjectReplica) => {
             if (!replica.$objects.some((type) => type.same(object))) {
                 throw new TypeError(`the replica has no object ${object.name}`);
@@ -34,7 +34,9 @@ export function useReplica(object: ObjectType, options: ScopeOptions): Accessor<
         const scope = scopeOf(mount.context, object, options);
         const open = mount.clients().get(scope);
         const replica =
-            open === undefined ? mount.open(scope, signal).then(held) : Promise.resolve(held(open));
+            open === undefined
+                ? mount.open(scope, signal).then(held)
+                : Promise.resolve(open).then(held);
         replica.catch(() => undefined);
 
         return { replica };

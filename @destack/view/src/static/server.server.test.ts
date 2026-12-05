@@ -40,6 +40,19 @@ const card = defineObject(
     { package: tasks },
 );
 
+/** The notes a replica opens instead of the cards. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`Notes`,
+        fields: { text: field.string() },
+        access: { permissions: { read: none() } },
+    },
+    () => ({}),
+    { package: tasks },
+);
+
 /** What the host gives the served view: Tasks in Ada's home, for an anonymous visitor. */
 const CONTEXT: ViewContext = {
     installation: "installation-tasks",
@@ -220,6 +233,38 @@ test("report waiting queries", async () => {
     ]);
 });
 
+test("fail a read of a type the open replica lacks", async () => {
+    // open the space with notes alone, before the page reads its cards
+    const reported = captureReports();
+    const environment = testHost();
+    const objects = ObjectType.keyed([note]);
+    const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
+        environment,
+    });
+    const remote = ObjectConnection.open({
+        scope: CONTEXT.space,
+        locate: () => Promise.withResolvers<string>().promise,
+        environment,
+    });
+    await using opened = new AsyncDisposableStack();
+    const client = await DeviceReplica.start(
+        { database, objects, scope: CONTEXT.space, caller: CONTEXT.user, environment, remote },
+        opened,
+    );
+    const response = await renderCards(
+        environment,
+        unreachable,
+        new Map([[CONTEXT.space, client]]),
+    );
+    const html = await response.text();
+
+    // expect the page ended and the missing type reported
+    expect([html.endsWith("</html>"), reported.map(String)]).toEqual([
+        true,
+        ["TypeError: the replica has no object card"],
+    ]);
+});
+
 /** Collect what the code under test reports instead of failing the run with it. */
 function captureReports(): unknown[] {
     const reported: unknown[] = [];
@@ -231,10 +276,11 @@ function captureReports(): unknown[] {
     return reported;
 }
 
-/** Render a page listing cards, its scopes opened by a function, once its shell streamed. */
+/** Render a page listing cards over open scopes, else ones a function opens. */
 async function renderCards(
     environment: Environment,
     open: (scope: string) => Promise<ObjectReplica>,
+    clients: ReadonlyMap<string, ObjectReplica> = new Map(),
 ): Promise<Response> {
     // declare a view listing cards
     const Cards = () => {
@@ -258,7 +304,7 @@ async function renderCards(
     const mount = (lifetime: AbortSignal) => ({
         context: CONTEXT,
         signal: lifetime,
-        clients: () => new Map(),
+        clients: () => clients,
         open,
         packages: new Map(),
         origin: unreachable,
