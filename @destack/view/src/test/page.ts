@@ -7,7 +7,7 @@ import type {
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
 import { JsonValue, schema } from "@destack/schema";
-import { Driver, inject } from "@destack/test";
+import { Driver, inject, type TestContext } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { SHOW_VARIABLE } from "@destack/test/plan";
 import type { JSX } from "@solidjs/web";
@@ -119,6 +119,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     static async start(
         scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
         simulation: Simulation,
+        testContext: TestContext | undefined,
     ): Promise<BrowserViewDriver> {
         // open a page in the run's Chromium, signed in for a space
         const { clock } = testHost();
@@ -136,7 +137,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         }
         const page = await context.newPage();
         const errors = await BrowserScreen.collect(page, scenario.name);
-        await BrowserScreen.trace(page, scenario.name);
+        await BrowserScreen.trace(page, scenario.name, testContext);
         const pointer = await openPointer(kind, context, page);
 
         // open the scenario on the preview page, or its view in the space

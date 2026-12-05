@@ -1,6 +1,6 @@
 import { JsonValue, schema } from "@destack/schema";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
-import { onTestFailed } from "@destack/test";
+import type { TestContext } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import type { Page } from "playwright";
 import { REACH_INTERVAL, SCREEN } from "../preview/screen.ts";
@@ -97,7 +97,16 @@ export class BrowserScreen {
     }
 
     /** Print where a page's scripts are once its test fails, such as a loop a hung step is in. */
-    static async trace(page: Page, name: string): Promise<void> {
+    static async trace(
+        page: Page,
+        name: string,
+        testContext: TestContext | undefined,
+    ): Promise<void> {
+        // trace only a page playing in a test, never one building an image
+        if (testContext === undefined) {
+            return;
+        }
+
         // read each script's address, the debugger started while the page still answers
         const { process } = testHost();
         const session = await page.context().newCDPSession(page);
@@ -105,8 +114,8 @@ export class BrowserScreen {
         session.on("Debugger.scriptParsed", ({ scriptId, url }) => void urls.set(scriptId, url));
         await session.send("Debugger.enable");
 
-        // print where the page is once its test fails
-        onTestFailed(async () => {
+        // print where the page is once its own test fails, even beside concurrent ones
+        testContext.onTestFailed(async () => {
             // pause the page: in the script running now, else in a probe it runs once idle
             type Paused = Parameters<Parameters<typeof session.once<"Debugger.paused">>[1]>[0];
             const paused = new Promise<Paused>((resolve) => {
