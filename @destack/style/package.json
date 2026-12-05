@@ -23,7 +23,7 @@
         "@destack/environment": "workspace:*",
         "@stylexswc/rs-compiler": "0.20.1",
         "lightningcss": "1.33.0",
-        "vite": "8.4.0-beta.1"
+        "vite": "8.4.1"
     },
     "peerDependenciesMeta": {
         "@destack/environment": {
@@ -45,6 +45,6 @@
         "@destack/test": "workspace:*",
         "@stylexswc/rs-compiler": "0.20.1",
         "lightningcss": "1.33.0",
-        "vite": "8.4.0-beta.1"
+        "vite": "8.4.1"
     }
 }
