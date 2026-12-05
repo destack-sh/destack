@@ -20,8 +20,9 @@ import {
     type MethodContext,
     type ObjectReconciliation,
     type ObjectType,
-    Observation,
+    Report,
     controlled,
+    SYNCED,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import {
@@ -162,6 +163,9 @@ export const AlertAction = schema.discriminatedUnion("kind", [
 /** What a firing alert does. */
 export type AlertAction = schema.Infer<typeof AlertAction>;
 
+/** The condition its controller decides on each evaluation. */
+export const EVALUATE_CONDITION = "evaluate";
+
 /** A rule its controller evaluates against a space's issues and events. */
 export const alertRule = defineObject(
     {
@@ -197,7 +201,9 @@ export const alertRule = defineObject(
         access: {
             permissions: ["read", "write", "manage"],
         },
-        traits: [controlled()],
+        traits: [
+            controlled({ conditions: [EVALUATE_CONDITION], finalizers: [EVALUATE_CONDITION] }),
+        ],
     },
     (method) => ({
         create: method.create("write", {
@@ -303,7 +309,12 @@ export class AlertRule {
         const { now, store } = reconciliation;
         const { condition } = this.row;
         if (this.row.deletedAt !== null) {
-            await reconciliation.mutate([alertRule.call("finalize", alertRule.target(this.row))]);
+            await reconciliation.mutate([
+                alertRule.call("finalize", {
+                    ...alertRule.target(this.row),
+                    finalizer: EVALUATE_CONDITION,
+                }),
+            ]);
         }
         // raise, fire and resolve the alerts of the subjects crossing the condition, and report
         else {
@@ -368,7 +379,7 @@ export class AlertRule {
         // mark them due now
         if (waiting.length > 0) {
             const calls = waiting.map((row) =>
-                Observation.call(alertRule, row, { fields: { evaluateAt: now } }),
+                Report.call(alertRule, row, { fields: { evaluateAt: now } }, EVALUATE_CONDITION),
             );
             await store.mutate(
                 store.as(alertRule, now),
@@ -838,7 +849,7 @@ export class AlertRule {
         evaluateAt: number,
     ): Promise<void> {
         await reconciliation.observe(alertRule, this.row, {
-            isSynced: true,
+            decision: { status: "true", reason: SYNCED, message: "" },
             fields: { evaluateAt },
         });
     }

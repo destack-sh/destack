@@ -9,6 +9,7 @@ import {
     alert,
     alertRule,
     AlertRule,
+    EVALUATE_CONDITION,
     NO_PENDING,
     Issue,
     issue,
@@ -282,13 +283,10 @@ export default implementPackage(observabilityPackage, {
             cursors: [(store) => AlertRule.cursor(store)],
             controllers: [
                 {
-                    name: "evaluate",
-                    // evaluate a rule once it changes or comes due
+                    name: EVALUATE_CONDITION,
+                    // evaluate a deleted or due rule
                     when: {
-                        OR: [
-                            { generation: { gt: { field: "syncedGeneration" } } },
-                            { evaluateAt: { lte: now } },
-                        ],
+                        OR: [{ deletedAt: { isNotNull: true } }, { evaluateAt: { lte: now } }],
                     },
                     reconcile: async (reconciliation) => {
                         for (const row of reconciliation.rows) {
@@ -304,8 +302,10 @@ export default implementPackage(observabilityPackage, {
                     const scope = present(call.scope, "the scope of a new alert rule");
                     AlertRule.require({ scope, condition, actions, pending }, call.objects);
 
-                    // refuse a rule calling installations from a writer who does not manage alert rules
-                    const row = await next();
+                    // write it due now, then require its calls
+                    const row = await next(
+                        call.with({ input: { ...call.input, evaluateAt: call.now } }),
+                    );
                     await AlertRule.requireCalls(row, call);
                     const host = alertRule.reference(row.scope, row.id);
 
@@ -336,8 +336,11 @@ export default implementPackage(observabilityPackage, {
                     const author = {
                         author: Subject.object(present(call.caller.subject, "the rule's author")),
                     };
+
+                    // write it due now
+                    const due = { ...input, evaluateAt: call.now };
                     const row = await next(
-                        isAuthoring ? call.with({ input: { ...input, ...author } }) : call,
+                        call.with({ input: isAuthoring ? { ...due, ...author } : due }),
                     );
                     if (!isAuthoring) {
                         return row;
