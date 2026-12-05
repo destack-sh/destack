@@ -1,4 +1,4 @@
-import { ChunkReader } from "@destack/environment";
+import { ChunkReader, type Compression, Pipe } from "@destack/environment";
 import { PackageError } from "../error/index.ts";
 
 /** The size of a tar block, with a header or a slice of a file. */
@@ -92,6 +92,20 @@ export const Tarball = {
                 await chunks.return(undefined);
             },
         });
+    },
+
+    /** Archive entries and gzip the archive in one write, so equal entries give equal bytes. */
+    async gzip(
+        entries: AsyncIterable<TarballEntry>,
+        compression: Compression,
+    ): Promise<Uint8Array<ArrayBuffer>> {
+        // archive the entries whole
+        const archived = await new Response(Tarball.stream(entries)).bytes();
+
+        // NOTE #Robustness: Bun's gzip stream gives different bytes for equal input written over time
+        const zipped = Pipe.through(new Blob([archived]).stream(), compression.compress("gzip"));
+
+        return new Uint8Array(await new Response(zipped).arrayBuffer());
     },
 
     /** Read a ustar archive's regular files in order, refusing a malformed one. */

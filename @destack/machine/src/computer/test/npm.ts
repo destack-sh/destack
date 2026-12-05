@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Environment, Pipe } from "@destack/environment";
+import type { Environment } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { schema, present } from "@destack/schema";
@@ -204,8 +204,7 @@ export class NpmMirror {
                 );
             }
         })();
-        const zipped = Pipe.through(Tarball.stream(entries), compression.compress("gzip"));
-        const bytes = new Uint8Array(await new Response(zipped).arrayBuffer());
+        const bytes = await Tarball.gzip(entries, compression);
 
         // hash it as npm's subresource integrity
         const digest = new Uint8Array(await crypto.digest("SHA-512", bytes));
