@@ -58,6 +58,9 @@ const LOG_FILE = "machine.log";
 /** How long a machine the OS supervisor starts may take to answer: a launch plus scheduling. */
 const SUPERVISOR_TIMEOUT_MILLISECONDS = 10000;
 
+/** The version of the program this process runs, which a running machine's computer records. */
+const VERSION = import.meta.destack.package.version;
+
 /** The machine process of a state directory: its launch, its loopback and its stop. */
 export class MachineProcess {
     /** The machine's private state directory. */
@@ -120,10 +123,10 @@ export class MachineProcess {
         );
     }
 
-    /** Start a detached machine unless one answers, one launch at a time. */
+    /** Start a detached machine unless one of this version answers, one launch at a time. */
     async #start(program: string, executable: string, isStandalone: boolean): Promise<void> {
-        // reuse an authenticated machine that is already running
-        if (await this.#answers()) {
+        // reuse an authenticated machine of this version that is already running
+        if ((await this.#running()) === VERSION) {
             return;
         }
 
@@ -136,8 +139,15 @@ export class MachineProcess {
         );
         try {
             // recheck once the startup lock is ours
-            if (await this.#answers()) {
+            const running = await this.#running();
+
+            // reuse a machine of this version
+            if (running === VERSION) {
                 return;
+            }
+            // stop a machine of another version, so this program starts its own
+            else if (running !== undefined) {
+                await this.stop();
             }
 
             // let the OS supervisor start a registered machine
@@ -329,18 +339,16 @@ export class MachineProcess {
         );
     }
 
-    /** Report whether the machine answers, failing on errors other than a stopped machine. */
-    async #answers(): Promise<boolean> {
+    /** Read the version of the machine that answers, absent for a stopped machine. */
+    async #running(): Promise<string | undefined> {
         try {
-            await this.loopback.computer();
-
-            return true;
+            return (await this.loopback.computer()).version;
         } catch (error) {
             if (!MachineProcess.isUnavailable(error)) {
                 throw error;
             }
 
-            return false;
+            return undefined;
         }
     }
 }
