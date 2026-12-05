@@ -51,6 +51,12 @@ export const SpaceRole = schema.enum(SPACE_ROLES);
 /** What a space is for. */
 export type SpaceRole = schema.Infer<typeof SpaceRole>;
 
+/** The condition the universe decides on where it places a space. */
+export const PLACE_CONDITION = "place";
+
+/** The condition a space's machine decides on its entitlements. */
+export const LIMIT_CONDITION = "limit";
+
 /** The resources an account's plan limits a space's use of. */
 export const SPACE_RESOURCES = ["database", "bucket", "compute", "network"] as const;
 
@@ -147,7 +153,10 @@ export const space = defineObject(
         },
         traits: [
             // report the universe's placing and the serving machine's limits, which releases a deleted space
-            controlled({ conditions: ["place", "limit"], finalizers: ["limit"] }),
+            controlled({
+                conditions: [PLACE_CONDITION, LIMIT_CONDITION],
+                finalizers: [LIMIT_CONDITION],
+            }),
             shareable({ isPublic: true }),
             suspendable({ by: "update" }),
         ],

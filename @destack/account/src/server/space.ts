@@ -10,7 +10,7 @@ import { machine } from "../object/machine.ts";
 import { Placement, placement } from "../object/placement.ts";
 import type { Entitlement } from "./entitlement.ts";
 import { decideSchedule } from "./placement.ts";
-import { Space, space } from "../object/space.ts";
+import { PLACE_CONDITION, Space, space } from "../object/space.ts";
 import type { Home } from "../object/home.ts";
 import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
@@ -37,7 +37,7 @@ export function implementSpace(
         controllers: [
             {
                 // TODO #Performance: select only pending spaces, once space keeps its machine as Kubernetes' spec.nodeName
-                name: "place",
+                name: PLACE_CONDITION,
                 // place a live space without a placement once a machine hosts its account
                 when: { deletedAt: { isNull: true } },
                 reads: [
