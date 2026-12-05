@@ -73,6 +73,7 @@
         "destack/jsdoc-sentence": "error",
         "destack/method-signature-style": "error",
         "destack/no-class-name": "error",
+        "destack/no-content-properties": "error",
         "destack/no-import-alias": "error",
         "destack/no-index-logic": "error",
         "destack/no-inline-config": "error",
@@ -91,7 +92,6 @@
         "destack/require-block-comment": "error",
         "destack/require-jsdoc": "error",
         "destack/require-render-element": "error",
-        "destack/no-content-properties": "error",
         "destack/style-attribute": "error",
         "destack/style-focus": "error",
         "destack/style-hover": "error",
@@ -365,7 +365,7 @@
                 {
                     "directory": "@destack/icon",
                     "name": "@destack/icon",
-                    "description": "Name Phosphor icons and store their SVG bodies, each one loaded only where it is used."
+                    "description": "Name Phosphor icons and packages' own icons, and store their drawings, each loaded only where it is used."
                 },
                 {
                     "directory": "@destack/identity",
