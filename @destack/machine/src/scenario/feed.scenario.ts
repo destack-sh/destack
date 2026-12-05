@@ -128,7 +128,7 @@ export const createTeam = defineScenario({
 // NOTE #Robustness: chain only through prefixes whose operations repeat by no structural parameter,
 //  as a test sets each parameter its operations repeat by to one, and so does the prefix's image
 /** Share a team's issues with every member. */
-const issued = defineScenario({
+export const issued = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "issued",
