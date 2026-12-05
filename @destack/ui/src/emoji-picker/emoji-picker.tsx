@@ -614,7 +614,7 @@ function layOutEmoji(
 }
 
 /** Load the emoji people pick, with a locale's labels and words, in the data's order. */
-async function loadEmoji(tag: LocaleTag): Promise<readonly PickableEmoji[]> {
+export async function loadEmoji(tag: LocaleTag): Promise<readonly PickableEmoji[]> {
     // take the nearest locale the data covers, English otherwise
     const available = Object.keys(EMOJI_LOCALES).map((entry) => Locale.parse(entry));
     const chosen = Locale.negotiate([tag], available) ?? "en";

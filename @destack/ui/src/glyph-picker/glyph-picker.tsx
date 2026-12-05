@@ -25,6 +25,7 @@ import {
     EmojiPickerContent,
     EmojiPickerSearch,
     EmojiPickerSkinToneSelector,
+    loadEmoji,
 } from "../emoji-picker/index.ts";
 import { FileItem } from "../file-item/index.ts";
 import { Glyph, type GlyphSize, type GlyphValue } from "../glyph/index.ts";
@@ -35,6 +36,7 @@ import {
     IconPickerContent,
     IconPickerIcon,
     IconPickerSearch,
+    loadIcons,
 } from "../icon-picker/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
 import type { ElementProperties } from "../render/index.ts";
@@ -401,6 +403,10 @@ export function GlyphPickerTabs(): JSX.Element {
     // open on the emojis for an emoji, else on the icons
     const picker = useGlyphPicker();
     const locale = useLocale();
+
+    // start loading both tabs' glyphs, leaving a failure to each tab's own load, which shows it
+    loadEmoji(locale.tag).catch(() => undefined);
+    loadIcons().catch(() => undefined);
 
     return (
         <Tabs defaultValue={picker.isEmoji ? "emoji" : "icons"} activationMode="manual">

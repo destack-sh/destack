@@ -19,8 +19,9 @@ test("mention people and pages", () => {
             `<p>Ask <span data-slot="mention" ${TINT}>@Ada</span> about `,
             `<span data-slot="mention" ${TINT}><span>`,
             '<span data-slot="glyph" data-size="default" aria-hidden="true">',
+            '<span data-slot="loading" aria-busy="true" style="display: contents;">',
             '<svg viewBox="0 0 256 256" fill="currentColor" width="100%" height="100%" aria-hidden="true" data-slot="icon"></svg>',
-            "</span></span>Plan</span></p>",
+            "</span></span></span>Plan</span></p>",
         ].join(""),
     );
 });

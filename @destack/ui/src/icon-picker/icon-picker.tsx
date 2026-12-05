@@ -421,7 +421,7 @@ export function useIconPicker(): IconPickerControl {
 }
 
 /** Load the icons with their categories and the words that find them. */
-async function loadIcons(): Promise<readonly IconData[]> {
+export async function loadIcons(): Promise<readonly IconData[]> {
     // load the icon set
     const { ICONS } = await import("@destack/icon/icons");
 

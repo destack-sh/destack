@@ -83,7 +83,7 @@ test("reserve size until loaded", async () => {
     const loading = container.innerHTML;
     await expect.poll(() => container.innerHTML).not.toBe(loading);
     expect([loading, container.innerHTML]).toEqual([
-        svg('width="32" height="32" role="img" aria-label="Alarm"', ""),
+        `<span data-slot="loading" aria-busy="true" style="display: contents;">${svg('width="32" height="32" role="img" aria-label="Alarm"', "")}</span>`,
         svg(
             'width="32" height="32" role="img" aria-label="Alarm"',
             alarm.regular.replaceAll("/>", "></path>"),
