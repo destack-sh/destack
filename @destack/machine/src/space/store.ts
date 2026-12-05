@@ -290,6 +290,7 @@ function ownObjects(
         implementSpace({
             remote: start.remote,
             isEnforcingEntitlements: space.machine.isEnforcingEntitlements,
+            scope: space.machine.scope,
         }),
         implementInstallations(installationOptions(space, start, providers, binder)),
         implementInstallationRevision(),

@@ -15,6 +15,7 @@ import { ObjectRemote } from "@destack/object/client";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
 import { Failure } from "@destack/error";
 import { Scheduler } from "../machine/scheduler.ts";
+import type { TelemetryScope } from "@destack/telemetry";
 
 /** A space's role on a machine: placed here, moving here, or leaving. */
 export type SpaceRole = "primary" | "standby" | "leaving";
@@ -25,6 +26,8 @@ export function implementSpace(options: {
     readonly remote: ObjectRemote;
     /** Whether the machine checks its spaces' use against their accounts' entitlements. */
     readonly isEnforcingEntitlements: boolean;
+    /** The machine's telemetry, whose passes record what each decided. */
+    readonly scope: TelemetryScope;
 }) {
     return space.implement({ methods: {}, controllers: [limit(options)] });
 }
@@ -69,8 +72,16 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
             const placed = await Scheduler.schedule(row, store);
             const report = observe(placed, allowed);
 
+            // record the pass's report and the one its row has
+            const isRecorded = Observation.isRecorded(row, report);
+            options.scope.span.current()?.setAttributes({
+                "destack.space.reason": report.reason ?? "",
+                "destack.space.recorded_reason": row.reason ?? "",
+                "destack.space.is_recorded": isRecorded,
+            });
+
             // report the status to the universe as the space itself, unless its row has it already
-            if (!Observation.isRecorded(row, report)) {
+            if (!isRecorded) {
                 await send(options.remote, row, report, store.environment);
             }
         },
