@@ -108,6 +108,10 @@ export const Cell = {
 
             return { text: flatten(value.title), align: "start", paint };
         }
+        // write another object or a principal by its id
+        else if (value.kind === "reference" || value.kind === "subject") {
+            return Cell.plain(value.value.id);
+        }
         // write structure as JSON, dim
         else if (value.kind === "json") {
             return { ...Cell.plain(JSON.stringify(value.value)), paint: dim };
@@ -165,11 +169,13 @@ export const Cell = {
 
 /** Write a value whole for a program: times in ISO 8601, structure as JSON. */
 function program(value: ObjectValue): string {
-    // write absence as a dash, a time in ISO 8601 and structure as JSON
+    // write absence as a dash, a time in ISO 8601, an object by its id and structure as JSON
     if (value.kind === "absent") {
         return ABSENT_PROGRAM;
     } else if (value.kind === "time") {
         return new Date(value.value).toISOString();
+    } else if (value.kind === "reference" || value.kind === "subject") {
+        return value.value.id;
     } else if (value.kind === "json") {
         return JSON.stringify(value.value);
     }
