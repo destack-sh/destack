@@ -312,6 +312,8 @@ interface Compiled {
     readonly times: ReadonlyMap<string, Now>;
     /** The fields grouping rows into one key. */
     readonly key: readonly string[];
+    /** The fields the condition reads, whose change by an observation selects a row again. */
+    readonly fields: ReadonlySet<string>;
 }
 
 /** Run controllers over one database. */
@@ -723,6 +725,9 @@ export class ControlLoop {
             branches: branches.length === 0 ? [top] : branches,
             times: new Map(terms.map((term) => [term.now.placeholder, term.now])),
             key: controller.by ?? controller.table[TABLE].key,
+            fields: Predicate.fields(
+                Condition.resolve(controller.when, Namespace.fields(controller.table)),
+            ),
         };
     }
 
@@ -1085,13 +1090,18 @@ export class ControlLoop {
             }
             if (controller.table[TABLE].sqlName === name) {
                 // tell the running key of the row before its change, then select the row after it
-                //  unless an observation leaves it matching a condition that reads no fields
+                //  unless an observation leaves every field the condition reads as it was
                 const before = Change.before(change);
                 const after = Change.after(change);
                 if (before !== null) {
                     this.#notify(controller, ControlLoop.#keyOf(compiled, before));
                 }
-                if (after !== null && (!isObservation || Object.keys(controller.when).length > 0)) {
+                const isRead = [...compiled.fields].some(
+                    (field) =>
+                        canonicalize(before?.[field] ?? null) !==
+                        canonicalize(after?.[field] ?? null),
+                );
+                if (after !== null && (!isObservation || isRead)) {
                     this.#select(compiled, after, at, change);
                 }
             }

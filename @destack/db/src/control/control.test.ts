@@ -831,6 +831,52 @@ test("wake observations selectively", async () => {
     }).toEqual({ observation: [0, 1], desired: [1, 1] });
 });
 
+test("select own rows again on observations of the fields the condition reads", async () => {
+    // record an order, with a controller selecting it by its scope and one by its state
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [order, lock]);
+    await database.transaction((transaction) =>
+        transaction
+            .insert(order)
+            .values({ id: "order", scope: "space", generation: 1, state: "new" })
+            .execute(),
+    );
+    const counted = { scope: 0, state: 0 };
+    const controller = (
+        name: keyof typeof counted,
+        when: Controller<typeof order>["when"],
+    ): Controller<typeof order> => ({
+        name,
+        table: order,
+        when,
+        reconcile: async () => {
+            counted[name] += 1;
+        },
+    });
+    const loop = new ControlLoop(database, [
+        {
+            projections: [],
+            controllers: [
+                controller("scope", { scope: "space" }),
+                controller("state", { state: { in: ["new", "running"] } }),
+            ],
+            cursors: [],
+        },
+    ]);
+    running(loop);
+    await loop.idle();
+    const started = { ...counted };
+
+    // observe the order's state, leaving its generation
+    await database.transaction((transaction) =>
+        transaction.update(order).set({ state: "running" }).where(eq(order.id, "order")).execute(),
+    );
+    await loop.idle();
+
+    // select it again for the controller reading the state alone
+    expect([counted.scope - started.scope, counted.state - started.state]).toEqual([0, 1]);
+});
+
 test("capture lasting transient failures", async () => {
     // record three open jobs
     const simulation = testSimulation();
