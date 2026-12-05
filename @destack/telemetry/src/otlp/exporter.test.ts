@@ -95,6 +95,12 @@ test("export logs within spans", async () => {
                         "stringValue": "2026.9.0",
                       },
                     },
+                    {
+                      "key": "process.creation.time",
+                      "value": {
+                        "stringValue": "2026-10-01T00:00:00.000Z",
+                      },
+                    },
                   ],
                   "droppedAttributesCount": 0,
                 },
@@ -160,6 +166,12 @@ test("export logs within spans", async () => {
                       "key": "service.version",
                       "value": {
                         "stringValue": "2026.9.0",
+                      },
+                    },
+                    {
+                      "key": "process.creation.time",
+                      "value": {
+                        "stringValue": "2026-10-01T00:00:00.000Z",
                       },
                     },
                   ],

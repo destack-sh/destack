@@ -31,7 +31,7 @@ export function startTelemetry(
     environment: Pick<Environment, "clock" | "random">,
     target: CaptureWindow,
 ): Promise<Telemetry> {
-    return Telemetry.start(options, BrowserContext.install(), environment, (telemetry) =>
+    return Telemetry.start(options, BrowserContext.install(), {}, environment, (telemetry) =>
         captureWindow(telemetry, target),
     );
 }
@@ -42,7 +42,7 @@ export function startWorkerTelemetry(
     environment: Pick<Environment, "clock" | "random">,
     target: CaptureScope,
 ): Promise<Telemetry> {
-    return Telemetry.start(options, BrowserContext.install(), environment, (telemetry) =>
+    return Telemetry.start(options, BrowserContext.install(), {}, environment, (telemetry) =>
         captureFailures(telemetry, target),
     );
 }

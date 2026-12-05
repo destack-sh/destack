@@ -7,7 +7,7 @@ export function startTelemetry(
     options: TelemetryOptions,
     environment: Pick<Environment, "clock" | "random">,
 ): Promise<Telemetry> {
-    return Telemetry.start(options, new WorkerContextManager(), environment);
+    return Telemetry.start(options, new WorkerContextManager(), {}, environment);
 }
 
 /** Extend an invocation until its exports finish. */
@@ -23,7 +23,7 @@ export async function withTelemetry<Result>(
     context: ExecutionContext,
     environment: Pick<Environment, "clock" | "random">,
 ): Promise<Result> {
-    const telemetry = new Telemetry(options, new WorkerContextManager().enable(), environment);
+    const telemetry = new Telemetry(options, new WorkerContextManager().enable(), {}, environment);
 
     // keep exporters and credentials within their originating invocation
     try {

@@ -181,5 +181,5 @@ export function startSilentTelemetry(
         signals: () => ({ traces: {}, logs: {} }),
     };
 
-    return Telemetry.start(silent, new AsyncLocalStorageContextManager(), environment);
+    return Telemetry.start(silent, new AsyncLocalStorageContextManager(), {}, environment);
 }

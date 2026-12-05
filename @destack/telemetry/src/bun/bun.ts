@@ -18,9 +18,15 @@ export function startTelemetry(
         environment.network.fetch(request),
     );
 
+    // add the process start
+    const attributes = {
+        "process.creation.time": new Date(environment.process.startedAt).toISOString(),
+    };
+
     return Telemetry.start(
         exported,
         new AsyncLocalStorageContextManager(),
+        attributes,
         environment,
         (started) => captureProcess(started, environment),
     );

@@ -1,4 +1,5 @@
 import {
+    type Attributes,
     type ContextManager,
     type Counter,
     createNoopMeter,
@@ -121,10 +122,11 @@ export class Telemetry {
     /** The processors every ended span passes, another process's included. */
     readonly #spanProcessors: readonly SpanProcessor[];
 
-    /** Construct providers on an environment's clock and randomness, in a context manager. */
+    /** Construct providers on an environment's clock and randomness. */
     constructor(
         options: TelemetryOptions,
         context: ContextManager,
+        attributes: Attributes,
         environment: Pick<Environment, "clock" | "random">,
     ) {
         // select propagation, and keep the context and the clock
@@ -136,10 +138,11 @@ export class Telemetry {
         this.monotonic = Clock.monotonic;
         this.#sessionProcessor = new SessionProcessor(environment.random);
 
-        // identify every signal with the same application resource
+        // identify every signal with the same resource
         const resource = resourceFromAttributes({
             "service.name": options.name,
             "service.version": options.version,
+            ...attributes,
         });
         this.meters = options.meters(resource);
         const { traces, logs } = options.signals(this.meters);
@@ -224,10 +227,11 @@ export class Telemetry {
     static async start(
         options: TelemetryOptions,
         context: ContextManager,
+        attributes: Attributes,
         environment: Pick<Environment, "clock" | "random">,
         capture?: Capture,
     ): Promise<Telemetry> {
-        const telemetry = new Telemetry(options, context.enable(), environment);
+        const telemetry = new Telemetry(options, context.enable(), attributes, environment);
 
         // report the SDK's warnings, which reach OpenTelemetry's one diagnostic logger, then capture failures
         try {

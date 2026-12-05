@@ -68,8 +68,8 @@ async function fail(failure: "exception" | "rejection") {
 /** The keys of the host's times and generated ids, which change on every run. */
 const HOST_KEYS = new Set(["timeUnixNano", "observedTimeUnixNano", "traceId", "spanId"]);
 
-/** The attributes whose values the host generates: stack traces and session ids. */
-const HOST_ATTRIBUTES = new Set(["exception.stacktrace", "session.id"]);
+/** The attributes whose values the host generates. */
+const HOST_ATTRIBUTES = new Set(["exception.stacktrace", "session.id", "process.creation.time"]);
 
 /** Set aside the parts of an export the host generates, keeping every other field as written. */
 function hostless(value: unknown): unknown {
@@ -116,6 +116,10 @@ test("export uncaught failures", async () => {
                         "value": {
                           "stringValue": "2026.9.0",
                         },
+                      },
+                      {
+                        "key": "process.creation.time",
+                        "value": "<host>",
                       },
                     ],
                     "droppedAttributesCount": 0,
@@ -194,6 +198,10 @@ test("export uncaught failures", async () => {
                         "value": {
                           "stringValue": "2026.9.0",
                         },
+                      },
+                      {
+                        "key": "process.creation.time",
+                        "value": "<host>",
                       },
                     ],
                     "droppedAttributesCount": 0,
@@ -309,6 +317,7 @@ test("export process CPU time", async () => {
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         new AsyncLocalStorageContextManager(),
+        {},
         simulation.environment("test"),
     );
     observeProcess(telemetry, source, testHost());
