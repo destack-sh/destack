@@ -3,6 +3,7 @@ import {
     Casing,
     type ObjectFileLimits,
     isAccepted,
+    Method,
     type ObjectType,
 } from "@destack/object";
 import { principal } from "@destack/access";
@@ -16,12 +17,13 @@ import {
 } from "@destack/db";
 import {
     type JsonObject,
-    type JsonValue,
+    JsonValue,
     nth,
     PlainDate,
     present,
     schema,
     TimeZone,
+    toJsonSchema,
     WEEK_DAYS,
 } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
@@ -326,13 +328,14 @@ export class FlagSet {
     /** Read a method's flags, one per scalar input path, leaving out the fields the call routes. */
     static input(type: ObjectType, method: string): FlagSet {
         // require the method and an object input
-        const input = type.describeMethods()[method]?.input;
-        if (input === undefined) {
+        const declared = type.methods[method];
+        if (declared === undefined || !Method.isRouted(declared)) {
             throw CliError.of(
                 "USAGE_INVALID",
                 `method '${method}' is invalid: unknown to '${Casing.kebab(type.plural)}'`,
             );
         }
+        const input = JsonValue.object(toJsonSchema(type.input(method)));
         const properties = FlagSet.#properties([input]);
         if (properties === undefined) {
             throw CliError.of(
@@ -375,9 +378,13 @@ export class FlagSet {
     static rows(type: ObjectType): FlagSet {
         // require a list method answering a page of object rows
         const plural = Casing.kebab(type.plural);
-        const list = Object.values(type.describeMethods()).find((each) => each.kind === "list");
-        const items =
-            list === undefined ? undefined : FlagSet.#properties([list.output])?.["items"];
+        const [list] =
+            Object.entries(type.methods).find(
+                ([, each]) => Method.isRouted(each) && each.kind === "list",
+            ) ?? [];
+        const output =
+            list === undefined ? undefined : JsonValue.object(toJsonSchema(type.output(list)));
+        const items = output === undefined ? undefined : FlagSet.#properties([output])?.["items"];
         const rows = items?.map((each) => ValueSchema.parse(each).items);
         const properties =
             rows === undefined || rows.includes(undefined)
