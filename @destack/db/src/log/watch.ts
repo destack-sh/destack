@@ -59,6 +59,8 @@ export class CommitWatch {
     readonly #deliveries = new Map<string, Delivery>();
     /** This connection's commit tokens the channel will echo, by their delivery round. */
     readonly #own = new Map<string, number>();
+    /** This connection's commit tokens taken ahead of their echo, by their delivery round. */
+    readonly #followed = new Map<string, number>();
     /** The delivery round, which each pause ends, as its outage may lose the echoes. */
     #round = 0;
 
@@ -205,9 +207,24 @@ export class CommitWatch {
         return delivery.delivered.finally(() => this.#deliveries.delete(token));
     }
 
+    /** Take an own commit's last sequence when it follows every commit the watch saw. */
+    follow(first: number | undefined, last: number, token: string | undefined): number | undefined {
+        // take a commit that follows the watch's sequence, every earlier one announced in order
+        const isFollowing = first === undefined || first - 1 <= this.#sequence;
+        const round = token === undefined ? undefined : this.#own.get(token);
+        if (isFollowing && token !== undefined && round !== undefined) {
+            this.#own.delete(token);
+            this.#followed.set(token, round);
+        }
+
+        return isFollowing ? last : undefined;
+    }
+
     /** Stop waiting for the token of a transaction that never commits. */
     forget(token: string): void {
+        // stop expecting the echo, then stop waiting for the delivery
         this.#own.delete(token);
+        this.#followed.delete(token);
         this.#deliveries.get(token)?.forget();
         this.#deliveries.delete(token);
     }
@@ -459,9 +476,11 @@ export class CommitWatch {
 
     /** Forget the tokens of rounds before the last pause, whose echoes the outage may have lost. */
     #forgetLost(): void {
-        for (const [token, round] of this.#own) {
-            if (round < this.#round) {
-                this.#own.delete(token);
+        for (const tokens of [this.#own, this.#followed]) {
+            for (const [token, round] of tokens) {
+                if (round < this.#round) {
+                    tokens.delete(token);
+                }
             }
         }
     }

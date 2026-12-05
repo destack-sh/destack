@@ -638,9 +638,8 @@ export class DatabaseConnection<
         const written = this.driver.transaction?.written ?? new Set<string>();
         const scripted = this.driver.transaction?.scripted ?? new Set<string>();
         let attempt: TransactionIdentity | undefined;
-        let sequence: number | undefined;
-        const execute = () =>
-            this.driver.session.transaction(
+        const execute = (connection: Session) =>
+            connection.transaction(
                 async (session) => {
                     // defer constraints to the commit when asked, sent ahead of the work
                     const deferring =

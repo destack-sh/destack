@@ -21,6 +21,7 @@ const NOTIFICATION_BYTES = 7_800;
 
 /** The PostgreSQL log: its tables, functions and triggers. */
 export const postgresLog: LogDialect = {
+    version: 2,
     create: () => createPostgresLog(),
     install: (table, description) => postgresLogTriggers(table, description),
     remove: (table) => [
@@ -70,49 +71,65 @@ function createLogTables(): string[] {
     ];
 }
 
-/** Create the deferred stamp trigger, numbering entries in commit order under the commit lock. */
+/** Create the stamp numbering entries in commit order, and its deferred trigger as the fallback. */
 function createStamp(): string[] {
+    // name the log, the stamp a transaction calls last, and the trigger function stamping at commit
     const log = quote(LOG);
+    const stamp = quote(`${LOG}_stamp`);
+    const commit = quote(`${LOG}_commit`);
 
     return [
-        `CREATE OR REPLACE FUNCTION ${quote(`${LOG}_stamp`)}() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+        `DO $$ BEGIN
+            IF EXISTS (SELECT FROM pg_proc WHERE proname = '${LOG}_stamp' AND pronamespace = current_schema()::regnamespace AND prorettype = 'trigger'::regtype) THEN
+                DROP FUNCTION ${stamp}() CASCADE;
+            END IF;
+        END $$`,
+        `CREATE OR REPLACE FUNCTION ${stamp}() RETURNS TABLE (first BIGINT, last BIGINT) LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
         DECLARE
+            transaction_id TEXT := pg_current_xact_id_if_assigned()::TEXT;
             unstamped BIGINT;
-            base BIGINT;
             tables TEXT[];
             batch TEXT[] := '{}';
             bytes INTEGER := 0;
             name TEXT;
         BEGIN
-            IF current_setting('${STAMPED_SETTING}', true) = NEW."transaction" THEN RETURN NULL; END IF;
-            PERFORM pg_advisory_xact_lock(${COMMIT_LOCK}, hashtext(TG_TABLE_SCHEMA));
+            IF transaction_id IS NULL OR current_setting('${STAMPED_SETTING}', true) = transaction_id THEN RETURN; END IF;
             SELECT count(*), array_agg(DISTINCT "table") INTO unstamped, tables
-            FROM ${log} WHERE "transaction" = NEW."transaction" AND sequence IS NULL;
-            base := nextval('${LOG}_sequence');
-            PERFORM setval('${LOG}_sequence', base + unstamped - 1);
+            FROM ${log} WHERE "transaction" = transaction_id AND sequence IS NULL;
+            IF unstamped = 0 THEN RETURN; END IF;
+            PERFORM pg_advisory_xact_lock(${COMMIT_LOCK}, hashtext(current_schema()));
+            first := nextval('${LOG}_sequence');
+            last := first + unstamped - 1;
+            PERFORM setval('${LOG}_sequence', last);
             UPDATE ${log} SET sequence = numbered.sequence
             FROM (
-                SELECT id, base + row_number() OVER (ORDER BY id) - 1 AS sequence
-                FROM ${log} WHERE "transaction" = NEW."transaction" AND sequence IS NULL
+                SELECT id, first + row_number() OVER (ORDER BY id) - 1 AS sequence
+                FROM ${log} WHERE "transaction" = transaction_id AND sequence IS NULL
             ) AS numbered
             WHERE ${log}.id = numbered.id;
             FOREACH name IN ARRAY tables LOOP
                 IF bytes + octet_length(name) + 3 > ${NOTIFICATION_BYTES} THEN
-                    PERFORM pg_notify('${LOG_CHANNEL}_' || md5(current_schema()), json_build_object('kind', 'commit', 'tables', batch, 'sequence', base + unstamped - 1)::TEXT);
+                    PERFORM pg_notify('${LOG_CHANNEL}_' || md5(current_schema()), json_build_object('kind', 'commit', 'tables', batch, 'sequence', last)::TEXT);
                     batch := '{}';
                     bytes := 0;
                 END IF;
                 batch := batch || name;
                 bytes := bytes + octet_length(name) + 3;
             END LOOP;
-            PERFORM pg_notify('${LOG_CHANNEL}_' || md5(current_schema()), json_strip_nulls(json_build_object('kind', 'commit', 'tables', batch, 'sequence', base + unstamped - 1, 'token', NULLIF(current_setting('${COMMIT_TOKEN_SETTING}', true), '')))::TEXT);
-            PERFORM set_config('${STAMPED_SETTING}', NEW."transaction", true);
+            PERFORM pg_notify('${LOG_CHANNEL}_' || md5(current_schema()), json_strip_nulls(json_build_object('kind', 'commit', 'tables', batch, 'sequence', last, 'token', NULLIF(current_setting('${COMMIT_TOKEN_SETTING}', true), '')))::TEXT);
+            PERFORM set_config('${STAMPED_SETTING}', transaction_id, true);
+            RETURN NEXT;
+        END $$`,
+        `CREATE OR REPLACE FUNCTION ${commit}() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+        BEGIN
+            IF current_setting('${STAMPED_SETTING}', true) = NEW."transaction" THEN RETURN NULL; END IF;
+            PERFORM ${stamp}();
             RETURN NULL;
         END $$`,
         `DO $$ BEGIN
             IF NOT EXISTS (SELECT FROM pg_trigger WHERE tgname = '${LOG}_stamp' AND tgrelid = '${log}'::regclass) THEN
-                CREATE CONSTRAINT TRIGGER ${quote(`${LOG}_stamp`)} AFTER INSERT ON ${log}
-                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${quote(`${LOG}_stamp`)}();
+                CREATE CONSTRAINT TRIGGER ${stamp} AFTER INSERT ON ${log}
+                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${commit}();
             END IF;
         END $$`,
     ];
