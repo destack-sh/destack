@@ -42,6 +42,12 @@ export class SessionStore {
         return stored;
     }
 
+    /** Rotate a login's session from the refresh token read before, keeping its access tokens. */
+    async rotate(login: LoginKey, previous: string, next: string): Promise<void> {
+        // store the rotated token unless another process rotated or replaced the session meanwhile
+        await this.keychain.saveIf(SessionStore.#entry(login), previous, next);
+    }
+
     /** Read the access tokens of a login's session, one cache per session for every caller. */
     accessTokens(login: LoginKey): TokenCache {
         // reuse the session's cache, else start it

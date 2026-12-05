@@ -283,8 +283,8 @@ export class NativeClient implements LoginCredential {
         }
         const tokens = refreshed;
 
-        // store the rotated refresh token
-        await sessions.replace(signedIn.row, TokenSet.refreshToken(tokens));
+        // store the rotated refresh token, keeping the access tokens of the same session
+        await sessions.rotate(signedIn.row, refreshToken, TokenSet.refreshToken(tokens));
 
         return tokens.accessToken;
     }

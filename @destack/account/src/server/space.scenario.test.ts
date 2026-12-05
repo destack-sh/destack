@@ -186,11 +186,12 @@ test("manage a personal account's spaces as its person", async () => {
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
     const created = await create(fixture, owner, "work");
-    const removed = await fixture.database.transaction((transaction) =>
-        transaction
-            .delete(accessRelationship)
-            .where(eq(accessRelationship.subjectId, owner.id))
-            .returning({ id: accessRelationship.id }),
+    const removed = await fixture.database.transaction(
+        async (transaction) =>
+            await transaction
+                .delete(accessRelationship)
+                .where(eq(accessRelationship.subjectId, owner.id))
+                .returning({ id: accessRelationship.id }),
     );
 
     // read and rename it through the account they own, no grant of an app involved
