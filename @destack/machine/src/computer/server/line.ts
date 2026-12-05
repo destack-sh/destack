@@ -74,6 +74,15 @@ export class CommandLineServer {
         this.authenticator = fields.authenticator;
     }
 
+    /** Refuse each command line, on a machine that runs no program's command line. */
+    static readonly refuse: CommandLineRunner = () =>
+        Promise.reject(
+            MachineError.of(
+                "COMMAND_LINE_REQUIRED",
+                "command line is required: the machine runs none",
+            ),
+        );
+
     /** Run the command line a request sends, streaming its events as JSON lines. */
     async fetch(request: Request): Promise<Response> {
         // refuse anyone but the owner on this computer

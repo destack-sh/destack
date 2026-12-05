@@ -1,5 +1,5 @@
 import { testHost } from "@destack/test/host";
-import { MachineError } from "../../error/error.ts";
+import { CommandLineServer } from "../server/line.ts";
 import { NpmMirror } from "./npm.ts";
 import { bucket, installation, Installation, Instance } from "@destack/installation/object";
 import {
@@ -601,7 +601,7 @@ export class TestComputer implements AsyncDisposable {
             ...(declared === undefined ? {} : { endpoint: declared }),
             ...(options.relay === undefined ? {} : { relay: { kind: "url", url: options.relay } }),
             localObjects: options.localObjects ?? {},
-            execute: options.execute ?? refuseCommandLine,
+            execute: options.execute ?? CommandLineServer.refuse,
             keychain,
             toolchain: async () => Toolchain.workspace(),
             ...(cloud === undefined ? {} : { machineId: cloud.id }),
@@ -1357,11 +1357,4 @@ export class TestComputer implements AsyncDisposable {
 /** Answer every request as unavailable, until the computer runs. */
 async function unavailable(): Promise<Response> {
     return new Response(null, { status: 503 });
-}
-
-/** Refuse a command line a client sends to a machine without the program's command line. */
-function refuseCommandLine(): Promise<never> {
-    return Promise.reject(
-        MachineError.of("COMMAND_LINE_REQUIRED", "command line is required: the machine runs none"),
-    );
 }

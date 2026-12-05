@@ -17,6 +17,7 @@ import { LOG_FORMAT_VARIABLE, LOG_LEVEL_VARIABLE } from "@destack/environment/li
 import { type Keychain, KeyPair, LocalKeyring, MemoryKeychain } from "@destack/identity";
 import { BunKeychain } from "@destack/identity/bun";
 import {
+    CommandLineServer,
     Computer,
     type ComputerOptions,
     MachineProcess,
@@ -658,6 +659,8 @@ export class LocalUniverse {
         };
         started = stack.use(
             await Computer.start({
+                // run no command lines, as no person signs in on a platform machine
+                execute: CommandLineServer.refuse,
                 isolation: "sandbox",
                 directory: await environment.files.realPath(directory),
                 universe: deployment.universe.origin,
