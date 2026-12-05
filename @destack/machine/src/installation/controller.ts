@@ -173,7 +173,7 @@ export class InstallationController {
         await this.#span("deploy", () => this.deployTargeted(call));
     }
 
-    /** Observe an installation as a call left it, none once it is removed. */
+    /** Observe an installation as a call left it. */
     static async observe(
         target: Installation,
         reconciliation: ObjectReconciliation,
@@ -183,9 +183,8 @@ export class InstallationController {
             .snapshot()
             .read(installation.table)
             .findFirst({ where: { id: target.id } });
-        if (left !== undefined) {
-            await reconciliation.observe(installation, left, judge(left));
-        }
+        const current = present(left, `the installation ${target.id}`);
+        await reconciliation.observe(installation, current, judge(current));
     }
 
     /** Record a lasting failure of a plan or deploy, and answer a transient one to retry. */
@@ -551,7 +550,7 @@ export class InstallationController {
                 active.map((entry) => Deployment.drain(entry)),
             );
 
-            // remove a deleted application once none of its deployments runs and nothing it consumed relates it
+            // release a deleted application once none of its deployments runs
             if (isDeleted && live.length === 0) {
                 await this.#relate(call);
                 await this.#finalize(call);

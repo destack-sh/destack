@@ -48,7 +48,15 @@ import { Plan } from "@destack/resource";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test, onTestFinished } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import { Digest, nth, Identifier, present, schema, type VersionRange } from "@destack/schema";
+import {
+    canonicalize,
+    Digest,
+    nth,
+    Identifier,
+    present,
+    schema,
+    type VersionRange,
+} from "@destack/schema";
 import { Entitlement } from "@destack/finance/object";
 import { TestPlan } from "@destack/finance/test/plan";
 import {
@@ -2111,6 +2119,55 @@ test("refuse uninstalling a required package", async () => {
             "cannot uninstall 'vault': needed by 'notes'",
         ],
         left: [],
+    });
+});
+
+test("remove an uninstall once plan and deploy released it", async () => {
+    // install notes with the vault package it requires
+    const fixture = await TestSpace.open();
+    const { database } = fixture;
+    const { uninstall } = await serveControllers(fixture);
+    await fixture.publish(await MemoryBuild.of(VAULT, [], testHost().crypto));
+    const { crypto } = fixture.environment;
+    const requiring = await notesBuild([main], crypto, {}, ["main"], { [VAULT.name]: "*" });
+    const notes = await installNotes(fixture, ids.notes, requiring, [
+        await dependencyBuild(VAULT, crypto),
+    ]);
+    await fixture.simulation.idle();
+
+    // uninstall notes, which removes the vault with it
+    const { sequence } = await database.log.position();
+    await uninstall(notes.id);
+    await fixture.simulation.idle();
+
+    // read an installation's writes as their operations and releases, repeats left out
+    const { changes } = await database.log.read({ tables: [installation.table], after: sequence });
+    const trailOf = (name: string) =>
+        changes
+            .map((change) => {
+                const image = change.operation === "delete" ? change.before : change.after;
+
+                return { name: image["name"], step: [change.operation, image["released"]] };
+            })
+            .filter((entry) => entry.name === name)
+            .map((entry) => entry.step)
+            .filter(
+                (step, index, all) =>
+                    index === 0 || canonicalize(step) !== canonicalize(all[index - 1]),
+            );
+
+    // release each by its plan, then remove it at deploy's release
+    expect({ notes: trailOf("notes"), vault: trailOf("vault") }).toEqual({
+        notes: [
+            ["update", []],
+            ["update", ["plan"]],
+            ["delete", ["plan"]],
+        ],
+        vault: [
+            ["update", []],
+            ["update", ["plan"]],
+            ["delete", ["plan"]],
+        ],
     });
 });
 

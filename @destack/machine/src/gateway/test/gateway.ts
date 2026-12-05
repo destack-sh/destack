@@ -5,6 +5,7 @@ import {
     instance,
     installationRevision,
     DEPLOY_CONDITION,
+    PLAN_CONDITION,
 } from "@destack/installation/object";
 import { Identity } from "@destack/account/object";
 import { TokenVerifier, TokenIssuer } from "@destack/access/token";
@@ -208,25 +209,22 @@ export async function deployNotes(
             generation: 1,
         });
 
-        // follow it, observed as deployed at the installation's generation
+        // follow it, observed as planned and deployed at the installation's generation
         const [installed] = await transaction
             .select({ generation: installation.table.generation })
             .from(installation.table)
             .where(eq(installation.table.id, ids.notes));
         const { generation } = present(installed, "the notes installation");
+        const synced = {
+            status: "true",
+            reason: SYNCED,
+            message: "",
+            observedGeneration: generation,
+            changedAt: 0,
+        } as const;
         await transaction
             .update(installation.table)
-            .set({
-                conditions: {
-                    [DEPLOY_CONDITION]: {
-                        status: "true",
-                        reason: SYNCED,
-                        message: "",
-                        observedGeneration: generation,
-                        changedAt: 0,
-                    },
-                },
-            })
+            .set({ conditions: { [PLAN_CONDITION]: synced, [DEPLOY_CONDITION]: synced } })
             .where(eq(installation.table.id, ids.notes));
         await transaction
             .update(installation.table)

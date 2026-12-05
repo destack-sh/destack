@@ -13,7 +13,6 @@ import {
     changeRequest,
     type ChangeRequest,
     MethodContext,
-    type ObjectReconciliation,
     type Report,
     Provisioned,
     type ResourceType,
@@ -132,18 +131,15 @@ export class Approval {
     }
 
     /** Keep one change request open for the plan an installation waits on, failing if rejected. */
-    async request(
-        rolled: Pick<Installation, "id" | "scope">,
-        reconciliation: Pick<ObjectReconciliation, "database" | "mutate" | "store">,
-    ): Promise<void> {
+    async request(rolled: Pick<Installation, "id" | "scope">, call: MethodContext): Promise<void> {
         // read the plan waiting and its digest, none when nothing waits
         const plan = this.plan();
-        const { crypto } = reconciliation.store.environment;
+        const { crypto } = call.environment;
         const digest = plan.steps.length === 0 ? undefined : await Plan.digest(plan, crypto);
 
         // read the installation's plan approvals still open or rejected, and the plan each asks for
         const parent = { ...installation.typeReference, id: rolled.id };
-        const requests = await Approval.requests(reconciliation.database.snapshot(), rolled);
+        const requests = await Approval.requests(call, rolled);
         const asked = (row: (typeof requests)[number]) => RequestedPlan.parse(row.call.input).plan;
 
         // withdraw the open requests for another plan, and ask for this one unless decided already
@@ -172,7 +168,7 @@ export class Approval {
             ...opened,
         ];
         if (calls.length > 0) {
-            await reconciliation.mutate(calls);
+            await call.mutate(call.self, calls);
         }
 
         // fail the pass on a rejected plan until the plan changes

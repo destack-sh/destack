@@ -69,7 +69,6 @@ import {
     SpaceMount,
     changeRequest,
     ObjectController,
-    type ResourceType,
 } from "@destack/object";
 import {
     AccessContext,
@@ -177,7 +176,6 @@ import { serveS3 } from "../resource/s3.ts";
 import { ProviderIndex } from "../resource/resource.ts";
 import { SpaceTransfer } from "../transfer/transfer.ts";
 import { stopInstances } from "../deployment/deployment.ts";
-import { Approval } from "../installation/approval.ts";
 import { InstallationController } from "../installation/controller.ts";
 import type { Binder } from "../resource/binding.ts";
 import type { SpaceRole } from "./placement.ts";
@@ -1537,13 +1535,15 @@ export class Space {
 
     /** Deploy each planned installation, the automatic ones first, answering transient failures. */
     async #deploy(store: ObjectStore, reconciliation: Reconciliation): Promise<Error[]> {
-        // read the planned installations, the ones others require first
+        // read the planned installations deploy has not released, the ones others require first
         const rows = await store.database
             .snapshot()
             .read(installation.table)
             .findMany({ where: { scope: this.id } });
         const ordered = rows
-            .filter((row) => Installation.isPlanned(row))
+            .filter(
+                (row) => Installation.isPlanned(row) && !row.released.includes(DEPLOY_CONDITION),
+            )
             .toSorted(
                 (left, right) => Number(left.kind === "manual") - Number(right.kind === "manual"),
             );
@@ -1556,24 +1556,11 @@ export class Space {
             ordered,
             reconciliation,
         );
-        const resources = this.#provided();
         const failures: Error[] = [];
         for (const row of ordered) {
-            // deploy it, then ask for the approval its plan waits on
+            // deploy it, asking for the approval its plan waits on
             try {
                 await context.mutate([installation.call("deploy", installation.target(row))]);
-                const current = await store.database
-                    .snapshot()
-                    .read(installation.table)
-                    .findFirst({ where: { id: row.id } });
-                if (current !== undefined) {
-                    const waiting = await Approval.of(
-                        store.database.snapshot(),
-                        resources,
-                        current,
-                    );
-                    await waiting.request(current, context);
-                }
             }
             // record a lasting failure, and collect a transient one to retry
             catch (error) {
@@ -1590,13 +1577,6 @@ export class Space {
         }
 
         return failures;
-    }
-
-    /** List the resource types this machine provides the space. */
-    #provided(): ResourceType<typeof accountObject.space>[] {
-        return this.volume.providers.flatMap((provider) =>
-            "connect" in provider ? [] : [provider.object],
-        );
     }
 
     /** Serve an installed set in this start, recording what it serves of each installation. */

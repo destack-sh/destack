@@ -225,7 +225,14 @@ export function implementInstallations(options: InstallationOptions) {
                 // apply the revision it targets
                 await new InstallationController(call.target, options).deploy(call);
 
-                return stored(call);
+                // ask for the approval a live one's plan waits on
+                if (call.target.deletedAt === null) {
+                    const current = await stored(call);
+                    const waiting = await Approval.of(call, options.resources, current);
+                    await waiting.request(current, call);
+                }
+
+                return {};
             },
             declare: async (call) => {
                 // record what the checkout's server declares
@@ -297,13 +304,13 @@ export function followChannels(host: Subject): readonly RowShape[] {
     ];
 }
 
-/** Read a call's installation after its writes, as loaded once the call removed it. */
+/** Read a call's installation after its writes. */
 async function stored(
     call: MethodContext & { readonly target: Installation },
 ): Promise<Installation> {
     const read = await call.read(installation.table).findFirst({ where: { id: call.target.id } });
 
-    return read ?? call.target;
+    return present(read, `the installation ${call.target.id}`);
 }
 
 /** Plan each installation once its spec, what it follows or its space's limits change. */
@@ -320,9 +327,9 @@ async function planInstallation(
     reconciliation: ObjectReconciliation<typeof installation>,
     options: InstallationOptions,
 ): Promise<void> {
-    // plan it, leaving one removed since
+    // plan it, leaving one removed since or released by its plan
     const [row] = reconciliation.rows;
-    if (row === undefined) {
+    if (row === undefined || row.released.includes(PLAN_CONDITION)) {
         return;
     }
     const failure = await planOne(row, reconciliation, options);
@@ -353,6 +360,16 @@ async function planOne(
             decision: { status: "true", reason: SYNCED, message: "" },
             fields: { plannedGeneration: target.generation },
         }));
+
+        // release an uninstall
+        if (target.deletedAt !== null) {
+            await reconciliation.mutate([
+                installation.call("finalize", {
+                    ...installation.target(target),
+                    finalizer: PLAN_CONDITION,
+                }),
+            ]);
+        }
 
         return undefined;
     } catch (error) {
