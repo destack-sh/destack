@@ -984,6 +984,11 @@ export class Device<
             });
         }
 
+        // leave a managed machine, which hosts no person's own spaces
+        if (recorded.enrollment?.kind === "managed") {
+            return;
+        }
+
         // provision the person's spaces on it, keeping those they have
         await this.machine().computer.provision({
             deviceId: recorded.scope,

@@ -489,11 +489,16 @@ export class ComputerServer {
 
     /** Host the person's account and create their local and sandbox spaces it lacks. */
     async #provision(context: MethodContextOf<typeof computer, "provision", unknown>): Promise<{}> {
-        // refuse an unenrolled machine, and wait until the machine serves to place spaces on it
+        // refuse an unenrolled or managed machine, and wait until the machine serves to place spaces on it
         const { target, input } = context;
         const { enrollment } = target;
         if (enrollment?.status !== "enrolled") {
             throw MachineError.unenrolled("provisioning its spaces");
+        } else if (enrollment.kind !== "self") {
+            throw MachineError.of(
+                "MACHINE_INVALID",
+                "machine is invalid: only a self-hosted machine provisions a person's spaces",
+            );
         }
         await this.machine.health.waitUp(context.environment.clock.timeout(SERVE_MILLISECONDS));
 
