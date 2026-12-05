@@ -7,7 +7,7 @@ import { Recoverable } from "./recoverable.ts";
 import { derivePermissions, type TraitBehavior, callableTrait } from "./trait.ts";
 import { ObjectError } from "../error/error.ts";
 import { MethodBuilder } from "../method/builder.ts";
-import { CLAIM_CONDITION, Condition, Report } from "../object/status.ts";
+import { Condition, Report } from "../object/status.ts";
 import type { TraitTable } from "../object/table.ts";
 
 /** The method declarations of controlled objects. */
@@ -148,13 +148,6 @@ export const Controlled = {
                 throw ObjectError.of(
                     "GENERATION_CONFLICT",
                     `cannot reconcile ${object.name} at generation '${observedGeneration}': at '${target.generation}'`,
-                );
-            }
-            // refuse a condition the type does not declare, besides the claim on its names
-            else if (!object.conditions.includes(condition) && condition !== CLAIM_CONDITION) {
-                throw ObjectError.of(
-                    "OBSERVATION_INVALID",
-                    `condition '${condition}' is invalid: must be a condition of ${object.name}`,
                 );
             }
             // refuse a field the object lacks, which writing would drop

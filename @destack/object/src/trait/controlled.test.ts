@@ -439,7 +439,7 @@ test("decide progress from each condition", async () => {
     });
 });
 
-test("refuse unknown conditions and observed fields", async () => {
+test("record any condition, refuse unknown observed fields", async () => {
     // run in a world of its own
     const simulation = testSimulation({ start: 0 });
     const world = simulation.environment("test");
@@ -464,7 +464,7 @@ test("refuse unknown conditions and observed fields", async () => {
         await store.mutate(access, { id: RequestId.create(world), calls });
     const target = machine.target({ scope: spaceId, id: MACHINE });
 
-    // provision a machine, then observe it as a stranger, and with a field it has and one it lacks
+    // provision a machine, then observe an undeclared condition and an unknown field
     await call(
         machine.call("provision", {
             ...target,
@@ -472,8 +472,9 @@ test("refuse unknown conditions and observed fields", async () => {
             size: "small",
         }),
     );
-    const stranger = await refusal(
-        call(machine.call("observe", { ...target, observedGeneration: 1, condition: "build" })),
+    const decision = { status: "true", reason: "Synced", message: "" } as const;
+    await call(
+        machine.call("observe", { ...target, observedGeneration: 1, condition: "build", decision }),
     );
     const refused = await refusal(
         call(
@@ -486,14 +487,10 @@ test("refuse unknown conditions and observed fields", async () => {
         ),
     );
 
-    // refuse each observation whole, writing neither field
+    // record the undeclared condition, and refuse the unknown field
     const [row] = await storage.database.select().from(machine.table);
-    expect([stranger, refused, row?.address]).toEqual([
-        [
-            "BAD_REQUEST",
-            "OBSERVATION_INVALID",
-            "condition 'build' is invalid: must be a condition of machine",
-        ],
+    expect([Object.keys(row?.conditions ?? {}), refused, row?.address]).toEqual([
+        ["build"],
         [
             "BAD_REQUEST",
             "OBSERVATION_INVALID",
