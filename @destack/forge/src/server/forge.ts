@@ -2,6 +2,8 @@ import { Caller, principal } from "@destack/access";
 import { BuildStore } from "@destack/build/store";
 import type { BuildLayer } from "@destack/package/manifest";
 import type { Environment } from "@destack/environment";
+import { TelemetryScope } from "@destack/telemetry";
+import type {} from "@destack/package/import-meta";
 import { inArray, TABLE, type SelectRecord } from "@destack/db";
 import { type BlobStore, type Snapshot, Transaction } from "@destack/db/database";
 import { Lease } from "@destack/resource";
@@ -24,7 +26,7 @@ import { type Digest, type Identifier, present, schema, Version } from "@destack
 import { RequestId, type ObjectReference, Scope } from "@destack/sync";
 import type { PackageContext } from "@destack/object/workload";
 import { channel, packageObject, reference, release, repository } from "@destack/registry/object";
-import { NPM_PREFIX_HEADER, NpmPackument, NpmTarball } from "@destack/registry/npm";
+import { NPM_PREFIX_HEADER, NpmPackument, NpmRelease, NpmTarball } from "@destack/registry/npm";
 import forgePackage from "../package.ts";
 import { credentialVault, repositoryStorage } from "../stack/index.ts";
 import type { GitStorage } from "@destack/git";
@@ -78,6 +80,12 @@ const NPM_PREFIX = /^\/\.npm\/([^/]+)$/u;
 
 /** The path npm clients ask below the mount: a package, or a release's tarball below `/-/`. */
 const NPM_PATH = /\/@([^/]+)\/([^/]+?)(\/-\/[^/]+?-(\d[^/]*)\.tgz)?$/u;
+
+/** The path of a builtin's npm tarball, attached to its image once packed. */
+const NPM_TARBALL = "npm/package.tgz";
+
+/** The path of what a listing says of a builtin's tarball, attached beside it. */
+const NPM_LISTING = "npm/listing.json";
 
 /** A builtin of the host's distribution, packed once as npm clients install it. */
 interface Builtin {
@@ -461,10 +469,10 @@ export class Forge {
                 const opened = await store.image(image);
                 const { name, version } = (await store.get(opened.root)).package;
 
-                // pack it on its first ask, once
+                // read it on its first ask, packing it the first time ever
                 let packing: Promise<Builtin> | undefined;
                 const pack = () => {
-                    packing ??= NpmTarball.pack(store, image, environment).then((packed) => ({
+                    packing ??= Forge.#tarball(store, image, name, environment).then((packed) => ({
                         version,
                         packed,
                     }));
@@ -477,6 +485,42 @@ export class Forge {
         );
 
         return new Map(entries);
+    }
+
+    /** Read a builtin's tarball attached to its image, else pack and attach it. */
+    static async #tarball(
+        store: BuildStore,
+        image: Digest,
+        name: string,
+        environment: Environment,
+    ): Promise<Builtin["packed"]> {
+        // read the tarball and its listing once attached
+        const [tarball, listing] = await Promise.all([
+            store.attachment(image, NPM_TARBALL),
+            store.attachment(image, NPM_LISTING),
+        ]);
+        if (tarball !== undefined && listing !== undefined) {
+            const [bytes, listed] = await Promise.all([store.file(tarball), store.file(listing)]);
+
+            return {
+                bytes,
+                listed: NpmRelease.parse(JSON.parse(new TextDecoder().decode(listed))),
+            };
+        }
+
+        // pack it, then attach both
+        const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+        const named = { "destack.package.name": name };
+        const packed = await scope.span("destack.npm.pack", named, () =>
+            NpmTarball.pack(store, image, environment),
+        );
+        const listed = new TextEncoder().encode(JSON.stringify(packed.listed));
+        await store.attachBytes(image, [
+            { path: NPM_TARBALL, bytes: packed.bytes, mediaType: "application/gzip" },
+            { path: NPM_LISTING, bytes: listed, mediaType: "application/json" },
+        ]);
+
+        return packed;
     }
 
     /** Answer Git's smart HTTP below a repository, as the caller's open of it allows. */
