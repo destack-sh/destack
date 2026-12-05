@@ -657,17 +657,19 @@ export class LocalUniverse {
             universe: deployment.universe.toJSON(),
             status: "enrolled",
         };
+        const located = await environment.files.realPath(directory);
         started = stack.use(
             await Computer.start({
                 // run no command lines, as no person signs in on a platform machine
                 execute: CommandLineServer.refuse,
                 isolation: "sandbox",
-                directory: await environment.files.realPath(directory),
+                directory: located,
                 universe: deployment.universe.origin,
                 port: Number(origin.port),
                 environment,
                 localObjects: DESKTOP_OBJECTS,
                 ...distribution,
+                trees: Computer.ownedTrees(located),
                 keychain,
                 toolchain: async () => Toolchain.workspace(),
                 machineId: id,

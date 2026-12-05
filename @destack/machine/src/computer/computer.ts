@@ -24,7 +24,7 @@ import { MachineKey } from "@destack/account/client";
 import { login, type NativeClient } from "@destack/account/native";
 import type { Server, ObjectStore } from "@destack/object/server";
 import { LocalBlobStorage, LocalBucket } from "@destack/bucket/bun";
-import { CompilerPool, LocalBuildStore } from "@destack/build";
+import { CompilerPool, LocalBuildStore, type LocalBuildStoreOptions } from "@destack/build";
 import { BuildLayer } from "@destack/package/manifest";
 import { BlobStore, type DatabaseConnection, type Snapshot } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
@@ -106,6 +106,9 @@ const KEYCHAIN_DIRECTORY = "keychain";
 /** The file of the machine's own database, within its directory. */
 const MACHINE_FILE = "machine.db";
 
+/** The directory below the machine's with its builds' blobs and trees. */
+const BUILDS_DIRECTORY = "builds";
+
 /** The identifier schema of machines, whose partitions answer remote callers. */
 const MACHINE_IDENTIFIER = schema.identifier("machine");
 
@@ -148,6 +151,8 @@ export interface ComputerOptions {
     readonly manifest: DistributionManifest;
     /** The shipped releases' builds with what they run, read in place. */
     readonly layer: BuildLayer;
+    /** The directory the computer's builds place their dependency trees in, and who prunes them. */
+    readonly trees: LocalBuildStoreOptions["trees"];
     /** Open the keychain of a service's secrets. */
     readonly keychain: (service: string) => Keychain;
     /** The machine to run, the stored one or a new one by default. */
@@ -703,14 +708,19 @@ export class Computer implements AsyncDisposable {
         });
     }
 
+    /** Take the dependency trees a computer's builds own below its directory. */
+    static ownedTrees(directory: string): LocalBuildStoreOptions["trees"] {
+        return LocalBuildStore.ownedTrees(join(directory, BUILDS_DIRECTORY));
+    }
+
     /** Open the machine's builds: blobs below its directory, bundled builds read in place. */
     static async #openBuilds(
-        options: Pick<ComputerOptions, "directory" | "environment" | "layer">,
+        options: Pick<ComputerOptions, "directory" | "environment" | "layer" | "trees">,
         database: SqliteDatabase,
     ): Promise<LocalBuildStore> {
         // store the blobs in a directory, indexed in the machine's database, layered over the bundled builds
         const { environment } = options;
-        const directory = join(options.directory, "builds");
+        const directory = join(options.directory, BUILDS_DIRECTORY);
         const storage = await LocalBlobStorage.open(join(directory, "files"), environment, {
             synchronous: "off",
         });
@@ -720,6 +730,7 @@ export class Computer implements AsyncDisposable {
             directory,
             environment,
             layer: options.layer,
+            trees: options.trees,
         });
 
         return packages;
@@ -1167,6 +1178,7 @@ export class Computer implements AsyncDisposable {
             ...bundle,
             manifest,
             layer: await Computer.#layer(configuration.resources, manifest, environment),
+            trees: Computer.ownedTrees(directory),
             keychain: (service) => new BunKeychain(service, environment.files, store),
             process: {
                 version: MACHINE_PACKAGE.version,
