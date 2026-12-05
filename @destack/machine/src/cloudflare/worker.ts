@@ -520,17 +520,16 @@ export class PartitionObject {
             telemetry: cloud.environment.telemetry,
         });
 
-        // serve the space on the one machine, enrolled by the universe's declaration of it, started now
+        // serve the space on the one machine, enrolled by the universe's declaration of it
         const bundled = await WorkerdDistribution.read();
         const bundle = await ServerBundle.read(bundled);
-        const startedAt = cloud.environment.clock.now();
         const machine = new Machine({
             id: cloud.id,
             environment: cloud.environment,
             identity: cloud.identity,
             keyring: cloud.keyring,
             database: cloud.replica,
-            describe: async () => ({ osVersion: null, startedAt, update: null, host: null }),
+            describe: async () => ({ osVersion: null, update: null, host: null }),
             enrollment: (view) => cloud.enrollment(view ?? cloud.replica.snapshot()),
             storage: host,
             builds: await host.builds(await cloud.releases()),

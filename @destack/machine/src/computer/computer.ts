@@ -513,7 +513,7 @@ export class Computer implements AsyncDisposable {
                     .waitUntil(
                         async (committed) => {
                             if (committed.has(distributed) && (await machine.isEnrolled())) {
-                                await machine.announce();
+                                await machine.announce(announcing.signal);
                             }
 
                             return false;
@@ -643,7 +643,6 @@ export class Computer implements AsyncDisposable {
 
         return {
             osVersion: host.version,
-            startedAt: options.process.startedAt,
             update,
             host:
                 enrollment?.kind === "managed"

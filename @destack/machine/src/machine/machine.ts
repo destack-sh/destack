@@ -931,18 +931,32 @@ export class Machine {
         return accountObject.Account.home(enrollment.accountId);
     }
 
-    /** Announce what this machine runs to its account: its version, runtimes and host. */
-    async announce(): Promise<void> {
+    /** Announce what this machine runs to its account, unless its record matches. */
+    async announce(signal: AbortSignal): Promise<void> {
+        // describe what the machine runs
         const enrollment = await this.enrolled("reporting telemetry");
+        const report = {
+            version: this.destack.newest,
+            runtimes: this.runtimes.map((runtime) => runtime.name),
+            ...(await this.#describe()),
+        };
+
+        // skip a report the record matches
+        if (!(await this.synced(signal))) {
+            return;
+        }
+        const row = await this.database
+            .snapshot()
+            .read(accountObject.machine.table)
+            .findFirst({ where: { id: this.id } });
+        if (row !== undefined && accountObject.Machine.isReported(row, report)) {
+            return;
+        }
+
+        // report it otherwise
         await this.#session(enrollment)
             .client(accountPackage)
-            .machine.report({
-                accountId: enrollment.accountId,
-                id: this.id,
-                version: this.destack.newest,
-                runtimes: this.runtimes.map((runtime) => runtime.name),
-                ...(await this.#describe()),
-            });
+            .machine.report({ accountId: enrollment.accountId, id: this.id, ...report });
     }
 
     /** Read this machine's record in its account. */
@@ -1630,7 +1644,7 @@ export class Machine {
 
         // announce what this machine runs whether it serves or pauses
         let tunnel: AsyncDisposable | undefined;
-        const announced = this.#announceServing();
+        const announced = this.#announceServing(signal);
         try {
             // follow the replicas of this machine's status and the placements here until stopped
             let replicated = "";
@@ -1879,8 +1893,8 @@ export class Machine {
     }
 
     /** Announce what this machine runs once it serves, reporting a failed announcement. */
-    async #announceServing(): Promise<void> {
-        await this.announce().catch((error: unknown) => this.#capture(error));
+    async #announceServing(signal: AbortSignal): Promise<void> {
+        await this.announce(signal).catch((error: unknown) => this.#capture(error));
     }
 
     /** Read the replicas of this machine's status, absent before it arrives, and its placements. */

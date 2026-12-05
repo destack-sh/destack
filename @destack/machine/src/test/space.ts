@@ -1225,7 +1225,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                             ? { platform: row.platform, architecture: row.architecture }
                             : null;
 
-                    return { osVersion: null, startedAt: null, update: null, host };
+                    return { osVersion: null, update: null, host };
                 },
                 storage: spaces,
                 builds,
