@@ -21,6 +21,7 @@ import { placement } from "../object/placement.ts";
 import objectPackage from "@destack/object/package";
 import objectServer, { ObjectStore } from "@destack/object/server";
 import {
+    testLocal,
     testEvents,
     testCallKey,
     type TestCaller,
@@ -1095,7 +1096,7 @@ export class TestAccount implements AsyncDisposable {
                     entitlementWatches: [],
                 }),
                 settingServer({ after: [] }),
-            ],
+            ].map((implementation) => testLocal(implementation)),
             // open the version a value names, as the universe installs no release
             release: async (_view, _scope, packageId, version) =>
                 version === undefined ? undefined : await opening(packageId, version),
