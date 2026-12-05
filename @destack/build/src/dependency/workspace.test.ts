@@ -3,7 +3,8 @@ import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Workspace } from "./workspace.ts";
 import { testSimulation } from "../test/world.ts";
 import { testHost } from "@destack/test/host";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
+import { BunLockfile } from "@destack/check/bun";
 
 test("refuse frozen installs without locks", async () => {
     // write one package with a dependency and one without, neither locked
@@ -149,7 +150,7 @@ const InstalledPackage = schema.looseObject({ version: schema.string() });
 
 /** The releases each fake universe serves, by package. */
 const UNIVERSES: Record<string, Record<string, readonly string[]>> = {
-    "universe-a": { "@destack/view": ["1.0.0"], pinned: ["1.0.0"] },
+    "universe-a": { "@destack/view": ["1.0.0", "1.1.0"], pinned: ["1.0.0", "1.1.0"] },
     "universe-b": { "@destack/view": ["2.0.0"], pinned: ["1.0.0", "1.1.0"] },
 };
 
@@ -180,6 +181,8 @@ async function pack(
 test("resolve Destack scopes in the universe", async () => {
     // serve two universes' npm addresses, each with its own Destack releases and npm mirror
     await using simulation = testSimulation();
+    const retired = new Set<string>();
+    let isReleased = false;
     const environment = simulation.environment("test");
     const { files } = environment;
     const tarballs = new Map<string, Awaited<ReturnType<typeof pack>>>();
@@ -199,7 +202,7 @@ test("resolve Destack scopes in the universe", async () => {
             const [, universe = "", rest = ""] =
                 /^\/\.npm\/([^/]+)\/(?:npmjs\/)?(.+)$/u.exec(decodeURIComponent(url.pathname)) ??
                 [];
-            const releases = UNIVERSES[universe] ?? {};
+            const releases = retired.has(universe) ? {} : (UNIVERSES[universe] ?? {});
             const [, tarballName, tarballVersion] =
                 /^(.+)\/-\/.+-(\d[^/]*)\.tgz$/u.exec(rest) ?? [];
             if (tarballName !== undefined && tarballVersion !== undefined) {
@@ -210,7 +213,9 @@ test("resolve Destack scopes in the universe", async () => {
                     ? new Response(null, { status: 404 })
                     : new Response(packed.bytes);
             }
-            const versions = releases[rest];
+            const versions = releases[rest]?.filter(
+                (version) => isReleased || universe !== "universe-a" || version === "1.0.0",
+            );
             if (versions === undefined) {
                 return new Response("{}", { status: 404 });
             }
@@ -269,26 +274,59 @@ test("resolve Destack scopes in the universe", async () => {
         signal,
         registry: registry("universe-a"),
     });
-    const locked = await files.readTextFile(join(root, "bun.lock"));
 
-    // install it in universe b, which lacks a's Destack release
+    const locked = await files.readTextFile(join(root, "bun.lock"));
+    const version = async (name: string) =>
+        InstalledPackage.parse(
+            JSON.parse(await files.readTextFile(join(root, "node_modules", name, "package.json"))),
+        ).version;
+
+    // release newer packages in a, and install it there again
+    isReleased = true;
+    await files.remove(join(root, "node_modules"), { recursive: true });
+    await Workspace.install(root, environment, {
+        isFrozen: true,
+        signal,
+        registry: registry("universe-a"),
+    });
+    const first = {
+        view: await version("@destack/view"),
+        pinned: await version("pinned"),
+        isLockUnchanged: (await files.readTextFile(join(root, "bun.lock"))) === locked,
+    };
+
+    // install it in universe b once universe a is gone, as after a reset
+    retired.add("universe-a");
     await files.remove(join(root, "node_modules"), { recursive: true });
     await Workspace.install(root, environment, {
         isFrozen: true,
         signal,
         registry: registry("universe-b"),
     });
-    const version = async (name: string) =>
-        InstalledPackage.parse(
-            JSON.parse(await files.readTextFile(join(root, "node_modules", name, "package.json"))),
-        ).version;
+    const lockfile = present(await BunLockfile.read(root, files), "the lockfile");
 
-    // resolve the Destack package in b, keep the npm pin, and leave the lock file as it was
+    // float the Destack package over the npm pin in a, and resolve both anew in b
     expect({
-        view: await version("@destack/view"),
-        pinned: await version("pinned"),
-        isLockKept: (await files.readTextFile(join(root, "bun.lock"))) === locked,
-    }).toEqual({ view: "2.0.0", pinned: "1.0.0", isLockKept: true });
+        first,
+        second: {
+            view: await version("@destack/view"),
+            pinned: await version("pinned"),
+            locked: {
+                view: lockfile.packages["@destack/view"]?.[1],
+                pinned: lockfile.packages["pinned"]?.[1],
+            },
+        },
+    }).toEqual({
+        first: { view: "1.1.0", pinned: "1.0.0", isLockUnchanged: true },
+        second: {
+            view: "2.0.0",
+            pinned: "1.1.0",
+            locked: {
+                view: `${server.url.origin}/.npm/universe-b/@destack/view/-/view-2.0.0.tgz`,
+                pinned: `${server.url.origin}/.npm/universe-b/npmjs/pinned/-/pinned-1.1.0.tgz`,
+            },
+        },
+    });
 
     // refuse a frozen install once package.json declares an npm package the lock lacks
     await files.writeTextFile(

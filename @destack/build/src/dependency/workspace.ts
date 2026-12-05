@@ -277,28 +277,31 @@ export class Workspace {
             Workspace.#requireLocked(lockfile, dependencies, scoped);
         }
 
-        // update those in place of the lock's, keeping its npm pins, else install by the lock
-        const offline = options.isFrozen ? ["--prefer-offline"] : [];
-        const command =
-            scoped.length > 0
-                ? [
-                      process.executable,
-                      "update",
-                      ...scoped,
-                      "--no-save",
-                      "--ignore-scripts",
-                      ...offline,
-                  ]
-                : [
-                      process.executable,
-                      "install",
-                      "--ignore-scripts",
-                      ...(options.isFrozen ? ["--frozen-lockfile"] : []),
-                      ...offline,
-                  ];
+        // resolve anew from a lock of another universe, whose pins this registry does not serve
+        const isForeign =
+            lockfile !== undefined &&
+            registry !== undefined &&
+            Workspace.#isForeign(lockfile, registry);
+        const install = [process.executable, "install", "--ignore-scripts"];
+        let command: string[];
+        if (isForeign) {
+            await files.remove(join(root, LOCKFILE));
+            command = install;
+        }
+        // update Destack packages from the registry's current listings, with the lock's npm pins
+        else if (scoped.length > 0) {
+            command = [process.executable, "update", ...scoped, "--no-save", "--ignore-scripts"];
+        }
+        // install by the lock, from the cache where it can
+        else {
+            command = [
+                ...install,
+                ...(options.isFrozen ? ["--frozen-lockfile", "--prefer-offline"] : []),
+            ];
+        }
 
-        // send resolutions to the registry, else install by the lock, which keeps its own sources
-        const isResolving = lockfile === undefined || scoped.length > 0;
+        // send resolutions to the registry, else install by the lock, which records its own sources
+        const isResolving = lockfile === undefined || isForeign || scoped.length > 0;
         const configuration =
             registry === undefined || !isResolving
                 ? undefined
@@ -380,6 +383,14 @@ export class Workspace {
         );
 
         return directory;
+    }
+
+    /** Tell whether a lock resolved any package at an address outside a registry. */
+    static #isForeign(lockfile: BunLockfile, registry: WorkspaceRegistry): boolean {
+        return Object.values(lockfile.packages).some(
+            ([, address]) =>
+                address?.startsWith("http") === true && !address.startsWith(registry.url),
+        );
     }
 
     /** Read the names each member of a locked workspace declares, less the members themselves. */
