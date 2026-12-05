@@ -416,7 +416,7 @@ function declareStep(
                 /** When the step completed, absent while it waits. */
                 completedAt: field.time().optional(),
                 /** The run an invoke step started. */
-                child: field.object().optional(),
+                child: field.reference().optional(),
                 /** Whether an invoke step's run is cancelled with this run or runs on. */
                 onParentClose: field.enum(["cancel", "abandon"]).optional(),
 
