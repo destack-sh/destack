@@ -69,11 +69,11 @@ export const github = defineSecret({ name: "github" });
 
 The bound `Vault` reads a secret by name with `Vault.read(name, { version })`.
 
-| Option                | What it declares                                                                                |
-| --------------------- | ----------------------------------------------------------------------------------------------- |
-| `name`                | the name within the package, which an installation binds                                        |
-| `generated.vault`     | the package's vault the space generates the secret in at install, instead of a binding         |
-| `generated.algorithm` | `"ES256"`: an ECDSA P-256 private key in JSON Web Key form                                      |
+| Option                | What it declares                                                                       |
+| --------------------- | -------------------------------------------------------------------------------------- |
+| `name`                | the name within the package, which an installation binds                               |
+| `generated.vault`     | the package's vault the space generates the secret in at install, instead of a binding |
+| `generated.algorithm` | `"ES256"`: an ECDSA P-256 private key in JSON Web Key form                             |
 
 ### Reads
 
