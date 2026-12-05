@@ -244,7 +244,7 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
         // open the database, recorded by name for the readers waiting for its commits
         const name = options.namespace ?? STORAGE_NAME;
         const database = new SqliteDatabase(
-            new DurableObjectClient(this, { kind: "queued" }),
+            new DurableObjectClient(this),
             tables,
             "embedded",
             "writer",

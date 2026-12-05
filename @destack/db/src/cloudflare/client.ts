@@ -170,23 +170,22 @@ export class DurableObjectQuery implements SqliteQueryClient {
 
 /** A connection client over Durable Object SQLite storage, one transaction at a time. */
 export class DurableObjectClient extends DurableObjectQuery implements SqliteConnectionClient {
-    /** Wait for a queued client's work, leaving the storage to its Durable Object. */
+    /** Create the client over the object's host, its statements behind the host's queue. */
+    constructor(host: DurableObjectDatabaseHost) {
+        super(host, { kind: "queued" });
+    }
+
+    /** Wait for the queued work, leaving the storage to its Durable Object. */
     async close(): Promise<void> {
-        // wait for the queued work of a queued client
-        if (this.mode.kind === "queued") {
-            await this.host.queue.run(async () => undefined, this.host.environment);
-        }
+        await this.host.queue.run(async () => undefined, this.host.environment);
     }
 
     /** Run a callback in a storage transaction, ignoring its requested locking mode. */
     transactionAsync<Value>(operation: (client: SqliteQueryClient) => Promise<Value>) {
-        const { mode } = this;
         const begin = () =>
-            mode.kind === "queued"
-                ? this.host.transaction((transaction) =>
-                      operation(new DurableObjectQuery(this.host, { kind: "joined", transaction })),
-                  )
-                : mode.transaction.within(() => this.storage.transaction(() => operation(this)));
+            this.host.transaction((transaction) =>
+                operation(new DurableObjectQuery(this.host, { kind: "joined", transaction })),
+            );
 
         return { deferred: begin, immediate: begin, exclusive: begin };
     }
