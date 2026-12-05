@@ -376,7 +376,7 @@ export class Machine {
         this.distribution = options.distribution;
         this.#mirror = new NpmMirror(
             options.builds.cache,
-            (request) => this.send(request),
+            (request, sent) => this.send(request, sent),
             options.environment,
         );
 
