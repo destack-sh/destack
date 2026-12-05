@@ -132,9 +132,22 @@ export function mergeProperties<Part extends object, Caller extends object>(
         Object.keys(part).filter((name) => isChained(name) && name in caller),
     );
     for (const key of keys) {
+        // keep the last chain, as an element calls each new reference again
+        let last: { first: unknown; second: unknown; chained: unknown } | undefined;
         Object.defineProperty(chained, key, {
             enumerable: true,
-            get: () => chain(Reflect.get(caller, key), Reflect.get(part, key)),
+            get: () => {
+                // chain anew only once a side changes
+                const first: unknown = Reflect.get(caller, key);
+                const second: unknown = Reflect.get(part, key);
+                const kept =
+                    last !== undefined && last.first === first && last.second === second
+                        ? last
+                        : { first, second, chained: chain(first, second) };
+                last = kept;
+
+                return kept.chained;
+            },
         });
     }
 

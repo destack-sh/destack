@@ -1,5 +1,6 @@
 import { expect, test } from "@destack/test";
 import { Input } from "./index.ts";
+import { createSignal, flush } from "@destack/view";
 import { markup, render } from "@destack/view/test";
 
 test("render a native input", () => {
@@ -9,4 +10,15 @@ test("render a native input", () => {
     expect(markup(container)).toBe(
         '<input data-slot="input" type="email" name="email" placeholder="Email" required="">',
     );
+});
+
+test("give a reference once while attributes change", () => {
+    // render an input whose refusal changes after it mounts
+    const [invalid, setInvalid] = createSignal<"true" | undefined>(undefined, { ownedWrite: true });
+    const given: HTMLInputElement[] = [];
+    render(() => <Input ref={(element) => given.push(element)} aria-invalid={invalid()} />);
+    setInvalid("true");
+    flush();
+
+    expect(given.length).toBe(1);
 });
