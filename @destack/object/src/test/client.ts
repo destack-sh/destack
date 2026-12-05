@@ -3,7 +3,7 @@ import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry, Simulation } from "@destack/environment/simulation";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, type JsonValue, present, schema } from "@destack/schema";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { DeviceReplica } from "../device/index.ts";
@@ -41,6 +41,8 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
     static readonly isRendering = false;
     /** Play one scenario at a time. */
     static readonly isConcurrent = false;
+    /** Leave host processes off its worlds' network. */
+    static readonly isBridged = false;
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = {};
 
