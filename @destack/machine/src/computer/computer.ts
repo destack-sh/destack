@@ -24,7 +24,7 @@ import { MachineKey } from "@destack/account/client";
 import { login, type NativeClient } from "@destack/account/native";
 import type { Server, ObjectStore } from "@destack/object/server";
 import { LocalBlobStorage, LocalBucket } from "@destack/bucket/bun";
-import { CompilerPool, LocalBuildStore } from "@destack/build";
+import { CompilerPool, LocalBuildStore, type LocalBuildStoreOptions } from "@destack/build";
 import { BuildLayer } from "@destack/package/manifest";
 import { BlobStore, type DatabaseConnection, type Snapshot } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
@@ -64,6 +64,7 @@ import {
 } from "../machine/index.ts";
 import { Authenticator } from "./device/authentication/index.ts";
 import { Device } from "./device/device.ts";
+import { COMMAND_PATH, CommandLineServer, type CommandLineRunner } from "./server/line.ts";
 import { MachineError } from "../error/index.ts";
 import {
     InstallationOrigin,
@@ -105,6 +106,9 @@ const KEYCHAIN_DIRECTORY = "keychain";
 /** The file of the machine's own database, within its directory. */
 const MACHINE_FILE = "machine.db";
 
+/** The directory below the machine's with its builds' blobs and trees. */
+const BUILDS_DIRECTORY = "builds";
+
 /** The identifier schema of machines, whose partitions answer remote callers. */
 const MACHINE_IDENTIFIER = schema.identifier("machine");
 
@@ -122,7 +126,7 @@ export interface ComputerOptions {
     /** The directory with the machine's state, by its real path. */
     readonly directory: string;
     /** The host the machine runs on: its clock, network, files, processes, platform and server. */
-    readonly environment: Environment<"files" | "process" | "host" | "server">;
+    readonly environment: Environment<"files" | "process" | "host" | "opener" | "server">;
     /** The origin of the universe people sign in at. */
     readonly universe: string;
     /** The port the machine's listener answers at. */
@@ -147,6 +151,8 @@ export interface ComputerOptions {
     readonly manifest: DistributionManifest;
     /** The shipped releases' builds with what they run, read in place. */
     readonly layer: BuildLayer;
+    /** The directory the computer's builds place their dependency trees in, and who prunes them. */
+    readonly trees: LocalBuildStoreOptions["trees"];
     /** Open the keychain of a service's secrets. */
     readonly keychain: (service: string) => Keychain;
     /** The machine to run, the stored one or a new one by default. */
@@ -173,6 +179,8 @@ export interface ComputerOptions {
     readonly toolchain: () => Promise<Toolchain>;
     /** Stop the machine at a client's request. */
     readonly shutdown: () => void;
+    /** Run a command line a client sends, as the program's command line does. */
+    readonly execute: CommandLineRunner;
 }
 
 /** The Destack process on a computer: its machine, device, view origins and gateway. */
@@ -199,6 +207,8 @@ export class Computer implements AsyncDisposable {
     readonly device: Device<NativeClient>;
     /** The authenticator of local clients and peers. */
     readonly authenticator: Authenticator;
+    /** The owner's command lines, which run here. */
+    readonly commands: CommandLineServer;
     /** The events of this machine's own calls and telemetry. */
     readonly events: EventStore;
     /** The warm compilers compiling the builds. */
@@ -241,6 +251,7 @@ export class Computer implements AsyncDisposable {
         this.machine = fields.machine;
         this.device = fields.device;
         this.authenticator = fields.authenticator;
+        this.commands = fields.commands;
         this.events = fields.events;
         this.compilers = fields.compilers;
         this.packages = fields.packages;
@@ -540,6 +551,12 @@ export class Computer implements AsyncDisposable {
                         packages: builds,
                         runtime,
                         hibernation: present(machine.hibernation, "the machine's sockets"),
+                        commands: new CommandLineServer({
+                            run: options.execute,
+                            device: state.device,
+                            environment: options.environment,
+                            authenticator,
+                        }),
                     },
                     stack.move(),
                 );
@@ -691,14 +708,19 @@ export class Computer implements AsyncDisposable {
         });
     }
 
+    /** Take the dependency trees a computer's builds own below its directory. */
+    static ownedTrees(directory: string): LocalBuildStoreOptions["trees"] {
+        return LocalBuildStore.ownedTrees(join(directory, BUILDS_DIRECTORY));
+    }
+
     /** Open the machine's builds: blobs below its directory, bundled builds read in place. */
     static async #openBuilds(
-        options: Pick<ComputerOptions, "directory" | "environment" | "layer">,
+        options: Pick<ComputerOptions, "directory" | "environment" | "layer" | "trees">,
         database: SqliteDatabase,
     ): Promise<LocalBuildStore> {
         // store the blobs in a directory, indexed in the machine's database, layered over the bundled builds
         const { environment } = options;
-        const directory = join(options.directory, "builds");
+        const directory = join(options.directory, BUILDS_DIRECTORY);
         const storage = await LocalBlobStorage.open(join(directory, "files"), environment, {
             synchronous: "off",
         });
@@ -708,6 +730,7 @@ export class Computer implements AsyncDisposable {
             directory,
             environment,
             layer: options.layer,
+            trees: options.trees,
         });
 
         return packages;
@@ -1103,7 +1126,7 @@ export class Computer implements AsyncDisposable {
 
     /** Serve this computer until shutdown, with its device's local objects. */
     static async run(
-        bundle: Pick<ComputerOptions, "localObjects">,
+        bundle: Pick<ComputerOptions, "localObjects" | "execute">,
         base: ComputerOptions["environment"],
         configuration = Computer.configure(base),
     ): Promise<void> {
@@ -1155,6 +1178,7 @@ export class Computer implements AsyncDisposable {
             ...bundle,
             manifest,
             layer: await Computer.#layer(configuration.resources, manifest, environment),
+            trees: Computer.ownedTrees(directory),
             keychain: (service) => new BunKeychain(service, environment.files, store),
             process: {
                 version: MACHINE_PACKAGE.version,
@@ -1242,6 +1266,16 @@ export class Computer implements AsyncDisposable {
         // forward the telemetry of a process on this computer into the owner's home, as the machine's own
         if (isLoopback && url.pathname.startsWith(`${OriginPath.telemetry}/`)) {
             return Computer.#observe(this.machine, request);
+        }
+        // run the owner's command line
+        else if (
+            isLoopback &&
+            (url.pathname === COMMAND_PATH || url.pathname.startsWith(`${COMMAND_PATH}/`)) &&
+            request.method === "POST"
+        ) {
+            return this.commands
+                .fetch(request)
+                .catch((error: unknown) => refusal(error, this.machine.environment.telemetry));
         }
         // refuse a service of a partition this machine does not serve yet
         else if (own !== undefined && "error" in own) {

@@ -1,4 +1,10 @@
-import { type Environment, Pipe } from "@destack/environment";
+import {
+    type Environment,
+    Pipe,
+    NDJSON_TYPE,
+    NdjsonDecoderStream,
+    NdjsonEncoderStream,
+} from "@destack/environment";
 import { type Row, type Table, DatabaseState, LogPosition } from "@destack/db";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import { Failure } from "@destack/error";
@@ -188,33 +194,17 @@ export const Handoff = {
 
 /** Read the pages of an NDJSON answer, one page per line. */
 async function* pagesOf(response: Response): AsyncGenerator<Page> {
-    // decode the body as it arrives, parsing each complete line as a page
-    const text = Pipe.through(
-        present(response.body, "the handoff's pages"),
-        new TextDecoderStream(),
-    );
-    const reader = text.getReader();
-    let pending = "";
-    for (let read = await reader.read(); !read.done; read = await reader.read()) {
-        const lines = `${pending}${read.value}`.split("\n");
-        pending = lines.pop() ?? "";
-        for (const line of lines.filter((each) => each.length > 0)) {
-            yield Page.parse(JSON.parse(line));
-        }
-    }
-
-    // parse a last line without its newline
-    const last = pending;
-    if (last.length > 0) {
-        yield Page.parse(JSON.parse(last));
+    const body = present(response.body, "the handoff's pages");
+    for await (const line of Pipe.through(body, new NdjsonDecoderStream())) {
+        yield Page.parse(line);
     }
 }
 
 /** Answer pages as NDJSON, one page per line. */
 function ndjson(pages: AsyncIterable<Page>): Response {
-    const lines = streamOf(linesOf(pages));
+    const lines = Pipe.through(streamOf(pages), new NdjsonEncoderStream());
 
-    return new Response(lines, { headers: { "content-type": "application/x-ndjson" } });
+    return new Response(lines, { headers: { "content-type": NDJSON_TYPE } });
 }
 
 /** Stream the values of an iterable, ending it once the stream is cancelled. */
@@ -234,14 +224,6 @@ function streamOf<Value>(values: AsyncIterable<Value>): ReadableStream<Value> {
             await iterator.return?.();
         },
     });
-}
-
-/** Write each page as one encoded JSON line. */
-async function* linesOf(pages: AsyncIterable<Page>): AsyncGenerator<Uint8Array> {
-    const encoder = new TextEncoder();
-    for await (const page of pages) {
-        yield encoder.encode(`${JSON.stringify(page)}\n`);
-    }
 }
 
 /** What a source hands its spaces off with. */

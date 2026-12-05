@@ -58,6 +58,9 @@ const LOG_FILE = "machine.log";
 /** How long a machine the OS supervisor starts may take to answer: a launch plus scheduling. */
 const SUPERVISOR_TIMEOUT_MILLISECONDS = 10000;
 
+/** The version of the program this process runs. */
+const VERSION = import.meta.destack.package.version;
+
 /** The machine process of a state directory: its launch, its loopback and its stop. */
 export class MachineProcess {
     /** The machine's private state directory. */
@@ -109,21 +112,21 @@ export class MachineProcess {
         }
     }
 
-    /** Start a detached machine and wait until it accepts requests. */
+    /** Start a program as a detached machine and wait until it accepts requests. */
     start(
-        entry: string,
+        program = this.environment.process.script,
         executable = this.environment.process.executable,
         isStandalone = this.environment.process.runtime.isStandalone,
     ): Promise<void> {
         return this.#scope.span("destack.machine.launch", {}, () =>
-            this.#start(entry, executable, isStandalone),
+            this.#start(program, executable, isStandalone),
         );
     }
 
-    /** Start a detached machine unless one answers, one launch at a time. */
-    async #start(entry: string, executable: string, isStandalone: boolean): Promise<void> {
-        // reuse an authenticated machine that is already running
-        if (await this.#answers()) {
+    /** Start a detached machine unless one of this version answers, one launch at a time. */
+    async #start(program: string, executable: string, isStandalone: boolean): Promise<void> {
+        // reuse an authenticated machine of this version that is already running
+        if ((await this.#running()) === VERSION) {
             return;
         }
 
@@ -136,8 +139,15 @@ export class MachineProcess {
         );
         try {
             // recheck once the startup lock is ours
-            if (await this.#answers()) {
+            const running = await this.#running();
+
+            // reuse a machine of this version
+            if (running === VERSION) {
                 return;
+            }
+            // stop a machine of another version
+            else if (running !== undefined) {
+                await this.stop();
             }
 
             // let the OS supervisor start a registered machine
@@ -151,7 +161,7 @@ export class MachineProcess {
             }
             // launch one detached otherwise
             else {
-                await this.#launch(isStandalone ? undefined : entry, executable);
+                await this.#launch(isStandalone ? undefined : program, executable);
             }
         } finally {
             await startup.close();
@@ -235,7 +245,7 @@ export class MachineProcess {
     }
 
     /** Launch one detached process while its caller has the startup lock. */
-    async #launch(entry: string | undefined, executable: string): Promise<void> {
+    async #launch(program: string | undefined, executable: string): Promise<void> {
         // pass the system values and the configuration on, and no credentials
         const { process } = this.environment;
         const passed = ENVIRONMENT.flatMap((name) => {
@@ -245,14 +255,15 @@ export class MachineProcess {
         });
         const variables = { DESTACK_DIRECTORY: this.directory, ...Object.fromEntries(passed) };
         const runArguments =
-            entry === undefined
+            program === undefined
                 ? Release.arguments("machine")
                 : [
                       "run",
                       "--preload",
                       fileURLToPath(import.meta.resolve("@destack/package/bun/preload")),
                       "--no-env-file",
-                      fileURLToPath(entry),
+                      program,
+                      ...Release.arguments("machine"),
                   ];
 
         // start the machine, stopping it when its start fails
@@ -328,18 +339,16 @@ export class MachineProcess {
         );
     }
 
-    /** Report whether the machine answers, failing on errors other than a stopped machine. */
-    async #answers(): Promise<boolean> {
+    /** Read the version of the machine that answers, absent for a stopped machine. */
+    async #running(): Promise<string | undefined> {
         try {
-            await this.loopback.computer();
-
-            return true;
+            return (await this.loopback.computer()).version;
         } catch (error) {
             if (!MachineProcess.isUnavailable(error)) {
                 throw error;
             }
 
-            return false;
+            return undefined;
         }
     }
 }
