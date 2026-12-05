@@ -1,7 +1,11 @@
 import { expect, test } from "@destack/test";
 import { canonicalize, JsonValue } from "./json.ts";
-import { fromJsonSchema, LocalReference, toJsonSchema } from "./schema.ts";
+import { fromJsonSchema, LocalReference, toJsonSchema, toJsonSchemas } from "./schema.ts";
 import * as schema from "../validate/index.ts";
+import { present } from "../presence/presence.ts";
+
+/** The keys of a person's details. */
+const PERSON_KEYS = ["name", "email", "city", "street", "country", "phone", "title"];
 
 /** The seed of the generated schemas, fixed so a failing one repeats. */
 const GENERATOR_SEED = 20_261_012;
@@ -358,4 +362,64 @@ test("describe once frozen", () => {
         true,
     ]);
     expect(() => Object.assign(first, { title: "changed" })).toThrow(TypeError);
+});
+
+/** Build a person's details, large enough to share. */
+function person() {
+    return schema.object(
+        Object.fromEntries(PERSON_KEYS.map((key) => [key, schema.string().min(1).max(200)])),
+    );
+}
+
+test("share repeated parts by content", () => {
+    // build a large part twice, and a small one
+    const small = schema.object({ id: schema.string() });
+    const described = toJsonSchemas({
+        first: schema.object({ owner: person(), id: small }),
+        second: schema.object({ editor: person() }),
+        third: small,
+    });
+    const { $schema: _schema, ...part } = toJsonSchema(person());
+
+    // share the large part, and keep the small one inline
+    expect(described).toEqual({
+        $defs: { "0": part },
+        schemas: {
+            first: {
+                type: "object",
+                properties: {
+                    owner: { $ref: "#/$defs/0" },
+                    id: {
+                        type: "object",
+                        properties: { id: { type: "string" } },
+                        required: ["id"],
+                        additionalProperties: false,
+                    },
+                },
+                required: ["id", "owner"],
+                additionalProperties: false,
+            },
+            second: {
+                type: "object",
+                properties: { editor: { $ref: "#/$defs/0" } },
+                required: ["editor"],
+                additionalProperties: false,
+            },
+            third: {
+                type: "object",
+                properties: { id: { type: "string" } },
+                required: ["id"],
+                additionalProperties: false,
+            },
+        },
+    });
+
+    // validate a schema with its shared parts
+    const shared = present(described.schemas["second"], "the second schema");
+    const second = fromJsonSchema({ ...shared, $defs: described.$defs });
+    const editor = Object.fromEntries(PERSON_KEYS.map((key) => [key, "x"]));
+    expect([
+        second.safeParse({ editor }).success,
+        second.safeParse({ editor: {} }).success,
+    ]).toEqual([true, false]);
 });

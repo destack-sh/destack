@@ -8,11 +8,40 @@ import { Pattern } from "#pattern";
 /** The JSON Schema Draft 2020-12 description for inspection and external tooling. */
 export type JsonSchema = z.core.JSONSchema.JSONSchema;
 
+/** Named JSON Schemas with the parts they share. */
+export interface JsonSchemaSet {
+    /** The parts the schemas share, each once. */
+    readonly $defs: Readonly<Record<string, JsonSchema>>;
+    /** The schemas by name, referring to the shared parts as `#/$defs/<name>`. */
+    readonly schemas: Readonly<Record<string, JsonSchema>>;
+}
+
 /** The descriptions of the schemas described so far, each derived once from its schema. */
 const DESCRIPTIONS = new WeakMap<z.ZodType, JsonSchema>();
 
 /** The prefix of a reference to one of the document's own definitions. */
 const DEFINITION = "#/$defs/";
+
+/** The shortest part `toJsonSchemas` shares: its 20-character `$ref` saves over 90%. */
+const SHARED_LENGTH = 256;
+
+/** The keywords holding subschemas by name, per Draft 2020-12. */
+const SCHEMA_MAPS = new Set(["properties", "patternProperties", "dependentSchemas", "$defs"]);
+/** The keywords holding a list of subschemas, per Draft 2020-12. */
+const SCHEMA_LISTS = new Set(["allOf", "anyOf", "oneOf", "prefixItems"]);
+/** The keywords holding one subschema, per Draft 2020-12. */
+const SCHEMA_VALUES = new Set([
+    "items",
+    "contains",
+    "additionalProperties",
+    "propertyNames",
+    "unevaluatedItems",
+    "unevaluatedProperties",
+    "not",
+    "if",
+    "then",
+    "else",
+]);
 
 /** The bound `toJsonSchema` gives every integer: the largest a double represents exactly. */
 const SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
@@ -144,6 +173,153 @@ function freeze<Value>(value: Value): Value {
     }
 
     return value;
+}
+
+/** Describe named schemas as one document, each repeated part once. */
+export function toJsonSchemas(schemas: Readonly<Record<string, z.ZodType>>): JsonSchemaSet {
+    // describe each schema, its own parts named after the first schema defining them
+    const described: [string, JsonSchema][] = [];
+    const prefixes = new Map<string, string>();
+    for (const [name, each] of Object.entries(schemas)) {
+        const { $defs = {}, $schema: _schema, ...description } = toJsonSchema(each);
+        const defined = canonicalize($defs);
+        const prefix = prefixes.get(defined) ?? name;
+        described.push([name, prefixReferences(description, prefix)]);
+        if (!prefixes.has(defined)) {
+            prefixes.set(defined, prefix);
+            for (const [part, own] of Object.entries($defs)) {
+                if (typeof own === "boolean") {
+                    throw new TypeError(`schema '${name}' is invalid: defines a boolean part`);
+                }
+                described.push([`${prefix}.${part}`, prefixReferences(own, prefix)]);
+            }
+        }
+    }
+    const roots = new Set(Object.keys(schemas));
+
+    // share each large part that repeats
+    const shared = new SharedParts(described.map(([, each]) => each));
+    const rewritten = described.map(([name, each]) => [name, shared.share(each)] as const);
+
+    return {
+        schemas: Object.fromEntries(rewritten.filter(([name]) => roots.has(name))),
+        $defs: {
+            ...Object.fromEntries(rewritten.filter(([name]) => !roots.has(name))),
+            ...shared.$defs,
+        },
+    };
+}
+
+/** Prefix a schema's references to its own parts with a name. */
+function prefixReferences(node: JsonSchema, name: string): JsonSchema {
+    // rewrite its own reference, then each subschema's
+    const { $ref } = node;
+    const mapped = mapSubschemas(node, (child) => prefixReferences(child, name));
+
+    return $ref?.startsWith(DEFINITION) === true
+        ? { ...mapped, $ref: `${DEFINITION}${name}.${$ref.slice(DEFINITION.length)}` }
+        : mapped;
+}
+
+/** The parts a set of JSON Schemas repeat, shared by content. */
+class SharedParts {
+    /** The shared parts by name, in the order the walk first met them. */
+    readonly $defs: Record<string, JsonSchema> = {};
+    /** The number of times each part occurs, by its canonical text. */
+    readonly #counts = new Map<string, number>();
+    /** The name of each shared part, by its canonical text. */
+    readonly #names = new Map<string, string>();
+
+    /** Count the parts of some schemas. */
+    constructor(schemas: readonly JsonSchema[]) {
+        // count every part, then count a repeated part's insides once
+        const all = new Map<string, number>();
+        for (const each of schemas) {
+            SharedParts.#count(each, all, undefined);
+        }
+        const seen = new Set<string>();
+        for (const each of schemas) {
+            SharedParts.#count(each, this.#counts, { all, seen });
+        }
+    }
+
+    /** Rewrite a schema to refer to its shared parts. */
+    share(node: JsonSchema): JsonSchema {
+        // describe a repeated large part once, and refer to it
+        const text = canonicalize(node);
+        if (SharedParts.#isShared(text, this.#counts)) {
+            let name = this.#names.get(text);
+            if (name === undefined) {
+                name = String(this.#names.size);
+                this.#names.set(text, name);
+                this.$defs[name] = mapSubschemas(node, (child) => this.share(child));
+            }
+
+            return { $ref: `${DEFINITION}${name}` };
+        }
+
+        return mapSubschemas(node, (child) => this.share(child));
+    }
+
+    /** Count a part and its subschemas, entering a repeated part once. */
+    static #count(
+        node: JsonSchema,
+        counts: Map<string, number>,
+        once: { readonly all: ReadonlyMap<string, number>; readonly seen: Set<string> } | undefined,
+    ): void {
+        // count the part, stopping at a repeated part entered before
+        const text = canonicalize(node);
+        counts.set(text, (counts.get(text) ?? 0) + 1);
+        if (once !== undefined && SharedParts.#isShared(text, once.all)) {
+            if (once.seen.has(text)) {
+                return;
+            }
+            once.seen.add(text);
+        }
+
+        // count its subschemas
+        mapSubschemas(node, (child) => {
+            SharedParts.#count(child, counts, once);
+
+            return child;
+        });
+    }
+
+    /** Report whether a part repeats and is large enough to share. */
+    static #isShared(text: string, counts: ReadonlyMap<string, number>): boolean {
+        return (counts.get(text) ?? 0) > 1 && text.length >= SHARED_LENGTH;
+    }
+}
+
+/** Rewrite each subschema of a node, leaving data such as `const` and `enum`. */
+function mapSubschemas(node: JsonSchema, map: (child: JsonSchema) => JsonSchema): JsonSchema {
+    return Object.fromEntries(
+        Object.entries(node).map(([keyword, value]) => {
+            // map subschemas by name, in a list, or alone
+            if (SCHEMA_MAPS.has(keyword) && isNode(value)) {
+                const mapped = Object.entries(value).map(([name, child]) => [
+                    name,
+                    isNode(child) ? map(child) : child,
+                ]);
+
+                return [keyword, Object.fromEntries(mapped)];
+            } else if (SCHEMA_LISTS.has(keyword) && Array.isArray(value)) {
+                return [
+                    keyword,
+                    value.map((child: unknown) => (isNode(child) ? map(child) : child)),
+                ];
+            } else if (SCHEMA_VALUES.has(keyword) && isNode(value)) {
+                return [keyword, map(value)];
+            } else {
+                return [keyword, value];
+            }
+        }),
+    );
+}
+
+/** Report whether a value is a JSON Schema node: a plain object. */
+function isNode(value: unknown): value is JsonSchema {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Describe a schema as Draft 2020-12, refusing what JSON Schema cannot represent. */
