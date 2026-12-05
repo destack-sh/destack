@@ -115,47 +115,29 @@ export function exported(
     return file;
 }
 
-/** Compare a complete file collection with its expected directory. */
+/** Compare a complete file collection with its expected directory as file snapshots. */
 export async function expectDirectory(
     written: ReadonlyMap<string, Uint8Array>,
     expected: URL,
-    environment: Environment<"files" | "process">,
+    files: FileSystem,
 ): Promise<void> {
-    const { files } = environment;
+    // compare each file as a file snapshot, which the runner's update writes
     const directory = fileURLToPath(expected);
+    const decoder = new TextDecoder();
     const paths = [...written.keys()].toSorted();
-    const isUpdating = environment.process.variables["UPDATE_BUILD_FIXTURES"] === "1";
-
-    // refresh only the explicitly selected fixture output
-    if (isUpdating) {
-        await files.mkdir(directory, { recursive: true });
-        const entries = await files.readDirectory(directory, { recursive: true });
-        for (const entry of entries) {
-            if (entry.kind === "file" && !written.has(entry.name.replaceAll("\\", "/"))) {
-                await files.remove(join(directory, entry.name));
-            }
-        }
-        for (const [path, bytes] of written) {
-            const destination = join(directory, path);
-            await files.mkdir(dirname(destination), { recursive: true });
-            await files.writeFile(destination, bytes);
-        }
+    for (const path of paths) {
+        await expect(decoder.decode(found(written, path))).toMatchFileSnapshot(
+            join(directory, path),
+        );
     }
 
-    // reject missing and unexpected files before comparing their contents
+    // refuse a file the collection lacks, which an update leaves for removal by hand
     const entries = await files.readDirectory(directory, { recursive: true });
     const actual = entries
         .filter((entry) => entry.kind === "file")
         .map((entry) => entry.name.replaceAll("\\", "/"))
         .toSorted();
     expect(actual).toEqual(paths);
-    for (const path of paths) {
-        const bytes = await files.readFile(join(directory, path));
-        const expectedBytes = found(written, path);
-        if (Buffer.compare(bytes, expectedBytes) !== 0) {
-            expect(bytes, path).toEqual(expectedBytes);
-        }
-    }
 }
 
 /** Compare complete file sets without traversing each byte as an object property. */

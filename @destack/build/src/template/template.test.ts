@@ -60,7 +60,7 @@ test("instantiate the template package", async () => {
         await expectDirectory(
             written,
             new URL("../../tests/fixture/template/notes/expected/", import.meta.url),
-            environment,
+            files,
         );
     } finally {
         await files.remove(directory, { recursive: true });
