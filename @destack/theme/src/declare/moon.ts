@@ -71,6 +71,8 @@ export const tritonTheme = defineTheme({
     },
     fonts: DESTACK_FONTS,
     text: DESTACK_TEXT,
+    // draw every icon in light strokes, beside the light ground
+    components: [{ package: "@destack/ui", name: "icon", values: { weight: "light" } }],
 });
 
 /** Iapetus: Saturn's moon of one bright and one dark half, in parchment and coffee. */

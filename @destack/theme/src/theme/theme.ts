@@ -1,4 +1,4 @@
-import { PackageVersion, PackageError } from "@destack/package";
+import { DeclarationName, PackageError, PackageName, PackageVersion } from "@destack/package";
 import { present, schema } from "@destack/schema";
 import {
     Color,
@@ -165,6 +165,18 @@ export const Ground = schema.object({
 /** A theme's page, text and quiet fill at one time of day. */
 export type Ground = schema.Infer<typeof Ground>;
 
+/** The values a theme gives a component's declared properties where its caller gives none. */
+export const ComponentDefaults = schema.object({
+    /** The package declaring the component, such as `@destack/ui`. */
+    package: PackageName,
+    /** The component's name in its package, such as `icon`. */
+    name: DeclarationName,
+    /** The values, by declared property, such as `{ weight: "light" }`. */
+    values: schema.record(schema.string(), schema.json()),
+});
+/** The values a theme gives a component's declared properties where its caller gives none. */
+export type ComponentDefaults = schema.Infer<typeof ComponentDefaults>;
+
 /** A theme as authored, every field beside the name optional. */
 export const ThemeDefinition = schema.object({
     /** The name, package-local for a declared theme. */
@@ -203,6 +215,8 @@ export const ThemeDefinition = schema.object({
     density: Density.exactOptional(),
     /** The roles the theme replaces after its ground, with a palette's tone or explicit colors. */
     roles: schema.partialRecord(RoleName, RoleOverride).exactOptional(),
+    /** The defaults it gives components, such as the weight of every icon. */
+    components: schema.array(ComponentDefaults).exactOptional(),
 });
 /** A theme as authored. */
 export type ThemeDefinition = schema.Infer<typeof ThemeDefinition>;
@@ -269,6 +283,11 @@ export class Theme {
     /** The name. */
     get name(): string {
         return this.definition.name;
+    }
+
+    /** The defaults it gives components. */
+    get components(): readonly ComponentDefaults[] {
+        return this.definition.components ?? [];
     }
 
     /** Derive the theme over another background, such as a selected row's. */

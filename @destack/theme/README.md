@@ -49,18 +49,19 @@ harbour.requireContrast();
 
 `defineTheme` declares a theme from seeds, and every field but `name` is optional.
 
-| Field     | What it sets                                                               |
-| --------- | -------------------------------------------------------------------------- |
-| `base`    | the seed of surfaces, text and lines, slate by default                     |
-| `accent`  | the seed of primary actions, checked controls, focus and the first series  |
-| `ground`  | the page, text and quiet fills by day and by night                         |
-| `hues`    | the seeds of the ten hues, Destack's for each one left out                 |
-| `radius`  | the corner treatment, `medium` by default                                  |
-| `scaling` | the interface scale, `100%` by default                                     |
-| `density` | the density a person's own density setting overrides, `regular` by default |
-| `fonts`   | the font stacks of interface and code text                                 |
-| `text`    | the text styles the theme changes, such as lighter headings                |
-| `roles`   | the roles the theme replaces with a palette's tone or explicit colors      |
+| Field        | What it sets                                                                           |
+| ------------ | -------------------------------------------------------------------------------------- |
+| `base`       | the seed of surfaces, text and lines, slate by default                                 |
+| `accent`     | the seed of primary actions, checked controls, focus and the first series              |
+| `ground`     | the page, text and quiet fills by day and by night                                     |
+| `hues`       | the seeds of the ten hues, Destack's for each one left out                             |
+| `radius`     | the corner treatment, `medium` by default                                              |
+| `scaling`    | the interface scale, `100%` by default                                                 |
+| `density`    | the density a person's own density setting overrides, `regular` by default             |
+| `fonts`      | the font stacks of interface and code text                                             |
+| `text`       | the text styles the theme changes, such as lighter headings                            |
+| `roles`      | the roles the theme replaces with a palette's tone or explicit colors                  |
+| `components` | the defaults the theme gives components' declared properties, such as an icon's weight |
 
 `@destack/theme/declare` exports Destack's own themes.
 
@@ -248,6 +249,20 @@ export const publication = defineTheme({
         "5xl": { size: { min: 32, max: 48 }, weight: "medium", tracking: -0.02 },
         xs: { font: "code", tracking: 0.1 },
     },
+});
+```
+
+### Draw lighter icons
+
+`components` sets the default of a component's declared property, under any value its caller passes.
+
+```ts
+import { defineTheme } from "@destack/theme/declare";
+
+// draw every icon in light strokes
+export const pencil = defineTheme({
+    name: "pencil",
+    components: [{ package: "@destack/ui", name: "icon", values: { weight: "light" } }],
 });
 ```
 

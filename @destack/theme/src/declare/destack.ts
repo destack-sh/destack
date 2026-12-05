@@ -1,4 +1,4 @@
-import { TYPEFACES } from "../theme/index.ts";
+import { Theme, type ThemeDefinition, TYPEFACES } from "../theme/index.ts";
 import { defineTheme } from "./theme.ts";
 
 /** Destack's type: IBM Plex for interface and code text. */
@@ -44,3 +44,8 @@ export const destackTheme = defineTheme({
         scrim: { light: "#2b2119", dark: "#05090b", alpha: { light: 0.2, dark: 0.45 } },
     },
 });
+
+/** Read a package's theme from its definition, Destack's for a package without one. */
+export function themeOf(definition: ThemeDefinition | undefined): Theme {
+    return definition === undefined ? destackTheme : new Theme(definition);
+}
