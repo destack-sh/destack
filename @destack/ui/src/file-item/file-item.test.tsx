@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import type { UploadReason, UploadStatus } from "@destack/object/client";
+import type { Upload, UploadReason, UploadStatus } from "@destack/object/client";
 import { present } from "@destack/schema";
 import { createSignal, flush, For } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
@@ -28,24 +28,25 @@ const PHOTO = { name: "tram.jpg", size: 1_100_000, type: "image/jpeg" };
 /** An upload a test moves on. */
 function testUpload() {
     const listeners = new Set<() => void>();
-    const upload: {
+    const upload: Upload & {
         status: UploadStatus;
         reason: UploadReason | undefined;
         loaded: number;
-        readonly size: number;
-        readonly watch: (listener: () => void) => () => void;
-        readonly cancel: () => void;
     } = {
+        input: { name: "tram.jpg", type: "image/jpeg" },
         status: "sending",
         reason: undefined,
         loaded: 0,
         size: 200,
+        done: new Promise(() => {}),
+        pause: () => undefined,
+        resume: () => undefined,
+        cancel: () => undefined,
         watch: (listener) => {
             listeners.add(listener);
 
             return () => void listeners.delete(listener);
         },
-        cancel: () => undefined,
     };
     const move = (status: UploadStatus, loaded: number) => {
         Object.assign(upload, { status, loaded });

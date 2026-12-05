@@ -2,15 +2,15 @@ import { t } from "@destack/locale";
 import type { Hue } from "@destack/style";
 import { Icon, PresentableField } from "@destack/object";
 import { LocalReference } from "@destack/schema";
-import type { ObjectFileClient, Upload } from "@destack/object/client";
+import type { Upload } from "@destack/object/client";
 import {
     createSignal,
     type JSX,
+    ObjectLookupContext,
     onCleanup,
     Show,
     untrack,
     useContext,
-    useFileAddress,
     useLocale,
 } from "@destack/view";
 import {
@@ -38,7 +38,7 @@ import { IconPickerCategories, IconPickerContent, IconPickerSearch } from "../ic
 import { Popover } from "../popover/index.ts";
 import { Tabs, TabsContent, TabsList, TabsTitle, TabsTrigger } from "../tabs/index.ts";
 import { FormContext } from "../form/index.ts";
-import { FilesContext } from "./file.tsx";
+import { FilesContext, type FormFiles } from "./file.tsx";
 import type { ValueInputProperties } from "./value-field.tsx";
 
 /** The media types of an icon's file, which is an image. */
@@ -56,7 +56,7 @@ export interface GlyphInputProperties extends ValueInputProperties {
 export function GlyphInput(properties: GlyphInputProperties): JSX.Element {
     // read the icon, and show an image sent here from its bytes until its object has it
     const locale = useLocale();
-    const address = useFileAddress();
+    const lookup = useContext(ObjectLookupContext);
     const form = useContext(FormContext);
     const files = useContext(FilesContext);
     const { type } = properties;
@@ -83,19 +83,21 @@ export function GlyphInput(properties: GlyphInputProperties): JSX.Element {
             return chosen;
         } else if (shown !== undefined) {
             return { source: shown };
-        } else if (files?.object !== null && files?.object !== undefined) {
-            return { source: address(files.object, PresentableField.icon) };
+        } else if (files !== null && files.object !== null && lookup !== null) {
+            return { source: lookup.address(files.object, PresentableField.icon) };
         }
-        // refuse a stored image outside the form of the object it is on
+        // refuse a stored image outside a mounted form of the object it is on
         else {
-            throw new TypeError("an icon's stored image needs the form of the object it is on");
+            throw new TypeError(
+                "an icon's stored image needs a mounted form of the object it is on",
+            );
         }
     };
 
     // send an image, holding the form until it arrives as the icon, shown from its bytes
-    const send = (client: ObjectFileClient, file: File): Upload => {
+    const send = (collection: FormFiles["collection"], file: File): Upload => {
         // start it, leaving its progress and a failure to the picker
-        const upload = client.upload(file, { name: file.name, type: file.type });
+        const upload = collection.upload(file, { name: file.name, type: file.type });
         form?.wait(upload.done);
         upload.done.then(
             (stored) => {
@@ -118,7 +120,9 @@ export function GlyphInput(properties: GlyphInputProperties): JSX.Element {
             color={properties.color}
             onGlyphChange={pick}
             onColorChange={properties.onColorChange}
-            onImage={files === null || !isImage ? undefined : (file) => send(files.client(), file)}
+            onImage={
+                files === null || !isImage ? undefined : (file) => send(files.collection, file)
+            }
         >
             <Popover>
                 <GlyphPickerTrigger />

@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import downloadSimple from "@destack/icon/phosphor/download-simple";
 import play from "@destack/icon/phosphor/play";
 import waveform from "@destack/icon/phosphor/waveform";
+import type { Upload } from "@destack/object/client";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import * as style from "@destack/style";
@@ -52,21 +53,25 @@ const PHOTOS = [
     { name: "pastries.jpg", size: 940_000, type: "image/jpeg", source: PICTURES.belem },
 ] as const;
 
-/** An upload with two thirds of its bytes sent. */
-const SENDING = {
+/** An upload with two thirds of its bytes sent, which never arrives. */
+const SENDING: Upload = {
+    input: { name: "itinerary.pdf", type: "application/pdf" },
     status: "sending",
     reason: undefined,
     loaded: 64,
     size: 100,
-    watch: () => () => {},
+    done: new Promise(() => {}),
+    pause: () => {},
+    resume: () => {},
     cancel: () => {},
-} as const;
+    watch: () => () => {},
+};
 
 /** An upload a person paused. */
-const PAUSED = { ...SENDING, status: "paused", loaded: 30 } as const;
+const PAUSED: Upload = { ...SENDING, status: "paused", loaded: 30 };
 
 /** An upload whose connection was lost. */
-const LOST = { ...SENDING, status: "failed", reason: "connection" } as const;
+const LOST: Upload = { ...SENDING, status: "failed", reason: "connection" };
 
 /** A photo larger than its field takes. */
 const REFUSED = {

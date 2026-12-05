@@ -1,4 +1,5 @@
 import { t } from "@destack/locale";
+import type { Upload } from "@destack/object/client";
 import { defineScenario } from "@destack/scenario";
 import type { Hue } from "@destack/style";
 import { createSignal, type JSX } from "@destack/view";
@@ -26,7 +27,6 @@ import {
     GlyphPickerTrigger,
     GlyphPickerUpload,
 } from "./glyph-picker.tsx";
-import type { FollowedUpload } from "../file-item/index.ts";
 
 /** A project's rocket in orange, its picker open. */
 export const glyphPickerProject = defineScenario({
@@ -37,17 +37,28 @@ export const glyphPickerProject = defineScenario({
         // keep the glyph and color as the person picks them, taking images at once
         const [glyph, setGlyph] = createSignal<GlyphValue | undefined>({ icon: "rocket" });
         const [hue, setHue] = createSignal<Hue>("orange");
-        const send = (file: File): FollowedUpload => {
+        const send = (file: File): Upload => {
             // take the image at once, as a store nearby does
             setGlyph({ source: URL.createObjectURL(file) });
 
             return {
+                input: { name: file.name, type: file.type },
                 status: "done",
                 reason: undefined,
                 loaded: file.size,
                 size: file.size,
-                watch: () => () => undefined,
+                done: Promise.resolve({
+                    parts: [],
+                    size: file.size,
+                    name: file.name,
+                    type: file.type,
+                    image: null,
+                    signature: "",
+                }),
+                pause: () => undefined,
+                resume: () => undefined,
                 cancel: () => undefined,
+                watch: () => () => undefined,
             };
         };
 

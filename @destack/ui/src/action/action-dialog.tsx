@@ -26,7 +26,7 @@ import {
     useContext,
     Loading,
     useLocale,
-    useFiles,
+    useClient,
     useForm,
     FormDraft,
     useSearch,
@@ -551,7 +551,8 @@ function ActionForm(properties: {
 
     // send files where the action's objects keep them
     const type = action.call?.object;
-    const files = type === undefined ? null : { client: useFiles(type), object: null };
+    const files =
+        type === undefined ? null : { collection: useClient({ type }).type, object: null };
 
     return (
         <Dialog

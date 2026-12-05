@@ -1,12 +1,6 @@
 import type { Upload, UploadReason, UploadStatus } from "@destack/object/client";
 import { type Accessor, createEffect, createSignal } from "@destack/view";
 
-/** An upload as a file follows it. */
-export type FollowedUpload = Pick<
-    Upload,
-    "status" | "reason" | "loaded" | "size" | "watch" | "cancel"
->;
-
 /** How far a file on its way is. */
 export interface UploadProgress {
     /** Whether it is sent, paused, done, failed or cancelled. */
@@ -19,7 +13,7 @@ export interface UploadProgress {
 
 /** Follow how far a file on its way is, absent without one. */
 export function createProgress(
-    upload: Accessor<FollowedUpload | undefined>,
+    upload: Accessor<Upload | undefined>,
 ): Accessor<UploadProgress | undefined> {
     // read it again at each change
     const [progress, setProgress] = createSignal<UploadProgress | undefined>(progressOf(upload()), {
@@ -36,7 +30,7 @@ export function createProgress(
 }
 
 /** Read how far a file on its way is. */
-function progressOf(upload: FollowedUpload | undefined): UploadProgress | undefined {
+function progressOf(upload: Upload | undefined): UploadProgress | undefined {
     return upload === undefined
         ? undefined
         : {

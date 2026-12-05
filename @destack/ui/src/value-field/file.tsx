@@ -1,14 +1,7 @@
-import { ObjectFile } from "@destack/object";
-import type { ObjectFileClient, Upload } from "@destack/object/client";
+import { ObjectFile, type ObjectType } from "@destack/object";
+import type { ObjectCollection, Upload } from "@destack/object/client";
 import type { ObjectReference } from "@destack/sync";
-import {
-    type Accessor,
-    createContext,
-    createSignal,
-    type JSX,
-    Show,
-    useContext,
-} from "@destack/view";
+import { createContext, createSignal, type JSX, Show, useContext } from "@destack/view";
 import { Dropzone } from "../dropzone/index.ts";
 import { FileItem } from "../file-item/index.ts";
 import { FormContext } from "../form/index.ts";
@@ -16,8 +9,8 @@ import type { ValueInputProperties } from "./value-field.tsx";
 
 /** Where a form's files go, and the object it edits, whose stored files show. */
 export interface FormFiles {
-    /** The client that sends the files. */
-    readonly client: Accessor<ObjectFileClient>;
+    /** The collection of the objects the form edits, which sends their files. */
+    readonly collection: Pick<ObjectCollection<ObjectType>, "upload">;
     /** The object the form edits, null while the form creates it. */
     readonly object: ObjectReference | null;
 }
@@ -46,7 +39,7 @@ export function FileInput(properties: ValueInputProperties): JSX.Element {
     const [sent, setSent] = createSignal<SentFile | undefined>(undefined, { ownedWrite: true });
     const send = (file: File) => {
         // start it, and give the stored file once it arrives
-        const upload = files.client().upload(file, { name: file.name, type: file.type });
+        const upload = files.collection.upload(file, { name: file.name, type: file.type });
         form?.wait(upload.done);
         setSent({ file, upload });
         upload.done.then(

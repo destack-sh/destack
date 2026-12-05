@@ -3,7 +3,7 @@ import * as style from "@destack/style";
 import { radius, space } from "@destack/theme/tokens.stylex";
 import { type Choice, PresentableField } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
-import { createMemo, type JSX, Show, useFileAddress } from "@destack/view";
+import { createMemo, type JSX, ObjectLookupContext, Show, useContext } from "@destack/view";
 import { Glyph, type GlyphValue } from "../glyph/index.ts";
 
 /** The styles of a choice's icon and of its color. */
@@ -31,14 +31,23 @@ export function ChoiceIcon(properties: {
     readonly choice: Choice;
 }): JSX.Element {
     // follow the choice, showing an image icon from the object it is on
-    const address = useFileAddress();
+    const lookup = useContext(ObjectLookupContext);
     const hue = () => properties.choice.color;
     const glyph = createMemo((): GlyphValue | undefined => {
         const { icon, value } = properties.choice;
 
-        return icon === undefined || !("file" in icon)
-            ? icon
-            : { source: address(ObjectReference.parse(value), PresentableField.icon) };
+        // show a chosen icon as it is
+        if (icon === undefined || !("file" in icon)) {
+            return icon;
+        }
+        // show a stored image from the object it is on
+        else if (lookup !== null) {
+            return { source: lookup.address(ObjectReference.parse(value), PresentableField.icon) };
+        }
+        // refuse a stored image outside a mounted view
+        else {
+            throw new TypeError("a choice's stored image needs a mounted view");
+        }
     });
     const tint = () => {
         const own = hue();

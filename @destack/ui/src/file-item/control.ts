@@ -1,5 +1,5 @@
 import type { ObjectFile } from "@destack/object";
-import type { UploadReason, UploadStatus } from "@destack/object/client";
+import type { Upload, UploadReason, UploadStatus } from "@destack/object/client";
 import {
     type Accessor,
     createContext,
@@ -9,7 +9,7 @@ import {
 } from "@destack/view";
 import { FileKind } from "./kind.ts";
 import type { Refusal } from "./limits.ts";
-import { createProgress, type FollowedUpload } from "./upload.ts";
+import { createProgress } from "./upload.ts";
 
 /** How a file is laid out: in a row, or as a card under its picture. */
 export type FileItemLayout = "row" | "card";
@@ -24,10 +24,10 @@ export type ShownFile = Pick<ObjectFile, "name" | "size" | "type">;
 export interface FileItemOptions {
     /** The file. */
     readonly file: ShownFile;
-    /** The address of its bytes, as `ObjectFileClient` writes one, or the bytes themselves. */
+    /** The address of its bytes, as `ObjectFile.address` writes one, or the bytes themselves. */
     readonly source?: string | Blob | undefined;
     /** The upload sending it, absent once its object has it. */
-    readonly upload?: FollowedUpload | undefined;
+    readonly upload?: Upload | undefined;
     /** Why it could not be sent: a refusal, or the app's own words, its upload's by default. */
     readonly error?: Refusal | string | undefined;
     /** How it is laid out. */

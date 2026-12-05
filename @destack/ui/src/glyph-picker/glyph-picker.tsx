@@ -1,4 +1,5 @@
 import { t } from "@destack/locale";
+import type { Upload } from "@destack/object/client";
 import type { IconName } from "@destack/icon";
 import shapesIcon from "@destack/icon/phosphor/shapes";
 import * as style from "@destack/style";
@@ -11,7 +12,7 @@ import { Button } from "../button/index.ts";
 import { ColorSwatchPicker } from "../color-swatch-picker/index.ts";
 import { Dropzone, type DropzoneProperties } from "../dropzone/index.ts";
 import { EmojiPicker } from "../emoji-picker/index.ts";
-import { FileItem, type FollowedUpload } from "../file-item/index.ts";
+import { FileItem } from "../file-item/index.ts";
 import { Glyph, type GlyphValue } from "../glyph/index.ts";
 import { Icon } from "../icon/index.ts";
 import { IconPicker, IconPickerIcon } from "../icon-picker/index.ts";
@@ -119,7 +120,7 @@ class GlyphPickerControl {
     }
 
     /** Send the image a person drops, absent for a picker without images. */
-    get onImage(): ((file: File) => FollowedUpload) | undefined {
+    get onImage(): ((file: File) => Upload) | undefined {
         return this.#properties.onImage;
     }
 
@@ -163,7 +164,7 @@ export interface GlyphPickerProperties {
     /** Take the color a person picks, which offers the colors. */
     readonly onColorChange?: ((color: Hue) => void) | undefined;
     /** Send the image a person drops, which offers the upload. */
-    readonly onImage?: ((file: File) => FollowedUpload) | undefined;
+    readonly onImage?: ((file: File) => Upload) | undefined;
     /** The parts, such as a popover with the trigger and the content. */
     readonly children: JSX.Element;
 }
@@ -291,7 +292,7 @@ export function GlyphPickerUpload(properties: Omit<DropzoneProperties, "onFiles"
     const picker = useGlyphPicker();
     const popover = usePopover();
     const [sent, setSent] = createSignal<SentImage | undefined>(undefined, { ownedWrite: true });
-    const send = (onImage: (file: File) => FollowedUpload, file: File) => {
+    const send = (onImage: (file: File) => Upload, file: File) => {
         // follow the upload, closing once it is done and leaving a failure on show
         const upload = onImage(file);
         setSent({ file, upload });
@@ -391,7 +392,7 @@ interface SentImage {
     /** The image. */
     readonly file: File;
     /** The upload sending it. */
-    readonly upload: FollowedUpload;
+    readonly upload: Upload;
 }
 
 /** Read the nearest glyph picker, refusing a part outside one. */
