@@ -142,13 +142,13 @@ export async function publishLocal(
     arguments_: readonly string[],
 ): Promise<void> {
     const local = await LocalUniverse.of(arguments_, environment);
-    const isReleased = await local.publish();
+    const isReleased = await local.publish("stage");
     local.scope.log.info(isReleased ? "platform.release.published" : "platform.release.unchanged", {
         "platform.release.universe": local.deployment.name,
     });
 }
 
-/** Set up the platform's home as the operator: `local seed [<flags of LocalUniverse>]`. */
+/** Install the forges, publish and seed: `local seed [<flags of LocalUniverse>]`. */
 export async function seedLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
@@ -161,6 +161,10 @@ export async function seedLocal(
         environment,
         universe: home.universe,
     });
+
+    // install the forges, publish to them, then seed what the releases grant
+    await local.deployment.forge(device);
+    await local.publish("forge");
     await local.deployment.seed(device);
 }
 

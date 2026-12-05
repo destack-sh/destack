@@ -103,6 +103,23 @@ export async function publishPlatform(
     await build.publish(session, deployment.universe.origin, { commit });
 }
 
+/** Install the publishers' forges as this computer's operator: `platform forge <universe>`. */
+export async function forgePlatform(
+    environment: Environment<HostCapability>,
+    arguments_: readonly string[],
+): Promise<void> {
+    // refuse arguments beyond the universe
+    const [name, ...rest] = arguments_;
+    if (rest.length > 0) {
+        throw new Error(`platform forge takes a universe, then nothing more: '${rest.join(" ")}'`);
+    }
+
+    // install them as the person the device signed in, before the release workflow publishes
+    const deployment = Deployment.cloudflare(name, environment);
+    await using device = await Device.current(environment);
+    await deployment.forge(device);
+}
+
 /** Set up the platform's home as this computer's operator: `platform seed <universe>`. */
 export async function seedPlatform(
     environment: Environment<HostCapability>,
@@ -114,7 +131,7 @@ export async function seedPlatform(
         throw new Error(`platform seed takes a universe, then nothing more: '${rest.join(" ")}'`);
     }
 
-    // seed as the person the device signed in
+    // seed as the person the device signed in, after the release workflow publishes
     const deployment = Deployment.cloudflare(name, environment);
     await using device = await Device.current(environment);
     await deployment.seed(device);

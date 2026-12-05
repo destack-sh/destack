@@ -13,16 +13,18 @@ import {
 import type { Session, SessionHost, UserIdentity } from "@destack/account/client";
 import accountPackage from "@destack/account/package";
 import { Claim, type MethodInput } from "@destack/object";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import { Subscription, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import type { Device, LoopbackCredential } from "@destack/machine/device";
+import type { DeviceReplica } from "@destack/object/device";
 import connectionPackage from "@destack/connection/package";
 import { connectionVault } from "@destack/connection/stack";
 import financePackage from "@destack/finance/package";
-import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
 import vaultPackage from "@destack/vault/package";
 import settingPackage from "@destack/setting/package";
 import installationPackage from "@destack/installation/package";
-import type { route } from "@destack/installation/object";
+import { installation, type route } from "@destack/installation/object";
+import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
+import { vault } from "@destack/vault/object";
 import sitePackage from "@platform/site/package";
 import type { Identifier } from "@destack/schema";
 import type { PackageId } from "@destack/package";
@@ -48,6 +50,9 @@ import type { Custody } from "./custody.ts";
 
 /** How long the seed waits for an install to apply: 2 min, a space pulling a closure in ~30 s. */
 const INSTALL_MILLISECONDS = 120_000;
+
+/** The platform home's vaults, as the seed follows them. */
+type Followed = DeviceReplica<{ readonly vault: typeof vault }>;
 
 /** A route the seed creates in the platform's home. */
 type RouteInput = Pick<
@@ -265,16 +270,35 @@ export class Deployment {
         return present(this.jurisdictions[region.code], `the jurisdiction of ${region.code}`);
     }
 
-    /** Set up the platform's home as its operator: its apps, plans, routes and payments. */
-    async seed(device: Device<LoopbackCredential>): Promise<void> {
-        // act as the operator signed in on the device, at the machine serving the organization's home
+    /** Install the forge in each publishing account's home, for the first publish. */
+    async forge(device: Device<LoopbackCredential>): Promise<void> {
+        // act as the operator signed in on the device
         const login = present(await device.login(), "a login on the device");
         const session = await device.session(login.id);
-        const owner = await Deployment.#owner(session);
+        await using opened = new AsyncDisposableStack();
+
+        // install each one, which Home brings later
+        for (const handle of [PLATFORM.handle, ...PLATFORM.publishers]) {
+            await Deployment.#forge(device, session, handle, opened);
+        }
+    }
+
+    /** Set up the platform's published home as its operator: apps, plans, routes, payments. */
+    async seed(device: Device<LoopbackCredential>): Promise<void> {
+        // act as the operator signed in on the device
+        const login = present(await device.login(), "a login on the device");
+        const session = await device.session(login.id);
+        await using opened = new AsyncDisposableStack();
+
+        // set up the organization's home at the machine serving it
+        const owner = await Deployment.#owner(session, PLATFORM.handle);
         const home = Account.home(owner.id);
         const host = PlacementEndpoint.host(await device.locate(home));
 
-        // find Home, which the space installed at its creation, then install finance
+        // follow the home's vaults, to wait for the one installing finance provisions
+        const followed = await device.open(session, { space: home }, { vault }, opened);
+
+        // find Home, which the space installed at its creation
         const stack = session.client(installationPackage, host);
         const [found] = await stack.installation.findMany({
             scope: home,
@@ -282,13 +306,15 @@ export class Deployment {
             limit: 1,
         });
         const installed = present(found, `the Home of ${home}`);
+
+        // install finance
         const merchant = await Deployment.#install(stack, home, {
             packageId: financePackage.id,
             name: REGION_MERCHANT,
         });
 
         // bind finance to the Stripe connection and webhook secret, once its dependencies installed
-        const stripeKeys = await Deployment.#stripe(session, host, home);
+        const stripeKeys = await Deployment.#stripe(session, host, home, followed);
         await stack.installation.update({
             scope: home,
             id: merchant.id,
@@ -304,12 +330,6 @@ export class Deployment {
         const site = await Deployment.#install(stack, home, {
             packageId: sitePackage.id,
             name: "site",
-        });
-
-        // install the forge the operator publishes the platform's packages to
-        await Deployment.#install(stack, home, {
-            packageId: forgePackage.id,
-            name: FORGE_INSTALLATION,
         });
 
         // sell the plans through Stripe, at the platform's credit prices
@@ -339,11 +359,11 @@ export class Deployment {
     }
 
     /** Find the account of the platform's organization by its handle. */
-    static async #owner(session: Session<UserIdentity>): Promise<AccountReference> {
+    static async #owner(session: Session<UserIdentity>, handle: string): Promise<AccountReference> {
         const claimed = await session
             .client(accountPackage)
-            .claim.owner(Claim.key(account, "handle", [PLATFORM.handle]));
-        const found = present(claimed, `the account of '@${PLATFORM.handle}'`);
+            .claim.owner(Claim.key(account, "handle", [handle]));
+        const found = present(claimed, `the account of '@${handle}'`);
 
         return account.reference(found.owner, account.identifier(found.objectId));
     }
@@ -373,11 +393,60 @@ export class Deployment {
         );
     }
 
+    /** Install the forge in an account's home unless it has one, and wait until it serves. */
+    static async #forge(
+        device: Device<LoopbackCredential>,
+        session: Session<UserIdentity>,
+        handle: string,
+        opened: AsyncDisposableStack,
+    ): Promise<void> {
+        // find the forge at the machine serving the account's home
+        const owner = await Deployment.#owner(session, handle);
+        const home = Account.home(owner.id);
+        const host = PlacementEndpoint.host(await device.locate(home));
+        const installations = session.client(installationPackage, host);
+        const [found] = await installations.installation.findMany({
+            scope: home,
+            where: { packageId: forgePackage.id },
+            limit: 1,
+        });
+
+        // install the machine's release when the home has none
+        const { id } =
+            found ??
+            (await installations.installation.create({
+                scope: home,
+                packageId: forgePackage.id,
+                name: FORGE_INSTALLATION,
+                source: { kind: "distribution" },
+            }));
+
+        // follow the forge until it serves its current revision, or the wait runs out
+        const followed = await device.open(session, { space: home }, { installation }, opened);
+        const watched = Subscription.latest(
+            { installed: followed.installation.findFirst({ where: { id } }) },
+            AbortSignal.timeout(INSTALL_MILLISECONDS),
+        );
+        for await (const { installed } of watched) {
+            if (installed !== undefined && installation.progress(installed) === "current") {
+                return;
+            }
+        }
+        throw new Error(
+            `the forge of '@${handle}' did not serve within ${INSTALL_MILLISECONDS} ms`,
+        );
+    }
+
     /** Find or create the Stripe connection and its webhook secret, for the operator to rotate. */
-    static async #stripe(session: Session, host: SessionHost, space: Identifier<"space">) {
+    static async #stripe(
+        session: Session,
+        host: SessionHost,
+        space: Identifier<"space">,
+        followed: Followed,
+    ) {
         // wait for the vault the connections keep their keys in, which installing finance provisions
         const vaults = session.client(vaultPackage, host);
-        const parent = await Deployment.#connectionVault(vaults, space);
+        const parent = await Deployment.#connectionVault(followed);
 
         // keep the connection of finance's declaration, else create it sending its key as a bearer token
         const connections = session.client(connectionPackage, host);
@@ -413,29 +482,20 @@ export class Deployment {
     }
 
     /** Wait for the vault the connections keep their keys in, once its installation applies. */
-    static async #connectionVault(
-        vaults: ObjectClient<ObjectsOf<typeof vaultPackage>>,
-        space: Identifier<"space">,
-    ): Promise<Identifier<"vault">> {
+    static async #connectionVault(followed: Followed): Promise<Identifier<"vault">> {
         // watch the space's vaults until the connections' one appears, or the wait runs out
-        const live = vaults.vault
-            .findMany({
-                scope: space,
-                where: {
-                    definitionPackageId: connectionPackage.id,
-                    definitionName: connectionVault.name,
-                },
-                limit: 1,
-            })
-            .subscribe();
-        try {
-            for await (const [kept] of live.watch(AbortSignal.timeout(INSTALL_MILLISECONDS))) {
-                if (kept !== undefined) {
-                    return kept.id;
-                }
+        const where = {
+            definitionPackageId: connectionPackage.id,
+            definitionName: connectionVault.name,
+        };
+        const watched = Subscription.latest(
+            { kept: followed.vault.findFirst({ where }) },
+            AbortSignal.timeout(INSTALL_MILLISECONDS),
+        );
+        for await (const { kept } of watched) {
+            if (kept !== undefined) {
+                return kept.id;
             }
-        } finally {
-            await live.close();
         }
         throw new Error(
             "the connections' vault did not appear: finance's dependencies did not apply",
@@ -532,7 +592,7 @@ export class Deployment {
         input: RouteInput,
     ): Promise<void> {
         // find the route at the hostname and path
-        const { hostname, path, match, installation, rules } = input;
+        const { hostname, path, match, installation: installed, rules } = input;
         const [found] = await stack.route.findMany({
             scope: space,
             where: { hostname, path, match },
@@ -546,29 +606,29 @@ export class Deployment {
                   spaceId: space,
                   id: found.id,
                   revision: found.revision,
-                  installation,
+                  installation: installed,
                   rules,
               }));
     }
 
     /** Route a hostname's root alone to an installation's start view, before its other paths. */
-    static #startRoute(hostname: string, installation: Identifier<"installation">): RouteInput {
+    static #startRoute(hostname: string, installed: Identifier<"installation">): RouteInput {
         return {
             hostname,
             path: "/",
             match: "exact",
-            installation: { id: installation },
+            installation: { id: installed },
             rules: [{ entry: { kind: "view", view: "start" } }],
         };
     }
 
     /** Route a hostname's every path to an installation's whole origin. */
-    static #originRoute(hostname: string, installation: Identifier<"installation">): RouteInput {
+    static #originRoute(hostname: string, installed: Identifier<"installation">): RouteInput {
         return {
             hostname,
             path: "/",
             match: "prefix",
-            installation: { id: installation },
+            installation: { id: installed },
             rules: [{ entry: { kind: "origin" } }],
         };
     }
@@ -576,14 +636,14 @@ export class Deployment {
     /** Route a hostname's every path to one view of an installation. */
     static #viewRoute(
         hostname: string,
-        installation: Identifier<"installation">,
+        installed: Identifier<"installation">,
         view: string,
     ): RouteInput {
         return {
             hostname,
             path: "/",
             match: "prefix",
-            installation: { id: installation },
+            installation: { id: installed },
             rules: [{ entry: { kind: "view", view } }],
         };
     }

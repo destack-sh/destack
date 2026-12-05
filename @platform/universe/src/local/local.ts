@@ -2,10 +2,6 @@ import { TelemetryScope } from "@destack/telemetry";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Directory, IssuerCredential, MachineKey, Session } from "@destack/account/client";
-import { Account } from "@destack/account/object";
-import { FORGE_INSTALLATION } from "@destack/forge/client";
-import { Status } from "@destack/object";
-import { installation } from "@destack/installation/object";
 import { LocalBucket } from "@destack/bucket/bun";
 import { S3Server } from "@destack/bucket/s3";
 import { Toolchain } from "@destack/check/toolchain";
@@ -115,7 +111,7 @@ const LOCAL_RUNTIMES = ["bun", "workerd"] as const;
 
 /** The usage of a local universe's flags. */
 const USAGE =
-    "use local <serve|reset|publish|desktop|cli> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
+    "use local <serve|reset|publish|seed|desktop|cli> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
 
 /** The directories of a local universe's state, which a reset removes. */
 const STATE_DIRECTORIES = ["universe", "machines", "workers"] as const;
@@ -128,9 +124,6 @@ const MACHINE_POLL_MILLISECONDS = 100;
 
 /** How long a started managed machine may take to replicate its enabled status, in milliseconds. */
 const MACHINE_SERVE_MILLISECONDS = 5_000;
-
-/** How long a fresh platform home may take to serve its forge: 5.7 s measured, ten times loaded. */
-const HOME_SERVE_MILLISECONDS = 60_000;
 
 /** The variables of this process the local universe's machine runs with. */
 const INHERITED = [
@@ -176,6 +169,9 @@ const PLACEHOLDER_WORKER: WorkerOutputs = { envelope: { kind: "local" }, access:
 
 /** Where a local universe's managed machines run. */
 export type LocalRuntime = (typeof LOCAL_RUNTIMES)[number];
+
+/** Where a local publish goes: the forge only, or also the distribution serve rolls onto. */
+export type PublishTarget = "forge" | "stage";
 
 /** A universe on this computer: its state, its loopback ports and its device. */
 export class LocalUniverse {
@@ -448,7 +444,7 @@ export class LocalUniverse {
     }
 
     /** Publish the checkout's releases as a deploy does, answering whether it released any. */
-    async publish(): Promise<boolean> {
+    async publish(target: PublishTarget): Promise<boolean> {
         // sign in as the local release client, whose issuer the serving universe answers
         const { deployment, environment } = this;
         const publisher = await this.#publisher();
@@ -474,7 +470,9 @@ export class LocalUniverse {
         const isReleased = await build.publish(session, deployment.universe.origin, {
             commit: await readCommit(CHECKOUT, environment),
         });
-        await this.#writeDistribution(build);
+        if (target === "stage") {
+            await this.#writeDistribution(build);
+        }
 
         return isReleased;
     }
@@ -606,25 +604,6 @@ export class LocalUniverse {
             );
             const window = environment.clock.timeout(MACHINE_SERVE_MILLISECONDS);
             await machine.machine.health.waitUp(window);
-
-            // wait until the platform's home serves its forge, which publishing calls
-            if (served !== undefined) {
-                const { database } = await machine.machine.space(Account.home(accountId));
-                const isServing = async () => {
-                    const forge = await database
-                        .snapshot()
-                        .read(installation.table)
-                        .findFirst({ where: { name: FORGE_INSTALLATION } });
-
-                    return forge !== undefined && Status.progress(forge) === "current";
-                };
-                const deadline = environment.clock.timeout(HOME_SERVE_MILLISECONDS);
-                if (!(await database.log.waitUntil(isServing, deadline))) {
-                    throw new Error(
-                        `the platform's home did not serve its forge within ${HOME_SERVE_MILLISECONDS} ms`,
-                    );
-                }
-            }
             this.scope.log.info("platform.machine.started", {
                 "platform.machine.name": region.machine.name,
                 "url.full": deployment.machineOrigin(region),

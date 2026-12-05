@@ -8,20 +8,22 @@ The universe Destack operates: its organization and regions, deployed on Cloudfl
 It runs production on Cloudflare, or a local universe on loopback.
 
 1. **Platform**: declare the operating organization in `PLATFORM` and the regions in `REGIONS`.
-2. **Deployments**: deploy the platform for one universe, on Cloudflare or locally.
-3. **Seed**: set up the platform's home as its operator, with ordinary calls.
+2. **Seed**: set up the platform's homes as its operator, with ordinary calls.
+3. **Deployments**: deploy the platform for one universe, on Cloudflare or locally.
 4. **Roots**: plan and apply each OpenTofu root with encrypted remote state.
 5. **Custody**: keep each Worker's root keys encrypted under an AWS KMS key.
 6. **Local universes**: serve a local universe at `destack.localhost`.
 
-For example, this is how you review, deploy, publish and seed production, or serve a local universe.
+For example, this is how you review, deploy, publish and seed production, or serve and seed a local universe.
 
 ```sh
 bun run diff production universe
 bun run deploy production
+bun run src/main.ts platform forge production
 bun run src/main.ts platform publish production
 bun run src/main.ts platform seed production
 just local serve
+just local seed
 ```
 
 ## Reference
@@ -54,8 +56,18 @@ just local serve
 
 ### Seed
 
-`seed` signs in as the operator and sets up the platform's home with the same calls a person makes.
-It finds Home, installs finance, the site and the forge, routes the universe's domains, writes the payment settings, and opens the Stripe seller and plans.
+The operator sets up the platform's homes with the same calls a person makes, in three steps.
+Each step changes nothing when it runs again.
+
+1. **Forge**: `forge` installs the forge in each publishing account's home, which the first publish needs before Home brings it.
+2. **Publish**: `publish` releases the platform; on Cloudflare the release workflow publishes.
+3. **Seed**: `seed` installs finance and the site, routes the universe's domains, and sells `PLANS`, whose features need the published releases.
+
+`just local seed` runs all three against the local universe.
+
+```sh
+just local seed
+```
 
 ### Deployments
 
