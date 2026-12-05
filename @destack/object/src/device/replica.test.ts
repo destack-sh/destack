@@ -62,6 +62,7 @@ import { asc, defineDatabase, Table } from "@destack/db";
 import { userContext, users, userName } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { ObjectRemote } from "../replica/remote.ts";
+import { testLocal } from "../test/server.ts";
 
 /** Declare a note type of a package, as two packages may both name one. */
 function noteOf(id: string, name: string) {
@@ -466,11 +467,12 @@ test("refuse foreign local objects", async () => {
         ...testIdentity,
         objects: [draft],
     });
+    const drafts = testLocal(implementPackage(draftPackage, {}));
     expect([
         failure(() =>
             nth(
                 new ObjectStore({
-                    servers: [implementPackage(draftPackage, {})],
+                    servers: [drafts],
                     chain: async () => undefined,
                     environment: environment,
                     blobs: new MemoryBlobStorage(environment.crypto),
@@ -1166,7 +1168,7 @@ test("undo a bulk creation", async () => {
     });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [implementPackage(labels, {})],
+            servers: [testLocal(implementPackage(labels, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(labels) },
@@ -1427,7 +1429,7 @@ test("perform an action as one", async () => {
     });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [implementPackage(jobs, { objects: [grabbing] })],
+            servers: [testLocal(implementPackage(jobs, { objects: [grabbing] }))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(jobs) },

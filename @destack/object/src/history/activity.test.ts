@@ -219,12 +219,13 @@ test("refuse untracked history", async () => {
     );
     onTestFinished(() => storage.close());
     const events = await testEvents(storage.database, world);
+    const servers = serversOf([activity, folder, sheet]);
     expect(() =>
         TestObjectStore.of({
             chain: async () => undefined,
             environment: world,
             principal: spacePrincipal(spaceId),
-            servers: serversOf([activity, folder, sheet]),
+            servers,
             database: storage.database,
             callKey: testCallKey,
             events,
@@ -242,7 +243,11 @@ test("refuse untracked history", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([activity, folder, sheet]).map((server) => server.at(installation)),
+        servers: servers.map(({ implementation }) => ({
+            kind: "installation" as const,
+            implementation,
+            server: installation,
+        })),
         database: storage.database,
         origin: { package: activity.package },
     });
@@ -295,7 +300,11 @@ test("refuse unserved activity types", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([memo]).map((server) => server.at(installation)),
+        servers: serversOf([memo]).map(({ implementation }) => ({
+            kind: "installation" as const,
+            implementation,
+            server: installation,
+        })),
         database: storage.database,
         origin: { package: memo.package },
     });

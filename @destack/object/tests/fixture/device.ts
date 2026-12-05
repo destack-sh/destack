@@ -9,7 +9,8 @@ import { edit, note, notebook, notesPackage } from "../../src/test/note.ts";
 import { principal } from "@destack/access";
 import { Scope, type Subject } from "@destack/sync";
 import { space } from "../../src/test/space.ts";
-import { TestObjectStore, worldTelemetry } from "../../src/test/index.ts";
+import { TestObjectStore, testBuiltin, worldTelemetry } from "../../src/test/index.ts";
+import { implementPackage } from "../../src/server/implementation.ts";
 import type { CapturedException } from "@destack/telemetry/test";
 import type { Environment } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
@@ -48,7 +49,7 @@ export async function serveNotes(
 ) {
     // store and serve the space's notes, public to anyone
     const objects = await TestObjectStore.open({
-        packages: [notesPackage],
+        packages: [await testBuiltin(implementPackage(notesPackage, {}))],
         scope: space.reference(Scope.universe.id, spaceId),
         ...options,
     });

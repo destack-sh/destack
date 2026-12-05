@@ -97,7 +97,6 @@ import {
     zip,
 } from "@destack/schema";
 import type { ServerContext } from "../workload/workload.ts";
-import { ACTION_KIND } from "../declare/description.ts";
 import { copyRequest, type Clock, type Environment } from "@destack/environment";
 import { implement, type Router } from "./handler.ts";
 import type { ServerAccess, RequestContext } from "./context.ts";
@@ -120,8 +119,7 @@ import {
     type PushResult,
     type ApplyResult,
     type StoreProcedures,
-    type AskedKind,
-    type PackageImplementationDescription,
+    type StoreDescription,
     ObjectTypeEntry,
     ObjectQueryInput,
 } from "../replica/replica.ts";
@@ -165,7 +163,7 @@ import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Execution, StoreExecution } from "../method/execution.ts";
 import type { Isolate } from "../hook/isolate.ts";
-import type { MountFetch, PackageImplementation } from "./implementation.ts";
+import type { MountFetch, ObjectPackage, PackageServer } from "./implementation.ts";
 import { RecordExecution } from "./record.ts";
 import { ROLLUP_VALUE } from "../query/list.ts";
 import { FILE_PATH, ObjectFile } from "../file/file.ts";
@@ -390,7 +388,7 @@ export type ObjectStoreOptions = Omit<
 > &
     CallLog & {
         /** The package servers, the first one running the store's controllers. */
-        readonly servers: readonly PackageImplementation[];
+        readonly servers: readonly PackageServer[];
         /** The isolates of the installations whose packages run here without a workload. */
         readonly isolates?: readonly Isolate[];
         /** Open a package's release a scope runs, or a given version, absent for none. */
@@ -621,12 +619,12 @@ export class ObjectStore {
     };
 
     /** Declare the database a store of some packages migrates, with some more tables. */
-    static declare(servers: readonly PackageImplementation[], tables: readonly Table[]) {
+    static declare(packages: readonly ObjectPackage[], tables: readonly Table[]) {
         return defineDatabase({
             name: "main",
             ...tablesOf({
-                packages: [objectPackage, ...servers.map((each) => each.package)],
-                follows: servers.flatMap((each) => each.package.follows),
+                packages: [objectPackage, ...packages],
+                follows: packages.flatMap((each) => each.follows),
                 tables,
             }),
         });
@@ -635,7 +633,9 @@ export class ObjectStore {
     /** Open a store homing a scope with its blobs in memory, its scope's row written. */
     static async memory(scope: ObjectReference, options: MemoryStoreOptions): Promise<ObjectStore> {
         // serve the packages as the scope's own, homing a partition scope's partition
-        const types = options.servers.flatMap((server) => Object.values(server.package.objects));
+        const types = options.servers.flatMap((server) =>
+            Object.values(server.implementation.package.objects),
+        );
         const policies = [
             principal.space,
             ...(options.policies ?? []).map((each) => ("policy" in each ? each.policy : each)),
@@ -784,7 +784,7 @@ export class ObjectStore {
 
     /** Compile a catalog of some servers and isolates, with the established policies they leave. */
     #compile(
-        servers: readonly PackageImplementation[],
+        servers: readonly PackageServer[],
         isolates: readonly Isolate[],
         established: readonly Policy[],
         cause: CatalogCause,
@@ -834,7 +834,7 @@ export class ObjectStore {
 
     /** Serve other servers and isolates, keeping the handlers of the packages read before. */
     apply(
-        servers: readonly PackageImplementation[],
+        servers: readonly PackageServer[],
         isolates: readonly Isolate[],
     ): readonly (PackageHandler & { readonly objects: ObjectStore })[] {
         // compile the new catalog, reusing the current one's reads of unchanged servers
@@ -857,7 +857,7 @@ export class ObjectStore {
     }
 
     /** The package servers the store serves, in order. */
-    get servers(): readonly PackageImplementation[] {
+    get servers(): readonly PackageServer[] {
         return this.#catalog.servers;
     }
 
@@ -1145,43 +1145,26 @@ export class ObjectStore {
         };
     }
 
-    /** Describe the packages the store serves, with their listed types and declarations. */
-    async describePackages(
-        kinds: readonly schema.Infer<typeof AskedKind>[] = [],
-    ): Promise<PackageImplementationDescription[]> {
-        // describe each served package by its installation or as its scope's own, with its listed types' entries
-        const isAsked = (declared: { readonly kind: string; readonly kindPackageId: string }) =>
-            kinds.some(
-                (asked) =>
-                    asked.kind === declared.kind && asked.kindPackageId === declared.kindPackageId,
-            );
+    /** Describe the packages the store serves with their builds, a protocol's alone when given. */
+    async describe(protocol?: string): Promise<StoreDescription> {
+        // describe each served package by its build, at its installation or as a builtin
         const served = await Promise.all(
-            this.#catalog.served.map(async ({ package: packaged, objects, server }) => {
-                // read an installed build's declarations of the asked kinds, else an own package's actions
-                const declared =
-                    server !== undefined
-                        ? await ObjectStore.#declarations(server)
-                        : Object.values(packaged.actions).map((action) => ({
-                              ...ACTION_KIND.identity,
-                              name: action.name,
-                              description: action.describe(),
-                          }));
-
-                return {
-                    packageId: packaged.id,
-                    scope: server?.scope ?? this.principal.id,
-                    ...(server !== undefined
-                        ? { installation: { id: server.installation, name: server.name } }
-                        : {}),
-                    types: objects
-                        .filter((type) => type.listing !== undefined)
-                        .map((type) => ObjectTypeEntry.of(type)),
-                    declarations: declared.filter((each) => isAsked(each)),
-                };
-            }),
+            this.#catalog.served.map(async (entry) => ({
+                packageId: entry.package.id,
+                scope: entry.server?.scope ?? this.principal.id,
+                installation:
+                    entry.server === undefined
+                        ? null
+                        : { id: entry.server.installation, name: entry.server.name },
+                build: await ObjectStore.#build(entry.source).digest(),
+                types: entry.objects
+                    .filter((type) => type.listing !== undefined)
+                    .filter((type) => protocol === undefined || type.package.id === protocol)
+                    .map((type) => ObjectTypeEntry.of(type)),
+            })),
         );
 
-        // describe each isolated installation serving no package here, such as one shipping views alone, without types
+        // describe each isolated installation serving no package here, such as one shipping views alone
         const described = new Set(served.map((each) => each.installation?.id));
         const unserved = await Promise.all(
             this.#catalog.isolates
@@ -1190,14 +1173,49 @@ export class ObjectStore {
                     packageId: BuildManifest.package(server.build.manifest).id,
                     scope: server.scope,
                     installation: { id: server.installation, name: server.name },
+                    build: await server.build.digest(),
                     types: [],
-                    declarations: (await ObjectStore.#declarations(server)).filter((each) =>
-                        isAsked(each),
-                    ),
                 })),
         );
 
-        return [...served, ...unserved];
+        // list a protocol's packages alone to a caller connected through it, and digest the list
+        const packages = [...served, ...unserved].filter(
+            (each) => protocol === undefined || each.types.length > 0,
+        );
+        const digest = await Digest.of(JSON.stringify(packages), this.environment.crypto);
+
+        return { digest, packages };
+    }
+
+    /** Map the builds the store serves by their digests. */
+    async #builds(): Promise<Map<Digest, BuildReader>> {
+        // digest the build of each served package and isolate
+        const sources = [
+            ...this.#catalog.served.map((entry) => entry.source),
+            ...this.#catalog.isolates,
+        ];
+        const builds = sources.map((source) => ObjectStore.#build(source));
+        const digests = await Promise.all(builds.map((build) => build.digest()));
+
+        return new Map(digests.map((digest, index) => [digest, nth(builds, index)]));
+    }
+
+    /** Read the build a served package runs from, refusing local code, which has none. */
+    static #build(source: PackageServer | Isolate): BuildReader {
+        // read an isolate's build, then a builtin's or an installation's
+        if (!("kind" in source)) {
+            return source.server.build;
+        }
+        switch (source.kind) {
+            case "builtin":
+                return source.build;
+            case "installation":
+                return source.server.build;
+            case "local":
+                throw new TypeError(
+                    `cannot describe package '${source.implementation.package.name}': served as local code without a build`,
+                );
+        }
     }
 
     /** Resolve a path below a space to what it locates, as the request's caller reads it. */
@@ -1495,22 +1513,8 @@ export class ObjectStore {
         return chosen;
     }
 
-    /** Read an installed build's declarations as a description lists them. */
-    static async #declarations(
-        installation: ServerContext,
-    ): Promise<PackageImplementationDescription["declarations"]> {
-        return (await installation.build.declarations()).map(
-            ({ kind, kindPackageId, name, description }) => ({
-                kind,
-                kindPackageId,
-                name,
-                description,
-            }),
-        );
-    }
-
     /** Describe known types and every type they refer to, every served one when given none. */
-    describe(types?: readonly ObjectTypeReference[]): ObjectDescription[] {
+    describeTypes(types?: readonly ObjectTypeReference[]): ObjectDescription[] {
         // index the known types and every type their descriptions mention
         const known = new Map<string, ObjectType>();
         const pendingTypes = this.known.filter((declaration) => declaration instanceof ObjectType);
@@ -2237,26 +2241,37 @@ export class ObjectStore {
                 return {};
             }),
             describe: store.describe.handler(async ({ input, context }) => {
+                // describe the packages, a protocol's alone to a caller connected through it, unless unchanged
+                const described = await this.describe(this.#protocol(context));
+
+                return input.digest === described.digest
+                    ? { kind: "current" as const }
+                    : { kind: "changed" as const, description: described };
+            }),
+            describeBuild: store.describeBuild.handler(async ({ input, context }) => {
+                // read a build the caller's description lists, refusing any other
+                const described = await this.describe(this.#protocol(context));
+                const isListed = described.packages.some((each) => each.build === input.build);
+                const build = isListed
+                    ? await this.#builds().then((builds) => builds.get(input.build))
+                    : undefined;
+                if (build === undefined) {
+                    throw ObjectError.of("BUILD_NOT_FOUND", `build '${input.build}' not found`);
+                }
+
+                return { declarations: await build.declarations() };
+            }),
+            describeTypes: store.describeTypes.handler(({ input, context }) => {
                 // describe every type, or a protocol's alone to a caller connected through it
                 const protocol = this.#protocol(context);
-                const packages = await this.describePackages(input.kinds);
                 if (protocol === undefined) {
-                    return { objects: this.describe(input.types), packages };
+                    return { objects: this.describeTypes(input.types) };
                 }
                 const reached = (
                     input.types ?? this.#catalog.declared.map((type) => type.typeReference)
                 ).filter((type) => type.packageId === protocol);
 
-                return {
-                    objects: this.describe(reached),
-                    packages: packages.flatMap((described) => {
-                        const types = described.types.filter((type) => type.packageId === protocol);
-
-                        return types.length === 0
-                            ? []
-                            : [{ ...described, types, declarations: [] }];
-                    }),
-                };
+                return { objects: this.describeTypes(reached) };
             }),
             resolve: store.resolve.handler(async ({ input, context }) => {
                 const [first, ...rest] = input.path;

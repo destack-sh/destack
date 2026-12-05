@@ -42,6 +42,7 @@ import { Environment } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
+import { testLocal } from "../test/server.ts";
 
 /** The space with the documents. */
 const spaceId = "space-01996ab0-0000-7000-8000-000000000014";
@@ -105,7 +106,7 @@ async function serveDocuments(world: Environment) {
     // authenticate each request as the user its bearer credential identifies
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [implementPackage(documentsPackage, {})],
+            servers: [testLocal(implementPackage(documentsPackage, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(documentsPackage) },

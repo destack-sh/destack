@@ -341,7 +341,7 @@ export class ObjectConnection implements ObjectRemote {
 
         // describe them at the store serving the scope
         const { objects } = await this.#call((store) =>
-            store.describe(types === undefined ? {} : { types: [...types] }),
+            store.describeTypes(types === undefined ? {} : { types: [...types] }),
         );
 
         return objects.map((object) => ObjectDescription.parse(object));

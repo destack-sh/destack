@@ -81,6 +81,7 @@ import {
     team,
 } from "../../tests/fixture/schema.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
+import { testLocal } from "../test/server.ts";
 
 /** How long a test waits for a replica: 5 s, far above its milliseconds. */
 const REPLICA_MILLISECONDS = 5000;
@@ -196,10 +197,12 @@ async function openStores(): Promise<{
         environment: world,
         principal: spacePrincipal(followerId),
         servers: [
-            implementPackage(Package.of(card.package, {}), {
-                follows: [card],
-                standing: [machine],
-            }),
+            testLocal(
+                implementPackage(Package.of(card.package, {}), {
+                    follows: [card],
+                    standing: [machine],
+                }),
+            ),
         ],
         database: followerTest.database,
         origin: { package: card.package },
@@ -1507,12 +1510,14 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
     // serve the notes, which make the enclosing realm known
     const store = TestObjectStore.of({
         servers: [
-            implementPackage(
-                definePackage({
-                    ...testIdentity,
-                    objects: [note],
-                }),
-                {},
+            testLocal(
+                implementPackage(
+                    definePackage({
+                        ...testIdentity,
+                        objects: [note],
+                    }),
+                    {},
+                ),
             ),
         ],
         chain: async () => undefined,
@@ -1957,10 +1962,16 @@ async function openChained() {
 
     // receive the space at its home, following its chain from the universe's home in process
     const servers = serversOf([note, notebook]);
-    const storage = await TestDatabase.create(ObjectStore.declare(servers, []), {
-        isMigrated: true,
-        environment: world,
-    });
+    const storage = await TestDatabase.create(
+        ObjectStore.declare(
+            servers.map((each) => each.implementation.package),
+            [],
+        ),
+        {
+            isMigrated: true,
+            environment: world,
+        },
+    );
     onTestFinished(async () => {
         await Promise.all([homing.close(), storage.close()]);
     });

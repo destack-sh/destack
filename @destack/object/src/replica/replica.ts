@@ -1,5 +1,5 @@
-import { schema } from "@destack/schema";
-import { DeclarationName, PackageVersion, PackageId } from "@destack/package";
+import { Digest, schema } from "@destack/schema";
+import { graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { Location, ViewPage } from "../address/address.ts";
 import { Expression, Condition, OrderBy, Scalar, type FindOptions, LogPosition } from "@destack/db";
@@ -99,9 +99,6 @@ export const PUSH_MUTATIONS = 100;
 /** The most object types one description request lists: every type of a large platform. */
 export const DESCRIBED_TYPES = 1000;
 
-/** The most declaration kinds one describe call lists: a client asks a handful. */
-export const DESCRIBED_KINDS = 32;
-
 /** A type's entry in a store's catalog: how a client routes to it, without its definition. */
 export const ObjectTypeEntry = Object.assign(
     schema.object({
@@ -139,21 +136,13 @@ export const ObjectTypeEntry = Object.assign(
 /** A type's entry in a store's catalog. */
 export type ObjectTypeEntry = schema.Infer<typeof ObjectTypeEntry>;
 
-/** A declaration kind a caller asks a store's packages' declarations of. */
-export const AskedKind = schema.object({
-    /** The declaration kind, such as `setting` or `view`. */
-    kind: DeclarationName,
-    /** The package defining the kind. */
-    kindPackageId: PackageId,
-});
-
-/** A package a store runs: at an installation of it, or as its host's own code. */
+/** A package a store serves: as a builtin or at an installation, from a build. */
 export const PackageImplementationDescription = schema.object({
     /** The package. */
     packageId: PackageId,
     /** The scope serving it. */
     scope: schema.string(),
-    /** The installation serving it, absent for the scope's own package. */
+    /** The installation serving it, null for a builtin. */
     installation: schema
         .object({
             /** The installation. */
@@ -161,27 +150,26 @@ export const PackageImplementationDescription = schema.object({
             /** Its name in the space, its address there. */
             name: InstallationName,
         })
-        .exactOptional(),
+        .nullable(),
+    /** The digest of its build, where clients read its declarations. */
+    build: Digest,
     /** The object types it lists, its own and those of other packages it serves. */
     types: schema.array(ObjectTypeEntry),
-    /** Its declarations of the asked kinds: an installed build's, an own package's actions. */
-    declarations: schema.array(
-        schema.object({
-            /** The declaration kind, such as `setting` or `command`. */
-            kind: DeclarationName,
-            /** The package defining the kind. */
-            kindPackageId: PackageId,
-            /** The declaration's name within its kind. */
-            name: schema.string().min(1),
-            /** The description, as the kind's schema reads it. */
-            description: schema.jsonObject(),
-        }),
-    ),
 });
-/** A package a store runs. */
+/** A package a store serves. */
 export type PackageImplementationDescription = schema.Infer<
     typeof PackageImplementationDescription
 >;
+
+/** What a store serves: its packages with their builds, and the digest of the list. */
+export const StoreDescription = schema.object({
+    /** The digest of the packages, which changes when they change. */
+    digest: Digest,
+    /** The packages the store serves. */
+    packages: schema.array(PackageImplementationDescription),
+});
+/** What a store serves. */
+export type StoreDescription = schema.Infer<typeof StoreDescription>;
 
 /** The identifier an object client generates for itself as the writer of its ephemeral objects. */
 export const WriterId = schema.string().min(1).max(64);
@@ -376,18 +364,58 @@ export const storeProcedures = {
     })
         .input(
             schema.object({
+                /** The digest of the description the caller has, absent for none. */
+                digest: Digest.exactOptional(),
+            }),
+        )
+        .output(
+            schema.discriminatedUnion("kind", [
+                schema.object({
+                    /** The caller's description is current. */
+                    kind: schema.literal("current"),
+                }),
+                schema.object({
+                    /** The description changed, or the caller had none. */
+                    kind: schema.literal("changed"),
+                    /** The current description. */
+                    description: StoreDescription,
+                }),
+            ]),
+        ),
+    describeTypes: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "public",
+        permission: "rows",
+        audit: false,
+    })
+        .input(
+            schema.object({
                 /** The object types to describe, every served one when absent. */
                 types: schema.array(ObjectTypeReference).max(DESCRIBED_TYPES).exactOptional(),
-                /** The declaration kinds to list of each package, none when absent. */
-                kinds: schema.array(AskedKind).max(DESCRIBED_KINDS).exactOptional(),
             }),
         )
         .output(
             schema.object({
                 /** The descriptions, each type once, as `ObjectDescription` reads them. */
                 objects: schema.array(schema.jsonObject()),
-                /** The packages the store serves, at installations or as its scope's own. */
-                packages: schema.array(PackageImplementationDescription),
+            }),
+        ),
+    describeBuild: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "public",
+        permission: "rows",
+        audit: false,
+    })
+        .input(
+            schema.object({
+                /** The digest of a build the store's description lists. */
+                build: Digest,
+            }),
+        )
+        .output(
+            schema.object({
+                /** The build's declarations, without the members they derive. */
+                declarations: schema.array(graph.Declaration),
             }),
         ),
     resolve: Procedure.of({

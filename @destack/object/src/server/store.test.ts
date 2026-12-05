@@ -53,6 +53,7 @@ import type { ServerContext } from "@destack/object/workload";
 import { TestRemote } from "../test/publisher.ts";
 import { type ObjectConnection } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
+import { testLocal } from "../test/server.ts";
 
 test("refuse a package served twice", async () => {
     // serve the notes package's notebooks and notes through two servers
@@ -867,7 +868,7 @@ test("serve platform and package cards", async () => {
 
     // serve the platform's cards and the installation's from one store
     const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-        servers: [implementPackage(cards, {})],
+        servers: [testLocal(implementPackage(cards, {}))],
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -922,7 +923,7 @@ test("describe both packages", async () => {
         send: () => Promise.reject(new TypeError("the cards have no hooks")),
     });
     const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-        servers: [implementPackage(photos, {})],
+        servers: [testLocal(implementPackage(photos, {}))],
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -935,7 +936,7 @@ test("describe both packages", async () => {
     });
 
     // declare every type the store describes, the photo's image with its limits
-    const types = ObjectTypePool.of([]).declare(store.describe());
+    const types = ObjectTypePool.of([]).declare(store.describeTypes());
     const described = present(
         types.find((type) => type.name === "photo"),
         "the described photo type",
@@ -1056,18 +1057,14 @@ test("describe a view-only installation", async () => {
         isolates: [isolate],
     });
 
-    // describe it with no types and the view it declares, asking for views
-    const asked = {
-        kind: view.kind,
-        kindPackageId: schema.identifier("package").parse(view.kindPackageId),
-    };
-    const described = await store.describePackages([asked]);
-    expect(described.find((each) => each.packageId === pagesVersion.id)).toEqual({
+    // describe it by its build, with no types
+    const described = await store.describe();
+    expect(described.packages.find((each) => each.packageId === pagesVersion.id)).toEqual({
         packageId: pagesVersion.id,
         scope: spaceId,
         installation: { id: installed.installation, name: installed.name },
+        build: await installed.build.digest(),
         types: [],
-        declarations: [view],
     });
 });
 
@@ -1115,7 +1112,7 @@ test("serve a later applied package", async () => {
     const [, pagesVersion] = objects.store.packages;
 
     // serve labels as the scope's own, then apply them beside the others
-    const labels = implementPackage(labelsPackage, {});
+    const labels = testLocal(implementPackage(labelsPackage, {}));
     objects.apply([...objects.store.servers, labels]);
 
     // create a label through the applied package, pages keeping its handler
@@ -1150,7 +1147,7 @@ test("wait for the reloaded loop", async () => {
     await objects.store.idle();
 
     // apply labels, which reloads the loop, then idle on the next loop before a deadline
-    objects.apply([...objects.store.servers, implementPackage(labelsPackage, {})]);
+    objects.apply([...objects.store.servers, testLocal(implementPackage(labelsPackage, {}))]);
     const { clock } = objects.environment;
     const deadline = clock.now() + 1000;
     await objects.store.idle(deadline);
@@ -1184,7 +1181,7 @@ test("drop positions of removed jobs", async () => {
     await log.advance({ name: "control:replaced", tables: [] }, 0, Number.MAX_SAFE_INTEGER);
 
     // apply labels, which restarts the loop over the changed jobs, dropping the replaced position alone
-    objects.apply([...objects.store.servers, implementPackage(labelsPackage, {})]);
+    objects.apply([...objects.store.servers, testLocal(implementPackage(labelsPackage, {}))]);
     await objects.store.idle();
     const kept = await log.checkpoints("control:");
     expect(kept.filter((name) => running.includes(name) || name === "control:replaced")).toEqual(
@@ -1254,7 +1251,13 @@ async function serveInstalledNotes(world: Environment) {
         environment: world,
         blobs: new MemoryBlobStorage(world.crypto),
         server,
-        servers: [implementPackage(notesPackage, { objects: [notebook, note] })],
+        servers: [
+            {
+                kind: "installation",
+                implementation: implementPackage(notesPackage, { objects: [notebook, note] }),
+                server,
+            },
+        ],
         database,
         callKey: testCallKey,
         events: await testEvents(database, world),
@@ -1358,7 +1361,7 @@ async function servePages(
 
     return async () =>
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [implementPackage(handle, { mounts })],
+            servers: [testLocal(implementPackage(handle, { mounts }))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(handle) },
@@ -1560,7 +1563,7 @@ async function serveBookmarks(world: Environment) {
     // authenticate each request as the user its bearer credential identifies
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [implementPackage(bookmarksPackage, {})],
+            servers: [testLocal(implementPackage(bookmarksPackage, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(bookmarksPackage) },

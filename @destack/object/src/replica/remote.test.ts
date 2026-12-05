@@ -27,6 +27,7 @@ import objectPackage from "../package.ts";
 import { Scope } from "@destack/sync";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
+import { testLocal } from "../test/server.ts";
 
 /** A row's identifier. */
 const Identified = schema.looseObject({ id: schema.string() });
@@ -250,7 +251,7 @@ test("read within the bound space", async () => {
     });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [implementPackage(shelves, {})],
+            servers: [testLocal(implementPackage(shelves, {}))],
             chain: async () => undefined,
             origin: { package: PackageVersion.of(shelves) },
             principal: spacePrincipal(spaceId),

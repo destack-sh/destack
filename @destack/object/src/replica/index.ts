@@ -9,6 +9,7 @@ export {
     PushResult,
     ApplyResult,
     PackageImplementationDescription,
+    StoreDescription,
     ObjectTypeEntry,
     type StoreProcedures,
     type ObjectPublication,

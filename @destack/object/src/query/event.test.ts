@@ -400,7 +400,7 @@ test("follow visits on a client", async () => {
     // serve the visits at the space's home, and open alice's client following her home visits
     const servers = serversOf([visit]);
     const objects = await TestObjectStore.open({
-        packages: servers,
+        packages: servers.map((each) => each.implementation),
         scope: space.reference(Scope.universe.id, spaceId),
     });
     onTestFinished(() => objects[Symbol.asyncDispose]());
@@ -413,7 +413,9 @@ test("follow visits on a client", async () => {
         scope: spaceId,
         caller: principal.user.reference(Scope.universe.id, users.alice),
         environment,
-        remote: objects.as(users.alice).connect(present(servers[0], "the visits' server").package),
+        remote: objects
+            .as(users.alice)
+            .connect(present(servers[0], "the visits' server").implementation.package),
     });
     const followed = client.visit.findMany({ where: { page: "home" } }).subscribe();
     let controller = new AbortController();

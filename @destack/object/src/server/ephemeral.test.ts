@@ -33,6 +33,7 @@ import { Environment } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "./store.ts";
+import { testLocal } from "../test/server.ts";
 
 /** The space with the boards. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000009");
@@ -535,7 +536,7 @@ async function serveBoards(world: Environment) {
             chain: async () => undefined,
             environment: world,
             principal: spacePrincipal(spaceId),
-            servers: [implementPackage(boardsPackage, {})],
+            servers: [testLocal(implementPackage(boardsPackage, {}))],
             database: durable,
             ephemeral,
             callKey: testCallKey,

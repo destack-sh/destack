@@ -17,6 +17,7 @@ import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
 import { Environment } from "@destack/environment";
 import { ObjectStore } from "../server/store.ts";
+import { testLocal } from "../test/server.ts";
 
 /** The space with the pages. */
 const spaceId = schema.identifier("space").parse(`space-01996ab0-0000-7000-8000-00000000a00b`);
@@ -37,7 +38,7 @@ async function servePages(world: Environment) {
     // serve the space's pages
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [implementPackage(pagesPackage, {})],
+            servers: [testLocal(implementPackage(pagesPackage, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(pagesPackage) },

@@ -59,6 +59,8 @@ import { TestRemote } from "../test/publisher.ts";
 import { PackageVersion } from "@destack/package";
 import { request } from "../../tests/fixture/request.ts";
 import type { ObjectRemote } from "./remote.ts";
+import { testInstalled, testLocal } from "../test/server.ts";
+import type { ServerContext } from "../workload/workload.ts";
 
 /** The lag access allows a replica: 30 s. */
 const LAG_MILLISECONDS = 30_000;
@@ -1873,7 +1875,10 @@ test("serve on a confirmed chain", async () => {
         chain: async () => ({ kind: "follower", parent: accountId }),
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([document], { follows: [accountSpace], shapes: [DOCUMENTS_SHAPE] }),
+        servers: serversOf([document], {
+            follows: [accountSpace],
+            shapes: [DOCUMENTS_SHAPE],
+        }),
         database: installed.database,
         remote: TestRemote.of({
             ...FeedPublisher.of(
@@ -2011,30 +2016,34 @@ test("replicate a declared scoped table", async () => {
         stream: (asked, signal) => source.source.replicate(asked, asked.after, follower, signal),
     });
     const following = await testServerContext(comment.package, followingSpaceId, world);
+    const followingServer = {
+        ...following,
+        installation: schema.identifier("installation").parse(followingId),
+        remote: uplink,
+        connect: () => uplink,
+    };
     const replicating: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         // serve the comments in both spaces, the installation's partitions
         partitions: [followingSpaceId, spaceId, otherSpaceId],
         environment: world,
         blobs: new MemoryBlobStorage(world.crypto),
-        server: {
-            ...following,
-            installation: schema.identifier("installation").parse(followingId),
-            remote: uplink,
-            connect: () => uplink,
-        },
-        servers: serversOf([comment], {
-            follows: [accountSpace, document],
-            shapes: [
-                {
-                    scope: Scope.universe.id,
-                    queries: [
-                        accountSpace.query({ scopes: "every" }),
-                        document.query({ scopes: "every" }),
-                    ],
-                },
-            ],
-        }),
+        server: followingServer,
+        servers: testInstalled(
+            followingServer,
+            serversOf([comment], {
+                follows: [accountSpace, document],
+                shapes: [
+                    {
+                        scope: Scope.universe.id,
+                        queries: [
+                            accountSpace.query({ scopes: "every" }),
+                            document.query({ scopes: "every" }),
+                        ],
+                    },
+                ],
+            }),
+        ),
         policies: [accountSpace, document],
         database: installed.database,
         callKey: testCallKey,
@@ -2688,8 +2697,18 @@ test("follow root and partition chains", async () => {
     const machine = idle("machine");
     const root = idle("root");
     const subscriptions = async (partition: string) => {
+        const installed: ServerContext = {
+            ...(await testServerContext(PackageVersion.of(roomsPackage), spaceId, world)),
+            partition,
+            remote: machine,
+            connect: (address, packageId) => {
+                called.push(`${address} ${packageId}`);
+
+                return root;
+            },
+        };
         const store = new ObjectStore({
-            servers: [implementPackage(roomsPackage, {})],
+            servers: testInstalled(installed, [testLocal(implementPackage(roomsPackage, {}))]),
             chain: async () => ({
                 kind: "follower",
                 parent: partition === spaceId ? Scope.universe.id : spaceId,
@@ -2700,16 +2719,7 @@ test("follow root and partition chains", async () => {
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
             database: storage.database,
-            server: {
-                ...(await testServerContext(PackageVersion.of(roomsPackage), spaceId, world)),
-                partition,
-                remote: machine,
-                connect: (address, packageId) => {
-                    called.push(`${address} ${packageId}`);
-
-                    return root;
-                },
-            },
+            server: installed,
         });
         const subscriber = present(store.subscriber, "the store's subscriber");
         const entries = await subscriber.subscriptions(storage.database.snapshot());
@@ -2761,8 +2771,13 @@ test("list decided types", async () => {
     await openSpace(storage.database, world, spaceId);
     const idles = { machine: idle("machine"), root: idle("root") };
     const chains = async (types: readonly ObjectType[], kind: "home" | "follower") => {
+        const installed: ServerContext = {
+            ...(await testServerContext(card.package, spaceId, world)),
+            remote: idles.machine,
+            connect: () => idles.root,
+        };
         const store = new ObjectStore({
-            servers: serversOf(types),
+            servers: testInstalled(installed, serversOf(types)),
             chain: async () => ({ kind, parent: Scope.universe.id }),
             environment: world,
             blobs: new MemoryBlobStorage(world.crypto),
@@ -2770,11 +2785,7 @@ test("list decided types", async () => {
             callKey: testCallKey,
             events: await testEvents(storage.database, world),
             database: storage.database,
-            server: {
-                ...(await testServerContext(card.package, spaceId, world)),
-                remote: idles.machine,
-                connect: () => idles.root,
-            },
+            server: installed,
         });
         const listed = await store.sink.chains(spaceId, storage.database.snapshot());
 

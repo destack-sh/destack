@@ -11,7 +11,9 @@ import {
     type PackageIdentity,
     SERVER_EXPORT,
 } from "../declare/index.ts";
+import { ACTION_KIND } from "../declare/description.ts";
 import { describePackage } from "../inspect/index.ts";
+import type { ObjectPackage } from "../server/implementation.ts";
 import {
     type KnownDeclaration,
     OBJECT_KIND,
@@ -58,11 +60,7 @@ export async function testBuild(
             name: PACKAGE_EXPORT,
             description: describePackage(handle),
         },
-        ...Object.values(handle.objects).map((type) => ({
-            ...OBJECT_KIND.identity,
-            name: type.name,
-            description: ObjectDescription.of(type),
-        })),
+        ...testDeclarations(handle),
         ...Object.values(handle.resources)
             .filter((resource) => ResourceDeclaration.is(resource))
             .map((resource) => ({
@@ -92,6 +90,22 @@ export async function testBuild(
         ...contents,
         requires,
     });
+}
+
+/** Declare a package's object types and actions, as its compiler does. */
+export function testDeclarations(handle: ObjectPackage): TestDeclaration[] {
+    return [
+        ...Object.values(handle.objects).map((type) => ({
+            ...OBJECT_KIND.identity,
+            name: type.name,
+            description: ObjectDescription.of(type),
+        })),
+        ...Object.values(handle.actions).map((action) => ({
+            ...ACTION_KIND.identity,
+            name: action.name,
+            description: action.describe(),
+        })),
+    ];
 }
 
 /** List the tables a package's stored types keep, with its protocols', as its compiler does. */

@@ -9,6 +9,7 @@ import type { ExternalStorage } from "./external.ts";
 import type { ResourceControllerOptions } from "./provisioned.ts";
 import type { ObjectStore } from "./store.ts";
 import type { BindingKind } from "../installation/bindable.ts";
+import type { BuildReader } from "@destack/package/manifest";
 
 /** Answer a request below a mount's path over the package's store, as the authorized caller. */
 export type MountFetch = (
@@ -56,16 +57,12 @@ export type ImplementationInput<Handle extends ObjectPackage = ObjectPackage> = 
             readonly mounts: { readonly [Name in keyof Handle["mounts"]]: MountFetch };
         });
 
-/** A package's implementation: the package, its code, and the installation it serves as. */
+/** A package's server code, as its module exports it by default. */
 export interface PackageImplementation {
     /** The implemented package. */
     readonly package: ObjectPackage;
-    /** The installation it serves as, absent when it serves as its scope's own. */
-    readonly installation: ServerContext | undefined;
-    /** Read the package's code for an installation, the scope's own without one. */
+    /** Read the package's code for an installation, or without one as a builtin or local code. */
     readonly definition: (context: PackageContext | undefined) => ImplementationInput;
-    /** Serve the package as an installation inside a store of other packages. */
-    readonly at: (installation: ServerContext) => PackageImplementation;
     /** The providers of the resource kinds the package provides to every installation. */
     readonly providers: NonNullable<ImplementationInput["providers"]>;
     /** The kinds of objects the package lets every installation bind. */
@@ -80,11 +77,36 @@ export const PackageImplementation = {
             typeof value === "object" &&
             value !== null &&
             "package" in value &&
-            "at" in value &&
-            typeof value.at === "function"
+            "definition" in value &&
+            typeof value.definition === "function"
         );
     },
 };
+
+/** A package's code as a store serves it: as a builtin, an installation, or local code. */
+export type PackageServer =
+    | {
+          /** Serve the package as the store's builtin. */
+          readonly kind: "builtin";
+          /** The package's code. */
+          readonly implementation: PackageImplementation;
+          /** The build of the package. */
+          readonly build: BuildReader;
+      }
+    | {
+          /** Serve the package as an installation. */
+          readonly kind: "installation";
+          /** The package's code. */
+          readonly implementation: PackageImplementation;
+          /** The installation, with its build. */
+          readonly server: ServerContext;
+      }
+    | {
+          /** Serve the package from its code alone, in a store describing no builds. */
+          readonly kind: "local";
+          /** The package's code. */
+          readonly implementation: PackageImplementation;
+      };
 
 /** Implement a package from its code, or per installation from its context. */
 export function implementPackage<const Handle extends ObjectPackage>(
@@ -99,7 +121,7 @@ export function implementPackage<const Handle extends ObjectPackage>(
         if (typeof definition !== "function") {
             return definition;
         }
-        // refuse serving a per-installation definition as a scope's own
+        // refuse serving a per-installation definition as a builtin
         else if (context === undefined) {
             throw new TypeError(`package '${handle.name}' can only serve an installation`);
         }
@@ -114,14 +136,10 @@ export function implementPackage<const Handle extends ObjectPackage>(
 
         return installed;
     };
-    const serve = (installation: ServerContext | undefined): PackageImplementation => ({
+    return {
         package: handle,
-        installation,
         definition: read,
-        at: (bound) => serve(bound),
         providers: typeof definition === "function" ? [] : (definition.providers ?? []),
         bindingKinds: typeof definition === "function" ? [] : (definition.bindingKinds ?? []),
-    });
-
-    return serve(undefined);
+    };
 }

@@ -10,6 +10,7 @@ import { type ObjectQueryInput, Shape } from "../index.ts";
 import { implementPackage } from "../server/index.ts";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
 import { openSpace, spacePrincipal } from "../test/space.ts";
+import { testLocal } from "../test/server.ts";
 
 /** The space with the pages. */
 const spaceId = schema.identifier("space").parse(`space-01996ab0-0000-7000-8000-00000000a005`);
@@ -42,7 +43,7 @@ test("subscribe fixed and row shapes", async () => {
     await openSpace(storage.database, world, spaceId);
     const publishers = new Map<string, Publisher>();
     const store = TestObjectStore.of({
-        servers: [implementPackage(pagesPackage, { shapes: [plans, icons] })],
+        servers: [testLocal(implementPackage(pagesPackage, { shapes: [plans, icons] }))],
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         origin: { package: PackageVersion.of(pagesPackage) },

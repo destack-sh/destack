@@ -79,7 +79,7 @@ import { ObjectStore } from "../server/store.ts";
 import { STORE_TABLES } from "../stack/db.ts";
 import { Outbox } from "../server/outbox.ts";
 import { Shape, QUERY_TTL } from "../replica/shape.ts";
-import { implementPackage, type PackageImplementation } from "../server/implementation.ts";
+import { implementPackage, type PackageServer } from "../server/implementation.ts";
 import { Package } from "../declare/package.ts";
 import type { ClientInspection } from "../client/inspection.ts";
 import type { MemberItem, UnionEntry, UnionOptions } from "../client/union.ts";
@@ -365,7 +365,7 @@ class Replica<
         objects: readonly ObjectType[],
         followed: readonly ObjectType[],
         options: { readonly isLocalServed: boolean },
-    ): PackageImplementation[] {
+    ): PackageServer[] {
         // group the served local types by their package, the first following the replicated ones
         const local = Map.groupBy(
             objects.filter((object) => object.storage === "local" && options.isLocalServed),
@@ -384,7 +384,7 @@ class Replica<
                 ...(id === owner.id ? { follows: followed } : {}),
             });
 
-            return implementPackage(handle, { objects: served });
+            return { kind: "local", implementation: implementPackage(handle, { objects: served }) };
         });
     }
 

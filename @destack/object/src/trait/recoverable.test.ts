@@ -101,7 +101,7 @@ test("purge and restore records", async () => {
         },
     });
     const events = await testEvents(database, world);
-    const serve = (object: ObjectType) =>
+    const serve = async (object: ObjectType) =>
         ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             chain: async () => undefined,
             principal: spacePrincipal(spaceId),

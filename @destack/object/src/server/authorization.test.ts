@@ -424,7 +424,13 @@ test("act by installation delegation", async () => {
         environment: world,
         blobs: new MemoryBlobStorage(world.crypto),
         server,
-        servers: [implementPackage(probes, { objects: [probe] })],
+        servers: [
+            {
+                kind: "installation",
+                implementation: implementPackage(probes, { objects: [probe] }),
+                server,
+            },
+        ],
         database,
         callKey: testCallKey,
         events: await testEvents(database, world),

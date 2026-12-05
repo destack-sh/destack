@@ -288,15 +288,22 @@ test("refuse pushes outside the scope", async () => {
 });
 
 test("list and describe types lazily", async () => {
-    // list the served notes without knowing their types, counting the types each describe asks for
+    // list the served notes without knowing their types, counting the types and builds described
     const { connection } = await connect();
     const asked: number[] = [];
+    const builds: string[] = [];
     const store: typeof connection.store = {
         ...connection.store,
-        describe: (input, ...rest) => {
+        describe: (input, ...rest) => connection.store.describe(input, ...rest),
+        describeTypes: (input, ...rest) => {
             asked.push(input.types?.length ?? -1);
 
-            return connection.store.describe(input, ...rest);
+            return connection.store.describeTypes(input, ...rest);
+        },
+        describeBuild: (input, ...rest) => {
+            builds.push(input.build);
+
+            return connection.store.describeBuild(input, ...rest);
         },
     };
     const listed = await ObjectStoreDescription.read(store);
@@ -305,18 +312,23 @@ test("list and describe types lazily", async () => {
         "the notebook's entry",
     );
 
-    // declare the notebook twice from one description
+    // declare the notebook twice from one description, and read its package's actions twice
     const first = await listed.type(entry);
     const again = await listed.type(entry);
+    const served = present(listed.packages[0], "the notes package");
+    await listed.actions(first);
+    await listed.actions(first);
     expect({
         entry,
         asked,
+        builds,
         isSame: first === again,
         described: ObjectDescription.of(first),
     }).toEqual({
         entry: ObjectTypeEntry.of(notebook),
-        // list without types, then describe the one type once
-        asked: [0, 1],
+        // describe the one type once, and read the build once
+        asked: [1],
+        builds: [served.build],
         isSame: true,
         described: ObjectDescription.of(notebook),
     });

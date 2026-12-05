@@ -26,8 +26,10 @@ import { type PackageHandler, Server } from "../server/http.ts";
 import {
     implementPackage,
     type PackageImplementation,
+    type PackageServer,
     type ObjectPackage,
 } from "../server/implementation.ts";
+import { testLocal } from "./server.ts";
 import { EphemeralStorage } from "../server/ephemeral.ts";
 import type { TestTelemetry } from "@destack/telemetry/test";
 import { type MemoryStoreOptions, ObjectStore } from "../server/store.ts";
@@ -71,8 +73,8 @@ export interface TestCredential {
 
 /** What a test store serves: its packages, its host's tables, its world and its space. */
 export interface TestObjectStoreOptions {
-    /** The packages it serves, as declared or as implemented. */
-    readonly packages: readonly (ObjectPackage | PackageImplementation)[];
+    /** The packages it serves: as declared, as implemented, or as served. */
+    readonly packages: readonly (ObjectPackage | PackageImplementation | PackageServer)[];
     /** The tables its host stores beside them. */
     readonly tables?: readonly Table[];
     /** The simulated world it runs in and drives, its own paused at a fixed start by default. */
@@ -176,7 +178,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
     }
 
     /** Serve installed package servers as a host applies them, closing the dropped ones. */
-    apply(servers: readonly PackageImplementation[]): void {
+    apply(servers: readonly PackageServer[]): void {
         this.serve(this.store.apply(servers, this.store.isolates));
     }
 
@@ -267,13 +269,19 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         environment: Environment,
         disposables: AsyncDisposableStack,
     ): Promise<TestObjectStore> {
-        // serve each package as implemented, or as declared without code
-        const implementations = options.packages.map((each) =>
-            "definition" in each ? each : implementPackage(each, {}),
+        // serve each package as bound, else as local code, implemented or declared without code
+        const servers = options.packages.map((each) =>
+            "kind" in each
+                ? each
+                : testLocal("definition" in each ? each : implementPackage(each, {})),
         );
+        const implementations = servers.map((each) => each.implementation);
 
         // derive and migrate the database from the core and served packages and their follows, in the store's world
-        const declared = ObjectStore.declare(implementations, options.tables ?? []);
+        const declared = ObjectStore.declare(
+            implementations.map((each) => each.package),
+            options.tables ?? [],
+        );
         const storage =
             options.mount === undefined
                 ? await TestDatabase.create(declared, { isMigrated: true, environment })
@@ -297,7 +305,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
 
         // serve the packages through one store as the scope, or as the universe a user's scope lives at, the scope's row written
         const store = await ObjectStore.memory(scope, {
-            servers: implementations,
+            servers,
             chain: async () => undefined,
             origin: { package: PackageVersion.of(objectPackage) },
             principal: principal.user.is(scope)
