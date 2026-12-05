@@ -212,7 +212,7 @@ export class BuildTree {
                 .map((entry) => [entry.manifest, entry] as const),
         );
 
-        // read what each build links among the placed builds
+        // read what each build links among the placed builds, in its span
         const read = new Map<
             Digest,
             {
@@ -222,32 +222,36 @@ export class BuildTree {
                 readonly installed: ReadonlyMap<string, string>;
             }
         >();
-        for (const [manifest, entry] of placed) {
-            const reader = await store.contents(manifest);
-            const required = await BuildTree.#required(reader, entry);
-            const resolved = required.flatMap((each) => {
-                const target = resolve(manifest, each);
+        const counted = { "destack.dependency.builds": placed.size };
+        await store.scope.span("destack.dependency.read", counted, async () => {
+            for (const [manifest, entry] of placed) {
+                const reader = await store.contents(manifest);
+                const required = await BuildTree.#required(reader, entry);
+                const resolved = required.flatMap((each) => {
+                    const target = resolve(manifest, each);
 
-                return target !== undefined && target !== manifest && placed.has(target)
-                    ? [[each, target] as const]
-                    : [];
-            });
-            const links = Object.fromEntries(resolved);
+                    return target !== undefined && target !== manifest && placed.has(target)
+                        ? [[each, target] as const]
+                        : [];
+                });
+                const links = Object.fromEntries(resolved);
 
-            // find the npm packages a workspace member links from the workspace's install
-            const isMember =
-                entry.kind === "destack" && installation?.members.has(entry.package.name) === true;
-            const installed =
-                installation === undefined || !isMember
-                    ? new Map<string, string>()
-                    : await BuildTree.#installed(
-                          installation,
-                          entry.package.name,
-                          await BuildTree.#authored(reader),
-                          links,
-                      );
-            read.set(manifest, { reader, required, links, installed });
-        }
+                // find the npm packages a workspace member links from the workspace's install
+                const isMember =
+                    entry.kind === "destack" &&
+                    installation?.members.has(entry.package.name) === true;
+                const installed =
+                    installation === undefined || !isMember
+                        ? new Map<string, string>()
+                        : await BuildTree.#installed(
+                              installation,
+                              entry.package.name,
+                              await BuildTree.#authored(reader),
+                              links,
+                          );
+                read.set(manifest, { reader, required, links, installed });
+            }
+        });
 
         // key each root by its build, every edge of its tree, and every installed package it links
         const visits = new Map<Digest, TreeVisit>();
@@ -272,7 +276,7 @@ export class BuildTree {
             });
         }
 
-        // place each root once
+        // place each root once, in its span
         const done = new Set<Digest>();
         const place = async (manifest: Digest, visiting: ReadonlySet<Digest>): Promise<void> => {
             // place the linked roots first
@@ -286,15 +290,20 @@ export class BuildTree {
             done.add(manifest);
 
             // place a root the trees lack, once among the trees placing it now
+            const named = { "destack.package.name": visit.name };
             await store.placeRoot(visit.root, async () => {
                 if (!(await files.exists(visit.root))) {
-                    await BuildTree.#place(store, visit, visits, scope);
+                    await store.scope.span("destack.dependency.root", named, () =>
+                        BuildTree.#place(store, visit, visits, scope),
+                    );
                 }
             });
         };
-        for (const manifest of visits.keys()) {
-            await place(manifest, new Set());
-        }
+        await store.scope.span("destack.dependency.place", counted, async () => {
+            for (const manifest of visits.keys()) {
+                await place(manifest, new Set());
+            }
+        });
 
         // read the Destack builds' exports where each lies in its root
         const placedIn = (kind: DependencyRelease["kind"]): Record<string, string> =>
