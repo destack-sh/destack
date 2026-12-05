@@ -1491,7 +1491,13 @@ export class Space {
                 })),
                 ...resources,
             ].map((watch) => ({ ...watch, isObserving: true })),
-            reconcile: (_rows, reconciliation) => this.apply(store, reconciliation),
+            // leave a suspended space as it is, as object controllers do, until its resume wakes it
+            reconcile: async (rows, reconciliation) => {
+                const isSuspended = rows.some((row) => row.suspendedAt !== null);
+                if (!isSuspended) {
+                    await this.apply(store, reconciliation);
+                }
+            },
         };
     }
 
