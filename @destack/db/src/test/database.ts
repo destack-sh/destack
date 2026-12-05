@@ -428,6 +428,11 @@ export class TestDatabase<
         return connection;
     }
 
+    /** The tables the first connection declares, which a copy reads. */
+    get tables(): readonly Table[] {
+        return this.database.tables;
+    }
+
     /** Close every connection and remove the database. */
     close(): Promise<void> {
         // close once, a later close awaiting the first

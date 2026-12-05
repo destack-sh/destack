@@ -47,6 +47,8 @@ type RowRewrite = (table: Table, row: Row) => Promise<Row>;
 export interface DatabaseHandle {
     /** The connection. */
     readonly database: DatabaseConnection;
+    /** The tables of the handle's desired states and those migrated beside, which a copy reads. */
+    readonly tables: readonly Table[];
     /** Migrate the database to its tables and some beside them, dropping earlier ones beside. */
     readonly migrate: (beside: readonly Table[]) => Promise<void>;
     /** Release the database. */
@@ -112,15 +114,20 @@ export const DatabaseHandle = {
         // open the desired tables and reopen them with the tables beside once migrated
         const described = DatabaseHandle.tables(desired);
         let database = await connect(described);
+        let tables = described;
         const handle: DatabaseHandle = {
             get database() {
                 return database;
+            },
+            get tables() {
+                return tables;
             },
             migrate: async (beside) => {
                 // migrate the resource's tables beside the desired ones
                 await database.migrate(beside, { states: desired, manager: id });
                 await database.close();
-                database = await connect([...described, ...beside]);
+                tables = [...described, ...beside];
+                database = await connect(tables);
             },
             close: () => database.close(),
         };
@@ -128,14 +135,40 @@ export const DatabaseHandle = {
         return handle;
     },
 
+    /** Open the tables of the desired states on a connection its owner keeps open. */
+    borrow(
+        database: DatabaseConnection,
+        desired: readonly (readonly TableState[])[],
+        id: string,
+    ): DatabaseHandle {
+        // declare the desired tables on the owner's connection
+        const described = DatabaseHandle.tables(desired);
+        database.state.declare(described);
+        let tables = described;
+
+        return {
+            database,
+            get tables() {
+                return tables;
+            },
+            migrate: async (beside) => {
+                // migrate the resource's tables beside the desired ones, which the migration declares
+                await database.migrate(beside, { states: desired, manager: id });
+                tables = [...described, ...beside];
+            },
+            // leave the connection to its owner
+            close: async () => {},
+        };
+    },
+
     /** List the tables a snapshot copies: all but the blob rows, which place this host's bytes. */
     copied(tables: readonly Table[]): Table[] {
         return tables.filter((table) => !BLOB_TABLES.some((blobs) => blobs === table));
     },
 
-    /** Copy every row of the database into a store as content-addressed pages. */
+    /** Copy every row of the handle's tables into a store as content-addressed pages. */
     async snapshot(
-        handle: Pick<DatabaseHandle, "database">,
+        handle: Pick<DatabaseHandle, "database" | "tables">,
         store: Pick<ContentStore, "write">,
         rewrite?: RowRewrite,
     ): Promise<Digest> {
@@ -143,7 +176,7 @@ export const DatabaseHandle = {
         const tables: Record<string, Digest[]> = {};
         await handle.database.transaction(
             async (transaction) => {
-                for (const table of DatabaseHandle.copied(handle.database.tables)) {
+                for (const table of DatabaseHandle.copied(handle.tables)) {
                     const pages: Digest[] = [];
                     for await (const rows of pagesOf(transaction, table)) {
                         // rewrite the page's rows and store the page under its digest
@@ -163,9 +196,9 @@ export const DatabaseHandle = {
         return write(store, canonicalize({ tables }));
     },
 
-    /** Restore a snapshot's rows into a database of the same tables, rewriting rows on the way. */
+    /** Restore a snapshot's rows into the handle's tables, rewriting rows on the way. */
     async restore(
-        handle: Pick<DatabaseHandle, "database">,
+        handle: Pick<DatabaseHandle, "database" | "tables">,
         digest: Digest,
         store: Pick<ContentStore, "read">,
         rewrite?: RowRewrite,
@@ -178,7 +211,7 @@ export const DatabaseHandle = {
         // replace the rows of pages the snapshot lacks, checking references at commit
         await handle.database.transaction(
             async (transaction) => {
-                for (const table of DatabaseHandle.copied(handle.database.tables)) {
+                for (const table of DatabaseHandle.copied(handle.tables)) {
                     // take out the rows of the pages that left
                     const pages = manifest.tables[table[TABLE].sqlName] ?? [];
                     const previous = held.tables[table[TABLE].sqlName] ?? [];

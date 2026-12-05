@@ -159,6 +159,15 @@ export class CommitWatch {
         }
     }
 
+    /** Stop watching dropped tables, forgetting their versions and announcements. */
+    undeclare(tables: readonly string[]): void {
+        for (const table of tables) {
+            this.#tables.delete(table);
+            this.#versions.delete(table);
+            this.#announced.delete(table);
+        }
+    }
+
     /** Read the generation of the latest commit received writing each of some versioned tables. */
     versions(tables: readonly string[]): number[] {
         return tables.map((table) => {

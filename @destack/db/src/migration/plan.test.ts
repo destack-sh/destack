@@ -24,6 +24,7 @@ import { qualify } from "../table/namespace.ts";
 import { mergeStates } from "./merge.ts";
 import { applyPlan } from "./apply.ts";
 import { TestDatabase } from "../test/database.ts";
+import { post, remark } from "../dependent/test/fixture.ts";
 import { DATABASE_MANAGER, declareState, STAMP, STATE } from "./state.ts";
 import type { TablePlan } from "./plan.ts";
 import { Expression } from "../expression/expression.ts";
@@ -52,6 +53,17 @@ const folderTwo = defineTable(
         id: text("id").primaryKey(),
     },
     {},
+    CURRENT_RELEASE,
+);
+
+/** Notes searched by their title. */
+const searchedNote = defineTable(
+    "searched_note",
+    {
+        id: text("id").primaryKey(),
+        title: text("title").notNull(),
+    },
+    { log: {}, fullText: ["title"] },
     CURRENT_RELEASE,
 );
 
@@ -652,6 +664,41 @@ test("keep tables a manager leaves", async () => {
         purged: [taskOne[TABLE].package.id],
     });
     expect(review(purged)).toEqual([`destructive delete table/${table(taskOne)}: drop table`]);
+});
+
+test("forget the tables a plan drops", async () => {
+    // apply the posts with their dependent remarks and the searched notes of one manager
+    const database = await open([]);
+    const tables = [remark, post, searchedNote];
+    await database.migrate(tables, { manager: "files" });
+    const names = new Set(tables.map((each) => each[TABLE].sqlName));
+    const declared = () => {
+        const { state } = database;
+        const ours = (name: string) => names.has(name);
+
+        return {
+            tables: [...state.declared.keys()].filter(ours),
+            dependent: [...state.dependent].filter(ours),
+            fullText: [...state.fullText.keys()].filter(ours),
+            deleted: [...(state.cascades.get("DELETE")?.keys() ?? [])].filter(ours),
+            versioned: [...names].filter((name) => state.commits.isVersioned(name)),
+        };
+    };
+    const before = declared();
+
+    // purge their packages, which drops the tables and their declarations
+    const purged = [...new Set(tables.map((each) => each[TABLE].package.id))];
+    await database.migrate([], { manager: "files", purged });
+    expect({ before, after: declared() }).toEqual({
+        before: {
+            tables: [table(remark), table(post), table(searchedNote)],
+            dependent: [table(post)],
+            fullText: [table(searchedNote)],
+            deleted: [table(remark), table(post), table(searchedNote)],
+            versioned: [table(remark), table(post), table(searchedNote)],
+        },
+        after: { tables: [], dependent: [], fullText: [], deleted: [], versioned: [] },
+    });
 });
 
 test("drop referencing tables first", async () => {
