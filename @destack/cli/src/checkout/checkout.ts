@@ -5,6 +5,7 @@ import { PackageName } from "@destack/package";
 import { InstallationTarget } from "../catalog/installation.ts";
 import { Claim, PackageDirectory } from "@destack/object";
 import { account } from "@destack/account/object";
+import { repository } from "@destack/registry/object";
 import { GitAuthor } from "@destack/git";
 import type { Commit, Identifier } from "@destack/schema";
 import type { CommandContext } from "../command/context.ts";
@@ -200,22 +201,15 @@ export class LocalCheckout {
     static async #isHosted(name: string, context: CommandContext): Promise<boolean> {
         // find the account holding the handle, none after the universe forgot it
         const { handle, local } = PackageName.split(name);
-        const session = await context.session();
-        const owner = await session
-            .client(accountPackage)
-            .claim.owner(Claim.key(account, "handle", [handle]));
+        const claims = (await context.session()).client(accountPackage).claim;
+        const owner = await claims.owner(Claim.key(account, "handle", [handle]));
         if (owner === null) {
             return false;
         }
 
-        // find the repository in the account's forge
-        const { client: registry, home, account: holder } = await context.registry(name);
-        const items = await registry.repository.findMany({
-            scope: home,
-            where: { account: holder, name: local },
-            limit: 1,
-        });
+        // find the account's claim on the repository's name
+        const claimed = await claims.owner(Claim.key(repository, "name", [owner.objectId, local]));
 
-        return items.length > 0;
+        return claimed !== null;
     }
 }
