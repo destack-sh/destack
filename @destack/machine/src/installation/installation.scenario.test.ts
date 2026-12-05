@@ -1,4 +1,9 @@
-import { Installation, installation, installationRevision } from "@destack/installation/object";
+import {
+    Installation,
+    installation,
+    installationRevision,
+    SERVE_CONDITION,
+} from "@destack/installation/object";
 import { Plan } from "@destack/resource";
 import { Scope, Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
@@ -657,13 +662,13 @@ test("serve around failing installations", async () => {
     expect({
         status: settled.status,
         reason: settled.reason,
-        serving: installed.conditions["serve"]?.reason,
+        serving: installed.conditions[SERVE_CONDITION]?.reason,
         reported: (await restarted.refused()).attributes["exception.message"],
         answered: [answered.status, answered.headers.get("retry-after")],
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
         status: "up",
-        reason: `every installation serves its revision but regional (StartFailed: ${installed.conditions["serve"]?.message})`,
+        reason: `every installation serves its revision but regional (StartFailed: ${installed.conditions[SERVE_CONDITION]?.message})`,
         serving: "StartFailed",
         reported: "installation 'regional' serves nothing: its server did not start",
         answered: [503, "1"],

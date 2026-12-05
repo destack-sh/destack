@@ -203,9 +203,9 @@ export class InstallationController {
             return error;
         }
 
-        // record a lasting one until the installation's next change, a refusal as it stands
-        await InstallationController.observe(target, reconciliation, (left) =>
-            Installation.isRefused(left) ? {} : ObjectController.failed(failure),
+        // record a lasting one until the installation's next change
+        await InstallationController.observe(target, reconciliation, () =>
+            ObjectController.failed(failure),
         );
         scope.captureException(error, { isEscaped: true });
 
@@ -829,9 +829,10 @@ export class InstallationController {
             !isRefused &&
             (await new InstallationTarget(this.#target, this.#options.space).isCurrent(reader));
 
-        // observe it deployed and waiting for nothing, keeping a refusal its space recorded
+        // observe it deployed and waiting for nothing
         await call.observe(installation, this.#target, {
-            ...(isRefused ? {} : { reason: null, message: "" }),
+            reason: null,
+            message: "",
             ...(isSynced ? { isSynced: true } : {}),
             fields: { plan: null, approvedPlan: null, boundGeneration: this.#target.generation },
         });

@@ -12,6 +12,7 @@ import {
     installationRevision,
     InstallationRevision,
     Installation,
+    SERVE_CONDITION,
     type PackageRequirement,
     ObjectBindingKind,
     type Serving,
@@ -3051,7 +3052,7 @@ export class Space {
                 .filter((row) => Installation.isRefused(row))
                 .map((row) => {
                     const served = present(
-                        row.conditions["serve"],
+                        row.conditions[SERVE_CONDITION],
                         "a refused installation's serving",
                     );
 

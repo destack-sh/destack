@@ -65,6 +65,9 @@ import { Hue } from "@destack/style";
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
 const NOT_SERVED_RETRY_MILLISECONDS = 1000;
 
+/** The condition a space reports on what it serves of an installation. */
+export const SERVE_CONDITION = "serve";
+
 /** A view of an installation's revision, as a client opens it. */
 export const InstallationView = schema.object({
     /** The installation. */
@@ -717,10 +720,10 @@ export const Installation = {
             const report = Installation.served(row, outcome);
             const isRecorded =
                 (row.servedRevision?.id ?? null) === served &&
-                Observation.isRecorded(row, report, "serve");
+                Observation.isRecorded(row, report, SERVE_CONDITION);
 
             // answer a refusal once it changes
-            if (refusal !== undefined && !Observation.isRecorded(row, report, "serve")) {
+            if (refusal !== undefined && !Observation.isRecorded(row, report, SERVE_CONDITION)) {
                 refusals.set(row.id, refusal);
             }
 
@@ -739,7 +742,7 @@ export const Installation = {
                                           : installationRevision.reference(row.scope, served),
                               },
                           },
-                          "serve",
+                          SERVE_CONDITION,
                       ),
                   ];
         });
@@ -828,7 +831,7 @@ export const Installation = {
     /** Report whether its space refuses to serve the generation it targets. */
     isRefused(installed: Installation): boolean {
         // read the space's own serve condition, refused at the generation it targets
-        const served = installed.conditions["serve"];
+        const served = installed.conditions[SERVE_CONDITION];
         if (served === undefined || served.observedGeneration !== installed.generation) {
             return false;
         }
@@ -839,7 +842,7 @@ export const Installation = {
     /** Describe what a space serves of an installation as its reason, its own once served. */
     served(installed: Installation, outcome: Serving | undefined): Observation {
         // read the space's own serve condition
-        const served = installed.conditions["serve"];
+        const served = installed.conditions[SERVE_CONDITION];
 
         // report why the space serves none of it, waiting on its types or refused
         if (outcome !== undefined && "reason" in outcome) {
