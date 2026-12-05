@@ -138,7 +138,7 @@ test("place a new space", async () => {
     });
 });
 
-test("place a space once admitted", async () => {
+test("place a space once hosted", async () => {
     // take every account's tenancy of the region's shared machine away
     await using fixture = await TestAccount.open();
     const person = await fixture.signIn("person@example.com");
@@ -156,7 +156,7 @@ test("place a space once admitted", async () => {
     await fixture.simulation.idle();
     const unplaced = await placements(fixture, person);
 
-    // admit every account to the shared machine again, and let the controller place the space
+    // host every account on the shared machine again, and let the controller place the space
     await fixture.database.transaction(async (transaction) => {
         await transaction.insert(accessRelationship).values(tenancies);
     });

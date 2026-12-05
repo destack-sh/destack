@@ -38,7 +38,7 @@ export function implementSpace(
             {
                 // TODO #Performance: select only pending spaces, once space keeps its machine as Kubernetes' spec.nodeName
                 name: "place",
-                // place a live space without a placement once a machine admits its account
+                // place a live space without a placement once a machine hosts its account
                 when: { deletedAt: { isNull: true } },
                 reads: [
                     // place again once a managed machine of the account's region comes or changes
@@ -54,7 +54,7 @@ export function implementSpace(
                         ],
                         on: { scope: "id" },
                     },
-                    // place again once a machine admits a tenant
+                    // place again once a machine hosts a tenant
                     {
                         table: accessRelationship,
                         where: { relation: "tenant", objectType: machine.typeReference.type },
@@ -162,7 +162,7 @@ async function update(
     return updated;
 }
 
-/** Read the machine a new space of an account runs on, none while no machine admits it. */
+/** Read the machine a new space of an account runs on, none while no machine hosts it. */
 async function pickMachine(
     reader: Pick<Snapshot, "read">,
     crypto: DigestCrypto,

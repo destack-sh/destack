@@ -7,7 +7,8 @@ import type { UniverseOrigin } from "../address/address.ts";
 import { key, Key } from "../object/key.ts";
 import { machine, Machine } from "../object/machine.ts";
 import { Region, region } from "../object/region.ts";
-import { Account } from "../object/account.ts";
+import { account, Account } from "../object/account.ts";
+import { StoreRelationship } from "./relationship.ts";
 import type {} from "@destack/package/import-meta";
 import { AccountError } from "../error/error.ts";
 
@@ -31,6 +32,7 @@ export function implementMachine(universe: UniverseOrigin): typeof machine {
             disable: (call) => transition(call, "disabled"),
             rate: (call) => call.update({ rates: call.input.rates }),
             rename,
+            host,
         },
     });
 }
@@ -61,7 +63,7 @@ async function enroll(
     // create the machine with its first key under the first free variant of its name
     const name = await Machine.uniqueName(context, context.scope, input.name);
     const row = await next(context.with({ input: { ...input, name, lastSeenAt: context.now } }));
-    await provision(context, row, input.publicKey);
+    await enrollKey(context, row, input.publicKey);
 
     return row;
 }
@@ -73,7 +75,7 @@ async function declare(
 ): Promise<ResultOf<typeof machine, "declare">> {
     // create the machine with its key and its endpoint at its origin
     const row = await next();
-    await provision(context, row, context.input.publicKey);
+    await enrollKey(context, row, context.input.publicKey);
     await Endpoint.upsert(context, row.id, {
         url: context.input.origin,
         relay: null,
@@ -159,8 +161,24 @@ async function rename(
     return context.update({ name: context.input.name });
 }
 
-/** Provision a new machine's first key. */
-async function provision(
+/** Host an account on the machine: relate it as a tenant, once. */
+async function host(
+    context: MethodContextOf<typeof machine, "host">,
+): Promise<ResultOf<typeof machine, "host">> {
+    // relate the account as a tenant of the machine, unless it is one
+    const { target } = context;
+    const tenant = await Account.of(context, context.input.account);
+    await StoreRelationship.touch(context, {
+        object: machine.reference(target.scope, target.id),
+        relation: "tenant",
+        subject: account.reference(tenant.scope, tenant.id),
+    });
+
+    return target;
+}
+
+/** Enroll a new machine's first key. */
+async function enrollKey(
     context: MethodContext,
     created: SelectRecord<typeof machine.table>,
     publicKey: PublicKey,

@@ -99,10 +99,10 @@ export const Placement = Object.assign(PlacementSchema, {
         }));
     },
 
-    /** List the machines an account's spaces may be placed on: its region's that admit it. */
-    async candidates(
+    /** List the machines that host an account as a tenant, directly or as every account. */
+    async hosts(
         reader: Pick<Snapshot, "read">,
-        tenant: Pick<SelectRecord<typeof account.table>, "id" | "scope" | "region">,
+        tenant: Pick<SelectRecord<typeof account.table>, "id" | "scope">,
     ): Promise<SelectRecord<typeof machine.table>["id"][]> {
         // read the machines relating the account or every account as a tenant
         const tenancies = await reader.read(accessRelationship).findMany({
@@ -116,10 +116,18 @@ export const Placement = Object.assign(PlacementSchema, {
             },
         });
 
-        // keep the standing ones in the region
+        return tenancies.map((row) => machine.identifier(row.object.id));
+    },
+
+    /** List the machines an account's spaces may be placed on: its region's that host it. */
+    async candidates(
+        reader: Pick<Snapshot, "read">,
+        tenant: Pick<SelectRecord<typeof account.table>, "id" | "scope" | "region">,
+    ): Promise<SelectRecord<typeof machine.table>["id"][]> {
+        // filter the hosts to the standing ones in the region
         const candidates = await reader.read(machine.table).findMany({
             where: {
-                id: { in: tenancies.map((row) => machine.identifier(row.object.id)) },
+                id: { in: await Placement.hosts(reader, tenant) },
                 region: { id: tenant.region.id },
                 status: "enabled",
                 deletedAt: { isNull: true },
@@ -141,7 +149,7 @@ export const Placement = Object.assign(PlacementSchema, {
         const isStanding =
             found !== undefined && found.deletedAt === null && found.status !== "disabled";
 
-        // allow a machine of the account, or one in its region hosting it
+        // allow a machine of the account, one in its region hosting it, or a self-hosted one hosting it
         const isAccountMachine = isStanding && found.scope === row.scope;
         const owner = present(
             await reader.read(account.table).findFirst({ where: { id: row.scope } }),
@@ -149,7 +157,11 @@ export const Placement = Object.assign(PlacementSchema, {
         );
         const isCandidate =
             isStanding && (await Placement.candidates(reader, owner)).includes(target);
-        if (!isAccountMachine && !isCandidate) {
+        const isSelfHost =
+            isStanding &&
+            found.kind === "self" &&
+            (await Placement.hosts(reader, owner)).includes(target);
+        if (!isAccountMachine && !isCandidate && !isSelfHost) {
             throw AccountError.of(
                 "MACHINE_INVALID",
                 `machine '${target}' is invalid: not a standing machine of the space's account or one hosting it`,

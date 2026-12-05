@@ -1352,7 +1352,7 @@ export class TestAccount implements AsyncDisposable {
 
     /** Start the identity of the platform's home as the machine serving it. */
     async #serveHome(): Promise<void> {
-        // let the scheduler place the home once the pool admits its account
+        // let the scheduler place the home once the pool hosts its account
         await this.simulation.idle();
 
         // start the home's identity as the machine it runs on

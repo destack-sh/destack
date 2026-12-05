@@ -294,7 +294,7 @@ export class Platform {
             await this.#mutate(calls);
         }
 
-        // admit every account as a tenant of the shared pool
+        // host every account as a tenant of the shared pool
         await this.#authorize(scope, now, async (authorization) => {
             for (const entry of machines) {
                 await Relationship.touch(

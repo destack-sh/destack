@@ -199,7 +199,7 @@ export const machine = defineObject(
                 // the people of other accounts who operate and observe the machine
                 operator: { subjects: [account.members("member")], grantedBy: "share" },
                 // the accounts whose spaces and steps the machine hosts, every account for a shared pool
-                tenant: { subjects: [account.policy, account.all()], grantedBy: "share" },
+                tenant: { subjects: [account.policy, account.all()], grantedBy: "host" },
                 self: { subjects: [principal.machine], grantedBy: null },
                 // NOTE #Security: every machine verifies every machine's keys, to check its peers in moves
                 peers: { subjects: [principal.machine.all()] },
@@ -221,11 +221,11 @@ export const machine = defineObject(
                 enroll: none(),
                 rotate: relation("self"),
                 rename: relation("self"),
-                // let the machine or its account's managers record its spaces
-                provision: union(relation("self"), through("account", "manage")),
                 operate: union(relation("operator"), relation("self")),
-                // let the accounts it admits place their spaces and steps on it
-                host: relation("tenant"),
+                // let the accounts it hosts place their spaces and steps on it
+                place: relation("tenant"),
+                // NOTE #Security: let a machine host any account, as it hosts each person signing in on it
+                host: union(relation("self"), through("account", "manage")),
                 // let the machine record its own endpoint and tunnel
                 record: relation("self"),
                 relay: relation("self"),
@@ -246,7 +246,7 @@ export const machine = defineObject(
                 revoke: relation("self"),
                 update: none(),
                 leave: none(),
-                // let the account's managers share the machine with operators and tenants
+                // let the account's managers share the machine with operators
                 share: through("account", "manage"),
                 declare: none(),
                 rate: none(),
@@ -320,8 +320,15 @@ export const machine = defineObject(
                 host: MachinePlatform.nullable(),
             }),
         }),
-        /** Record the machine's local and sandbox spaces. */
-        provision: method.update("provision", { fields: ["local", "sandbox"] }),
+        /** Host an account: let it place its spaces on the machine. */
+        host: method.mutation({
+            title: t.context("action")`Host`,
+            permission: "host",
+            input: schema.object({
+                /** The account to host. */
+                account: schema.identifier("account"),
+            }),
+        }),
         rename: method.mutation({
             title: t.context("action")`Rename`,
             permission: "rename",
