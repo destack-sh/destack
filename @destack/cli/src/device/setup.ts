@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { MACHINE_ENTRY, Application } from "@destack/desktop/workload";
+import { Application } from "@destack/desktop/workload";
 import { Autostart } from "@destack/machine/computer";
 import { MachineProcess, UniverseHome } from "@destack/machine/process";
 import { Release } from "@destack/update/release";
@@ -384,7 +384,7 @@ export class Setup {
 
     /** Start the machine from an executable, reusing a running one. */
     async start(executable: string, isStandalone: boolean): Promise<void> {
-        await this.machine.start(MACHINE_ENTRY, executable, isStandalone);
+        await this.machine.start(this.environment.process.script, executable, isStandalone);
     }
 
     /** Stop the running machine, reporting whether one ran. */

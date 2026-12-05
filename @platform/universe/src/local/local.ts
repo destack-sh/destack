@@ -39,7 +39,7 @@ import { BuildLayer } from "@destack/package/manifest";
 import { type Identifier, present, schema } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { BunUniverse } from "@destack/universe/bun";
-import { Profile } from "@destack/update/release";
+import { Profile, Release } from "@destack/update/release";
 import {
     CHECKOUT,
     PlatformBuild,
@@ -862,7 +862,7 @@ export class LocalUniverse {
 
     /** Start this computer's machine on loopback against the universe, until it answers. */
     async #startMachine(): Promise<LocalProcess> {
-        // run the checkout's machine entry against the universe, printing its lines
+        // run the checkout's program as its machine against the universe, printing its lines
         const { environment, home } = this;
         const inherited = INHERITED.flatMap((variable) => {
             const value = environment.process.variables[variable];
@@ -878,9 +878,10 @@ export class LocalUniverse {
                     "--preload",
                     fileURLToPath(import.meta.resolve("@destack/package/bun/preload")),
                     "--no-env-file",
-                    join(CHECKOUT, "@destack/desktop/src/machine.ts"),
+                    join(CHECKOUT, "@destack/cli/src/main.ts"),
+                    ...Release.arguments("machine"),
                 ],
-                directory: join(CHECKOUT, "@destack/desktop"),
+                directory: join(CHECKOUT, "@destack/cli"),
                 variables: {
                     ...Object.fromEntries(inherited),
                     ...this.variables,
