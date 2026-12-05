@@ -657,13 +657,13 @@ test("serve around failing installations", async () => {
     expect({
         status: settled.status,
         reason: settled.reason,
-        serving: installed.reason,
+        serving: installed.conditions["serve"]?.reason,
         reported: (await restarted.refused()).attributes["exception.message"],
         answered: [answered.status, answered.headers.get("retry-after")],
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
         status: "up",
-        reason: `every installation serves its revision but regional (StartFailed: ${installed.message})`,
+        reason: `every installation serves its revision but regional (StartFailed: ${installed.conditions["serve"]?.message})`,
         serving: "StartFailed",
         reported: "installation 'regional' serves nothing: its server did not start",
         answered: [503, "1"],

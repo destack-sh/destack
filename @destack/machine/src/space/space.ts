@@ -3045,11 +3045,18 @@ export class Space {
 
             return ["starting", `installation ${installed} does not serve its revision yet${why}`];
         }
-        // serve the rest, listing each installation the space fails to serve
+        // serve the rest, listing each installation the space fails to serve with its serve condition
         else {
             const failed = rows
                 .filter((row) => Installation.isRefused(row))
-                .map((row) => `${row.name} (${row.reason}: ${row.message})`);
+                .map((row) => {
+                    const served = present(
+                        row.conditions["serve"],
+                        "a refused installation's serving",
+                    );
+
+                    return `${row.name} (${served.reason}: ${served.message})`;
+                });
 
             return [
                 "up",
