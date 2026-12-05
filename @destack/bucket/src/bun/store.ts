@@ -9,7 +9,9 @@ import {
     type Random,
 } from "@destack/environment";
 import { BlobPack, type BlobBody, type BlobPlacement, type BlobStorage } from "@destack/resource";
+import type {} from "@destack/package/import-meta";
 import { Digest, Uuid } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import { BucketError } from "../error/index.ts";
 import { createDurably, syncDirectory } from "./directory.ts";
 
@@ -19,8 +21,8 @@ const READ_BYTES = 64 * 1024;
 /** The bytes a write gathers before writing them: 1 MiB, a few writes per pack of small files. */
 const WRITE_BYTES = 1024 * 1024;
 
-/** The files a blob store keeps its blobs in, and the randomness naming its writes. */
-export type BlobEnvironment = Pick<Environment<"files">, "files" | "random">;
+/** The files of a blob store, the randomness naming its writes, and its telemetry. */
+export type BlobEnvironment = Pick<Environment<"files">, "files" | "random" | "telemetry">;
 
 /** How a blob store syncs its writes, as SQLite's `synchronous`: fully, or off for a cache. */
 export type BlobSynchronous = "full" | "off";
@@ -55,7 +57,13 @@ export class LocalBlobStorage implements BlobStorage {
         environment: BlobEnvironment,
         options: { readonly synchronous: BlobSynchronous },
     ): Promise<LocalBlobStorage> {
-        await createDurably(directory, environment.files);
+        // create the directory durably in its span
+        const attributes = { "destack.blob.synchronous": options.synchronous };
+        await TelemetryScope.of(import.meta.destack.package, environment.telemetry).span(
+            "destack.blob.open",
+            attributes,
+            () => createDurably(directory, environment.files),
+        );
 
         return new LocalBlobStorage(directory, environment, options);
     }
