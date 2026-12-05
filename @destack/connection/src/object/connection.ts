@@ -187,6 +187,9 @@ export const AUTHORIZED: Authorized = { reason: null, message: "" };
 /** The authorization of a disconnected connection. */
 export const DISCONNECTED: Authorized = { reason: "Disconnected", message: "disconnected" };
 
+/** The condition its refresh controller reports, which judges a connection's authorization. */
+export const REFRESH_CONDITION = "refresh";
+
 /** One external account's credential, the resource of the connection kind, leased to calls. */
 export const connection = defineObject(
     {
@@ -329,26 +332,25 @@ export const Connection = {
     },
 
     /** Read why a connection is not authorized, null once it is, absent before judged. */
-    authorized(
-        row: Pick<Connection, "reason" | "observedGeneration">,
-    ): AuthorizedReason | null | undefined {
-        // wait for the first judgment
-        if (row.observedGeneration === 0) {
+    authorized(row: Pick<Connection, "conditions">): AuthorizedReason | null | undefined {
+        // wait for the refresh controller's first judgment
+        const judged = row.conditions[REFRESH_CONDITION];
+        if (judged === undefined) {
             return undefined;
         }
         // read no reason as authorized
-        else if (row.reason === null) {
+        else if (judged.reason === null) {
             return null;
         }
         // read why it is not
         else {
-            return AuthorizedReason.parse(row.reason);
+            return AuthorizedReason.parse(judged.reason);
         }
     },
 
     /** Report whether a connection leases: authorized, or failing to refresh a live token. */
     isLeasable(
-        row: Pick<Connection, "reason" | "observedGeneration" | "storedAt" | "expiresAt">,
+        row: Pick<Connection, "conditions" | "storedAt" | "expiresAt">,
         now: number,
     ): boolean {
         const reason = Connection.authorized(row);
@@ -359,7 +361,7 @@ export const Connection = {
 
     /** Read the installation an authorized connection holds of an integration, null otherwise. */
     installation(
-        row: Pick<Connection, "protocol" | "reason" | "observedGeneration" | "subject">,
+        row: Pick<Connection, "protocol" | "conditions" | "subject">,
         integrated: { readonly clientId: string } | undefined,
         clientId: string,
     ): string | null {

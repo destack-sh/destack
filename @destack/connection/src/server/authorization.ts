@@ -1,6 +1,11 @@
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
-import { type MethodContextOf, type ObjectReconciliation, type ResultOf } from "@destack/object";
+import {
+    type MethodContextOf,
+    type ObjectReconciliation,
+    Observation,
+    type ResultOf,
+} from "@destack/object";
 import { Duration, present, schema } from "@destack/schema";
 import type { Token } from "../credential/credential.ts";
 import type { FamilyFailure } from "@destack/error";
@@ -16,6 +21,7 @@ import {
     AUTHORIZED,
     type Connection,
     connection,
+    REFRESH_CONDITION,
 } from "../object/connection.ts";
 import { Pkce } from "@destack/access/token";
 import { DEVICE_CODE } from "../oauth/server.ts";
@@ -155,18 +161,22 @@ export class ConnectionAuthorization {
             authorizationRequest.call("delete", { id: grant.request }),
         ]);
 
-        // record the grant
-        return context.updateStatus({
-            // store when the credential was granted
+        // record the grant, and when the credential was granted
+        const fields = {
             ...(grant.subject === undefined
                 ? { storedAt: context.now }
                 : { subject: grant.subject }),
             failures: 0,
             granted: grant.scopes,
             expiresAt: grant.expiresAt ?? null,
-            ...AUTHORIZED,
-            observedGeneration: target.generation,
-        });
+        };
+
+        // judge it authorized as the refresh controller, which owns its authorization
+        const [observed] = await context.mutate(context.self, [
+            Observation.call(connection, target, { ...AUTHORIZED, fields }, REFRESH_CONDITION),
+        ]);
+
+        return observed;
     }
 
     /** Poll a device authorization once (RFC 8628 3.4), returning its next poll or null. */

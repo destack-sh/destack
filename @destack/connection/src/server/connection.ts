@@ -18,6 +18,7 @@ import {
     type AuthorizedReason,
     type ConnectionLease,
     DISCONNECTED,
+    REFRESH_CONDITION,
 } from "../object/connection.ts";
 import { EGRESS_PROVIDER } from "@destack/resource";
 import {
@@ -149,12 +150,18 @@ async function lease(
 async function disconnect(
     context: MethodContextOf<typeof connection, "disconnect">,
 ): Promise<ResultOf<typeof connection, "disconnect">> {
-    return context.updateStatus({
-        expiresAt: null,
-        renewAt: context.now,
-        ...DISCONNECTED,
-        observedGeneration: context.target.generation,
-    });
+    // judge it disconnected as the refresh controller, which owns its authorization
+    const fields = { expiresAt: null, renewAt: context.now };
+    const [observed] = await context.mutate(context.self, [
+        Observation.call(
+            connection,
+            context.target,
+            { ...DISCONNECTED, fields },
+            REFRESH_CONDITION,
+        ),
+    ]);
+
+    return observed;
 }
 
 /** Revoke a connection's tokens at their server or uninstall its integration, then destroy them. */
@@ -206,10 +213,11 @@ async function reconcile(
     }
     // act on a live one, its authorization judged again at each generation, and record when it is next due
     else {
-        if (current.observedGeneration > 0 && current.observedGeneration < current.generation) {
-            const { reason, message } = current;
+        const judged = current.conditions[REFRESH_CONDITION];
+        if (judged !== undefined && judged.observedGeneration < current.generation) {
+            const { reason, message } = judged;
             await reconciliation.mutate([
-                Observation.call(connection, current, { reason, message }, "refresh"),
+                Observation.call(connection, current, { reason, message }, REFRESH_CONDITION),
             ]);
         }
         const renewAt = await advance(reconciliation, current, tokens, authorization);
@@ -286,7 +294,7 @@ async function schedule(
 
     // observe the due time at the connection's revision
     await reconciliation.mutate([
-        Observation.call(connection, current, { fields: { renewAt } }, "refresh"),
+        Observation.call(connection, current, { fields: { renewAt } }, REFRESH_CONDITION),
     ]);
 }
 
