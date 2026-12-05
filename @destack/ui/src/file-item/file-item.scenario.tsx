@@ -59,6 +59,7 @@ const SENDING = {
     loaded: 64,
     size: 100,
     watch: () => () => {},
+    cancel: () => {},
 } as const;
 
 /** An upload a person paused. */

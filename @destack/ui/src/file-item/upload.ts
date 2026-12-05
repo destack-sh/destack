@@ -2,7 +2,10 @@ import type { Upload, UploadReason, UploadStatus } from "@destack/object/client"
 import { type Accessor, createEffect, createSignal } from "@destack/view";
 
 /** An upload as a file follows it. */
-export type FollowedUpload = Pick<Upload, "status" | "reason" | "loaded" | "size" | "watch">;
+export type FollowedUpload = Pick<
+    Upload,
+    "status" | "reason" | "loaded" | "size" | "watch" | "cancel"
+>;
 
 /** How far a file on its way is. */
 export interface UploadProgress {

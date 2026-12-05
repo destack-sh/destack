@@ -76,17 +76,18 @@ const styles = style.create({
         cursor: "pointer",
         boxShadow: {
             default: null,
+            // ring a chosen swatch in its own color
             ":is([aria-selected=true])": {
-                default: `0 0 0 ${stroke.ring} ${color.background}, 0 0 0 calc(${stroke.ring} * 2) ${color.ring}`,
+                default: `0 0 0 ${stroke.ring} ${color.background}, 0 0 0 calc(${stroke.ring} * 2) currentColor`,
                 [media.forcedColors]: `0 0 0 ${stroke.ring} Canvas, 0 0 0 calc(${stroke.ring} * 2) Highlight`,
             },
         },
     },
 });
 
-/** The solid fill of a swatch. */
+/** The solid fill of a swatch, which its ring takes as the current color. */
 const fills = style.create({
-    fill: (fill: string) => ({ backgroundColor: fill }),
+    fill: (fill: string) => ({ color: fill, backgroundColor: fill }),
 });
 
 /** Report whether a swatch stands for a hue of the theme. */

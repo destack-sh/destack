@@ -65,6 +65,7 @@
         "./floating-panel": "./src/floating-panel/index.ts",
         "./focus": "./src/focus/index.ts",
         "./glyph": "./src/glyph/index.ts",
+        "./glyph-picker": "./src/glyph-picker/index.ts",
         "./grid-list": "./src/grid-list/index.ts",
         "./header": "./src/header/index.ts",
         "./highlight": "./src/highlight/index.ts",

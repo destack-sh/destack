@@ -34,6 +34,7 @@ function testUpload() {
         loaded: number;
         readonly size: number;
         readonly watch: (listener: () => void) => () => void;
+        readonly cancel: () => void;
     } = {
         status: "sending",
         reason: undefined,
@@ -44,6 +45,7 @@ function testUpload() {
 
             return () => void listeners.delete(listener);
         },
+        cancel: () => undefined,
     };
     const move = (status: UploadStatus, loaded: number) => {
         Object.assign(upload, { status, loaded });

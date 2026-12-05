@@ -1,0 +1,140 @@
+import { t } from "@destack/locale";
+import { defineScenario } from "@destack/scenario";
+import type { Hue } from "@destack/style";
+import { createSignal, type JSX } from "@destack/view";
+import {
+    EmojiPickerCategories,
+    EmojiPickerContent,
+    EmojiPickerSearch,
+    EmojiPickerSkinToneSelector,
+} from "../emoji-picker/index.ts";
+import type { GlyphValue } from "../glyph/index.ts";
+import { IconPickerCategories, IconPickerContent, IconPickerSearch } from "../icon-picker/index.ts";
+import { Popover } from "../popover/index.ts";
+import { Tabs, TabsContent, TabsList, TabsTitle, TabsTrigger } from "../tabs/index.ts";
+import {
+    GlyphPicker,
+    GlyphPickerColor,
+    GlyphPickerColorContent,
+    GlyphPickerColorTrigger,
+    GlyphPickerContent,
+    GlyphPickerEmojis,
+    GlyphPickerHeader,
+    GlyphPickerIcons,
+    GlyphPickerRemove,
+    GlyphPickerSearch,
+    GlyphPickerTrigger,
+    GlyphPickerUpload,
+} from "./glyph-picker.tsx";
+import type { FollowedUpload } from "../file-item/index.ts";
+
+/** A project's rocket in orange, its picker open. */
+export const glyphPickerProject = defineScenario({
+    of: GlyphPicker,
+    name: "project",
+    description: t`A project's rocket in orange, its picker open on the icons.`,
+    render: () => {
+        // keep the glyph and color as the person picks them, taking images at once
+        const [glyph, setGlyph] = createSignal<GlyphValue | undefined>({ icon: "rocket" });
+        const [hue, setHue] = createSignal<Hue>("orange");
+        const send = (file: File): FollowedUpload => {
+            // take the image at once, as a store nearby does
+            setGlyph({ source: URL.createObjectURL(file) });
+
+            return {
+                status: "done",
+                reason: undefined,
+                loaded: file.size,
+                size: file.size,
+                watch: () => () => undefined,
+                cancel: () => undefined,
+            };
+        };
+
+        return (
+            <GlyphPicker
+                glyph={glyph()}
+                color={hue()}
+                onGlyphChange={setGlyph}
+                onColorChange={setHue}
+                onImage={send}
+            >
+                <Popover defaultOpen>
+                    <GlyphPickerTrigger />
+                    <GlyphPickerContent>
+                        <Tabs defaultValue="icons" activationMode="manual">
+                            <GlyphPickerHeader>
+                                <TabsList variant="line" aria-label="Icon">
+                                    <TabsTrigger value="emoji">
+                                        <TabsTitle>Emoji</TabsTitle>
+                                    </TabsTrigger>
+                                    <TabsTrigger value="icons">
+                                        <TabsTitle>Icons</TabsTitle>
+                                    </TabsTrigger>
+                                    <TabsTrigger value="upload">
+                                        <TabsTitle>Upload</TabsTitle>
+                                    </TabsTrigger>
+                                </TabsList>
+                                <GlyphPickerRemove />
+                            </GlyphPickerHeader>
+                            <TabsContent value="emoji">
+                                <Emojis />
+                            </TabsContent>
+                            <TabsContent value="icons">
+                                <GlyphPickerIcons>
+                                    <GlyphPickerSearch>
+                                        <IconPickerSearch autofocus />
+                                        <GlyphPickerColor>
+                                            <GlyphPickerColorTrigger />
+                                            <GlyphPickerColorContent />
+                                        </GlyphPickerColor>
+                                    </GlyphPickerSearch>
+                                    <IconPickerContent />
+                                    <IconPickerCategories />
+                                </GlyphPickerIcons>
+                            </TabsContent>
+                            <TabsContent value="upload">
+                                <GlyphPickerUpload limits={{ accept: ["image/*"] }} />
+                            </TabsContent>
+                        </Tabs>
+                    </GlyphPickerContent>
+                </Popover>
+            </GlyphPicker>
+        );
+    },
+});
+
+/** A page's emoji, picked from the emoji alone. */
+export const glyphPickerPage = defineScenario({
+    of: GlyphPicker,
+    name: "page",
+    description: t`A page without an icon, its picker offering the emoji alone.`,
+    render: () => {
+        const [glyph, setGlyph] = createSignal<GlyphValue | undefined>();
+
+        return (
+            <GlyphPicker glyph={glyph()} onGlyphChange={setGlyph}>
+                <Popover>
+                    <GlyphPickerTrigger />
+                    <GlyphPickerContent>
+                        <Emojis />
+                    </GlyphPickerContent>
+                </Popover>
+            </GlyphPicker>
+        );
+    },
+});
+
+/** Render the emoji with their search, skin tone and categories. */
+function Emojis(): JSX.Element {
+    return (
+        <GlyphPickerEmojis>
+            <GlyphPickerSearch>
+                <EmojiPickerSearch autofocus />
+                <EmojiPickerSkinToneSelector />
+            </GlyphPickerSearch>
+            <EmojiPickerContent />
+            <EmojiPickerCategories />
+        </GlyphPickerEmojis>
+    );
+}
