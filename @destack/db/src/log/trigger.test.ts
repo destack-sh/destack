@@ -3,19 +3,22 @@ import { expect, testOn } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { declareState } from "../migration/state.ts";
 import { changeTables } from "./test/fixture.ts";
-import { logTriggers, logVersion } from "./trigger.ts";
+import { createLog, logTriggers, logVersion } from "./trigger.ts";
 
 /** Run once, as the test generates both dialects. */
 const onSqlite = testOn("sqlite");
 
-onSqlite("raise the trigger version with every change of the trigger SQL", async () => {
-    // digest the change triggers of the fixture tables in each dialect
+onSqlite("raise the log version with every change of the log SQL", async () => {
+    // digest the log and the change triggers of the fixture tables in each dialect
     const { crypto } = testSimulation().environment("test");
     const pinned = await Promise.all(
         (["sqlite", "postgresql"] as const).map(async (dialect) => {
-            const statements = declareState(changeTables, dialect).flatMap((state) =>
-                logTriggers.install(state, dialect),
-            );
+            const statements = [
+                ...createLog(dialect),
+                ...declareState(changeTables, dialect).flatMap((state) =>
+                    logTriggers.install(state, dialect),
+                ),
+            ];
 
             return {
                 dialect,
@@ -25,17 +28,17 @@ onSqlite("raise the trigger version with every change of the trigger SQL", async
         }),
     );
 
-    // pin each digest beside its version: existing files take changed triggers only once the version rises
+    // pin each digest beside its version: existing databases take a changed log only once the version rises
     expect(pinned).toEqual([
         {
             dialect: "sqlite",
             version: 2,
-            digest: "577ce673631c3b58d06212ed9b9ab111258f41989613072518b7c52fc85cee14",
+            digest: "fb982c3fb9f04f349239123eda7f6fde533a0f75b696a0173a5243b4ecedfe48",
         },
         {
             dialect: "postgresql",
-            version: 1,
-            digest: "97c383be013476866ef0728b194f551aebaaf5caaf25652cce66b177c370f2ab",
+            version: 2,
+            digest: "2950df1cf7e1cb925ab86976760100eb9f59187caa5e26fcb90fb99b5707368c",
         },
     ]);
 });

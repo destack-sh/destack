@@ -12,7 +12,7 @@ export function createLog(dialect: Dialect, namespace?: string): readonly string
     return LOGS[dialect].create(namespace);
 }
 
-/** Read the version of a dialect's change triggers. */
+/** Read the version of a dialect's log and change triggers. */
 export function logVersion(dialect: Dialect): number {
     return LOGS[dialect].version;
 }

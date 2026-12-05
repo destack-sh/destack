@@ -53,7 +53,7 @@ export const TableState = schema.object({
     isReplicated: schema.literal(true).exactOptional(),
     /** The columns the change triggers record, absent for unlogged tables. */
     log: ChangeDescription.exactOptional(),
-    /** The version of the log's change triggers, absent for ones from before versions. */
+    /** The version of the log and its change triggers, absent for ones from before versions. */
     logVersion: schema.number().exactOptional(),
     /** The table's multikey indexes. */
     multikeyIndexes: schema.array(MultikeyIndexDescription).exactOptional(),

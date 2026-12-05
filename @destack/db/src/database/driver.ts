@@ -195,7 +195,7 @@ export class DatabaseDriver {
             written,
             UNSCRIPTED,
             statement,
-            () => undefined,
+            async () => undefined,
             changed,
         );
     }
@@ -206,7 +206,7 @@ export class DatabaseDriver {
         tables: ReadonlySet<string>,
         scripted: ReadonlySet<string>,
         statement: DriverStatement,
-        sequence: () => number | undefined = () => undefined,
+        sequence: () => Promise<number | undefined> = async () => undefined,
         changed: (value: Value) => number = () => 1,
     ): Promise<Value> {
         // record the tables in the enclosing transaction
@@ -232,7 +232,7 @@ export class DatabaseDriver {
 
         // announce a commit that changed rows
         if (tables.size > 0 && changed(result) > 0) {
-            this.state.commits.notify(tables, scripted, sequence());
+            this.state.commits.notify(tables, scripted, await sequence());
         }
 
         return result;

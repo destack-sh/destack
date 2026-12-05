@@ -1008,12 +1008,11 @@ test("cache the log position", async () => {
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     const afterNote = await counted();
 
-    // know the position from the watch, a SQLite commit raising it and a PostgreSQL one read again
-    const read = TestDatabase.target() === "postgresql" ? 1 : 0;
+    // know the position from the watch, which an own commit following it raises
     expect({ warm, afterLease, afterNote }).toEqual({
         warm: { sequence: 0, statements: 0 },
         afterLease: { sequence: 0, statements: 0 },
-        afterNote: { sequence: 1, statements: read },
+        afterNote: { sequence: 1, statements: 0 },
     });
 });
 

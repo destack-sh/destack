@@ -1035,7 +1035,7 @@ test("batch inserts updates and deletes", async () => {
     // write the shifted slugs and real nulls, with a statement per group of rows, a sole SQLite writer knowing its head
     const statements =
         TestDatabase.target() === "postgresql"
-            ? { inserting: 4, updating: 5, deleting: 4 }
+            ? { inserting: 4, updating: 4, deleting: 3 }
             : { inserting: 3, updating: 3, deleting: 2 };
     const rows = await database.select().from(entry).orderBy(asc(entry.id));
     const cleared = await database.all(
