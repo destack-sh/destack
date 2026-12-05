@@ -37,6 +37,9 @@ const ExportResponse = schema.looseObject({
 /** The attribute an exception record keeps its symbolicated frames in, as JSON. */
 export const FRAMES_ATTRIBUTE = "destack.exception.frames";
 
+/** The largest OTLP/JSON export taken, the OpenTelemetry Collector's default of 20 MiB. */
+export const OTLP_EXPORT_BYTES = 20 * 1024 * 1024;
+
 /** The OTLP signals, named as their HTTP paths name them. */
 export type OtlpSignal = "traces" | "logs" | "metrics";
 
