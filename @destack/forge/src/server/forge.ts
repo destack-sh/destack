@@ -2,6 +2,8 @@ import { Caller, principal } from "@destack/access";
 import { BuildStore } from "@destack/build/store";
 import type { BuildLayer } from "@destack/package/manifest";
 import type { Environment } from "@destack/environment";
+import { TelemetryScope } from "@destack/telemetry";
+import type {} from "@destack/package/import-meta";
 import { inArray, TABLE, type SelectRecord } from "@destack/db";
 import { type BlobStore, type Snapshot, Transaction } from "@destack/db/database";
 import { Lease } from "@destack/resource";
@@ -455,19 +457,22 @@ export class Forge {
         // read the distribution's releases at once
         const { store } = this;
         const { environment } = this.#options;
+        const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         const entries = await Promise.all(
             this.#options.distribution.releases.map(async (image) => {
                 // read the release's name and version, npm seeing source as a prerelease
                 const opened = await store.image(image);
                 const { name, version } = (await store.get(opened.root)).package;
 
-                // pack it on its first ask, once
+                // pack it on its first ask, once, in its span
                 let packing: Promise<Builtin> | undefined;
+                const named = { "destack.package.name": name };
                 const pack = () => {
-                    packing ??= NpmTarball.pack(store, image, environment).then((packed) => ({
-                        version,
-                        packed,
-                    }));
+                    packing ??= scope
+                        .span("destack.npm.pack", named, () =>
+                            NpmTarball.pack(store, image, environment),
+                        )
+                        .then((packed) => ({ version, packed }));
 
                     return packing;
                 };
