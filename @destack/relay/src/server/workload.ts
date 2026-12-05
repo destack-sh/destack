@@ -202,7 +202,15 @@ async function openReplica(
     // follow the rows from the universe as the machine hosting the relay
     return new ObjectStore({
         blobs: new MemoryBlobStorage(context.environment.crypto),
-        servers: [implementPackage(relayPackage, { shapes, mounts: { tunnels, names } })],
+        servers: [
+            {
+                kind: "local",
+                implementation: implementPackage(relayPackage, {
+                    shapes,
+                    mounts: { tunnels, names },
+                }),
+            },
+        ],
         chain: async () => undefined,
         principal: host.principal,
         publisher: host.publisher,
