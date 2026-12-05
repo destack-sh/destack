@@ -1,4 +1,4 @@
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
 import {
     defineTable,
     index,
@@ -24,6 +24,9 @@ import { qualify } from "../table/namespace.ts";
 import { mergeStates } from "./merge.ts";
 import { applyPlan } from "./apply.ts";
 import { TestDatabase } from "../test/database.ts";
+import { post, remark } from "../dependent/test/fixture.ts";
+import { revision } from "../log/test/fixture.ts";
+import { placed } from "../sql/index.ts";
 import { DATABASE_MANAGER, declareState, STAMP, STATE } from "./state.ts";
 import type { TablePlan } from "./plan.ts";
 import { Expression } from "../expression/expression.ts";
@@ -33,6 +36,12 @@ import type { DatabaseConnection } from "../database/connection.ts";
 
 /** This package's current release, which the tables migrating to the next release start from. */
 const CURRENT_RELEASE = { package: { ...import.meta.destack.package, version: "2026.10.0" } };
+
+/** Test against SQLite alone, as the test reads its schema table. */
+const onSqlite = testOn("sqlite");
+
+/** Test against PostgreSQL alone, as the test reads its catalog. */
+const onPostgresql = testOn("postgresql");
 
 /** Folders with documents, as first released. */
 const folderOne = defineTable(
@@ -52,6 +61,17 @@ const folderTwo = defineTable(
         id: text("id").primaryKey(),
     },
     {},
+    CURRENT_RELEASE,
+);
+
+/** Notes searched by their title. */
+const searchedNote = defineTable(
+    "searched_note",
+    {
+        id: text("id").primaryKey(),
+        title: text("title").notNull(),
+    },
+    { log: {}, fullText: ["title"] },
     CURRENT_RELEASE,
 );
 
@@ -652,6 +672,41 @@ test("keep tables a manager leaves", async () => {
         purged: [taskOne[TABLE].package.id],
     });
     expect(review(purged)).toEqual([`destructive delete table/${table(taskOne)}: drop table`]);
+});
+
+test("forget the tables a plan drops", async () => {
+    // apply the posts with their dependent remarks and the searched notes of one manager
+    const database = await open([]);
+    const tables = [remark, post, searchedNote];
+    await database.migrate(tables, { manager: "files" });
+    const names = new Set(tables.map((each) => each[TABLE].sqlName));
+    const declared = () => {
+        const { state } = database;
+        const ours = (name: string) => names.has(name);
+
+        return {
+            tables: [...state.declared.keys()].filter(ours),
+            dependent: [...state.dependent].filter(ours),
+            fullText: [...state.fullText.keys()].filter(ours),
+            deleted: [...(state.cascades.get("DELETE")?.keys() ?? [])].filter(ours),
+            versioned: [...names].filter((name) => state.commits.isVersioned(name)),
+        };
+    };
+    const before = declared();
+
+    // purge their packages, which drops the tables and their declarations
+    const purged = [...new Set(tables.map((each) => each[TABLE].package.id))];
+    await database.migrate([], { manager: "files", purged });
+    expect({ before, after: declared() }).toEqual({
+        before: {
+            tables: [table(remark), table(post), table(searchedNote)],
+            dependent: [table(post)],
+            fullText: [table(searchedNote)],
+            deleted: [table(remark), table(post), table(searchedNote)],
+            versioned: [table(remark), table(post), table(searchedNote)],
+        },
+        after: { tables: [], dependent: [], fullText: [], deleted: [], versioned: [] },
+    });
 });
 
 test("drop referencing tables first", async () => {
@@ -2461,3 +2516,91 @@ test("key home rows uniquely", async () => {
         ],
     });
 });
+
+onSqlite("install the current change triggers over ones from before trigger versions", async () => {
+    const database = await open([revision]);
+    await database.migrate([revision]);
+    const triggers = async () =>
+        (
+            await database.execute(
+                sql`SELECT name FROM sqlite_schema WHERE type = 'trigger' AND tbl_name = 'destack__db__revision' ORDER BY name`,
+                schema.object({ name: schema.string() }),
+            )
+        ).map((row) => row.name);
+
+    // leave the state of an older file: a move trigger, a state without the version, and that state's stamp
+    await database.transaction(async (transaction) => {
+        await transaction.run(
+            sql`CREATE TRIGGER "destack__db__revision__change_move" AFTER UPDATE ON "destack__db__revision" BEGIN SELECT 1; END`,
+        );
+        await transaction.run(
+            sql`UPDATE ${sql.relation(STATE)} SET state = json_remove(state, '$.logVersion')`,
+        );
+        await transaction.run(sql`UPDATE ${sql.relation(STAMP)} SET digest = ${"0".repeat(64)}`);
+    });
+    const older = await triggers();
+
+    // migrate again, which removes the older triggers and installs the current ones
+    await database.migrate([revision]);
+    expect({ older, migrated: await triggers() }).toEqual({
+        older: [
+            "destack__db__revision__change_delete",
+            "destack__db__revision__change_insert",
+            "destack__db__revision__change_move",
+            "destack__db__revision__change_update",
+        ],
+        migrated: [
+            "destack__db__revision__change_delete",
+            "destack__db__revision__change_insert",
+            "destack__db__revision__change_update",
+        ],
+    });
+});
+
+onPostgresql(
+    "install the stamp function over the stamp trigger function of older logs",
+    async () => {
+        const database = await open([revision]);
+        await database.migrate([revision]);
+        const log = placed("__destack_log", database.state);
+        const stamp = placed("__destack_log_stamp", database.state);
+        const commit = placed("__destack_log_commit", database.state);
+        const stamps = async () =>
+            await database.execute(
+                sql`SELECT p.proname AS name, p.prorettype::regtype::TEXT AS returns FROM pg_trigger AS t JOIN pg_proc AS p ON p.oid = t.tgfoid WHERE t.tgname = '__destack_log_stamp' AND t.tgrelid = ${log}::TEXT::regclass`,
+                schema.object({ name: schema.string(), returns: schema.string() }),
+            );
+
+        // leave the state of an older log in one script: the stamp as the trigger function, states without the version
+        await database.executeScript(
+            [
+                `DROP FUNCTION ${commit}() CASCADE`,
+                `DROP FUNCTION ${stamp}()`,
+                `CREATE FUNCTION ${stamp}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$`,
+                `CREATE CONSTRAINT TRIGGER "__destack_log_stamp" AFTER INSERT ON ${log} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ${stamp}()`,
+                `UPDATE ${placed(STATE, database.state)} SET state = (state::jsonb - 'logVersion')::TEXT`,
+                `UPDATE ${placed(STAMP, database.state)} SET digest = '${"0".repeat(64)}'`,
+            ].join(";\n"),
+        );
+        const older = await stamps();
+
+        // migrate again, then commit a revision, which the stamp numbers
+        await database.migrate([revision]);
+        const migrated = await stamps();
+        await database.transaction((transaction) =>
+            transaction
+                .insert(revision)
+                .values({ scope: "inbox", noteId: "a", number: 1, title: "First" })
+                .execute(),
+        );
+        const stamped = await database.execute(
+            sql`SELECT count(*)::INTEGER AS count FROM ${sql.relation("__destack_log")} WHERE sequence IS NOT NULL`,
+            schema.object({ count: schema.number() }),
+        );
+        expect({ older, migrated, stamped }).toEqual({
+            older: [{ name: "__destack_log_stamp", returns: "trigger" }],
+            migrated: [{ name: "__destack_log_commit", returns: "trigger" }],
+            stamped: [{ count: 1 }],
+        });
+    },
+);
