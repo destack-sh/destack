@@ -276,32 +276,50 @@ export class BuildTree {
             });
         }
 
-        // place each root once, in its span
-        const done = new Set<Digest>();
-        const place = async (manifest: Digest, visiting: ReadonlySet<Digest>): Promise<void> => {
-            // place the linked roots first
-            const visit = present(visits.get(manifest), manifest);
-            if (done.has(manifest) || visiting.has(manifest)) {
-                return;
+        // place each root once, after the roots it links, which a cycle back to it skips
+        const placing = new Map<Digest, Promise<void>>();
+        const place = (manifest: Digest, visiting: ReadonlySet<Digest>): Promise<void> => {
+            // skip a root this chain links back to
+            if (visiting.has(manifest)) {
+                return Promise.resolve();
             }
-            for (const each of Object.values(visit.links)) {
-                await place(each, new Set([...visiting, manifest]));
-            }
-            done.add(manifest);
 
-            // place a root the trees lack, once among the trees placing it now
+            // join a root placing already
+            const known = placing.get(manifest);
+            if (known !== undefined) {
+                return known;
+            }
+
+            // place the linked roots together
+            const visit = present(visits.get(manifest), manifest);
+            const inner = new Set([...visiting, manifest]);
+            const linked = Promise.all(
+                Object.values(visit.links).map((each) => place(each, inner)),
+            );
+
+            // then place a root the trees lack, once among the trees placing it now
             const named = { "destack.package.name": visit.name };
-            await store.placeRoot(visit.root, async () => {
-                if (!(await files.exists(visit.root))) {
-                    await store.scope.span("destack.dependency.root", named, () =>
-                        BuildTree.#place(store, visit, visits, scope),
-                    );
-                }
-            });
+            const started = linked.then(() =>
+                store.placeRoot(visit.root, async () => {
+                    if (!(await files.exists(visit.root))) {
+                        await store.scope.span("destack.dependency.root", named, () =>
+                            BuildTree.#place(store, visit, visits, scope),
+                        );
+                    }
+                }),
+            );
+            placing.set(manifest, started);
+
+            return started;
         };
         await store.scope.span("destack.dependency.place", counted, async () => {
-            for (const manifest of visits.keys()) {
-                await place(manifest, new Set());
+            // settle every root before refusing a failure
+            const settled = await Promise.allSettled(
+                [...visits.keys()].map((manifest) => place(manifest, new Set())),
+            );
+            const failed = settled.find((result) => result.status === "rejected");
+            if (failed !== undefined) {
+                throw failed.reason;
             }
         });
 
