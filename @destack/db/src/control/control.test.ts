@@ -1,4 +1,5 @@
-import { expect, onTestFinished, Recording, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import {
     Condition,
     defineRelations,
@@ -155,6 +156,11 @@ const challenge = defineTable(
 
 /** How many notes a test commits one at a time. */
 const NOTE_COMMITS = 20;
+
+/** Refuse a pass with a declared failure, which the loop leaves to the key's next change. */
+function refuse(): Promise<never> {
+    return Promise.reject(Failure.error(Failure.http("FORBIDDEN", "refused")));
+}
 
 /** Take the failures the loop captured, as each failed key and its message. */
 function takeFailures(telemetry: TestTelemetry): string[] {
@@ -1180,6 +1186,40 @@ test("capture failing follows", async () => {
     // capture the refusal for the key
     await simulation.waitUntil(() => telemetry.exceptions().length > 0);
     expect(takeFailures(telemetry)).toEqual(['{"id":"refused"}: refused']);
+});
+
+test("capture failures in their pass's span", async () => {
+    // record a job to reconcile and one to follow
+    await using simulation = testSimulation();
+    const { database, write, recorded, telemetry } = await openJobs(simulation);
+    await write([
+        { id: "reconciled", status: "open", dueAt: 0 },
+        { id: "followed", status: "pending", dueAt: 0 },
+    ]);
+
+    // refuse both at once
+    const controllers: Controller<typeof job>[] = [
+        { name: "reconcile", table: job, when: { status: "open" }, reconcile: refuse },
+        { name: "follow", table: job, when: { status: "pending" }, follow: refuse },
+    ];
+    running(new ControlLoop(database, [{ projections: [], controllers, cursors: [] }]));
+
+    // pair each captured exception's span with the pass of its controller
+    await simulation.waitUntil(() => telemetry.exceptions().length === 2);
+    const passes = new Map(
+        recorded.spans
+            .filter((span) => span.name === "destack.controller.pass")
+            .map((span) => [span.spanContext().spanId, span.attributes["destack.controller.name"]]),
+    );
+    const captured = recorded.logs
+        .filter((record) => record.eventName === "exception")
+        .map((record) => String(passes.get(record.spanContext?.spanId ?? "")))
+        .toSorted((left, right) => left.localeCompare(right));
+    const failures = takeFailures(telemetry).toSorted((left, right) => left.localeCompare(right));
+    expect({ captured, failures }).toEqual({
+        captured: ["follow", "reconcile"],
+        failures: ['{"id":"followed"}: refused', '{"id":"reconciled"}: refused'],
+    });
 });
 
 test("take cursor changes once", async () => {
