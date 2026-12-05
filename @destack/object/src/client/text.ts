@@ -171,7 +171,7 @@ export class TextDocument {
         this.#rope.set(
             this.#pending
                 .flat()
-                .reduce((rope, edit) => (rope.holds(edit) ? rope : rope.apply(edit)), replica),
+                .reduce((rope, edit) => (rope.contains(edit) ? rope : rope.apply(edit)), replica),
         );
     }
 

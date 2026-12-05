@@ -69,13 +69,13 @@ export class TextRope {
 
     /** Apply one edit to the span of chunks it names, returning the chunks it makes. */
     apply(edit: TextEdit): TextRope {
-        // find the chunks holding the named elements
-        const holders = TextSequence.elements(edit).map((element) => this.#holder(element));
-        if (holders.length === 0 || TextSequence.isAtStart(edit)) {
-            holders.push(0);
+        // find the chunks containing the named elements
+        const indices = TextSequence.elements(edit).map((element) => this.#require(element));
+        if (indices.length === 0 || TextSequence.isAtStart(edit)) {
+            indices.push(0);
         }
-        const first = Math.min(...holders);
-        const last = Math.max(...holders);
+        const first = Math.min(...indices);
+        const last = Math.max(...indices);
 
         // join the span, apply the edit and lay it out
         const span = this.chunks.slice(first, last + 1);
@@ -123,7 +123,7 @@ export class TextRope {
             : nth(this.chunks, located.index).element(located.offset);
     }
 
-    /** Find the chunk holding a visible offset, and the offset within it. */
+    /** Find the chunk containing a visible offset, and the offset within it. */
     #locate(offset: number): { readonly index: number; readonly offset: number } | undefined {
         // walk the lengths to the chunk the offset falls in
         let start = 0;
@@ -158,12 +158,12 @@ export class TextRope {
         return covered;
     }
 
-    /** Report whether an edit is an insertion whose elements a chunk holds already. */
-    holds(edit: TextEdit): boolean {
+    /** Report whether an edit is an insertion whose elements a chunk contains already. */
+    contains(edit: TextEdit): boolean {
         return "insert" in edit && this.#find({ run: edit.run, offset: edit.start }) !== undefined;
     }
 
-    /** Find the chunk holding an element, none when no chunk holds it, in one tight pass. */
+    /** Find the chunk containing an element, none when no chunk contains it, in one tight pass. */
     #find(element: TextElement): number | undefined {
         for (const [index, chunk] of this.chunks.entries()) {
             for (const piece of chunk.runs) {
@@ -176,9 +176,9 @@ export class TextRope {
         return undefined;
     }
 
-    /** Find the chunk holding an element, refusing one no chunk holds. */
-    #holder(element: TextElement): number {
-        // take the holding chunk
+    /** Find the chunk containing an element, refusing one no chunk contains. */
+    #require(element: TextElement): number {
+        // take the containing chunk
         const index = this.#find(element);
         if (index !== undefined) {
             return index;
