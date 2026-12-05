@@ -2510,24 +2510,13 @@ export class TestSpaceDatabaseHost extends BunSqliteDatabaseHost {
         );
     }
 
-    /** Open further connections to a volume, each closed once disposed. */
-    static #connect(volume: TestDatabase) {
-        return async (tables: readonly Table[]) => {
-            const connection = await volume.connect(tables);
-
-            return Object.assign(connection, {
-                [Symbol.asyncDispose]: () => connection.close(),
-            });
-        };
-    }
-
     /** Diff the volume's applied state against the desired states. */
     override plan(...[record, desired]: Parameters<BunSqliteDatabaseHost["plan"]>): Promise<Plan> {
         const volume = this.#volume(schema.identifier("space").parse(record.scope));
         const { dialect } = volume.database;
 
         return DatabaseHandle.plan(
-            TestSpaceDatabaseHost.#connect(volume),
+            volume.database,
             desired.map((state) => state.tables[dialect]),
             record.id,
         );
@@ -2541,7 +2530,7 @@ export class TestSpaceDatabaseHost extends BunSqliteDatabaseHost {
         const { dialect } = volume.database;
 
         return DatabaseHandle.apply(
-            TestSpaceDatabaseHost.#connect(volume),
+            volume.database,
             desired.map((state) => state.tables[dialect]),
             digest,
             record.id,

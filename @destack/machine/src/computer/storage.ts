@@ -108,12 +108,6 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
                 : new PostgresDatabaseHost(options.databases, options.environment);
         const providers = [
             databaseProvider(databases, stackObject.database),
-            databaseProvider(
-                new SpaceDatabaseHost(databases, (spaceId) =>
-                    databases.reference(spaceId, spaceId),
-                ),
-                stackObject.database,
-            ),
             localGitProvider(join(options.directory, "git"), gitStorage, options.environment),
             mailProvider(options.mail.code, stackObject.mail),
         ];
@@ -192,7 +186,17 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
                             { synchronous: "full" },
                         ),
                         sockets: this.#sockets,
-                        providers: this.#providers,
+                        providers: [
+                            ...this.#providers,
+                            databaseProvider(
+                                new SpaceDatabaseHost(
+                                    this.#databases,
+                                    database,
+                                    this.#databases.reference(space, space),
+                                ),
+                                stackObject.database,
+                            ),
+                        ],
                         connectors: [
                             LocalGitStorage.connector(this.#directory("git"), environment),
                             this.#options.mail,
