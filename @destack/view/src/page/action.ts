@@ -539,19 +539,39 @@ export class ActionRegistry {
         }
 
         // list the objects in the scope of the one the action is on
-        const scope = this.#scopeAt(action, element);
-        if (value.within === undefined) {
-            return this.search(value, "", scope, localization);
+        const where = await this.where(action, input, element, {});
+
+        return this.search({ ...value, where }, "", this.#scopeAt(action, element), localization);
+    }
+
+    /** Read the condition of the objects an input offers, besides those other inputs have. */
+    async where(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+        values: JsonObject,
+    ): Promise<JsonCondition> {
+        // meet the input's own condition, and share a field with every target where it says so
+        const { value } = input;
+        if (value.kind !== "object") {
+            throw new TypeError(`input '${input.name}' takes no objects`);
+        }
+        const conditions: JsonCondition[] = value.where === undefined ? [] : [value.where];
+        if (value.within !== undefined) {
+            const shared = await this.#within(action, value.within, element);
+            conditions.push(shared ?? { id: { in: [] } });
         }
 
-        // list those sharing a field with every target, none where the targets share none
-        const shared = await this.#within(action, value.within, element);
-        const where =
-            shared === undefined || value.where === undefined
-                ? shared
-                : { AND: [value.where, shared] };
+        // leave out the objects the other inputs have, such as a link's parent
+        const held = action.inputs
+            .filter((other) => other.name !== input.name && other.value.kind === "object")
+            .flatMap((other) => [values[other.name] ?? []].flat())
+            .map((each) => ObjectReference.parse(each).id);
+        if (held.length > 0) {
+            conditions.push({ id: { notIn: held } });
+        }
 
-        return where === undefined ? [] : this.search({ ...value, where }, "", scope, localization);
+        return { AND: conditions };
     }
 
     /** Read the condition of sharing a field's value with every target, absent for none. */

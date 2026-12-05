@@ -1062,6 +1062,44 @@ test("pick from search results", async () => {
     });
 });
 
+test("leave out the objects other inputs have", async () => {
+    // select one of three cards, and pick another to put it after
+    const { actions, clients } = await openPage();
+    const [first] = clients;
+    const ada = await first.card.create({ title: "Ada" }).predicted;
+    await first.card.create({ title: "Grace" }).predicted;
+    await first.card.create({ title: "Radia" }).predicted;
+    const input = present(
+        follow.inputs.find(({ name }) => name === "after"),
+        "the picked input",
+    );
+    const values = { cards: [card.reference(first.$scope, ada.id)] };
+
+    // list every other card from the start, without a text, the seeded ones first
+    const { container } = render(
+        () => {
+            const client = actions.clientOf(follow, input, null);
+            const where = createMemo(async () => await actions.where(follow, input, null, values));
+            const found = useSearch(() => "", {
+                types: [card],
+                limit: 5,
+                where,
+                ...(client === undefined ? {} : { scope: () => client.$scope }),
+            });
+
+            return <output>{titlesOf(found.choices())}</output>;
+        },
+        { actions },
+    );
+    await expect
+        .poll(() => {
+            flush();
+
+            return container.textContent;
+        })
+        .toBe("Apples,Bread,Grace,Radia");
+});
+
 test("search scopes live", async () => {
     // search the cards of the first board as a person types
     const { actions, clients } = await openPage();

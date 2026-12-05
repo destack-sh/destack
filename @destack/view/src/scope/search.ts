@@ -7,6 +7,7 @@ import {
     type SearchOptions,
     type SearchResult,
 } from "@destack/object/client";
+import type { JsonCondition } from "@destack/db";
 import { zip } from "@destack/schema";
 import { useContext } from "solid-js";
 import { ActionRegistryContext, useEnvironment } from "../page/context.ts";
@@ -39,7 +40,9 @@ export interface SearchState {
 /** Search objects as a person types, of one scope or all of the view, correcting typos. */
 export function useSearch(
     text: Accessor<string | undefined>,
-    options: SearchOptions & {
+    options: Omit<SearchOptions, "where"> & {
+        /** The condition the objects meet, any when absent. */
+        readonly where?: Accessor<JsonCondition> | undefined;
         /** The scope the objects are in, any of the view when absent. */
         readonly scope?: Accessor<string> | undefined;
     },
@@ -65,14 +68,14 @@ export function useSearch(
     });
 
     // follow the settled text in the scopes it searches until either changes
-    const { scope, types, ...rest } = options;
+    const { scope, types, where, ...rest } = options;
     const searched = () => {
         const typed = settled();
         const replicas = actions
             .clients()
             .filter((replica) => scope === undefined || replica.$scope === scope());
 
-        return typed === undefined ? undefined : { typed, replicas };
+        return typed === undefined ? undefined : { typed, replicas, where: where?.() };
     };
     const result = createDeferred(() => {
         // find nothing without a text
@@ -82,13 +85,18 @@ export function useSearch(
         }
 
         // search each scope for the types it has
-        const { typed, replicas } = search;
+        const { typed, replicas, where: condition } = search;
         const searches = replicas.map((replica) => {
             const held = types.filter((type) => replica.$objects.some((each) => each.same(type)));
 
             return {
                 replica,
-                live: replica.$search(typed, { typos: "correct", ...rest, types: held }),
+                live: replica.$search(typed, {
+                    typos: "correct",
+                    ...rest,
+                    types: held,
+                    ...(condition === undefined ? {} : { where: condition }),
+                }),
             };
         });
 
