@@ -385,16 +385,18 @@ export class Binder {
         return await this.#declare(context, target, [...owned, ...kept], bindings);
     }
 
-    /** Report whether a requirement is the installation's own: a declared kind nothing binds. */
+    /** Report whether a requirement is the installation's own: a declarable kind nothing binds. */
     #isOwned(target: Installation, requirement: ResourceRequirement): boolean {
+        // leave an external kind's requirement to the stack or the person who supplies it
+        const resource = this.#resources.get(Binder.#key(requirement));
+        const isDeclarable =
+            resource === undefined
+                ? this.#objects.has(Binder.#key(requirement))
+                : resource.kind.provisioned.management !== "external";
         const isSelected =
             target.bindings[requirement.package.id]?.[requirement.name] !== undefined;
 
-        return (
-            (this.#resources.has(Binder.#key(requirement)) ||
-                this.#objects.has(Binder.#key(requirement))) &&
-            !isSelected
-        );
+        return isDeclarable && !isSelected;
     }
 
     /** Retire a removed installation's records: its own kinds' while it runs, then the others. */
