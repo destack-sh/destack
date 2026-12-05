@@ -29,7 +29,7 @@
     },
     "overrides": {
         "@solidjs/compiler": "2.0.2",
-        "vite": "8.4.0-beta.1"
+        "vite": "8.4.1"
     },
     "patchedDependencies": {
         "@anthropic-ai/sandbox-runtime@0.0.77": "patches/@anthropic-ai%2Fsandbox-runtime@0.0.77.patch"
