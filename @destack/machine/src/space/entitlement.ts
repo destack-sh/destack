@@ -28,9 +28,13 @@ export async function enforceSpace(
     };
 
     // refuse writes within the space while its database is exceeded
-    const [link] = await Scope.chain(database.snapshot(), row.id);
+    const chain = await Scope.chain(database.snapshot(), row.id);
+    const link = present(
+        chain.find((each) => each.object.id === row.id),
+        `the scope of space ${row.id}`,
+    );
     const isRefused = conditions.database.status === "false";
-    if (present(link, `the scope of space ${row.id}`).isCapped !== isRefused) {
+    if (link.isCapped !== isRefused) {
         await database.commit((transaction) =>
             Scope.cap(transaction, row.id, isRefused ? now : null),
         );
