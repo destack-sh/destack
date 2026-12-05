@@ -62,28 +62,25 @@ type Connect = (
 
 /** Plan, apply and open a host's databases. */
 export const DatabaseHandle = {
-    // TODO #Performance: plan and apply open a connection each, about 22 opens at 5 ms per join;
-    //  a provider session holding one connection across a pass would remove them
-    /** Diff the applied state of a resource's tables against its desired states. */
-    async plan(
-        connect: Connect,
+    // TODO #Performance: the cluster hosts open a connection per plan and per apply,
+    //  where a space's own database plans and applies on its volume's connection
+    /** Diff the applied state of a resource's tables on a connection against its desired states. */
+    plan(
+        database: DatabaseConnection,
         desired: readonly (readonly TableState[])[],
         id: string,
     ): Promise<Plan> {
-        await using database = await connect([]);
-
-        return await database.plan(mergeStates(desired), id);
+        return database.plan(mergeStates(desired), id);
     },
 
-    /** Apply the reviewed plan of a database, refusing one that changed since review. */
+    /** Apply the reviewed plan on a connection, refusing one that changed since review. */
     async apply(
-        connect: Connect,
+        database: DatabaseConnection,
         desired: readonly (readonly TableState[])[],
         digest: Digest,
         id: string,
     ): Promise<void> {
         // plan again and apply the plan only while it matches the reviewed digest
-        await using database = await connect([]);
         const plan = await database.plan(mergeStates(desired), id);
         if ((await Plan.digest(plan, database.state.environment.crypto)) !== digest) {
             throw DatabaseError.of(

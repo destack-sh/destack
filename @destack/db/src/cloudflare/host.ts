@@ -325,32 +325,32 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
     }
 
     /** Diff the applied state against the desired states. */
-    plan(
+    async plan(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
     ): Promise<Plan> {
+        // plan on a connection of the plan's own, in the database's namespace
         const namespace = DurableObjectDatabaseHost.namespace(ResourceRecord.reference(record));
-        const connect = (tables: readonly Table[]) => this.connect(tables, { namespace });
+        await using database = this.connect([], { namespace });
 
-        return DatabaseHandle.plan(
-            connect,
+        return await DatabaseHandle.plan(
+            database,
             desired.map((state) => state.tables.sqlite),
             record.id,
         );
     }
 
     /** Apply the reviewed plan, refusing one that changed since review. */
-    apply(
+    async apply(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
         digest: Digest,
     ): Promise<void> {
-        // apply the plan in the database's namespace
+        // apply on a connection of the apply's own, in the database's namespace
         const namespace = DurableObjectDatabaseHost.namespace(ResourceRecord.reference(record));
-        const connect = (tables: readonly Table[]) => this.connect(tables, { namespace });
+        await using database = this.connect([], { namespace });
         const states = desired.map((state) => state.tables.sqlite);
-
-        return DatabaseHandle.apply(connect, states, digest, record.id);
+        await DatabaseHandle.apply(database, states, digest, record.id);
     }
 
     /** Open the tables of the desired states, and a replica's local tables once migrated. */
