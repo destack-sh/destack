@@ -1,6 +1,7 @@
 export * from "./solid/component.ts";
 export * from "./solid/context.ts";
 export * from "./solid/flow.ts";
+export * from "./solid/loading.ts";
 export * from "./page/index.ts";
 export * from "./form/index.ts";
 export * from "./scope/index.ts";

@@ -203,7 +203,7 @@ export class BrowserScreen {
     /** Wait for the page's work, then its transitions and animations, to end. */
     async settle(): Promise<void> {
         // wait for every animation that ends, passing a paused page's time as it plays
-        await this.call(SCREEN, "idle");
+        await this.call(SCREEN, "settle");
         const ended = this.page.evaluate(async () => {
             const ending = document
                 .getAnimations()

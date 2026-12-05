@@ -8,7 +8,7 @@ import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { createComponent } from "solid-js";
 import { renderToString } from "@solidjs/web";
-import { Loading } from "../solid/flow.ts";
+import { Loading } from "../solid/loading.ts";
 import { useActionContext, useAppearance, useClient, useQuery } from "../scope/query.ts";
 import { useDraft } from "../scope/draft.ts";
 import { useSetting } from "../scope/scope.ts";
@@ -74,8 +74,8 @@ test("prerender loading fallbacks", () => {
         }),
     );
 
-    // expect both fallbacks rendered and marked as fallbacks for the browser's hydration, as a host mounts the view only there
+    // expect both fallbacks rendered busy and marked as fallbacks for the browser's hydration, as a host mounts the view only there
     expect(html.replace(/<!--[^>]*-->/gu, "")).toEqual(
-        'loading notesloading space<script>(self.$R=self.$R||{})[""]=[];_$HY.r["00e"]="$$f";_$HY.r["00f"]="$$f";</script>',
+        '<span _hk=00e10 data-slot="loading" aria-busy="true" style="display:contents">loading notes</span><span _hk=00f10 data-slot="loading" aria-busy="true" style="display:contents">loading space</span><script>(self.$R=self.$R||{})[""]=[];_$HY.r["00e"]="$$f";_$HY.r["00f"]="$$f";</script>',
     );
 });

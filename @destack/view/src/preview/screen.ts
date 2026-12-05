@@ -16,6 +16,9 @@ const SHOWN_POPOVER = "[data-popover-open]";
 /** How long a step waits on a settled page for its target, Playwright's default expect timeout. */
 const REACH_TIMEOUT = 5000;
 
+/** The element a loading boundary shows while its content loads. */
+const LOADING = '[data-slot="loading"]';
+
 /** How often a waiting step looks for its target again, one frame at 60 Hz. */
 export const REACH_INTERVAL = 16;
 
@@ -24,14 +27,14 @@ export class Screen {
     /** The element the locators search in. */
     readonly container: HTMLElement;
     /** Wait until the page's work settles. */
-    readonly idle: () => Promise<void>;
+    readonly #idle: () => Promise<void>;
     /** The page's clock, which bounds how long a step waits for its target. */
     readonly #clock: Pick<Clock, "sleep">;
 
     /** Create a screen of an element, its page settling by a wait. */
     constructor(container: HTMLElement, idle: () => Promise<void>, clock: Pick<Clock, "sleep">) {
         this.container = container;
-        this.idle = idle;
+        this.#idle = idle;
         this.#clock = clock;
     }
 
@@ -96,18 +99,32 @@ export class Screen {
         }
     }
 
+    /** Wait until the page's work settles and its content loads, at most the reach timeout. */
+    async settle(): Promise<void> {
+        // wait out the page's work, then each loading boundary's content
+        await this.#idle();
+        for (
+            let waited = 0;
+            this.container.querySelector(LOADING) !== null && waited < REACH_TIMEOUT;
+            waited += REACH_INTERVAL
+        ) {
+            await this.#clock.sleep(REACH_INTERVAL);
+            await this.#idle();
+        }
+    }
+
     /** Find the one element a locator matches, waiting as a person would until it shows. */
     async reach(locator: Locator): Promise<HTMLElement> {
         // look again once the page settles, counting only the time waited on a settled page,
         //  as settling takes as long as the page loads, by whichever clock drives it
-        await this.idle();
+        await this.settle();
         for (
             let waited = 0;
             this.#count(locator) !== 1 && waited < REACH_TIMEOUT;
             waited += REACH_INTERVAL
         ) {
             await this.#clock.sleep(REACH_INTERVAL);
-            await this.idle();
+            await this.settle();
         }
 
         return this.locate(locator);

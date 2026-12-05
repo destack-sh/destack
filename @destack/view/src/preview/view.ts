@@ -30,7 +30,7 @@ import { CONTEXT_SCOPES, PREVIEW_ADDRESS, type ViewContext } from "../declare/co
 import type { View, ViewProperties } from "../declare/view.ts";
 import { ViewError } from "../error/error.ts";
 import { type Component, type JSX, createComponent } from "../solid/component.ts";
-import { Loading } from "../solid/flow.ts";
+import { Loading } from "../solid/loading.ts";
 import { createMemo, onCleanup } from "../solid/reactive.ts";
 import { useEnvironment, type ViewMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";

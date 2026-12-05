@@ -625,7 +625,7 @@ async function showScenario(
     const started = player === "page" ? Scenario.start(scenario) : [];
     for (const step of started) {
         if (!("set" in Object(step)) && !("call" in Object(step))) {
-            await stage.screen.idle();
+            await stage.screen.settle();
             await stage.act(StageStep.parse(step), wait);
         }
     }
