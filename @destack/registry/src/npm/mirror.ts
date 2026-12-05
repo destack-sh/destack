@@ -12,6 +12,9 @@ const UPSTREAM_FETCHES = 4;
 /** The packages whose tarballs a mirror notes: 256, as TypeScript's 3k versions take ~300 KB. */
 const LISTED_PACKAGES = 256;
 
+/** The milliseconds in a second, which `max-age` and `age` count in. */
+const MILLISECONDS_PER_SECOND = 1000;
+
 /** The media type of npm's abbreviated metadata, which installing clients ask for. */
 const ABBREVIATED = "application/vnd.npm.install-v1+json";
 
@@ -34,6 +37,14 @@ const NpmListing = schema.looseObject({
 /** A listing's fields the mirror reads. */
 type NpmListing = schema.Infer<typeof NpmListing>;
 
+/** A listing the mirror keeps: upstream's answer and when it goes stale, in epoch milliseconds. */
+const NpmKeptListing = schema.object({
+    /** The listing upstream answered. */
+    listing: NpmListing,
+    /** When the listing goes stale, by upstream's `max-age` less its `age`, as RFC 9111 counts. */
+    expires: schema.number(),
+});
+
 /** A tarball a listing names: where upstream serves it and its integrity, which never change. */
 interface NpmListingEntry {
     /** The tarball's URL upstream. */
@@ -42,14 +53,14 @@ interface NpmListingEntry {
     readonly integrity: string;
 }
 
-/** A pull-through mirror of the public npm registry: listings as asked, tarballs once, verified. */
+/** A pull-through mirror of npmjs: listings while fresh, tarballs once and verified. */
 export class NpmMirror {
-    /** The bytes of the tarballs fetched so far, by their integrity. */
+    /** The tarballs fetched so far by their integrity, and the listings by their package. */
     readonly #cache: BuildStore["cache"];
     /** The fetch reaching upstream. */
     readonly #fetch: (request: Request) => Promise<Response>;
-    /** The crypto the mirror verifies tarballs with. */
-    readonly #environment: Pick<Environment, "crypto">;
+    /** The crypto the mirror verifies tarballs with, and the clock listings go stale by. */
+    readonly #environment: Pick<Environment, "crypto" | "clock">;
     /** Each package's tarballs by file name, its least recent first, as npm never changes them. */
     readonly #listings = new Map<string, ReadonlyMap<string, NpmListingEntry>>();
     /** The upstream fetches running. */
@@ -57,11 +68,11 @@ export class NpmMirror {
     /** The upstream fetches waiting for one to end. */
     readonly #waiting: (() => void)[] = [];
 
-    /** Mirror npmjs through a fetch, keeping tarballs in a cache. */
+    /** Mirror npmjs through a fetch, keeping tarballs and listings in a cache. */
     constructor(
         cache: BuildStore["cache"],
         fetch: (request: Request) => Promise<Response>,
-        environment: Pick<Environment, "crypto">,
+        environment: Pick<Environment, "crypto" | "clock">,
     ) {
         this.#cache = cache;
         this.#fetch = fetch;
@@ -112,17 +123,23 @@ export class NpmMirror {
         return new Response(bytes, { headers: { "content-type": "application/octet-stream" } });
     }
 
-    /** Read a package's listing from upstream and note its tarballs, none for an unknown one. */
+    /** Read a package's listing, kept while fresh, and note its tarballs. */
     async #listing(name: string): Promise<{
         readonly listing: NpmListing | undefined;
         readonly entries: ReadonlyMap<string, NpmListingEntry> | undefined;
     }> {
-        // read it from upstream
-        const url = `${NPM_UPSTREAM}/${name.replace("/", "%2f")}`;
-        const request = new Request(url, { headers: { accept: ABBREVIATED } });
-        const listing = await this.#upstream(request, async (response) =>
-            response.status === 404 ? undefined : NpmListing.parse(await response.json()),
-        );
+        // take the kept listing while fresh, else read it from upstream
+        const { crypto, clock } = this.#environment;
+        const key = await Digest.json({ npm: name, kind: "listing" }, crypto);
+        const stored = await this.#cache.read(key);
+        const kept =
+            stored === undefined
+                ? undefined
+                : NpmKeptListing.parse(JSON.parse(new TextDecoder().decode(stored)));
+        const listing =
+            kept !== undefined && clock.now() < kept.expires
+                ? kept.listing
+                : await this.#refresh(name, key);
         if (listing === undefined) {
             return { listing, entries: undefined };
         }
@@ -142,6 +159,34 @@ export class NpmMirror {
         }
 
         return { listing, entries };
+    }
+
+    /** Read a package's listing from upstream again, keeping it while it stays fresh. */
+    async #refresh(name: string, key: Digest): Promise<NpmListing | undefined> {
+        // read it, absent for a package upstream lacks
+        const url = `${NPM_UPSTREAM}/${name.replace("/", "%2f")}`;
+        const request = new Request(url, { headers: { accept: ABBREVIATED } });
+        const read = await this.#upstream(request, async (response) =>
+            response.status === 404
+                ? undefined
+                : {
+                      listing: NpmListing.parse(await response.json()),
+                      lifetime: NpmMirror.#lifetime(response.headers),
+                  },
+        );
+        if (read === undefined) {
+            return undefined;
+        }
+
+        // keep it until it goes stale
+        const { listing, lifetime } = read;
+        if (lifetime > 0) {
+            const expires = this.#environment.clock.now() + lifetime;
+            const kept = new TextEncoder().encode(JSON.stringify({ listing, expires }));
+            await this.#cache.write(key, kept);
+        }
+
+        return listing;
     }
 
     /** Download a tarball from upstream, refusing bytes that do not match its integrity. */
@@ -199,6 +244,21 @@ export class NpmMirror {
             this.#running -= 1;
             this.#waiting.shift()?.();
         }
+    }
+
+    /** Read how long a response stays fresh in milliseconds: its `max-age` less its `age`. */
+    static #lifetime(headers: Headers): number {
+        // keep nothing upstream forbids keeping or gives no max-age
+        const control = headers.get("cache-control") ?? "";
+        const maxAge = /(?:^|,)\s*max-age=(\d+)/u.exec(control)?.[1];
+        if (maxAge === undefined || /no-store|no-cache/u.test(control)) {
+            return 0;
+        }
+
+        // subtract the age the response already has in shared caches
+        const age = Number(headers.get("age") ?? "0");
+
+        return Math.max(0, Number(maxAge) - age) * MILLISECONDS_PER_SECOND;
     }
 
     /** Read a tarball URL's file name, such as `typescript-7.0.2.tgz`. */

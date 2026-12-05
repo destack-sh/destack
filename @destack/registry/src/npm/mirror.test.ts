@@ -16,8 +16,8 @@ const NpmListing = schema.looseObject({
     ),
 });
 
-/** Serve one package from a fake npmjs, counting each request and the most at once. */
-async function upstream(tarball: Uint8Array<ArrayBuffer>, integrity: string) {
+/** Serve a package from a fake npmjs once a gate opens, counting requests and the most at once. */
+async function upstream(tarball: Uint8Array<ArrayBuffer>, integrity: string, gate: Promise<void>) {
     const requests: string[] = [];
     let running = 0;
     let most = 0;
@@ -26,26 +26,27 @@ async function upstream(tarball: Uint8Array<ArrayBuffer>, integrity: string) {
         requests.push(new URL(request.url).pathname);
         running += 1;
         most = Math.max(most, running);
-        for (let tick = 0; tick < 3; tick += 1) {
-            await Promise.resolve();
-        }
+        await gate;
         running -= 1;
 
         // answer the listing, the tarball, else 404
         const { pathname } = new URL(request.url);
         if (pathname === "/@example%2fwords") {
-            return Response.json({
-                name: "@example/words",
-                versions: {
-                    "1.0.0": {
-                        version: "1.0.0",
-                        dist: {
-                            tarball: `${NPM_UPSTREAM}/@example/words/-/words-1.0.0.tgz`,
-                            integrity,
+            return Response.json(
+                {
+                    name: "@example/words",
+                    versions: {
+                        "1.0.0": {
+                            version: "1.0.0",
+                            dist: {
+                                tarball: `${NPM_UPSTREAM}/@example/words/-/words-1.0.0.tgz`,
+                                integrity,
+                            },
                         },
                     },
                 },
-            });
+                { headers: { "cache-control": "public, max-age=300", age: "60" } },
+            );
         } else if (pathname === "/@example/words/-/words-1.0.0.tgz") {
             return new Response(tarball);
         }
@@ -62,7 +63,7 @@ test("mirror listings and tarballs", async () => {
     const environment = simulation.environment("mirror");
     const tarball = new TextEncoder().encode("words");
     const digest = new Uint8Array(await environment.crypto.digest("SHA-512", tarball));
-    const npm = await upstream(tarball, `sha512-${digest.toBase64()}`);
+    const npm = await upstream(tarball, `sha512-${digest.toBase64()}`, Promise.resolve());
     await using store = await TestBuildStore.create(environment);
     const mirror = new NpmMirror(store.cache, npm.fetch, environment);
 
@@ -89,11 +90,39 @@ test("mirror listings and tarballs", async () => {
     });
 });
 
+test("keep a listing while fresh", async () => {
+    // mirror a package npm lists for 300 s, already 60 s old
+    await using simulation = testSimulation();
+    const environment = simulation.environment("mirror");
+    const npm = await upstream(
+        new TextEncoder().encode("words"),
+        "sha512-unused",
+        Promise.resolve(),
+    );
+    await using store = await TestBuildStore.create(environment);
+    const mirror = new NpmMirror(store.cache, npm.fetch, environment);
+    const start = simulation.clock.now();
+
+    // list it at the start, just before it goes stale, and just after
+    await mirror.listing("@example/words", ADDRESS);
+    await simulation.jump(start + 239_000);
+    await mirror.listing("@example/words", ADDRESS);
+    await simulation.jump(start + 241_000);
+    await mirror.listing("@example/words", ADDRESS);
+
+    // read it from upstream once while fresh, then again once stale
+    expect(npm.requests).toEqual(["/@example%2fwords", "/@example%2fwords"]);
+});
+
 test("verify tarball integrity", async () => {
     // mirror a package whose listing integrity is another tarball's
     await using simulation = testSimulation();
     const environment = simulation.environment("mirror");
-    const npm = await upstream(new TextEncoder().encode("words"), `sha512-${"A".repeat(86)}==`);
+    const npm = await upstream(
+        new TextEncoder().encode("words"),
+        `sha512-${"A".repeat(86)}==`,
+        Promise.resolve(),
+    );
     await using store = await TestBuildStore.create(environment);
     const mirror = new NpmMirror(store.cache, npm.fetch, environment);
 
@@ -113,14 +142,18 @@ test("verify tarball integrity", async () => {
 });
 
 test("limit npm concurrency", async () => {
-    // ask for twelve unknown packages together
+    // ask for twelve unknown packages together, npm answering once all wait
     await using simulation = testSimulation();
     const environment = simulation.environment("mirror");
-    const npm = await upstream(new TextEncoder().encode("words"), "sha512-unused");
+    const gate = Promise.withResolvers<void>();
+    const npm = await upstream(new TextEncoder().encode("words"), "sha512-unused", gate.promise);
     await using store = await TestBuildStore.create(environment);
     const mirror = new NpmMirror(store.cache, npm.fetch, environment);
     const names = Array.from({ length: 12 }, (_, index) => `@example/package-${index}`);
-    await Promise.all(names.map((name) => mirror.listing(name, ADDRESS)));
+    const listed = Promise.all(names.map((name) => mirror.listing(name, ADDRESS)));
+    await simulation.idle();
+    gate.resolve();
+    await listed;
 
     // never run more than four upstream fetches together
     expect([npm.requests.length, npm.most()]).toEqual([12, 4]);
