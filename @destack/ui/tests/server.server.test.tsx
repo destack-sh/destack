@@ -118,9 +118,10 @@ test("render every scenario to strings", async () => {
                 continue;
             }
 
-            // render the scenario on a page for a person, recording an empty result or an error
+            // render the scenario on a page for a person, recording an empty result, an error or a warning
             const actions = new ActionRegistry();
             actions.attach({ clients: new Map(), scope: SPACE, person: PERSON });
+            const warned = warn.mock.calls.length;
             try {
                 const html = renderToString(() => (
                     <PageRoot environment={server} actions={actions}>
@@ -135,12 +136,15 @@ test("render every scenario to strings", async () => {
                     `${exported}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
                 );
             }
+            for (const [message] of warn.mock.calls.slice(warned)) {
+                failures.push(`${exported}: ${String(message).split("\n", 1)[0]}`);
+            }
             rendered.add(name);
         }
     }
 
     // render every scenario without a write, which Solid warns of, and at least one of each component
-    expect([failures, warn.mock.calls, [...rendered]]).toEqual([[], [], DIRECTORIES]);
+    expect([failures, [...rendered]]).toEqual([[], DIRECTORIES]);
 });
 
 /** Report whether an export is a scenario, which renders an element. */
