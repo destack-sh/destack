@@ -156,3 +156,37 @@ test("tag releases by channel", async () => {
         ],
     ]);
 });
+
+test("pack a builtin's tarball once, attached to its image", async () => {
+    // find a builtin the machine's distribution ships, and its image
+    const forge = await TestForge.open();
+    const store = await forge.store();
+    const { layer } = (await forge.home.space).machine.builds;
+    const image = present(layer.releases[0], "a shipped release");
+    const { root } = await store.image(image);
+    const { name, version } = (await store.get(root)).package;
+
+    // download its tarball through npm twice
+    const npm = `${forge.origin}${forgePackage.mounts.npm.path}`;
+    const file = `/${name}/-/${present(name.split("/")[1], "a scoped name")}-${version}.tgz`;
+    const download = async () => {
+        const served = await as(forge, forge.owner)(new URL(`${npm}${file}`));
+
+        return new Uint8Array(await served.arrayBuffer()).toHex();
+    };
+    const downloads = [await download(), await download()];
+
+    // serve the bytes attached to the image, with the listing's integrity beside them
+    const tarball = present(await store.attachment(image, "npm/package.tgz"), "the tarball");
+    const listing = present(await store.attachment(image, "npm/listing.json"), "the listing");
+    const attached = await store.file(tarball);
+    const listed = schema
+        .looseObject({ integrity: schema.string() })
+        .parse(JSON.parse(new TextDecoder().decode(await store.file(listing))));
+    const { crypto } = forge.environment;
+    const digest = new Uint8Array(await crypto.digest("SHA-512", attached)).toBase64();
+    expect({ downloads, integrity: listed.integrity }).toEqual({
+        downloads: [attached.toHex(), attached.toHex()],
+        integrity: `sha512-${digest}`,
+    });
+});
