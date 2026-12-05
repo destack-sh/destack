@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Machine } from "../machine/machine.ts";
 import { machineInteraction } from "./interaction.ts";
+import { home } from "./home.ts";
 
 /** Wake a home holding a team's issues after a night. */
 export const resume = defineScenario({
@@ -10,6 +11,7 @@ export const resume = defineScenario({
     name: "resume",
     description: t`Wake a home holding a team's issues after a night.`,
 
+    from: home,
     parameters: { members: 3, issues: 50, night: 28_800_000 },
     when: [
         { publish: "apps" },
@@ -40,6 +42,7 @@ export const restart = defineScenario({
     name: "restart",
     description: t`Restart a home computer followed by three computers.`,
 
+    from: home,
     parameters: { restarts: 2 },
     when: [
         { open: "laptop" },

@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import { installation } from "@destack/installation/object";
 import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
+import { home } from "./home.ts";
 
 /** Publish an app's release. */
 export const publish = defineScenario({
@@ -10,6 +11,7 @@ export const publish = defineScenario({
     name: "publish",
     description: t`Publish an app's release.`,
 
+    from: home,
     parameters: {},
     when: [{ publish: "apps", operation: "release.publish", times: 1 }],
 });
@@ -21,6 +23,7 @@ export const create = defineScenario({
     name: "create",
     description: t`Install a published app in the owner's home.`,
 
+    from: home,
     parameters: {},
     when: [{ publish: "apps" }, { install: "apps", operation: "app.install", times: 1 }],
     then: [{ count: "team", is: 0 }],
@@ -33,6 +36,7 @@ export const launch = defineScenario({
     name: "launch",
     description: t`Launch the start page from the browser.`,
 
+    from: home,
     parameters: { launches: 3 },
     when: [{ launch: "home", view: "start", operation: "app.launch", times: "{launches}" }],
 });
@@ -44,6 +48,7 @@ export const update = defineScenario({
     name: "update",
     description: t`Update an installed app to its next release.`,
 
+    from: home,
     parameters: {},
     when: [
         { publish: "apps" },

@@ -121,7 +121,7 @@ export class Instance {
         }
         // write entries into a database as its workload does
         else if (url.pathname === "/entries" && request.method === "POST" && namespace !== null) {
-            await using written = this.host.connect([entry], { namespace });
+            const written = this.host.connect([entry], { namespace });
             const rows = Entries.parse(await request.json());
             await written.transaction(
                 async (transaction) => await transaction.insert(entry).values(rows),
@@ -131,7 +131,7 @@ export class Instance {
         }
         // read a database's entries
         else if (url.pathname === "/entries" && namespace !== null) {
-            await using read = this.host.connect([entry], { namespace });
+            const read = this.host.connect([entry], { namespace });
 
             return Response.json(await read.select().from(entry).orderBy(entry.id));
         }

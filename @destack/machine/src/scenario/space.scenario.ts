@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import { space } from "@destack/account/object";
 import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
+import { home } from "./home.ts";
 
 /** Create a space until the home computer serves it. */
 export const create = defineScenario({
@@ -10,6 +11,7 @@ export const create = defineScenario({
     name: "create",
     description: t`Create a space until the home computer serves it.`,
 
+    from: home,
     parameters: {},
     when: [
         {
@@ -28,6 +30,7 @@ export const move = defineScenario({
     name: "move",
     description: t`Move a space to the owner's laptop until it serves it.`,
 
+    from: home,
     parameters: {},
     when: [
         { create: "team" },

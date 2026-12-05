@@ -39,6 +39,8 @@ declare module "vitest" {
         scenarios?: Readonly<Record<string, string>>;
         /** Where computers' state directories move after their tests, absent without a setup. */
         trash?: string;
+        /** The dependency trees the run's computers share, absent without a setup. */
+        trees?: string;
     }
 }
 
@@ -93,6 +95,8 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     readonly platform: DistributionPlatform;
     /** The builds with what they run, as a machine ships them in place. */
     readonly layer: BuildLayer;
+    /** The dependency trees the run's computers share, absent while the setup builds its worlds. */
+    readonly trees: string | undefined;
     /** The run's build store the server builds read from, open until the distribution closes. */
     readonly #store: LocalBuildStore;
 
@@ -106,6 +110,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         manifest: DistributionManifest,
         platform: DistributionPlatform,
         layer: BuildLayer,
+        trees: string | undefined,
         store: LocalBuildStore,
     ) {
         // set the Home, the builds, the bundled releases, their layer and their store
@@ -114,6 +119,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         this.manifest = manifest;
         this.platform = platform;
         this.layer = layer;
+        this.trees = trees;
         this.#store = store;
     }
 
@@ -165,6 +171,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             { releases, isLayered: true },
             target,
             layer,
+            TestDistribution.trees(variables),
             store,
         );
     }
@@ -204,7 +211,15 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const layer = await TestDistribution.layer(images, this.#store);
         const manifest = { ...this.manifest, releases: releases.map((each) => each.release) };
 
-        return new TestDistribution(this.home, builds, manifest, platform, layer, this.#store);
+        return new TestDistribution(
+            this.home,
+            builds,
+            manifest,
+            platform,
+            layer,
+            this.trees,
+            this.#store,
+        );
     }
 
     /** Make another image of a build at another version, with the builds it runs with. */
@@ -254,6 +269,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             written === undefined ? (inject("built") ?? {}) : JSON.parse(written);
 
         return schema.record(schema.string(), Digest).parse(built);
+    }
+
+    /** Read the dependency trees the run's computers share, none while the setup builds worlds. */
+    static trees(variables: Readonly<Record<string, string>> = {}): string | undefined {
+        return variables[BUILDS_VARIABLE] === undefined ? inject("trees") : undefined;
     }
 
     /** Read the images of the packages only scenarios install, which no distribution ships. */
