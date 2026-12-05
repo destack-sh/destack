@@ -2,7 +2,8 @@ import type {} from "@destack/package/import-meta";
 import { COMPLETE, Completion } from "../device/completion.ts";
 import { Launcher } from "../device/launcher.ts";
 import type { Device } from "@destack/machine/device";
-import { SPACE_VARIABLE } from "./client.ts";
+import type { Loopback } from "@destack/machine/process";
+import { CommandLineClient, SPACE_VARIABLE } from "./client.ts";
 import { type CommandEnvironment, CommandContext } from "./context.ts";
 import { CommandTree, GLOBAL_OPTIONS, SEPARATOR } from "./command.ts";
 import { root } from "./root.ts";
@@ -33,6 +34,44 @@ export class CommandLine {
         this.isJson = fields.isJson;
         this.isVersion = fields.isVersion;
         this.words = fields.words;
+    }
+
+    /** Whether the words name a noun of the space, which the machine runs, not a root command. */
+    get isNoun(): boolean {
+        const [word] = this.words;
+
+        return (
+            !this.isVersion &&
+            word !== undefined &&
+            word !== COMPLETE &&
+            !word.startsWith("-") &&
+            !Object.hasOwn(root.commands ?? {}, word)
+        );
+    }
+
+    /** Run the terminal's command line: forwarded to the current release, a noun on the machine. */
+    static async main(
+        words: readonly string[],
+        open: () => Promise<Device>,
+        machine: () => Promise<Pick<Loopback, "command" | "input" | "answer">>,
+        environment: CommandEnvironment,
+    ): Promise<number> {
+        try {
+            // forward to the current installed release
+            const forwarded = await Launcher.forward(words, environment);
+            if (forwarded !== undefined) {
+                return forwarded;
+            }
+
+            // send a noun's words to the machine, which keeps the catalog and connections warm
+            if (CommandLine.read(words).isNoun) {
+                return await CommandLineClient.run(words, await machine(), environment);
+            }
+        } catch (error) {
+            return await CommandLine.#report(error, words, environment);
+        }
+
+        return await CommandLine.run(words, open, environment);
     }
 
     /** Read a command line's global flags, leaving the words of the command. */
@@ -86,16 +125,7 @@ export class CommandLine {
         open: () => Promise<Device>,
         environment: CommandEnvironment,
     ): Promise<number> {
-        // only recognize flags before the positional argument separator
-        const separator = words.indexOf(SEPARATOR);
-        const flags = separator < 0 ? words : words.slice(0, separator);
         try {
-            // route launcher failures through the same command error reporting
-            const forwarded = await Launcher.forward(words, environment);
-            if (forwarded !== undefined) {
-                return forwarded;
-            }
-
             // answer a completion script's candidates for the typed words
             const line = CommandLine.read(words[0] === COMPLETE ? words.slice(1) : words);
             const space = line.space ?? environment.process.variables[SPACE_VARIABLE];
@@ -132,10 +162,23 @@ export class CommandLine {
 
             return 0;
         } catch (error) {
-            return await new CommandFailure(error).report(
-                flags.includes(GLOBAL_OPTIONS.json.flag),
-                new Terminal(environment.process, environment),
-            );
+            return await CommandLine.#report(error, words, environment);
         }
+    }
+
+    /** Print a command line's failure as its flags ask, answering its exit status. */
+    static #report(
+        error: unknown,
+        words: readonly string[],
+        environment: CommandEnvironment,
+    ): Promise<number> {
+        // only recognize flags before the positional argument separator
+        const separator = words.indexOf(SEPARATOR);
+        const flags = separator < 0 ? words : words.slice(0, separator);
+
+        return new CommandFailure(error).report(
+            flags.includes(GLOBAL_OPTIONS.json.flag),
+            new Terminal(environment.process, environment),
+        );
     }
 }

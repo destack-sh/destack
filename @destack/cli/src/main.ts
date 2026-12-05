@@ -7,6 +7,7 @@ import type {} from "@destack/package/import-meta";
 import { LocalClientFiles } from "./command/files.ts";
 import { CommandLine } from "./command/line.ts";
 import type { Device, LoopbackCredential } from "@destack/machine/device";
+import type { Loopback } from "@destack/machine/process";
 
 /** The modules of the processes this program runs besides its command line, by their package. */
 const PROCESSES: Readonly<
@@ -59,22 +60,31 @@ if (selected !== undefined) {
     const module = await PROCESSES[selected]();
     await module.main(environment.process.arguments.slice(1));
 }
-// run the command line on this computer's device
+// run the command line: a noun on the machine, the rest on this computer's device
 else {
+    const machine = new Once<Loopback>();
+    const start = async () => {
+        // load the machine's modules only once a command needs the machine, and start it
+        const { MachineProcess } = await import("@destack/machine/process");
+        const process = MachineProcess.current(environment);
+        await process.start();
+
+        return process.loopback;
+    };
     const device = new Once<Device<LoopbackCredential>>();
     const open = async () => {
-        // load the machine's modules only once a command needs the device
-        const [{ Device }, { MachineProcess }] = await Promise.all([
+        // open the device once the machine runs
+        const [{ Device }] = await Promise.all([
             import("@destack/machine/device"),
-            import("@destack/machine/process"),
+            machine.get(start),
         ]);
-        await MachineProcess.current(environment).start();
 
         return await Device.current(environment);
     };
-    environment.process.exitCode = await CommandLine.run(
+    environment.process.exitCode = await CommandLine.main(
         environment.process.arguments,
         () => device.get(open),
+        () => machine.get(start),
         { ...environment, clientFiles: new LocalClientFiles(environment.files) },
     );
 
