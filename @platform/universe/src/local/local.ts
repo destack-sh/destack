@@ -39,7 +39,7 @@ import { BuildLayer } from "@destack/package/manifest";
 import { type Identifier, present, schema } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { BunUniverse } from "@destack/universe/bun";
-import { Profile } from "@destack/update/release";
+import { Profile, Release } from "@destack/update/release";
 import {
     CHECKOUT,
     PlatformBuild,
@@ -114,7 +114,7 @@ const USAGE =
     "use local <serve|reset|publish|seed|desktop|cli> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
 
 /** The directories of a local universe's state, which a reset removes. */
-const STATE_DIRECTORIES = ["universe", "machines", "workers"] as const;
+const STATE_DIRECTORIES = ["universe", "machines", "workers", "distribution"] as const;
 
 /** How long the local universe's machine may take to answer after it starts, in milliseconds. */
 const MACHINE_START_MILLISECONDS = 30_000;
@@ -504,7 +504,7 @@ export class LocalUniverse {
         );
         await this.#administer((pool) => pool.drop(this.database, environment));
 
-        // remove the universe's state, leaving the build store and the distribution, which content addresses
+        // remove the universe's state and the distribution it ran, leaving the content-addressed build store
         for (const state of STATE_DIRECTORIES) {
             const path = join(this.directory, state);
             await environment.files.remove(path, { recursive: true, force: true });
@@ -656,15 +656,17 @@ export class LocalUniverse {
             universe: deployment.universe.toJSON(),
             status: "enrolled",
         };
+        const located = await environment.files.realPath(directory);
         started = stack.use(
             await Computer.start({
                 isolation: "sandbox",
-                directory: await environment.files.realPath(directory),
+                directory: located,
                 universe: deployment.universe.origin,
                 port: Number(origin.port),
                 environment,
                 localObjects: DESKTOP_OBJECTS,
                 ...distribution,
+                trees: Computer.ownedTrees(located),
                 keychain,
                 toolchain: async () => Toolchain.workspace(),
                 machineId: id,
@@ -862,7 +864,7 @@ export class LocalUniverse {
 
     /** Start this computer's machine on loopback against the universe, until it answers. */
     async #startMachine(): Promise<LocalProcess> {
-        // run the checkout's machine entry against the universe, printing its lines
+        // run the checkout's program as its machine against the universe, printing its lines
         const { environment, home } = this;
         const inherited = INHERITED.flatMap((variable) => {
             const value = environment.process.variables[variable];
@@ -878,9 +880,10 @@ export class LocalUniverse {
                     "--preload",
                     fileURLToPath(import.meta.resolve("@destack/package/bun/preload")),
                     "--no-env-file",
-                    join(CHECKOUT, "@destack/desktop/src/machine.ts"),
+                    join(CHECKOUT, "@destack/cli/src/main.ts"),
+                    ...Release.arguments("machine"),
                 ],
-                directory: join(CHECKOUT, "@destack/desktop"),
+                directory: join(CHECKOUT, "@destack/cli"),
                 variables: {
                     ...Object.fromEntries(inherited),
                     ...this.variables,
