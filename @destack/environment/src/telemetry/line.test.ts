@@ -47,6 +47,39 @@ test("write records as lines", async () => {
     ]);
 });
 
+test("join records to the span they are written in", async () => {
+    // log an exception inside a span
+    const lines: string[] = [];
+    const telemetry = new LineExporter((line) => lines.push(line)).telemetry(
+        Clock.system,
+        new AsyncLocalStorageContextManager().enable(),
+    );
+    const logger = telemetry.loggers.getLogger("@example/notes");
+    const span = SpanRunner.of(
+        telemetry.tracers.getTracer("@example/notes"),
+        telemetry.meters.getMeter("@example/notes"),
+        telemetry,
+    );
+    const time = Date.UTC(2026, 10, 18, 12, 4, 31);
+    const context = await span("notes.save", {}, (saving) => {
+        logger.emit({
+            eventName: "exception",
+            timestamp: time,
+            severityNumber: SeverityNumber.ERROR,
+            severityText: "ERROR",
+            attributes: { "exception.type": "TypeError", "exception.message": "the note is gone" },
+            context: telemetry.context.active(),
+        });
+
+        return saving.spanContext();
+    });
+
+    // write the exception with the trace and span it was written in
+    expect(lines).toEqual([
+        `12:04:31 ERROR exception trace_id=${context.traceId} span_id=${context.spanId} TypeError: the note is gone\n`,
+    ]);
+});
+
 test("write info spans as lines", async () => {
     // run an info span, a failing info span and a debug span on a runtime's log
     const lines: string[] = [];
