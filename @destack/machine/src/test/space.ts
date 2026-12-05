@@ -784,11 +784,12 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const { simulation, databases, value } = copy;
         const defer = TestSpace.#afterTest();
 
-        // copy the machine's files and the registry's builds the write kept
+        // clone the machine's files and the registry's builds the write kept into a new path
         const environment = simulation.environment(UNIVERSE_NODE);
-        const directory = await environment.files.makeTemporaryDirectory("destack-stack-files-");
+        const parent = await environment.files.makeTemporaryDirectory("destack-stack-files-");
+        const directory = join(parent, "files");
         await environment.files.copy(value.files, directory);
-        defer(() => environment.files.remove(directory, { recursive: true }));
+        defer(() => environment.files.remove(parent, { recursive: true }));
 
         // restore the universe and its machine from the world's keys on a running clock, closed in turn once the test ends
         const closing = new AsyncDisposableStack();

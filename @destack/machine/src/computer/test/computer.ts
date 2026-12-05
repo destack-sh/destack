@@ -620,9 +620,9 @@ export class TestComputer implements AsyncDisposable {
             defer,
         );
 
-        // copy the cloud computer's state, and start it over the copy, serving the owner's home
+        // clone the cloud computer's state into a new path, and start it over the clone, serving the owner's home
         const { files } = simulation.environment(FILES_NODE);
-        const directory = await TestComputer.#directory(files, defer);
+        const directory = join(await TestComputer.#directory(files, defer), "state");
         await files.copy(value.directory, directory);
         const home = await TestComputer.open(
             {
