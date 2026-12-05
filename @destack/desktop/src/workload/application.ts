@@ -1,7 +1,7 @@
 import { basename, dirname, join } from "node:path";
 import type { Environment } from "@destack/environment";
 import { DesktopLock } from "./lock.ts";
-import { Distribution } from "@destack/update";
+import { Install } from "@destack/update";
 import { DesktopError } from "../error/index.ts";
 
 /** The environment a launch through Launch Services passes on. */
@@ -51,7 +51,7 @@ export class Application {
 
         // take the Mac application containing this executable
         if (this.environment.host.os === "darwin") {
-            const application = Distribution.bundle(executable);
+            const application = Install.bundle(executable);
             if (application === undefined) {
                 throw DesktopError.of(
                     "APPLICATION_BLOCKED",
