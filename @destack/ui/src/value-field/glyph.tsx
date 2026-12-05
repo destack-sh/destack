@@ -44,15 +44,18 @@ export function GlyphInput(properties: GlyphInputProperties): JSX.Element {
     const [preview, setPreview] = createSignal<string | undefined>(undefined, {
         ownedWrite: true,
     });
-    const show = (source: string | undefined) => {
+    const release = () => {
         // let the bytes of the image shown before go
         const before = untrack(preview);
         if (before !== undefined) {
             URL.revokeObjectURL(before);
         }
+    };
+    const show = (source: string | undefined) => {
+        release();
         setPreview(source);
     };
-    onCleanup(() => show(undefined));
+    onCleanup(release);
     const icon = (): Icon | undefined =>
         properties.value === undefined ? undefined : Icon.parse(properties.value);
     const glyph = (): GlyphValue | undefined => {
