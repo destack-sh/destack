@@ -67,6 +67,8 @@ export interface ProvisionedDefinition<
 > {
     /** The resource kind, whose specification the objects store. */
     readonly kind: Provisioned;
+    /** The conditions the type's own controllers decide, beside its provisioner's. */
+    readonly conditions?: readonly string[];
 }
 
 /** The fields of a kind's resources. */
@@ -217,7 +219,7 @@ export const Provisioned = {
             ...definition,
             controlled: {
                 approval: true,
-                conditions: [PROVISION_CONDITION],
+                conditions: [PROVISION_CONDITION, ...(provisioned.conditions ?? [])],
                 finalizers: [PROVISION_CONDITION],
             },
             // bind consumers by the binder, or also one at a time where the definition gates it
