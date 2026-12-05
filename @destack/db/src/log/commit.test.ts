@@ -1,5 +1,6 @@
 import { nth, present, schema } from "@destack/schema";
-import { expect, onTestFinished, Recording, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { asc, eq, sql } from "../sql/index.ts";
 import { TestDatabase, type TestDatabaseOptions } from "../test/database.ts";
 import { defineTable, TABLE } from "../table/table.ts";
@@ -1031,8 +1032,11 @@ test("batch inserts updates and deletes", async () => {
         changes.write({ table: entry, before: seen("d", "q"), after: null });
     });
 
-    // write the shifted slugs and real nulls, with a statement per group of rows
-    const extra = TestDatabase.target() === "postgresql" ? 1 : 0;
+    // write the shifted slugs and real nulls, with a statement per group of rows, a sole SQLite writer knowing its head
+    const statements =
+        TestDatabase.target() === "postgresql"
+            ? { inserting: 4, updating: 4, deleting: 3 }
+            : { inserting: 3, updating: 3, deleting: 2 };
     const rows = await database.select().from(entry).orderBy(asc(entry.id));
     const cleared = await database.all(
         sql`SELECT count(*) AS count FROM ${entry} WHERE ${entry.details} IS NULL`,
@@ -1047,7 +1051,7 @@ test("batch inserts updates and deletes", async () => {
             ["c", "w", 1, null],
         ],
         cleared: 2,
-        statements: { inserting: 3 + extra, updating: 4 + extra, deleting: 3 + extra },
+        statements,
     });
 });
 

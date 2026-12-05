@@ -49,6 +49,8 @@ export class CommitWatch {
     #sequence = 0;
     /** The log and epoch a committed head read last saw, absent before one or after a restart. */
     #head: Omit<LogPosition, "sequence"> | undefined;
+    /** The file's data version and the generation at the last head read, absent without one. */
+    #read: { readonly version: number; readonly generation: number } | undefined;
     /** The latest position whose written tables a read of the log woke, absent before the first. */
     #caughtUp: Omit<LogPosition, "log"> | undefined;
     /** The wakes since the watch began: each commit received, delivery start and stop. */
@@ -113,13 +115,28 @@ export class CommitWatch {
             : undefined;
     }
 
-    /** Take a committed head read, restarting the sequence at a new log or epoch. */
-    observe(position: LogPosition): void {
+    /** Read the position while no other connection changed the file since the last head read. */
+    known(version: number): LogPosition | undefined {
+        // take a complete watch's position, or the head while the watch saw no commit since
+        const read = this.#read;
+        const isCurrent = read?.version === version;
+        const isUnchanged = isCurrent && read.generation === this.#generation;
+        const head = isUnchanged && this.#head !== undefined ? this.#head : undefined;
+        const complete = isCurrent ? this.position : undefined;
+
+        return complete ?? (head === undefined ? undefined : { ...head, sequence: this.#sequence });
+    }
+
+    /** Take a committed head read at a data version, restarting the sequence at a new epoch. */
+    observe(position: LogPosition, version: number | undefined): void {
         // keep the log and epoch, raising the sequence within them and restarting it at new ones
         const head = this.#head;
         const isSame = head?.log === position.log && head.epoch === position.epoch;
         this.#head = { log: position.log, epoch: position.epoch };
         this.#sequence = isSame ? Math.max(this.#sequence, position.sequence) : position.sequence;
+
+        // keep the data version the head holds at, until another commit or this watch's next one
+        this.#read = version === undefined ? undefined : { version, generation: this.#generation };
     }
 
     /** The wakes since the watch began: each commit received, delivery start and stop. */
@@ -208,7 +225,7 @@ export class CommitWatch {
     /** Wake a commit's readers here, and announce what the database leaves unannounced. */
     notify(tables: ReadonlySet<string>, scripted: ReadonlySet<string>, sequence?: number): void {
         // advance to the commit's last sequence, every earlier one committed under SQLite's one writer
-        this.#sequence = Math.max(this.#sequence, sequence ?? 0);
+        this.#take([...tables], sequence);
 
         // wake this connection's readers of every written table, which it knows before the channel delivers
         this.#wake([...tables]);
@@ -345,6 +362,19 @@ export class CommitWatch {
     expire(): void {
         this.#expire([...this.#tables, ...LOG_TABLES]);
         this.#head = undefined;
+        this.#read = undefined;
+    }
+
+    /** Take a commit's last sequence, forgetting the head after a logged commit without one. */
+    #take(tables: readonly string[], sequence: number | undefined): void {
+        // advance to the sequence
+        if (sequence !== undefined) {
+            this.#sequence = Math.max(this.#sequence, sequence);
+        }
+        // forget the head, which only a head read restores
+        else if (tables.some((table) => !this.#unlogged.has(table))) {
+            this.#head = undefined;
+        }
     }
 
     /** Count a commit, version the known tables, and wake every reader with the committed ones. */
@@ -441,15 +471,19 @@ export class CommitWatch {
         const stop = this.#channel?.listen({
             receive: (message) => {
                 // take the commit's sequence, and wake on another connection's commit
-                this.#sequence = Math.max(this.#sequence, message.sequence ?? 0);
-                const isOwn = message.token !== undefined && this.#own.delete(message.token);
+                this.#take(message.tables, message.sequence);
+                const { token } = message;
+                const isOwn =
+                    token !== undefined &&
+                    (this.#own.delete(token) || this.#followed.delete(token));
                 if (!isOwn) {
                     this.#wake(message.tables);
                 }
             },
             resume: () => {
-                // receive from here on, and wake every reader, as a reconnect may have lost notifications
+                // receive from here on, forget the head and wake every reader, as a reconnect may have lost notifications
                 this.#isListening = true;
+                this.#head = undefined;
                 this.#forgetLost();
                 this.#settleListening();
                 this.#wake("every");

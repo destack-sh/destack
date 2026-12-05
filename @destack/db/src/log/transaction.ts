@@ -19,6 +19,14 @@ interface CommitToken {
     isLogged: Promise<boolean>;
 }
 
+/** The first and last sequence a transaction stamped on its log entries. */
+interface LogStamp {
+    /** The first sequence, absent where SQLite's one writer leaves no gap to check. */
+    readonly first: number | undefined;
+    /** The last sequence. */
+    readonly last: number;
+}
+
 /** A transaction's log identity: a SQLite marker, else PostgreSQL's transaction id. */
 export class TransactionIdentity {
     /** The session the transaction runs in. */
@@ -35,6 +43,8 @@ export class TransactionIdentity {
     #id: Promise<string> | undefined;
     /** The token PostgreSQL's commit notification sends back, while the connection listens. */
     #token: CommitToken | undefined;
+    /** The sequences the closed transaction stamped, absent when it logged nothing. */
+    #stamp: Promise<LogStamp | undefined> | undefined;
 
     /** Prepare the identity of a transaction in a session. */
     constructor(session: Session, connection: ConnectionState) {
@@ -121,27 +131,35 @@ export class TransactionIdentity {
         }
     }
 
-    /** Update written searched tables' full text, clear the marker, and read the last sequence. */
-    async close(written: ReadonlySet<string>): Promise<number | undefined> {
-        // surface a failed PostgreSQL stamp, and ask in statement order whether the transaction logged
+    /** Update written searched tables' full text, then stamp the transaction's log entries. */
+    async close(written: ReadonlySet<string>): Promise<void> {
+        // surface a failed PostgreSQL time, and stamp in statement order ahead of the commit
         if (this.#session.dialect === "postgresql") {
             await this.#timed;
-            if (this.#token !== undefined) {
-                this.#token.isLogged = this.#session
+            const token = this.#token;
+            if (token !== undefined) {
+                const stamp = this.#session
                     .values(
-                        `SELECT EXISTS (SELECT FROM ${placed(LOG, this.#connection)} WHERE "transaction" = pg_current_xact_id_if_assigned()::TEXT AND sequence IS NULL)`,
+                        `SELECT first, last FROM ${placed(`${LOG}_stamp`, this.#connection)}()`,
                         [],
                     )
-                    .then(([row]) => row?.[0] === true);
-                this.#token.isLogged.catch(() => undefined);
+                    .then(([row]) =>
+                        row === undefined
+                            ? undefined
+                            : { first: LogColumn.integer(row[0]), last: LogColumn.integer(row[1]) },
+                    );
+                stamp.catch(() => undefined);
+                token.isLogged = stamp.then((stamped) => stamped !== undefined);
+                token.isLogged.catch(() => undefined);
+                this.#stamp = stamp;
             }
 
-            return undefined;
+            return;
         }
 
         // leave a transaction that logged nothing
         if ((await this.#stamped) === undefined) {
-            return undefined;
+            return;
         }
 
         // update the full-text rows of the written tables with a full-text index, then clear the marker
@@ -156,11 +174,19 @@ export class TransactionIdentity {
             `DELETE FROM ${marker} WHERE slot = 1 RETURNING (SELECT max(sequence) FROM ${log}) AS sequence`,
             [],
         );
-
-        return (
-            LogColumn.nullableInteger(present(cleared, "the transaction marker")["sequence"]) ??
-            undefined
+        const last = LogColumn.nullableInteger(
+            present(cleared, "the transaction marker")["sequence"],
         );
+        this.#stamp = Promise.resolve(last === null ? undefined : { first: undefined, last });
+    }
+
+    /** Read a committed transaction's last sequence once the watch knows every earlier commit. */
+    async sequence(): Promise<number | undefined> {
+        const stamp = await this.#stamp;
+
+        return stamp === undefined
+            ? undefined
+            : this.#connection.commits.follow(stamp.first, stamp.last, this.#token?.value);
     }
 
     /** Set PostgreSQL's transaction-local time, and the token while the connection listens. */
