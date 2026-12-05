@@ -6,7 +6,6 @@ import type {} from "@destack/package/import-meta";
 const machineError = defineErrorFamily({
     reasons: {
         // not found
-        COMMAND_NOT_FOUND: {},
         ACCOUNT_NOT_FOUND: {},
         CALLS_NOT_FOUND: {},
         CHECKOUT_NOT_FOUND: {},
@@ -29,10 +28,8 @@ const machineError = defineErrorFamily({
         VIEW_NOT_FOUND: {},
 
         // invalid
-        COMMAND_ANSWER_INVALID: {},
-        COMMAND_INPUT_INVALID: {},
         ENDPOINT_INVALID: {},
-        EXIT_INVALID: {},
+        MACHINE_INVALID: {},
         METRIC_INVALID: {},
         OUTSIDE_CHECKOUT_INVALID: {},
         PATH_INVALID: {},
@@ -49,14 +46,11 @@ const machineError = defineErrorFamily({
         VERSION_INVALID: {},
 
         // required
-        COMMAND_LINE_REQUIRED: {},
         LAUNCH_TOKEN_REQUIRED: {},
         OBJECTS_REQUIRED: {},
         SPACE_REQUIRED: {},
-        TERMINAL_REQUIRED: {},
 
         // unauthenticated
-        COMMAND_UNAUTHENTICATED: {},
         CONNECTION_UNAUTHENTICATED: {},
         COPY_CREDENTIAL_UNAUTHENTICATED: {},
         INSTANCE_SECRET_UNAUTHENTICATED: {},

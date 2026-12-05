@@ -1,5 +1,4 @@
 import { testHost } from "@destack/test/host";
-import { CommandLineServer } from "../server/line.ts";
 import { NpmMirror } from "./npm.ts";
 import { bucket, installation, Installation, Instance } from "@destack/installation/object";
 import {
@@ -197,8 +196,6 @@ export interface TestComputerOptions {
     readonly bundle?: TestDistribution;
     /** The device's local objects beside the machine's own. */
     readonly localObjects?: Readonly<Record<string, ObjectType>>;
-    /** Run the command lines clients send, refusing each by default. */
-    readonly execute?: ComputerOptions["execute"];
     /** The state directory to start over, a fresh one by default. */
     readonly directory?: string;
     /** The secrets of the keychains to start with, by service and name, none by default. */
@@ -602,7 +599,6 @@ export class TestComputer implements AsyncDisposable {
             ...(declared === undefined ? {} : { endpoint: declared }),
             ...(options.relay === undefined ? {} : { relay: { kind: "url", url: options.relay } }),
             localObjects: options.localObjects ?? {},
-            execute: options.execute ?? CommandLineServer.refuse,
             keychain,
             toolchain: async () => Toolchain.workspace(),
             ...(cloud === undefined ? {} : { machineId: cloud.id }),
