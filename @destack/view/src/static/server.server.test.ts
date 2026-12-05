@@ -95,7 +95,7 @@ const site = defineView(
 
 test("serve a site's paths as prerendered", async () => {
     // render each route as the build prerenders it
-    const server = await ViewServer.open(site, {}, testHost());
+    const server = await ViewServer.open(site, { actions: [], icons: [] }, testHost());
     const head = { script: "/view.js", stylesheets: [], preloads: [] };
     const routes = Site.routes("https://example.test", await server.routes());
     const prerendered = new Map(
@@ -135,7 +135,7 @@ test("prerender cross-origin links", async () => {
         { name: "tasks", title: t`Tasks`, component: async () => ({ default: () => "Tasks" }) },
         { package: tasks },
     );
-    const server = await ViewServer.open(view, {}, testHost());
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost());
     const response = await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
@@ -254,7 +254,7 @@ async function renderCards(
     );
 
     // render it under a mount reaching nothing but the given scopes
-    const server = await ViewServer.open(view, {}, environment);
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, environment);
     const mount = (lifetime: AbortSignal) => ({
         context: CONTEXT,
         signal: lifetime,

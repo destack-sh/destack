@@ -32,9 +32,12 @@ import { ViewError } from "../error/error.ts";
 import { type Component, type JSX, createComponent } from "../solid/component.ts";
 import { Loading } from "../solid/loading.ts";
 import { createMemo, onCleanup } from "../solid/reactive.ts";
+import { useContext } from "solid-js";
 import { useEnvironment, type ViewMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { ViewRoot } from "../page/mount.ts";
+import { ComponentDefaultsContext } from "../declare/component.ts";
+import { IconLibraryContext } from "../declare/icon.ts";
 import { type ActionRegistry, useActions } from "../page/action.ts";
 import type { ActionDeclaration } from "../palette/keybinding.ts";
 
@@ -107,6 +110,8 @@ export function ViewPreview(properties: ViewPreviewProperties): JSX.Element {
     // open the preview and load the view's component as the world's work, closing it on unmount
     const actions = useActions();
     const localization = useLocale();
+    const components = useContext(ComponentDefaultsContext);
+    const icons = useContext(IconLibraryContext);
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     const opened = createMemo(() =>
@@ -125,6 +130,8 @@ export function ViewPreview(properties: ViewPreviewProperties): JSX.Element {
                 environment,
                 actions,
                 localization,
+                components,
+                icons,
                 mount,
                 get children() {
                     return properties.render === undefined

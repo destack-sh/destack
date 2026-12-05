@@ -28,6 +28,7 @@ import { ACTION_KIND, ActionDescription, OBJECT_KIND } from "@destack/object";
 import { OBJECTS_ENTRYPOINT } from "@destack/object/build";
 import { present } from "@destack/schema";
 import { THEME_KIND } from "@destack/theme/declare";
+import { ICON_KIND, IconDescription } from "@destack/icon/declare";
 import { fontPlugin } from "./font.ts";
 import { imagePlugin } from "./image.ts";
 import { islandPlugin } from "./island.ts";
@@ -426,7 +427,7 @@ function describedView(
     );
 }
 
-/** Load each view's generated entry with the package's theme and its declared method actions. */
+/** Load each view's generated entry with the package's theme, method actions and declared icons. */
 export function entryPlugin(views: readonly LocatedView[], compilation: ViewPackage): Plugin {
     // read the theme and the actions calling methods, with their key combinations, the package declares
     const own = compilation.declarations.filter(
@@ -450,8 +451,13 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
                       },
                   ];
         });
+
+    // read the icons the package and its dependencies declare
+    const icons = compilation.declarations
+        .filter((declaration) => ICON_KIND.is(declaration.kind, declaration.package.id))
+        .map((declaration) => IconDescription.parse(declaration.description));
     const declared = PackageModule.write(
-        { actions, ...(theme === undefined ? {} : { theme }) },
+        { actions, icons, ...(theme === undefined ? {} : { theme }) },
         compilation.package,
     );
     const generated = new RegExp(`^\\0${RegExp.escape(GENERATED)}`, "u");
@@ -757,7 +763,7 @@ function entryModule(
             PackageModule.import(compilation.package.id),
             ``,
             `const islands = import.meta.glob(${JSON.stringify(ISLAND_MODULES)}, { import: "default" });`,
-            `await hydrateIslands(${page}, islands, BrowserEnvironment.system);`,
+            `await hydrateIslands(${page}, ${declared}, islands, BrowserEnvironment.system);`,
             ``,
         ].join("\n");
     }

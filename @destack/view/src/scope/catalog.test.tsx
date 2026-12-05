@@ -1,4 +1,5 @@
 import { testWorld } from "../test/browser.ts";
+import { IconLibrary } from "@destack/icon";
 import { principal, through } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
@@ -122,6 +123,8 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
         renderView(() => <Views />, element, {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
+            components: () => [],
+            icons: new IconLibrary([]),
             mount: {
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000013",

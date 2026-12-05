@@ -99,7 +99,7 @@ test("show a mention in a server render", async () => {
         },
         { package: tasks },
     );
-    const server = await ViewServer.open(view, {}, environment);
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, environment);
     const response = await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },

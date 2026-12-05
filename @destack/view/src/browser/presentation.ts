@@ -4,7 +4,7 @@ import type { PackageId } from "@destack/package";
 import { principal } from "@destack/access";
 import { schema } from "@destack/schema";
 import type { DeviceSettingValue, SettingValue } from "@destack/setting/object";
-import { Theme } from "@destack/theme";
+import { ComponentDefaults, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
 import type { ViewContext } from "../declare/context.ts";
 import { keybindings, sources } from "../palette/index.ts";
@@ -20,10 +20,12 @@ export interface Presentation {
     readonly keybindings: Readonly<Record<string, Shortcut | null>>;
     /** Whether the person offers the package's actions. */
     readonly isOffered: boolean;
+    /** The defaults the theme gives components. */
+    readonly components: readonly ComponentDefaults[];
 }
 
 /** The key prefix of a page's last presentation in browser storage, versioned by shape. */
-const CACHE_KEY = "destack:presentation:1";
+const CACHE_KEY = "destack:presentation:2";
 
 /** A presentation as the browser's storage keeps it. */
 const CachedPresentation = schema.object({
@@ -35,6 +37,8 @@ const CachedPresentation = schema.object({
     keybindings: schema.record(schema.string(), Shortcut.nullable()),
     /** Whether the person offers the package's actions. */
     isOffered: schema.boolean(),
+    /** The defaults the theme gives components. */
+    components: schema.array(ComponentDefaults),
 });
 
 /** The settings a presentation reads in the person's own scope. */
@@ -84,6 +88,7 @@ export const Presentation = {
             style: shown.variables(display),
             keybindings: keybindings.resolve(selection, values, chain, device).value,
             isOffered: offered[packageId] !== false,
+            components: shown.components,
         };
     },
 

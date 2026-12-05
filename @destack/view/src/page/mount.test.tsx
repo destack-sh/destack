@@ -1,4 +1,5 @@
 import { testIdentity } from "@destack/object/test";
+import { IconLibrary } from "@destack/icon";
 import { testSimulation } from "@destack/test/world";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import type { BrowserEnvironment } from "@destack/environment/browser";
@@ -82,6 +83,8 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
     const dispose = renderView(Status, element, {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
+        components: () => [],
+        icons: new IconLibrary([]),
         mount: {
             context: CONTEXT,
             signal: new AbortController().signal,
@@ -185,6 +188,8 @@ test("call declared packages only", async () => {
     const dispose = renderView(Count, element, {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
+        components: () => [],
+        icons: new IconLibrary([]),
         mount: {
             context: CONTEXT,
             signal: new AbortController().signal,
@@ -220,6 +225,8 @@ test("call declared packages only", async () => {
         {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
+            components: () => [],
+            icons: new IconLibrary([]),
             mount: {
                 context: CONTEXT,
                 signal: new AbortController().signal,
@@ -256,6 +263,8 @@ test("tick the view's clock", async () => {
     const dispose = renderView(Now, element, {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
+        components: () => [],
+        icons: new IconLibrary([]),
         mount: {
             context: CONTEXT,
             signal: new AbortController().signal,

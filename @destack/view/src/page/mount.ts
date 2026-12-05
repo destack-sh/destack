@@ -4,6 +4,11 @@ import { TelemetryScope } from "@destack/telemetry";
 import { type Component, createComponent } from "solid-js";
 import { type JSX, render } from "@solidjs/web";
 import type { Localization } from "@destack/locale";
+import type { ComponentDefaults } from "@destack/theme";
+import type { Accessor } from "solid-js";
+import { ComponentDefaultsContext } from "../declare/component.ts";
+import { IconLibraryContext } from "../declare/icon.ts";
+import type { IconLibrary } from "@destack/icon";
 import type { ActionRegistry } from "./action.ts";
 import { LocaleContext } from "./locale.ts";
 import { PageRoot } from "./root.ts";
@@ -27,6 +32,10 @@ export interface ViewRootProperties {
     readonly actions: ActionRegistry;
     /** The person's localization. */
     readonly localization: Localization;
+    /** The defaults the theme gives components. */
+    readonly components: Accessor<readonly ComponentDefaults[]>;
+    /** The icons the package and its dependencies declare. */
+    readonly icons: IconLibrary;
     /** The mounted view, absent on a static page. */
     readonly mount?: ViewMount;
     /** The view's components. */
@@ -41,7 +50,17 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         createComponent(LocaleContext, {
             value: properties.localization,
             get children() {
-                return properties.children;
+                return createComponent(ComponentDefaultsContext, {
+                    value: properties.components,
+                    get children() {
+                        return createComponent(IconLibraryContext, {
+                            value: properties.icons,
+                            get children() {
+                                return properties.children;
+                            },
+                        });
+                    },
+                });
             },
         });
     const { mount } = properties;

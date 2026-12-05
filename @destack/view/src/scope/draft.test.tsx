@@ -1,4 +1,5 @@
 import { testWorld } from "../test/browser.ts";
+import { IconLibrary } from "@destack/icon";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { principal } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
@@ -66,6 +67,8 @@ test("keep a draft after a pause", async () => {
         renderView(() => <Title />, element, {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
+            components: () => [],
+            icons: new IconLibrary([]),
             mount: {
                 context: {
                     installation: INSTALLATION,

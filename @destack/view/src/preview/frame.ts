@@ -26,9 +26,10 @@ import {
     type ThemeDescription,
     Typeface,
 } from "@destack/theme";
-import { destackTheme, THEMES } from "@destack/theme/declare";
+import { THEMES, themeOf } from "@destack/theme/declare";
 import { ViewError } from "../error/error.ts";
 import type { PageDeclarations } from "../page/view.ts";
+import { IconLibrary } from "@destack/icon";
 import { Reference } from "@destack/style";
 
 /** The paint of a point's frame, the theme's paint of a page's root in `theme.css`. */
@@ -97,16 +98,18 @@ export interface ScenarioFrame<
 }
 
 /** Read the custom properties of a scenario's frame: the theme's variables, then its paint. */
-export function frameStyle(
-    globals: Globals,
-    description: ThemeDescription | undefined,
-): Readonly<Record<string, string>> {
-    // take the theme the globals name, else the package's own, else Destack's
-    const { name, ...display } = GlobalsDisplay.parse(globals.theme ?? {});
-    const own = description === undefined ? destackTheme : new Theme(description);
-    const theme = THEMES.find((each) => each.name === name) ?? own;
+export function frameStyle(globals: Globals, theme: Theme): Readonly<Record<string, string>> {
+    const { name: _name, ...display } = GlobalsDisplay.parse(globals.theme ?? {});
 
     return { ...theme.variables({ ...DEFAULT_DISPLAY, ...display }), ...FRAME_PAINT };
+}
+
+/** Read the theme of a scenario's frame: the globals', else the package's, else Destack's. */
+export function frameTheme(globals: Globals, description: ThemeDescription | undefined): Theme {
+    // take the moon theme the globals name, if any
+    const { name } = GlobalsDisplay.parse(globals.theme ?? {});
+
+    return THEMES.find((each) => each.name === name) ?? themeOf(description);
 }
 
 /** Render a scenario's declaration into an element in a browser environment. */
@@ -128,7 +131,8 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     container.dataset["slot"] = "scenario";
     container.lang = locale;
     container.dir = localization.direction;
-    for (const [name, value] of Object.entries(frameStyle(given, frame.declared?.theme))) {
+    const theme = frameTheme(given, frame.declared?.theme);
+    for (const [name, value] of Object.entries(frameStyle(given, theme))) {
         container.style.setProperty(name, value);
     }
 
@@ -182,6 +186,8 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                 environment,
                 actions,
                 localization,
+                components: () => theme.components,
+                icons: new IconLibrary(frame.declared?.icons ?? []),
                 get children() {
                     return renderFrame(frame);
                 },

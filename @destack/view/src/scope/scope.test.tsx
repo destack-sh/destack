@@ -1,4 +1,5 @@
 import { testWorld } from "../test/browser.ts";
+import { IconLibrary } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
@@ -172,6 +173,8 @@ test("show and rerender rows", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
+                components: () => [],
+                icons: new IconLibrary([]),
                 mount: {
                     context: CONTEXT,
                     signal: new AbortController().signal,
@@ -236,6 +239,8 @@ test("tell of a refused change", async () => {
         renderView(() => <Rename />, element, {
             package: import.meta.destack.package,
             actions,
+            components: () => [],
+            icons: new IconLibrary([]),
             mount: {
                 context: CONTEXT,
                 signal: new AbortController().signal,
@@ -285,6 +290,8 @@ test("show the connection and waiting changes", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
+                components: () => [],
+                icons: new IconLibrary([]),
                 mount: {
                     context: CONTEXT,
                     signal: new AbortController().signal,
@@ -338,6 +345,8 @@ test("follow a changing filter", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
+                components: () => [],
+                icons: new IconLibrary([]),
                 mount: {
                     context: CONTEXT,
                     signal: new AbortController().signal,
@@ -393,6 +402,8 @@ test("follow objects by reference", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
+                components: () => [],
+                icons: new IconLibrary([]),
                 mount: {
                     context: CONTEXT,
                     signal: new AbortController().signal,
@@ -469,6 +480,8 @@ test("open and close a space", async () => {
         {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
+            components: () => [],
+            icons: new IconLibrary([]),
             mount: {
                 context: CONTEXT,
                 signal: new AbortController().signal,
@@ -511,6 +524,8 @@ test("fail unheld types", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
+                components: () => [],
+                icons: new IconLibrary([]),
                 mount: {
                     context: CONTEXT,
                     signal: new AbortController().signal,
@@ -576,6 +591,8 @@ test("show a setting's value", async () => {
         renderView(() => <EditorMode />, element, {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
+            components: () => [],
+            icons: new IconLibrary([]),
             mount: {
                 context: {
                     ...CONTEXT,
@@ -636,6 +653,8 @@ test("refuse a device setting", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
+                components: () => [],
+                icons: new IconLibrary([]),
                 mount: {
                     context: CONTEXT,
                     signal: new AbortController().signal,

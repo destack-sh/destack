@@ -6,7 +6,9 @@ import { TelemetryScope } from "@destack/telemetry";
 import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
-import type { ThemeDescription } from "@destack/theme";
+import type { PageDeclarations } from "../page/view.ts";
+import { IconLibrary } from "@destack/icon";
+import { themeOf } from "@destack/theme/declare";
 import { type Component, createComponent } from "solid-js";
 import { hydrate } from "@solidjs/web";
 import type { PackageVersion } from "@destack/package";
@@ -27,7 +29,7 @@ export type IslandModules = Readonly<Record<string, () => Promise<Component<Json
 /** Hydrate a static view's prerendered page whole, exporting its telemetry to its origin. */
 export async function hydrateStatic(
     view: View,
-    declared: { readonly theme?: ThemeDescription },
+    declared: PageDeclarations,
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<void> {
     // hydrate the page under the page's telemetry
@@ -46,6 +48,7 @@ export async function hydrateStatic(
 /** Hydrate each island of a static view's page from its module, leaving the rest as HTML. */
 export async function hydrateIslands(
     view: { readonly name: string; readonly package: PackageVersion },
+    declared: PageDeclarations,
     islands: IslandModules,
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<void> {
@@ -53,6 +56,8 @@ export async function hydrateIslands(
     const telemetry = await startPageTelemetry(view, environment);
     const rendered = Environment.instrument(environment, telemetry);
     const localization = Localization.of(SOURCE_LOCALE, []);
+    const theme = themeOf(declared.theme);
+    const icons = new IconLibrary(declared.icons);
     const roots = [...document.querySelectorAll<HTMLElement>("[data-island]")];
     const loaded = await Promise.all(roots.map((root) => loadIsland(root, islands)));
 
@@ -68,6 +73,8 @@ export async function hydrateIslands(
             environment: rendered,
             actions,
             localization,
+            components: () => theme.components,
+            icons,
         }),
     );
     performance.mark(HYDRATED_MARK);

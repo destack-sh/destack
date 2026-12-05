@@ -1,7 +1,7 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { JsonObject } from "@destack/schema";
 import type { MatrixAxes } from "../page/message.ts";
-import { type ScenarioFrame, frameStyle, renderScenario } from "./frame.ts";
+import { type ScenarioFrame, frameStyle, frameTheme, renderScenario } from "./frame.ts";
 import { Reference } from "@destack/style";
 
 /** The smallest side of a framed cell's page in CSS pixels, 25rem. */
@@ -113,7 +113,7 @@ export class Matrix<Of = unknown> {
         const frame = this.#frame;
         const properties = this.#values;
         for (const [name, value] of Object.entries(
-            frameStyle(frame.globals ?? {}, frame.declared?.theme),
+            frameStyle(frame.globals ?? {}, frameTheme(frame.globals ?? {}, frame.declared?.theme)),
         )) {
             grid.style.setProperty(name, value);
         }

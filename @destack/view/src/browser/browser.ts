@@ -25,8 +25,7 @@ import {
 } from "../declare/context.ts";
 import { account, space, user } from "@destack/account/object";
 import { setting, SettingValue } from "@destack/setting/object";
-import { Theme } from "@destack/theme";
-import { destackTheme } from "@destack/theme/declare";
+import { themeOf } from "@destack/theme/declare";
 import { Presentation, type Page, PRESENTED_SETTINGS } from "./presentation.ts";
 import type { View } from "../declare/view.ts";
 import type { ViewMount } from "../page/context.ts";
@@ -146,7 +145,7 @@ export async function mount(
 
             // present the page as this browser last showed it, else its defaults, under the package's theme
             const stopping = new AbortController();
-            const theme = declared.theme === undefined ? destackTheme : new Theme(declared.theme);
+            const theme = themeOf(declared.theme);
             const presented = { context, packageId: view.package.id, theme };
             const visiting =
                 device === undefined ? visitor(presented, environment.locale) : undefined;
@@ -174,10 +173,14 @@ export async function mount(
                     ownedWrite: true,
                 },
             );
-            const [localization, setLocalization] = createSignal(page.root(rendered).localization, {
+            const server = page.root(rendered);
+            const [localization, setLocalization] = createSignal(server.localization, {
                 ownedWrite: true,
             });
             const [keybindings, setKeybindings] = createSignal(first.keybindings, {
+                ownedWrite: true,
+            });
+            const [components, setComponents] = createSignal(server.components(), {
                 ownedWrite: true,
             });
             const actions = new ActionRegistry({ keybindings, keys: view.keys, environment });
@@ -203,11 +206,16 @@ export async function mount(
                             actions,
                             localization: Localization.follow(localization),
                             environment: rendered,
+                            components,
+                            icons: page.icons,
                         }),
                     document,
                 ),
             );
             performance.mark(HYDRATED_MARK);
+
+            // give components the person's theme defaults once the server's markup is hydrated
+            setComponents(first.components);
 
             // offer the package's actions and those the view offers
             for (const declaration of declared.actions) {
@@ -297,6 +305,7 @@ export async function mount(
                     localizing.switch(next.locale);
                     shown = next;
                     setKeybindings(next.keybindings);
+                    setComponents(next.components);
                     Presentation.cache(presented, next, environment.storage);
                 }
             })().catch((error: unknown) => {

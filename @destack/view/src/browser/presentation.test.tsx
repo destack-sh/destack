@@ -145,6 +145,7 @@ test("present in the person's settings", async () => {
             style: destackTheme.variables({ ...DEFAULT_DISPLAY, appearance: "dark" }),
             keybindings: { [archive]: "mod+a" },
             isOffered: true,
+            components: destackTheme.components,
         },
         turnedOff: false,
         onDevice: destackTheme.variables({ ...DEFAULT_DISPLAY, appearance: "light" }),
@@ -161,6 +162,7 @@ test("present to an anonymous visitor", () => {
         style: destackTheme.variables(DEFAULT_DISPLAY),
         keybindings: {},
         isOffered: true,
+        components: destackTheme.components,
     });
 });
 

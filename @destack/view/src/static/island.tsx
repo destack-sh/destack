@@ -6,6 +6,8 @@ import { ViewError } from "../error/error.ts";
 import { useLocale } from "../page/locale.ts";
 import { useActions } from "../page/action.ts";
 import { ViewRoot } from "../page/mount.ts";
+import { ComponentDefaultsContext } from "../declare/component.ts";
+import { IconLibraryContext } from "../declare/icon.ts";
 import { useEnvironment } from "../page/context.ts";
 
 /** A page whose islands alone hydrate: its package and the ids it gave its islands so far. */
@@ -47,6 +49,8 @@ export function island<Properties extends IslandProperties<Properties>>(
     return (properties): JSX.Element => {
         // render the component as it is on a page hydrating whole, or as the browser hydrates its root
         const page = useContext(IslandContext);
+        const components = useContext(ComponentDefaultsContext);
+        const icons = useContext(IconLibraryContext);
         if (page === undefined || !isServer) {
             return <Island {...properties} />;
         }
@@ -77,6 +81,8 @@ export function island<Properties extends IslandProperties<Properties>>(
                         environment={useEnvironment()}
                         actions={useActions()}
                         localization={useLocale()}
+                        components={components}
+                        icons={icons}
                     >
                         <Island {...properties} {...slotted} />
                     </ViewRoot>

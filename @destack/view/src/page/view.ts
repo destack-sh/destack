@@ -8,6 +8,7 @@ import {
     ObjectCollection,
 } from "@destack/object/client";
 import type { ThemeDescription } from "@destack/theme";
+import type { IconDescription } from "@destack/icon/declare";
 import { ScopePath } from "../declare/context.ts";
 import type { ActionDeclaration } from "../palette/keybinding.ts";
 import { ViewError } from "../error/error.ts";
@@ -20,6 +21,8 @@ export interface PageDeclarations {
     readonly actions: readonly ActionDeclaration[];
     /** The theme, Destack's own when absent. */
     readonly theme?: ThemeDescription;
+    /** The icons the package and its dependencies declare. */
+    readonly icons: readonly IconDescription[];
 }
 
 /** Read how the mounted view calls a path below its page's origin with the page's credential. */

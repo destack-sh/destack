@@ -8,6 +8,7 @@ import { VIEW_KIND } from "../declare/view.ts";
 import { PackageVersion, type DeclarationDescription } from "@destack/package";
 import type { Compilation, Plugin, PluginOption } from "@destack/package/build";
 import { destackTheme } from "@destack/theme/declare";
+import { ICON_KIND } from "@destack/icon/declare";
 import { viewExtension } from "./build.ts";
 import { viewPlugins } from "./plugin.ts";
 import { Toolchain } from "@destack/check/toolchain";
@@ -177,7 +178,7 @@ test("link an app's image", async () => {
 });
 
 test("generate a view's mount", async () => {
-    // compile a package with a view, a theme, three actions, the network and the camera
+    // compile a package with a view, a theme, three actions, a dependency's icon, the network and the camera
     const owner = PackageVersion.parse({
         id: "package-01996ab0-0000-7000-8000-00000000000c",
         name: "@example/app",
@@ -196,6 +197,11 @@ test("generate a view's mount", async () => {
     const objects = PackageVersion.parse({
         id: ACTION_KIND.packageId,
         name: "@destack/object",
+        version: "2026.9.0",
+    });
+    const icons = PackageVersion.parse({
+        id: ICON_KIND.packageId,
+        name: "@destack/icon",
         version: "2026.9.0",
     });
     const view: DeclarationDescription = {
@@ -223,7 +229,7 @@ test("generate a view's mount", async () => {
         },
     };
     const declared = (
-        declaration: "theme" | "action",
+        declaration: "theme" | "action" | "icon",
         declaring: PackageVersion,
         name: string,
         description: DeclarationDescription["description"],
@@ -231,7 +237,12 @@ test("generate a view's mount", async () => {
         ...view,
         name,
         kind: declaration,
-        package: declaration === "theme" ? destackTheme.package : objects,
+        package:
+            declaration === "theme"
+                ? destackTheme.package
+                : declaration === "icon"
+                  ? icons
+                  : objects,
         symbol: { package: declaring, symbol: { module: "src/view.ts", name } },
         description,
     });
@@ -253,6 +264,11 @@ test("generate a view's mount", async () => {
             : {}),
     });
     const ocean = { name: "ocean", package: owner };
+    const badge = {
+        package: social,
+        name: "badge",
+        weights: { thin: "", light: "", regular: "<path/>", bold: "", fill: "", duotone: "" },
+    };
     const entries = new Map<string, string>();
     const compilation: Compilation = {
         package: owner,
@@ -286,6 +302,7 @@ test("generate a view's mount", async () => {
             declared("action", owner, "archive", action("archive", owner)),
             declared("action", owner, "zoom", action("zoom", owner, "mod+=", false)),
             declared("action", kind, "pin", action("pin", kind)),
+            declared("icon", social, "badge", badge),
         ],
         locate: (declaration) =>
             declaration.kind === "object"
@@ -316,7 +333,7 @@ test("generate a view's mount", async () => {
         stylesheets: () => ["output/browser/view-main.css"],
     });
 
-    // expect the mount's theme, actions and device worker
+    // expect the mount's theme, actions, icons and device worker
     const actions = [
         {
             packageId: owner.id,
@@ -326,7 +343,7 @@ test("generate a view's mount", async () => {
         { packageId: owner.id, name: "archive", description: action("archive", owner) },
     ];
     // take the package from its release module wherever the mount names it
-    const mounted = JSON.stringify({ actions, theme: ocean }).replaceAll(
+    const mounted = JSON.stringify({ actions, icons: [badge], theme: ocean }).replaceAll(
         JSON.stringify(owner),
         "__destackPackage",
     );

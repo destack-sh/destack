@@ -6,7 +6,7 @@ import type { ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import type { EphemeralHost, Workload, WorkloadContext } from "@destack/object/workload";
 import { present } from "@destack/schema";
-import type { ThemeDescription } from "@destack/theme";
+import type { PageDeclarations } from "../page/view.ts";
 import type { StaticSite, View } from "../declare/view.ts";
 import { CONTEXT_ELEMENT } from "../declare/context.ts";
 import { type PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render.ts";
@@ -37,17 +37,14 @@ export class ViewServer {
     /** Open a view's page to answer on a server. */
     static async open(
         view: View,
-        declared: { readonly theme?: ThemeDescription },
+        declared: PageDeclarations,
         environment: Environment,
     ): Promise<ViewServer> {
         return new ViewServer(await ViewPage.open(view, declared), environment);
     }
 
     /** Start a package's view workload: render each view its host asks for as the visitor. */
-    static start(
-        views: readonly View[],
-        declared: { readonly theme?: ThemeDescription },
-    ): Workload["start"] {
+    static start(views: readonly View[], declared: PageDeclarations): Workload["start"] {
         return (context) => {
             // open each view's server once, as a page never changes while the workload runs
             const servers = new Map<string, Promise<ViewServer>>();

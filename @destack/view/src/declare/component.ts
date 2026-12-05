@@ -1,7 +1,14 @@
 import { Field } from "@destack/object";
 import { DeclarationName, ModuleMetadata, type PackageVersion } from "@destack/package";
+import type { ComponentDefaults } from "@destack/theme";
 import type { JSX } from "@solidjs/web";
-import { merge } from "../solid/reactive.ts";
+import { type Accessor, createContext, createMemo, useContext } from "solid-js";
+import { merge, untrack } from "../solid/reactive.ts";
+
+/** The defaults the page's theme gives components, none outside a page. */
+export const ComponentDefaultsContext = createContext<Accessor<readonly ComponentDefaults[]>>(
+    () => [],
+);
 
 /** The properties people change in a component's controls and inspector, each a field, by name. */
 export type ComponentFields = Readonly<Record<string, Field>>;
@@ -117,12 +124,16 @@ export function defineComponent<
     const { name, properties, render } = definition;
     DeclarationName.parse(name);
 
-    // render with each declared default under what the caller gives, the component named as declared
+    // render with the theme's defaults over the declared ones, under what the caller gives
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- each default is its field's own initial value
     const defaults = defaultsOf(properties) as DeclaredDefaults<Fields>;
-    const component = (given: Without<Properties, keyof Fields> & GivenProperties<Fields>) =>
+    const component = (given: Without<Properties, keyof Fields> & GivenProperties<Fields>) => {
+        const themed = useContext(ComponentDefaultsContext);
+        const filled = fill(owner.name, name, properties, defaults, themed, given);
+
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the defaults are these fields' own
-        render(merge(defaults, given) as unknown as Properties);
+        return render(merge(given, filled) as unknown as Properties);
+    };
     Object.defineProperty(component, "name", { value: name });
 
     return Object.assign(component, {
@@ -152,4 +163,47 @@ function defaultsOf(fields: ComponentFields): Record<string, unknown> {
     }
 
     return defaults;
+}
+
+/** Fill the declared properties a caller leaves undefined from the theme, else the declaration. */
+function fill(
+    owner: string,
+    name: string,
+    fields: ComponentFields,
+    defaults: Readonly<Record<string, unknown>>,
+    themed: Accessor<readonly ComponentDefaults[]>,
+    given: object,
+): Record<string, unknown> {
+    // read the theme's values for the component, failing on one its field does not take
+    const values = createMemo(() => {
+        // find the component's entry, none for a theme that leaves it out
+        const found = themed().find((each) => each.package === owner && each.name === name);
+        const set = found?.values ?? {};
+        for (const [property, value] of Object.entries(set)) {
+            const field = fields[property];
+            if (field === undefined || field.issues(value, [property]).length > 0) {
+                throw new TypeError(
+                    `theme default '${property}' of component '${owner}:${name}' is invalid`,
+                );
+            }
+        }
+
+        return set;
+    });
+
+    // fill each property a default or the theme sets, as the caller, the theme or the default changes
+    const names = untrack(() => new Set([...Object.keys(defaults), ...Object.keys(values())]));
+    const filled: Record<string, unknown> = {};
+    for (const property of names) {
+        Object.defineProperty(filled, property, {
+            enumerable: true,
+            get: () => {
+                const chosen: unknown = Reflect.get(given, property);
+
+                return chosen === undefined ? (values()[property] ?? defaults[property]) : chosen;
+            },
+        });
+    }
+
+    return filled;
 }
