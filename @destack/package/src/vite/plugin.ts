@@ -86,7 +86,7 @@ export function modulePlugin(
             return null;
         },
         transform: {
-            filter: { id: /\.[cm]?tsx?$/u },
+            filter: { id: /\.[cm]?tsx?(?:\?|$)/u },
             async handler(code, id) {
                 // leave virtual modules unchanged, and stamp the others once per text
                 const query = id.indexOf("?");
