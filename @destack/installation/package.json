@@ -47,7 +47,7 @@
         "@destack/test": "workspace:*",
         "magic-string": "1.4.1",
         "oxfmt": "0.68.0",
-        "rolldown": "1.3.3"
+        "rolldown": "1.3.4"
     },
     "peerDependenciesMeta": {
         "@destack/environment": {
@@ -83,11 +83,11 @@
         "@destack/sandbox": "workspace:*",
         "@destack/test": "workspace:*",
         "@destack/universe": "workspace:*",
-        "@oxc-project/types": "0.156.0",
+        "@oxc-project/types": "0.160.0",
         "@types/bun": "1.4.4",
         "magic-string": "1.4.1",
         "miniflare": "4.20260730.0",
         "oxfmt": "0.68.0",
-        "rolldown": "1.3.3"
+        "rolldown": "1.3.4"
     }
 }
