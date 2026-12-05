@@ -22,9 +22,9 @@ export const checkoutSession = defineObject(
             /** The account the row belongs to. */
             account: field.reference(account).relate("account"),
             /** The seller of the product. */
-            seller: field.object(seller),
+            seller: field.reference(seller, { delete: "keep" }),
             /** The seller's product. */
-            product: field.object(product),
+            product: field.reference(product, { delete: "keep" }),
             /** The currency of the prices bought. */
             currency: field.string(Currency),
             /** Where the purchase stands. */

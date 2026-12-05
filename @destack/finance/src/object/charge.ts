@@ -28,7 +28,7 @@ export const charge = defineObject(
             /** The account the row belongs to. */
             account: field.reference(account).relate("account"),
             /** The seller billing the line. */
-            seller: field.object(seller),
+            seller: field.reference(seller, { delete: "keep" }),
             /** What the line is for, the FOCUS ChargeCategory. */
             chargeCategory: field.enum(CHARGE_CATEGORIES),
             /** When the billing period the line belongs to started, the FOCUS ChargePeriodStart. */
@@ -45,7 +45,7 @@ export const charge = defineObject(
             /** The SKU's list price used, by the day it was read, the FOCUS SkuPriceId. */
             skuPriceId: field.string().optional(),
             /** The seller's metered price billing the usage, absent for a SKU's. */
-            price: field.object(price).optional(),
+            price: field.reference(price, { delete: "keep" }).optional(),
             /** The meter measuring the usage, the FOCUS SkuMeter. */
             skuMeter: field.string().optional(),
             /** The FOCUS RegionId the usage ran in, absent for a price every region shares. */

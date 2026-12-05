@@ -177,7 +177,7 @@ export const subscription = defineObject(
             /** The account the row belongs to. */
             account: field.reference(account).relate("account"),
             /** The seller billing the subscription. */
-            seller: field.object(seller),
+            seller: field.reference(seller, { delete: "keep" }),
             /** Where the provider's billing of the subscription stands. */
             status: field.state({
                 initial: "incomplete",
@@ -295,7 +295,7 @@ export const subscriptionItem = defineObject(
         scope: space,
         fields: {
             /** The seller's price. */
-            price: field.object(price),
+            price: field.reference(price, { delete: "keep" }),
             /** The units billed each period. */
             quantity: field.integer().default(1),
             /** The price's terms at creation. */
