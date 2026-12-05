@@ -38,7 +38,13 @@ import {
     ObjectReference,
     Scope,
 } from "@destack/sync";
-import { TestBearer, TestCaller, type TestSigner, type TestScope } from "@destack/object/test";
+import {
+    TestBearer,
+    TestCaller,
+    testBuild,
+    type TestSigner,
+    type TestScope,
+} from "@destack/object/test";
 import {
     FixtureWorld,
     type FixtureWorldCopy,
@@ -129,14 +135,8 @@ export interface TestReleases {
     readonly home: BuildReader;
     /** The digest of the empty Home's image. */
     readonly homeImage: Digest;
-    /** The stack package's release, declaring its settings. */
-    readonly stack: BuildReader;
-    /** The digest of the stack package's release's image. */
-    readonly image: Digest;
-    /** The object package's release, with its real definition, its kinds' code in process. */
-    readonly object: BuildReader;
-    /** The digest of the object package's release's image. */
-    readonly objectImage: Digest;
+    /** The releases of the stack, object and setting packages every space store serves. */
+    readonly bootstrap: readonly BuildReader[];
 }
 
 /** The options a fixture world leaves unset: those making another space or universe. */
@@ -948,6 +948,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
             crypto,
         );
 
+        // build the setting package's release
+        const setting = await testBuild(settingPackage, crypto);
+
         // build the object package's release, which machines link, its kinds' exports loading in process
         const files = new Map([
             ["destack.json", new TextEncoder().encode(JSON.stringify(objectDefinition))],
@@ -971,10 +974,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return {
             home,
             homeImage: await imageOf(home, crypto),
-            stack,
-            image: await imageOf(stack, crypto),
-            object: objectRelease,
-            objectImage: await imageOf(objectRelease, crypto),
+            bootstrap: [stack, objectRelease, setting],
         };
     }
 
@@ -1002,7 +1002,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const universe = await TestUniverse.open({
             // ship the forge's and the space's builtin builds, as a deploy ships its distribution
             ...(await TestSpace.#distribution(
-                TestSpace.#withForge(options).builtins ?? [],
+                await TestSpace.#builtins(options, environment),
                 environment,
             )),
             ...(storage === undefined ? {} : { storage }),
@@ -1090,8 +1090,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
             credentials: async () => BUCKET_CREDENTIALS,
         });
         // ship the system releases and the servers' builtin builds in the machine's layer, as a deploy does
-        const stack = await TestSpace.releases(environment.crypto);
-        const shipping = [stack.home, stack.stack, stack.object, ...(withForge.builtins ?? [])];
+        const releases = await TestSpace.releases(environment.crypto);
+        const shipping = [releases.home, ...releases.bootstrap, ...(withForge.builtins ?? [])];
         const { layer } = await TestSpace.#distribution(shipping, environment);
         const builds = await TestBuildStore.open(join(directory, "builds"), environment, layer);
         defer(async () => {
@@ -1147,22 +1147,15 @@ export class TestSpace implements AsyncDisposable, TestScope {
             connectors: [...(withForge.connectors ?? []), ...(local?.connectors ?? [])],
         });
 
-        // store the system releases the machine ships and links: the empty Home, the stack and object packages, and the servers' builds
-        for (const build of [stack.home, stack.stack, stack.object]) {
-            await imageBuild(builds, build, []);
-        }
-        const servers: PackageRelease[] = [];
-        for (const build of withForge.builtins ?? []) {
-            const { image } = await imageBuild(builds, build, []);
-            servers.push({ package: BuildManifest.package(build.manifest), image });
-        }
+        // store the system releases the machine ships and links: the empty Home, the bootstrap packages, and the servers' builds
+        await imageBuild(builds, releases.home, []);
+        const bootstrap = await TestSpace.#ship(builds, releases.bootstrap);
+        const servers = await TestSpace.#ship(builds, withForge.builtins ?? []);
         const builtins = new Map<PackageId, PackageRelease>(
-            [
-                { package: PackageVersion.of(installationPackage), image: stack.image },
-                { package: PackageVersion.of(objectPackage), image: stack.objectImage },
-                ...(lifetime.builtins ?? []),
-                ...servers,
-            ].map((release) => [release.package.id, release]),
+            [...bootstrap, ...(lifetime.builtins ?? []), ...servers].map((release) => [
+                release.package.id,
+                release,
+            ]),
         );
         // read the machine's row at the universe, which says how it enrolled
         const enrolledAs = async () =>
@@ -1248,8 +1241,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 builtins: world.machines.get(test.id)?.distribution.builtins ?? builtins,
                 releases: [
                     {
-                        package: BuildManifest.package(stack.home.manifest),
-                        image: stack.homeImage,
+                        package: BuildManifest.package(releases.home.manifest),
+                        image: releases.homeImage,
                     },
                     ...servers,
                 ],
@@ -1639,6 +1632,36 @@ export class TestSpace implements AsyncDisposable, TestScope {
         });
 
         return image;
+    }
+
+    /** Store builds in a machine's build store one after another, as releases of their packages. */
+    static async #ship(
+        builds: TestBuildStore,
+        shipped: readonly BuildReader[],
+    ): Promise<PackageRelease[]> {
+        const releases: PackageRelease[] = [];
+        for (const build of shipped) {
+            const { image } = await imageBuild(builds, build, []);
+            releases.push({ package: BuildManifest.package(build.manifest), image });
+        }
+
+        return releases;
+    }
+
+    /** List the builtin builds a deploy ships: the given ones, then the universe's. */
+    static async #builtins(
+        options: TestSpaceOptions,
+        environment: Environment,
+    ): Promise<BuildReader[]> {
+        // take the given builds, then the universe's builds of the packages they lack
+        const given = TestSpace.#withForge(options).builtins ?? [];
+        const packages = new Set(given.map((build) => BuildManifest.package(build.manifest).id));
+        const universe = await TestUniverse.builtins(environment.crypto);
+        const others = universe.filter(
+            (build) => !packages.has(BuildManifest.package(build.manifest).id),
+        );
+
+        return [...given, ...others];
     }
 
     /** Write a layer of builtin builds once per process, as a deploy ships its distribution. */

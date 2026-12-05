@@ -190,32 +190,33 @@ export class TestBucket implements AsyncDisposable {
 
     /** Serve the bucket object over the spaces database and the universe's claims. */
     #serveObjects(database: DatabaseConnection, directory: UniverseDirectory): ObjectStore {
+        // serve the bucket type, implemented over the fixture's files
+        const implemented = implementBucket({
+            open: (reference) => this.#open(reference),
+            locate: async (reference, mode) => {
+                // refuse a write into the fenced bucket
+                const opened = await this.#open(reference);
+                if (mode === "write") {
+                    opened.checkWritable();
+                }
+
+                return {
+                    location: {
+                        endpoint: S3_ENDPOINT,
+                        bucket: BUCKET_NAME,
+                        region: REGION,
+                    },
+                    credentials: this.credentials,
+                };
+            },
+        });
+
         return new ObjectStore({
             blobs: new MemoryBlobStorage(this.environment.crypto),
             chain: async () => undefined,
             environment: this.environment,
             principal: principal.space.reference(Scope.universe.id, this.spaceId),
-            servers: serversOf([
-                implementBucket({
-                    open: (reference) => this.#open(reference),
-                    locate: async (reference, mode) => {
-                        // refuse a write into the fenced bucket
-                        const opened = await this.#open(reference);
-                        if (mode === "write") {
-                            opened.checkWritable();
-                        }
-
-                        return {
-                            location: {
-                                endpoint: S3_ENDPOINT,
-                                bucket: BUCKET_NAME,
-                                region: REGION,
-                            },
-                            credentials: this.credentials,
-                        };
-                    },
-                }),
-            ]),
+            servers: serversOf([implemented]),
             policies: [space],
             directory,
             database,

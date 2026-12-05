@@ -49,7 +49,12 @@ import {
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { distribution } from "@destack/update/object";
-import { implementPackage, ObjectStore, type PackageImplementation } from "@destack/object/server";
+import {
+    implementPackage,
+    ObjectStore,
+    type PackageImplementation,
+    type PackageServer,
+} from "@destack/object/server";
 import { ObjectRemote, Bookmark, ObjectCollection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { PackageVersion, PackageId } from "@destack/package";
@@ -369,8 +374,8 @@ export class Device<
         return Device.#objects(this.subject, this.database, objects, this.environment);
     }
 
-    /** Implement local types of other packages at the device's store, one server per package. */
-    servers(objects: readonly ObjectType[]): PackageImplementation[] {
+    /** Implement local types of other packages at the device's store, one per package. */
+    implementations(objects: readonly ObjectType[]): PackageImplementation[] {
         return [...Map.groupBy(objects, (type) => type.package.id).values()].map((types) => {
             const owner = nth(types, 0).package;
             const handle = Package.of(owner, { objects: types });
@@ -381,7 +386,7 @@ export class Device<
 
     /** Open the device's own store over its servers, home of its partition. */
     async store(
-        servers: readonly PackageImplementation[],
+        servers: readonly PackageServer[],
         callKey: CallKey,
         events: EventStore,
     ): Promise<ObjectStore> {

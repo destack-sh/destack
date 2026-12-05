@@ -24,6 +24,7 @@ import objectServer, {
     implementPackage,
     ObjectStore,
     type PackageImplementation,
+    type PackageServer,
 } from "@destack/object/server";
 import type { WorkloadContext, WorkloadImplementation } from "@destack/object/workload";
 import type { EventStore } from "@destack/event/store";
@@ -137,23 +138,40 @@ export class ComputerServer {
         this.receive = fields.receive;
     }
 
+    /** Serve packages as builtins, each from the build of the distribution's release. */
+    #builtins(implementations: readonly PackageImplementation[]): Promise<PackageServer[]> {
+        return Promise.all(
+            implementations.map(async (implementation) => ({
+                kind: "builtin",
+                implementation,
+                build: await this.machine.build(implementation.package.id),
+            })),
+        );
+    }
+
     /** Serve the device's partition: the computer's record, local objects and distribution. */
     async serveDevice(): Promise<WorkloadImplementation> {
         // serve the device's own objects, the computer's record and the distribution over the device's store
         const { device } = this;
         const machine = this.machine.id;
-        const own = this.localObjects.filter((type) => type.package.id === machinePackage.id);
-        const others = this.localObjects.filter((type) => type.package.id !== machinePackage.id);
-        const store = await device.store(
-            [
-                this.#implementDevice(own),
-                ...device.servers(others),
-                distributionServer(this.distribution),
-                objectServer,
-            ],
-            this.callKey,
-            this.deviceEvents,
+        const machineObjects = this.localObjects.filter(
+            (type) => type.package.id === machinePackage.id,
         );
+        const otherObjects = this.localObjects.filter(
+            (type) => type.package.id !== machinePackage.id,
+        );
+
+        // implement the device and the other local types, then the distribution and the object package
+        const implementations = [
+            this.#implementDevice(machineObjects),
+            ...device.implementations(otherObjects),
+            distributionServer(this.distribution),
+            objectServer,
+        ];
+
+        // serve each from the build of the distribution's release
+        const servers = await this.#builtins(implementations);
+        const store = await device.store(servers, this.callKey, this.deviceEvents);
 
         // write the computer's record and an installed distribution's as the machine
         await ComputerServer.record(
@@ -195,7 +213,10 @@ export class ComputerServer {
             machine: this.machine,
             builder: this.runner.builder,
         });
-        const servers = [this.#implementMachine(checkouts), objectServer];
+        const implementations = [this.#implementMachine(checkouts), objectServer];
+
+        // serve each from the build of the distribution's release
+        const servers = await this.#builtins(implementations);
 
         // open the store, home of the machine's partition
         const store = new ObjectStore({

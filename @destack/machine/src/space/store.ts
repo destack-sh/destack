@@ -6,7 +6,7 @@ import { and, eq, isNull } from "@destack/db";
 import type { ControllerSet } from "@destack/db/database";
 import { principal } from "@destack/access";
 import * as accountObject from "@destack/account/object";
-import { type Identifier, schema } from "@destack/schema";
+import { type Identifier, present, schema } from "@destack/schema";
 import { RequestId, type Subject, Scope } from "@destack/sync";
 import {
     grant,
@@ -16,7 +16,12 @@ import {
     type RowShape,
     Shape,
 } from "@destack/object";
-import { implementPackage, ObjectStore, type PackageImplementation } from "@destack/object/server";
+import {
+    implementPackage,
+    ObjectStore,
+    type PackageImplementation,
+    type PackageServer,
+} from "@destack/object/server";
 import { bucketProvider } from "@destack/bucket/provider";
 import { implementBucket } from "../resource/bucket.ts";
 import { settingServer } from "@destack/setting/server";
@@ -116,7 +121,7 @@ function stackServer(
 export function openStore(
     space: Space,
     start: SpaceStart,
-    servers: readonly PackageImplementation[],
+    servers: readonly PackageServer[],
     isolates: readonly Isolate[],
 ): ObjectStore {
     const store: ObjectStore = new ObjectStore({
@@ -196,7 +201,7 @@ export function ownServers(
     installed: readonly PackageImplementation[],
     packages: ConstructorParameters<typeof ProviderIndex>[2],
 ): {
-    readonly servers: readonly PackageImplementation[];
+    readonly servers: readonly PackageServer[];
     readonly control: (store: ObjectStore) => readonly ControllerSet[];
 } {
     // index the machine's providers and bindable kinds, which the stack and the installations bind with
@@ -225,8 +230,19 @@ export function ownServers(
         setting: settingServer({ after: [installation] }),
     };
 
+    // serve each from the build of the distribution's release
+    const served = Object.values(start.role === "primary" ? primary : standby);
+    const servers = served.map((implementation): PackageServer => ({
+        kind: "builtin",
+        implementation,
+        build: present(
+            start.bootstrap.get(implementation.package.id),
+            `the build of '${implementation.package.name}'`,
+        ),
+    }));
+
     return {
-        servers: Object.values(start.role === "primary" ? primary : standby),
+        servers,
         control: (store) => [spaceControl(space, start, store, binder, transfers)],
     };
 }

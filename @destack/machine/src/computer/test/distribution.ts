@@ -60,6 +60,7 @@ export const PLATFORM_PACKAGES = [
     "@destack/observability",
     "@destack/forge",
     "@destack/template-blank",
+    "@destack/universe",
 ] as const;
 
 /** The package the test computers run, whose release a distribution ships as their own. */

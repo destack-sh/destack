@@ -49,6 +49,7 @@ import {
     type ObjectStore,
     type PackageHandler,
     type PackageImplementation,
+    type PackageServer,
     RemoteStore,
 } from "@destack/object/server";
 import {
@@ -143,7 +144,7 @@ import {
 } from "@destack/object/client";
 import { type Credential, Session } from "@destack/account/client";
 import { graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
-import { Digest, type Identifier, type JsonValue, present, schema } from "@destack/schema";
+import { Digest, type Identifier, type JsonValue, nth, present, schema } from "@destack/schema";
 import {
     type ObjectReference,
     type ObjectTypeReference,
@@ -270,7 +271,7 @@ interface InstallationRun {
     readonly outcome:
         | {
               readonly kind: "server";
-              readonly server: PackageImplementation;
+              readonly server: PackageServer;
               /** What renders its views in the store's process, absent without client views. */
               readonly views: WorkloadImplementation["view"];
           }
@@ -311,6 +312,8 @@ export interface SpaceStart {
     readonly cursors: readonly ((store: ObjectStore) => Cursor)[];
     /** The installations a primary serves at the start, from the machine's builds. */
     readonly installed: readonly InstallationBuild[];
+    /** The builds of the distribution's releases of the bootstrap packages, by package. */
+    readonly bootstrap: ReadonlyMap<PackageId, BuildReader>;
     /** The mounts the served installations declare. */
     mounts: readonly Mount[];
     /** The space's store, once it serves. */
@@ -331,7 +334,7 @@ interface ServerRead {
         readonly providers: ImplementationInput["providers"];
     };
     /** The resolved server. */
-    readonly server: PackageImplementation;
+    readonly server: PackageServer;
     /** Whether the server provides, binds or provisions what the space's own servers read. */
     readonly isProviding: boolean;
 }
@@ -380,12 +383,12 @@ export class Space {
     /** The workload's current start. */
     #start: SpaceStart | undefined;
     /** Each installed server the current start read, by the server. */
-    #reads = new Map<PackageImplementation, ServerRead>();
+    #reads = new Map<PackageServer, ServerRead>();
     /** The current start's own servers, with the installed servers they read. */
     #own:
         | {
-              readonly over: readonly PackageImplementation[];
-              readonly servers: readonly PackageImplementation[];
+              readonly over: readonly PackageServer[];
+              readonly servers: readonly PackageServer[];
               readonly control: (store: ObjectStore) => readonly ControllerSet[];
           }
         | undefined;
@@ -562,6 +565,7 @@ export class Space {
                           ]
                         : [],
                     installed,
+                    bootstrap: await Space.#bootstrap(machine),
                     mounts: Space.#mounts(installed),
                     store: Promise.withResolvers(),
                     gateway: Promise.withResolvers(),
@@ -650,8 +654,16 @@ export class Space {
         }
     }
 
+    /** Open the builds of the distribution's releases of the bootstrap packages, by package. */
+    static async #bootstrap(machine: Machine): Promise<ReadonlyMap<PackageId, BuildReader>> {
+        const packageIds = Object.values(BOOTSTRAP_PACKAGES).map((handle) => handle.id);
+        const builds = await Promise.all(packageIds.map((packageId) => machine.build(packageId)));
+
+        return new Map(packageIds.map((packageId, index) => [packageId, nth(builds, index)]));
+    }
+
     /** List the start's servers: the stack's, access's and settings', then the installed ones. */
-    #storeServers(installed: readonly PackageImplementation[]): readonly PackageImplementation[] {
+    #storeServers(installed: readonly PackageServer[]): readonly PackageServer[] {
         // read each installed server once, serving its definition as a static one
         const start = this.#current();
         const reads = installed.map(
@@ -672,7 +684,7 @@ export class Space {
                       ...ownServers(
                           this,
                           start,
-                          installed,
+                          installed.map((each) => each.implementation),
                           reads.map(([, read]) => read.package),
                       ),
                   };
@@ -684,9 +696,11 @@ export class Space {
     }
 
     /** Read an installed server: its types, the handled ones in place, and its resolved server. */
-    #readServer(server: PackageImplementation): ServerRead {
+    #readServer(served: PackageServer): ServerRead {
         // read the package's definition once, serving it as a static one
-        const definition = server.definition(PackageContext.of(server.installation, this.blobs));
+        const { implementation: server } = served;
+        const context = served.kind === "installation" ? served.server : undefined;
+        const definition = server.definition(PackageContext.of(context, this.blobs));
         const resolved = implementPackage(server.package, definition);
 
         // list the package's types, the handled ones in place, whose resources the stack provisions
@@ -697,7 +711,7 @@ export class Space {
 
         return {
             package: { objects, providers: server.providers },
-            server: server.installation === undefined ? resolved : resolved.at(server.installation),
+            server: { ...served, implementation: resolved },
             isProviding:
                 server.providers.length > 0 ||
                 server.bindingKinds.length > 0 ||
@@ -1326,7 +1340,7 @@ export class Space {
         installed: readonly InstallationBuild[],
         start: SpaceStart,
     ): Promise<{
-        readonly servers: readonly PackageImplementation[];
+        readonly servers: readonly PackageServer[];
         readonly isolates: readonly Isolate[];
         readonly serving: ReadonlyMap<Identifier<"installation">, Serving>;
     }> {
@@ -1370,7 +1384,7 @@ export class Space {
 
         // serve each installation in the store or in its isolate, keeping the earlier ones
         const runs = new Map<string, InstallationRun>();
-        const servers: PackageImplementation[] = [];
+        const servers: PackageServer[] = [];
         const isolates: Isolate[] = [];
         const serving = new Map<Identifier<"installation">, Serving>();
         for (const [index, entry] of installed.entries()) {
@@ -1808,7 +1822,13 @@ export class Space {
             // render its views in the store's process too, on the store's memory databases
             const views = await this.#startViews(image, context, run.context);
 
-            return { kind: "server", server: stored.at({ ...context, activation }), views };
+            const server = { ...context, activation };
+
+            return {
+                kind: "server",
+                server: { kind: "installation", implementation: stored, server },
+                views,
+            };
         }
         // run another package's hooks in its isolate, which binds its resources itself
         else {

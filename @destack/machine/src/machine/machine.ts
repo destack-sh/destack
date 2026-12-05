@@ -1,6 +1,6 @@
 import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object/error";
-import { BuildImage, BuildManifest } from "@destack/package/manifest";
+import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
 import { BuildObject, type BuildStore, RemoteBuildStore } from "@destack/build/store";
 import type { WorkspaceRegistry } from "@destack/build";
 import type * as packageRuntime from "@destack/package/runtime";
@@ -474,9 +474,19 @@ export class Machine {
         );
     }
 
-    /** Resolve a release's image: a bundled release first, else at its publisher's forge. */
+    /** Open the build of the distribution's release of a package, its builtin first. */
+    async build(packageId: PackageId): Promise<BuildReader> {
+        const found = present(
+            this.distribution.release(packageId),
+            `the distribution's release of '${packageId}'`,
+        );
+
+        return await this.builds.root(found.image);
+    }
+
+    /** Resolve a release's image: the distribution's first, else at its publisher's forge. */
     async resolve(packageId: PackageId, named: string): Promise<Digest> {
-        // take the bundled release at the version
+        // take the distribution's release at the version
         const shipped = PackageRelease.select(
             [...this.distribution.releases.values()],
             packageId,
@@ -766,8 +776,8 @@ export class Machine {
     /** Read the registry this machine's builds resolve Destack packages from: its universe's. */
     async registry(): Promise<WorkspaceRegistry> {
         // send the builtins' scopes to its universe's npm address
-        const builtins = await this.builds.builtins();
-        const scopes = builtins.map((name) => `@${PackageName.split(name).handle}`);
+        const builtins = [...this.distribution.builtins.values()];
+        const scopes = builtins.map((each) => `@${PackageName.split(each.package.name).handle}`);
         const enrollment = await this.enrolled("resolving Destack packages");
         const npm = UniverseOrigin.npm(enrollment.universe.origin, await this.universeId());
 
@@ -1467,11 +1477,14 @@ export class Machine {
 
     /** Answer destack.json's JSON Schema from the package that declares it. */
     async #schema(): Promise<Response> {
-        // answer the schema file of that bundled package
-        const bundled = await this.builds.bundled(SCHEMA_SOURCE.name);
-        const build = await this.builds.contents(
-            present(bundled, `the bundled build of '${SCHEMA_SOURCE.name}'`),
+        // answer the schema file of the distribution's release of that package
+        const found = present(
+            [...this.distribution.releases.values()].find(
+                (each) => each.package.name === SCHEMA_SOURCE.name,
+            ),
+            `the distribution's release of '${SCHEMA_SOURCE.name}'`,
         );
+        const build = await this.builds.root(found.image);
 
         return new Response(await build.load(SCHEMA_SOURCE.path), {
             headers: { "content-type": "application/schema+json", "cache-control": "no-cache" },

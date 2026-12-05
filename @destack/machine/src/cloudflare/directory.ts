@@ -53,7 +53,7 @@ export const directoryWorkload = defineWorkload({
             shapes: Machine.shapes(machineId),
         });
         const store = new ObjectStore({
-            servers: [server],
+            servers: [{ kind: "local", implementation: server }],
             chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
             principal: principal.machine.reference(Scope.universe.id, machineId),
             publisher: () => publisher,
