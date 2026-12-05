@@ -10,7 +10,6 @@ import {
     For,
     type JSX,
     omit,
-    onCleanup,
     Show,
     useContext,
     untrack,
@@ -18,6 +17,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
+import { CollectionBuilder } from "../collection/index.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import type { Axis } from "../position/index.ts";
 import {
@@ -131,10 +131,10 @@ interface VirtualListParts {
     readonly gap: Accessor<number | string>;
     /** The pixels from the scrolling element's start to the first item. */
     readonly scrollMargin: Accessor<number>;
-    /** Take the items, which the list measures, or drop them as the items part unmounts. */
-    readonly setItems: (items: VirtualListCollection | undefined) => void;
-    /** Take the loader's element, which the list measures, or drop it as the loader unmounts. */
-    readonly setLoader: (element: HTMLElement | undefined) => void;
+    /** Take the items, which the list measures, until the items part unmounts. */
+    readonly addItems: (items: VirtualListCollection) => void;
+    /** Take the loader's element, which the list measures, until the loader unmounts. */
+    readonly addLoader: (element: Accessor<HTMLElement | undefined>) => void;
 }
 
 /** The nearest virtual list, null outside one. */
@@ -188,7 +188,7 @@ export function VirtualListItems<Item>(properties: VirtualListItemsProperties<It
 
     // give the list the items to measure, keyed as they stand now
     const itemKey = untrack(() => properties.itemKey);
-    list.setItems({
+    list.addItems({
         count: () => properties.each.length,
         key: createMemo(() => {
             const { each } = properties;
@@ -199,7 +199,6 @@ export function VirtualListItems<Item>(properties: VirtualListItemsProperties<It
         estimateSize: untrack(() => properties.estimateSize),
         isKeyed: itemKey !== undefined,
     });
-    onCleanup(() => list.setItems(undefined));
 
     return renderElement(
         "div",
@@ -255,10 +254,11 @@ export interface VirtualListLoaderProperties extends Omit<
 export function VirtualListLoader(properties: VirtualListLoaderProperties): JSX.Element {
     // give the list the loader's element, which it measures as the room before its items
     const list = useVirtualList();
-    onCleanup(() => list.setLoader(undefined));
+    const [element, setElement] = createSignal<HTMLElement>();
+    list.addLoader(element);
 
     return renderElement("div", "virtual-list-loader", properties, () => [styles.roomAround], {
-        ref: (element: HTMLDivElement) => list.setLoader(element),
+        ref: setElement,
     });
 }
 
@@ -358,10 +358,17 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
     const isAnchoredToEnd = untrack(() => properties.anchorTo === "end");
 
     // take the loader's size as the room before the items in a list anchored to its end
-    const [loader, setLoader] = createSignal<HTMLElement | undefined>(undefined, {
-        ownedWrite: true,
-    });
-    const loaderSize = createElementSize(loader);
+    const loaders = new CollectionBuilder<Accessor<HTMLElement | undefined>>();
+    const addLoader = (element: Accessor<HTMLElement | undefined>) => {
+        // refuse a second loader
+        if (untrack(() => loaders.size()) > 0) {
+            throw new TypeError("virtual list is invalid: has several loaders");
+        }
+
+        // take the loader's element until the loader unmounts
+        loaders.add(element);
+    };
+    const loaderSize = createElementSize(() => loaders.items()[0]?.());
     const scrollMargin = () => {
         // take no room for a loader after the items, nor before it is measured
         const size = orientation === "vertical" ? loaderSize.height : loaderSize.width;
@@ -369,23 +376,22 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
         return !isAnchoredToEnd || size === null ? 0 : size;
     };
 
-    // take the items its items part gives, one part per list
-    const [items, writeItems] = createSignal<VirtualListCollection | undefined>(undefined, {
-        ownedWrite: true,
-    });
+    // take the items its items part adds as it mounts, one part per list
+    const collections = new CollectionBuilder<VirtualListCollection>();
+    const items = (): VirtualListCollection | undefined => collections.items()[0];
     const host = useContext(VirtualHostContext);
-    const setItems = (given: VirtualListCollection | undefined) => {
+    const addItems = (given: VirtualListCollection) => {
         // refuse a second items part
-        if (given !== undefined && untrack(items) !== undefined) {
+        if (untrack(items) !== undefined) {
             throw new TypeError("virtual list is invalid: has several items parts");
         }
         // refuse unkeyed items a list around reads
-        else if (given !== undefined && host !== null && !given.isKeyed) {
+        else if (host !== null && !given.isKeyed) {
             throw new TypeError("virtual list inside a list that reads it needs an item key");
         }
 
-        // take the items, or drop them
-        writeItems(() => given);
+        // take the items until the items part unmounts
+        collections.add(given);
     };
 
     // read every item's key for the list around
@@ -525,8 +531,8 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
         virtualizer,
         gap: () => properties.gap ?? 0,
         scrollMargin,
-        setItems,
-        setLoader,
+        addItems,
+        addLoader,
     };
 
     return (
