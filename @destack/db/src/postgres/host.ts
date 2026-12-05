@@ -1,17 +1,17 @@
-import type { DatabaseEnvironment } from "../database/connection.ts";
+import type { DatabaseConnection, DatabaseEnvironment } from "../database/connection.ts";
 import type { Digest } from "@destack/schema";
 import { schema } from "@destack/schema";
-import { Plan, ResourceRecord } from "@destack/resource";
+import { Plan, ResourceRecord, type Snapshotter } from "@destack/resource";
 import { DatabaseHandle } from "../database/handle.ts";
 import type { DatabaseKind, DatabaseSchema } from "../declare/database.ts";
 import { quote } from "../dialect/quote.ts";
-import type { DatabaseCluster, DatabaseHost } from "../provider/provider.ts";
+import type { DatabaseCluster } from "../provider/provider.ts";
 import { sql } from "../sql/index.ts";
 import { Table } from "../table/table.ts";
 import { connectPostgres } from "./connection.ts";
 import { PostgresPool } from "./pool.ts";
 import { PostgresConnector } from "./connector.ts";
-import type { DatabaseState } from "../migration/state.ts";
+import type { DatabaseState, TableState } from "../migration/state.ts";
 
 /** Store databases in one PostgreSQL cluster database, one schema per database, over one pool. */
 export class PostgresDatabaseHost implements DatabaseCluster {
@@ -26,6 +26,8 @@ export class PostgresDatabaseHost implements DatabaseCluster {
     readonly environment: DatabaseEnvironment;
     /** The pool every schema's database runs on, with one connection listening for all. */
     readonly pool: PostgresPool;
+    /** The one open connection of each database planned, applied or opened, by reference. */
+    readonly #connections = new Map<string, Promise<DatabaseConnection & AsyncDisposable>>();
 
     /** Store databases in the cluster a PostgreSQL URL selects, in the machine's environment. */
     constructor(cluster: URL, environment: DatabaseEnvironment) {
@@ -39,9 +41,11 @@ export class PostgresDatabaseHost implements DatabaseCluster {
         return this.close();
     }
 
-    /** Close the pool after its databases closed. */
-    close(): Promise<void> {
-        return this.pool.end();
+    /** Close every database's connection, then the pool. */
+    async close(): Promise<void> {
+        const references = [...this.#connections.keys()];
+        await Promise.all(references.map((reference) => this.#close(reference)));
+        await this.pool.end();
     }
 
     /** Create the database's schema for the resource, and start the scope's log in it once. */
@@ -49,7 +53,7 @@ export class PostgresDatabaseHost implements DatabaseCluster {
         // create the schema, then start the log in one with no tables yet
         const reference = this.reference(record.scope, record.id);
         await this.create(reference);
-        await using connection = await this.connect(reference);
+        const connection = await this.#connection(reference);
         const [found] = await connection.execute(
             sql`SELECT count(*)::int AS tables FROM pg_class WHERE relnamespace = ${reference}::regnamespace AND relkind = 'r'`,
             schema.object({ tables: schema.number().int().nonnegative() }),
@@ -111,51 +115,70 @@ export class PostgresDatabaseHost implements DatabaseCluster {
 
     /** Drop a database's schema with its contents. */
     async drop(reference: string): Promise<void> {
+        // close the database's connection, then drop its schema on a connection of the drop's own
+        await this.#close(reference);
         await using connection = await this.connect(reference);
         await connection.executeScript(`DROP SCHEMA ${quote(reference)} CASCADE`);
     }
 
     /** Diff the applied state against the desired states. */
-    plan(
+    async plan(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
     ): Promise<Plan> {
-        const connect = (tables: readonly Table[]) =>
-            this.connect(ResourceRecord.reference(record), tables);
+        const database = await this.#connection(ResourceRecord.reference(record));
 
-        return DatabaseHandle.plan(
-            connect,
-            desired.map((state) => state.tables.postgresql),
+        return await DatabaseHandle.plan(
+            database,
+            PostgresDatabaseHost.#states(desired),
             record.id,
         );
     }
 
     /** Apply the reviewed plan, refusing one that changed since review. */
-    apply(
+    async apply(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
         digest: Digest,
     ): Promise<void> {
-        const connect = (tables: readonly Table[]) =>
-            this.connect(ResourceRecord.reference(record), tables);
-        const states = desired.map((state) => state.tables.postgresql);
-
-        return DatabaseHandle.apply(connect, states, digest, record.id);
+        const database = await this.#connection(ResourceRecord.reference(record));
+        const states = PostgresDatabaseHost.#states(desired);
+        await DatabaseHandle.apply(database, states, digest, record.id);
     }
 
-    /** Open the tables of the desired states, and a replica's local tables once migrated. */
-    open(
+    /** Open the tables of the desired states on the database's connection. */
+    async open(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
     ): Promise<DatabaseHandle> {
-        const connect = (tables: readonly Table[]) =>
-            this.connect(ResourceRecord.reference(record), tables);
+        const database = await this.#connection(ResourceRecord.reference(record));
 
-        return DatabaseHandle.open(
-            connect,
-            desired.map((state) => state.tables.postgresql),
-            record.id,
-        );
+        return DatabaseHandle.open(database, PostgresDatabaseHost.#states(desired), record.id);
+    }
+
+    /** Read a database's one connection, opening it on first use, again after a failed open. */
+    #connection(reference: string): Promise<DatabaseConnection & AsyncDisposable> {
+        // open a database not opened yet, forgetting an open that fails
+        let connection = this.#connections.get(reference);
+        if (connection === undefined) {
+            connection = this.connect(reference);
+            this.#connections.set(reference, connection);
+            connection.catch(() => this.#connections.delete(reference));
+        }
+
+        return connection;
+    }
+
+    /** Close and forget a database's connection. */
+    async #close(reference: string): Promise<void> {
+        const connection = this.#connections.get(reference);
+        this.#connections.delete(reference);
+        await (await connection)?.[Symbol.asyncDispose]();
+    }
+
+    /** Take the desired states' PostgreSQL tables. */
+    static #states(desired: readonly DatabaseState[]): (readonly TableState[])[] {
+        return desired.map((state) => state.tables.postgresql);
     }
 
     /** Connect to one schema of the cluster on the shared pool. */
@@ -167,12 +190,12 @@ export class PostgresDatabaseHost implements DatabaseCluster {
     }
 
     /** Copy a database's rows into a store as content-addressed pages, returning the digest. */
-    snapshot(...copy: Parameters<DatabaseHost["snapshot"]>): Promise<Digest> {
+    snapshot(...copy: Parameters<Snapshotter<typeof DatabaseKind>["snapshot"]>): Promise<Digest> {
         return DatabaseHandle.snapshotter(this).snapshot(...copy);
     }
 
     /** Restore a copy's rows into a database, onto a base copy it already has when given. */
-    restore(...copy: Parameters<DatabaseHost["restore"]>): Promise<void> {
+    restore(...copy: Parameters<Snapshotter<typeof DatabaseKind>["restore"]>): Promise<void> {
         return DatabaseHandle.snapshotter(this).restore(...copy);
     }
 }

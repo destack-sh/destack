@@ -1,11 +1,11 @@
 import { quote } from "../dialect/quote.ts";
 import type { DatabaseEnvironment } from "../database/connection.ts";
 import { Digest, schema, Uuid } from "@destack/schema";
-import { Plan, ResourceId, ResourceRecord } from "@destack/resource";
+import { Plan, ResourceId, ResourceRecord, type Snapshotter } from "@destack/resource";
 import { DatabaseHandle } from "../database/handle.ts";
 import { type DatabaseKind, DatabaseSpec } from "../declare/database.ts";
 import { DatabaseError } from "../error/error.ts";
-import { DatabaseState } from "../migration/state.ts";
+import { DatabaseState, type TableState } from "../migration/state.ts";
 import type { DatabaseHost } from "../provider/provider.ts";
 import { relation } from "../table/namespace.ts";
 import { Table } from "../table/table.ts";
@@ -193,7 +193,7 @@ export class StorageTransaction {
 }
 
 /** Store databases in one Durable Object's SQLite storage, each in its resource's namespace. */
-export class DurableObjectDatabaseHost implements DatabaseHost {
+export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<typeof DatabaseKind> {
     /** The provider code of databases in Durable Objects. */
     readonly provider = DURABLE_OBJECT_PROVIDER;
     /** Provisioning starts the log in the object's storage, so it is not pure. */
@@ -206,7 +206,7 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
     readonly environment: DatabaseEnvironment;
     /** The rows the databases read and wrote since the last measure. */
     #rows = { rowsRead: 0, rowsWritten: 0 };
-    /** The connections the host opened, by database name, whose commits other objects wait for. */
+    /** The one connection of each database the host opened, by name, which others wait on. */
     readonly #connections = new Map<string, HostConnection>();
 
     /** Store databases in an object's storage, in the object's environment. */
@@ -226,14 +226,19 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
 
     /** Run work in a storage transaction behind the queue, closing it once the work settles. */
     transaction<Value>(work: (transaction: StorageTransaction) => Promise<Value>): Promise<Value> {
-        return this.queue.run(async () => {
-            const transaction = new StorageTransaction();
-            try {
-                return await this.storage.transaction(() => work(transaction));
-            } finally {
-                transaction.close();
-            }
-        }, this.environment);
+        return this.queue.run(() => this.transact(work), this.environment);
+    }
+
+    /** Run work in a storage transaction in the current turn, closing it once the work settles. */
+    async transact<Value>(
+        work: (transaction: StorageTransaction) => Promise<Value>,
+    ): Promise<Value> {
+        const transaction = new StorageTransaction();
+        try {
+            return await this.storage.transaction(() => work(transaction));
+        } finally {
+            transaction.close();
+        }
     }
 
     /** Open a database of the storage whose statements run in a mode. */
@@ -244,7 +249,7 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
         // open the database, recorded by name for the readers waiting for its commits
         const name = options.namespace ?? STORAGE_NAME;
         const database = new SqliteDatabase(
-            new DurableObjectClient(this, { kind: "queued" }),
+            new DurableObjectClient(this),
             tables,
             "embedded",
             "writer",
@@ -285,7 +290,7 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
     async provision(record: ResourceRecord<typeof DatabaseKind>): Promise<{ reference: string }> {
         // start the log unless an earlier provisioning started it
         const reference = DurableObjectDatabaseHost.reference(record.id);
-        await using database = this.connect([], { namespace: record.id });
+        const database = this.#connection(record.id);
         const isLogged = (await this.relations(record.id)).length > 0;
         if (!isLogged) {
             await database.log.create(record.scope);
@@ -301,6 +306,11 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
 
     /** Drop a namespace's relations, such as a database living only while an instance runs. */
     async drop(namespace: string): Promise<void> {
+        // close the namespace's connection
+        const connection = this.#connections.get(namespace);
+        this.#connections.delete(namespace);
+        await connection?.database.close();
+
         // read and drop the relations behind the storage's queue, in one transaction
         await this.queue.run(async () => {
             await this.storage.transaction(async () => {
@@ -329,14 +339,9 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
     ): Promise<Plan> {
-        const namespace = DurableObjectDatabaseHost.namespace(ResourceRecord.reference(record));
-        const connect = (tables: readonly Table[]) => this.connect(tables, { namespace });
+        const database = this.#connection(DurableObjectDatabaseHost.#namespace(record));
 
-        return DatabaseHandle.plan(
-            connect,
-            desired.map((state) => state.tables.sqlite),
-            record.id,
-        );
+        return DatabaseHandle.plan(database, DurableObjectDatabaseHost.#states(desired), record.id);
     }
 
     /** Apply the reviewed plan, refusing one that changed since review. */
@@ -345,36 +350,44 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
         desired: readonly DatabaseState[],
         digest: Digest,
     ): Promise<void> {
-        // apply the plan in the database's namespace
-        const namespace = DurableObjectDatabaseHost.namespace(ResourceRecord.reference(record));
-        const connect = (tables: readonly Table[]) => this.connect(tables, { namespace });
-        const states = desired.map((state) => state.tables.sqlite);
+        const database = this.#connection(DurableObjectDatabaseHost.#namespace(record));
+        const states = DurableObjectDatabaseHost.#states(desired);
 
-        return DatabaseHandle.apply(connect, states, digest, record.id);
+        return DatabaseHandle.apply(database, states, digest, record.id);
     }
 
-    /** Open the tables of the desired states, and a replica's local tables once migrated. */
-    open(
+    /** Open the tables of the desired states on the database's connection. */
+    async open(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
     ): Promise<DatabaseHandle> {
-        const namespace = DurableObjectDatabaseHost.namespace(ResourceRecord.reference(record));
-        const connect = (tables: readonly Table[]) => this.connect(tables, { namespace });
+        const database = this.#connection(DurableObjectDatabaseHost.#namespace(record));
 
-        return DatabaseHandle.open(
-            connect,
-            desired.map((state) => state.tables.sqlite),
-            record.id,
-        );
+        return DatabaseHandle.open(database, DurableObjectDatabaseHost.#states(desired), record.id);
+    }
+
+    /** Read a namespace's one connection, opening it on first use. */
+    #connection(namespace: string): SqliteDatabase<DurableObjectClient> {
+        return this.#connections.get(namespace)?.database ?? this.connect([], { namespace });
+    }
+
+    /** Read the storage namespace of a database's record. */
+    static #namespace(record: ResourceRecord<typeof DatabaseKind>): string {
+        return DurableObjectDatabaseHost.namespace(ResourceRecord.reference(record));
+    }
+
+    /** Take the desired states' SQLite tables. */
+    static #states(desired: readonly DatabaseState[]): (readonly TableState[])[] {
+        return desired.map((state) => state.tables.sqlite);
     }
 
     /** Copy a database's rows into a store as content-addressed pages, returning the digest. */
-    snapshot(...copy: Parameters<DatabaseHost["snapshot"]>): Promise<Digest> {
+    snapshot(...copy: Parameters<Snapshotter<typeof DatabaseKind>["snapshot"]>): Promise<Digest> {
         return DatabaseHandle.snapshotter(this).snapshot(...copy);
     }
 
     /** Restore a copy's rows into a database, onto a base copy it already has when given. */
-    restore(...copy: Parameters<DatabaseHost["restore"]>): Promise<void> {
+    restore(...copy: Parameters<Snapshotter<typeof DatabaseKind>["restore"]>): Promise<void> {
         return DatabaseHandle.snapshotter(this).restore(...copy);
     }
 
@@ -427,14 +440,14 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
 
                 return Response.json({});
             case "snapshot": {
-                await using opened = await this.#opened(body.record, body.desired);
+                const opened = await this.open(body.record, body.desired);
                 const store = content(body.record.scope);
 
                 return Response.json({ digest: await DatabaseHandle.snapshot(opened, store) });
             }
             case "restore": {
                 const { record, desired, digest, base } = body;
-                await using opened = await this.#opened(record, desired);
+                const opened = await this.open(record, desired);
                 const store = content(record.scope);
                 await DatabaseHandle.restore(opened, digest, store, undefined, base);
 
@@ -523,16 +536,6 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
 
             return read.rows.map(encoded);
         });
-    }
-
-    /** Open a database for one copy, closing it when disposed. */
-    async #opened(
-        record: ResourceRecord<typeof DatabaseKind>,
-        desired: readonly DatabaseState[],
-    ): Promise<DatabaseHandle & AsyncDisposable> {
-        const handle = await this.open(record, desired);
-
-        return Object.assign(handle, { [Symbol.asyncDispose]: () => handle.close() });
     }
 
     /** List the relations of a database's namespace. */

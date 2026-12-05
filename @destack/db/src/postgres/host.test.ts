@@ -199,14 +199,12 @@ onPostgresql("snapshot a PostgreSQL database's rows and restore them into anothe
         { id: "n1", title: "First" },
         { id: "n2", title: "Second" },
     ]);
-    await handle.close();
 
     // snapshot the source and restore it into the target
     const store = new MemoryContentStore(system.crypto);
     const digest = await host.snapshot(source, desired, store);
     await host.restore(target, desired, digest, store);
     const restored = await host.open(target, desired);
-    onTestFinished(() => restored.close());
     expect(await restored.database.select().from(note).orderBy(note.id)).toEqual([
         { id: "n1", title: "First" },
         { id: "n2", title: "Second" },

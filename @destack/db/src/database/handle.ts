@@ -1,11 +1,5 @@
 import { canonicalize, Digest, type JsonObject, schema } from "@destack/schema";
-import {
-    type Opener,
-    type ResourceRecord,
-    type Snapshotter,
-    type ContentStore,
-    Plan,
-} from "@destack/resource";
+import { type Opener, type Snapshotter, type ContentStore, Plan } from "@destack/resource";
 import type { DatabaseConnection } from "./connection.ts";
 import { DatabaseError } from "../error/error.ts";
 import { mergeStates } from "../migration/merge.ts";
@@ -43,45 +37,35 @@ const SnapshotPage = schema.array(schema.jsonObject());
 /** Rewrite a row of a table, such as wrapping its host-bound values for another host. */
 type RowRewrite = (table: Table, row: Row) => Promise<Row>;
 
-/** A database a provider opened for another party: its connection, and how it migrates itself. */
+/** A resource's tables on its host's connection, and how they migrate. */
 export interface DatabaseHandle {
-    /** The connection. */
+    /** The connection, which the host keeps open. */
     readonly database: DatabaseConnection;
+    /** The tables of the handle's desired states and those migrated beside, which a copy reads. */
+    readonly tables: readonly Table[];
     /** Migrate the database to its tables and some beside them, dropping earlier ones beside. */
     readonly migrate: (beside: readonly Table[]) => Promise<void>;
-    /** Release the database. */
-    readonly close: () => Promise<void>;
 }
-
-/** Connect to a database with some tables declared, answering a connection that closes. */
-type Connect = (
-    tables: readonly Table[],
-) =>
-    | (DatabaseConnection & AsyncDisposable & { readonly close: () => Promise<void> })
-    | Promise<DatabaseConnection & AsyncDisposable & { readonly close: () => Promise<void> }>;
 
 /** Plan, apply and open a host's databases. */
 export const DatabaseHandle = {
-    /** Diff the applied state of a resource's tables against its desired states. */
-    async plan(
-        connect: Connect,
+    /** Diff the applied state of a resource's tables on a connection against its desired states. */
+    plan(
+        database: DatabaseConnection,
         desired: readonly (readonly TableState[])[],
         id: string,
     ): Promise<Plan> {
-        await using database = await connect([]);
-
-        return await database.plan(mergeStates(desired), id);
+        return database.plan(mergeStates(desired), id);
     },
 
-    /** Apply the reviewed plan of a database, refusing one that changed since review. */
+    /** Apply the reviewed plan on a connection, refusing one that changed since review. */
     async apply(
-        connect: Connect,
+        database: DatabaseConnection,
         desired: readonly (readonly TableState[])[],
         digest: Digest,
         id: string,
     ): Promise<void> {
         // plan again and apply the plan only while it matches the reviewed digest
-        await using database = await connect([]);
         const plan = await database.plan(mergeStates(desired), id);
         if ((await Plan.digest(plan, database.state.environment.crypto)) !== digest) {
             throw DatabaseError.of(
@@ -104,29 +88,28 @@ export const DatabaseHandle = {
             .map((state) => Table.describe(state));
     },
 
-    /** Open the tables of the desired states, reopening them with tables beside once migrated. */
-    async open(
-        connect: Connect,
+    /** Open the tables of the desired states on a connection its host keeps open. */
+    open(
+        database: DatabaseConnection,
         desired: readonly (readonly TableState[])[],
         id: string,
-    ): Promise<DatabaseHandle> {
-        // open the desired tables and reopen them with the tables beside once migrated
+    ): DatabaseHandle {
+        // declare the desired tables on the host's connection
         const described = DatabaseHandle.tables(desired);
-        let database = await connect(described);
-        const handle: DatabaseHandle = {
-            get database() {
-                return database;
+        database.state.declare(described);
+        let tables = described;
+
+        return {
+            database,
+            get tables() {
+                return tables;
             },
             migrate: async (beside) => {
-                // migrate the resource's tables beside the desired ones
+                // migrate the resource's tables beside the desired ones, which the migration declares
                 await database.migrate(beside, { states: desired, manager: id });
-                await database.close();
-                database = await connect([...described, ...beside]);
+                tables = [...described, ...beside];
             },
-            close: () => database.close(),
         };
-
-        return handle;
     },
 
     /** List the tables a snapshot copies: all but the blob rows, which place this host's bytes. */
@@ -134,9 +117,9 @@ export const DatabaseHandle = {
         return tables.filter((table) => !BLOB_TABLES.some((blobs) => blobs === table));
     },
 
-    /** Copy every row of the database into a store as content-addressed pages. */
+    /** Copy every row of the handle's tables into a store as content-addressed pages. */
     async snapshot(
-        handle: Pick<DatabaseHandle, "database">,
+        handle: Pick<DatabaseHandle, "database" | "tables">,
         store: Pick<ContentStore, "write">,
         rewrite?: RowRewrite,
     ): Promise<Digest> {
@@ -144,7 +127,7 @@ export const DatabaseHandle = {
         const tables: Record<string, Digest[]> = {};
         await handle.database.transaction(
             async (transaction) => {
-                for (const table of DatabaseHandle.copied(handle.database.tables)) {
+                for (const table of DatabaseHandle.copied(handle.tables)) {
                     const pages: Digest[] = [];
                     for await (const rows of pagesOf(transaction, table)) {
                         // rewrite the page's rows and store the page under its digest
@@ -164,9 +147,9 @@ export const DatabaseHandle = {
         return write(store, canonicalize({ tables }));
     },
 
-    /** Restore a snapshot's rows into a database of the same tables, rewriting rows on the way. */
+    /** Restore a snapshot's rows into the handle's tables, rewriting rows on the way. */
     async restore(
-        handle: Pick<DatabaseHandle, "database">,
+        handle: Pick<DatabaseHandle, "database" | "tables">,
         digest: Digest,
         store: Pick<ContentStore, "read">,
         rewrite?: RowRewrite,
@@ -179,7 +162,7 @@ export const DatabaseHandle = {
         // replace the rows of pages the snapshot lacks, checking references at commit
         await handle.database.transaction(
             async (transaction) => {
-                for (const table of DatabaseHandle.copied(handle.database.tables)) {
+                for (const table of DatabaseHandle.copied(handle.tables)) {
                     // take out the rows of the pages that left
                     const pages = manifest.tables[table[TABLE].sqlName] ?? [];
                     const previous = held.tables[table[TABLE].sqlName] ?? [];
@@ -207,34 +190,20 @@ export const DatabaseHandle = {
         );
     },
 
-    /** Snapshot and restore an opener's databases, each opened for the copy and closed after. */
+    /** Snapshot and restore an opener's databases, each opened for the copy. */
     snapshotter<Provisioned extends Kind<schema.Schema, Provisioning>>(
         opener: Opener<Provisioned, DatabaseHandle>,
     ): Snapshotter<Provisioned> {
         return {
-            snapshot: async (record, desired, store) => {
-                await using opened = await openFor(opener, record, desired);
-
-                return DatabaseHandle.snapshot(opened.handle, store);
-            },
+            snapshot: async (record, desired, store) =>
+                DatabaseHandle.snapshot(await opener.open(record, desired), store),
             restore: async (record, desired, digest, store, _recipient, base) => {
-                await using opened = await openFor(opener, record, desired);
-                await DatabaseHandle.restore(opened.handle, digest, store, undefined, base);
+                const opened = await opener.open(record, desired);
+                await DatabaseHandle.restore(opened, digest, store, undefined, base);
             },
         };
     },
 };
-
-/** Open a database for one copy, closing it when disposed. */
-async function openFor<Provisioned extends Kind<schema.Schema, Provisioning>>(
-    opener: Opener<Provisioned, DatabaseHandle>,
-    record: ResourceRecord<Provisioned>,
-    desired: readonly schema.Output<Provisioned["provisioned"]["state"]>[],
-): Promise<{ readonly handle: DatabaseHandle } & AsyncDisposable> {
-    const handle = await opener.open(record, desired);
-
-    return { handle, [Symbol.asyncDispose]: () => handle.close() };
-}
 
 /** Read a table's rows in key order, in pages ending at rows whose content hashes to a break. */
 async function* pagesOf(database: DatabaseConnection, table: Table): AsyncGenerator<Row[]> {
