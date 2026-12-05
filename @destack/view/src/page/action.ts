@@ -607,7 +607,7 @@ export class ActionRegistry {
         }
     }
 
-    /** List the types a value takes in a replica: its own, else stored ones listed at its level. */
+    /** List the types a value takes: its own, else stored searched ones at the replica's level. */
     searchable(
         value: Extract<ActionValue, { readonly kind: "object" }>,
         client: Pick<ObjectReplica, "$scope" | "$objects">,
@@ -618,7 +618,7 @@ export class ActionRegistry {
             ? client.$objects.filter(
                   (type) =>
                       type.storage === "durable" &&
-                      type.listing !== undefined &&
+                      type.search !== undefined &&
                       type.isGlobal === isGlobal,
               )
             : value.types;

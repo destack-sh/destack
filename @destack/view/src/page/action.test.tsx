@@ -925,8 +925,19 @@ function titlesOf(choices: readonly Choice[] | undefined): string {
     return (choices ?? []).map(({ title }) => title).join();
 }
 
-test("take stored types listed at a replica's level for any object", () => {
-    // offer cards, leaving out a board's listed cursors kept in memory and the universe's decks
+test("take stored types people search at a replica's level for any object", () => {
+    // offer cards, leaving out unsearched entries, cursors kept in memory and the universe's decks
+    const entry = defineObject(
+        {
+            name: "entry",
+            plural: "entries",
+            title: t`${plural(argument("count"), { one: "Entry", other: "Entries" })}`,
+            scope: board,
+            fields: {},
+            access: { permissions: { read: none() } },
+        },
+        (method) => ({ list: method.list("read") }),
+    );
     const cursor = defineObject(
         {
             name: "cursor",
@@ -950,7 +961,7 @@ test("take stored types listed at a replica's level for any object", () => {
         },
         (method) => ({ list: method.list("read") }),
     );
-    const replica = { $scope: "board-1", $objects: [card, cursor, deck, board] };
+    const replica = { $scope: "board-1", $objects: [card, entry, cursor, deck, board] };
     const actions = new ActionRegistry();
 
     expect(
