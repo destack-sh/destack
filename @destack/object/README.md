@@ -496,8 +496,17 @@ Set `types` to limit the objects an attachment's field refers to, with `"self"` 
 Pickers offer only those objects, and the store refuses others.
 
 ```ts
+import { t } from "@destack/locale";
+import { defineObject, link } from "@destack/object";
+
 // a task links only to other tasks
-attachments: [link.attach({ by: "write", types: { target: ["self"] } })],
+export const task = defineObject({
+    name: "task",
+    plural: "tasks",
+    title: t`Tasks`,
+    access: { permissions: ["write"] },
+    attachments: [link.attach({ by: "write", types: { target: ["self"] } })],
+});
 ```
 
 `move` puts an object after a sibling, first for `null`, or last when you leave `after` out.
