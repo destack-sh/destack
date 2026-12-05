@@ -1,3 +1,6 @@
+import { basename } from "node:path";
+import { Clock } from "@destack/environment";
+import { TelemetryScope } from "@destack/telemetry";
 import type { DatabaseEnvironment } from "../database/connection.ts";
 /// <reference types="bun" />
 import type * as bun from "bun:sqlite";
@@ -183,10 +186,23 @@ export class BunClient extends BunQuery implements SqliteConnectionClient {
 
     /** Close the database after its work. */
     async close(): Promise<void> {
-        await this.#queue.run(async () => {
-            this.statements.close();
-            this.database.close();
-        }, this.#environment);
+        // trace the close in a span by the file's name, in the file's queue
+        const scope = TelemetryScope.of(import.meta.destack.package, this.#environment.telemetry);
+        const { filename } = this.database;
+        const attributes = {
+            "db.namespace": filename === ":memory:" ? "memory" : basename(filename),
+        };
+        const close = () =>
+            scope.span("destack.database.close", attributes, async (span) => {
+                // finalize the statements, then close the file, recording the milliseconds each blocked the thread
+                const started = Clock.monotonic.now();
+                this.statements.close();
+                const finalized = Clock.monotonic.now();
+                this.database.close();
+                span.setAttribute("destack.database.finalize", finalized - started);
+                span.setAttribute("destack.database.busy", Clock.monotonic.now() - finalized);
+            });
+        await this.#queue.run(close, this.#environment);
     }
 
     /** Run a callback in a transaction. */

@@ -93,7 +93,7 @@ function configure(database: Database, path: string, options: SqliteConnectOptio
         "destack.database.configure",
         attributes,
         (span) => {
-            // set each pragma, which takes well under a millisecond on an idle machine
+            // set each pragma; the first statement parses the file's schema, which costs most on a large schema
             const started = Clock.monotonic.now();
             for (const pragma of [
                 `busy_timeout = ${BUSY_TIMEOUT_MILLISECONDS}`,
