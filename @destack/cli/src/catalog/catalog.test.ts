@@ -4,7 +4,7 @@ import { principal, relation } from "@destack/access";
 import { defineObject, ObjectTypePool, ObjectTypeEntry } from "@destack/object";
 import { ObjectStoreDescription } from "@destack/object/client";
 import { PackageId } from "@destack/package";
-import { schema } from "@destack/schema";
+import { Digest, schema } from "@destack/schema";
 import { CatalogEntry, Catalog } from "./catalog.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -41,10 +41,13 @@ function noun(installation: string, name: string, identity = name): CatalogEntry
                 .parse("installation-01996ab0-0000-7000-8000-0000000000c2"),
             name: installation,
         },
+        build: Digest.parse("a".repeat(64)),
         types: [entry],
-        declarations: [],
     };
-    const description = new ObjectStoreDescription([implementation], ObjectTypePool.of([type]));
+    const description = new ObjectStoreDescription(
+        { digest: Digest.parse("b".repeat(64)), packages: [implementation] },
+        ObjectTypePool.of([type]),
+    );
 
     return new CatalogEntry(implementation, "space", entry, description);
 }

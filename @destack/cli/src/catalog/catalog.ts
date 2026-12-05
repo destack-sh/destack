@@ -5,10 +5,8 @@ import updatePackage from "@destack/update/package";
 import settingPackage from "@destack/setting/package";
 import objectPackage from "@destack/object/package";
 import {
-    ACTION_KIND,
     type PackageImplementationDescription,
     ObjectType,
-    ObjectTypePool,
     type Package,
     PackageMount,
     Casing,
@@ -24,6 +22,7 @@ import { Setting, SETTING_KIND } from "@destack/setting";
 import type { CommandContext } from "../command/context.ts";
 import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
+import { InstallationError } from "@destack/installation/error";
 import type { CatalogType } from "./type.ts";
 import type { Command } from "../command/command.ts";
 
@@ -45,6 +44,7 @@ const DESCRIBING = {
     device: machinePackage.id,
     machine: machinePackage.id,
     universe: accountPackage.id,
+    registry: registryPackage.id,
     space: installationPackage.id,
 } as const;
 
@@ -278,15 +278,19 @@ export class Catalog {
                     ? isSignedIn
                     : isSpace),
         );
-        const descriptions = await Promise.all(
-            stores.map(async (store) => ({
-                store,
-                description:
-                    store === "registry"
-                        ? Catalog.#registry(Account.home(await context.account()))
-                        : await Catalog.describe(context, store),
-            })),
-        );
+        const descriptions = (
+            await Promise.all(
+                stores.map(async (store) => {
+                    // describe the account's registry only where its home serves one
+                    const description =
+                        store === "registry"
+                            ? await Catalog.#registry(context)
+                            : await Catalog.describe(context, store);
+
+                    return description === undefined ? [] : [{ store, description }];
+                }),
+            )
+        ).flat();
 
         // list a noun of each listed type, kept at the innermost store keeping its objects
         const nouns = descriptions.flatMap(({ store, description }) =>
@@ -308,47 +312,42 @@ export class Catalog {
         });
 
         // read the settings the packages declare
-        const settings = descriptions.flatMap(({ description }) =>
-            description.packages.flatMap((implementation) =>
-                description
-                    .declarations(implementation, SETTING_KIND)
-                    .map((declared) => Setting.of(declared.description)),
+        const declared = await Promise.all(
+            descriptions.flatMap(({ description }) =>
+                description.packages.map((implementation) =>
+                    description.declarations(implementation, SETTING_KIND),
+                ),
             ),
         );
+        const settings = declared.flat().map((each) => Setting.of(each.description));
 
         return new Catalog(innermost, settings);
     }
 
-    /** Describe the account's registry by its protocol's types, which every registry serves. */
-    static #registry(home: string): ObjectStoreDescription {
-        const types: ObjectType[] = Object.values(registryPackage.objects);
-        const implementation = {
-            packageId: registryPackage.id,
-            scope: home,
-            types: types.map((type) => ObjectTypeEntry.of(type)),
-            declarations: [],
-        };
+    /** Describe the account's registry, absent when its home serves none. */
+    static async #registry(context: CommandContext): Promise<ObjectStoreDescription | undefined> {
+        return await Catalog.describe(context, "registry").catch((error: unknown) => {
+            // read a home without an installation serving the registry as one without registry nouns
+            if (InstallationError.is(error, "INSTALLATION_NOT_FOUND")) {
+                return undefined;
+            }
 
-        return new ObjectStoreDescription([implementation], ObjectTypePool.of(types));
+            throw error;
+        });
     }
 
     /** Describe a store as the person or this machine's owner, knowing the built-in types. */
-    static async describe(
-        context: CommandContext,
-        store: Exclude<Store, "registry">,
-    ): Promise<ObjectStoreDescription> {
+    static async describe(context: CommandContext, store: Store): Promise<ObjectStoreDescription> {
         // describe the store, the machine's partition by its scope beside the device's default one
         const connection = await CatalogEntry.connect(context, store, {
             packageId: DESCRIBING[store],
+            installation: null,
         });
         const known = BUILT_IN_PACKAGES.flatMap((handle) => Object.values(handle.objects)).filter(
             (type): type is ObjectType => type instanceof ObjectType,
         );
 
-        return await ObjectStoreDescription.read(connection.store, {
-            known,
-            kinds: [ACTION_KIND, SETTING_KIND],
-        });
+        return await ObjectStoreDescription.read(connection.store, known);
     }
 
     /** Build the command of a word naming a noun: its plural lists, its singular gets and calls. */
