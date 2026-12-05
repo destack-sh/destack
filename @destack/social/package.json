@@ -29,6 +29,7 @@
     },
     "devDependencies": {
         "@destack/environment": "workspace:*",
+        "@destack/icon": "workspace:*",
         "@destack/machine": "workspace:*",
         "@destack/resource": "workspace:*",
         "@destack/setting": "workspace:*",

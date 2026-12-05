@@ -1,4 +1,5 @@
 import { principal } from "@destack/access";
+import { IconLibrary } from "@destack/icon";
 import { TestDatabase } from "@destack/db/test";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { Observable, type ObjectRemote, type Push } from "@destack/object/client";
@@ -115,6 +116,8 @@ test("show and leave a presence", async () => {
         {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
+            components: () => [],
+            icons: new IconLibrary([]),
             mount: {
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
