@@ -30,8 +30,9 @@ import {
 import type * as ffi from "bun:ffi";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { kill, pid } from "node:process";
+import { getSystemErrorName } from "node:util";
 import {
     DirectoryEntry,
     type FileEvent,
@@ -259,15 +260,36 @@ export class BunFileSystem implements FileSystem {
         );
     }
 
-    /** Copy a path to another, with everything inside a directory, copying links as written. */
+    /** Copy a path to a new one, with everything inside a directory and links as written. */
     async copy(from: string, to: string): Promise<void> {
-        // clone the whole path in one call where macOS can
-        if (BunFileSystem.#clone(from, to)) {
-            return;
+        // refuse copying a directory into itself
+        const action = `copy ${from} to ${to}`;
+        const inside = relative(from, to);
+        if (inside !== ".." && !inside.startsWith("../") && !isAbsolute(inside)) {
+            throw FileSystemError.posix("ERR_FS_CP_EINVAL", action);
         }
 
-        // clone each file copy-on-write where the volume can, keeping links as written
-        return await BunFileSystem.#run(`copy ${from} to ${to}`, () =>
+        // clone the whole path in one call, falling back only on a volume that cannot clone
+        const failure = BunFileSystem.#clone(from, to);
+        if (failure === undefined) {
+            return;
+        } else if (failure !== "ENOTSUP" && failure !== "EXDEV") {
+            throw FileSystemError.posix(failure, action);
+        }
+
+        // refuse an existing target
+        const isTaken = await BunFileSystem.#run(action, () =>
+            lstat(to).then(
+                () => true,
+                (error: unknown) => BunFileSystem.#missing(error),
+            ),
+        );
+        if (isTaken) {
+            throw FileSystemError.posix("EEXIST", action);
+        }
+
+        // copy each file copy-on-write where the volume can, keeping links as written
+        await BunFileSystem.#run(action, () =>
             cp(from, to, {
                 recursive: true,
                 mode: constants.COPYFILE_FICLONE,
@@ -276,27 +298,45 @@ export class BunFileSystem implements FileSystem {
         );
     }
 
-    /** Clone a path to a new one copy-on-write in one call, false where the volume cannot. */
-    static #clone(from: string, to: string): boolean {
+    /** Clone a path to a new one copy-on-write in one call, reading a failure's error code. */
+    static #clone(from: string, to: string): string | undefined {
         // clone only on macOS
         if (process.platform !== "darwin") {
-            return false;
+            return "ENOTSUP";
         }
 
-        // bind clonefile, then clone through both paths as C strings
-        const { dlopen, ptr } = load("bun:ffi");
+        // bind clonefile and errno, then clone through both paths as C strings
+        const { dlopen, ptr, read } = load("bun:ffi");
         const darwin = dlopen(DARWIN_LIBRARY, {
             clonefile: { args: ["ptr", "ptr", "u32"], returns: "i32" },
+            __error: { args: [], returns: "ptr" },
         });
         const source = Buffer.from(`${from}\0`);
         const target = Buffer.from(`${to}\0`);
 
-        // clone, then close the library's handle
+        // clone, else read the failure's code from errno, then close the library's handle
         try {
-            return darwin.symbols.clonefile(ptr(source), ptr(target), CLONE_NOFOLLOW) === 0;
+            if (darwin.symbols.clonefile(ptr(source), ptr(target), CLONE_NOFOLLOW) === 0) {
+                return undefined;
+            }
+            const location = darwin.symbols.__error();
+            if (location === null) {
+                throw new TypeError("clonefile failed without an errno");
+            }
+
+            return getSystemErrorName(-read.i32(location, 0));
         } finally {
             darwin.close();
         }
+    }
+
+    /** Read a missing path as free, rethrowing every other failure. */
+    static #missing(error: unknown): false {
+        if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") {
+            throw error;
+        }
+
+        return false;
     }
 
     /** Create a symbolic link at a path to a target. */
