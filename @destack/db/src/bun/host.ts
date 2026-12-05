@@ -1,7 +1,9 @@
 import { type Environment, FileSystemError } from "@destack/environment";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import type {} from "@destack/package/import-meta";
 import type { Digest } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import { Plan, ResourceRecord } from "@destack/resource";
 import { openBunSqlite } from "./sqlite.ts";
 import type { DatabaseKind, DatabaseSchema } from "../declare/database.ts";
@@ -53,8 +55,18 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
     }
 
     /** Create an empty database file unless it exists, with its folder. */
-    async create(reference: string): Promise<void> {
-        // make the folder, then open the file once, which creates it
+    create(reference: string): Promise<void> {
+        // create it in its span
+        return TelemetryScope.of(import.meta.destack.package, this.environment.telemetry).span(
+            "destack.database.create",
+            {},
+            () => this.#create(reference),
+        );
+    }
+
+    /** Make a database's folder, then open its file once, which creates it. */
+    async #create(reference: string): Promise<void> {
+        // make the folder, then open the file once
         const file = fileURLToPath(this.resolve(reference));
         await this.environment.files.mkdir(dirname(file), { recursive: true });
         const connection = await this.connect(reference, []);
