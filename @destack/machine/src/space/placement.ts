@@ -9,9 +9,10 @@ import {
     type ObjectReconciliation,
     Observation,
 } from "@destack/object";
-import { present, type UuidEnvironment } from "@destack/schema";
+import { present } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { ObjectRemote } from "@destack/object/client";
+import type { ObjectStore } from "@destack/object/server";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
 import { Failure } from "@destack/error";
 import { Scheduler } from "../machine/scheduler.ts";
@@ -50,7 +51,7 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
                 on: { id: "scope" },
             },
         ],
-        reconcile: async ({ rows, database, store, now }) => {
+        reconcile: async ({ rows, database, store, now, signal }) => {
             // leave a space gone or another machine serves
             const [row] = rows;
             if (row === undefined || !(await Space.isServing(database.snapshot(), row.id))) {
@@ -82,7 +83,7 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
 
             // report the status to the universe as the space itself, unless its row has it already
             if (!isRecorded) {
-                await send(options.remote, row, report, store.environment);
+                await send(options.remote, row, report, store, signal);
             }
         },
     };
@@ -196,19 +197,23 @@ function observe(
         : { reason: held.reason, message: held.message, fields: { exceeded } };
 }
 
-/** Record a space's status on its row at its home, the universe, as the space itself. */
+/** Record a space's status at the universe as the space, until its replica here has it. */
 async function send(
     remote: ObjectRemote,
     row: Space,
     report: Observation,
-    environment: UuidEnvironment,
+    store: ObjectStore,
+    signal: AbortSignal,
 ): Promise<void> {
     // judge as the limit controller, beside the universe's own conditions
     const call = Observation.call(space, row, report, "limit");
-    await ObjectRemote.mutate(
+    const { watermark } = await ObjectRemote.mutate(
         remote,
         row.scope,
-        { id: RequestId.create(environment), calls: [call] },
+        { id: RequestId.create(store.environment), calls: [call] },
         Caller.of(principal.space.reference(Scope.universe.id, row.id)),
     );
+
+    // wait for the replica to have the report, so the next pass judges against it
+    await store.waitWatermarks([watermark], signal);
 }
