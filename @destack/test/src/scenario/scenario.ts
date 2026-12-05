@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { Session } from "node:inspector/promises";
 import { OtlpExport } from "@destack/telemetry/otlp";
 import { isDeepStrictEqual } from "node:util";
-import { afterAll, expect, inject, onTestFinished, test } from "vitest";
+import { afterAll, expect, inject, onTestFinished, test, type TestContext } from "vitest";
 import { testHost } from "../host/index.ts";
 import { SEED, TEST_START, testSimulationOptions } from "../world/world.ts";
 import { OBSERVE_VARIABLE } from "../config/config.ts";
@@ -92,10 +92,11 @@ export interface DriverType<Step = unknown, Observation = unknown, Instance = un
     readonly isConcurrent: boolean;
     /** The observations it saves to files, by file name such as `markup.html`. */
     readonly files: Readonly<Record<string, Observation>>;
-    /** Start a driver on a scenario in a world at its start, replaying ephemeral steps. */
+    /** Start a driver on a scenario in a world at its start, within its test, none for a build. */
     start(
         scenario: Scenario<unknown, Step, Observation, unknown, Instance>,
         simulation: Simulation,
+        testContext: TestContext | undefined,
     ): Driver<Step, Observation> | Promise<Driver<Step, Observation>>;
 }
 
@@ -223,7 +224,9 @@ export const Driver = {
         onTestFinished(() => simulation[Symbol.asyncDispose]());
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a type's start answers its own driver
-        return (await type.start(scenario, simulation)) as Awaited<ReturnType<Type["start"]>>;
+        return (await type.start(scenario, simulation, undefined)) as Awaited<
+            ReturnType<Type["start"]>
+        >;
     },
 
     /** Play a scenario's own steps and checks through a driver, measuring its operations. */
@@ -328,7 +331,7 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
         const cells = matrix.scenarios(scenario).map((each) => ({ ...each, name: each.cell.name }));
         const options = { concurrent: type.isConcurrent };
         test.for(cells)(`${scenario.name} $name`, options, async (cell, context) => {
-            const played = await playthrough(cell.scenario, type, tier);
+            const played = await playthrough(cell.scenario, type, tier, context);
             context.expect({ failures: played.failures, errors: played.errors }).toEqual({
                 failures: [],
                 errors: [],
@@ -346,9 +349,9 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
 
 /** Play a scenario once as a test, saving a bench's results and replaying its seed when asked. */
 function testOnce(scenario: Scenario, type: DriverType, tier: TestTier): void {
-    test(scenario.name, async () => {
+    test(scenario.name, async (context) => {
         // play it and save a bench's results, again in a fresh world for each counted run
-        const first = await playthrough(scenario, type, tier);
+        const first = await playthrough(scenario, type, tier, context);
         const { variables } = testHost().process;
         if (tier === "bench") {
             const configuration = await configurationOf(scenario, type);
@@ -358,7 +361,7 @@ function testOnce(scenario: Scenario, type: DriverType, tier: TestTier): void {
                 .min(1)
                 .parse(Number(variables[COUNT_VARIABLE] ?? "1"));
             for (let run = 0; run < count; run += 1) {
-                const played = run === 0 ? first : await playthrough(scenario, type, tier);
+                const played = run === 0 ? first : await playthrough(scenario, type, tier, context);
                 const named = played.measurements.filter((each) => each.operation !== undefined);
                 await save(scenario, named, played.telemetry, configuration, baseline);
             }
@@ -372,7 +375,7 @@ function testOnce(scenario: Scenario, type: DriverType, tier: TestTier): void {
 
         // replay the seed when asked
         if (variables[REPLAY_VARIABLE] === "1") {
-            const second = await playthrough(scenario, type, tier);
+            const second = await playthrough(scenario, type, tier, context);
             expect(checkDeterminism(scenario, first, second, tier)).toBeUndefined();
         }
     });
@@ -474,7 +477,7 @@ async function build(
 ): Promise<SimulationImage> {
     // play it in a world at its start, refusing a failed play
     await using simulation = await worldOf(scenario, type, start);
-    await using driver = await type.start(scenario, simulation);
+    await using driver = await type.start(scenario, simulation, undefined);
     const played = await Driver.play(driver, scenario, {
         tier: "scenario",
         files: type.files,
@@ -494,11 +497,12 @@ async function playthrough(
     scenario: Scenario,
     type: DriverType,
     tier: TestTier,
+    testContext: TestContext,
 ): Promise<Playthrough> {
     // start the driver in a world at the scenario's start, both disposed once played
     const started = testHost().clock.now();
     await using simulation = await worldOf(scenario, type, startOf(scenario));
-    await using driver = await type.start(scenario, simulation);
+    await using driver = await type.start(scenario, simulation, testContext);
     Driver.report(scenario, "start", started);
 
     return await Driver.play(driver, scenario, { tier, files: type.files });
