@@ -238,6 +238,8 @@ export class FormControl<Values extends object> {
     readonly error: Accessor<unknown>;
     /** Why each shown value is refused, in the person's language, by its JSON Pointer. */
     readonly problems: Accessor<ReadonlyMap<string, string>>;
+    /** Whether work a value needs still runs, such as a file on its way. */
+    readonly isWaiting: Accessor<boolean>;
     /** What the form edits. */
     readonly #options: FormOptions<Values>;
     /** The language problems are written in. */
@@ -266,6 +268,8 @@ export class FormControl<Values extends object> {
     readonly #setError: (error: unknown) => void;
     /** Set the shown refusals. */
     readonly #setProblems: (problems: ReadonlyMap<string, string>) => void;
+    /** Change how much work is still running. */
+    readonly #setWaiting: Setter<number>;
 
     /** Edit some values. */
     constructor(options: FormOptions<Values>, locale: Localization) {
@@ -284,6 +288,11 @@ export class FormControl<Values extends object> {
         const [problems, setProblems] = createSignal<ReadonlyMap<string, string>>(new Map());
         this.problems = problems;
         this.#setProblems = (next) => setProblems(next);
+
+        // run no work at first
+        const [waiting, setWaiting] = createSignal(0);
+        this.isWaiting = () => waiting() > 0;
+        this.#setWaiting = setWaiting;
     }
 
     /** Read the values as edited, cleared ones left out. */
@@ -316,12 +325,20 @@ export class FormControl<Values extends object> {
         });
     }
 
-    /** Submit the values where nothing refuses them, and report whether they went. */
+    /** Submit the values unless refused or waiting, and report whether they went. */
     submit(): boolean {
         // show every refusal from the first submit on
         this.#isSubmitted = true;
 
-        return this.#send();
+        return !this.isWaiting() && this.#send();
+    }
+
+    /** Hold submits until some work a value needs settles, such as a file on its way. */
+    wait(work: Promise<unknown>): void {
+        // count the work until it settles either way
+        this.#setWaiting((count) => count + 1);
+        const settle = () => void this.#setWaiting((count) => count - 1);
+        work.then(settle, settle);
     }
 
     /** Refuse values by their fields' names, as a server does once they are submitted. */

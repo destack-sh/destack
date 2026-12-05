@@ -113,6 +113,29 @@ test("keep edits while saving", async () => {
     ]);
 });
 
+test("hold submits while work runs", async () => {
+    const { form, title, submitted } = open();
+    title.set("Market");
+    const upload = Promise.withResolvers<void>();
+    const failed = Promise.withResolvers<void>();
+    form.wait(upload.promise);
+    form.wait(failed.promise);
+    flush();
+    const held = [form.isWaiting(), form.submit(), submitted.length];
+
+    // release the form once work fails as once it finishes
+    upload.resolve();
+    failed.reject(new Error("offline"));
+    await wait(0);
+    flush();
+    const released = [form.isWaiting(), form.submit(), submitted.length];
+
+    expect([held, released]).toEqual([
+        [true, false, 0],
+        [false, true, 1],
+    ]);
+});
+
 test("show refusals once settled", () => {
     const { form, title } = open();
     const problems: (string | undefined)[] = [];
