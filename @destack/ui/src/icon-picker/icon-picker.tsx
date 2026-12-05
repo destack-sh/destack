@@ -1,8 +1,17 @@
 import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Search } from "@destack/db";
-import type { IconName } from "@destack/icon";
-import { LazyIcon } from "@destack/ui/icon";
+import type { IconBodies, IconName } from "@destack/icon";
+import airplaneIcon from "@destack/icon/phosphor/airplane";
+import arrowsOutCardinalIcon from "@destack/icon/phosphor/arrows-out-cardinal";
+import chatCircleIcon from "@destack/icon/phosphor/chat-circle";
+import codeIcon from "@destack/icon/phosphor/code";
+import cubeIcon from "@destack/icon/phosphor/cube";
+import gameControllerIcon from "@destack/icon/phosphor/game-controller";
+import heartbeatIcon from "@destack/icon/phosphor/heartbeat";
+import leafIcon from "@destack/icon/phosphor/leaf";
+import personIcon from "@destack/icon/phosphor/person";
+import { Icon, LazyIcon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, size, space } from "@destack/theme/tokens.stylex";
@@ -35,6 +44,7 @@ import {
     GridListEmpty,
     GridListLoading,
     GridListProvider,
+    GridListSections,
     GridListViewport,
 } from "../grid-list/index.ts";
 import { contentOr, renderElement } from "../render/index.ts";
@@ -47,27 +57,56 @@ import {
 /** The icons in each row of a picker's grid by default. */
 const COLUMNS = 9;
 
-/** The categories icons are grouped under, by the first one each belongs to, with their labels. */
+/** The groups icons are listed under by their first category, people and nature first. */
 const CATEGORIES = [
-    { key: "arrows", label: t.context("title")`Arrows` },
-    { key: "brands", label: t.context("title")`Brands` },
-    { key: "commerce", label: t.context("title")`Commerce` },
-    { key: "communications", label: t.context("title")`Communications` },
-    { key: "design", label: t.context("title")`Design` },
-    { key: "editor", label: t.context("title")`Editor` },
-    { key: "finances", label: t.context("title")`Finances` },
-    { key: "games", label: t.context("title")`Games` },
-    { key: "health & wellness", label: t`Health and wellness` },
-    { key: "maps & travel", label: t`Maps and travel` },
-    { key: "media", label: t.context("title")`Media` },
-    { key: "nature", label: t.context("title")`Nature` },
-    { key: "objects", label: t.context("title")`Objects` },
-    { key: "office", label: t.context("title")`Office` },
-    { key: "people", label: t.context("title")`People` },
-    { key: "system", label: t.context("title")`System` },
-    { key: "technology & development", label: t`Technology and development` },
-    { key: "weather", label: t.context("title")`Weather` },
+    { key: "people", label: t.context("title")`People`, icon: personIcon, of: ["people"] },
+    {
+        key: "nature",
+        label: t`Nature and weather`,
+        icon: leafIcon,
+        of: ["nature", "weather"],
+    },
+    {
+        key: "objects",
+        label: t`Objects and work`,
+        icon: cubeIcon,
+        of: ["objects", "office", "commerce", "finances"],
+    },
+    {
+        key: "health",
+        label: t`Health and wellness`,
+        icon: heartbeatIcon,
+        of: ["health & wellness"],
+    },
+    { key: "travel", label: t`Maps and travel`, icon: airplaneIcon, of: ["maps & travel"] },
+    {
+        key: "activities",
+        label: t`Games and media`,
+        icon: gameControllerIcon,
+        of: ["games", "media"],
+    },
+    {
+        key: "communication",
+        label: t`Communication and design`,
+        icon: chatCircleIcon,
+        of: ["communications", "design", "editor"],
+    },
+    {
+        key: "technology",
+        label: t`Technology and development`,
+        icon: codeIcon,
+        of: ["technology & development", "system"],
+    },
+    {
+        key: "symbols",
+        label: t`Arrows and brands`,
+        icon: arrowsOutCardinalIcon,
+        of: ["arrows", "brands"],
+    },
 ] as const;
+
+/** The key of the one section a search lists its icons in, best match first. */
+const RESULTS = "results";
 
 /** An icon of the icon set with its categories and the words that find it. */
 interface IconData {
@@ -286,6 +325,23 @@ export function IconPickerIcon(properties: GridListCellProperties<IconName>): JS
     );
 }
 
+/** Render a button for each category the grid shows, which moves to its first icon. */
+export function IconPickerCategories(
+    properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "children">,
+): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <GridListSections
+            data-slot="icon-picker-categories"
+            aria-label={locale.render(t.context("label")`Categories`)}
+            {...properties}
+        >
+            {(key) => <Icon icon={iconOf(key)} />}
+        </GridListSections>
+    );
+}
+
 /** Render the nearest picker's active icon and its name, or a prompt while none is active. */
 export function IconPickerActive(): JSX.Element {
     const picker = useIconPicker();
@@ -321,6 +377,16 @@ function ActiveIcon(properties: {
     );
 }
 
+/** Find the icon of a category by its key. */
+function iconOf(key: string): IconBodies {
+    const category = CATEGORIES.find((each) => each.key === key);
+    if (category === undefined) {
+        throw new TypeError(`icon picker category '${key}' is unknown`);
+    }
+
+    return category.icon;
+}
+
 /** Lay out the icons whose name or words match a search by the first category each belongs to. */
 function layOutIcons(
     all: readonly IconData[],
@@ -330,11 +396,17 @@ function layOutIcons(
     // find the icons whose name or words match the search
     const found = Search.of(search).rank(all, (icon) => [icon.name, ...icon.tags]);
 
-    // group them by their first category
+    // list a search's icons best match first, else group them by their first category
+    if (search !== "") {
+        return [{ key: RESULTS, items: found.map((icon) => icon.name) }];
+    }
+
     return CATEGORIES.map((category) => ({
         key: category.key,
         label: locale.render(category.label),
-        items: found.filter((icon) => icon.categories[0] === category.key).map((icon) => icon.name),
+        items: found
+            .filter((icon) => category.of.some((each) => each === icon.categories[0]))
+            .map((icon) => icon.name),
     }));
 }
 
@@ -354,7 +426,7 @@ async function loadIcons(): Promise<readonly IconData[]> {
     const { ICONS } = await import("@destack/icon/icons");
 
     // require each icon's first category among the listed ones, which group it
-    const listed = new Set<string>(CATEGORIES.map((category) => category.key));
+    const listed = new Set<string>(CATEGORIES.flatMap((category) => category.of));
     const unlisted = ICONS.find((icon) => !listed.has(icon.categories[0] ?? ""));
     if (unlisted !== undefined) {
         throw new TypeError(`icon '${unlisted.name}' is in no listed category`);

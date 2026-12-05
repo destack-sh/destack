@@ -1,6 +1,16 @@
 import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Search } from "@destack/db";
+import type { IconBodies } from "@destack/icon";
+import airplaneIcon from "@destack/icon/phosphor/airplane";
+import carrotIcon from "@destack/icon/phosphor/carrot";
+import checkCircleIcon from "@destack/icon/phosphor/check-circle";
+import flagIcon from "@destack/icon/phosphor/flag";
+import handWavingIcon from "@destack/icon/phosphor/hand-waving";
+import leafIcon from "@destack/icon/phosphor/leaf";
+import lightbulbIcon from "@destack/icon/phosphor/lightbulb";
+import smileyIcon from "@destack/icon/phosphor/smiley";
+import soccerBallIcon from "@destack/icon/phosphor/soccer-ball";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { Locale, type LocaleTag, type Localization, t } from "@destack/locale";
@@ -39,8 +49,10 @@ import {
     GridListEmpty,
     GridListLoading,
     GridListProvider,
+    GridListSections,
     GridListViewport,
 } from "../grid-list/index.ts";
+import { Icon } from "../icon/index.ts";
 import { contentOr, renderElement } from "../render/index.ts";
 import { RadioGroup, RadioGroupItem } from "../radio-group/index.ts";
 import {
@@ -85,17 +97,17 @@ const TONE_NAMES = {
     dark: t`Dark skin tone`,
 } as const;
 
-/** The groups of the emoji data people pick from, in order, with their labels. */
+/** The groups of the emoji data people pick from, in order, with their labels and icons. */
 const CATEGORIES = [
-    { group: 0, label: t`Smileys and emotion` },
-    { group: 1, label: t`People and body` },
-    { group: 3, label: t`Animals and nature` },
-    { group: 4, label: t`Food and drink` },
-    { group: 5, label: t`Travel and places` },
-    { group: 6, label: t.context("title")`Activities` },
-    { group: 7, label: t.context("title")`Objects` },
-    { group: 8, label: t.context("title")`Symbols` },
-    { group: 9, label: t.context("title")`Flags` },
+    { group: 0, label: t`Smileys and emotion`, icon: smileyIcon },
+    { group: 1, label: t`People and body`, icon: handWavingIcon },
+    { group: 3, label: t`Animals and nature`, icon: leafIcon },
+    { group: 4, label: t`Food and drink`, icon: carrotIcon },
+    { group: 5, label: t`Travel and places`, icon: airplaneIcon },
+    { group: 6, label: t.context("title")`Activities`, icon: soccerBallIcon },
+    { group: 7, label: t.context("title")`Objects`, icon: lightbulbIcon },
+    { group: 8, label: t.context("title")`Symbols`, icon: checkCircleIcon },
+    { group: 9, label: t.context("title")`Flags`, icon: flagIcon },
 ] as const;
 
 /** The emoji data of each locale it covers, by language tag, each loaded on first use. */
@@ -426,6 +438,23 @@ export function EmojiPickerEmoji(properties: GridListCellProperties<EmojiEntry>)
     );
 }
 
+/** Render a button for each category the grid shows, which moves to its first emoji. */
+export function EmojiPickerCategories(
+    properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "children">,
+): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <GridListSections
+            data-slot="emoji-picker-categories"
+            aria-label={locale.render(t.context("label")`Categories`)}
+            {...properties}
+        >
+            {(key) => <Icon icon={iconOf(key)} />}
+        </GridListSections>
+    );
+}
+
 /** Render the skin tones of the nearest emoji picker as a radio group. */
 export function EmojiPickerSkinTone(
     properties: GridListElementProperties<
@@ -546,6 +575,16 @@ function skinToneOf(value: string): SkinTone {
     }
 
     return tone;
+}
+
+/** Find the icon of a category by its key, the group's number. */
+function iconOf(key: string): IconBodies {
+    const category = CATEGORIES.find((each) => String(each.group) === key);
+    if (category === undefined) {
+        throw new TypeError(`emoji picker category '${key}' is unknown`);
+    }
+
+    return category.icon;
 }
 
 /** Lay out the emoji whose name or words match a search by category, each in a skin tone. */

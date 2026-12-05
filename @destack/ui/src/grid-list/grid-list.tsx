@@ -4,7 +4,7 @@ import type { Action, ActionInputs } from "@destack/object";
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
-import { color, radius, shadow, size, space, swatch } from "@destack/theme/tokens.stylex";
+import { color, radius, shadow, size, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -43,7 +43,12 @@ import {
     toggleSelection,
 } from "../action/action.ts";
 import type { AutocompleteControl } from "../autocomplete/index.ts";
-import { Collection, CollectionBuilder, type CollectionOptions } from "../collection/index.ts";
+import {
+    Collection,
+    CollectionBuilder,
+    type CollectionOptions,
+    type CollectionSection,
+} from "../collection/index.ts";
 import { Focus, GridDelegate, type GridLine, type GridRow } from "../focus/index.ts";
 import type { RowLayout } from "../gallery/layout.ts";
 import { useCommandPlatform } from "../kbd/index.ts";
@@ -74,7 +79,7 @@ const UNMEASURED_ROWS = 24;
 /** The grid list of the nearest grid list as its parts read it, null outside one. */
 const GridListContext = createContext<Pick<
     GridListControl<never>,
-    "focus" | "observe" | "isEmpty" | "isFitted" | "isFocusedOnHover"
+    "focus" | "observe" | "sections" | "enterSection" | "isEmpty" | "isFitted" | "isFocusedOnHover"
 > | null>(null);
 
 /** The overlays that keep the focus while they are open. */
@@ -131,6 +136,26 @@ const styles = style.create({
     },
     note: {
         color: color.mutedForeground,
+    },
+    sections: {
+        display: "flex",
+        justifyContent: "space-between",
+        paddingBlockStart: space[1],
+        borderTopWidth: stroke.border,
+        borderTopStyle: "solid",
+        borderTopColor: color.border,
+    },
+    section: {
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: size[1],
+        height: size[1],
+        padding: 0,
+        borderWidth: 0,
+        borderRadius: radius[2],
+        color: color.mutedForeground,
+        cursor: "pointer",
     },
     // keep a heading over the rows of its section as they scroll under it
     sticky: {
@@ -631,6 +656,20 @@ export class GridListControl<Item> {
         }
     }
 
+    /** List the keys and headings of the sections, in order. */
+    sections(): readonly Pick<CollectionSection<Item>, "key" | "label">[] {
+        return this.collection.sections();
+    }
+
+    /** Focus the first item of a section, such as from a bar of the sections. */
+    enterSection(key: string): void {
+        const section = this.collection.sections().find((each) => each.key === key);
+        const [first] = section?.items ?? [];
+        if (first !== undefined) {
+            this.refocus(this.collection.keyOf(first));
+        }
+    }
+
     /** Focus an item once its owner's change has rendered. */
     refocus(key: string): void {
         queueMicrotask(() => {
@@ -948,7 +987,7 @@ interface GridListHeadingAttributes extends Pick<JSX.HTMLAttributes<HTMLDivEleme
 /** Read the grid list of the nearest grid list, refusing parts outside one. */
 export function useGridList(): Pick<
     GridListControl<never>,
-    "focus" | "observe" | "isEmpty" | "isFitted" | "isFocusedOnHover"
+    "focus" | "observe" | "sections" | "enterSection" | "isEmpty" | "isFitted" | "isFocusedOnHover"
 > {
     const control = useContext(GridListContext);
     if (control === null) {
@@ -1127,6 +1166,47 @@ export function GridListEmpty(
     return (
         <Show when={control.isEmpty()}>
             {renderElement("div", "grid-list-empty", properties, styles.note)}
+        </Show>
+    );
+}
+
+/** Render a button for each section of the nearest grid list with a heading, which moves to it. */
+export function GridListSections(
+    properties: GridListElementProperties<Omit<JSX.HTMLAttributes<HTMLDivElement>, "children">> & {
+        /** Render the content of a section's button, such as its icon, by the section's key. */
+        readonly children: (key: string) => JSX.Element;
+    },
+): JSX.Element {
+    // list the sections with a heading
+    const control = useGridList();
+    const sections = createMemo(() =>
+        control.sections().filter((section) => section.label !== undefined),
+    );
+    const rest = omit(properties, "children");
+
+    // hide the bar while no section has a heading, as on a search
+    return (
+        <Show when={sections().length > 0}>
+            {renderElement("div", "grid-list-sections", rest, styles.sections, {
+                role: "toolbar",
+                get children() {
+                    return (
+                        <For each={sections()}>
+                            {(section) => (
+                                <button
+                                    type="button"
+                                    title={section.label}
+                                    aria-label={section.label}
+                                    {...style.attrs(state.hover, styles.section)}
+                                    onClick={() => control.enterSection(section.key)}
+                                >
+                                    {properties.children(section.key)}
+                                </button>
+                            )}
+                        </For>
+                    );
+                },
+            })}
         </Show>
     );
 }

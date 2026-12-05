@@ -3,6 +3,7 @@ import { defineScenario } from "@destack/scenario";
 import { createSignal } from "@destack/view";
 import {
     EmojiPicker,
+    EmojiPickerCategories,
     EmojiPickerContent,
     EmojiPickerActive,
     EmojiPickerFooter,
@@ -15,12 +16,13 @@ import {
 export const emojiPickerReaction = defineScenario({
     of: EmojiPicker,
     name: "reaction",
-    description: t`A reaction picked from every emoji by category, with a search, the skin tones and a note while nothing matches.`,
+    description: t`A reaction picked from every emoji by category, with a search, the skin tones, a bar of the categories and a note while nothing matches.`,
     render: (properties) => (
         <EmojiPicker {...properties} onEmojiSelect={() => undefined}>
             <EmojiPickerSearch />
             <EmojiPickerSkinTone />
             <EmojiPickerContent />
+            <EmojiPickerCategories />
         </EmojiPicker>
     ),
     when: [
