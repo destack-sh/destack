@@ -4,7 +4,7 @@ import {
     type SimulationImageStore,
 } from "@destack/environment/simulation";
 import { type JsonValue, present, schema } from "@destack/schema";
-import { testImageStore } from "@destack/test";
+import { testImageStore } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { testSimulation, testSimulationOptions } from "@destack/test/world";
 import { join } from "node:path";

@@ -1,4 +1,5 @@
-import { expect, onTestFinished, Recording, test, refusal } from "@destack/test";
+import { expect, onTestFinished, test, refusal } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "../test/database.ts";
 import { asc, eq } from "../index.ts";
 import { photo, post, remark, section } from "./test/fixture.ts";
