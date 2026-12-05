@@ -203,7 +203,7 @@ type ListIncluded = {
     readonly relations: Record<string, Record<string, null | string | readonly string[]>>;
 };
 
-/** How long a request waits for its caller's watermarks: 5 s, above sub-second replica lag. */
+/** How long a wait for watermarks lasts at most: 5 s, above sub-second replica lag. */
 const BOOKMARK_TIMEOUT_MILLISECONDS = 5000;
 
 /** When a caller asks again after a replica missed its watermark: 1 s, about a follow's round. */
@@ -2541,7 +2541,7 @@ export class ObjectStore {
             const sent = sync.Mutation.parse(mutation);
 
             if (this.outbox === undefined) {
-                return ObjectRemote.mutate(home.remote, home.home, sent, caller);
+                return (await ObjectRemote.mutate(home.remote, home.home, sent, caller)).results;
             }
             const origin = Outbox.origin(caller.subject);
             await this.outbox.queue(sent, origin);
@@ -3772,7 +3772,7 @@ export class ObjectStore {
                 (await this.history(entry)).kind === "unknown" ? [] : [entry],
             ),
         );
-        await this.#waitWatermarks(context, known.flat());
+        await this.waitWatermarks(known.flat(), context.signal);
     }
 
     /** Refuse a change to a scope by a caller whose credential lets it read alone. */
@@ -3802,7 +3802,7 @@ export class ObjectStore {
         }
 
         // wait for each home's commit
-        await this.#waitWatermarks(context, homes);
+        await this.waitWatermarks(homes, context.signal);
     }
 
     /** Read a scope and the scopes enclosing it, by identifier. */
@@ -3812,17 +3812,17 @@ export class ObjectStore {
         return new Set([scope, ...chain.map((link) => link.object.id)]);
     }
 
-    /** Wait until the scope's log or its replicas have each watermark, in a bounded wait each. */
-    async #waitWatermarks(
-        context: RequestContext,
-        watermarks: readonly Watermark[],
-    ): Promise<void> {
+    /** Wait until the scope's log or its replicas have each watermark, refusing one still late. */
+    async waitWatermarks(watermarks: readonly Watermark[], signal: AbortSignal): Promise<void> {
         for (const watermark of watermarks) {
-            const signal = AbortSignal.any([
-                context.signal,
+            const bounded = AbortSignal.any([
+                signal,
                 this.clock.timeout(BOOKMARK_TIMEOUT_MILLISECONDS),
             ]);
-            if (!(await this.wait(watermark, signal))) {
+            if (!(await this.wait(watermark, bounded))) {
+                // end with the caller's abort, which the bound did not cause
+                signal.throwIfAborted();
+
                 // refuse a scope still without a home or replica here
                 const history = await this.history(watermark);
                 if (history.kind === "unknown") {

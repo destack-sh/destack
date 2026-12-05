@@ -178,18 +178,19 @@ export const ObjectRemote = {
         // push a change to the home of the scope it acts in, failing with its refusal
         const { mutation } = built;
         const home = object.readScope(name, nth(mutation.calls, 0).input);
-        const [result = null] = await ObjectRemote.mutate(remote, home, mutation);
+        const { results } = await ObjectRemote.mutate(remote, home, mutation);
+        const [result = null] = results;
 
         return result;
     },
 
-    /** Push one mutation to its home, answering its results or refusal. */
+    /** Push one mutation to its home, answering its results and watermark, or its refusal. */
     async mutate(
         remote: ObjectRemote,
         home: string,
         mutation: sync.Mutation,
         signer?: Signer,
-    ): Promise<readonly JsonValue[]> {
+    ): Promise<{ readonly results: readonly JsonValue[]; readonly watermark: sync.Watermark }> {
         // push the mutation alone, signed as given
         const pushed = await remote.push(home, {
             mutations: [mutation],
@@ -197,13 +198,13 @@ export const ObjectRemote = {
             ...(signer === undefined ? {} : { signer }),
         });
 
-        // answer its results, or throw its refusal
+        // answer its results with the watermark holding them, or throw its refusal
         const { outcome } = present(pushed.outcomes[0], `the outcome of mutation '${mutation.id}'`);
         if (!("value" in outcome)) {
             throw Failure.error(outcome.error);
         }
 
-        return CALL_RESULTS.parse(outcome.value);
+        return { results: CALL_RESULTS.parse(outcome.value), watermark: pushed.watermark };
     },
 };
 

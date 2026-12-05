@@ -31,7 +31,7 @@ import { CallSite } from "../method/site.ts";
 import { ObjectError } from "../error/error.ts";
 
 /** The status fields a controller reports to people, which never wake work. */
-const REPORT_FIELDS = new Set(["observedGeneration", "reason", "message"]);
+const REPORT_FIELDS = new Set(["conditions", "observedGeneration", "reason", "message"]);
 
 /** The fields of a controlled object its controller observes. */
 const ObservedFields = schema
