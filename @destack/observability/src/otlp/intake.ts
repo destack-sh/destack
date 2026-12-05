@@ -3,16 +3,13 @@ import { AccessContext } from "@destack/access";
 import type { ObjectStore, RequestContext } from "@destack/object/server";
 import { RequestId } from "@destack/sync";
 import { type Identifier, present, schema } from "@destack/schema";
-import type { OtlpSignal } from "@destack/telemetry/otlp";
+import { OTLP_EXPORT_BYTES, type OtlpSignal } from "@destack/telemetry/otlp";
 import { action, exception, log, metric, session, span, visit } from "../object/index.ts";
 import { Exception } from "../issue/exception.ts";
 import { Grouper, type Grouping, type Occurrence } from "../issue/grouper.ts";
 import { Visitor } from "./visitor.ts";
 import { OtlpExport } from "@destack/telemetry/otlp";
 import { OtlpResource } from "./otlp.ts";
-
-/** The largest OTLP/JSON export taken, the OpenTelemetry Collector's default of 20 MiB. */
-const EXPORT_BYTES = 20 * 1024 * 1024;
 
 /** The media type of OTLP/JSON exports. */
 const JSON_TYPE = "application/json";
@@ -65,7 +62,11 @@ export class OtlpIntake {
 
         // append the export as its forwarder
         const scope = present(context.scope, "the scope of an OTLP export");
-        const body = await RequestBody.json(request, `an OTLP/JSON ${signal} export`, EXPORT_BYTES);
+        const body = await RequestBody.json(
+            request,
+            `an OTLP/JSON ${signal} export`,
+            OTLP_EXPORT_BYTES,
+        );
         await this.append(context.access(scope), scope, signal, body);
 
         return Response.json({});
