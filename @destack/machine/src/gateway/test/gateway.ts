@@ -4,13 +4,14 @@ import {
     deployment,
     instance,
     installationRevision,
+    DEPLOY_CONDITION,
 } from "@destack/installation/object";
 import { Identity } from "@destack/account/object";
 import { TokenVerifier, TokenIssuer } from "@destack/access/token";
 import { UniverseOrigin } from "@destack/account/address";
 import { Directory } from "@destack/account/client";
 import type { S3Server } from "@destack/bucket/s3";
-import type { Package } from "@destack/object";
+import { type Package, SYNCED } from "@destack/object";
 import { ids, type TestSpace } from "../../test/space.ts";
 import { insertInstallation } from "../../test/install.ts";
 import { workload } from "../../test/build.ts";
@@ -216,10 +217,15 @@ export async function deployNotes(
         await transaction
             .update(installation.table)
             .set({
-                observedGeneration: generation,
-                syncedGeneration: generation,
-                reason: null,
-                message: "",
+                conditions: {
+                    [DEPLOY_CONDITION]: {
+                        status: "true",
+                        reason: SYNCED,
+                        message: "",
+                        observedGeneration: generation,
+                        changedAt: 0,
+                    },
+                },
             })
             .where(eq(installation.table.id, ids.notes));
         await transaction

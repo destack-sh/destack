@@ -251,7 +251,9 @@ export class InstallationOriginServer {
             const refused = refusal(error, this.#space.machine.environment.telemetry);
             if (MachineError.is(error, "SESSION_UNAUTHENTICATED")) {
                 const url = new URL(given.url);
-                refused.headers.append("set-cookie", new OriginCookie(SESSION_COOKIE, url).clear());
+                for (const [name, value] of new OriginCookie(SESSION_COOKIE, url).clear()) {
+                    refused.headers.append(name, value);
+                }
             }
 
             return ViewState.isPageLoad(given) ? await ViewState.document(refused) : refused;
@@ -445,11 +447,11 @@ export class InstallationOriginServer {
 
         return new Response(null, {
             status: 302,
-            headers: {
-                location: authorization.url,
-                "cache-control": "no-store",
-                "set-cookie": cookie.write(attempt, SIGN_IN_SECONDS),
-            },
+            headers: [
+                ["location", authorization.url],
+                ["cache-control", "no-store"],
+                ...cookie.write(attempt, SIGN_IN_SECONDS),
+            ],
         });
     }
 
@@ -505,19 +507,38 @@ export class InstallationOriginServer {
         // launch the view the path asks for as the person, from this machine
         const page = await this.#page(request, url, found, mount);
         try {
-            // send the person on to trade the launch for the origin's session, forgetting the attempt
+            // launch the installation's view as the person
             const location = this.#launched(found, page, attempt.path);
             const launcher = new Launcher(session, (space) => machine.locate(space));
-            const launched = await launcher.open(location, attempt.requested);
+            const launched = new URL((await launcher.open(location, attempt.requested)).url);
 
-            return new Response(null, {
-                status: 303,
-                headers: [
-                    ["location", launched.url],
-                    ["cache-control", "no-store"],
-                    ["set-cookie", cookie.clear()],
-                ],
-            });
+            // send a route's visitor to the installation's origin
+            let response: Response;
+            if (mount !== undefined) {
+                response = new Response(null, {
+                    status: 303,
+                    headers: [
+                        ["location", launched.href],
+                        ["cache-control", "no-store"],
+                    ],
+                });
+            }
+            // trade the launch for this origin's session
+            else {
+                const token = present(
+                    launched.searchParams.get(TOKEN_PARAMETER),
+                    "the launch's token",
+                );
+                const address = new URL(`${launched.pathname}${launched.search}`, url.origin);
+                response = await this.#launch(request, address, found, token, mount);
+            }
+
+            // forget the attempt
+            for (const [name, value] of cookie.clear()) {
+                response.headers.append(name, value);
+            }
+
+            return response;
         } catch (error) {
             // ask the person for a grant the view needs, signed in already
             if (InstallationError.is(error, "GRANT_DENIED")) {
@@ -609,11 +630,11 @@ export class InstallationOriginServer {
 
         return new Response(null, {
             status: 303,
-            headers: {
-                location: InstallationOriginServer.#location(path),
-                "cache-control": "no-store",
-                "set-cookie": new OriginCookie(SESSION_COOKIE, url).write(session, SESSION_SECONDS),
-            },
+            headers: [
+                ["location", InstallationOriginServer.#location(path)],
+                ["cache-control", "no-store"],
+                ...new OriginCookie(SESSION_COOKIE, url).write(session, SESSION_SECONDS),
+            ],
         });
     }
 
@@ -1076,10 +1097,7 @@ export class InstallationOriginServer {
         return Response.json(
             { client },
             {
-                headers: {
-                    "cache-control": "no-store",
-                    "set-cookie": cookie.write(bound, remaining),
-                },
+                headers: [["cache-control", "no-store"], ...cookie.write(bound, remaining)],
             },
         );
     }
@@ -1836,11 +1854,11 @@ export class InstallationOriginServer {
 
         return new Response(null, {
             status: 303,
-            headers: {
-                location: InstallationOriginServer.#location(`${url.pathname}${url.search}`),
-                "cache-control": "no-store",
-                "set-cookie": new OriginCookie(LINK_COOKIE, url).write(secrets.join(".")),
-            },
+            headers: [
+                ["location", InstallationOriginServer.#location(`${url.pathname}${url.search}`)],
+                ["cache-control", "no-store"],
+                ...new OriginCookie(LINK_COOKIE, url).write(secrets.join(".")),
+            ],
         });
     }
 
