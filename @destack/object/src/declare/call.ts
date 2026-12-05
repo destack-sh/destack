@@ -271,25 +271,38 @@ export class ActionCall {
             return input === undefined ? [] : [[input, value]];
         });
 
+        // take what places show, such as the selected objects an attachment goes under
+        const shown = this.inputs.flatMap((each): [string, JsonValue][] => {
+            const value = each.shown(places);
+
+            return value === undefined ? [] : [[each.name, value]];
+        });
+        const taken = new Set(
+            shown.flatMap(([, value]) => {
+                const listed = Array.isArray(value) ? value : [value];
+                const references = schema.array(ObjectReference).safeParse(listed).data ?? [];
+
+                return references.map((reference) => ObjectReference.key(reference));
+            }),
+        );
+
         // start a created object in the objects the person is at, such as a task in its project,
-        //  but beside an object of its own type rather than in it
+        //  skipping objects of its own type and objects another input shows
         const at = (this.target === undefined ? this.inputs : []).flatMap(
             (each): [string, JsonValue][] => {
                 // read the current object of the input's types, but none of the created type
                 const types = each.objects?.types ?? "any";
                 const isOwn = types !== "any" && types.some((type) => type.same(this.object));
                 const value = isOwn ? undefined : each.current(places);
+                const reference = ObjectReference.safeParse(value).data;
+                const isTaken =
+                    reference !== undefined && taken.has(ObjectReference.key(reference));
 
-                return value === undefined ? [] : [[each.name, value]];
+                return value === undefined || isTaken ? [] : [[each.name, value]];
             },
         );
 
         // take what places show over that, and what is given over both
-        const shown = this.inputs.flatMap((each): [string, JsonValue][] => {
-            const value = each.shown(places);
-
-            return value === undefined ? [] : [[each.name, value]];
-        });
         const values = { ...Object.fromEntries([...at, ...started, ...shown]), ...given };
 
         return {
