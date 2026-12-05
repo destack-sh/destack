@@ -14,7 +14,7 @@ import {
 } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
 import { nth, Digest, Duration, type Identifier, present, schema, zip } from "@destack/schema";
-import type { ObjectController, ObjectReconciliation } from "../object/controller.ts";
+import { ObjectController, type ObjectReconciliation } from "../object/controller.ts";
 import { AWAITING_APPROVAL, type Decision, Report, SYNCED } from "../object/status.ts";
 import type { ObjectType } from "../object/object.ts";
 import { CONSUMER } from "../trait/bindable.ts";
@@ -163,10 +163,14 @@ export class ResourceController {
             ...(apply === undefined ? {} : { apply }),
         });
 
-        // record a converged resource synced at the generation the call read, as its controller's pass does
+        // report the pass as its controller does
         if (outcome !== "waiting") {
-            const decision = { status: "true", reason: SYNCED, message: "" } as const;
-            await call.observe(object, row, { decision }, PROVISION_CONDITION);
+            const left = present(
+                await call.read(object.table).findFirst({ where: { id: row.id } }),
+                "the reconciled resource",
+            );
+            const report = ObjectController.synced(row, left, PROVISION_CONDITION);
+            await call.observe(object, left, report, PROVISION_CONDITION);
         }
 
         return outcome;
