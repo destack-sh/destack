@@ -1,4 +1,5 @@
 import { Failure } from "@destack/error";
+import type { Crypto } from "@destack/environment";
 import { accessRelationship, principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { and, eq, now, Table } from "@destack/db";
@@ -122,6 +123,21 @@ export class ResourceController {
             },
             { name: "retention", when: { retainedUntil: { lte: now } }, reconcile },
         ];
+    }
+
+    /** Report whether a resource's approved plan stops its draining consumers first. */
+    static async isStopping(
+        row: Pick<Resource, "plan" | "approvedPlan">,
+        crypto: Pick<Crypto, "digest">,
+    ): Promise<boolean> {
+        const [first] = row.plan?.steps ?? [];
+        const isStop = first?.target === Address.join("consumer", DRAINING);
+
+        return (
+            row.plan !== null &&
+            isStop &&
+            row.approvedPlan === (await Plan.digest(row.plan, crypto))
+        );
     }
 
     /** Reconcile one resource inside a method call, as a pass of the controller does. */
