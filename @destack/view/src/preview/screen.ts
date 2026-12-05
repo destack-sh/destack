@@ -99,7 +99,7 @@ export class Screen {
         }
     }
 
-    /** Wait until the page's work settles and its content loads, at most the reach timeout. */
+    /** Wait until the page's work and loading content settle, refusing loads past the timeout. */
     async settle(): Promise<void> {
         // wait out the page's work, then each loading boundary's content
         await this.#idle();
@@ -110,6 +110,16 @@ export class Screen {
         ) {
             await this.#clock.sleep(REACH_INTERVAL);
             await this.#idle();
+        }
+
+        // refuse to go on while a boundary still loads, listing what each shows meanwhile
+        const loading = [...this.container.querySelectorAll(LOADING)].map(
+            (element) => element.textContent,
+        );
+        if (loading.length > 0) {
+            throw new TypeError(
+                `the page still loads after ${REACH_TIMEOUT} ms: ${JSON.stringify(loading)}`,
+            );
         }
     }
 
