@@ -13,7 +13,7 @@ import {
     SOCKET_INSTANCE_HEADER,
     SOCKET_PATH,
 } from "@destack/object/workload";
-import { OtlpExport, OtlpSignal } from "@destack/telemetry/otlp";
+import { OTLP_EXPORT_BYTES, OtlpExport, OtlpSignal } from "@destack/telemetry/otlp";
 import { DeclarationName, OriginPath, PackageId, PackageName } from "@destack/package";
 import {
     canonicalize,
@@ -1457,13 +1457,21 @@ export class Gateway {
 
         // forward a machine's own export, its token bound to this space by the universe
         if (subject !== undefined && principal.machine.is(subject)) {
-            const body = await RequestBody.json(request, `an OTLP/JSON ${signal} export`);
+            const body = await RequestBody.json(
+                request,
+                `an OTLP/JSON ${signal} export`,
+                OTLP_EXPORT_BYTES,
+            );
             await this.#space.observe(signal, body);
         }
         // relay an instance's export by its secret, counting the CPU time its metrics report
         else {
             const spec = this.#instance(request);
-            const body = await RequestBody.json(request, `an OTLP/JSON ${signal} export`);
+            const body = await RequestBody.json(
+                request,
+                `an OTLP/JSON ${signal} export`,
+                OTLP_EXPORT_BYTES,
+            );
             await this.telemetry(spec, signal, body);
             if (signal === "metrics") {
                 this.#space.machine.traffic.countMetrics(spec.scope, spec.installationId, body);

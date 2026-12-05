@@ -619,19 +619,25 @@ test("send notes' egress", async () => {
                 ),
             );
 
-        // relay the export of the instance the secret proves
+        // relay the export of the instance the secret proves, also one past a call's 1 MiB
+        const large = `{"resourceSpans":[]}${" ".repeat(2 * 1024 * 1024)}`;
         expect([
             await send("tasks-secret", "/.destack/telemetry/v1/traces", '{"resourceSpans":[]}'),
+            await send("tasks-secret", "/.destack/telemetry/v1/traces", large),
             await send("other", "/.destack/telemetry/v1/traces", '{"resourceSpans":[]}'),
             await send("tasks-secret", "/.destack/telemetry/v1/profiles", "{}"),
             await send("tasks-secret", "/.destack/telemetry/v1/logs", "logs"),
             observed,
         ]).toEqual([
             {},
+            {},
             "UNAUTHORIZED: INSTANCE_SECRET_UNAUTHENTICATED: authentication required: the instance secret is invalid",
             "NOT_FOUND: SIGNAL_NOT_FOUND: OTLP signal at this path not found",
             "BAD_REQUEST: BODY_INVALID: 'an OTLP/JSON logs export' is invalid: not JSON",
-            [["traces", { resourceSpans: [] }]],
+            [
+                ["traces", { resourceSpans: [] }],
+                ["traces", { resourceSpans: [] }],
+            ],
         ]);
     }
 

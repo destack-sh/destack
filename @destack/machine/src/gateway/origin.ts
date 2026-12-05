@@ -28,7 +28,7 @@ import {
     installation,
 } from "@destack/installation/object";
 import type { Gateway, GatewaySpace } from "./gateway.ts";
-import { OtlpSignal } from "@destack/telemetry/otlp";
+import { OTLP_EXPORT_BYTES, OtlpSignal } from "@destack/telemetry/otlp";
 import {
     ANONYMOUS,
     Authentication,
@@ -1191,7 +1191,11 @@ export class InstallationOriginServer {
         if (signal === undefined) {
             throw MachineError.of("SIGNAL_NOT_FOUND", "OTLP signal at this path not found");
         }
-        const body = await RequestBody.json(request, `an OTLP/JSON ${signal} export`);
+        const body = await RequestBody.json(
+            request,
+            `an OTLP/JSON ${signal} export`,
+            OTLP_EXPORT_BYTES,
+        );
         await this.#gateway.record(
             { installation: page.installation.id, build: page.image },
             signal,
