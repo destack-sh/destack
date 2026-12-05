@@ -385,16 +385,18 @@ export class Binder {
         return await this.#declare(context, target, [...owned, ...kept], bindings);
     }
 
-    /** Report whether a requirement is the installation's own: a declared kind nothing binds. */
+    /** Report whether a requirement is the installation's own: a declarable kind nothing binds. */
     #isOwned(target: Installation, requirement: ResourceRequirement): boolean {
+        // leave an external kind's requirement to the stack or the person who supplies it
+        const resource = this.#resources.get(Binder.#key(requirement));
+        const isDeclarable =
+            resource === undefined
+                ? this.#objects.has(Binder.#key(requirement))
+                : resource.kind.provisioned.management !== "external";
         const isSelected =
             target.bindings[requirement.package.id]?.[requirement.name] !== undefined;
 
-        return (
-            (this.#resources.has(Binder.#key(requirement)) ||
-                this.#objects.has(Binder.#key(requirement))) &&
-            !isSelected
-        );
+        return isDeclarable && !isSelected;
     }
 
     /** Retire a removed installation's records: its own kinds' while it runs, then the others. */
@@ -989,7 +991,7 @@ export class Binder {
             reconcile: async (rows) => {
                 // stop the deployments whose revision binds a draining resource
                 for (const row of rows.map((each) => Table.record(object.table, each))) {
-                    if (row.reason === RECREATING) {
+                    if (Provisioned.condition(row)?.reason === RECREATING) {
                         const isMain = object === database && row.name === MAIN_DATABASE;
                         await this.#stopDraining(row, isMain, store);
                     }
@@ -1039,8 +1041,7 @@ export class Binder {
                 const isApplied =
                     row.reference !== null &&
                     desired.join() === row.appliedStates.join() &&
-                    row.observedGeneration === row.generation &&
-                    row.reason === null;
+                    Provisioned.isJudged(row);
                 const isOwn = (row.provider ?? row.placement?.provider) === SPACE_PROVIDER;
                 if (!isApplied && isOwn) {
                     await store.reconcileResource(call, object, row, async (record, states) => {

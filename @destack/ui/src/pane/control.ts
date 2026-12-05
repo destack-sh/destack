@@ -147,8 +147,8 @@ export interface PaneEntry {
     readonly least: (axis: Axis) => number;
     /** Read the types it takes. */
     readonly accepts: () => readonly string[] | undefined;
-    /** Read its tabs, none for a pane without. */
-    readonly tabs: () => TabsControl | undefined;
+    /** Its tabs, which read and change the layout. */
+    readonly tabs: TabsControl;
 }
 
 /** The panes of a group and what a person does with them. */
@@ -585,10 +585,8 @@ export interface PaneControl {
     readonly setBody: (element: HTMLElement | undefined) => void;
     /** Read that element. */
     readonly body: () => HTMLElement | undefined;
-    /** Take its tabs, until they unmount. */
-    readonly setTabs: (tabs: TabsControl) => void;
-    /** Read its tabs, none for a pane without. */
-    readonly tabs: () => TabsControl | undefined;
+    /** Its tabs, which read and change the layout. */
+    readonly tabs: TabsControl;
 }
 
 /** The pane around an element, null outside one. */

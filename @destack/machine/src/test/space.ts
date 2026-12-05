@@ -784,11 +784,12 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const { simulation, databases, value } = copy;
         const defer = TestSpace.#afterTest();
 
-        // copy the machine's files and the registry's builds the write kept
+        // clone the machine's files and the registry's builds the write kept into a new path
         const environment = simulation.environment(UNIVERSE_NODE);
-        const directory = await environment.files.makeTemporaryDirectory("destack-stack-files-");
+        const parent = await environment.files.makeTemporaryDirectory("destack-stack-files-");
+        const directory = join(parent, "files");
         await environment.files.copy(value.files, directory);
-        defer(() => environment.files.remove(directory, { recursive: true }));
+        defer(() => environment.files.remove(parent, { recursive: true }));
 
         // restore the universe and its machine from the world's keys on a running clock, closed in turn once the test ends
         const closing = new AsyncDisposableStack();
@@ -2509,27 +2510,38 @@ export class TestSpaceDatabaseHost extends BunSqliteDatabaseHost {
         );
     }
 
-    /** Open further connections to a volume, each closed once disposed. */
-    static #connect(volume: TestDatabase) {
-        return async (tables: readonly Table[]) => {
-            const connection = await volume.connect(tables);
-
-            return Object.assign(connection, {
-                [Symbol.asyncDispose]: () => connection.close(),
-            });
-        };
-    }
-
     /** Diff the volume's applied state against the desired states. */
     override plan(...[record, desired]: Parameters<BunSqliteDatabaseHost["plan"]>): Promise<Plan> {
         const volume = this.#volume(schema.identifier("space").parse(record.scope));
         const { dialect } = volume.database;
 
         return DatabaseHandle.plan(
-            TestSpaceDatabaseHost.#connect(volume),
+            volume.database,
             desired.map((state) => state.tables[dialect]),
             record.id,
         );
+    }
+
+    /** Open the volume's desired tables on its connection, which stays open. */
+    override async open(
+        ...[record, desired]: Parameters<BunSqliteDatabaseHost["open"]>
+    ): Promise<DatabaseHandle> {
+        const volume = this.#volume(schema.identifier("space").parse(record.scope));
+        const { dialect } = volume.database;
+
+        return DatabaseHandle.borrow(
+            volume.database,
+            desired.map((state) => state.tables[dialect]),
+            record.id,
+        );
+    }
+
+    /** Drop the database's tables from the volume. */
+    override async destroy(
+        ...[record]: Parameters<BunSqliteDatabaseHost["destroy"]>
+    ): Promise<void> {
+        const opened = await this.open(record, []);
+        await opened.migrate([]);
     }
 
     /** Apply the reviewed plan to the volume, refusing one that changed since review. */
@@ -2540,7 +2552,7 @@ export class TestSpaceDatabaseHost extends BunSqliteDatabaseHost {
         const { dialect } = volume.database;
 
         return DatabaseHandle.apply(
-            TestSpaceDatabaseHost.#connect(volume),
+            volume.database,
             desired.map((state) => state.tables[dialect]),
             digest,
             record.id,

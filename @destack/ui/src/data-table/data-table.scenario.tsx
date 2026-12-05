@@ -45,7 +45,7 @@ import {
     DataTableColumnHeader,
     DataTablePagination,
     DataTableViewOptions,
-    DataTableBulkBar,
+    DataTableActionBar,
     expansionColumn,
     orderColumn,
     selectionColumn,
@@ -556,9 +556,9 @@ function LaunchTasksTable(): JSX.Element {
                 value={where()}
                 onValueChange={setWhere}
             />
-            <DataTableBulkBar table={table}>
+            <DataTableActionBar table={table}>
                 <ActionButton action={archive} variant="outline" size="sm" />
-            </DataTableBulkBar>
+            </DataTableActionBar>
             <ActionMenu />
             <DataTable
                 table={table}

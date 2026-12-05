@@ -243,7 +243,9 @@ test("take caller parts", () => {
         >
             <FileItemOpen aria-label="View it" />
             <FileItemMedia>
-                <FileItemPicture fallback={<b>JPG</b>} />
+                <FileItemPicture>
+                    <b>JPG</b>
+                </FileItemPicture>
             </FileItemMedia>
             <FileItemContent>
                 <FileItemTitle>Tram 28</FileItemTitle>

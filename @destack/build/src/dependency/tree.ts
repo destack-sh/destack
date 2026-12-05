@@ -67,6 +67,26 @@ const MaterializedPackage = schema.looseObject({
     exports: MaterializedExports,
 });
 
+/** A tree's package as a store records it: its directory, and a Destack build's id and exports. */
+export const BuildTreePackage = schema.object({
+    /** The package's directory. */
+    directory: schema.string().min(1),
+    /** The Destack build's id, runtime exports and internal subpaths, none for an npm package. */
+    build: schema
+        .object({
+            /** The package's id. */
+            id: PackageId,
+            /** The package's runtime exports. */
+            exports: MaterializedExports,
+            /** The subpaths only its workspace members import. */
+            internal: schema.array(schema.string()),
+        })
+        .nullable(),
+});
+
+/** A tree's package as a store records it. */
+export type BuildTreePackage = schema.Infer<typeof BuildTreePackage>;
+
 /** What a tree places: whole builds for a compile, or a running closure's outputs. */
 export type TreeScope =
     | {
@@ -102,30 +122,31 @@ interface TreeVisit {
 
 /** The builds of a package's Destack dependencies, materialized as a node_modules tree. */
 export class BuildTree {
+    /** Each dependency's directory, and a Destack build's id and exports, by package name. */
+    readonly packages: Readonly<Record<string, BuildTreePackage>>;
     /** The directory of each dependency's build or npm package, by package name. */
     readonly directories: Readonly<Record<string, string>>;
     /** The id of each placed Destack build, by package name. */
     readonly ids: ReadonlyMap<string, PackageId>;
-    /** The exports of each Destack dependency, by package name. */
-    readonly #exports: ReadonlyMap<string, schema.Infer<typeof MaterializedExports>>;
-    /** The internal subpaths of each Destack dependency, by package name. */
-    readonly #internal: ReadonlyMap<string, ReadonlySet<string>>;
     /** The dependencies in the importer's workspace, free to import internal subpaths. */
     readonly #members: ReadonlySet<string>;
 
-    /** Read a tree from its dependencies' directories, ids, exports and workspace members. */
+    /** Open a tree from its packages as a store records them, and its workspace members. */
     private constructor(
-        directories: Readonly<Record<string, string>>,
-        ids: ReadonlyMap<string, PackageId>,
-        exports: ReadonlyMap<string, schema.Infer<typeof MaterializedExports>>,
-        internal: ReadonlyMap<string, ReadonlySet<string>>,
+        packages: Readonly<Record<string, BuildTreePackage>>,
         members: ReadonlySet<string>,
     ) {
-        // take the directories, ids, exports, internal subpaths and members
-        this.directories = directories;
-        this.ids = ids;
-        this.#exports = exports;
-        this.#internal = internal;
+        // take the packages and members, and index their directories and build ids
+        const entries = Object.entries(packages);
+        this.packages = packages;
+        this.directories = Object.fromEntries(
+            entries.map(([name, entry]) => [name, entry.directory]),
+        );
+        this.ids = new Map(
+            entries.flatMap(([name, entry]) =>
+                entry.build === null ? [] : [[name, entry.build.id]],
+            ),
+        );
         this.#members = members;
     }
 
@@ -191,7 +212,7 @@ export class BuildTree {
                 .map((entry) => [entry.manifest, entry] as const),
         );
 
-        // read what each build links among the placed builds
+        // read what each build links among the placed builds, in its span
         const read = new Map<
             Digest,
             {
@@ -201,32 +222,36 @@ export class BuildTree {
                 readonly installed: ReadonlyMap<string, string>;
             }
         >();
-        for (const [manifest, entry] of placed) {
-            const reader = await store.contents(manifest);
-            const required = await BuildTree.#required(reader, entry);
-            const resolved = required.flatMap((each) => {
-                const target = resolve(manifest, each);
+        const counted = { "destack.dependency.builds": placed.size };
+        await store.scope.span("destack.dependency.read", counted, async () => {
+            for (const [manifest, entry] of placed) {
+                const reader = await store.contents(manifest);
+                const required = await BuildTree.#required(reader, entry);
+                const resolved = required.flatMap((each) => {
+                    const target = resolve(manifest, each);
 
-                return target !== undefined && target !== manifest && placed.has(target)
-                    ? [[each, target] as const]
-                    : [];
-            });
-            const links = Object.fromEntries(resolved);
+                    return target !== undefined && target !== manifest && placed.has(target)
+                        ? [[each, target] as const]
+                        : [];
+                });
+                const links = Object.fromEntries(resolved);
 
-            // find the npm packages a workspace member links from the workspace's install
-            const isMember =
-                entry.kind === "destack" && installation?.members.has(entry.package.name) === true;
-            const installed =
-                installation === undefined || !isMember
-                    ? new Map<string, string>()
-                    : await BuildTree.#installed(
-                          installation,
-                          entry.package.name,
-                          await BuildTree.#authored(reader),
-                          links,
-                      );
-            read.set(manifest, { reader, required, links, installed });
-        }
+                // find the npm packages a workspace member links from the workspace's install
+                const isMember =
+                    entry.kind === "destack" &&
+                    installation?.members.has(entry.package.name) === true;
+                const installed =
+                    installation === undefined || !isMember
+                        ? new Map<string, string>()
+                        : await BuildTree.#installed(
+                              installation,
+                              entry.package.name,
+                              await BuildTree.#authored(reader),
+                              links,
+                          );
+                read.set(manifest, { reader, required, links, installed });
+            }
+        });
 
         // key each root by its build, every edge of its tree, and every installed package it links
         const visits = new Map<Digest, TreeVisit>();
@@ -251,7 +276,7 @@ export class BuildTree {
             });
         }
 
-        // place each root once
+        // place each root once, in its span
         const done = new Set<Digest>();
         const place = async (manifest: Digest, visiting: ReadonlySet<Digest>): Promise<void> => {
             // place the linked roots first
@@ -265,15 +290,20 @@ export class BuildTree {
             done.add(manifest);
 
             // place a root the trees lack, once among the trees placing it now
+            const named = { "destack.package.name": visit.name };
             await store.placeRoot(visit.root, async () => {
                 if (!(await files.exists(visit.root))) {
-                    await BuildTree.#place(store, visit, visits, scope);
+                    await store.scope.span("destack.dependency.root", named, () =>
+                        BuildTree.#place(store, visit, visits, scope),
+                    );
                 }
             });
         };
-        for (const manifest of visits.keys()) {
-            await place(manifest, new Set());
-        }
+        await store.scope.span("destack.dependency.place", counted, async () => {
+            for (const manifest of visits.keys()) {
+                await place(manifest, new Set());
+            }
+        });
 
         // read the Destack builds' exports where each lies in its root
         const placedIn = (kind: DependencyRelease["kind"]): Record<string, string> =>
@@ -288,13 +318,13 @@ export class BuildTree {
             );
         const tree = await BuildTree.read(placedIn("destack"), files);
 
-        return new BuildTree(
-            { ...placedIn("npm"), ...tree.directories },
-            tree.ids,
-            tree.#exports,
-            tree.#internal,
-            tree.#members,
-        );
+        // take the npm packages first, as packages without builds
+        const npm: Record<string, BuildTreePackage> = {};
+        for (const [name, located] of Object.entries(placedIn("npm"))) {
+            npm[name] = { directory: located, build: null };
+        }
+
+        return new BuildTree({ ...npm, ...tree.packages }, tree.#members);
     }
 
     /** List the packages a build requires at run time: an npm package's requirements and peers. */
@@ -383,13 +413,14 @@ export class BuildTree {
                 }
             }
             const prefix = `${output.directory}/`;
-            await store.place(
-                (await BuildTree.#placed(reader, scope))
-                    .filter((file) => file.path.startsWith(prefix))
-                    .map((file) => ({
-                        file,
-                        destination: join(target, file.path.slice(prefix.length)),
-                    })),
+            await BuildTree.#placeOutput(
+                store,
+                reader,
+                (await BuildTree.#placed(reader, scope)).filter((file) =>
+                    file.path.startsWith(prefix),
+                ),
+                output.directory,
+                (path) => join(target, path.slice(prefix.length)),
             );
             // write a converted output's package.json
             const exports = Object.fromEntries(
@@ -458,12 +489,52 @@ export class BuildTree {
         // place the files a run loads
         else {
             const built = await BuildTree.#placed(reader, scope);
-            await store.place(
-                built
-                    .filter((file) => file.path !== "package.json")
-                    .map((file) => ({ file, destination: join(target, file.path) })),
+            const output = present(
+                Object.values(reader.manifest.outputs).find(
+                    (each) => each.runtime === scope.runtime,
+                ),
+                `the ${scope.runtime} output of ${reader.manifest.package.name}`,
+            );
+            await BuildTree.#placeOutput(
+                store,
+                reader,
+                built.filter((file) => file.path !== "package.json"),
+                output.directory,
+                (path) => join(target, path),
             );
         }
+    }
+
+    /** Place a build's files, cloning its output's directory from a build the layer has on disk. */
+    static async #placeOutput(
+        store: LocalBuildStore,
+        reader: BuildReader,
+        built: readonly PackageFile[],
+        directory: string,
+        destination: (path: string) => string,
+    ): Promise<void> {
+        // find the output's directory in a build the layer has whole, and the files left to copy
+        const layered = store.layer.directory(await reader.digest());
+        const prefix = `${directory}/`;
+        const loose =
+            layered === undefined ? built : built.filter((file) => !file.path.startsWith(prefix));
+        const counts = {
+            "destack.build.place.clone.count": layered === undefined ? 0 : 1,
+            "destack.build.place.copy.count": loose.length,
+        };
+
+        // place them in one span, counting its clones and copies
+        await store.scope.span("destack.build.place", counts, async () => {
+            // clone the output's directory, which holds exactly what its runtime loads and its maps
+            const { files } = store.environment;
+            if (layered !== undefined) {
+                await files.mkdir(dirname(destination(directory)), { recursive: true });
+                await files.copy(join(layered, directory), destination(directory));
+            }
+
+            // copy the other files one by one
+            await store.place(loose.map((file) => ({ file, destination: destination(file.path) })));
+        });
     }
 
     /** Find the npm packages a member declares as the workspace installed them. */
@@ -678,36 +749,47 @@ export class BuildTree {
         files: FileSystem,
         members: readonly string[] = [],
     ): Promise<BuildTree> {
-        // read each Destack package's id, exports and internal exports
-        const ids = new Map<string, PackageId>();
-        const exports = new Map<string, schema.Infer<typeof MaterializedExports>>();
-        const internal = new Map<string, ReadonlySet<string>>();
+        // read each Destack package's id, exports and internal exports, an npm package having none
+        const packages: Record<string, BuildTreePackage> = {};
         for (const [name, directory] of Object.entries(directories)) {
-            // read a Destack package's id and runtime exports, an npm package having neither
             const definition = join(directory, DEFINITION_FILE);
-            if (await files.exists(definition)) {
-                const packageJson = MaterializedPackage.parse(
-                    JSON.parse(await files.readTextFile(join(directory, "package.json"))),
-                );
-                const read = PackageDefinition.read(
-                    await files.readTextFile(definition),
-                    definition,
-                );
-                const settings = Object.entries(read.exports ?? {});
-                exports.set(name, packageJson.exports);
-                ids.set(name, read.id);
-                internal.set(
-                    name,
-                    new Set(
-                        settings.flatMap(([subpath, each]) =>
-                            each.internal === true ? [subpath] : [],
-                        ),
-                    ),
-                );
-            }
+            const build = (await files.exists(definition))
+                ? await BuildTree.#build(directory, definition, files)
+                : null;
+            packages[name] = { directory, build };
         }
 
-        return new BuildTree(directories, ids, exports, internal, new Set(members));
+        return BuildTree.of(packages, members);
+    }
+
+    /** Read a Destack package's id, runtime exports and internal subpaths from its directory. */
+    static async #build(
+        directory: string,
+        definition: string,
+        files: FileSystem,
+    ): Promise<NonNullable<BuildTreePackage["build"]>> {
+        // read its package.json's exports and its definition's id and internal subpaths
+        const packageJson = MaterializedPackage.parse(
+            JSON.parse(await files.readTextFile(join(directory, "package.json"))),
+        );
+        const read = PackageDefinition.read(await files.readTextFile(definition), definition);
+        const settings = Object.entries(read.exports ?? {});
+
+        return {
+            id: read.id,
+            exports: packageJson.exports,
+            internal: settings.flatMap(([subpath, each]) =>
+                each.internal === true ? [subpath] : [],
+            ),
+        };
+    }
+
+    /** Open a tree from its packages as a store records them. */
+    static of(
+        packages: Readonly<Record<string, BuildTreePackage>>,
+        members: readonly string[] = [],
+    ): BuildTree {
+        return new BuildTree(packages, new Set(members));
     }
 
     /** List the real roots a tree's packages link to, each once. */
@@ -787,29 +869,13 @@ export class BuildTree {
         return linked;
     }
 
-    /** List the declaration file of each dependency specifier, as TypeScript paths. */
-    paths(): Record<string, string[]> {
-        const paths: Record<string, string[]> = {};
-        for (const [name, exports] of this.#exports) {
-            for (const [subpath, conditions] of Object.entries(exports)) {
-                const types = conditions["types"];
-                if (types !== undefined) {
-                    paths[BuildTree.#specifier(name, subpath)] = [
-                        join(BuildTree.#directory(this.directories, name), types),
-                    ];
-                }
-            }
-        }
-
-        return paths;
-    }
-
     /** Refuse a package's own import of an internal export from outside its workspace. */
     refuseInternal(specifier: string): void {
         // find the package by its name, and the subpath past it
         const name = DependencyName.of(specifier);
         const subpath = specifier === name ? "." : `.${specifier.slice(name.length)}`;
-        if (!this.#members.has(name) && this.#internal.get(name)?.has(subpath) === true) {
+        const internal = this.packages[name]?.build?.internal ?? [];
+        if (!this.#members.has(name) && internal.includes(subpath)) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
                 `dependency '${specifier}' is invalid: internal to the platform`,
@@ -821,7 +887,7 @@ export class BuildTree {
     export(specifier: string): Readonly<Partial<Record<Runtime, string>>> | undefined {
         // find the package by its name, and the subpath past it
         const name = DependencyName.of(specifier);
-        const exports = this.#exports.get(name);
+        const exports = this.packages[name]?.build?.exports;
         if (exports === undefined) {
             return undefined;
         }
@@ -940,11 +1006,6 @@ export class BuildTree {
         }
 
         return join(installed, only, "node_modules", name);
-    }
-
-    /** Write a package's specifier for one of its export subpaths. */
-    static #specifier(name: string, subpath: string): string {
-        return subpath === "." ? name : `${name}/${subpath.slice(2)}`;
     }
 
     /** Read a dependency's directory, which the tree's exports always have. */

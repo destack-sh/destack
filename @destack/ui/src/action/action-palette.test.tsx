@@ -50,6 +50,12 @@ const card = defineObject(
     (method) => ({ list: method.list("read"), create: method.create("edit") }),
 );
 
+/** The person at the page. */
+const PERSON = principal.user.reference(
+    Scope.universe.id,
+    "user-01996ab0-0000-7000-8000-000000000003",
+);
+
 /** A board. */
 const BOARD = schema.identifier("board").parse("board-01996ab0-0000-7000-8000-000000000001");
 
@@ -110,7 +116,7 @@ function shownItems(): HTMLElement[] {
 
 /** List the titles of the groups the palette shows. */
 function shownHeadings(): (string | null)[] {
-    return [...document.querySelectorAll("[data-slot=command-group-heading]")].map(
+    return [...document.querySelectorAll("[data-slot=command-group-label]")].map(
         (heading) => heading.textContent,
     );
 }
@@ -125,10 +131,7 @@ test("find and open objects by search", async () => {
         database: storage.database,
         objects: { card },
         scope: BOARD,
-        caller: principal.user.reference(
-            Scope.universe.id,
-            "user-01996ab0-0000-7000-8000-000000000003",
-        ),
+        caller: PERSON,
         remote: ObjectRemote.unanswered(),
     });
     onTestFinished(async () => {
@@ -142,7 +145,7 @@ test("find and open objects by search", async () => {
     // open the palette and type
     const opened: string[] = [];
     const actions = new ActionRegistry();
-    actions.attach({ clients: new Map([[BOARD, client]]), scope: BOARD });
+    actions.attach({ clients: new Map([[BOARD, client]]), scope: BOARD, person: PERSON });
     render(
         () => (
             <ActionPalette

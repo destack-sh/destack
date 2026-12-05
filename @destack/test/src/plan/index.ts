@@ -5,4 +5,4 @@ export {
     RESULTS_VARIABLE,
     SHOW_VARIABLE,
     SPACE_VARIABLE,
-} from "../config/index.ts";
+} from "../config/variable.ts";

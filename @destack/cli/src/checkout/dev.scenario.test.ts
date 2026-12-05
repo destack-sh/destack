@@ -172,7 +172,7 @@ test("develop a checkout", async () => {
     // develop in the machine's sandbox, leaving the home without the package
     expect({
         codes: [developed.code, developed.error, removed.code, removed.error],
-        isSandbox: space === own.sandbox?.id && space !== home,
+        isSandbox: own.spaces.some((spaces) => spaces.sandbox === space) && space !== home,
         homed: homed.length,
         checkout,
     }).toEqual({
@@ -337,7 +337,7 @@ test("serve views live", async () => {
     });
 });
 
-test("record failed syncs on the checkout", async () => {
+test("record failed syncs on the checkout and its installation", async () => {
     // make a package with a view from its template, without dependencies
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const directory = join(terminal.device.home, "viewer");
@@ -370,9 +370,15 @@ test("record failed syncs on the checkout", async () => {
     await files.writeTextFile(view, `${source}export const broken = ;\n`);
     await simulation.waitUntil(async () => (seen = await synced()).reason !== null);
     const failed = seen;
+    const stopped = await terminal.installation(id, (row) => row.failure !== null, space);
     await files.writeTextFile(view, source);
     await simulation.waitUntil(async () => (seen = await synced()).isSynced);
     const recovered = seen;
+    const resumed = await terminal.installation(
+        id,
+        (row) => row.failure === null && installation.progress(row) === "current",
+        space,
+    );
 
     // expect the failure naming the file and position, then the recovery
     const failure = `declaration evaluation of '${name}' is invalid: failed with 'src/view/view.ts:21:23: Unexpected token'`;
@@ -383,6 +389,24 @@ test("record failed syncs on the checkout", async () => {
             message: `@destack/build INSPECTION_INVALID: ${failure}`,
         },
         { isSynced: true, reason: null, message: "" },
+    ]);
+
+    // expect the installation to record the failure and show it as its reason, then serve again
+    expect([
+        [stopped.failure, stopped.reason, stopped.message],
+        [resumed.failure, resumed.reason, resumed.message],
+    ]).toEqual([
+        [
+            {
+                code: "BAD_REQUEST",
+                domain: "@destack/build",
+                reason: "INSPECTION_INVALID",
+                message: failure,
+            },
+            "CheckoutFailed",
+            failure,
+        ],
+        [null, null, ""],
     ]);
 });
 

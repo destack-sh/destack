@@ -1,14 +1,13 @@
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { MachineProcess } from "./process.ts";
 
-/** A machine entry that publishes its endpoint and stays up. */
-const READY = pathToFileURL(join(import.meta.dirname, "test/ready.ts")).href;
+/** A machine program that publishes its endpoint and stays up. */
+const READY = join(import.meta.dirname, "test/ready.ts");
 
-/** A machine entry that exits before it serves. */
-const EXIT = pathToFileURL(join(import.meta.dirname, "test/exit.ts")).href;
+/** A machine program that exits before it serves. */
+const EXIT = join(import.meta.dirname, "test/exit.ts");
 
 test("start on the ready socket", async () => {
     // start a machine that publishes its endpoint, and one that exits at once

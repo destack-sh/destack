@@ -1276,6 +1276,28 @@ tester.run("style-focus", rules["style-focus"], {
 /** A part of the kit. */
 const PART = "/workspace/@destack/ui/src/card/card.tsx";
 
+tester.run("no-content-properties", rules["no-content-properties"], {
+    valid: [
+        ...[
+            "export interface CardProperties { readonly children?: JSX.Element; readonly size: string }",
+            "export interface ListProperties { readonly fallback?: JSX.Element }",
+            "export interface GridProperties { readonly cell: (item: Item) => JSX.Element }",
+            "interface RowProperties { readonly end?: JSX.Element }",
+            "function Step(properties: { readonly icon: JSX.Element }) {}",
+            "export interface CardControl { readonly reset: JSX.Element }",
+        ].map((code) => ({ code, filename: PART })),
+        {
+            code: "export interface CardProperties { readonly title?: JSX.Element }",
+            filename: "/workspace/@acme/notes/src/card.tsx",
+        },
+    ],
+    invalid: [
+        "export interface CardProperties { readonly title?: JSX.Element }",
+        "export type CardAttributes = { readonly end?: JSX.Element | undefined };",
+        "export function Card(properties: { readonly title: JSX.Element }) {}",
+    ].map((code) => ({ code, filename: PART, errors: [{ messageId: "content" }] })),
+});
+
 tester.run("require-render-element", rules["require-render-element"], {
     valid: [
         ...[

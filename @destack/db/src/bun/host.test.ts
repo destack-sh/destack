@@ -1,5 +1,6 @@
 import { FileSystemError } from "@destack/environment";
 import { ResourceId } from "@destack/resource";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, onTestFinished, testOn } from "@destack/test";
 import { Plan } from "@destack/resource";
@@ -181,7 +182,7 @@ onSqlite(
     async () => {
         // provision, apply and write a database below one directory
         const before = await HOST.files.makeTemporaryDirectory("destack-sqlite-");
-        const after = await HOST.files.makeTemporaryDirectory("destack-sqlite-");
+        const after = join(await HOST.files.makeTemporaryDirectory("destack-sqlite-"), "moved");
         onTestFinished(() => HOST.files.remove(before, { recursive: true }));
         onTestFinished(() => HOST.files.remove(after, { recursive: true }));
         const host = new BunSqliteDatabaseHost(pathToFileURL(`${before}/`), HOST);

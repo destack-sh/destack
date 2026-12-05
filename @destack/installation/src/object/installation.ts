@@ -52,6 +52,7 @@ import {
 } from "@destack/package";
 import { type BuildReader, ViewDescription, ViewPath } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
+import { Failure } from "@destack/error";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
@@ -63,6 +64,12 @@ import { Hue } from "@destack/style";
 
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
 const NOT_SERVED_RETRY_MILLISECONDS = 1000;
+
+/** The condition a space reports on what it serves of an installation. */
+export const SERVE_CONDITION = "serve";
+
+/** The condition a space reports on the revision it deploys of an installation. */
+export const DEPLOY_CONDITION = "deploy";
 
 /** A view of an installation's revision, as a client opens it. */
 export const InstallationView = schema.object({
@@ -123,6 +130,8 @@ export const installation = defineObject(
             machine: field.reference(principal.machine).optional(),
             /** The digest of the declarations its checkout serves, which its machine observes. */
             declarations: field.string(Digest).optional(),
+            /** The failure its checkout's server met instead of serving. */
+            failure: field.json(Failure).optional(),
             /** The targets it selects for its package's declarations. */
             bindings: field.json(InstallationBindings).default({}).guard({ read: "update" }),
             /** The space-local address. */
@@ -185,6 +194,13 @@ export const installation = defineObject(
                 on: ["scope", "parent"],
                 references: { object: "self", on: ["scope", "id"] },
                 onDelete: "no action",
+            },
+            // record a checkout's declarations or its failure, never both
+            served: {
+                kind: "check",
+                condition: {
+                    OR: [{ declarations: { isNull: true } }, { failure: { isNull: true } }],
+                },
             },
             scopePackage: { kind: "unique", on: ["scope", "packageId"] },
             scopeId: { kind: "unique", on: ["scope", "id"] },
@@ -312,14 +328,24 @@ export const installation = defineObject(
             input: schema.object({}),
         }),
 
-        /** Record the declarations its checkout's server serves, which its space builds. */
+        /** Record what its checkout's server serves, or the failure it met instead. */
         declare: method.mutation({
             title: t.context("action")`Declare`,
             permission: "control",
-            input: schema.object({
-                /** The digest of the declarations. */
-                declarations: Digest,
-            }),
+            input: schema.discriminatedUnion("outcome", [
+                schema.object({
+                    /** The server serves. */
+                    outcome: schema.literal("served"),
+                    /** The digest of the declarations. */
+                    declarations: Digest,
+                }),
+                schema.object({
+                    /** The server met a failure instead of serving. */
+                    outcome: schema.literal("failed"),
+                    /** The failure. */
+                    failure: Failure,
+                }),
+            ]),
         }),
 
         /** Record the image of the host's release it follows now. */
@@ -696,25 +722,31 @@ export const Installation = {
             const refusal = outcome === undefined ? undefined : Installation.refusal(row, outcome);
             const report = Installation.served(row, outcome);
             const isRecorded =
-                (row.servedRevision?.id ?? null) === served && Observation.isRecorded(row, report);
+                (row.servedRevision?.id ?? null) === served &&
+                Observation.isRecorded(row, report, SERVE_CONDITION);
 
             // answer a refusal once it changes
-            if (refusal !== undefined && !Observation.isRecorded(row, report)) {
+            if (refusal !== undefined && !Observation.isRecorded(row, report, SERVE_CONDITION)) {
                 refusals.set(row.id, refusal);
             }
 
             return isRecorded
                 ? []
                 : [
-                      Observation.call(installation, row, {
-                          ...report,
-                          fields: {
-                              servedRevision:
-                                  served === null
-                                      ? null
-                                      : installationRevision.reference(row.scope, served),
+                      Observation.call(
+                          installation,
+                          row,
+                          {
+                              ...report,
+                              fields: {
+                                  servedRevision:
+                                      served === null
+                                          ? null
+                                          : installationRevision.reference(row.scope, served),
+                              },
                           },
-                      }),
+                          SERVE_CONDITION,
+                      ),
                   ];
         });
         const context = AccessContext.of(Caller.of(store.principal), store.clock.now());
@@ -801,23 +833,26 @@ export const Installation = {
 
     /** Report whether its space refuses to serve the generation it targets. */
     isRefused(installed: Installation): boolean {
-        const { reason } = installed;
-        const isRefusal =
-            reason !== null &&
-            reason !== "WaitingForTypes" &&
-            ServingReason.safeParse(reason).success;
+        // read the space's own serve condition, refused at the generation it targets
+        const served = installed.conditions[SERVE_CONDITION];
+        if (served === undefined || served.observedGeneration !== installed.generation) {
+            return false;
+        }
 
-        return installed.observedGeneration === installed.generation && isRefusal;
+        return served.reason !== null && served.reason !== "WaitingForTypes";
     },
 
     /** Describe what a space serves of an installation as its reason, its own once served. */
     served(installed: Installation, outcome: Serving | undefined): Observation {
+        // read the space's own serve condition
+        const served = installed.conditions[SERVE_CONDITION];
+
         // report why the space serves none of it, waiting on its types or refused
         if (outcome !== undefined && "reason" in outcome) {
             return { reason: outcome.reason, message: outcome.message };
         }
         // clear a serving reason once served, as serving ends its reconciliation
-        else if (outcome !== undefined && ServingReason.safeParse(installed.reason).success) {
+        else if (outcome !== undefined && served !== undefined && served.reason !== null) {
             return { reason: null, message: "", isSynced: true };
         }
         // leave any other reason to the stage that judged it

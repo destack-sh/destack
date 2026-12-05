@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
 import { markup, render } from "@destack/view/test";
 import { layOutElements } from "../virtualizer/test/layout.ts";
-import { ScrollArea, ScrollAreaBar } from "./index.ts";
+import { ScrollArea, ScrollAreaRoot, ScrollAreaScrollbar, ScrollAreaViewport } from "./index.ts";
 
 test("scroll along its axes", () => {
     const { container } = render(() => (
@@ -17,7 +17,7 @@ test("scroll along its axes", () => {
     expect(markup(render(() => <ScrollArea aria-label="Tags">travel</ScrollArea>).container)).toBe(
         '<div data-slot="scroll-area" data-orientation="vertical">' +
             '<div data-slot="scroll-area-viewport" tabindex="0" aria-label="Tags">travel</div>' +
-            '<div data-slot="scroll-area-bar" aria-hidden="true" tabindex="-1" data-orientation="vertical" hidden=""><div data-slot="scroll-area-thumb" style="top: 0px;"></div></div></div>',
+            '<div data-slot="scroll-area-scrollbar" aria-hidden="true" tabindex="-1" data-orientation="vertical" hidden=""><div data-slot="scroll-area-thumb" style="top: 0px;"></div></div></div>',
     );
     const viewports = [...container.querySelectorAll("[data-slot=scroll-area-viewport]")];
     expect(new Set(viewports.map((viewport) => viewport.className)).size).toBe(3);
@@ -27,7 +27,7 @@ test("size the thumb", () => {
     layOutElements({ client: 100, scroll: 400 });
     const { container } = render(() => <ScrollArea>long</ScrollArea>);
     flush();
-    const bar = container.querySelector<HTMLElement>("[data-slot=scroll-area-bar]");
+    const bar = container.querySelector<HTMLElement>("[data-slot=scroll-area-scrollbar]");
 
     expect({
         hidden: bar?.hidden,
@@ -38,24 +38,23 @@ test("size the thumb", () => {
     }).toEqual({ hidden: false, length: "25px", sides: "bottom right" });
 });
 
-test("hide or replace bars", () => {
+test("compose an area without bars or with its own", () => {
     const { container } = render(() => (
         <>
-            <ScrollArea bars={null}>one</ScrollArea>
-            <ScrollArea
-                bars={
-                    <ScrollAreaBar>
-                        <b>thumb</b>
-                    </ScrollAreaBar>
-                }
-            >
-                two
-            </ScrollArea>
+            <ScrollAreaRoot orientation="vertical" fade={false}>
+                <ScrollAreaViewport>one</ScrollAreaViewport>
+            </ScrollAreaRoot>
+            <ScrollAreaRoot orientation="vertical" fade={false}>
+                <ScrollAreaViewport>two</ScrollAreaViewport>
+                <ScrollAreaScrollbar>
+                    <b>thumb</b>
+                </ScrollAreaScrollbar>
+            </ScrollAreaRoot>
         </>
     ));
 
     expect([
-        container.querySelectorAll("[data-slot=scroll-area-bar]").length,
-        container.querySelector("[data-slot=scroll-area-bar]")?.textContent,
+        container.querySelectorAll("[data-slot=scroll-area-scrollbar]").length,
+        container.querySelector("[data-slot=scroll-area-scrollbar]")?.textContent,
     ]).toEqual([1, "thumb"]);
 });

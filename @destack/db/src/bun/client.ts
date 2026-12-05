@@ -1,3 +1,6 @@
+import { basename } from "node:path";
+import { Clock } from "@destack/environment";
+import { TelemetryScope } from "@destack/telemetry";
 import type { DatabaseEnvironment } from "../database/connection.ts";
 /// <reference types="bun" />
 import type * as bun from "bun:sqlite";
@@ -9,7 +12,9 @@ import {
     SqliteWorkQueue,
     MEMORY_POOL,
     type SqliteConnectionClient,
+    type SqliteLocking,
     type SqliteQueryClient,
+    type SqliteTurn,
 } from "../sqlite/client.ts";
 import { SqliteScript } from "../sqlite/script.ts";
 import { present } from "@destack/schema";
@@ -156,6 +161,56 @@ export class BunClient extends BunQuery implements SqliteConnectionClient {
         ).file;
     }
 
+    /** Close the database after its work. */
+    async close(): Promise<void> {
+        // trace the close in a span by the file's name, in the file's queue
+        const scope = TelemetryScope.of(import.meta.destack.package, this.#environment.telemetry);
+        const { filename } = this.database;
+        const attributes = {
+            "db.namespace": filename === ":memory:" ? "memory" : basename(filename),
+        };
+        const close = () =>
+            scope.span("destack.database.close", attributes, async (span) => {
+                // finalize the statements, then close the file, recording the milliseconds each blocked the thread
+                const started = Clock.monotonic.now();
+                this.statements.close();
+                const finalized = Clock.monotonic.now();
+                this.database.close();
+                span.setAttribute("destack.database.finalize", finalized - started);
+                span.setAttribute("destack.database.busy", Clock.monotonic.now() - finalized);
+            });
+        await this.#queue.run(close, this.#environment);
+    }
+
+    /** Run work in the file's turn, with the connection to itself. */
+    turn<Value>(work: (turn: SqliteTurn) => Promise<Value>): Promise<Value> {
+        return this.#queue.run(
+            () => work(new BunTurn(this.database, this.statements)),
+            this.#environment,
+        );
+    }
+}
+
+/** A Bun SQLite connection in its file's turn, whose statements and transactions run at once. */
+export class BunTurn extends BunQuery implements SqliteTurn {
+    /** Run work in a transaction, committing once it settles and rolling back when it fails. */
+    async transact<Value>(
+        locking: SqliteLocking,
+        operation: (client: SqliteQueryClient) => Promise<Value>,
+    ): Promise<Value> {
+        // commit or roll back by the work's outcome
+        this.database.run(`BEGIN ${locking.toUpperCase()}`);
+        try {
+            const value = await operation(this);
+            this.#commit();
+
+            return value;
+        } catch (error) {
+            this.database.run("ROLLBACK");
+            throw error;
+        }
+    }
+
     /** Commit the transaction, adding the failing row to a foreign key error. */
     #commit(): void {
         try {
@@ -179,37 +234,5 @@ export class BunClient extends BunQuery implements SqliteConnectionClient {
                 { cause: error },
             );
         }
-    }
-
-    /** Close the database after its work. */
-    async close(): Promise<void> {
-        await this.#queue.run(async () => {
-            this.statements.close();
-            this.database.close();
-        }, this.#environment);
-    }
-
-    /** Run a callback in a transaction. */
-    transactionAsync<Value>(operation: (client: SqliteQueryClient) => Promise<Value>) {
-        const begin = (mode: "DEFERRED" | "IMMEDIATE" | "EXCLUSIVE") =>
-            this.#queue.run(async () => {
-                // commit or roll back by the callback's outcome
-                this.database.run(`BEGIN ${mode}`);
-                try {
-                    const value = await operation(new BunQuery(this.database, this.statements));
-                    this.#commit();
-
-                    return value;
-                } catch (error) {
-                    this.database.run("ROLLBACK");
-                    throw error;
-                }
-            }, this.#environment);
-
-        return {
-            deferred: () => begin("DEFERRED"),
-            immediate: () => begin("IMMEDIATE"),
-            exclusive: () => begin("EXCLUSIVE"),
-        };
     }
 }

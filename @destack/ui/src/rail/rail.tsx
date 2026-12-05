@@ -1,7 +1,7 @@
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { media } from "@destack/style/media.stylex";
 import { createUniqueId, type JSX, omit, Show, untrack } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -27,10 +27,8 @@ const styles = style.create({
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        gap: space[2],
         flexShrink: 0,
         height: VIEWPORT_HEIGHT,
-        paddingBlock: space[2],
         backgroundColor: color.sidebar,
         // sit flush on the chrome before a sidebar that insets the main content
         borderInlineEndWidth: {
@@ -40,6 +38,18 @@ const styles = style.create({
         borderInlineEndStyle: "solid",
         borderInlineEndColor: color.border,
     },
+    // stand as high as a pane's header, so its line runs on across the rail
+    header: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        alignSelf: "stretch",
+        flexShrink: 0,
+        blockSize: size[3],
+        borderBlockEndWidth: stroke.border,
+        borderBlockEndStyle: "solid",
+        borderBlockEndColor: color.border,
+    },
     content: {
         display: "flex",
         flexDirection: "column",
@@ -47,7 +57,7 @@ const styles = style.create({
         gap: space[1],
         flexGrow: 1,
         minBlockSize: 0,
-        paddingInline: space[2],
+        padding: space[2],
         overflowY: "auto",
         scrollbarWidth: "none",
     },
@@ -57,6 +67,7 @@ const styles = style.create({
         alignItems: "center",
         gap: space[1],
         paddingInline: space[2],
+        paddingBlockEnd: space[2],
     },
     item: {
         position: "relative",
@@ -102,6 +113,11 @@ export type RailElementProperties<Element extends HTMLElement> = Omit<
 /** Render a narrow column of places, such as a space's apps, beside a sidebar. */
 export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Element {
     return renderElement("nav", "rail", properties, styles.rail);
+}
+
+/** Render the top of a rail, as high as a pane's header, such as a space's mark. */
+export function RailHeader(properties: RailElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "rail-header", properties, styles.header);
 }
 
 /** Render a rail's places, scrolling when they overflow. */

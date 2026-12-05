@@ -15,6 +15,7 @@ import { BunFileSystem } from "@destack/environment/bun";
 import { Digest, present, schema, Version } from "@destack/schema";
 import type { TestMatrix } from "../project/index.ts";
 import { TEST_TIERS, type TestTier } from "./tier.ts";
+import { RESULTS_VARIABLE, TIERS_VARIABLE } from "./variable.ts";
 import type { WorldSummary } from "../world/world.ts";
 import type { Reporter, TestCase, TestModule } from "vitest/node";
 
@@ -50,24 +51,6 @@ function withCaches(
 /** How often `expect.poll` rechecks in milliseconds, a local sync round trip taking a few. */
 const POLL_INTERVAL = 5;
 
-/** The variable listing the tiers a run includes, comma separated, every tier when absent. */
-export const TIERS_VARIABLE = "DESTACK_TEST_TIERS";
-
-/** The variable naming the file a run writes its test files' outcomes to, as Vitest's JSON. */
-export const RESULTS_VARIABLE = "DESTACK_TEST_RESULTS";
-
-/** The variable asking a run to show its pages in a headed browser, which stay open. */
-export const SHOW_VARIABLE = "DESTACK_TEST_SHOW";
-
-/** The variable listing the observations a run reads after each step, by file name. */
-export const OBSERVE_VARIABLE = "DESTACK_TEST_OBSERVE";
-
-/** The variable listing the axes a run plays each scenario across, as `path=value,value;...`. */
-export const MATRIX_VARIABLE = "DESTACK_TEST_MATRIX";
-
-/** The variable naming the space a run plays view scenarios in, as JSON, a preview when absent. */
-export const SPACE_VARIABLE = "DESTACK_TEST_SPACE";
-
 /** The test options a tier sets, which configurations leave to it. */
 type TierOption = "testTimeout" | "hookTimeout" | "slowTestThreshold";
 
@@ -91,62 +74,144 @@ const HANG_GRACE = 10_000;
 /** How often the hang limits are checked outside the workers, in milliseconds. */
 const HANG_INTERVAL = 1_000;
 
-/** Enforce each test file's hang limit outside its worker, which a blocked worker cannot do. */
-function hangReporter(
-    limitOf: (project: string) => number | undefined,
-    environment: Environment<"process">,
-): Reporter {
-    // note each file a worker runs with its limit, its last progress and the last test it began
-    const { clock, process } = environment;
-    const running = new Map<string, { file: string; test: string; limit: number; at: number }>();
-    let timer: number | undefined;
+/** Each test file's hang limit, enforced outside its worker, which a blocked worker cannot do. */
+class HangWatch {
+    /** The run's clock and process, which a hang ends. */
+    readonly #environment: Environment<"process">;
+    /** The hang limit of a project's tests, absent for a project without one. */
+    readonly #limitOf: (project: string) => number | undefined;
+    /** The files workers run, by module, with their limits and last progress. */
+    readonly #running = new Map<string, HangFile>();
+    /** The modules the server transformed so far, for every file in its setup. */
+    #transformed = 0;
+    /** The last module the server transformed, and when. */
+    #last: { readonly id: string; readonly at: number } | undefined;
 
-    // fail the run once a file makes no progress past its limit and grace, ending the workers
-    const check = async () => {
-        const now = clock.now();
-        const hung = [...running.values()].find((file) => now - file.at > file.limit + HANG_GRACE);
-        if (hung !== undefined) {
-            process.stderr.writeSync(
-                `test '${hung.file} > ${hung.test}' hung: no progress for ${now - hung.at} ms, past its ${hung.limit} ms limit\n`,
-            );
-            await process.run(["pkill", "-KILL", "-P", String(process.id)]);
-            process.exit(1);
-        }
-    };
+    /** Watch the files of a run, each by its project's limit. */
+    constructor(
+        limitOf: (project: string) => number | undefined,
+        environment: Environment<"process">,
+    ) {
+        this.#limitOf = limitOf;
+        this.#environment = environment;
+    }
 
-    // note progress on a file's every report
-    const progress = (module: TestModule, test?: TestCase) => {
-        const known = running.get(module.id);
+    /** Report each file's setup and tests, failing the run once one stops making progress. */
+    reporter(): Reporter {
+        let timer: number | undefined;
+        const { clock } = this.#environment;
+
+        return {
+            onTestRunStart: () => {
+                timer = clock.setInterval(() => void this.#check(), HANG_INTERVAL);
+            },
+            onTestModuleQueued: (module: TestModule) => {
+                // start a file's setup, which imports its modules
+                const limit = this.#limitOf(module.project.name);
+                if (limit !== undefined) {
+                    const now = clock.now();
+                    this.#running.set(module.id, {
+                        file: module.relativeModuleId,
+                        test: undefined,
+                        limit,
+                        at: now,
+                        queuedAt: now,
+                        transformed: this.#transformed,
+                    });
+                }
+            },
+            onTestModuleStart: (module: TestModule) => this.#progress(module),
+            onTestCaseReady: (test: TestCase) => this.#progress(test.module, test),
+            onTestCaseResult: (test: TestCase) => this.#progress(test.module, test),
+            onTestModuleEnd: (module: TestModule) => {
+                this.#running.delete(module.id);
+            },
+            onTestRunEnd: () => {
+                clock.clearInterval(timer);
+            },
+        };
+    }
+
+    /** Count each module the server transforms as progress of every file in its setup. */
+    plugin(): Plugin {
+        return {
+            name: "destack-hang-watch",
+            transform: (_code, id) => {
+                // note the module, then move each file in its setup on
+                const at = this.#environment.clock.now();
+                this.#transformed += 1;
+                this.#last = { id, at };
+                for (const [module, file] of this.#running) {
+                    if (file.test === undefined) {
+                        this.#running.set(module, { ...file, at });
+                    }
+                }
+            },
+        };
+    }
+
+    /** Note progress on a file's every report, and the test it began. */
+    #progress(module: TestModule, test?: TestCase): void {
+        const known = this.#running.get(module.id);
         if (known !== undefined) {
-            running.set(module.id, {
+            this.#running.set(module.id, {
                 ...known,
                 ...(test === undefined ? {} : { test: test.fullName }),
-                at: clock.now(),
+                at: this.#environment.clock.now(),
             });
         }
-    };
+    }
 
-    return {
-        onTestRunStart: () => {
-            timer = clock.setInterval(() => void check(), HANG_INTERVAL);
-        },
-        onTestModuleQueued: (module: TestModule) => {
-            const limit = limitOf(module.project.name);
-            if (limit !== undefined) {
-                const file = module.relativeModuleId;
-                running.set(module.id, { file, test: "its setup", limit, at: clock.now() });
-            }
-        },
-        onTestModuleStart: (module: TestModule) => progress(module),
-        onTestCaseReady: (test: TestCase) => progress(test.module, test),
-        onTestCaseResult: (test: TestCase) => progress(test.module, test),
-        onTestModuleEnd: (module: TestModule) => {
-            running.delete(module.id);
-        },
-        onTestRunEnd: () => {
-            clock.clearInterval(timer);
-        },
-    };
+    /** Fail the run once a file makes no progress past its limit and grace, ending the workers. */
+    async #check(): Promise<void> {
+        // find a file past its limit
+        const { clock, process } = this.#environment;
+        const now = clock.now();
+        const hung = [...this.#running.values()].find(
+            (file) => now - file.at > file.limit + HANG_GRACE,
+        );
+        if (hung === undefined) {
+            return;
+        }
+
+        // say what hung, and for a setup what it transformed, then end the workers
+        const stalled = `no progress for ${now - hung.at} ms, past its ${hung.limit} ms limit`;
+        process.stderr.writeSync(
+            hung.test === undefined
+                ? `test '${hung.file} > its setup' hung: ${stalled}; ${this.#describeSetup(hung, now)}\n`
+                : `test '${hung.file} > ${hung.test}' hung: ${stalled}\n`,
+        );
+        await process.run(["pkill", "-KILL", "-P", String(process.id)]);
+        process.exit(1);
+    }
+
+    /** Describe a file's setup: its time, the modules transformed since it began, and the last. */
+    #describeSetup(file: HangFile, now: number): string {
+        // read the setup's time, its transforms and the latest
+        const elapsed = `it ran ${now - file.queuedAt} ms`;
+        const count = `the server transformed ${this.#transformed - file.transformed} modules`;
+        const last = this.#last;
+        const latest =
+            last === undefined ? "none yet" : `the last '${last.id}' ${now - last.at} ms ago`;
+
+        return `${elapsed}, ${count} since it began, ${latest}`;
+    }
+}
+
+/** A file a worker runs, as its hang watch follows it. */
+interface HangFile {
+    /** The file, relative to its project. */
+    readonly file: string;
+    /** The last test it began, absent during its setup. */
+    readonly test: string | undefined;
+    /** Its project's hang limit, in milliseconds. */
+    readonly limit: number;
+    /** When it last made progress. */
+    readonly at: number;
+    /** When its setup began. */
+    readonly queuedAt: number;
+    /** The modules the server had transformed when its setup began. */
+    readonly transformed: number;
 }
 
 /** Print what each slow or failed test's worlds spent, with each failed world's description. */
@@ -154,7 +219,7 @@ function worldReporter(environment: Environment<"process">): Reporter {
     const { stderr } = environment.process;
 
     return {
-        onTestCaseResult: (test: TestCase) => {
+        onTestCaseResult: async (test: TestCase) => {
             // report only a test that ran, as a skipped one has no diagnostic
             if (test.result().state === "skipped") {
                 return;
@@ -164,21 +229,25 @@ function worldReporter(environment: Environment<"process">): Reporter {
             const worlds: readonly WorldSummary[] = test.meta().worlds ?? [];
 
             // print each world's busy time and statements, then its description
+            const lines: string[] = [];
             for (const world of worlds) {
                 const duration = world.duration.toFixed(0);
                 const busy = world.busy.toFixed(0);
-                stderr.writeSync(
-                    `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration} ms: its world was busy ${busy} ms and ran ${world.statements} statements\n`,
+                lines.push(
+                    `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration} ms: its world was busy ${busy} ms and ran ${world.statements} statements`,
+                    world.description,
+                    ...(world.trace === undefined ? [] : [`trace: ${world.trace}`]),
                 );
-                stderr.writeSync(`${world.description}\n`);
-                if (world.trace !== undefined) {
-                    stderr.writeSync(`trace: ${world.trace}\n`);
-                }
             }
 
             // print the objects of each store the failed test listed
             for (const objects of test.meta().objects ?? []) {
-                stderr.writeSync(`test '${test.fullName}' objects:\n${objects}\n`);
+                lines.push(`test '${test.fullName}' objects:\n${objects}`);
+            }
+
+            // write them once, waiting while a full pipe drains
+            if (lines.length > 0) {
+                await stderr.write(`${lines.join("\n")}\n`);
             }
         },
     };
@@ -268,6 +337,7 @@ export function defineConfiguration(
 
         return named === undefined ? undefined : TEST_TIERS[named].hang;
     };
+    const hangs = new HangWatch(limitOf, environment);
 
     return vitest.defineConfig({
         ...rest,
@@ -276,7 +346,7 @@ export function defineConfiguration(
             // report to the terminal, watch for hangs, and write the results file a run names
             reporters: [
                 "default",
-                hangReporter(limitOf, environment),
+                hangs.reporter(),
                 worldReporter(environment),
                 ...(results === undefined ? [] : [jsonReporter(results)]),
             ],
@@ -295,6 +365,7 @@ export function defineConfiguration(
         plugins: [
             modulePlugin(new ModuleTransformer(environment, { source })),
             cachePlugin(source, environment),
+            hangs.plugin(),
             ...(rest.plugins ?? []).map(withoutServer),
         ],
     });
@@ -323,7 +394,7 @@ export function scenarioPlugin(modules: readonly string[]): Plugin {
                     .map((_, index) => `...__destackDriversOf(__DestackDrivers${index})`)
                     .join(", ");
                 const played = [
-                    `import { driversOf as __destackDriversOf, testModule as __destackTestModule } from "@destack/test";`,
+                    `import { driversOf as __destackDriversOf, testModule as __destackTestModule } from "@destack/test/scenario";`,
                     `import * as __destackScenarios from ${self};`,
                     ...imported,
                     `__destackTestModule(__destackScenarios, [${types}], ${JSON.stringify(id)});`,

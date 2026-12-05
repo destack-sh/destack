@@ -1,6 +1,7 @@
 import { ReplicaSet } from "./set.ts";
 import { FOLLOWER_REVISION } from "../test/index.ts";
-import { expect, Recording, refusal, test, onTestFinished } from "@destack/test";
+import { expect, refusal, test, onTestFinished } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import {
     asc,
     binary,

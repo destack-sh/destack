@@ -10,6 +10,7 @@ import { DimensionInput } from "./dimension.tsx";
 import { ColorInput } from "./color.tsx";
 import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The choices of the value's parts. */
 const CHOICES = {
@@ -71,11 +72,15 @@ export function StrokeInput(properties: InputProperties<Stroke>): JSX.Element {
                         />
                         <DimensionInput
                             aria-label={locale.render(t.context("label")`Weight`)}
-                            start={<Icon icon={weightIcon} />}
                             disabled={properties.disabled === true}
                             value={current().width}
                             onValueChange={(width) => change({ width })}
-                        />
+                        >
+                            <NumberFieldPrefix>
+                                <Icon icon={weightIcon} />
+                            </NumberFieldPrefix>
+                            <NumberFieldInput />
+                        </DimensionInput>
                     </FieldGroup>
 
                     {/* How it is drawn */}

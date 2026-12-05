@@ -18,6 +18,8 @@ import { onTestFinished } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import type { Scheduler, TerminalSize } from "@destack/environment";
 import { type Simulation, SimulatedProcess } from "@destack/environment/simulation";
+import { CommandLineClient } from "../command/client.ts";
+import { LocalClientFiles } from "../command/files.ts";
 import { CommandLine } from "../command/line.ts";
 import { CommandContext } from "../command/context.ts";
 import { DESKTOP_OBJECTS } from "@destack/desktop/object";
@@ -89,6 +91,7 @@ export class TerminalFixture {
         // start the owner's home with the desktop's local objects, then open its device as command lines do
         const { home, login } = await TestComputer.home({
             localObjects: DESKTOP_OBJECTS,
+            execute: runCommandLine,
             installs,
             ...prepared,
         });
@@ -121,6 +124,7 @@ export class TerminalFixture {
             world,
             relay: home.relay().url,
             localObjects: DESKTOP_OBJECTS,
+            execute: runCommandLine,
         });
         const login = await computer.signIn(OWNER_EMAIL);
         await computer.enroll(login, world.owner.account);
@@ -271,7 +275,11 @@ export class TerminalFixture {
         const node = simulation.environment(TERMINAL_NODE);
         const process = TerminalFixture.process(this.#variables, node.scheduler);
 
-        return new CommandContext(async () => this.device, space, { ...node, process });
+        return new CommandContext(async () => this.device, space, {
+            ...node,
+            process,
+            clientFiles: new LocalClientFiles(node.files),
+        });
     }
 
     /** Wait for work the test started outside a command line, running the world meanwhile. */
@@ -311,7 +319,7 @@ export class TerminalFixture {
         const code = await CommandLine.run(
             words,
             () => Promise.reject(new TypeError(`'${words.join(" ")}' opened the device`)),
-            { ...node, process: running },
+            { ...node, process: running, clientFiles: new LocalClientFiles(node.files) },
         );
 
         return {
@@ -332,9 +340,24 @@ export class TerminalFixture {
         const { simulation } = this.computer.world;
         const node = simulation.environment(TERMINAL_NODE);
         const process = TerminalFixture.process(this.#variables, node.scheduler, input);
-        const ended = CommandLine.run(words, async () => this.device, { ...node, process });
+        const ended = CommandLine.run(words, async () => this.device, {
+            ...node,
+            process,
+            clientFiles: new LocalClientFiles(node.files),
+        });
 
         return new TerminalJob(process, simulation, ended);
+    }
+
+    /** Send a command line to the machine on its input, returning what it printed here. */
+    sent(words: readonly string[], input: TerminalInput = {}): Promise<Printed> {
+        // run the words on the machine from the terminal's node, as its thin client does
+        const { simulation } = this.computer.world;
+        const node = simulation.environment(TERMINAL_NODE);
+        const process = TerminalFixture.process(this.#variables, node.scheduler, input);
+        const ended = CommandLineClient.run(words, this.device.loopback, { ...node, process });
+
+        return new TerminalJob(process, simulation, ended).printed;
     }
 
     /** List the URLs the terminal's command lines opened in the person's browser, in order. */
@@ -403,4 +426,11 @@ export function jsonLines(output: string): unknown[] {
 /** Decode the chunks a process wrote to one of its standard streams. */
 function decodeChunks(chunks: readonly Uint8Array[]): string {
     return chunks.map((chunk) => new TextDecoder().decode(chunk)).join("");
+}
+
+/** Run a command line a client sends to the machine, as the program's machine does. */
+function runCommandLine(
+    ...line: Parameters<typeof CommandLine.run>
+): ReturnType<typeof CommandLine.run> {
+    return CommandLine.run(...line);
 }

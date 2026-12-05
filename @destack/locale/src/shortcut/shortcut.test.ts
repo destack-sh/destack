@@ -72,7 +72,7 @@ test("match one shortcut", () => {
         plus: press("+", {}, "BracketRight"),
         shiftedPlus: press("+", { shiftKey: true }, "Equal"),
     };
-    const shortcuts = ["backspace", "delete", "=", "shift+=", "plus"];
+    const shortcuts = ["backspace", "delete", "=", "plus"];
     const matched = Object.entries(presses).map(([name, event]) => [
         name,
         shortcuts.filter((each) => Shortcut.matches(each, event, true)),
@@ -85,6 +85,38 @@ test("match one shortcut", () => {
         plus: ["plus"],
         shiftedPlus: ["plus"],
     });
+});
+
+test("match symbols by the character typed on any layout", () => {
+    // german keys: / is Shift+7, \\ is Option+Shift+7 on Macs, [ is AltGr+8 on Windows, ? is Shift+ß
+    expect([
+        Shortcut.matches("mod+/", press("/", { metaKey: true }, "Slash"), true),
+        Shortcut.matches("mod+/", press("/", { metaKey: true, shiftKey: true }, "Digit7"), true),
+        Shortcut.matches(
+            "mod+\\",
+            press("\\", { metaKey: true, altKey: true, shiftKey: true }, "Digit7"),
+            true,
+        ),
+        Shortcut.matches("[", press("[", { ctrlKey: true, altKey: true }, "Digit8"), false),
+        Shortcut.matches("[", press("[", { altKey: true }, "Digit5"), true),
+        Shortcut.matches("?", press("?", { shiftKey: true }, "Minus"), true),
+        Shortcut.matches("mod+/", press("?", { metaKey: true, shiftKey: true }, "Slash"), true),
+        Shortcut.matches("mod+/", press("7", { metaKey: true }, "Digit7"), true),
+    ]).toEqual([true, true, true, true, true, true, false, false]);
+});
+
+test("refuse shift and alt before a symbol", () => {
+    expect([
+        Shortcut.safeParse("mod+?").success,
+        Shortcut.safeParse("mod+|").success,
+        Shortcut.safeParse("shift+=").success,
+        Shortcut.safeParse("mod+shift+\\").success,
+        Shortcut.safeParse("alt+[").success,
+        Shortcut.safeParse("mod+shift+k").success,
+    ]).toEqual([true, true, false, false, false, true]);
+    expectTypeOf<ShortcutText<"mod+?">>().toEqualTypeOf<"mod+?">();
+    expectTypeOf<ShortcutText<"shift+=">>().toEqualTypeOf<never>();
+    expectTypeOf<ShortcutText<"mod+alt+[">>().toEqualTypeOf<never>();
 });
 
 test("write plus as a key", () => {
@@ -120,4 +152,68 @@ test("check literal strokes", () => {
     expectTypeOf<ShortcutText<"mod+k mod+s">>().toEqualTypeOf<"mod+k mod+s">();
     expectTypeOf<ShortcutText<"g hyper+m">>().toEqualTypeOf<never>();
     expectTypeOf<ShortcutText<"g  m">>().toEqualTypeOf<never>();
+});
+
+test("press what strokes match", () => {
+    // press a letter, a digit, a named key, an arrow, space and symbols on both platforms
+    const strokes = [
+        "d",
+        "shift+d",
+        "mod+k",
+        "alt+3",
+        "enter",
+        "mod+shift+up",
+        "space",
+        "|",
+        "mod+plus",
+    ];
+    const matched = [true, false].map((isCommand) =>
+        strokes.filter((stroke) =>
+            Shortcut.matches(stroke, Shortcut.press(stroke, isCommand), isCommand),
+        ),
+    );
+
+    // expect each stroke to match its own press, and the presses events report
+    expect({
+        matched,
+        presses: ["shift+d", "mod+k", "enter", "mod+shift+up"].map((stroke) =>
+            Shortcut.press(stroke, false),
+        ),
+    }).toEqual({
+        matched: [strokes, strokes],
+        presses: [
+            {
+                key: "D",
+                code: "KeyD",
+                altKey: false,
+                ctrlKey: false,
+                metaKey: false,
+                shiftKey: true,
+            },
+            {
+                key: "k",
+                code: "KeyK",
+                altKey: false,
+                ctrlKey: true,
+                metaKey: false,
+                shiftKey: false,
+            },
+            {
+                key: "Enter",
+                code: "Enter",
+                altKey: false,
+                ctrlKey: false,
+                metaKey: false,
+                shiftKey: false,
+            },
+            {
+                key: "ArrowUp",
+                code: "ArrowUp",
+                altKey: false,
+                ctrlKey: true,
+                metaKey: false,
+                shiftKey: true,
+            },
+        ],
+    });
 });

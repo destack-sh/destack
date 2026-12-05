@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Environment, Pipe } from "@destack/environment";
+import type { Environment } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { schema, present } from "@destack/schema";
@@ -15,6 +15,9 @@ const MIRROR_NODE = "npm";
 
 /** The suffix of a release Bun's cache keeps extracted, as in `zod@4.6.7@@@1`. */
 const CACHED_SUFFIX = "@@@1";
+
+/** The mark of another registry's release in Bun's cache: `zod@4.6.7@@host__hash@@@1`. */
+const REGISTRY_MARK = "@@";
 
 /** The path of a release's tarball, its version from a dash and a digit: `/zod/-/zod-4.6.7.tgz`. */
 const TARBALL_PATH = /^\/(.+)\/-\/[^/]+?-(\d[^/]*)\.tgz$/u;
@@ -36,13 +39,15 @@ const CachedRelease = schema.looseObject({ version: schema.string() });
 
 /** The public npm registry as a world sees it: the releases the host's Bun cache holds. */
 export class NpmMirror {
+    /** Each cached release's tarball integrity by directory, packed once per process. */
+    static readonly #integrities = new Map<string, Promise<string>>();
+    /** Each downloaded release's tarball by directory, packed once per process. */
+    static readonly #tarballs = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
+
     /** The host's Bun cache. */
     readonly #cache: string;
-    /** Each release's packed tarball and its integrity, packed on first ask. */
-    readonly #packed = new Map<
-        string,
-        Promise<{ readonly bytes: Uint8Array<ArrayBuffer>; readonly integrity: string }>
-    >();
+    /** The entries of the cache and its scopes, listed on first ask. */
+    readonly #listings = new Map<string, Promise<readonly string[]>>();
     /** The host whose files, compression and crypto the mirror reads, packs and hashes with. */
     readonly #environment: Pick<Environment<"files">, "files" | "compression" | "crypto">;
 
@@ -113,7 +118,7 @@ export class NpmMirror {
                 );
                 const base = name.slice(name.lastIndexOf("/") + 1);
                 const tarball = `https://${REGISTRY_HOST}/${name}/-/${base}-${version}.tgz`;
-                const { integrity } = await this.#pack(directory);
+                const integrity = await this.#integrity(directory);
 
                 return [
                     version,
@@ -142,22 +147,38 @@ export class NpmMirror {
             return new Response(null, { status: 404 });
         }
 
-        return new Response((await this.#pack(directory)).bytes);
+        // answer a copy, as a response takes its body's buffer
+        const bytes = await this.#bytes(directory);
+
+        return new Response(bytes.slice());
     }
 
-    /** Pack a cached release into a gzipped tarball once, with its integrity. */
-    #pack(
-        directory: string,
-    ): Promise<{ readonly bytes: Uint8Array<ArrayBuffer>; readonly integrity: string }> {
+    /** Read a cached release's tarball, packing it once per process. */
+    #bytes(directory: string): Promise<Uint8Array<ArrayBuffer>> {
         // take one packed or packing
-        const known = this.#packed.get(directory);
+        const known = NpmMirror.#tarballs.get(directory);
         if (known !== undefined) {
             return known;
         }
 
         // pack it once
-        const packing = this.#archive(directory);
-        this.#packed.set(directory, packing);
+        const packing = this.#archive(directory).then((packed) => packed.bytes);
+        NpmMirror.#tarballs.set(directory, packing);
+
+        return packing;
+    }
+
+    /** Read a cached release's tarball integrity, packing it once per process. */
+    #integrity(directory: string): Promise<string> {
+        // take one packed or packing
+        const known = NpmMirror.#integrities.get(directory);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // pack it once, keeping its integrity alone
+        const packing = this.#archive(directory).then((packed) => packed.integrity);
+        NpmMirror.#integrities.set(directory, packing);
 
         return packing;
     }
@@ -183,8 +204,7 @@ export class NpmMirror {
                 );
             }
         })();
-        const zipped = Pipe.through(Tarball.stream(entries), compression.compress("gzip"));
-        const bytes = new Uint8Array(await new Response(zipped).arrayBuffer());
+        const bytes = await Tarball.gzip(entries, compression);
 
         // hash it as npm's subresource integrity
         const digest = new Uint8Array(await crypto.digest("SHA-512", bytes));
@@ -199,12 +219,16 @@ export class NpmMirror {
         const slash = name.indexOf("/");
         const parent = slash === -1 ? this.#cache : join(this.#cache, name.slice(0, slash));
         const prefix = `${name.slice(slash + 1)}@`;
-        const entries = (await files.exists(parent)) ? await files.readDirectory(parent) : [];
+        const entries = await this.#list(parent);
 
-        // read each extracted release's version, as Bun names a prerelease's directory by a hash
+        // read each extracted release of this registry, as Bun names a prerelease's directory by a hash
         const directories = entries
-            .map((entry) => entry.name)
-            .filter((entry) => entry.startsWith(prefix) && entry.endsWith(CACHED_SUFFIX))
+            .filter(
+                (entry) =>
+                    entry.startsWith(prefix) &&
+                    entry.endsWith(CACHED_SUFFIX) &&
+                    !entry.slice(prefix.length, -CACHED_SUFFIX.length).includes(REGISTRY_MARK),
+            )
             .map((entry) => join(parent, entry));
         const versioned = await Promise.all(
             directories.map(async (directory) => {
@@ -215,5 +239,24 @@ export class NpmMirror {
         );
 
         return new Map(versioned);
+    }
+
+    /** List the entries of the cache or one of its scopes once, none for a scope it lacks. */
+    #list(parent: string): Promise<readonly string[]> {
+        // take one listed or listing
+        const known = this.#listings.get(parent);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // list it once
+        const { files } = this.#environment;
+        const listing = (async () =>
+            (await files.exists(parent))
+                ? (await files.readDirectory(parent)).map((entry) => entry.name)
+                : [])();
+        this.#listings.set(parent, listing);
+
+        return listing;
     }
 }

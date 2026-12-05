@@ -1,9 +1,10 @@
 import type {} from "@destack/package/import-meta";
 import { COMPLETE, Completion } from "../device/completion.ts";
 import { Launcher } from "../device/launcher.ts";
-import type { Device, LoopbackCredential } from "@destack/machine/device";
-import { type CommandEnvironment, CommandContext } from "./context.ts";
-import { CommandTree, GLOBAL_OPTIONS, SEPARATOR } from "./command.ts";
+import type { Device } from "@destack/machine/device";
+import type { Loopback } from "@destack/machine/process";
+import type { CommandEnvironment } from "./context.ts";
+import { CommandTree, GLOBAL_OPTIONS, SEPARATOR, SPACE_VARIABLE } from "./command.ts";
 import { root } from "./root.ts";
 import { CommandFailure } from "./failure.ts";
 import { CliError } from "../error/index.ts";
@@ -13,9 +14,6 @@ import { TelemetryScope } from "@destack/telemetry";
 
 /** The program's executable name, which names its root span by OpenTelemetry's CLI conventions. */
 const PROGRAM = "destack";
-
-/** The variable giving the space command lines act in without --space. */
-export const SPACE_VARIABLE = "DESTACK_SPACE";
 
 /** A command line as the terminal passes it: its global flags and the words they leave. */
 export class CommandLine {
@@ -35,6 +33,47 @@ export class CommandLine {
         this.isJson = fields.isJson;
         this.isVersion = fields.isVersion;
         this.words = fields.words;
+    }
+
+    /** Whether the words name a noun of the space, which the machine runs, not a root command. */
+    get isNoun(): boolean {
+        const [word] = this.words;
+
+        return (
+            !this.isVersion &&
+            word !== undefined &&
+            word !== COMPLETE &&
+            !word.startsWith("-") &&
+            !Object.hasOwn(root.commands ?? {}, word)
+        );
+    }
+
+    /** Run the terminal's command line: forwarded to the current release, a noun on the machine. */
+    static async main(
+        words: readonly string[],
+        open: () => Promise<Device>,
+        machine: () => Promise<Pick<Loopback, "command" | "input" | "answer">>,
+        environment: CommandEnvironment,
+    ): Promise<number> {
+        try {
+            // forward to the current installed release
+            const forwarded = await Launcher.forward(words, environment);
+            if (forwarded !== undefined) {
+                return forwarded;
+            }
+
+            // send a noun's words to the machine, which keeps the catalog and connections warm,
+            //  loading the client's modules only then
+            if (CommandLine.read(words).isNoun) {
+                const { CommandLineClient } = await import("./client.ts");
+
+                return await CommandLineClient.run(words, await machine(), environment);
+            }
+        } catch (error) {
+            return await CommandLine.#report(error, words, environment);
+        }
+
+        return await CommandLine.run(words, open, environment);
     }
 
     /** Read a command line's global flags, leaving the words of the command. */
@@ -85,40 +124,43 @@ export class CommandLine {
     /** Run a command line through this computer's device and return a shell exit status. */
     static async run(
         words: readonly string[],
-        open: () => Promise<Device<LoopbackCredential>>,
+        open: () => Promise<Device>,
         environment: CommandEnvironment,
     ): Promise<number> {
-        // only recognize flags before the positional argument separator
-        const separator = words.indexOf(SEPARATOR);
-        const flags = separator < 0 ? words : words.slice(0, separator);
         try {
-            // route launcher failures through the same command error reporting
-            const forwarded = await Launcher.forward(words, environment);
-            if (forwarded !== undefined) {
-                return forwarded;
-            }
-
-            // answer a completion script's candidates for the typed words
-            const line = CommandLine.read(words[0] === COMPLETE ? words.slice(1) : words);
+            // read the words, without a completion script's marker
+            const isCompletion = words[0] === COMPLETE;
+            const line = CommandLine.read(isCompletion ? words.slice(1) : words);
             const space = line.space ?? environment.process.variables[SPACE_VARIABLE];
-            await using context = new CommandContext(open, space, environment);
-            await using terminal = context.terminal;
-            const tree = new CommandTree(root, context);
-            if (words[0] === COMPLETE) {
-                for (const candidate of await Completion.candidates(tree, line.words)) {
-                    await terminal.print(Completion.line(candidate));
-                }
-            }
-            // print the version
-            else if (line.isVersion) {
+
+            // print the version, which needs no context
+            if (!isCompletion && line.isVersion) {
                 if (line.words.length > 0) {
                     throw CliError.of(
                         "USAGE_INVALID",
                         "usage is invalid: use --version without a command",
                     );
                 }
+
+                // print it on a terminal of its own
+                await using terminal = new Terminal(environment.process, environment);
                 const version = import.meta.destack.package.version;
                 await terminal.print(line.isJson ? JSON.stringify({ version }) : version);
+
+                return 0;
+            }
+
+            // load the context's modules only for a command run here, as nouns run on the machine
+            const { CommandContext } = await import("./context.ts");
+            await using context = new CommandContext(open, space, environment);
+            await using terminal = context.terminal;
+            const tree = new CommandTree(root, context);
+
+            // answer a completion script's candidates for the typed words
+            if (isCompletion) {
+                for (const candidate of await Completion.candidates(tree, line.words)) {
+                    await terminal.print(Completion.line(candidate));
+                }
             }
             // run the command of the words in the program's span, as OpenTelemetry's CLI conventions name it
             else {
@@ -134,10 +176,23 @@ export class CommandLine {
 
             return 0;
         } catch (error) {
-            return await new CommandFailure(error).report(
-                flags.includes(GLOBAL_OPTIONS.json.flag),
-                new Terminal(environment.process, environment),
-            );
+            return await CommandLine.#report(error, words, environment);
         }
+    }
+
+    /** Print a command line's failure as its flags ask, answering its exit status. */
+    static #report(
+        error: unknown,
+        words: readonly string[],
+        environment: CommandEnvironment,
+    ): Promise<number> {
+        // only recognize flags before the positional argument separator
+        const separator = words.indexOf(SEPARATOR);
+        const flags = separator < 0 ? words : words.slice(0, separator);
+
+        return new CommandFailure(error).report(
+            flags.includes(GLOBAL_OPTIONS.json.flag),
+            new Terminal(environment.process, environment),
+        );
     }
 }

@@ -1,7 +1,8 @@
 import { testHost } from "../host/host.ts";
 import { testSimulation } from "../world/world.ts";
 import { expect, test } from "vitest";
-import { defineConfiguration, TIERS_VARIABLE } from "./config.ts";
+import { defineConfiguration } from "./config.ts";
+import { TIERS_VARIABLE } from "./variable.ts";
 
 /** The modules every project leaves to Bun: those in the pinned cache directory. */
 const SERVER = { deps: { external: [/\/cache\//u] } };

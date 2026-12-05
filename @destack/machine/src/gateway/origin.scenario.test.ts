@@ -878,7 +878,7 @@ test("launch a view", async () => {
         url: launched.url.replace(/token=[^&]+/u, "token=…"),
         target: launched.target,
         traded: [traded.status, header(traded, "location"), cookie.split("=")[0]],
-        cookie: header(traded, "set-cookie").split("; ").slice(1),
+        cookie: traded.headers.getSetCookie(),
         document: document.status,
         context,
         policies: [policy, allowed.headers.get("permissions-policy")],
@@ -893,7 +893,12 @@ test("launch a view", async () => {
         url: `http://${notesLabel(opened.address)}.space.localhost:${port}/home?token=…`,
         target: installation.id,
         traded: [303, "/home", SESSION_COOKIE],
-        cookie: ["Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=1209600"],
+        cookie: [
+            expect.stringMatching(
+                /^destack-session=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=1209600$/u,
+            ),
+            "destack-session.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+        ],
         document: 200,
         context: {
             installation: installation.id,
@@ -976,11 +981,10 @@ test("serve notes' origin by session", async () => {
         new Request(back.href, { headers: { cookie: attempt } }),
     );
 
-    // trade the launch for the origin's session, then load the page as the owner
-    const traded = await listener.fetch(new Request(header(completed, "location")));
-    const cookie = nth(header(traded, "set-cookie").split(";"), 0);
+    // expect the completion to set the origin's session, then load the page as the owner
+    const cookie = nth(header(completed, "set-cookie").split(";"), 0);
     const page = await listener.fetch(
-        new Request(new URL(header(traded, "location"), origin).href, { headers: { cookie } }),
+        new Request(new URL(header(completed, "location"), origin).href, { headers: { cookie } }),
     );
 
     // open notes' view through the open path of an installation's origin, at its own origin
@@ -1005,7 +1009,7 @@ test("serve notes' origin by session", async () => {
         unopened: [unopened.status, await contextOf(unopened)],
         telemetry: await summary(telemetry),
         forgedToken: forgedToken.status,
-        forgedSession: [...(await summary(forgedSession)), header(forgedSession, "set-cookie")],
+        forgedSession: [...(await summary(forgedSession)), ...forgedSession.headers.getSetCookie()],
         foreign: [foreign.status, new URL(header(foreign, "location")).pathname],
         loaded: loaded.status,
         client: [
@@ -1014,8 +1018,11 @@ test("serve notes' origin by session", async () => {
             authorize.searchParams.get("client_id"),
         ],
         back: back.origin + back.pathname,
-        completed: [completed.status, completed.headers.getSetCookie().at(-1)],
-        traded: traded.status,
+        completed: [
+            completed.status,
+            header(completed, "location"),
+            completed.headers.getSetCookie().slice(-2),
+        ],
         page: [page.status, Launched.pick({ view: true }).parse(await contextOf(page)).view],
         redirected: [redirected.status, header(redirected, "location")],
         front: [front.status, header(front, "location")],
@@ -1047,6 +1054,7 @@ test("serve notes' origin by session", async () => {
                 "authentication required: the page's session is invalid or expired",
             ),
             `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+            `${SESSION_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
         ],
         foreign: [302, "/oauth/oauth2/authorize"],
         loaded: 302,
@@ -1056,8 +1064,14 @@ test("serve notes' origin by session", async () => {
             origin,
         ],
         back: `${origin}/.destack/open`,
-        completed: [303, "destack-sign-in=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"],
-        traded: 303,
+        completed: [
+            303,
+            "/home",
+            [
+                "destack-sign-in=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+                "destack-sign-in.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+            ],
+        ],
         page: [200, "home"],
         // at the space's origin, with the asking origin as host
         redirected: [
@@ -1091,12 +1105,11 @@ test("ask for consent at the issuer", async () => {
     };
     const asking = await follow(loaded, firstCookie(loaded));
 
-    // consent to the grant at the issuer, then trade the launch for the origin's session and load the page
+    // consent to the grant at the issuer, which sets the origin's session, then load the page
     const completed = await follow(asking, firstCookie(asking));
-    const traded = await listener.fetch(new Request(header(completed, "location")));
-    const session = firstCookie(traded);
+    const session = firstCookie(completed);
     const page = await listener.fetch(
-        new Request(new URL(header(traded, "location"), origin).href, {
+        new Request(new URL(header(completed, "location"), origin).href, {
             headers: { cookie: session },
         }),
     );
@@ -1114,8 +1127,7 @@ test("ask for consent at the issuer", async () => {
         }),
     );
     const growing = await follow(asked, firstCookie(asked));
-    const grown = await follow(growing, firstCookie(growing));
-    const returned = await listener.fetch(new Request(header(grown, "location")));
+    const returned = await follow(growing, firstCookie(growing));
 
     // ask the grant again with writing in both home scopes, then return to the editor
     const request = new URL(header(growing, "location")).searchParams.get("request");
@@ -1267,7 +1279,7 @@ test("share articles by link and with anyone", async () => {
     const other = await edit("192.0.2.2", "Plans");
 
     expect({
-        linked: [linked.status, header(linked, "location"), header(linked, "set-cookie")],
+        linked: [linked.status, header(linked, "location"), linked.headers.getSetCookie()],
         outside: header(outside, "location"),
         malformed: await summary(malformed),
         withLink,
@@ -1277,7 +1289,14 @@ test("share articles by link and with anyone", async () => {
         again,
         other,
     }).toEqual({
-        linked: [303, "/reader", `${LINK_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax`],
+        linked: [
+            303,
+            "/reader",
+            [
+                `${LINK_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax`,
+                `${LINK_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+            ],
+        ],
         outside: "/evil.example/reader",
         malformed: answered(
             "FORBIDDEN",
@@ -1544,7 +1563,7 @@ test("retain sessions across restarts", async () => {
     }).toEqual({
         traded: 303,
         document: 200,
-        installations: ["home", "message", "notification", "observability", "social", "vault"],
+        installations: ["home"],
     });
 });
 
@@ -1700,7 +1719,7 @@ test("scope the start page and bind clients", async () => {
         removed: await summary(removed),
     }).toEqual({
         sent: [true, PART_BYTES],
-        installations: ["home", "message", "notification", "observability", "social", "vault"],
+        installations: ["home"],
         applied: installations.map((row) => row.id).toSorted(),
         pushed: {
             defined: true,

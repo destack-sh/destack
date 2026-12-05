@@ -318,6 +318,9 @@ function entry(source: string, translation: string, context?: "action") {
     };
 }
 
+/** An untranslated message as a catalog source stores it, used in the note's file. */
+const blank = { source: "Blank", locations: ["src/note.ts"] };
+
 test("check translations", async () => {
     // write a package with catalogs of a language, its region and another, and a test's own package
     await using simulation = world();
@@ -325,7 +328,7 @@ test("check translations", async () => {
     const root = await files.makeTemporaryDirectory("translation-");
     const write = async (
         tag: string,
-        messages: Readonly<Record<string, ReturnType<typeof entry>>>,
+        messages: Readonly<Record<string, ReturnType<typeof entry> | typeof blank>>,
         directory = "notes",
     ) => {
         await files.mkdir(join(root, directory, "locale"), { recursive: true });
@@ -346,6 +349,7 @@ test("check translations", async () => {
     await write("de", {
         [saved]: entry("Saved", "Gespeichert"),
         gone: entry("Gone", "Weg"),
+        blank,
         [count]: entry("{$p0} notes", "{$p0} Notizen"),
         [lost]: entry("one {{Lost}}\n* {{Lost}}", "one {{Verloren}}\n* {{Verloren}}"),
     });
@@ -395,10 +399,12 @@ test("check translations", async () => {
         `notes/src/menu.ts destack(no-missing-translations) translate 'Saved' ('${saved}') into fr`,
     ];
     const stale = differs("fr", count, "{$p0} notes");
+    const gone =
+        "notes/locale/de.json destack(no-unused-translations) 'gone' ('Gone') translates no message: move its translation to the message that replaced it, or remove it";
     const unwritten =
         "notes/locale/de.json destack(no-stale-translations) write each text of several lines as its lines: run destack fix";
 
-    // refuse what each selection finds, then fix the stale source and the unused translation
+    // refuse what each selection finds, then fix the stale source and the unused entries
     const file = await apply(["notes/src/note.ts"]);
     const all = await apply(["notes/src", "notes/tests", "tasks"]);
     await apply(["notes/src", "notes/tests", "tasks"], true);
@@ -431,14 +437,17 @@ test("check translations", async () => {
             differs("de-CH", saved, "Saved"),
             differs("de", saved, "Saved"),
             stale,
-            "notes/locale/de.json destack(no-unused-translations) 'gone' ('Gone') translates no message: run destack fix",
+            gone,
+            "notes/locale/de.json destack(no-unused-translations) 'blank' ('Blank') translates no message: run destack fix",
             unwritten,
         ],
-        fixed: missing,
+        // mark the unused translation stale for a person to move or remove, and drop the blank entry
+        fixed: [...missing, gone],
         german: [
             [saved, ["src/menu.ts", "src/note.ts"]],
             [lost, ["src/note.ts"]],
             [count, ["src/note.ts"]],
+            ["gone", []],
             [menu, ["src/note.ts"]],
         ],
         untranslated: [menu],

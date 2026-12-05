@@ -1,15 +1,47 @@
 import { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { sql } from "../sql/index.ts";
-import { expect, onTestFinished, Recording, refusal, test, testOn } from "@destack/test";
+import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "../test/database.ts";
-import { DatabaseError, eq, TABLE } from "../index.ts";
+import { DatabaseError, defineTable, eq, TABLE, text } from "../index.ts";
 import type { LogCursor } from "../database.ts";
 import { Change } from "./change.ts";
 import { LogPosition } from "./position.ts";
 import { changeTables, first, lease, note, reading, revision } from "./test/fixture.ts";
 import { setting } from "../bun/test/setting.ts";
 import { testSimulation, testSimulationOptions } from "@destack/test/world";
+
+/** Test against SQLite alone, as its files have data versions. */
+const onSqlite = testOn("sqlite");
+
+/** The value columns of the wide table, past the 63 pairs one SQLite JSON call takes. */
+const WIDE_COLUMNS = Array.from({ length: 71 }, (_, index) => `column${index}`);
+
+/** A logged table with more columns than one JSON call takes. */
+const wide = defineTable(
+    "wide",
+    {
+        id: text("id").primaryKey(),
+        scope: text("scope").notNull(),
+        ...Object.fromEntries(WIDE_COLUMNS.map((name) => [name, text(name)])),
+    },
+    { log: {} },
+);
+
+/** The row image the SQLite log records for the first note under another key and titles. */
+function loggedNote(id: string, title: string, subtitle: string | null): string {
+    return JSON.stringify({
+        id,
+        title,
+        scope: "inbox",
+        subtitle,
+        views: "9007199254740993",
+        labels: '["draft"]',
+        edited_at: 1790244000123,
+        attachment: "010203",
+    });
+}
 
 /** A reader of the notes. */
 function reader(name: string): LogCursor {
@@ -28,6 +60,31 @@ async function open(kind?: "memory" | "file", simulation: Simulation = testSimul
 
     return { storage, database: storage.database, clock: environment.clock, simulation };
 }
+
+test("log the nulls of a table wider than one JSON call takes", async () => {
+    const { database } = await open();
+    await database.migrate([...changeTables, wide]);
+
+    // insert a row with every column past the first 63 null but the last
+    const row = Object.fromEntries(
+        WIDE_COLUMNS.map((name, index) => [
+            name,
+            index === 70 ? "last" : index < 61 ? `${index}` : null,
+        ]),
+    );
+    await database.transaction((transaction) =>
+        transaction
+            .insert(wide)
+            .values({ id: "a", scope: "inbox", ...row })
+            .execute(),
+    );
+
+    // log the whole row image, nulls included
+    const { changes } = await database.log.read({ tables: [wide], after: 0 });
+    expect(changes.map((change) => Change.after(change))).toEqual([
+        { id: "a", scope: "inbox", ...row },
+    ]);
+});
 
 test("log in commit order", async () => {
     const { database, clock } = await open();
@@ -951,11 +1008,11 @@ test("cache the log position", async () => {
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     const afterNote = await counted();
 
-    // read the position again only once the log has a new entry
+    // know the position from the watch, which an own commit following it raises
     expect({ warm, afterLease, afterNote }).toEqual({
         warm: { sequence: 0, statements: 0 },
         afterLease: { sequence: 0, statements: 0 },
-        afterNote: { sequence: 1, statements: 1 },
+        afterNote: { sequence: 1, statements: 0 },
     });
 });
 
@@ -991,6 +1048,97 @@ test("cache until other connections commit", async () => {
         cold: { ids: [], statements: 1 },
         warm: { ids: [], statements: 0 },
         received: { ids: [first.id], statements: 1 },
+    });
+});
+
+onSqlite("log an update's old values, skip a no-op and log a move as two entries", async () => {
+    const { database } = await open();
+    const entries = async () =>
+        await database.execute(
+            sql`SELECT operation, key, "row", previous FROM ${sql.relation("__destack_log")} WHERE "table" = 'destack__db__note' ORDER BY sequence`,
+            schema.object({
+                operation: schema.string(),
+                key: schema.string(),
+                row: schema.string(),
+                previous: schema.nullable(schema.string()),
+            }),
+        );
+    const update = (
+        values: Parameters<ReturnType<typeof database.update<typeof note>>["set"]>[0],
+        id = "a",
+    ) =>
+        database.transaction((transaction) =>
+            transaction.update(note).set(values).where(eq(note.id, id)).execute(),
+        );
+
+    // insert a note, retitle it with a subtitle, set the same title again, then move it to another key
+    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
+    await update({ title: "Second", subtitle: "Sub" });
+    await update({ title: "Second" });
+    await update({ id: "b" });
+
+    // log the old values the diff of the row images finds, which compares JSON values and types,
+    //  so a real column set to an equal integer would log as changed where the column comparison did not
+    expect(await entries()).toEqual([
+        { operation: "insert", key: '["a"]', row: loggedNote("a", "First", null), previous: null },
+        {
+            operation: "update",
+            key: '["a"]',
+            row: loggedNote("a", "Second", "Sub"),
+            previous: '{"title":"First","subtitle":null}',
+        },
+        {
+            operation: "delete",
+            key: '["a"]',
+            row: loggedNote("a", "Second", "Sub"),
+            previous: null,
+        },
+        {
+            operation: "insert",
+            key: '["b"]',
+            row: loggedNote("b", "Second", "Sub"),
+            previous: null,
+        },
+    ]);
+});
+
+onSqlite("read the position again after another connection commits", async () => {
+    const { storage, database, simulation } = await open("file");
+    const other = await storage.connect(changeTables);
+    onTestFinished(() => other.close());
+    const counted = async () => {
+        const before = await Recording.read(simulation.telemetry);
+        const { sequence } = await database.log.position();
+
+        return {
+            sequence,
+            statements: (await Recording.read(simulation.telemetry))
+                .since(before)
+                .count(TestDatabase.statements(database)),
+        };
+    };
+
+    // read the position twice without listening, the second time by the file's data version
+    const cold = await counted();
+    const warm = await counted();
+
+    // commit a note through the other connection, then one through this connection
+    await other.transaction((transaction) => transaction.insert(note).values(first).execute());
+    const theirs = await counted();
+    await database.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values({ ...first, id: "b" })
+            .execute(),
+    );
+    const own = await counted();
+
+    // read the head again once the data version shows the other commit, and know the own commit's head
+    expect({ cold, warm, theirs, own }).toEqual({
+        cold: { sequence: 0, statements: 1 },
+        warm: { sequence: 0, statements: 0 },
+        theirs: { sequence: 1, statements: 1 },
+        own: { sequence: 2, statements: 0 },
     });
 });
 

@@ -30,6 +30,6 @@ test("pick an icon by search", async () => {
 
     expect({
         picked,
-        heading: container.querySelector("[data-slot=grid-list-section-header]")?.textContent,
+        heading: container.querySelector("[data-slot=grid-list-group-header]")?.textContent,
     }).toEqual({ picked: ["acorn"], heading: "Commerce" });
 });

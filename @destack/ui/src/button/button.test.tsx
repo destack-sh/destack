@@ -120,7 +120,6 @@ test("hint icon-only buttons", () => {
             <Button isIconOnly aria-label="Archive">
                 A
             </Button>
-            <Button tooltip="Moves it out of the inbox">Archive</Button>
             <Button>Save</Button>
             <Tooltip>
                 <TooltipTrigger
@@ -143,5 +142,5 @@ test("hint icon-only buttons", () => {
         return hint;
     });
 
-    expect(hints).toEqual(["Archive", "Moves it out of the inbox", undefined, "Pin to the top"]);
+    expect(hints).toEqual(["Archive", undefined, "Pin to the top"]);
 });

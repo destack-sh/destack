@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Feed } from "@destack/sync/dataflow";
 import { machineInteraction } from "./interaction.ts";
+import { home } from "./home.ts";
 
 /** The members, their devices and the writes. */
 const PARAMETERS = { members: 2, devices: 2, writes: 10 };
@@ -100,6 +101,18 @@ const REVOKE_TEAM = {
     then: [{ spans: { name: "destack.replica.apply", host: "member*.device*" }, atMost: 19 }],
 } as const;
 
+/** Join the members on their devices to the installed apps. */
+export const joined = defineScenario({
+    of: Feed,
+    interaction: machineInteraction,
+    name: "joined",
+    description: t`Join the members on their devices to the installed apps.`,
+
+    from: home,
+    parameters: PARAMETERS,
+    when: JOINED,
+});
+
 /** Create a team while the members' devices follow. */
 export const createTeam = defineScenario({
     of: Feed,
@@ -107,8 +120,23 @@ export const createTeam = defineScenario({
     name: "createTeam",
     description: t`Create a team while the members' devices follow.`,
 
+    from: joined,
     parameters: PARAMETERS,
-    when: [...JOINED, { operation: "team.create", ...CREATE_TEAM }],
+    when: [{ operation: "team.create", ...CREATE_TEAM }],
+});
+
+// NOTE #Robustness: chain only through prefixes whose operations repeat by no structural parameter,
+//  as a test sets each parameter its operations repeat by to one, and so does the prefix's image
+/** Share a team's issues with every member. */
+export const issued = defineScenario({
+    of: Feed,
+    interaction: machineInteraction,
+    name: "issued",
+    description: t`Share a team's issues with every member.`,
+
+    from: createTeam,
+    parameters: PARAMETERS,
+    when: [GRANT_TEAM, CREATE_ISSUES],
 });
 
 /** Grant every member a team. */
@@ -118,8 +146,9 @@ export const grantTeam = defineScenario({
     name: "grantTeam",
     description: t`Grant every member a team.`,
 
+    from: createTeam,
     parameters: PARAMETERS,
-    when: [...JOINED, CREATE_TEAM, { operation: "team.grant", ...GRANT_TEAM }],
+    when: [{ operation: "team.grant", ...GRANT_TEAM }],
 });
 
 /** Create a shared team's issues. */
@@ -129,8 +158,9 @@ export const createIssue = defineScenario({
     name: "createIssue",
     description: t`Create a shared team's issues.`,
 
+    from: createTeam,
     parameters: PARAMETERS,
-    when: [...JOINED, CREATE_TEAM, GRANT_TEAM, { operation: "issue.create", ...CREATE_ISSUES }],
+    when: [GRANT_TEAM, { operation: "issue.create", ...CREATE_ISSUES }],
 });
 
 /** Comment on a shared team's issue. */
@@ -140,14 +170,9 @@ export const createComment = defineScenario({
     name: "createComment",
     description: t`Comment on a shared team's issue.`,
 
+    from: issued,
     parameters: PARAMETERS,
-    when: [
-        ...JOINED,
-        CREATE_TEAM,
-        GRANT_TEAM,
-        CREATE_ISSUES,
-        { operation: "comment.create", ...CREATE_COMMENTS },
-    ],
+    when: [{ operation: "comment.create", ...CREATE_COMMENTS }],
 });
 
 /** Mark a shared team's issues done. */
@@ -157,14 +182,9 @@ export const updateIssue = defineScenario({
     name: "updateIssue",
     description: t`Mark a shared team's issues done.`,
 
+    from: issued,
     parameters: PARAMETERS,
-    when: [
-        ...JOINED,
-        CREATE_TEAM,
-        GRANT_TEAM,
-        CREATE_ISSUES,
-        { operation: "issue.update", ...UPDATE_ISSUES },
-    ],
+    when: [{ operation: "issue.update", ...UPDATE_ISSUES }],
 });
 
 /** List a shared team's issues. */
@@ -174,14 +194,9 @@ export const listIssues = defineScenario({
     name: "listIssues",
     description: t`List a shared team's issues.`,
 
+    from: issued,
     parameters: PARAMETERS,
-    when: [
-        ...JOINED,
-        CREATE_TEAM,
-        GRANT_TEAM,
-        CREATE_ISSUES,
-        { operation: "issue.list", ...LIST_ISSUES },
-    ],
+    when: [{ operation: "issue.list", ...LIST_ISSUES }],
 });
 
 /** Revoke a member's grant of a team. */
@@ -191,12 +206,9 @@ export const revokeTeam = defineScenario({
     name: "revokeTeam",
     description: t`Revoke a member's grant of a team.`,
 
+    from: issued,
     parameters: PARAMETERS,
     when: [
-        ...JOINED,
-        CREATE_TEAM,
-        GRANT_TEAM,
-        CREATE_ISSUES,
         CREATE_COMMENTS,
         UPDATE_ISSUES,
         LIST_ISSUES,
@@ -217,9 +229,9 @@ export const sendMessageBurst = defineScenario({
     name: "sendMessageBurst",
     description: t`Send bursts of ten messages a second in a channel.`,
 
+    from: joined,
     parameters: { members: 2, devices: 2, burst: 10, bursts: 3 },
     when: [
-        ...JOINED,
         { call: "channel.create", as: "owner", input: { name: "general" }, bind: "channel" },
         {
             call: "channel.grant",
@@ -256,9 +268,9 @@ export const typePage = defineScenario({
     name: "typePage",
     description: t`Type into one page with two members at once.`,
 
+    from: joined,
     parameters: { members: 2, devices: 2, typists: 2, keys: 10 },
     when: [
-        ...JOINED,
         { call: "workspace.create", as: "owner", input: { name: "Docs" }, bind: "workspace" },
         {
             call: "workspace.grant",
@@ -293,7 +305,6 @@ const SHAPE_PARAMETERS = { members: 2, devices: 2, moves: 60, drags: 3 };
 
 /** Share a design file with a shape. */
 const SHAPE_SHARED = [
-    ...JOINED,
     { call: "file.create", as: "owner", input: { name: "Design" }, bind: "file" },
     {
         call: "file.grant",
@@ -329,6 +340,7 @@ export const dragShape = defineScenario({
     name: "dragShape",
     description: t`Drag a shape for a second at 60 Hz.`,
 
+    from: joined,
     parameters: SHAPE_PARAMETERS,
     when: [...SHAPE_SHARED, { operation: "shape.drag", ...DRAG_SHAPE }],
     then: SHAPE_CHECKS,
@@ -341,10 +353,9 @@ export const dropShape = defineScenario({
     name: "dropShape",
     description: t`Drop a dragged shape.`,
 
+    from: dragShape,
     parameters: SHAPE_PARAMETERS,
     when: [
-        ...SHAPE_SHARED,
-        DRAG_SHAPE,
         {
             call: "shape.update",
             as: "member0",

@@ -3,16 +3,19 @@ import { ActionRegistry, createSignal, Errored, flush, type JSX } from "@destack
 import { render, stubPopovers } from "@destack/view/test";
 import {
     Pane,
-    PaneBar,
+    PaneHeader,
     PaneContent,
     PaneEmpty,
     PaneGroup,
     PaneLayout,
     type PaneGroupControl,
     type PaneMove,
-    PaneTabs,
+    PaneTabsList,
+    usePane,
     usePaneGroup,
 } from "./index.ts";
+import { Overflow, OverflowMenu } from "../overflow/index.ts";
+import { Tabs } from "../tabs/index.ts";
 
 /** Render a group whose layout a test changes, counting the contents it builds. */
 function renderGroup(start: PaneLayout, onMove?: (move: PaneMove) => void) {
@@ -102,7 +105,7 @@ test("label content by tab", () => {
         <PaneGroup layout={layout()} content={() => <p>text</p>}>
             {() => (
                 <Pane>
-                    <PaneBar>bar</PaneBar>
+                    <PaneHeader>bar</PaneHeader>
                     <PaneContent />
                 </Pane>
             )}
@@ -132,7 +135,12 @@ test("show empty pane text", () => {
         <PaneGroup layout={kept}>
             {() => (
                 <Pane>
-                    <PaneTabs />
+                    <Tabs control={usePane().tabs}>
+                        <PaneHeader render={(bar) => <Overflow {...bar} />}>
+                            <PaneTabsList />
+                            <OverflowMenu />
+                        </PaneHeader>
+                    </Tabs>
                     <PaneContent />
                     <PaneEmpty>drop something here</PaneEmpty>
                 </Pane>
@@ -273,7 +281,12 @@ test("pop a tab into a window", () => {
             {() => (
                 <Pane>
                     <Probe />
-                    <PaneTabs />
+                    <Tabs control={usePane().tabs}>
+                        <PaneHeader render={(bar) => <Overflow {...bar} />}>
+                            <PaneTabsList />
+                            <OverflowMenu />
+                        </PaneHeader>
+                    </Tabs>
                 </Pane>
             )}
         </PaneGroup>
@@ -389,7 +402,7 @@ test("offer tab and pane menus", () => {
 
     expect({
         tab: names("[role=tab]"),
-        bar: names("[data-slot=pane-bar]"),
+        bar: names("[data-slot=pane-header]"),
         content: names("input"),
     }).toEqual({
         tab: [

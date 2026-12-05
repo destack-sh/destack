@@ -7,7 +7,7 @@ import { Recoverable } from "./recoverable.ts";
 import { derivePermissions, type TraitBehavior, callableTrait } from "./trait.ts";
 import { ObjectError } from "../error/error.ts";
 import { MethodBuilder } from "../method/builder.ts";
-import { Observation } from "../object/status.ts";
+import { Condition, Observation } from "../object/status.ts";
 import type { TraitTable } from "../object/table.ts";
 
 /** The method declarations of controlled objects. */
@@ -118,11 +118,14 @@ export const Controlled = {
             input: Observation.extend({
                 /** The desired generation the controller evaluated. */
                 observedGeneration: schema.number().int().min(0),
+                /** The condition the reporter judges, its controller's or method's name. */
+                condition: schema.string().min(1),
             }),
         })
         .handle(async (context) => {
             // refuse an observation of a generation the record has not arrived at, or of a field it lacks
-            const { observedGeneration, reason, message, isSynced, fields } = context.input;
+            const { observedGeneration, condition, reason, message, isSynced, fields } =
+                context.input;
             const known = new Set(context.object.table[TABLE].fields);
             const unknown = Object.keys(fields ?? {}).find((name) => !known.has(name));
             if (observedGeneration > context.target.generation) {
@@ -139,15 +142,25 @@ export const Controlled = {
                 );
             }
 
-            // judge the given reason, or clear an earlier generation's reason on a sync without one
+            // judge the given reason, or clear the reporter's older reason on a sync without one
             const { target } = context;
-            const isLater = observedGeneration >= target.observedGeneration;
+            const previous = target.conditions[condition];
+            const judgedAt = previous?.observedGeneration ?? 0;
             const judged =
                 reason !== undefined
                     ? { reason, message: message ?? "" }
-                    : isSynced === true && target.observedGeneration < observedGeneration
+                    : isSynced === true && judgedAt < observedGeneration
                       ? { reason: null, message: "" }
                       : undefined;
+
+            // replace the reporter's own condition only, then show the reason they sum to
+            const isJudged = judged !== undefined && observedGeneration >= judgedAt;
+            const conditions = isJudged
+                ? { ...target.conditions, [condition]: { ...judged, observedGeneration } }
+                : target.conditions;
+            const summary = isJudged
+                ? { ...Condition.summary(conditions, context.object.waiting), conditions }
+                : {};
 
             // log the observation as a change of the record's state
             const { name, version } = context.object.package;
@@ -157,6 +170,7 @@ export const Controlled = {
                 attributes: {
                     [STATE_ATTRIBUTE]: `${context.object.name} ${target.scope}/${target.id}`,
                     "destack.status.generation": observedGeneration,
+                    "destack.status.condition": condition,
                     "destack.status.reason": reason ?? "",
                     "destack.status.message": message ?? "",
                     "destack.status.synced": isSynced === true,
@@ -167,7 +181,7 @@ export const Controlled = {
             // write the observed state, advancing the synced generation on a synced observation
             return context.updateStatus({
                 ...Table.parse(context.object.table, fields ?? {}),
-                ...(judged !== undefined && isLater ? { ...judged, observedGeneration } : {}),
+                ...summary,
                 syncedGeneration:
                     isSynced === true
                         ? Math.max(target.syncedGeneration, observedGeneration)
@@ -218,12 +232,16 @@ function controlledColumns() {
         generation: integer("generation").notNull().default(1),
         /** The latest desired generation a controller synced, zero before its first sync. */
         syncedGeneration: integer("synced_generation").notNull().default(0),
-        /** The generation its reason was judged at, zero before the first. */
+        /** The latest generation a reporter judged, zero before the first. */
         observedGeneration: integer("observed_generation").notNull().default(0),
-        /** Why the record is not current: waiting, approval or a failure, absent for none. */
+        /** Why the record is not current, as its conditions sum up, absent for none. */
         reason: text("reason"),
         /** The reason's human-readable text, empty without a reason. */
         message: text("message").notNull().default(""),
+        /** Each reporter's judgment, by the condition it reports, which the reason sums up. */
+        conditions: json("conditions", schema.record(schema.string(), Condition))
+            .notNull()
+            .default({}),
     };
 }
 

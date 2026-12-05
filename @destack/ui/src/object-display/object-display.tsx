@@ -15,13 +15,13 @@ import type { ObjectLayout, ObjectType, ObjectView, ObjectViewArrangement } from
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, radius, size, space, text, weight } from "@destack/theme/tokens.stylex";
-import { For, type JSX, Show, useLocale } from "@destack/view";
+import { createContext, For, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Field, FieldLabel, FieldSet } from "../field/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import { PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
-import { Separator } from "../separator/index.ts";
 import { Switch } from "../switch/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 
@@ -78,6 +78,9 @@ const styles = style.create({
         lineHeight: text.xsLineHeight,
         fontWeight: weight.medium,
     },
+    note: {
+        flexBasis: "100%",
+    },
     choice: {
         flexBasis: "40%",
         flexShrink: 0,
@@ -115,14 +118,30 @@ const styles = style.create({
         backgroundColor: { default: "transparent", ":is([data-pressed])": color.muted },
         borderColor: "transparent",
     },
+    // set the note on a line of its own, over its actions at the end
     footer: {
         display: "flex",
+        flexWrap: "wrap",
         alignItems: "center",
+        justifyContent: "flex-end",
         gap: space[1],
         paddingBlock: space[2],
         paddingInline: space[4],
     },
 });
+
+/** The view a display arranges, which the parts inside it read. */
+interface ObjectDisplayValue {
+    /** The type whose objects the view shows. */
+    readonly object: ObjectType;
+    /** The view. */
+    readonly view: ObjectView;
+    /** Change the view's arrangement. */
+    readonly arrange: (change: Partial<ObjectViewArrangement>) => void;
+}
+
+/** The display around a part, null outside one. */
+const DisplayContext = createContext<ObjectDisplayValue | null>(null);
 
 /** The properties of a view's display options. */
 export interface ObjectDisplayProperties {
@@ -132,219 +151,288 @@ export interface ObjectDisplayProperties {
     readonly view: ObjectView;
     /** Take the view as the person arranges it. */
     readonly onViewChange: (view: ObjectView) => void;
-    /** Whether the person arranged the view apart from the space's. */
-    readonly isArranged: boolean;
-    /** Drop the person's arrangement. */
-    readonly onReset: () => void;
-    /** Keep the person's arrangement for everyone in the space. */
-    readonly onShare: () => void;
-    /** The layouts the caller draws, of those the type offers. */
-    readonly layouts: readonly ObjectLayout["kind"][];
-    /** The fields a row or a card can show beside the title. */
-    readonly fields: readonly string[];
-    /** Whether the options show. */
-    readonly isOpen: boolean;
-    /** Show or hide the options. */
-    readonly onOpenChange: (isOpen: boolean) => void;
+    /** The options, such as a popover of the layout, grouping and fields. */
+    readonly children: JSX.Element;
 }
 
-/** Render how a view looks at its objects: its layout, groups, order and fields. */
+/** Share a view with the options inside that arrange it. */
 export function ObjectDisplay(properties: ObjectDisplayProperties): JSX.Element {
-    // arrange the view as the person changes it, the type's layouts the caller draws first
-    const locale = useLocale();
-    const type = () => properties.object;
-    const arrange = (change: Partial<ObjectViewArrangement>) =>
-        properties.onViewChange({ ...properties.view, ...change });
-    const layouts = () =>
-        type().layouts.filter((layout) => properties.layouts.includes(layout.kind));
+    return (
+        <DisplayContext
+            value={{
+                get object() {
+                    return properties.object;
+                },
+                get view() {
+                    return properties.view;
+                },
+                arrange: (change) => properties.onViewChange({ ...properties.view, ...change }),
+            }}
+        >
+            {properties.children}
+        </DisplayContext>
+    );
+}
 
-    // read the order as one field and its direction
-    const ordering = () => Object.entries(properties.view.orderBy ?? {}).at(0);
-    const direction = () => ordering()?.[1] ?? "asc";
-    const order = (name: string, next: "asc" | "desc") => arrange({ orderBy: { [name]: next } });
+/** The properties of a part of the display options, its native element's attributes included. */
+export type ObjectDisplayElementProperties<Element extends HTMLElement = HTMLElement> = Omit<
+    JSX.HTMLAttributes<Element>,
+    "class"
+> &
+    ElementProperties;
+
+/** Render the button that opens the display options in a popover. */
+export function ObjectDisplayTrigger(): JSX.Element {
+    const locale = useLocale();
 
     return (
-        <Popover open={properties.isOpen} onOpenChange={properties.onOpenChange}>
-            <PopoverTrigger
-                render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
-            >
-                <Icon icon={slidersIcon} /> {locale.render(t.context("action")`Display`)}
-            </PopoverTrigger>
-            <PopoverContent align="end" xstyle={styles.content}>
-                {/* Layout */}
-                <div {...style.attrs(styles.section)}>
-                    <ToggleGroup
-                        size="sm"
-                        aria-label={locale.render(t.context("label")`Layout`)}
-                        value={properties.view.layout.kind}
-                        disallowEmptySelection
-                        onValueChange={(kind) =>
-                            arrange({
-                                layout: present(
-                                    layouts().find((layout) => layout.kind === kind),
-                                    `the layout '${kind}'`,
-                                ),
-                            })
-                        }
-                        xstyle={styles.layouts}
-                    >
-                        <For each={layouts()}>
-                            {(layout) => (
-                                <ToggleGroupItem value={layout.kind} xstyle={styles.pill}>
-                                    <Icon icon={LAYOUTS[layout.kind].icon} />
-                                    {locale.render(LAYOUTS[layout.kind].title)}
-                                </ToggleGroupItem>
-                            )}
-                        </For>
-                    </ToggleGroup>
-                </div>
-                <Separator />
-
-                {/* Grouping and ordering */}
-                <FieldSet size="sm" xstyle={styles.section}>
-                    <Field orientation="horizontal" xstyle={styles.row}>
-                        <FieldLabel xstyle={styles.label}>
-                            {locale.render(t.context("label")`Grouping`)}
-                        </FieldLabel>
-                        <Select
-                            size="sm"
-                            xstyle={styles.choice}
-                            value={properties.view.groupBy ?? ""}
-                            onValueChange={(groupBy) => arrange({ groupBy, collapsed: [] })}
-                        >
-                            <SelectTrigger>
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <For each={type().groupings()}>
-                                    {(grouping) => (
-                                        <SelectItem value={grouping.name}>
-                                            {grouping.title(locale)}
-                                        </SelectItem>
-                                    )}
-                                </For>
-                            </SelectContent>
-                        </Select>
-                    </Field>
-                    <Field orientation="horizontal" xstyle={styles.row}>
-                        <div {...style.attrs(styles.labelled)}>
-                            <FieldLabel xstyle={styles.label}>
-                                {locale.render(t.context("label")`Ordering`)}
-                            </FieldLabel>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={ordering() === undefined}
-                                aria-label={locale.render(
-                                    direction() === "asc"
-                                        ? t.context("option")`Ascending`
-                                        : t.context("option")`Descending`,
-                                )}
-                                onClick={() => {
-                                    const [name] = present(ordering(), "the view's order");
-                                    order(name, direction() === "asc" ? "desc" : "asc");
-                                }}
-                            >
-                                <Icon
-                                    icon={direction() === "asc" ? ascendingIcon : descendingIcon}
-                                />
-                            </Button>
-                        </div>
-                        <Select
-                            size="sm"
-                            xstyle={styles.choice}
-                            value={ordering()?.[0] ?? ""}
-                            onValueChange={(name) => order(name, direction())}
-                        >
-                            <SelectTrigger>
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <For each={type().sorts()}>
-                                    {(sort) => (
-                                        <SelectItem value={sort.name}>
-                                            {sort.title(locale)}
-                                        </SelectItem>
-                                    )}
-                                </For>
-                            </SelectContent>
-                        </Select>
-                    </Field>
-                </FieldSet>
-                <Separator />
-
-                {/* Empty groups and nested objects */}
-                <FieldSet size="sm" xstyle={styles.section}>
-                    <Field orientation="horizontal" xstyle={styles.row}>
-                        <FieldLabel xstyle={styles.label}>
-                            {locale.render(t.context("label")`Empty groups`)}
-                        </FieldLabel>
-                        <Switch
-                            size="sm"
-                            checked={properties.view.hasEmptyGroups === true}
-                            onCheckedChange={(hasEmptyGroups) => arrange({ hasEmptyGroups })}
-                        />
-                    </Field>
-                    <Show when={type().tree !== undefined}>
-                        <Field orientation="horizontal" xstyle={styles.row}>
-                            <FieldLabel xstyle={styles.label}>
-                                {locale.render(t.context("label")`Nested`)}
-                            </FieldLabel>
-                            <Switch
-                                size="sm"
-                                checked={properties.view.hasNested === true}
-                                onCheckedChange={(hasNested) => arrange({ hasNested })}
-                            />
-                        </Field>
-                    </Show>
-                </FieldSet>
-                <Separator />
-
-                {/* Fields beside the title */}
-                <div {...style.attrs(styles.section)}>
-                    <span {...style.attrs(styles.heading)}>
-                        {locale.render(t.context("label")`Properties`)}
-                    </span>
-                    <ToggleGroup
-                        multiple
-                        size="sm"
-                        aria-label={locale.render(t.context("label")`Properties`)}
-                        value={[...(properties.view.fields ?? [])]}
-                        onValueChange={(values) =>
-                            arrange({
-                                fields: properties.fields.filter((name) => values.includes(name)),
-                            })
-                        }
-                        xstyle={styles.fields}
-                    >
-                        <For each={properties.fields}>
-                            {(name) => (
-                                <ToggleGroupItem value={name} xstyle={styles.chip}>
-                                    {locale.render(
-                                        present(type().label(name), `the label of '${name}'`),
-                                    )}
-                                </ToggleGroupItem>
-                            )}
-                        </For>
-                    </ToggleGroup>
-                </div>
-
-                {/* The person's own arrangement: drop it, or keep it for everyone */}
-                <Show when={properties.isArranged}>
-                    <Separator />
-                    <div {...style.attrs(styles.footer)}>
-                        <span {...style.attrs(styles.label)}>
-                            {locale.render(t`Changed by you`)}
-                        </span>
-                        <Button variant="ghost" size="sm" onClick={() => properties.onReset()}>
-                            {locale.render(t.context("action")`Reset`)}
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => properties.onShare()}>
-                            {locale.render(t.context("action")`Use for everyone`)}
-                        </Button>
-                    </div>
-                </Show>
-            </PopoverContent>
-        </Popover>
+        <PopoverTrigger
+            render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
+        >
+            <Icon icon={slidersIcon} /> {locale.render(t.context("action")`Display`)}
+        </PopoverTrigger>
     );
+}
+
+/** Render the popover of the display options, its sections flush with its edges. */
+export function ObjectDisplayContent(properties: { readonly children: JSX.Element }): JSX.Element {
+    return (
+        <PopoverContent align="end" xstyle={styles.content}>
+            {properties.children}
+        </PopoverContent>
+    );
+}
+
+/** Render a section of the options, such as the grouping and the ordering. */
+export function ObjectDisplayGroup(properties: { readonly children: JSX.Element }): JSX.Element {
+    return (
+        <FieldSet size="sm" xstyle={styles.section}>
+            {properties.children}
+        </FieldSet>
+    );
+}
+
+/** Render the choice of layout, of those the caller draws that the type offers. */
+export function ObjectDisplayLayout(properties: {
+    /** The layouts the caller draws. */
+    readonly layouts: readonly ObjectLayout["kind"][];
+}): JSX.Element {
+    // offer the type's layouts the caller draws
+    const locale = useLocale();
+    const display = useDisplay();
+    const layouts = () =>
+        display.object.layouts.filter((layout) => properties.layouts.includes(layout.kind));
+
+    return (
+        <ToggleGroup
+            size="sm"
+            aria-label={locale.render(t.context("label")`Layout`)}
+            value={display.view.layout.kind}
+            disallowEmptySelection
+            onValueChange={(kind) =>
+                display.arrange({
+                    layout: present(
+                        layouts().find((layout) => layout.kind === kind),
+                        `the layout '${kind}'`,
+                    ),
+                })
+            }
+            xstyle={styles.layouts}
+        >
+            <For each={layouts()}>
+                {(layout) => (
+                    <ToggleGroupItem value={layout.kind} xstyle={styles.pill}>
+                        <Icon icon={LAYOUTS[layout.kind].icon} />
+                        {locale.render(LAYOUTS[layout.kind].title)}
+                    </ToggleGroupItem>
+                )}
+            </For>
+        </ToggleGroup>
+    );
+}
+
+/** Render the choice of the field the objects group by. */
+export function ObjectDisplayGrouping(): JSX.Element {
+    const locale = useLocale();
+    const display = useDisplay();
+
+    return (
+        <Field orientation="horizontal" xstyle={styles.row}>
+            <FieldLabel xstyle={styles.label}>
+                {locale.render(t.context("label")`Grouping`)}
+            </FieldLabel>
+            <Select
+                size="sm"
+                xstyle={styles.choice}
+                value={display.view.groupBy ?? ""}
+                onValueChange={(groupBy) => display.arrange({ groupBy, collapsed: [] })}
+            >
+                <SelectTrigger>
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <For each={display.object.groupings()}>
+                        {(grouping) => (
+                            <SelectItem value={grouping.name}>{grouping.title(locale)}</SelectItem>
+                        )}
+                    </For>
+                </SelectContent>
+            </Select>
+        </Field>
+    );
+}
+
+/** Render the choice of the field the objects are ordered by, and its direction. */
+export function ObjectDisplayOrdering(): JSX.Element {
+    // read the order as one field and its direction
+    const locale = useLocale();
+    const display = useDisplay();
+    const ordering = () => Object.entries(display.view.orderBy ?? {}).at(0);
+    const direction = () => ordering()?.[1] ?? "asc";
+    const order = (name: string, next: "asc" | "desc") =>
+        display.arrange({ orderBy: { [name]: next } });
+
+    return (
+        <Field orientation="horizontal" xstyle={styles.row}>
+            <div {...style.attrs(styles.labelled)}>
+                <FieldLabel xstyle={styles.label}>
+                    {locale.render(t.context("label")`Ordering`)}
+                </FieldLabel>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={ordering() === undefined}
+                    aria-label={locale.render(
+                        direction() === "asc"
+                            ? t.context("option")`Ascending`
+                            : t.context("option")`Descending`,
+                    )}
+                    onClick={() => {
+                        const [name] = present(ordering(), "the view's order");
+                        order(name, direction() === "asc" ? "desc" : "asc");
+                    }}
+                >
+                    <Icon icon={direction() === "asc" ? ascendingIcon : descendingIcon} />
+                </Button>
+            </div>
+            <Select
+                size="sm"
+                xstyle={styles.choice}
+                value={ordering()?.[0] ?? ""}
+                onValueChange={(name) => order(name, direction())}
+            >
+                <SelectTrigger>
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <For each={display.object.sorts()}>
+                        {(sort) => <SelectItem value={sort.name}>{sort.title(locale)}</SelectItem>}
+                    </For>
+                </SelectContent>
+            </Select>
+        </Field>
+    );
+}
+
+/** Render the switch that shows groups without objects. */
+export function ObjectDisplayEmptyGroups(): JSX.Element {
+    const locale = useLocale();
+    const display = useDisplay();
+
+    return (
+        <Field orientation="horizontal" xstyle={styles.row}>
+            <FieldLabel xstyle={styles.label}>
+                {locale.render(t.context("label")`Empty groups`)}
+            </FieldLabel>
+            <Switch
+                size="sm"
+                checked={display.view.hasEmptyGroups === true}
+                onCheckedChange={(hasEmptyGroups) => display.arrange({ hasEmptyGroups })}
+            />
+        </Field>
+    );
+}
+
+/** Render the switch that nests objects under those they are under, nothing for a flat type. */
+export function ObjectDisplayNested(): JSX.Element {
+    const locale = useLocale();
+    const display = useDisplay();
+
+    return (
+        <Show when={display.object.tree !== undefined}>
+            <Field orientation="horizontal" xstyle={styles.row}>
+                <FieldLabel xstyle={styles.label}>
+                    {locale.render(t.context("label")`Nested`)}
+                </FieldLabel>
+                <Switch
+                    size="sm"
+                    checked={display.view.hasNested === true}
+                    onCheckedChange={(hasNested) => display.arrange({ hasNested })}
+                />
+            </Field>
+        </Show>
+    );
+}
+
+/** Render the choice of fields a row or a card shows beside the title. */
+export function ObjectDisplayFields(properties: {
+    /** The fields a row or a card can show. */
+    readonly fields: readonly string[];
+}): JSX.Element {
+    const locale = useLocale();
+    const display = useDisplay();
+
+    return (
+        <>
+            <span {...style.attrs(styles.heading)}>
+                {locale.render(t.context("label")`Properties`)}
+            </span>
+            <ToggleGroup
+                multiple
+                size="sm"
+                aria-label={locale.render(t.context("label")`Properties`)}
+                value={[...(display.view.fields ?? [])]}
+                onValueChange={(values) =>
+                    display.arrange({
+                        fields: properties.fields.filter((name) => values.includes(name)),
+                    })
+                }
+                xstyle={styles.fields}
+            >
+                <For each={properties.fields}>
+                    {(name) => (
+                        <ToggleGroupItem value={name} xstyle={styles.chip}>
+                            {locale.render(
+                                present(display.object.label(name), `the label of '${name}'`),
+                            )}
+                        </ToggleGroupItem>
+                    )}
+                </For>
+            </ToggleGroup>
+        </>
+    );
+}
+
+/** Render the row at the end of the options, such as what to do with the person's arrangement. */
+export function ObjectDisplayFooter(
+    properties: ObjectDisplayElementProperties<HTMLDivElement>,
+): JSX.Element {
+    return renderElement("div", "object-display-footer", properties, styles.footer);
+}
+
+/** Render a short note in the options, such as "Changed by you". */
+export function ObjectDisplayNote(
+    properties: ObjectDisplayElementProperties<HTMLSpanElement>,
+): JSX.Element {
+    return renderElement("span", "object-display-note", properties, [styles.label, styles.note]);
+}
+
+/** Read the display around a part. */
+function useDisplay(): ObjectDisplayValue {
+    const display = useContext(DisplayContext);
+    if (display === null) {
+        throw new TypeError("a display part needs an object display around it");
+    }
+
+    return display;
 }

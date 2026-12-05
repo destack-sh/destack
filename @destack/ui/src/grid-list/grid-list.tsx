@@ -881,7 +881,7 @@ export interface GridListOptions<Item> extends CollectionOptions<Item> {
 export type GridListElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** The properties of a section heading of a grid list, the native element's attributes included. */
-export interface GridListSectionHeaderProperties extends GridListElementProperties<
+export interface GridListGroupHeaderProperties extends GridListElementProperties<
     JSX.HTMLAttributes<HTMLDivElement>
 > {
     /** The section's name. */
@@ -920,7 +920,7 @@ export interface GridListProperties<Item> extends GridListElementProperties<
     /** Label an item as assistive technology reads it. */
     readonly label: (item: Item) => string;
     /** Render a section's heading, the grid list's default when absent. */
-    readonly sectionHeader?: (properties: GridListSectionHeaderProperties) => JSX.Element;
+    readonly groupHeader?: (properties: GridListGroupHeaderProperties) => JSX.Element;
     /** Render a cell, the item's label in the grid list's default cell when absent. */
     readonly children?: (properties: GridListCellProperties<Item>) => JSX.Element;
 }
@@ -974,7 +974,7 @@ export function GridList<Item>(properties: GridListProperties<Item>): JSX.Elemen
     const actions = useActions();
     const isCommand = useCommandPlatform();
     const isVirtual = control.focus.mode === "virtual";
-    const rest = omit(properties, "control", "label", "sectionHeader", "children");
+    const rest = omit(properties, "control", "label", "groupHeader", "children");
     const attributes = {
         id: control.id,
         role: "grid" as const,
@@ -1053,7 +1053,7 @@ export function GridListViewport(
 }
 
 /** Render a section's heading in a grid list. */
-export function GridListSectionHeader(properties: GridListSectionHeaderProperties): JSX.Element {
+export function GridListGroupHeader(properties: GridListGroupHeaderProperties): JSX.Element {
     const rest = omit(properties, "label", "section", "isSticky", "children");
     const look = (): style.Styles => [
         text.xs,
@@ -1061,7 +1061,7 @@ export function GridListSectionHeader(properties: GridListSectionHeaderPropertie
         properties.isSticky && styles.covering,
     ];
 
-    return renderElement("div", "grid-list-section-header", rest, look, {
+    return renderElement("div", "grid-list-group-header", rest, look, {
         get children() {
             return contentOr(properties, () => <span role="columnheader">{properties.label}</span>);
         },
@@ -1300,7 +1300,7 @@ function GridListHeading<Item>(view: {
         },
     });
 
-    return createComponent(properties.sectionHeader ?? GridListSectionHeader, heading);
+    return createComponent(properties.groupHeader ?? GridListGroupHeader, heading);
 }
 
 /** Render a cell of a grid list with its id, place and focus, and its pointer handlers. */

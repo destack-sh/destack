@@ -432,6 +432,12 @@
             "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "De lijst van een keuzelijst openen bij het typen, een optie kiezen en hem sluiten."
         },
+        "168bvnnop3trh": {
+            "source": "Bump",
+            "context": "action",
+            "locations": ["src/action/action-palette.scenario.tsx"],
+            "translation": "Verhogen"
+        },
         "16ahv79zibg24": {
             "source": "Condensed",
             "context": "label",
@@ -1130,6 +1136,11 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Vertrek"
         },
+        "1ga8otakmx20r": {
+            "source": "A task's links, each under its kind as titled from the task.",
+            "locations": ["src/link-list/link-list.scenario.tsx"],
+            "translation": "De koppelingen van een taak, elk onder zijn soort zoals vanuit de taak benoemd."
+        },
         "1gaw56o2y6iwc": {
             "source": "Collapse and expand the sidebar with its keys.",
             "locations": ["src/sidebar/sidebar.scenario.tsx"],
@@ -1472,7 +1483,7 @@
         "1l4qqhxj64bvc": {
             "source": "Reset",
             "context": "action",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/object-display/object-display.scenario.tsx"],
             "translation": "Herstellen"
         },
         "1l50fcrh62zzg": {
@@ -1528,6 +1539,7 @@
                 "src/object-display/object-display.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx",
                 "src/sort/sort.scenario.tsx"
             ],
             "translation": "Titel"
@@ -3280,6 +3292,11 @@
             "locations": ["src/sort/control.ts"],
             "translation": "Oudste eerst"
         },
+        "28re16t2jpc0x": {
+            "source": "A launch's notes as a table, each stage and due date set in place.",
+            "locations": ["src/object-table/object-table.scenario.tsx"],
+            "translation": "De notities van een lancering als tabel, elke fase en vervaldatum ter plekke ingesteld."
+        },
         "28v3tdan6zm1u": {
             "source": "The sort order of a note list.",
             "locations": ["src/select/select.scenario.tsx"],
@@ -3869,11 +3886,21 @@
             "locations": ["src/value-field/value-field.scenario.tsx"],
             "translation": "De invoer van elk soort waarde, met wat ze oplevert."
         },
+        "2g63ovx8575e1": {
+            "source": "A note's fields, each on the select that sets it.",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "De velden van een notitie, elk in de keuzelijst die het instelt."
+        },
         "2g7t3g6vmh6hq": {
             "source": "Fill",
             "context": "label",
             "locations": ["src/motion-field/animation.tsx", "src/value-field/design.scenario.tsx"],
             "translation": "Vulling"
+        },
+        "2ge3ox331z6tk": {
+            "source": "Run an action by its key, as a browser presses it.",
+            "locations": ["src/action/action-palette.browser.scenario.tsx"],
+            "translation": "Een actie via haar toets uitvoeren, zoals een browser die indrukt."
         },
         "2gig2qk6se76k": {
             "source": "Refuses the number and the unit, so the length cannot change now.",
@@ -5129,7 +5156,8 @@
             "context": "label",
             "locations": [
                 "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx"
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
             ],
             "translation": "Fase"
         },
@@ -5269,6 +5297,7 @@
                 "src/filter/filter.scenario.tsx",
                 "src/object-display/object-display.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx",
                 "src/sort/sort.scenario.tsx"
             ],
             "translation": "Vervalt"
@@ -5399,7 +5428,7 @@
         "33lougtg6bc9w": {
             "source": "Use for everyone",
             "context": "action",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/object-display/object-display.scenario.tsx"],
             "translation": "Voor iedereen gebruiken"
         },
         "33nnf67k14f0z": {
@@ -6079,7 +6108,8 @@
                 "src/filter/filter.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx"
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
             ],
             "translation": "Klaar"
         },
@@ -6239,6 +6269,11 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Automatische indeling"
         },
+        "3e5kwlp3c71r5": {
+            "source": "Run an action through the palette, as a browser opens it and types.",
+            "locations": ["src/action/action-palette.browser.scenario.tsx"],
+            "translation": "Een actie via het palet uitvoeren, zoals een browser het opent en typt."
+        },
         "3e8mbx3eutorn": {
             "source": "Min {$p0}",
             "locations": ["src/data-table/data-table.tsx"],
@@ -6388,6 +6423,12 @@
             "source": "How large the glyph draws.",
             "locations": ["src/glyph/glyph.tsx"],
             "translation": "Hoe groot het glyph wordt getekend."
+        },
+        "3h710m7xu8gyg": {
+            "source": "Create more",
+            "context": "label",
+            "locations": ["src/action/action-dialog.tsx"],
+            "translation": "Meer aanmaken"
         },
         "3hq0quychji8g": {
             "source": "Picture in picture",
@@ -7016,11 +7057,6 @@
             "locations": ["src/data-list/data-list.tsx"],
             "translation": "Of elk label naast de waarde staat of erboven."
         },
-        "3q6400x4zz6ux": {
-            "source": "A note's fields by their labels, each on the select that sets it.",
-            "locations": ["src/object-properties/object-properties.scenario.tsx"],
-            "translation": "De velden van een notitie op hun labels, elk op de keuze die het instelt."
-        },
         "3q670aeklsem9": {
             "source": "Layout",
             "context": "title",
@@ -7234,7 +7270,8 @@
             "locations": [
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx"
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
             ],
             "translation": "Concept"
         },
@@ -7834,6 +7871,11 @@
             "locations": ["src/diff/actions.ts"],
             "translation": "Volgende wijziging"
         },
+        "9sf8hvmr6e4x": {
+            "source": "A list of notes, each opened by a button covering its row, one also archivable.",
+            "locations": ["src/item/item.scenario.tsx"],
+            "translation": "Een lijst notities, elk geopend door een knop over de hele rij, één ook archiveerbaar."
+        },
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",
@@ -7942,6 +7984,12 @@
             "source": "Press a card, drag it into another column with its copy in sight, and drop it there.",
             "locations": ["src/board/board.browser.scenario.tsx"],
             "translation": "Een kaart indrukken, met de kopie in zicht naar een andere kolom slepen en daar neerzetten."
+        },
+        "bleo6no6s16k": {
+            "source": "Set value",
+            "context": "label",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "Waarde instellen"
         },
         "bszqp4sl9eoa": {
             "source": "Type the hour and minute digit by digit and choose the afternoon by its letter on a 12-hour clock.",
@@ -8113,7 +8161,7 @@
         },
         "e0avsfzks9gp": {
             "source": "Changed by you",
-            "locations": ["src/object-display/object-display.tsx"],
+            "locations": ["src/object-display/object-display.scenario.tsx"],
             "translation": "Door jou gewijzigd"
         },
         "e1aic4opfvhe": {
@@ -8709,6 +8757,11 @@
             "locations": ["src/file-item/limits.ts"],
             "translation": "video’s"
         },
+        "nrhleembtej7": {
+            "source": "Run an action through the palette, by its title.",
+            "locations": ["src/action/action-palette.scenario.tsx"],
+            "translation": "Een actie via het palet op haar titel uitvoeren."
+        },
         "ntuxgvz9r5k8": {
             "source": "Copied",
             "context": "option",
@@ -8738,7 +8791,8 @@
                 "src/object-display/object-display.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx"
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
             ],
             "translation": [
                 ".input {$count :number}",
@@ -8918,6 +8972,11 @@
             "source": "Zoom to fit",
             "locations": ["src/action/action.ts"],
             "translation": "Passend maken"
+        },
+        "qb8d0qtpwjdq": {
+            "source": "A note's fields beside their labels.",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "De velden van een notitie naast hun labels."
         },
         "qbj4h7fbgcxz": {
             "source": "Hue",
@@ -9108,6 +9167,11 @@
             "locations": ["src/slider/slider.scenario.tsx"],
             "translation": "Een beoordeling op gelabelde markeringen, in halven."
         },
+        "sthqhp4zkx86": {
+            "source": "A list's header with the filter's button, and its conditions in a row under it.",
+            "locations": ["src/filter/filter.scenario.tsx"],
+            "translation": "De kop van een lijst met de knop van het filter, en daaronder de voorwaarden op één rij."
+        },
         "sv3yk0wwr0p2": {
             "source": "A bar per notebook of the notes in it.",
             "locations": ["src/chart/chart.scenario.tsx"],
@@ -9251,13 +9315,19 @@
             "locations": ["src/color-picker/control.ts"],
             "translation": "Groen"
         },
+        "v79e46lgs6bo": {
+            "source": "A page with a count and a palette of its actions.",
+            "locations": ["src/action/action-palette.scenario.tsx"],
+            "translation": "Een pagina met een teller en een palet van haar acties."
+        },
         "v8vpf6s9kz1j": {
             "source": "Idea",
             "context": "option",
             "locations": [
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx"
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
             ],
             "translation": "Idee"
         },

@@ -470,7 +470,7 @@ test("reset to inherited", () => {
     // start unset, with half in force
     const { container, given, type } = drawLabelled<number>(
         { label: "Opacity", start: undefined, inherited: 0.5 },
-        (input) => <NumberInput {...input} start={undefined} format={{ style: "percent" }} />,
+        (input) => <NumberInput {...input} format={{ style: "percent" }}></NumberInput>,
     );
     const seen = () => ({
         state: container.querySelector("[data-slot=field]")?.getAttribute("data-state"),

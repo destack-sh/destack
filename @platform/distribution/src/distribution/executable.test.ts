@@ -1,6 +1,5 @@
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { MACHINE_ENTRY } from "@destack/desktop/workload";
 import { Autostart, MachineProcess } from "@destack/machine/computer";
 import { Device } from "@destack/machine/device";
 import { join } from "node:path";
@@ -38,13 +37,13 @@ test.skipIf(HOST.host.os !== "darwin" || HOST.process.variables["DESTACK_TEST_AU
             );
             await registration.register(executable);
             const machine = new MachineProcess(directory, host);
-            await machine.start(MACHINE_ENTRY, executable, true);
+            await machine.start(host.process.script, executable, true);
             expect((await machine.loopback.computer()).version).toBe("2026.9.123");
 
             // require shutdown to release discovery before starting the same installed executable
             await machine.stop();
             expect(await Device.inspect(directory, host)).toEqual({ kind: "stopped" });
-            await machine.start(MACHINE_ENTRY, executable, true);
+            await machine.start(host.process.script, executable, true);
             expect((await machine.loopback.computer()).version).toBe("2026.9.123");
             await machine.stop();
         } finally {

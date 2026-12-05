@@ -185,12 +185,12 @@ async function mark(
         settled.status === "failed"
             ? { reason: FAILING, message: `${settled.reason}: ${settled.message}` }
             : { reason: null, message: "" };
-    if (Observation.isRecorded(row, delivered)) {
+    if (Observation.isRecorded(row, delivered, "deliver")) {
         return;
     }
 
     // observe the changed reason
-    await reconciliation.mutate([Observation.call(endpoint, row, delivered)]);
+    await reconciliation.mutate([Observation.call(endpoint, row, delivered, "deliver")]);
 }
 
 /** Report whether an endpoint receives a call: one of its events, by anyone but its deliverer. */

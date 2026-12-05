@@ -64,6 +64,29 @@ test("keep a racing sign-in's session", async () => {
     ]);
 });
 
+test("keep access tokens across a rotation", async () => {
+    // run in a world of its own
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+
+    // sign in, then rotate the session twice: once from its token, once from a stale one
+    const sessions = new SessionStore(new MemoryKeychain());
+    const person = {
+        issuer: "https://accounts.destack.test",
+        subject: principal.user.reference(Scope.universe.id, Identifier.create("user", world)),
+    };
+    await sessions.replace(person, "session-a");
+    const tokens = sessions.accessTokens(person);
+    await sessions.rotate(person, "session-a", "session-b");
+    await sessions.rotate(person, "session-a", "session-c");
+
+    // keep the access tokens and the first rotation, refusing the stale one
+    expect({
+        isKept: sessions.accessTokens(person) === tokens,
+        stored: await sessions.load(person),
+    }).toEqual({ isKept: true, stored: "session-b" });
+});
+
 test("refresh tokens once for all", async () => {
     // run in a world of its own
     await using simulation = testSimulation();

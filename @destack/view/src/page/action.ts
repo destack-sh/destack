@@ -7,6 +7,7 @@ import {
     type Accessor,
     createEffect,
     createSignal,
+    NotReadyError,
     onCleanup,
     type Setter,
     untrack,
@@ -24,6 +25,7 @@ import {
     type ActionResolution,
     type ActionValue,
     Choice,
+    creating,
     defineAction,
     type ObjectConnectionState,
     type ObjectType,
@@ -34,9 +36,12 @@ import {
 import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError } from "@destack/error";
 import { type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
-import type { JsonCondition } from "@destack/db";
+import { type JsonCondition, Moment } from "@destack/db";
 import { ActionRegistryContext } from "./context.ts";
 import { isModifier, type ShortcutBinding, ShortcutSequence } from "./sequence.ts";
+
+/** What an unattached page's action contexts wait on: a host that comes with the page's clients. */
+const UNATTACHED = new Promise<never>(() => {});
 
 /** The roles of widgets whose keys type text, after ARIA. */
 const FIELD_ROLES: ReadonlySet<string> = new Set(["textbox", "searchbox", "combobox"]);
@@ -91,7 +96,7 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     /** Read the values an input has where the person is, which its list marks. */
     readonly chosen?: (input: string, element: Element | null) => readonly JsonValue[];
     /** Title what it runs on where the person is, such as a tab, absent for the page's own. */
-    readonly subject?: (element: Element | null) => string | undefined;
+    readonly target?: (element: Element | null) => string | undefined;
     /** Report whether the handler runs where the person is, read reactively, as menus validate. */
     readonly isEnabled?: (element: Element | null) => boolean;
     /** Report whether what it turns on is on, absent for what turns nothing on. */
@@ -146,7 +151,7 @@ class ActionPart {
 }
 
 /** What actions act on at a place of a page, such as a list's rows. */
-export interface ActionSubject {
+export interface ActionTarget {
     /** The part that gives it, absent for the page itself. */
     readonly part: Element | undefined;
     /** What it gives the actions on it. */
@@ -159,6 +164,8 @@ export interface ActionHost {
     readonly clients: ReadonlyMap<string, ObjectReplica>;
     /** The space the page is in. */
     readonly scope: string;
+    /** The person the page runs actions for. */
+    readonly person: ObjectReference;
 }
 
 /** What a person is asked before an action runs: the inputs left, and to confirm it. */
@@ -174,7 +181,15 @@ export interface ActionQuestion {
 }
 
 /** Ask a person before an action runs, answering what they give, absent once they cancel. */
-export type ActionPrompt = (question: ActionQuestion) => Promise<JsonObject | undefined>;
+export type ActionPrompt = (question: ActionQuestion) => Promise<ActionAnswer | undefined>;
+
+/** What a person answers a question with. */
+export interface ActionAnswer {
+    /** The values they give. */
+    readonly values: JsonObject;
+    /** Whether the action asks again at the same place once it runs, as forms creating more do. */
+    readonly isAgain: boolean;
+}
 
 /** A change that did not work, as the person who made it reads it. */
 export interface ActionFailure {
@@ -211,8 +226,12 @@ export class ActionRegistry {
     readonly #parts = new WeakMap<Element, ActionPart>();
     /** The actions calling methods that the page offers, by setting key. */
     readonly #offered = new Map<string, Action>();
-    /** What the page calls methods with, absent on a page without clients. */
+    /** What the page calls methods with, absent until the page attaches its clients. */
     #host: ActionHost | undefined;
+    /** Count the hosts attached, which readers of the host follow. */
+    readonly #attachments: Accessor<number>;
+    /** Replace the count of hosts attached. */
+    readonly #setAttachments: Setter<number>;
     /** The undo across the attached clients' scopes, none before they attach or on a server. */
     #undo: PageUndo | undefined;
     /** Where the person last was, null for the page itself. */
@@ -237,10 +256,6 @@ export class ActionRegistry {
     readonly #revision: Accessor<number>;
     /** Replace the count of changes. */
     readonly #setRevision: Setter<number>;
-    /** The clients of the scopes the page opens, which searches follow. */
-    readonly #clients: Accessor<readonly ObjectReplica[]>;
-    /** Replace the clients. */
-    readonly #setClients: Setter<readonly ObjectReplica[]>;
 
     /** Create a page's registry without handlers, the person's keys over the view's. */
     constructor(options: ActionRegistryOptions = {}) {
@@ -252,12 +267,10 @@ export class ActionRegistry {
         this.#revision = revision;
         this.#setRevision = setRevision;
 
-        // follow the clients apart from the handlers, which change far more
-        const [clients, setClients] = createSignal<readonly ObjectReplica[]>([], {
-            ownedWrite: true,
-        });
-        this.#clients = clients;
-        this.#setClients = setClients;
+        // follow the host apart from the handlers, which change far more
+        const [attachments, setAttachments] = createSignal(0, { ownedWrite: true });
+        this.#attachments = attachments;
+        this.#setAttachments = setAttachments;
 
         // follow where the person is
         const [last, setLast] = createSignal<Element | null>(null, { ownedWrite: true });
@@ -341,7 +354,23 @@ export class ActionRegistry {
                 isGiven(action, places),
         );
 
-        return [...ordered.map(({ action }) => action), ...offered];
+        // put creations last, those a nearer place starts its type's objects in first,
+        //  so a key bound to several creates what the list or screen around shows
+        const nearness = (action: Action) =>
+            action.call?.isCreation === true && action.call.parent === undefined
+                ? (creating(action.call.object).nearest(places) ?? places.length)
+                : undefined;
+        const others = offered.filter((action) => nearness(action) === undefined);
+        const creations = offered
+            .flatMap((action) => {
+                const nearest = nearness(action);
+
+                return nearest === undefined ? [] : [{ action, nearest }];
+            })
+            .toSorted((one, other) => one.nearest - other.nearest)
+            .map(({ action }) => action);
+
+        return [...ordered.map(({ action }) => action), ...others, ...creations];
     }
 
     /** List every action at an element, each titled method of the objects around too. */
@@ -351,18 +380,18 @@ export class ActionRegistry {
 
     /** List the actions on what is nearest around an element, before its rows are read. */
     actionsOn(element: Element | null): Action[] {
-        const places = this.subjectAt(element)?.places ?? [];
+        const places = this.targetAt(element)?.places ?? [];
 
-        return this.actions(element).filter(({ subject }) => subject?.shown(places) !== undefined);
+        return this.actions(element).filter(({ target }) => target?.shown(places) !== undefined);
     }
 
     /** List the actions on what is nearest around an element, as its rows allow. */
     async on(element: Element | null): Promise<Action[]> {
-        return this.#listed(this.actionsOn(element), this.subjectAt(element)?.places ?? []);
+        return this.#listed(this.actionsOn(element), this.targetAt(element)?.places ?? []);
     }
 
     /** Find what actions act on nearest around an element, undefined for nothing. */
-    subjectAt(element: Element | null): ActionSubject | undefined {
+    targetAt(element: Element | null): ActionTarget | undefined {
         // look from the innermost part around, the page last
         const running = this.actions(element);
         const provisions = this.#around(element);
@@ -378,7 +407,7 @@ export class ActionRegistry {
             .find(
                 ({ places }) =>
                     Place.selection(places).length > 0 ||
-                    running.some(({ subject }) => subject?.shown(places) !== undefined),
+                    running.some(({ target }) => target?.shown(places) !== undefined),
             );
     }
 
@@ -708,20 +737,20 @@ export class ActionRegistry {
     }
 
     /** Title what an action runs on at an element, undefined where nothing says so. */
-    async subjectTitle(
+    async targetTitle(
         action: Action,
         element: Element | null,
         localization: Localization,
     ): Promise<string | undefined> {
         // take the handler's, for an action of the page's own
         const key = DeclarationReference.key(action.reference);
-        const handled = this.#chosen(key, element)?.handler.subject?.(element);
-        const target = action.subject;
+        const handled = this.#chosen(key, element)?.handler.target?.(element);
+        const { target } = action;
         if (handled !== undefined || target?.value.kind !== "object") {
             return handled;
         }
 
-        // title a lone object, and count several of the one type a subject is of
+        // title a lone object, and count several of the one type a target is of
         const [type] = target.value.types === "any" ? [] : target.value.types;
         if (type === undefined) {
             return undefined;
@@ -771,11 +800,28 @@ export class ActionRegistry {
         this.#host = host;
         this.#changed();
         if (!isServer) {
-            this.#setClients([...host.clients.values()]);
+            this.#setAttachments((count) => count + 1);
             this.#undo = new PageUndo(
                 [...host.clients.values()].map((client) => client.$undoStack),
             );
         }
+    }
+
+    /** Read where actions run now: for the person, in the page's space. */
+    context(environment: BrowserEnvironment): ActionContext {
+        // wait for a host, as a page's reads wait for its mount
+        this.#attachments();
+        const host = this.#host;
+        if (host === undefined) {
+            throw new NotReadyError(UNATTACHED);
+        }
+        const { packageId, type, scope, id } = host.person;
+
+        return {
+            subject: { packageId, type, scope, id },
+            scope: host.scope,
+            moment: Moment.of(environment),
+        };
     }
 
     /** Read the undo across the attached clients' scopes, refusing it before they attach. */
@@ -785,7 +831,9 @@ export class ActionRegistry {
 
     /** List the clients of the scopes the page opens. */
     clients(): readonly ObjectReplica[] {
-        return this.#clients();
+        this.#attachments();
+
+        return [...(this.#host?.clients.values() ?? [])];
     }
 
     /** Prompt the person for missing inputs through a part of the page until it stops. */
@@ -1033,14 +1081,18 @@ export class ActionRegistry {
         // resolve the inputs, and ask for those left and before removing anything for good
         const own = JsonValue.object(given);
         const first = this.#resolve(action, element, own);
-        const answers =
-            first.asked.length > 0 || call?.isDestructive === true
-                ? await this.#answers({ action, values: first.values, asked: first.asked, element })
-                : {};
-        if (answers === undefined) {
+        const asked =
+            first.asked.length === 0
+                ? first.asked
+                : await this.#writable(action, first.values, first.asked);
+        const answer =
+            asked.length > 0 || call?.isDestructive === true
+                ? await this.#answers({ action, values: first.values, asked, element })
+                : { values: {}, isAgain: false };
+        if (answer === undefined) {
             return undefined;
         }
-        const resolved = this.#resolve(action, element, { ...own, ...answers });
+        const resolved = this.#resolve(action, element, { ...own, ...answer.values });
 
         // span the run from its settled inputs to the frame painting its result
         const ran = this.#span(key);
@@ -1049,26 +1101,85 @@ export class ActionRegistry {
             this.#undo?.act({ action, place: element });
 
             // call its method in the space of each target, or hand the handler what its inputs take
-            if (call !== undefined && client !== undefined && handler === undefined) {
-                return await this.#perform(action, call, client, resolved);
-            }
-            const refused = action.inputs.find((input) => {
-                const value = resolved.values[input.name];
+            const results =
+                handler === undefined
+                    ? await this.#perform(
+                          action,
+                          present(call, "the call of an action without a handler"),
+                          present(client, "the client of an action without a handler"),
+                          resolved,
+                      )
+                    : await this.#hand(action, handler, element, resolved);
 
-                return value !== undefined && !input.takes(value);
-            });
-            if (refused !== undefined) {
-                throw new TypeError(`input '${refused.name}' of action '${key}' is invalid`);
+            // ask again at the same place where the person goes on, as when creating more
+            if (answer.isAgain) {
+                this.start(action, element, given);
             }
-            await handler?.run({ element, values: resolved.values });
 
-            return [];
+            return results;
         } catch (error: unknown) {
             ran?.reject(error);
             throw error;
         } finally {
             ran?.resolve();
         }
+    }
+
+    /** Keep the inputs a person may write on every object an action acts on. */
+    async #writable(
+        action: Action,
+        values: JsonObject,
+        asked: readonly ActionInput[],
+    ): Promise<readonly ActionInput[]> {
+        // read the objects it acts on, none for an action on nothing
+        const { call } = action;
+        const target = call?.target === undefined ? undefined : values[call.target];
+        if (call === undefined || target === undefined) {
+            return asked;
+        }
+        const references = schema.array(ObjectReference).parse([target].flat());
+
+        // check each guarded input's write permission on every object, as their home decides
+        const kept = await Promise.all(
+            asked.map(async (input) => {
+                const guard = call.object.fields[input.name]?.access?.write;
+                const checks =
+                    guard === undefined
+                        ? []
+                        : references.map(({ scope, id }) =>
+                              present(
+                                  this.#host?.clients.get(scope),
+                                  `the client of scope '${scope}'`,
+                              ).$check(call.object, id, guard),
+                          );
+
+                return (await Promise.all(checks)).every(Boolean);
+            }),
+        );
+
+        return asked.filter((_input, index) => kept[index] === true);
+    }
+
+    /** Hand a handler the values of an action's inputs, refusing values the inputs do not take. */
+    #hand(
+        action: Action,
+        handler: ActionHandler,
+        element: Element | null,
+        resolved: ActionResolution,
+    ): Promise<readonly unknown[]> {
+        // refuse a value its input does not take
+        const refused = action.inputs.find((input) => {
+            const value = resolved.values[input.name];
+
+            return value !== undefined && !input.takes(value);
+        });
+        if (refused !== undefined) {
+            const key = DeclarationReference.key(action.reference);
+            throw new TypeError(`input '${refused.name}' of action '${key}' is invalid`);
+        }
+        const ran = handler.run({ element, values: resolved.values });
+
+        return Promise.resolve(ran).then(() => []);
     }
 
     /** Span a run until its caller settles it and the next frame paints, none off a page. */
@@ -1102,7 +1213,7 @@ export class ActionRegistry {
     }
 
     /** Prompt the person through the page, refusing to run without a part that prompts. */
-    #answers(question: ActionQuestion): Promise<JsonObject | undefined> {
+    #answers(question: ActionQuestion): Promise<ActionAnswer | undefined> {
         // prompt through the latest part
         const [missing] = question.asked;
         const prompt = this.#prompts.at(-1);
@@ -1253,11 +1364,9 @@ export class ActionRegistry {
 }
 
 /** Report whether places give what an action acts on, as they do for one on nothing. */
-function isGiven({ subject }: Action, places: readonly Place[]): boolean {
+function isGiven({ target }: Action, places: readonly Place[]): boolean {
     return (
-        subject === undefined ||
-        subject.presence !== "required" ||
-        subject.shown(places) !== undefined
+        target === undefined || target.presence !== "required" || target.shown(places) !== undefined
     );
 }
 
@@ -1368,12 +1477,32 @@ async function permitted(
     actions: readonly Action[],
     held: readonly { readonly client: ObjectReplica; readonly id: string }[],
 ): Promise<(action: Action) => boolean> {
-    // name the permission each action on the objects needs
-    const permissionOf = (action: Action) =>
-        action.call?.object === type && action.call.target !== undefined
-            ? type.method(action.call.method).permission
-            : undefined;
-    const permissions = new Set(actions.flatMap((action) => permissionOf(action) ?? []));
+    // name the permission each action on the objects needs, and the guard of each field it writes,
+    //  null for a field without one
+    const needs = (action: Action) => {
+        // need nothing for an action on no object of the type
+        const { call } = action;
+        if (call?.object !== type || call.target === undefined) {
+            return { permission: undefined, guards: [] };
+        }
+
+        // need the method's permission, and the guard of each field but the target
+        const guards = call.inputs
+            .filter(({ name }) => name !== call.target)
+            .map(({ name }) => type.fields[name]?.access?.write ?? null);
+
+        return { permission: type.method(call.method).permission, guards };
+    };
+    const permissions = new Set(
+        actions.flatMap((action) => {
+            const { permission, guards } = needs(action);
+
+            return [
+                ...(permission === undefined ? [] : [permission]),
+                ...guards.flatMap((guard) => guard ?? []),
+            ];
+        }),
+    );
 
     // check each permission on every object, as their home decides, over the local access rows
     const decided = await Promise.all(
@@ -1385,9 +1514,15 @@ async function permitted(
     );
     const decisions = new Map(decided);
 
+    // allow an action whose method the caller may call, writing at least one of its fields if any
     return (action) => {
-        const permission = permissionOf(action);
+        // allow the call, and the writing of an unguarded field or of a guarded one the caller may
+        const { permission, guards } = needs(action);
+        const isCalled = permission === undefined || decisions.get(permission) === true;
+        const isWritten =
+            guards.length === 0 ||
+            guards.some((guard) => guard === null || decisions.get(guard) === true);
 
-        return permission === undefined || decisions.get(permission) === true;
+        return isCalled && isWritten;
     };
 }

@@ -1,9 +1,11 @@
+import { principal } from "@destack/access";
 import typescript from "@destack/code/grammar/typescript";
 import { testSimulation } from "@destack/test/world";
 import { afterAll, expect, test, vi } from "@destack/test";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { ActionRegistry, type JSX, PageRoot, renderToString } from "@destack/view";
 import { Scenario } from "@destack/scenario";
+import { Scope } from "@destack/sync";
 import { CodeBlockContent } from "@destack/ui/code-block";
 import { Diff } from "@destack/ui/diff";
 import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@destack/ui/sidebar";
@@ -15,6 +17,15 @@ const CLASS_ATTRIBUTE = / class="[^"]*"/gu;
 
 /** The bodies of inline icons. */
 const ICON_BODY = /(<svg[^>]*>).*?(<\/svg>)/gu;
+
+/** The space the scenarios' page is in. */
+const SPACE = "space-01996ab0-0000-7000-8000-000000000001";
+
+/** The person at the scenarios' page. */
+const PERSON = principal.user.reference(
+    Scope.universe.id,
+    "user-01996ab0-0000-7000-8000-000000000002",
+);
 
 /** The scenarios module of each component, loaded once before the tests run. */
 const SCENARIOS: readonly (readonly [string, object])[] = await Promise.all(
@@ -84,9 +95,9 @@ test("render sidebar and toaster", async () => {
         '<div _hk=005040 data-slot="sidebar-wrapper">' +
             '<div _hk=00504140 data-slot="sidebar" id="000" data-open data-variant="sidebar" data-side="left"><div _hk=00504141>' +
             '<div _hk=0050414240 data-slot="sidebar-content">Notebooks</div></div></div>' +
-            '<button _hk=00504950 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="000" aria-expanded="true" data-slot="sidebar-trigger">' +
-            '<svg _hk=00504951 viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
-            '<section _hk=00504j1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
+            '<button _hk=00504a50 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="000" aria-expanded="true" data-slot="sidebar-trigger">' +
+            '<svg _hk=00504a51 viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
+            '<section _hk=00504k1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );
 });
@@ -107,10 +118,13 @@ test("render every scenario to strings", async () => {
                 continue;
             }
 
-            // render the scenario, recording an empty result or an error by its export
+            // render the scenario on a page for a person, recording an empty result, an error or a warning
+            const actions = new ActionRegistry();
+            actions.attach({ clients: new Map(), scope: SPACE, person: PERSON });
+            const warned = warn.mock.calls.length;
             try {
                 const html = renderToString(() => (
-                    <PageRoot environment={server} actions={new ActionRegistry()}>
+                    <PageRoot environment={server} actions={actions}>
                         {scenario.render?.(Scenario.properties(scenario))}
                     </PageRoot>
                 ));
@@ -122,12 +136,15 @@ test("render every scenario to strings", async () => {
                     `${exported}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
                 );
             }
+            for (const [message] of warn.mock.calls.slice(warned)) {
+                failures.push(`${exported}: ${String(message).split("\n", 1)[0]}`);
+            }
             rendered.add(name);
         }
     }
 
     // render every scenario without a write, which Solid warns of, and at least one of each component
-    expect([failures, warn.mock.calls, [...rendered]]).toEqual([[], [], DIRECTORIES]);
+    expect([failures, [...rendered]]).toEqual([[], DIRECTORIES]);
 });
 
 /** Report whether an export is a scenario, which renders an element. */

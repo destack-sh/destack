@@ -164,6 +164,9 @@ export class R2BucketHost extends CatalogueBucketHost {
             get database() {
                 return database;
             },
+            get tables() {
+                return database.tables;
+            },
             get blobs() {
                 return blobs;
             },

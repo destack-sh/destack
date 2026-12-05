@@ -1,5 +1,12 @@
 import { useFieldControl } from "../field/control.ts";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+    PopoverHeader,
+    PopoverTitle,
+    PopoverClose,
+} from "../popover/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Button } from "../button/index.ts";
 import plusIcon from "@destack/icon/phosphor/plus";
@@ -20,7 +27,7 @@ import { For, type JSX, Show, useLocale } from "@destack/view";
 import { ColorInput } from "./color.tsx";
 import { Select, SelectItem } from "../select/index.ts";
 import { GradientPicker, PaintPicker, PaintSwatch } from "../paint-picker/index.ts";
-import { ValueSet, ValueStack, valueStyles } from "./group.tsx";
+import { ValueSet, ValueSetActions, ValueStack, valueStyles } from "./group.tsx";
 import type { InputProperties } from "./input.tsx";
 
 /** The layer a stack adds on top, black as design tools add one. */
@@ -69,12 +76,11 @@ export function PaintInput(properties: InputProperties<Paint>): JSX.Element {
                     </Button>
                 )}
             />
-            <PopoverContent
-                title={properties["aria-label"]}
-                side="left"
-                align="start"
-                xstyle={styles.picker}
-            >
+            <PopoverContent side="left" align="start" xstyle={styles.picker}>
+                <PopoverHeader>
+                    <PopoverTitle>{properties["aria-label"]}</PopoverTitle>
+                    <PopoverClose />
+                </PopoverHeader>
                 <PaintPicker
                     value={properties.value}
                     onValueChange={(next) => properties.onValueChange(next)}
@@ -116,12 +122,11 @@ export function GradientInput(
                     </Button>
                 )}
             />
-            <PopoverContent
-                title={properties["aria-label"]}
-                side="left"
-                align="start"
-                xstyle={styles.picker}
-            >
+            <PopoverContent side="left" align="start" xstyle={styles.picker}>
+                <PopoverHeader>
+                    <PopoverTitle>{properties["aria-label"]}</PopoverTitle>
+                    <PopoverClose />
+                </PopoverHeader>
                 <GradientPicker
                     value={properties.value}
                     onValueChange={(next) => properties.onValueChange(next)}
@@ -145,7 +150,12 @@ export function FillStackInput(properties: InputProperties<Fill[]>): JSX.Element
 
     return (
         <ValueSet
-            actions={
+            label={properties.label}
+            aria-label={properties["aria-label"]}
+            aria-describedby={properties["aria-describedby"]}
+            xstyle={styles.stack}
+        >
+            <ValueSetActions>
                 <Button
                     variant="ghost"
                     size="sm"
@@ -156,12 +166,7 @@ export function FillStackInput(properties: InputProperties<Fill[]>): JSX.Element
                 >
                     <Icon icon={plusIcon} />
                 </Button>
-            }
-            label={properties.label}
-            aria-label={properties["aria-label"]}
-            aria-describedby={properties["aria-describedby"]}
-            xstyle={styles.stack}
-        >
+            </ValueSetActions>
             {/* Layers, top first */}
             <ValueStack
                 items={stack()}
@@ -199,11 +204,14 @@ export function FillStackInput(properties: InputProperties<Fill[]>): JSX.Element
                                         )}
                                     />
                                     <PopoverContent
-                                        title={label()}
                                         side="left"
                                         align="start"
                                         xstyle={styles.picker}
                                     >
+                                        <PopoverHeader>
+                                            <PopoverTitle>{label()}</PopoverTitle>
+                                            <PopoverClose />
+                                        </PopoverHeader>
                                         <FillPicker
                                             fill={fill()}
                                             disabled={isDisabled()}
@@ -218,17 +226,16 @@ export function FillStackInput(properties: InputProperties<Fill[]>): JSX.Element
                                     aria-label={label()}
                                     disabled={isDisabled()}
                                     value={color()}
-                                    custom={
-                                        <FillPicker
-                                            fill={fill()}
-                                            disabled={isDisabled()}
-                                            onFillChange={(change) => update(index, change)}
-                                        />
-                                    }
                                     onValueChange={(next) =>
                                         update(index, { paint: { kind: "solid", color: next } })
                                     }
-                                />
+                                >
+                                    <FillPicker
+                                        fill={fill()}
+                                        disabled={isDisabled()}
+                                        onFillChange={(change) => update(index, change)}
+                                    />
+                                </ColorInput>
                             )}
                         </Show>
                     );

@@ -5,7 +5,7 @@ import { commandNoteCommands } from "./command.scenario.tsx";
 import {
     Command,
     CommandGroup,
-    CommandGroupHeading,
+    CommandGroupLabel,
     CommandInput,
     CommandItem,
     CommandList,
@@ -105,7 +105,7 @@ test("navigate the highlight", () => {
             <CommandInput />
             <CommandList>
                 <CommandGroup>
-                    <CommandGroupHeading>Numbers</CommandGroupHeading>
+                    <CommandGroupLabel>Numbers</CommandGroupLabel>
                     <CommandItem>One</CommandItem>
                     <CommandItem>Two</CommandItem>
                     <CommandItem>Three</CommandItem>
@@ -122,7 +122,7 @@ test("navigate the highlight", () => {
     const wrapped = highlighted();
     press(input, "Home");
     const group = container.querySelector("[role=group]");
-    const heading = container.querySelector("[data-slot=command-group-heading]");
+    const heading = container.querySelector("[data-slot=command-group-label]");
 
     expect([first, last, wrapped, highlighted(), group?.getAttribute("aria-labelledby")]).toEqual([
         "Two",

@@ -2,7 +2,7 @@ import { callableTrait } from "./trait.ts";
 import { IconName } from "@destack/icon/name";
 import { Hue, HUES } from "@destack/style";
 import { type JsonValue, schema } from "@destack/schema";
-import { type Localization, Message } from "@destack/locale";
+import { type Localization, Message, t } from "@destack/locale";
 import { field, type Field } from "../field/field.ts";
 import type { ObjectDefinition } from "../object/object.ts";
 import type { Erasure } from "./trait.ts";
@@ -295,7 +295,10 @@ export const Presentable = {
 
     /** The field storing an object's color. */
     colorField() {
-        return field.enum(HUES).optional();
+        return field
+            .enum(HUES)
+            .optional()
+            .labeled(t.context("label")`Color`);
     },
 
     /** The field storing an object's cover, an image within limits. */

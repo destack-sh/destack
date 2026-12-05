@@ -29,7 +29,7 @@ export async function region(
         scope: home,
         packageId: relayPackage.id,
         name: "relay",
-        selection: { kind: "distribution" },
+        source: { kind: "distribution" },
     });
 
     // route both domains to its names mount

@@ -16,10 +16,11 @@ import {
 } from "../dropdown-menu/index.ts";
 import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
-import { ValueNone, ValueSet, valueStyles, choices } from "./group.tsx";
+import { ValueNone, ValueSet, ValueSetActions, valueStyles, choices } from "./group.tsx";
 import { type InputProperties, ChoiceInput } from "./input.tsx";
 import { DimensionInput } from "./dimension.tsx";
 import { BoxSidesInput } from "./box.tsx";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The choices of the value's parts. */
 const CHOICES = {
@@ -62,10 +63,8 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
             }
         >
             {(current) => (
-                <ValueSet
-                    label={properties.label}
-                    aria-label={properties["aria-label"]}
-                    actions={
+                <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
+                    <ValueSetActions>
                         <DropdownMenu>
                             <DropdownMenuTrigger
                                 render={(attributes) => (
@@ -108,8 +107,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                 </DropdownMenuCheckboxItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
-                    }
-                >
+                    </ValueSetActions>
                     {/* Direction and gap beside the alignment grid */}
                     <FieldGroup columns={2}>
                         <div {...style.attrs(valueStyles.group)}>
@@ -125,11 +123,15 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                             />
                             <DimensionInput
                                 aria-label={locale.render(t.context("label")`Gap`)}
-                                start={<Icon icon={gapIcon} />}
                                 disabled={properties.disabled === true}
                                 value={current().gap}
                                 onValueChange={(gap) => change({ gap })}
-                            />
+                            >
+                                <NumberFieldPrefix>
+                                    <Icon icon={gapIcon} />
+                                </NumberFieldPrefix>
+                                <NumberFieldInput />
+                            </DimensionInput>
                         </div>
                         <AlignmentField
                             aria-label={locale.render(t.context("label")`Alignment`)}

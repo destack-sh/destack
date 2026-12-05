@@ -1,7 +1,8 @@
 import { Scope } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { Commit, Identifier, schema, Digest, present } from "@destack/schema";
-import { expect, Recording, test, refusal } from "@destack/test";
+import { expect, test, refusal } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "@destack/db/test";
 import { Build, build, installationRevision, BuildSource } from "@destack/installation/object";
 import { NOTES_RELEASE, fixtureSource, ids, insertInstallation, TestSpace } from "../test/index.ts";

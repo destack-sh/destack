@@ -68,19 +68,23 @@ export class DatabaseDriver {
         return this.session.dialect;
     }
 
-    /** Submit work through the transaction or connection, run in its submitter's context. */
-    run<Value>(operation: () => PromiseLike<Value>, statement: DriverStatement): Promise<Value> {
-        // classify failures and measure the statement, bound to the submitter's context as its queue runs it from another flow
+    /** Submit work through the transaction or connection, run in the session's turn. */
+    run<Value>(
+        operation: (session: Session) => PromiseLike<Value>,
+        statement: DriverStatement,
+    ): Promise<Value> {
+        // measure the statement once its turn starts, in the submitter's context, as the queue runs it from another flow
         const { context } = this.state.environment.telemetry;
-        const reported = context.bind(this.#context(), () =>
+        const measured = context.bind(this.#context(), (session: Session) =>
             this.#measure(statement, async () => {
                 try {
-                    return await operation();
+                    return await operation(session);
                 } catch (error) {
                     throw classifyError(error, this.state.declared);
                 }
             }),
         );
+        const reported = () => this.session.turn(measured);
 
         return this.transaction ? this.transaction.run(reported) : this.state.run(reported);
     }
@@ -187,22 +191,22 @@ export class DatabaseDriver {
         }
 
         return this.commit(
-            () => this.#identified(operation, logging, logged),
+            (session) => this.#identified(operation, logging, logged, session),
             written,
             UNSCRIPTED,
             statement,
-            () => undefined,
+            async () => undefined,
             changed,
         );
     }
 
     /** Run self-committing work, then announce its tables and last sequence. */
     async commit<Value>(
-        operation: () => Promise<Value>,
+        operation: (session: Session) => Promise<Value>,
         tables: ReadonlySet<string>,
         scripted: ReadonlySet<string>,
         statement: DriverStatement,
-        sequence: () => number | undefined = () => undefined,
+        sequence: () => Promise<number | undefined> = async () => undefined,
         changed: (value: Value) => number = () => 1,
     ): Promise<Value> {
         // record the tables in the enclosing transaction
@@ -228,7 +232,7 @@ export class DatabaseDriver {
 
         // announce a commit that changed rows
         if (tables.size > 0 && changed(result) > 0) {
-            this.state.commits.notify(tables, scripted, sequence());
+            this.state.commits.notify(tables, scripted, await sequence());
         }
 
         return result;
@@ -282,7 +286,7 @@ export class DatabaseDriver {
             failing(statement, session.run(statement.text, statement.parameters), this.state);
         if (statement.isRead) {
             this.#record(statement);
-            await this.run(() => run(this.session), statement);
+            await this.run(run, statement);
 
             return;
         }
@@ -300,7 +304,7 @@ export class DatabaseDriver {
 
         // read, or announce every write
         return statement.isRead
-            ? this.run(() => failing(statement, query(this.session), this.state), statement)
+            ? this.run((session) => failing(statement, query(session), this.state), statement)
             : this.write(
                   (session) => failing(statement, query(session), this.state),
                   statement,
@@ -353,17 +357,18 @@ export class DatabaseDriver {
         );
     }
 
-    /** Run a stamped write, refusing a logged write outside a transaction. */
+    /** Run a stamped write in a session's turn, refusing a logged write outside a transaction. */
     async #identified<Value>(
         operation: (session: Session) => Promise<Value>,
         logging: Logging,
         logged: readonly string[],
+        session: Session,
     ): Promise<Value> {
         // stamp a logging write in its transaction
         if (this.transaction !== undefined && logging !== "unlogged") {
             await this.transaction.identity.stamp();
 
-            return await operation(this.session);
+            return await operation(session);
         }
         // refuse a known logged write outside a transaction
         else if (this.transaction === undefined && logging === "logged") {
@@ -374,7 +379,7 @@ export class DatabaseDriver {
         }
         // run any other write as it is
         else {
-            return await operation(this.session);
+            return await operation(session);
         }
     }
 }

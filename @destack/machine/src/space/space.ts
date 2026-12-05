@@ -7,11 +7,13 @@ import {
     database,
     Database,
     dependency,
+    DEPLOY_CONDITION,
     deployment,
     Deployment,
     installationRevision,
     InstallationRevision,
     Installation,
+    SERVE_CONDITION,
     type PackageRequirement,
     ObjectBindingKind,
     type Serving,
@@ -180,6 +182,7 @@ import type { Binder } from "../resource/binding.ts";
 import type { SpaceRole } from "./placement.ts";
 import type { OtlpSignal } from "@destack/telemetry/otlp";
 import { Gateway } from "../gateway/index.ts";
+import { STATE_ATTRIBUTE } from "@destack/environment";
 import { DRAIN_TIMEOUT_MILLISECONDS, type Machine } from "../machine/index.ts";
 import { Reading, SpaceMeter } from "../meter/index.ts";
 import { MachineError } from "../error/index.ts";
@@ -1490,7 +1493,13 @@ export class Space {
                 })),
                 ...resources,
             ].map((watch) => ({ ...watch, isObserving: true })),
-            reconcile: (_rows, reconciliation) => this.apply(store, reconciliation),
+            // leave a suspended space as it is, as object controllers do, until its resume wakes it
+            reconcile: async (rows, reconciliation) => {
+                const isSuspended = rows.some((row) => row.suspendedAt !== null);
+                if (!isSuspended) {
+                    await this.apply(store, reconciliation);
+                }
+            },
         };
     }
 
@@ -1527,7 +1536,13 @@ export class Space {
             );
 
         // deploy each one
-        const context = ObjectController.context(store, installation, ordered, reconciliation);
+        const context = ObjectController.context(
+            store,
+            installation,
+            DEPLOY_CONDITION,
+            ordered,
+            reconciliation,
+        );
         const resources = this.#provided();
         const failures: Error[] = [];
         for (const row of ordered) {
@@ -1560,6 +1575,16 @@ export class Space {
                 }
             }
         }
+
+        // log what each deploy left, as a change of the space's state
+        const deployed = await store.database
+            .snapshot()
+            .read(installation.table)
+            .findMany({ where: { id: { in: ordered.map((row) => row.id) } } });
+        this.machine.scope.log.info("destack.space.deployed", {
+            [STATE_ATTRIBUTE]: `space ${this.id}`,
+            "destack.space.deploys": deployed.map((row) => `${row.name} ${row.reason ?? "Ready"}`),
+        });
 
         return failures;
     }
@@ -3022,11 +3047,18 @@ export class Space {
 
             return ["starting", `installation ${installed} does not serve its revision yet${why}`];
         }
-        // serve the rest, listing each installation the space fails to serve
+        // serve the rest, listing each installation the space fails to serve with its serve condition
         else {
             const failed = rows
                 .filter((row) => Installation.isRefused(row))
-                .map((row) => `${row.name} (${row.reason}: ${row.message})`);
+                .map((row) => {
+                    const served = present(
+                        row.conditions[SERVE_CONDITION],
+                        "a refused installation's serving",
+                    );
+
+                    return `${row.name} (${served.reason}: ${served.message})`;
+                });
 
             return [
                 "up",

@@ -7,9 +7,10 @@ import { t } from "@destack/locale";
 import { Filter, FILTER_KINDS, FilterKind } from "@destack/style";
 import { type JSX, Show, useLocale } from "@destack/view";
 import { Icon } from "../icon/index.ts";
-import { ValueStack, ValueSet, valueStyles, choices } from "./group.tsx";
+import { ValueStack, ValueSet, ValueSetActions, valueStyles, choices } from "./group.tsx";
 import { type InputProperties, ChoiceInput } from "./input.tsx";
 import { DimensionInput, NumberInput } from "./dimension.tsx";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The choices of the value's parts. */
 const CHOICES = {
@@ -68,26 +69,34 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
                 {(turn) => (
                     <NumberInput
                         aria-label={locale.render(t.context("label")`Angle`)}
-                        start={<Icon icon={angleIcon} />}
                         format={{ style: "unit", unit: "degree", unitDisplay: "narrow" }}
                         disabled={properties.disabled}
                         value={turn()}
                         onValueChange={(next) => give({ kind: "hue-rotate", angle: next })}
-                    />
+                    >
+                        <NumberFieldPrefix>
+                            <Icon icon={angleIcon} />
+                        </NumberFieldPrefix>
+                        <NumberFieldInput />
+                    </NumberInput>
                 )}
             </Show>
             <Show when={amount()}>
                 {(scaled) => (
                     <NumberInput
                         aria-label={locale.render(t.context("label")`Amount`)}
-                        start={<Icon icon={amountIcon} />}
                         min={0}
                         step={0.05}
                         format={{ style: "percent" }}
                         disabled={properties.disabled}
                         value={scaled().amount}
                         onValueChange={(next) => give({ kind: scaled().kind, amount: next })}
-                    />
+                    >
+                        <NumberFieldPrefix>
+                            <Icon icon={amountIcon} />
+                        </NumberFieldPrefix>
+                        <NumberFieldInput />
+                    </NumberInput>
                 )}
             </Show>
         </ValueSet>
@@ -102,8 +111,8 @@ export function FilterStackInput(properties: InputProperties<Filter[]>): JSX.Ele
     const write = (next: readonly Filter[]): void => properties.onValueChange([...next]);
 
     return (
-        <ValueSet
-            actions={
+        <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
+            <ValueSetActions>
                 <Button
                     variant="ghost"
                     size="sm"
@@ -114,10 +123,7 @@ export function FilterStackInput(properties: InputProperties<Filter[]>): JSX.Ele
                 >
                     <Icon icon={plusIcon} />
                 </Button>
-            }
-            label={properties.label}
-            aria-label={properties["aria-label"]}
-        >
+            </ValueSetActions>
             {/* Filters in order */}
             <ValueStack
                 items={filters()}

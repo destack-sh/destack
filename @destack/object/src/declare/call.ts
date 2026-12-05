@@ -149,8 +149,12 @@ export class ActionCall {
 
     /** Build the call of a method's own action: its objects, and every input it takes. */
     static of(object: ObjectType, method: string): ActionCall {
-        // take each input the method takes, and the selected objects where it acts on them
-        const inputs = object.inputs(method);
+        // take the method's inputs and the selected objects where it acts on them,
+        //  but no guarded field of a creation, whose write permission needs the object to exist
+        const isCreation = object.method(method).kind === "create";
+        const inputs = object
+            .inputs(method)
+            .filter(({ name }) => !isCreation || object.fields[name]?.access?.write === undefined);
         const target = new ActionInput({
             name: TARGET_INPUT,
             label: undefined,
@@ -211,6 +215,11 @@ export class ActionCall {
         return this.object.isDestructive(this.method);
     }
 
+    /** Whether the call creates an object, rather than acting on objects there are. */
+    get isCreation(): boolean {
+        return this.target === undefined && this.object.method(this.method).kind === "create";
+    }
+
     /** Whether the call takes everything its method takes, presetting nothing. */
     get isWhole(): boolean {
         const taken = this.object.inputs(this.method);
@@ -262,13 +271,26 @@ export class ActionCall {
             return input === undefined ? [] : [[input, value]];
         });
 
+        // start a created object in the objects the person is at, such as a task in its project,
+        //  but beside an object of its own type rather than in it
+        const at = (this.target === undefined ? this.inputs : []).flatMap(
+            (each): [string, JsonValue][] => {
+                // read the current object of the input's types, but none of the created type
+                const types = each.objects?.types ?? "any";
+                const isOwn = types !== "any" && types.some((type) => type.same(this.object));
+                const value = isOwn ? undefined : each.current(places);
+
+                return value === undefined ? [] : [[each.name, value]];
+            },
+        );
+
         // take what places show over that, and what is given over both
         const shown = this.inputs.flatMap((each): [string, JsonValue][] => {
             const value = each.shown(places);
 
             return value === undefined ? [] : [[each.name, value]];
         });
-        const values = { ...Object.fromEntries([...started, ...shown]), ...given };
+        const values = { ...Object.fromEntries([...at, ...started, ...shown]), ...given };
 
         return {
             values,

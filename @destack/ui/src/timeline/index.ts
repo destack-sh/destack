@@ -30,6 +30,7 @@ export { Timeline, TimelineBody, type TimelineProperties } from "./timeline.tsx"
 export {
     TimelineAxis,
     TimelineColumn,
+    TimelineCorner,
     type TimelineColumnProperties,
     TimelineHeader,
     TimelineToday,

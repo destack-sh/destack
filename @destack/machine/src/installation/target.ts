@@ -244,11 +244,13 @@ export class InstallationTarget {
 
             return undefined;
         }
-        // record a newly resolved row as its status
-        else if (resolved.row.version?.id !== this.row.version?.id) {
-            const { version } = resolved;
+        // record a newly resolved row as its status, clearing the reason it reported unresolved
+        const isMoved = resolved.row.version?.id !== this.row.version?.id;
+        const isReported = (this.row.conditions[call.name]?.reason ?? null) !== null;
+        if (isMoved || isReported) {
             await call.observe(installation, this.row, {
-                fields: { version },
+                ...(isMoved ? { fields: { version: resolved.version } } : {}),
+                ...(isReported ? { reason: null, message: "" } : {}),
             });
         }
 

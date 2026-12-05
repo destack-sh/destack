@@ -1,8 +1,8 @@
 import type { SelectRecord } from "@destack/db";
 import { join } from "node:path";
 import type { PackageId } from "@destack/package";
-import { schema } from "@destack/schema";
-import { type Package, PackageMount } from "@destack/object";
+import { present, schema } from "@destack/schema";
+import { CallError, type Package, PackageMount } from "@destack/object";
 import { PARTITION_PARAMETER } from "@destack/object/workload";
 import {
     type Bookmark,
@@ -10,11 +10,17 @@ import {
     ObjectConnection,
     ObjectCollection,
 } from "@destack/object/client";
-import { abortable, type Environment, FileSystemError } from "@destack/environment";
+import { abortable, type Environment, FileSystemError, JsonLines } from "@destack/environment";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
 import { Failure } from "@destack/error";
 import type { computer } from "../device/object/index.ts";
+import {
+    COMMAND_PATH,
+    type CommandLineAnswer,
+    type CommandLineCall,
+    CommandLineEvent,
+} from "../server/line.ts";
 
 /** The file a running machine publishes its endpoint in, within its directory. */
 export const ENDPOINT_FILE = "machine.json";
@@ -146,9 +152,82 @@ export class Loopback {
         });
     }
 
+    /** Start a command line on the running machine as its owner, answering its events in order. */
+    async command(call: CommandLineCall): Promise<AsyncGenerator<CommandLineEvent>> {
+        // send the call, refusing a machine that does not run it
+        const response = await this.fetch(
+            new Request(`http://127.0.0.1${COMMAND_PATH}`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(call),
+            }),
+        );
+        if (!response.ok) {
+            throw await Loopback.#refusal(response);
+        }
+
+        return Loopback.#events(present(response.body, "the command's events"));
+    }
+
+    /** Give a command line running on the machine its input, ending it with an empty chunk. */
+    async input(id: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+        // send the bytes, refusing a machine that does not take them
+        const response = await this.fetch(
+            new Request(`http://127.0.0.1${COMMAND_PATH}/${id}`, { method: "POST", body: bytes }),
+        );
+        if (!response.ok) {
+            throw await Loopback.#refusal(response);
+        }
+    }
+
+    /** Answer a command line's question about its client's files, by the question's number. */
+    async answer(id: string, request: number, answer: CommandLineAnswer): Promise<void> {
+        // send the answer, refusing a machine that does not take it
+        const response = await this.fetch(
+            new Request(`http://127.0.0.1${COMMAND_PATH}/${id}/${request}`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(answer),
+            }),
+        );
+        if (!response.ok) {
+            throw await Loopback.#refusal(response);
+        }
+    }
+
     /** Send a request to the running machine as its owner. */
     fetch(request: Request): Promise<Response> {
         return this.#send(request, undefined);
+    }
+
+    /** Read a command line's events until its exit, refusing a stream that ends before it. */
+    static async *#events(
+        body: ReadableStream<Uint8Array<ArrayBuffer>>,
+    ): AsyncGenerator<CommandLineEvent> {
+        // read each event, ending at the exit
+        for await (const line of JsonLines.read(body)) {
+            const event = CommandLineEvent.parse(line);
+            yield event;
+            if (event.kind === "exit") {
+                return;
+            }
+        }
+
+        // refuse a stream that ends before the command exits
+        throw MachineError.of("COMMAND_BROKEN", "command line is broken: ended without its exit");
+    }
+
+    /** Read a command line's refusal as the call error it is. */
+    static async #refusal(response: Response): Promise<Error> {
+        const body: unknown = await response.json();
+
+        return (
+            CallError.fromJson(body) ??
+            MachineError.of(
+                "COMMAND_BROKEN",
+                `command line is broken: the machine answered ${response.status}`,
+            )
+        );
     }
 
     /** Address a request to the running machine's current port with its current credential. */

@@ -1,4 +1,5 @@
 import {
+    DEPLOY_CONDITION,
     installation,
     Build,
     Deployment,
@@ -203,9 +204,9 @@ export class InstallationController {
             return error;
         }
 
-        // record a lasting one until the installation's next change, a refusal as it stands
-        await InstallationController.observe(target, reconciliation, (left) =>
-            Installation.isRefused(left) ? {} : ObjectController.failed(failure),
+        // record a lasting one until the installation's next change
+        await InstallationController.observe(target, reconciliation, () =>
+            ObjectController.failed(failure),
         );
         scope.captureException(error, { isEscaped: true });
 
@@ -341,14 +342,19 @@ export class InstallationController {
             if (revision.id !== target.targetRevision?.id) {
                 isRetargeted = true;
                 await call.mutate(call.self, [
-                    Observation.call(installation, target, {
-                        fields: {
-                            targetRevision: installationRevision.reference(
-                                target.scope,
-                                revision.id,
-                            ),
+                    Observation.call(
+                        installation,
+                        target,
+                        {
+                            fields: {
+                                targetRevision: installationRevision.reference(
+                                    target.scope,
+                                    revision.id,
+                                ),
+                            },
                         },
-                    }),
+                        "select",
+                    ),
                 ]);
             }
         }
@@ -593,9 +599,7 @@ export class InstallationController {
         // record what it related once that changed
         if (digest !== target.bound) {
             await call.mutate(call.self, [
-                Observation.call(installation, target, {
-                    fields: { bound: digest },
-                }),
+                Observation.call(installation, target, { fields: { bound: digest } }, "relate"),
             ]);
         }
     }
@@ -680,8 +684,9 @@ export class InstallationController {
             fresh.length === 0 &&
             replaced.length === 0
         ) {
-            // leave a revision the installation observed deployed
-            if (target.observedGeneration === target.generation && target.reason === null) {
+            // leave a revision its deploy judged deployed at this generation
+            const deployed = target.conditions[DEPLOY_CONDITION];
+            if (deployed?.observedGeneration === target.generation && deployed.reason === null) {
                 return;
             }
 
@@ -803,12 +808,17 @@ export class InstallationController {
         await this.#observeApplied(call);
         const presentation = await InstallationPresentation.of(build);
         await call.mutate(call.self, [
-            Observation.call(installation, target, {
-                fields: {
-                    appliedRevision: installationRevision.reference(target.scope, revision.id),
-                    ...presentation,
+            Observation.call(
+                installation,
+                target,
+                {
+                    fields: {
+                        appliedRevision: installationRevision.reference(target.scope, revision.id),
+                        ...presentation,
+                    },
                 },
-            }),
+                DEPLOY_CONDITION,
+            ),
         ]);
     }
 
@@ -821,9 +831,10 @@ export class InstallationController {
             !isRefused &&
             (await new InstallationTarget(this.#target, this.#options.space).isCurrent(reader));
 
-        // observe it deployed and waiting for nothing, keeping a refusal its space recorded
+        // observe it deployed and waiting for nothing
         await call.observe(installation, this.#target, {
-            ...(isRefused ? {} : { reason: null, message: "" }),
+            reason: null,
+            message: "",
             ...(isSynced ? { isSynced: true } : {}),
             fields: { plan: null, approvedPlan: null, boundGeneration: this.#target.generation },
         });

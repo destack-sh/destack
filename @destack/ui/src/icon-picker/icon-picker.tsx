@@ -122,8 +122,6 @@ export interface IconPickerControl {
     readonly grid: GridListControl<IconName>;
     /** Render a cell of the grid. */
     readonly cell: (properties: GridListCellProperties<IconName>) => JSX.Element;
-    /** Render the active icon where the footer shows it. */
-    readonly activeCell: (icon: IconName | undefined) => JSX.Element;
 }
 
 /** The nearest icon picker's grid, null outside one. */
@@ -146,8 +144,6 @@ export interface IconPickerAttributes extends GridListElementProperties<
     readonly onIconSelect: (icon: IconName) => void;
     /** Render an icon of the grid, the picker's own by default. */
     readonly cell?: (properties: GridListCellProperties<IconName>) => JSX.Element;
-    /** Render the active icon where the footer shows it, undefined while none is. */
-    readonly activeCell?: (icon: IconName | undefined) => JSX.Element;
 }
 
 /** Render a picker of the icon set's icons around its parts. */
@@ -159,7 +155,7 @@ export const IconPicker = defineComponent({
     ): JSX.Element {
         // load the icons once and lay out the ones the search finds by category
         const locale = useLocale();
-        const rest = omit(properties, "onIconSelect", "columns", "cell", "activeCell");
+        const rest = omit(properties, "onIconSelect", "columns", "cell");
         const autocomplete = new AutocompleteControl({});
         const icons = createMemo(async () => await loadIcons());
         const fit = new ColumnFit(() => properties.columns);
@@ -174,12 +170,6 @@ export const IconPicker = defineComponent({
         const control: IconPickerControl = {
             grid,
             cell: (cell) => (properties.cell ?? IconPickerIcon)(cell),
-            activeCell: (icon) =>
-                properties.activeCell === undefined ? (
-                    <ActiveIcon icon={icon} />
-                ) : (
-                    properties.activeCell(icon)
-                ),
         };
 
         return (
@@ -270,17 +260,11 @@ export function IconPickerContent(
 export function IconPickerFooter(
     properties: GridListElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const picker = useIconPicker();
     const rest = omit(properties, "children");
 
     return renderElement("div", "icon-picker-footer", rest, styles.footer, {
         get children() {
-            return (
-                <>
-                    {picker.activeCell(picker.grid.active())}
-                    {properties.children}
-                </>
-            );
+            return contentOr(properties, () => <IconPickerActive />);
         },
     });
 }
@@ -302,7 +286,14 @@ export function IconPickerIcon(properties: GridListCellProperties<IconName>): JS
     );
 }
 
-/** Render the active icon and its name, or a prompt to pick one while none is active. */
+/** Render the nearest picker's active icon and its name, or a prompt while none is active. */
+export function IconPickerActive(): JSX.Element {
+    const picker = useIconPicker();
+
+    return <ActiveIcon icon={picker.grid.active()} />;
+}
+
+/** Render an active icon and its name, or a prompt to pick one while none is active. */
 function ActiveIcon(properties: {
     /** The active icon, undefined while none is. */
     readonly icon: IconName | undefined;

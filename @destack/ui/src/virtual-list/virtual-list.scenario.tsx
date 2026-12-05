@@ -3,7 +3,7 @@ import * as style from "@destack/style";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { defineScenario } from "@destack/scenario";
-import { VirtualList } from "./virtual-list.tsx";
+import { VirtualList, VirtualListItems } from "./virtual-list.tsx";
 
 /** The styles of the examples' lists and rows. */
 const styles = style.create({
@@ -66,18 +66,18 @@ export const virtualListLog = defineScenario({
     description: t`A log of ten thousand lines of two heights, only the ones in view in the document.`,
     render: (properties) => (
         <VirtualList
-            each={LINES}
-            estimateSize={() => 37}
             gap={properties.gap ?? 0}
             aria-label={properties["aria-label"]}
             xstyle={styles.list}
         >
-            {(line) => (
-                <div {...style.attrs(text.sm, styles.row)}>
-                    <span {...style.attrs(styles.muted)}>{line.id}</span>
-                    {line.message}
-                </div>
-            )}
+            <VirtualListItems each={LINES} estimateSize={() => 37}>
+                {(line) => (
+                    <div {...style.attrs(text.sm, styles.row)}>
+                        <span {...style.attrs(styles.muted)}>{line.id}</span>
+                        {line.message}
+                    </div>
+                )}
+            </VirtualListItems>
         </VirtualList>
     ),
     when: [
@@ -96,13 +96,10 @@ export const virtualListDays = defineScenario({
     name: "days",
     description: t`A thousand days side by side, scrolled along the inline axis.`,
     render: () => (
-        <VirtualList
-            each={LINES.slice(0, 1000)}
-            orientation="horizontal"
-            estimateSize={() => 96}
-            xstyle={styles.strip}
-        >
-            {(line) => <div {...style.attrs(text.sm, styles.tile)}>Day {line.id}</div>}
+        <VirtualList orientation="horizontal" xstyle={styles.strip}>
+            <VirtualListItems each={LINES.slice(0, 1000)} estimateSize={() => 96}>
+                {(line) => <div {...style.attrs(text.sm, styles.tile)}>Day {line.id}</div>}
+            </VirtualListItems>
         </VirtualList>
     ),
 });
@@ -113,8 +110,10 @@ export const virtualListGrid = defineScenario({
     name: "grid",
     description: t`Ten thousand cells in four lanes with a gap.`,
     render: () => (
-        <VirtualList each={LINES} lanes={4} gap={4} estimateSize={() => 40} xstyle={styles.list}>
-            {(line) => <div {...style.attrs(text.sm, styles.cell)}>Cell {line.id}</div>}
+        <VirtualList lanes={4} gap={4} xstyle={styles.list}>
+            <VirtualListItems each={LINES} estimateSize={() => 40}>
+                {(line) => <div {...style.attrs(text.sm, styles.cell)}>Cell {line.id}</div>}
+            </VirtualListItems>
         </VirtualList>
     ),
 });

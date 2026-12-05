@@ -3,11 +3,12 @@ import { Moment } from "@destack/db";
 import {
     type ActionContext,
     type ObjectAppearance,
+    type ObjectRow,
     ObjectConnectionSet,
     type ObjectConnectionState,
     type ObjectType,
 } from "@destack/object";
-import { type JsonObject, mapValues, present } from "@destack/schema";
+import { mapValues, present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import {
     ObjectCollection,
@@ -93,30 +94,25 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     return Object.assign(value, { isComplete });
 }
 
-/** Read where the view's conditions and appearances run: for its person, in its space, now. */
+/** Read where the page's conditions and appearances run: for its person, in its space, now. */
 export function useActionContext(): () => ActionContext {
-    const mounted = useMount();
+    const actions = useContext(ActionRegistryContext);
     const environment = useEnvironment();
 
-    return () => {
-        const mount = mounted();
-
-        return contextOf(mount, ViewContext.scope(mount.context, "space"), environment);
-    };
+    return () => actions.context(environment);
 }
 
-/** Read how a type's objects look where the view shows them, their titles in its locale. */
-export function useAppearance(type: ObjectType): (row: JsonObject) => ObjectAppearance {
-    // read the locale now, and the person and the type's scope once the view mounts
-    const mounted = useMount();
+/** Read how a type's objects look on the page, each in its own scope. */
+export function useAppearance(type: ObjectType): (row: ObjectRow) => ObjectAppearance {
+    // read the person once the page attaches its clients, and the locale now
+    const actions = useContext(ActionRegistryContext);
     const environment = useEnvironment();
     const locale = useLocale();
 
     return (row) => {
-        const mount = mounted();
-        const scope = scopeOf(mount.context, type, {});
+        const context = { ...actions.context(environment), scope: row.scope };
 
-        return type.appearance(row, contextOf(mount, scope, environment), locale);
+        return type.appearance(row, context, locale);
     };
 }
 

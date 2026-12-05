@@ -5,7 +5,7 @@ import type { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { createContext, type JSX, omit, useContext } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
@@ -16,6 +16,30 @@ import {
 
 /** The styles of an activity and its parts. */
 const styles = style.create({
+    actor: {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "inherit",
+        color: color.foreground,
+        fontWeight: weight.medium,
+    },
+    time: {
+        color: color.mutedForeground,
+    },
+    // one line of words, such as who changed what and when
+    line: {
+        display: "inline-flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        columnGap: space[2],
+        color: color.mutedForeground,
+    },
+    // the words of an item, such as a comment's
+    text: {
+        whiteSpace: "pre-wrap",
+        paddingBlockStart: space[1],
+        color: color.foreground,
+    },
     activity: {
         display: "flex",
         flexDirection: "column",
@@ -242,4 +266,24 @@ export function ActivityBreak(properties: ActivityElementProperties<HTMLLIElemen
     return renderElement("li", "activity-break", properties, styles.break, {
         role: "presentation" as const,
     });
+}
+
+/** Render one line of words in an item, such as who changed what and when. */
+export function ActivityLine(properties: ActivityElementProperties<HTMLSpanElement>): JSX.Element {
+    return renderElement("span", "activity-line", properties, styles.line);
+}
+
+/** Render the words of an item, such as a comment's, as written. */
+export function ActivityText(properties: ActivityElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "activity-text", properties, styles.text);
+}
+
+/** Render who did something in a line, such as their avatar and name. */
+export function ActivityActor(properties: ActivityElementProperties<HTMLSpanElement>): JSX.Element {
+    return renderElement("span", "activity-actor", properties, styles.actor);
+}
+
+/** Render when something happened in a line, such as a relative time. */
+export function ActivityTime(properties: ActivityElementProperties<HTMLSpanElement>): JSX.Element {
+    return renderElement("span", "activity-time", properties, styles.time);
 }

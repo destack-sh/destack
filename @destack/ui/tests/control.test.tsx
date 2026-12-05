@@ -1,4 +1,3 @@
-import { Scenario } from "@destack/scenario";
 import { expect, test, vi } from "@destack/test";
 import { flush } from "@destack/view";
 import { accessibleName, render, stubPopovers } from "@destack/view/test";
@@ -23,9 +22,7 @@ test.each(SCENARIOS)(
                 void said.push(`${kind}: ${String(values[0]).split("\n")[0] ?? ""}`);
         const warn = vi.spyOn(console, "warn").mockImplementation(listen("warning"));
         const error = vi.spyOn(console, "error").mockImplementation(listen("error"));
-        const { container, unmount } = render(() =>
-            scenario.render?.(Scenario.properties(scenario)),
-        );
+        const { container, unmount } = render(scenario);
         flush();
 
         // check its controls, then let it go and stop listening

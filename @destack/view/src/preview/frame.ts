@@ -1,3 +1,5 @@
+import { Scope } from "@destack/sync";
+import { principal } from "@destack/access";
 import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { JSX } from "@solidjs/web";
@@ -10,7 +12,7 @@ import { Operation, type PropertiesOf, Scenario } from "@destack/scenario";
 import { CallStep } from "@destack/object";
 import type { Globals } from "../scenario/interaction.ts";
 import { View } from "../declare/view.ts";
-import { ViewPreview } from "./view.ts";
+import { PREVIEW_SPACE, PREVIEW_USER, ViewPreview } from "./view.ts";
 import { type JsonObject, present, schema } from "@destack/schema";
 import {
     Accent,
@@ -62,6 +64,14 @@ export const GlobalsDisplay = schema.object({
     accent: Accent.nullable().exactOptional(),
 });
 
+/** A scenario rendered in a frame on a page, which unmounts as it is disposed. */
+export interface Frame extends Disposable {
+    /** The actions of the frame's page. */
+    readonly actions: ActionRegistry;
+    /** The language the frame renders in. */
+    readonly localization: Localization;
+}
+
 /** What a scenario's frame shows. */
 export interface ScenarioFrame<
     Of = unknown,
@@ -104,7 +114,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     element: HTMLElement,
     frame: ScenarioFrame<Of, Step, Observation, Scope, Instance>,
     environment: BrowserEnvironment,
-): () => void {
+): Frame {
     // read the locale and theme settings the scenario is given
     const given = frame.globals ?? {};
     const locale = LocaleTag.parse(given.locale ?? SOURCE_LOCALE);
@@ -158,6 +168,12 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     const actions = new ActionRegistry(keys);
     actions.listen(closing.signal);
 
+    // run a part's actions for the preview's person in its space, as a view's preview does
+    if (!(frame.scenario.of instanceof View)) {
+        const person = principal.user.reference(Scope.universe.id, PREVIEW_USER);
+        actions.attach({ clients: new Map(), scope: PREVIEW_SPACE, person });
+    }
+
     // render the declaration under its package's root as every page does, removing the frame on unmount
     const dispose = render(
         () =>
@@ -173,10 +189,14 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
         container,
     );
 
-    return () => {
-        closing.abort();
-        dispose();
-        container.remove();
+    return {
+        actions,
+        localization,
+        [Symbol.dispose]: () => {
+            closing.abort();
+            dispose();
+            container.remove();
+        },
     };
 }
 

@@ -1,4 +1,11 @@
-import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+    PopoverHeader,
+    PopoverTitle,
+    PopoverClose,
+} from "../popover/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Button } from "../button/index.ts";
 import delayIcon from "@destack/icon/phosphor/hourglass";
@@ -23,7 +30,14 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import { ValueNone, ValueSet, ValueStack, valueStyles, choices } from "../value-field/group.tsx";
+import {
+    ValueNone,
+    ValueSet,
+    ValueSetActions,
+    ValueStack,
+    valueStyles,
+    choices,
+} from "../value-field/group.tsx";
 import { Field, FieldError, FieldGroup, FieldLabel } from "../field/index.ts";
 import { Input } from "../input/index.ts";
 import { TimeInput } from "../value-field/time.tsx";
@@ -153,9 +167,8 @@ export const MotionField = defineComponent({
                         />
 
                         {/* The values of each state, the next free state added */}
-                        <ValueSet
-                            label={locale.render(t.context("label")`States`)}
-                            actions={
+                        <ValueSet label={locale.render(t.context("label")`States`)}>
+                            <ValueSetActions>
                                 <Show
                                     when={MotionState.options.find(
                                         (state) =>
@@ -188,8 +201,7 @@ export const MotionField = defineComponent({
                                         </Button>
                                     )}
                                 </Show>
-                            }
-                        >
+                            </ValueSetActions>
                             <ValueStack
                                 items={motion().states}
                                 label={(index) =>
@@ -268,9 +280,8 @@ export const MotionField = defineComponent({
                         </ValueSet>
 
                         {/* Its animations, each picked apart */}
-                        <ValueSet
-                            label={locale.render(t.context("label")`Animations`)}
-                            actions={
+                        <ValueSet label={locale.render(t.context("label")`Animations`)}>
+                            <ValueSetActions>
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -285,8 +296,7 @@ export const MotionField = defineComponent({
                                 >
                                     <Icon icon={plusIcon} />
                                 </Button>
-                            }
-                        >
+                            </ValueSetActions>
                             <ValueStack
                                 items={motion().animations}
                                 label={animationLabel}
@@ -311,11 +321,14 @@ export const MotionField = defineComponent({
                                             )}
                                         />
                                         <PopoverContent
-                                            title={animationLabel(index)}
                                             side="left"
                                             align="start"
                                             xstyle={styles.picker}
                                         >
+                                            <PopoverHeader>
+                                                <PopoverTitle>{animationLabel(index)}</PopoverTitle>
+                                                <PopoverClose />
+                                            </PopoverHeader>
                                             <AnimationField
                                                 aria-label={animationLabel(index)}
                                                 value={animation()}

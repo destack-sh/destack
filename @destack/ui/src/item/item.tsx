@@ -70,6 +70,7 @@ const ITEM_MEDIA_PROPERTIES = {
 /** The styles of an item and its elements. */
 const styles = style.create({
     item: {
+        position: "relative",
         display: "flex",
         flexWrap: "wrap",
         alignItems: "center",
@@ -82,6 +83,22 @@ const styles = style.create({
     group: {
         display: "flex",
         flexDirection: "column",
+    },
+    // a plain button whose hit area covers its item
+    button: {
+        padding: 0,
+        borderWidth: 0,
+        backgroundColor: "transparent",
+        color: "inherit",
+        font: "inherit",
+        textAlign: "start",
+        cursor: "pointer",
+        "::after": {
+            content: '""',
+            position: "absolute",
+            inset: 0,
+            borderRadius: radius[3],
+        },
     },
     separator: {
         marginBlock: 0,
@@ -114,7 +131,10 @@ const styles = style.create({
         color: color.mutedForeground,
         textWrap: "balance",
     },
+    // the buttons above a stretched item button
     actions: {
+        position: "relative",
+        zIndex: 1,
         display: "flex",
         alignItems: "center",
         gap: space[2],
@@ -344,6 +364,15 @@ export function ItemDescription(
     properties: ItemElementProperties<JSX.HTMLAttributes<HTMLParagraphElement>>,
 ): JSX.Element {
     return renderElement("p", "item-description", properties, styles.description);
+}
+
+/** Render the button of an item that opens something, its hit area covering the item. */
+export function ItemButton(
+    properties: ItemElementProperties<JSX.ButtonHTMLAttributes<HTMLButtonElement>>,
+): JSX.Element {
+    return renderElement("button", "item-button", properties, [state.focus, styles.button], {
+        type: "button" as const,
+    });
 }
 
 /** Render the buttons at the end of an item. */

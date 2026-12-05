@@ -1,4 +1,5 @@
-import { expect, Recording, test } from "@destack/test";
+import { expect, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "@destack/db/test";
 import { type JsonObject, nth, schema } from "@destack/schema";
 import { DatabaseError, defineRelations, defineTable, eq, json, TABLE, text } from "@destack/db";

@@ -1,5 +1,6 @@
 import { type ColumnValue, type Row, Condition, Predicate, type Scalar, Change } from "@destack/db";
 import { canonicalize, found, zip } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import type { Node } from "../query/node.ts";
 import { NOWHERE, Pipeline, type Context } from "./pipeline.ts";
 import type { Run, Work } from "./run.ts";
@@ -24,6 +25,8 @@ export class Aggregation extends Pipeline {
     >;
     /** The groups that lost an extreme in the run, by name. */
     readonly #lost: Set<string>;
+    /** The telemetry the aggregation logs its count reads to. */
+    readonly #scope: TelemetryScope;
 
     /** Create the aggregation of a node. */
     constructor(node: Node, context: Context) {
@@ -36,6 +39,10 @@ export class Aggregation extends Pipeline {
             { readonly group: Record<string, Scalar>; readonly before: string }
         >();
         this.#lost = new Set<string>();
+        this.#scope = TelemetryScope.of(
+            import.meta.destack.package,
+            context.database.state.environment.telemetry,
+        );
         this.isTracked =
             (node.path !== undefined && node.path.kind !== "key") ||
             node.relations.length > 0 ||
@@ -406,7 +413,7 @@ export class Aggregation extends Pipeline {
     ): Promise<Map<string, Tally>> {
         // read the groups in one grouped read
         const node = this.node;
-        const read = await run.view.measure(node, within, this.context.audience, reading);
+        const read = await run.view.measure(node, within, this.context.audience, reading, run);
         const tallies = new Map(
             read.tallies
                 .filter(
@@ -426,6 +433,18 @@ export class Aggregation extends Pipeline {
         if (beyond === undefined) {
             return this.tallyRows(run, only, { within });
         }
+
+        // log the read, its counted groups and the changes it undoes
+        this.#scope.log.debug("destack.dataflow.measure", {
+            "destack.dataflow.node": node.name,
+            "destack.dataflow.position": position,
+            "destack.dataflow.read": read.sequence,
+            "destack.dataflow.within": JSON.stringify(within),
+            "destack.dataflow.counted": JSON.stringify(
+                [...tallies].map(([name, tally]) => [name, tally.rows]),
+            ),
+            "destack.dataflow.undone": beyond.map((change) => change.sequence).join(", "),
+        });
         const lost = await this.#undo(tallies, beyond, within, only, run);
 
         // recount the groups that lost an extreme

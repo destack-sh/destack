@@ -6,8 +6,9 @@ import {
     ListBox,
     ListBoxEmpty,
     ListBoxItem,
-    ListBoxSection,
+    ListBoxGroup,
     ListBoxSeparator,
+    ListBoxGroupLabel,
 } from "./list-box.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
@@ -36,17 +37,19 @@ export const listBoxNotebook = defineScenario({
                     aria-label="Notebook"
                     selection={{ defaultValue: "work", onValueChange: setNotebook }}
                 >
-                    <ListBoxSection heading="Active">
+                    <ListBoxGroup>
+                        <ListBoxGroupLabel>Active</ListBoxGroupLabel>
                         <ListBoxItem value="trips">Trips</ListBoxItem>
                         <ListBoxItem value="work">Work</ListBoxItem>
                         <ListBoxItem value="recipes">Recipes</ListBoxItem>
-                    </ListBoxSection>
+                    </ListBoxGroup>
                     <ListBoxSeparator />
-                    <ListBoxSection heading="Archived">
+                    <ListBoxGroup>
+                        <ListBoxGroupLabel>Archived</ListBoxGroupLabel>
                         <ListBoxItem value="taxes" disabled>
                             Taxes
                         </ListBoxItem>
-                    </ListBoxSection>
+                    </ListBoxGroup>
                 </ListBox>
                 <output>{notebook()}</output>
             </>

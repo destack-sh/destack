@@ -1,5 +1,6 @@
 import { asc } from "../sql/index.ts";
-import { expect, onTestFinished, Recording, test, testOn } from "@destack/test";
+import { expect, onTestFinished, test, testOn } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import init from "@sqlite.org/sqlite-wasm";
 import { WasmClient } from "../browser/client.ts";
 import { connectWasmSqlite } from "../browser/connection.ts";

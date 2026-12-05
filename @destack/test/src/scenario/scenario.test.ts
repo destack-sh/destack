@@ -107,6 +107,7 @@ const TallyDriver: DriverType<Marking, Marks, Tally> = {
     from: "image",
     isRendering: false,
     isConcurrent: false,
+    isBridged: false,
     files: {},
     async start(
         scenario: Scenario<unknown, Marking, Marks, unknown, Tally>,

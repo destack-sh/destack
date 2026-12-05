@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 import { BunEnvironment } from "@destack/environment/bun";
 import { Desktop } from "./workload/index.ts";
 
@@ -6,9 +5,4 @@ import { Desktop } from "./workload/index.ts";
 export async function main(words: readonly string[]): Promise<void> {
     const [link] = words;
     await Desktop.start(BunEnvironment.system, link);
-}
-
-// run the desktop as a program
-if (import.meta.main) {
-    await main(BunEnvironment.system.process.arguments);
 }

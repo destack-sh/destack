@@ -9,12 +9,14 @@ import {
     type ObjectReconciliation,
     Observation,
 } from "@destack/object";
-import { present, type UuidEnvironment } from "@destack/schema";
+import { present } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { ObjectRemote } from "@destack/object/client";
+import type { ObjectStore } from "@destack/object/server";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
 import { Failure } from "@destack/error";
 import { Scheduler } from "../machine/scheduler.ts";
+import type { TelemetryScope } from "@destack/telemetry";
 
 /** A space's role on a machine: placed here, moving here, or leaving. */
 export type SpaceRole = "primary" | "standby" | "leaving";
@@ -25,6 +27,8 @@ export function implementSpace(options: {
     readonly remote: ObjectRemote;
     /** Whether the machine checks its spaces' use against their accounts' entitlements. */
     readonly isEnforcingEntitlements: boolean;
+    /** The machine's telemetry, whose passes record what each decided. */
+    readonly scope: TelemetryScope;
 }) {
     return space.implement({ methods: {}, controllers: [limit(options)] });
 }
@@ -47,7 +51,7 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
                 on: { id: "scope" },
             },
         ],
-        reconcile: async ({ rows, database, store, now }) => {
+        reconcile: async ({ rows, database, store, now, signal }) => {
             // leave a space gone or another machine serves
             const [row] = rows;
             if (row === undefined || !(await Space.isServing(database.snapshot(), row.id))) {
@@ -69,9 +73,17 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
             const placed = await Scheduler.schedule(row, store);
             const report = observe(placed, allowed);
 
+            // record the pass's report and the one its row has
+            const isRecorded = Observation.isRecorded(row, report, "limit");
+            options.scope.span.current()?.setAttributes({
+                "destack.space.reason": report.reason ?? "",
+                "destack.space.recorded_reason": row.reason ?? "",
+                "destack.space.is_recorded": isRecorded,
+            });
+
             // report the status to the universe as the space itself, unless its row has it already
-            if (!Observation.isRecorded(row, report)) {
-                await send(options.remote, row, report, store.environment);
+            if (!isRecorded) {
+                await send(options.remote, row, report, store, signal);
             }
         },
     };
@@ -185,23 +197,23 @@ function observe(
         : { reason: held.reason, message: held.message, fields: { exceeded } };
 }
 
-/** Record a space's status on its row at its home, the universe, as the space itself. */
+/** Record a space's status at the universe as the space, until its replica here has it. */
 async function send(
     remote: ObjectRemote,
-    row: Pick<Space, "id" | "scope" | "generation">,
+    row: Space,
     report: Observation,
-    environment: UuidEnvironment,
+    store: ObjectStore,
+    signal: AbortSignal,
 ): Promise<void> {
-    const call = space.call("observe", {
-        accountId: row.scope,
-        id: row.id,
-        observedGeneration: row.generation,
-        ...report,
-    });
-    await ObjectRemote.mutate(
+    // judge as the limit controller, beside the universe's own conditions
+    const call = Observation.call(space, row, report, "limit");
+    const { watermark } = await ObjectRemote.mutate(
         remote,
         row.scope,
-        { id: RequestId.create(environment), calls: [call] },
+        { id: RequestId.create(store.environment), calls: [call] },
         Caller.of(principal.space.reference(Scope.universe.id, row.id)),
     );
+
+    // wait for the replica to have the report, so the next pass judges against it
+    await store.waitWatermarks([watermark], signal);
 }

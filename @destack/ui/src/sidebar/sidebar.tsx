@@ -792,7 +792,6 @@ export function SidebarTrigger(properties: Omit<ButtonProperties, "onClick">): J
         <Button
             isIconOnly
             variant="ghost"
-
             aria-label={locale.render(control.toggleAction.title)}
             aria-controls={control.id}
             aria-expanded={

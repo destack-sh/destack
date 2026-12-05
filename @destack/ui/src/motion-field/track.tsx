@@ -11,10 +11,11 @@ import { createEffect, createSignal, For, type JSX, Show, useLocale } from "@des
 import { Field, FieldLabel } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
 import { NumberInput } from "../value-field/dimension.tsx";
-import { ValueSet } from "../value-field/group.tsx";
+import { ValueSet, ValueSetActions } from "../value-field/group.tsx";
 import { MotionValueInput } from "./value.tsx";
 import { ValueField } from "../value-field/value-field.tsx";
 import { TimingField } from "../timing-field/index.ts";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** How far an arrow moves a keyframe along its track, and with Shift held. */
 const STEPS = { small: 0.01, large: 0.1 } as const;
@@ -211,9 +212,8 @@ export function TrackField(properties: {
     };
 
     return (
-        <ValueSet
-            label={title()}
-            actions={
+        <ValueSet label={title()}>
+            <ValueSetActions>
                 <>
                     <Button
                         variant="ghost"
@@ -236,8 +236,7 @@ export function TrackField(properties: {
                         <Icon icon={minusIcon} />
                     </Button>
                 </>
-            }
-        >
+            </ValueSetActions>
             {/* The keyframes along the track's time */}
             <KeyframeTrack
                 label={title()}
@@ -260,7 +259,6 @@ export function TrackField(properties: {
                             <div {...style.attrs(fieldStyles.row)}>
                                 <NumberInput
                                     aria-label={locale.render(t.context("label")`Offset`)}
-                                    start={<Icon icon={positionIcon} />}
                                     min={0}
                                     max={1}
                                     step={0.01}
@@ -274,7 +272,12 @@ export function TrackField(properties: {
                                             }),
                                         )
                                     }
-                                />
+                                >
+                                    <NumberFieldPrefix>
+                                        <Icon icon={positionIcon} />
+                                    </NumberFieldPrefix>
+                                    <NumberFieldInput />
+                                </NumberInput>
                                 <Button
                                     variant="ghost"
                                     size="sm"

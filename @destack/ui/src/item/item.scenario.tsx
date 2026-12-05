@@ -8,6 +8,7 @@ import { Button } from "../button/index.ts";
 import {
     Item,
     ItemActions,
+    ItemButton,
     ItemContent,
     ItemDescription,
     ItemGroup,
@@ -109,4 +110,37 @@ export const itemMediaDefault = defineScenario({
         </Item>
     ),
     when: [{ set: { variant: "icon" } }],
+});
+
+/** A list of notes, each opened by a button covering its row, one also archivable. */
+export const itemButtonNotes = defineScenario({
+    of: ItemButton,
+    name: "notes",
+    description: t`A list of notes, each opened by a button covering its row, one also archivable.`,
+    render: (properties) => (
+        <ItemGroup aria-label="Notes">
+            <Item size="sm">
+                <ItemMedia variant="icon">
+                    <Icon icon={notebookIcon} />
+                </ItemMedia>
+                <ItemContent>
+                    <ItemTitle>
+                        <ItemButton {...properties}>Groceries</ItemButton>
+                    </ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                    <Button variant="outline" size="sm">
+                        Archive
+                    </Button>
+                </ItemActions>
+            </Item>
+            <Item size="sm">
+                <ItemContent>
+                    <ItemTitle>
+                        <ItemButton>Trip to Lisbon</ItemButton>
+                    </ItemTitle>
+                </ItemContent>
+            </Item>
+        </ItemGroup>
+    ),
 });

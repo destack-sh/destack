@@ -7,6 +7,7 @@ import { Slider } from "../slider/index.ts";
 import { NumberInput } from "./dimension.tsx";
 import { ValueSet, valueStyles } from "./group.tsx";
 import type { InputProperties } from "./input.tsx";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The steps of an opacity, one percent each. */
 const STEP = 0.01;
@@ -38,7 +39,6 @@ export function OpacityInput(properties: InputProperties<Opacity>): JSX.Element 
                 />
                 <NumberInput
                     aria-label={label()}
-                    start={<Icon icon={opacityIcon} />}
                     min={0}
                     max={1}
                     step={STEP}
@@ -46,7 +46,12 @@ export function OpacityInput(properties: InputProperties<Opacity>): JSX.Element 
                     disabled={properties.disabled}
                     value={opacity()}
                     onValueChange={(next) => properties.onValueChange(next)}
-                />
+                >
+                    <NumberFieldPrefix>
+                        <Icon icon={opacityIcon} />
+                    </NumberFieldPrefix>
+                    <NumberFieldInput />
+                </NumberInput>
             </FieldGroup>
         </ValueSet>
     );

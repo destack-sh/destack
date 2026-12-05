@@ -74,7 +74,10 @@ test("build npm packages per runtime", async () => {
         {
             greeting: {
                 manifest: { main: "index.js", dependencies: { word: "1.0.0" } },
-                files: { "index.js": 'module.exports = require("word") + ", world";\n' },
+                files: {
+                    "index.js": 'module.exports = require("word") + ", world";\n',
+                    "index.d.ts": "declare const greeting: string;\nexport = greeting;\n",
+                },
                 links: ["word"],
             },
             word: {
@@ -107,6 +110,14 @@ test("build npm packages per runtime", async () => {
     };
     const reader = await store.contents(stored.manifest);
 
+    // list the files below the Bun output, and those it loads with its maps
+    const below = (await reader.references())
+        .map((file) => file.path)
+        .filter((path) => path.startsWith("bun/"));
+    const loaded = [...(await reader.loaded("bun")), ...(await reader.maps("bun"))]
+        .map((file) => file.path)
+        .filter((path) => path.startsWith("bun/"));
+
     // compare the build
     expect({
         package: reader.manifest.package,
@@ -120,6 +131,7 @@ test("build npm packages per runtime", async () => {
         greeting: [await run("bun"), await run("workerd")],
         stored: { ...stored, manifest: "" },
         isReused: again.manifest === stored.manifest,
+        bun: { below: below.toSorted(), loaded: loaded.toSorted() },
     }).toEqual({
         package: { name: "greeting", version: "1.0.0", integrity: "sha512-greeting" },
         outputs: ["browser", "bun", "workerd"],
@@ -133,6 +145,10 @@ test("build npm packages per runtime", async () => {
             manifest: "",
         },
         isReused: true,
+        bun: {
+            below: ["bun/index.js", "bun/package.json"],
+            loaded: ["bun/index.js", "bun/package.json"],
+        },
     });
 });
 

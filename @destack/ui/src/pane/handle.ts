@@ -135,7 +135,7 @@ export function handlePanes(
     return [
         // give the pane whose bar a person is on to the actions on it
         provide((element) => {
-            const isOnBar = element?.closest("[data-slot=pane-bar], [data-slot=pane-tabs]") != null;
+            const isOnBar = element?.closest("[data-slot=pane-header]") != null;
             const pane = isOnBar ? group.paneAt(element) : undefined;
 
             return pane === undefined ? new Place() : new Place().with(currentPane, pane);

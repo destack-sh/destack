@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { ObjectInput, Place } from "@destack/object";
+import { creating, ObjectInput, Place } from "@destack/object";
 import { present, type schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type Component, createComponent, createMemo, useContext } from "solid-js";
@@ -30,6 +30,13 @@ export function Outlet<State extends schema.Object>(
         );
 
         return new Place(new Map(values));
+    });
+
+    // create objects of the type the screen lists, else of the listed type it opens, where no list is nearer
+    provideOnPage(() => {
+        const type = location().screen.creation(properties.view);
+
+        return type === undefined ? new Place() : new Place().with(creating(type), {});
     });
 
     // show the screen's component, which the view loaded with its root, with its parameters

@@ -1,4 +1,5 @@
 import { SpaceAddress } from "@destack/account/address";
+import type { ClientFiles } from "@destack/machine/computer";
 import { Address, CallError, Claim, Location } from "@destack/object";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -14,7 +15,7 @@ import { packageObject } from "@destack/registry/object";
 import { PackageName } from "@destack/package";
 import type { Setting } from "@destack/setting";
 import { Account, PlacementEndpoint, AccountReference } from "@destack/account/object";
-import type { Device, LoopbackCredential } from "@destack/machine/device";
+import type { Device } from "@destack/machine/device";
 import type { Session, SessionConsent, UserIdentity } from "@destack/account/client";
 import { Contact, principal, type StepUp } from "@destack/access";
 import { type Identifier, schema, Version } from "@destack/schema";
@@ -33,7 +34,10 @@ const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
 const HANDLE_PREFIX = "@";
 
 /** The environment capabilities a command line runs with. */
-export type CommandEnvironment = Environment<"files" | "process" | "host" | "opener" | "server">;
+export type CommandEnvironment = Environment<"files" | "process" | "host" | "opener" | "server"> & {
+    /** The files of the terminal the command line runs from. */
+    readonly clientFiles: ClientFiles;
+};
 
 /** What a command line acts in: its environment, this computer's device, the person and a space. */
 export class CommandContext implements AsyncDisposable {
@@ -44,9 +48,9 @@ export class CommandContext implements AsyncDisposable {
     /** The terminal the command line writes its output and diagnostics to. */
     readonly terminal: Terminal;
     /** Open this computer's device, which its machine created at its first start. */
-    readonly #open: () => Promise<Device<LoopbackCredential>>;
+    readonly #open: () => Promise<Device>;
     /** This computer's device, opened on first use. */
-    #device: Promise<Device<LoopbackCredential>> | undefined;
+    #device: Promise<Device> | undefined;
     /** The login the terminal acts as, read once. */
     #login: Promise<Login["row"] | undefined> | undefined;
     /** The session of the person signed in, opened once. */
@@ -62,7 +66,7 @@ export class CommandContext implements AsyncDisposable {
 
     /** Act in an environment through the device an opener opens, in the space of --space. */
     constructor(
-        open: () => Promise<Device<LoopbackCredential>>,
+        open: () => Promise<Device>,
         space: string | undefined,
         environment: CommandEnvironment,
     ) {
@@ -89,7 +93,7 @@ export class CommandContext implements AsyncDisposable {
     }
 
     /** Open this computer's device once. */
-    device(): Promise<Device<LoopbackCredential>> {
+    device(): Promise<Device> {
         this.#device ??= this.#open();
 
         return this.#device;

@@ -713,8 +713,11 @@ function reinstallTriggers(
     steps: readonly TableStep[],
     namespace: string | undefined,
 ): { readonly before: string[]; readonly after: string[] } {
-    // leave the triggers of an unchanged database
-    if (steps.length === 0) {
+    // leave the triggers of an unchanged database whose triggers have the current version
+    const appliedBy = new Map(applied.map((state) => [state.table.name, state]));
+    const isCurrent = (state: TableState) =>
+        appliedBy.get(state.table.name)?.logVersion === state.logVersion;
+    if (steps.length === 0 && declared.every(isCurrent)) {
         return { before: [], after: [] };
     }
 
@@ -727,13 +730,13 @@ function reinstallTriggers(
             (table) => changed.has(table),
         );
 
-    // keep the triggers of a table no step changes whose declared triggers equal its applied ones
-    const appliedBy = new Map(applied.map((state) => [state.table.name, state]));
+    // keep the current triggers of a table no step changes whose declared triggers equal its applied ones
     const kept = new Set(
         declared.flatMap((state) => {
             const previous = appliedBy.get(state.table.name);
             const isKept =
                 previous !== undefined &&
+                isCurrent(state) &&
                 !isChanged(previous) &&
                 !isChanged(state) &&
                 install(previous).join("\n") === install(state).join("\n");

@@ -2,7 +2,7 @@ import type { Clock } from "@destack/environment";
 import type { Simulation, SimulatedTelemetry } from "@destack/environment/simulation";
 import type { SetStep } from "@destack/scenario";
 import { type JsonValue, nth } from "@destack/schema";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import type { Scenario } from "@destack/scenario";
 import { type TextObservation, type TextStep, textInteraction } from "../scenario/text.ts";
 import {
@@ -48,6 +48,8 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
     static readonly isRendering = false;
     /** Play one scenario at a time. */
     static readonly isConcurrent = false;
+    /** Leave host processes off its worlds' network. */
+    static readonly isBridged = false;
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = {};
 

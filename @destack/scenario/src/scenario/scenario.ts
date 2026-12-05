@@ -290,6 +290,7 @@ export const VERBS: ReadonlySet<string> = new Set([
     "wheel",
     "press",
     "fill",
+    "run",
     // machines, spaces and people
     "open",
     "signIn",

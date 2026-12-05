@@ -206,9 +206,9 @@ test("offer tag actions", async () => {
     });
 });
 
-test("bind a key to adding tags", () => {
-    // key the tags of a type whose writers tag it
-    const keyed = defineObject(
+test("build the action adding tags", () => {
+    // tag a type whose writers tag it
+    const tagged = defineObject(
         {
             name: "issue",
             plural: "issues",
@@ -218,19 +218,20 @@ test("bind a key to adding tags", () => {
             access: {
                 permissions: { read: through("scope", "read"), write: through("scope", "write") },
             },
-            attachments: [
-                tagging.attach({ by: "write", label: t.context("label")`Tags`, keybinding: "l" }),
-            ],
+            attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
         },
         (method) => ({ create: method.create("write") }),
     );
 
-    // expect the key on adding a tag alone, and no keyed action on the unkeyed type
+    // expect the creation of a tagging under the selected issues, and none of a task
     expect({
-        keyed: keyed.shortcuts().map((action) => [action.name, action.describe().keybinding]),
-        unkeyed: task.shortcuts().map((action) => action.name),
+        action: tagging.action("create", tagged).name,
+        attachers: tagged.attachers().map((action) => action.name),
     }).toEqual({
-        keyed: [["tagging.create", { key: ["l"], mac: ["l"] }]],
-        unkeyed: [],
+        action: "tagging.create",
+        attachers: ["tagging.create", "tagging.untag"],
     });
+    expect(() => task.action("create", tagged)).toThrow(
+        new TypeError("object 'issue' attaches no 'task.create'"),
+    );
 });

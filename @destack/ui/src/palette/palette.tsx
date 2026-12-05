@@ -32,6 +32,8 @@ import {
     CommandList,
     CommandShortcut,
     useCommand,
+    CommandGroupLabel,
+    CommandItemIcon,
 } from "../command/index.ts";
 import { Badge } from "../badge/index.ts";
 import { Highlight } from "../highlight/index.ts";
@@ -201,7 +203,10 @@ function PaletteContent(properties: {
                             : locale.render(t.context("title")`No results.`)}
                     </CommandEmpty>
                     <Show when={results().recent.length > 0}>
-                        <CommandGroup heading={locale.render(t.context("title")`Recent`)}>
+                        <CommandGroup>
+                            <CommandGroupLabel>
+                                {locale.render(t.context("title")`Recent`)}
+                            </CommandGroupLabel>
                             <For each={results().recent} keyed={(item) => item.id}>
                                 {(item) => <PaletteEntry item={item()} control={control} />}
                             </For>
@@ -209,7 +214,8 @@ function PaletteContent(properties: {
                     </Show>
                     <For each={results().groups} keyed={({ group }) => group.id}>
                         {(result) => (
-                            <CommandGroup heading={result().group.title}>
+                            <CommandGroup>
+                                <CommandGroupLabel>{result().group.title}</CommandGroupLabel>
                                 <For each={result().items} keyed={(item) => item.id}>
                                     {(item) => (
                                         <PaletteEntry
@@ -286,7 +292,6 @@ function PaletteEntry(properties: {
     return (
         <CommandItem
             value={value}
-            icon={iconOf(properties.item.icon)}
             onSelect={() => {
                 // open the entry's page when it has no action, else run its first action
                 const { item } = properties;
@@ -297,6 +302,7 @@ function PaletteEntry(properties: {
                 }
             }}
         >
+            <CommandItemIcon>{iconOf(properties.item.icon)}</CommandItemIcon>
             <Highlight text={properties.item.title} search={search()} />
             <Show when={properties.item.subtitle}>
                 {(subtitle) => (
@@ -368,18 +374,19 @@ function ActionsPanel(properties: {
                 />
                 <CommandList>
                     <CommandEmpty>{locale.render(t.context("title")`No results.`)}</CommandEmpty>
-                    <CommandGroup heading={properties.item.title}>
+                    <CommandGroup>
+                        <CommandGroupLabel>{properties.item.title}</CommandGroupLabel>
                         <For each={properties.item.actions}>
                             {(action) => (
                                 <CommandItem
                                     value={action.id}
-                                    icon={iconOf(action.icon)}
                                     keywords={[action.title]}
                                     xstyle={action.isDestructive === true && styles.destructive}
                                     onSelect={() =>
                                         void properties.control.run(properties.item, action)
                                     }
                                 >
+                                    <CommandItemIcon>{iconOf(action.icon)}</CommandItemIcon>
                                     {action.title}
                                     <Show when={action.shortcut}>
                                         {(keys) => <CommandShortcut keys={keys()} />}

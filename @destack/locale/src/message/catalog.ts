@@ -92,8 +92,8 @@ export const Translation = schema.object({
     context: schema.enum(MESSAGE_CONTEXTS).exactOptional(),
     /** The note its writer leaves its translators, absent without one. */
     note: schema.string().min(1).exactOptional(),
-    /** The files using the message, relative to its package, which the check keeps current. */
-    locations: schema.array(schema.string().min(1)).min(1),
+    /** The files using the message, relative to its package, none once the code stops using it. */
+    locations: schema.array(schema.string().min(1)),
     /** The translated source, as MessageFormat 2, absent until someone translates it. */
     translation: CatalogText.exactOptional(),
 });
@@ -133,10 +133,10 @@ export const CatalogSource = Object.assign(catalogSourceSchema, {
 
     /** Compile a catalog source to the catalog a build ships: each message's translation. */
     compile(source: CatalogSource): Catalog {
-        // take each translation by its identifier, leaving the untranslated to the source language
+        // take each used translation by its identifier, leaving the untranslated to the source language
         const messages = Object.fromEntries(
-            Object.entries(source.messages).flatMap(([id, { translation }]) =>
-                translation === undefined ? [] : [[id, translation]],
+            Object.entries(source.messages).flatMap(([id, { translation, locations }]) =>
+                translation === undefined || locations.length === 0 ? [] : [[id, translation]],
             ),
         );
 

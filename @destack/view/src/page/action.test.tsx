@@ -323,7 +323,7 @@ test("read inputs from the handler", async () => {
         {
             run: () => undefined,
             chosen: (input, element) => [input, element === task ? "task" : "page"],
-            subject: () => "Pack",
+            target: () => "Pack",
         },
         task,
     );
@@ -334,7 +334,7 @@ test("read inputs from the handler", async () => {
             ? undefined
             : [
                   actions.chosen(move, input, element),
-                  await actions.subjectTitle(move, element, localization),
+                  await actions.targetTitle(move, element, localization),
               ];
 
     expect([await read(task), await read(null)]).toEqual([
@@ -395,9 +395,9 @@ test("list nearest actions", async () => {
         (await actions.on(element)).map(({ name }) => name);
 
     expect({
-        tab: [await on(tab), actions.subjectAt(tab)?.part === tab],
-        note: [await on(note), actions.subjectAt(note)?.part === note],
-        page: [await on(null), actions.subjectAt(null)],
+        tab: [await on(tab), actions.targetAt(tab)?.part === tab],
+        note: [await on(note), actions.targetAt(note)?.part === note],
+        page: [await on(null), actions.targetAt(null)],
         running: [tab, note, null].map((each) => actions.actions(each).map(({ name }) => name)),
     }).toEqual({
         tab: [["close", "next"], true],
@@ -567,6 +567,12 @@ const markCard = defineAction({
     call: ({ cards, state }) => cards.prepare("update", { status: state }),
 });
 
+/** The person at the page. */
+const PERSON = principal.user.reference(
+    Scope.universe.id,
+    "user-01996ab0-0000-7000-8000-000000000003",
+);
+
 /** Two boards. */
 const BOARDS = [
     schema.identifier("board").parse("board-01996ab0-0000-7000-8000-000000000001"),
@@ -582,10 +588,7 @@ async function openBoard(environment: Environment, scope: string) {
         database: storage.database,
         objects: { card },
         scope,
-        caller: principal.user.reference(
-            Scope.universe.id,
-            "user-01996ab0-0000-7000-8000-000000000003",
-        ),
+        caller: PERSON,
         remote: ObjectRemote.unanswered(),
     });
     onTestFinished(async () => {
@@ -612,6 +615,7 @@ async function openPage() {
             [BOARDS[1], second],
         ]),
         scope: BOARDS[0],
+        person: PERSON,
     });
     for (const action of [finish, follow, add]) {
         actions.offer(action);
@@ -718,10 +722,7 @@ test("offer the actions the caller may run", async () => {
         database: storage.database,
         objects: { memo },
         scope: BOARDS[0],
-        caller: principal.user.reference(
-            Scope.universe.id,
-            "user-01996ab0-0000-7000-8000-000000000003",
-        ),
+        caller: PERSON,
         remote: ObjectRemote.unanswered(),
     });
     onTestFinished(async () => {
@@ -732,7 +733,7 @@ test("offer the actions the caller may run", async () => {
 
     // select it in a part of the page, and list what it offers
     const actions = new ActionRegistry();
-    actions.attach({ clients: new Map([[BOARDS[0], client]]), scope: BOARDS[0] });
+    actions.attach({ clients: new Map([[BOARDS[0], client]]), scope: BOARDS[0], person: PERSON });
     const part = document.createElement("section");
     document.body.append(part);
     onTestFinished(() => part.remove());
@@ -746,6 +747,84 @@ test("offer the actions the caller may run", async () => {
     expect(listed).toEqual(["memo.delete"]);
 });
 
+test("ask for the fields the caller may write", async () => {
+    // keep a memo its owner edits, but whose level a permission nobody has guards
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                stage: field
+                    .enum(["idea", "draft"])
+                    .default("idea")
+                    .labeled(t`Stage`),
+                level: field
+                    .enum(["low", "high"])
+                    .optional()
+                    .labeled(t`Level`)
+                    .guardWrite("seal"),
+            },
+            access: {
+                permissions: { read: relation("owner"), edit: relation("owner"), seal: none() },
+            },
+        },
+        (method) => ({
+            list: method.list("read"),
+            create: method.create("read"),
+            update: method.update("edit", { fields: ["stage", "level"] }),
+        }),
+    );
+    const environment = testWorld().simulation.environment("view");
+    const storage = await TestDatabase.create(DeviceReplica.tables({ memo }), { environment });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { memo },
+        scope: BOARDS[0],
+        caller: PERSON,
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+    const { id } = await client.memo.create({}).predicted;
+
+    // select it in a part of the page, list what it offers, and edit it
+    const actions = new ActionRegistry();
+    actions.attach({ clients: new Map([[BOARDS[0], client]]), scope: BOARDS[0], person: PERSON });
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    actions.provide(
+        () => new Place().with(selected(memo), [memo.policy.reference(BOARDS[0], id)]),
+        part,
+    );
+    const listed = await actions.at(part);
+    const asked: string[] = [];
+    actions.prompt(async ({ asked: inputs }: ActionQuestion) => {
+        asked.push(...inputs.map(({ name }) => name));
+
+        return undefined;
+    });
+    await actions.run(
+        present(
+            listed.find(({ name }) => name === "memo.update"),
+            "memo.update",
+        ),
+        part,
+    );
+
+    // offer the edit and the stage's setter, and ask for the stage alone
+    expect({ listed: listed.map(({ name }) => name), asked }).toEqual({
+        listed: ["memo.update", "memo.setStage"],
+        asked: ["stage"],
+    });
+});
+
 test("ask for missing values", async () => {
     // answer each question in turn, cancelling the first
     const { actions, cards, state } = await openPage();
@@ -756,7 +835,9 @@ test("ask for missing values", async () => {
     actions.prompt(async ({ action, asked: inputs }: ActionQuestion) => {
         asked.push([action.name, ...inputs.map(({ name }) => name)]);
 
-        return answers.shift();
+        const values = answers.shift();
+
+        return values === undefined ? undefined : { values, isAgain: false };
     });
 
     // put the page's card after another twice, then add one, asked and given
@@ -787,7 +868,7 @@ test("confirm permanent removal", async () => {
         throw new TypeError("the page offers no delete");
     }
     const refused = await actions.run(remove, null).catch((error: unknown) => String(error));
-    actions.prompt(async () => ({}));
+    actions.prompt(async () => ({ values: {}, isAgain: false }));
     await actions.run(remove, null);
 
     expect({ refused, state: await state() }).toEqual({
@@ -976,7 +1057,7 @@ test("search scopes live", async () => {
     const [first, second] = clients;
     await first.card.create({ title: "The order book" }).predicted;
     await second.card.create({ title: "Order" }).predicted;
-    actions.attach({ clients: new Map([[BOARDS[0], first]]), scope: BOARDS[0] });
+    actions.attach({ clients: new Map([[BOARDS[0], first]]), scope: BOARDS[0], person: PERSON });
     const [text, setText] = createSignal<string | undefined>("order");
     const { container } = render(
         () => {
@@ -1010,6 +1091,7 @@ test("search scopes live", async () => {
             [BOARDS[1], second],
         ]),
         scope: BOARDS[0],
+        person: PERSON,
     });
     await settle("Order,The order book");
     const { id } = await first.card.create({ title: "Order form" }).predicted;

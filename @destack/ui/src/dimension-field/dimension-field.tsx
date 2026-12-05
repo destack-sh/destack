@@ -3,23 +3,15 @@ import { field } from "@destack/object";
 import { Dimension, DimensionUnit } from "@destack/style";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import {
-    createControllableSignal,
-    For,
-    type JSX,
-    omit,
-    Show,
-    untrack,
-    useLocale,
-} from "@destack/view";
+import { createControllableSignal, For, type JSX, omit, untrack, useLocale } from "@destack/view";
 import {
     type ComponentProperties,
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import { InputGroup, InputGroupAddon } from "../input-group/index.ts";
-import { NumberField, NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
-import { type ElementProperties, renderElement } from "../render/index.ts";
+import { InputGroup } from "../input-group/index.ts";
+import { NumberField, NumberFieldInput } from "../number-field/index.ts";
+import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 import { Select, SelectItem } from "../select/index.ts";
 
 /** The units a dimension field offers by default: pixels, the root's font size and a share. */
@@ -63,10 +55,8 @@ export type DimensionFieldAttributes = Omit<
         readonly units?: readonly DimensionUnit[] | undefined;
         /** What it is called, where no label beside it says so. */
         readonly "aria-label"?: string | undefined;
-        /** The mark at the field's start, a letter or an icon that scrubs it, such as `W`. */
-        readonly start?: JSX.Element;
-        /** What follows the number at the field's end, such as a button to bind a token. */
-        readonly end?: JSX.Element;
+        /** The parts inside the field: its input and addons, such as a prefix that scrubs it. */
+        readonly children?: JSX.Element;
     };
 
 /** Render a length or a percentage: its number, and its unit picked beside it. */
@@ -96,8 +86,7 @@ export const DimensionField = defineComponent({
             "units",
             "disabled",
             "aria-label",
-            "start",
-            "end",
+            "children",
         );
 
         // type the number and its unit in one input, as design tools do
@@ -118,19 +107,9 @@ export const DimensionField = defineComponent({
                         onValueChange={(next) => setValue({ value: next, unit: value().unit })}
                     >
                         <InputGroup>
-                            <Show when={properties.start}>
-                                {(mark) => (
-                                    <NumberFieldPrefix label={properties["aria-label"] ?? ""}>
-                                        {mark()}
-                                    </NumberFieldPrefix>
-                                )}
-                            </Show>
-                            <NumberFieldInput />
-                            <Show when={properties.end}>
-                                {(after) => (
-                                    <InputGroupAddon align="inline-end">{after()}</InputGroupAddon>
-                                )}
-                            </Show>
+                            {contentOr(properties, () => (
+                                <NumberFieldInput />
+                            ))}
                         </InputGroup>
                     </NumberField>
                 );

@@ -17,7 +17,6 @@ import { DESKTOP_OBJECTS } from "../object/index.ts";
 import { Autostart, Menu, type MenuEntry, PERSON_PROFILE } from "../server/index.ts";
 import { type Event, Shell } from "../shell/index.ts";
 import { DesktopLock } from "./lock.ts";
-import { MACHINE_ENTRY } from "./machine.ts";
 import { Workbench } from "./workbench.ts";
 import { Link } from "../link/index.ts";
 import { DesktopError } from "../error/index.ts";
@@ -123,7 +122,7 @@ export class Desktop implements AsyncDisposable {
         shell = Shell.of(environment.process),
     ): Promise<void> {
         // start this computer's machine and run as this user's one desktop
-        await MachineProcess.current(environment).start(MACHINE_ENTRY);
+        await MachineProcess.current(environment).start();
         await using device = await Device.current(environment);
         await using lock = await new DesktopLock(device.home, environment).acquire();
         const links = Link.of(Profile.current(environment));

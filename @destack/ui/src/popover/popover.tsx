@@ -42,7 +42,7 @@ import {
 import { Timeout } from "@destack/view/primitives/timer";
 import { type HoverEvent, SafePolygon } from "../interaction/index.ts";
 import { type Anchor, Position, PositionAnchor, ANCHOR_PROPERTIES } from "../position/index.ts";
-import { type ElementProperties, renderElement, type Render } from "../render/index.ts";
+import { contentOr, type ElementProperties, renderElement, type Render } from "../render/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Viewport } from "./viewport.ts";
 import { CollectionBuilder } from "../collection/index.ts";
@@ -113,14 +113,11 @@ const styles = style.create({
     title: {
         fontWeight: weight.medium,
     },
-    // a title and its close button on one line, as a popover without a description heads
-    titled: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: space[2],
-    },
+    // a quiet button in the corner, beside the title, as dialogs place their close button
     close: {
+        position: "absolute",
+        insetBlockStart: space[2],
+        insetInlineEnd: space[2],
         display: "inline-grid",
         placeItems: "center",
         width: space[6],
@@ -618,8 +615,6 @@ export interface PopoverContentAttributes extends Omit<
     JSX.HTMLAttributes<HTMLElement>,
     "class" | "ref" | "onBeforeToggle" | "onToggle" | "title"
 > {
-    /** The heading it shows with a button closing it, as design tools head a detail popover. */
-    readonly title?: JSX.Element;
     /** Handle a non-modal popover element opening or closing, after the popover follows it. */
     readonly onToggle?: (event: ToggleEvent & { readonly currentTarget: HTMLElement }) => void;
     /** What it is placed beside in place of its trigger: an element, or a box in the viewport. */
@@ -716,10 +711,8 @@ export const PopoverContent = defineComponent({
             "sideOffset",
             "onToggle",
             "width",
-            "title",
             "children",
         );
-        const locale = useLocale();
 
         // mount the parts while on the page, and in server markup, which opens without scripts
         const [isServed, setServed] = createSignal(isServer || isHydrating(), { ownedWrite: true });
@@ -727,23 +720,7 @@ export const PopoverContent = defineComponent({
             setServed(false);
         });
         const children = (): JSX.Element => (
-            <Show when={isServed() || popover.state.isPresent()}>
-                {/* Title and close button, where it has a title */}
-                <Show when={properties.title}>
-                    {(title) => (
-                        <PopoverHeader xstyle={styles.titled}>
-                            <PopoverTitle>{title()}</PopoverTitle>
-                            <PopoverClose
-                                aria-label={locale.render(t.context("action")`Close`)}
-                                xstyle={styles.close}
-                            >
-                                <Icon icon={closeIcon} />
-                            </PopoverClose>
-                        </PopoverHeader>
-                    )}
-                </Show>
-                {properties.children}
-            </Show>
+            <Show when={isServed() || popover.state.isPresent()}>{properties.children}</Show>
         );
         const modalRest = omit(rest, "tabindex");
         const label = (): string | undefined =>
@@ -892,11 +869,18 @@ export function PopoverViewport(properties: PopoverElementProperties<HTMLDivElem
 
 /** Render the element that closes its popover, a button by default. */
 export function PopoverClose(properties: PopoverTriggerProperties): JSX.Element {
+    // draw a quiet close icon where the caller gives no content
     const popover = usePopover();
+    const locale = useLocale();
+    const isOwn = !("children" in properties) && properties.render === undefined;
 
-    return renderElement("button", "popover-close", properties, [], {
+    return renderElement("button", "popover-close", properties, isOwn ? styles.close : [], {
         type: "button",
+        "aria-label": isOwn ? locale.render(t.context("action")`Close`) : undefined,
         onClick: (event: MouseEvent) => popover.close(new OpenChange("close-press", event)),
+        get children() {
+            return contentOr(properties, () => <Icon icon={closeIcon} />);
+        },
     });
 }
 

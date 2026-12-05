@@ -45,8 +45,8 @@ import {
     ListBoxItemDescription,
     type ListBoxItemAttributes,
     ListBoxLoading,
-    ListBoxSection,
-    ListBoxSectionHeading,
+    ListBoxGroup,
+    ListBoxGroupLabel,
     ListBoxSeparator,
     useListBox,
 } from "../list-box/index.ts";
@@ -54,6 +54,7 @@ import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { OpenContext } from "../layer/index.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
+import { iconMarker } from "./command.stylex.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -263,10 +264,15 @@ const dialogStyles = style.create({
         paddingBlockStart: space[1],
         paddingInline: `calc(${space[3]} + (${DIALOG_ICON} - 1rem) / 2)`,
     },
+    // start every title on one edge, keeping the icon's room in an option without one
     item: {
         gap: space[2],
         minHeight: `calc(${size[2]} + ${space[1]})`,
-        paddingInline: space[3],
+        paddingInlineStart: {
+            default: `calc(${space[3]} + ${DIALOG_ICON} + ${space[2]})`,
+            [style.when.descendant(":is(*)", iconMarker)]: space[3],
+        },
+        paddingInlineEnd: space[3],
         borderRadius: radius[3],
     },
     separator: {
@@ -386,12 +392,6 @@ export type CommandElementProperties<Attributes> = Omit<Attributes, "class"> & {
     readonly render?: Render;
 };
 
-/** The properties of a command option. */
-export interface CommandItemAttributes extends ListBoxItemAttributes {
-    /** The icon before its title, whose room a dialog's options keep without one. */
-    readonly icon?: JSX.Element;
-}
-
 /** The properties people change in a command dialog's controls and inspector. */
 const COMMAND_DIALOG_PROPERTIES = {
     size: field
@@ -423,8 +423,6 @@ export interface CommandDialogAttributes
 export interface CommandGroupProperties extends CommandElementProperties<
     JSX.HTMLAttributes<HTMLDivElement>
 > {
-    /** The heading that names the group, rendered as its heading part. */
-    readonly heading?: JSX.Element;
     /** Whether the group shows whatever the search. */
     readonly forceMount?: boolean;
 }
@@ -593,31 +591,25 @@ export function CommandLoading(
 /** Render a group of options under a heading, hidden while the search matches none of them. */
 export function CommandGroup(properties: CommandGroupProperties): JSX.Element {
     const isDialog = useContext(CommandDialogContext);
-    const rest = omit(properties, "heading", "xstyle", "children");
 
     return (
-        <ListBoxSection
+        <ListBoxGroup
             data-slot="command-group"
-            {...rest}
+            {...properties}
             xstyle={[isDialog && dialogStyles.group, properties.xstyle]}
-        >
-            <Show when={"heading" in properties}>
-                <CommandGroupHeading>{properties.heading}</CommandGroupHeading>
-            </Show>
-            {properties.children}
-        </ListBoxSection>
+        />
     );
 }
 
 /** Render the heading that labels the nearest command group. */
-export function CommandGroupHeading(
+export function CommandGroupLabel(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     const isDialog = useContext(CommandDialogContext);
 
     return (
-        <ListBoxSectionHeading
-            data-slot="command-group-heading"
+        <ListBoxGroupLabel
+            data-slot="command-group-label"
             {...properties}
             xstyle={[isDialog && dialogStyles.heading, properties.xstyle]}
         />
@@ -629,32 +621,34 @@ export const CommandItem = defineComponent({
     name: "commandItem",
     properties: ListBoxItem.properties,
     render(
-        properties: RenderProperties<CommandItemAttributes, typeof ListBoxItem.properties>,
+        properties: RenderProperties<ListBoxItemAttributes, typeof ListBoxItem.properties>,
     ): JSX.Element {
         const isDialog = useContext(CommandDialogContext);
-        const rest = omit(properties, "icon", "xstyle", "children");
 
         return (
             <ListBoxItem
                 data-slot="command-item"
-                {...rest}
+                {...properties}
                 xstyle={[styles.item, isDialog && dialogStyles.item, properties.xstyle]}
-            >
-                {/* The icon, below the search's in a dialog, where every title starts on one edge */}
-                <Show when={isDialog || properties.icon !== undefined}>
-                    <span
-                        data-slot="command-item-icon"
-                        aria-hidden="true"
-                        {...style.attrs(styles.icon, isDialog && dialogStyles.icon)}
-                    >
-                        {properties.icon}
-                    </span>
-                </Show>
-                {properties.children}
-            </ListBoxItem>
+            />
         );
     },
 });
+
+/** Render an option's icon, below the search's in a dialog. */
+export function CommandItemIcon(
+    properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
+): JSX.Element {
+    const isDialog = useContext(CommandDialogContext);
+
+    return renderElement(
+        "span",
+        "command-item-icon",
+        properties,
+        [iconMarker, styles.icon, isDialog && dialogStyles.icon],
+        { "aria-hidden": "true" as const },
+    );
+}
 
 /** The properties of a command, the list box option's included. */
 export type CommandItemProperties = ComponentProperties<typeof CommandItem>;

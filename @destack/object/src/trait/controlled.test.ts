@@ -121,6 +121,7 @@ test("observe and finalize", async () => {
             machine.call("observe", {
                 ...machine.target(created),
                 observedGeneration: 1,
+                condition: "reconcile",
                 ...ready,
             }),
         ],
@@ -131,6 +132,7 @@ test("observe and finalize", async () => {
             machine.call("observe", {
                 ...machine.target(present(await read(), "the machine")),
                 observedGeneration: 1,
+                condition: "reconcile",
                 ...ready,
                 message: "waiting for capacity",
                 fields: { address: "10.0.0.1" },
@@ -175,6 +177,7 @@ test("observe and finalize", async () => {
             machine.call("observe", {
                 ...machine.target(present(await read(), "the machine")),
                 observedGeneration: 1,
+                condition: "reconcile",
             }),
         ],
     });
@@ -305,13 +308,21 @@ test("keep newer reasons", async () => {
         }),
     );
     await call(machine.call("update", { ...target, size: "large" }));
-    await call(machine.call("observe", { ...target, observedGeneration: 2, isSynced: true }));
+    await call(
+        machine.call("observe", {
+            ...target,
+            observedGeneration: 2,
+            condition: "reconcile",
+            isSynced: true,
+        }),
+    );
 
     // observe it again as a pass that read its first generation
     await call(
         machine.call("observe", {
             ...target,
             observedGeneration: 1,
+            condition: "reconcile",
             reason: "ReconcileError",
             message: "stale",
         }),
@@ -325,6 +336,96 @@ test("keep newer reasons", async () => {
         2,
         null,
     ]);
+});
+
+test("keep each reporter's reason", async () => {
+    // run in a world of its own
+    const simulation = testSimulation({ start: 0 });
+    const world = simulation.environment("test");
+    const storage = await TestDatabase.create(machineDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([machine]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: machine.package },
+        environment: world,
+    });
+    const access = AccessContext.of(Caller.of(spacePrincipal(spaceId)), 1_000);
+    const call = async (...calls: Parameters<typeof store.mutate>[1]["calls"]) =>
+        await store.mutate(access, { id: RequestId.create(world), calls });
+    const target = machine.target({ scope: spaceId, id: MACHINE });
+
+    // provision a machine, then fail it as one reporter while another syncs it
+    await call(
+        machine.call("provision", {
+            ...target,
+            owner: principal.user.reference(Scope.universe.id, users.frank),
+            size: "small",
+        }),
+    );
+    await call(
+        machine.call("observe", {
+            ...target,
+            observedGeneration: 1,
+            condition: "limit",
+            reason: "Cancelled",
+            message: "the move was cancelled",
+        }),
+    );
+    await call(
+        machine.call("observe", {
+            ...target,
+            observedGeneration: 1,
+            condition: "place",
+            isSynced: true,
+        }),
+    );
+    const [failed] = await storage.database.select().from(machine.table);
+
+    // clear the reason once its own reporter clears it
+    await call(
+        machine.call("observe", {
+            ...target,
+            observedGeneration: 1,
+            condition: "limit",
+            reason: null,
+        }),
+    );
+    const [cleared] = await storage.database.select().from(machine.table);
+
+    // keep the failure across the other reporter's sync, and clear it only from its reporter
+    expect({
+        failed: [failed?.reason, failed?.syncedGeneration, failed?.conditions],
+        cleared: [cleared?.reason, cleared?.conditions],
+    }).toEqual({
+        failed: [
+            "Cancelled",
+            1,
+            {
+                limit: {
+                    reason: "Cancelled",
+                    message: "the move was cancelled",
+                    observedGeneration: 1,
+                },
+                place: { reason: null, message: "", observedGeneration: 1 },
+            },
+        ],
+        cleared: [
+            null,
+            {
+                limit: { reason: null, message: "", observedGeneration: 1 },
+                place: { reason: null, message: "", observedGeneration: 1 },
+            },
+        ],
+    });
 });
 
 test("refuse unknown observed fields", async () => {
@@ -365,6 +466,7 @@ test("refuse unknown observed fields", async () => {
             machine.call("observe", {
                 ...target,
                 observedGeneration: 1,
+                condition: "reconcile",
                 fields: { address: "10.0.0.1", icon: "cpu" },
             }),
         ),
@@ -507,6 +609,7 @@ test("control one's own row", async () => {
                 spaceId,
                 id: first,
                 observedGeneration: 1,
+                condition: "reconcile",
                 isSynced: true,
             }),
         );
@@ -574,6 +677,7 @@ test("control local objects", async () => {
     await client.lamp.observe({
         id: created.id,
         observedGeneration: 1,
+        condition: "reconcile",
         isSynced: true,
     });
     const observed = await read(created.id);

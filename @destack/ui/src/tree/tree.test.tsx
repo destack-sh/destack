@@ -6,6 +6,7 @@ import {
     TreeItem,
     TreeItemGroup,
     TreeItemGuide,
+    TreeItemLabel,
     TreeItemRow,
     TreeItemToggle,
 } from "./index.ts";
@@ -16,11 +17,21 @@ import { treeWorkExpanded } from "./tree.scenario.tsx";
 function drawTabStops(isTripsExpanded: boolean, isPortugalExpanded: boolean): (string | null)[] {
     const { container } = render(() => (
         <Tree aria-label="Notebooks" defaultValue="porto">
-            <TreeItem value="recipes" label="Recipes" />
-            <TreeItem value="trips" label="Trips" defaultExpanded={isTripsExpanded}>
-                <TreeItem value="portugal" label="Portugal" defaultExpanded={isPortugalExpanded}>
-                    <TreeItem value="porto" label="Porto" />
-                </TreeItem>
+            <TreeItem value="recipes">
+                <TreeItemLabel>Recipes</TreeItemLabel>
+            </TreeItem>
+            <TreeItem value="trips" defaultExpanded={isTripsExpanded}>
+                <TreeItemLabel>Trips</TreeItemLabel>
+                <TreeItemGroup>
+                    <TreeItem value="portugal" defaultExpanded={isPortugalExpanded}>
+                        <TreeItemLabel>Portugal</TreeItemLabel>
+                        <TreeItemGroup>
+                            <TreeItem value="porto">
+                                <TreeItemLabel>Porto</TreeItemLabel>
+                            </TreeItem>
+                        </TreeItemGroup>
+                    </TreeItem>
+                </TreeItemGroup>
             </TreeItem>
         </Tree>
     ));
@@ -68,11 +79,15 @@ test("control expansion", () => {
         <Tree aria-label="Notebooks">
             <TreeItem
                 value="trips"
-                label="Trips"
                 expanded={isExpanded()}
                 onExpandedChange={(expanded) => changes.push(expanded)}
             >
-                <TreeItem value="porto" label="Porto" />
+                <TreeItemLabel>Trips</TreeItemLabel>
+                <TreeItemGroup>
+                    <TreeItem value="porto">
+                        <TreeItemLabel>Porto</TreeItemLabel>
+                    </TreeItem>
+                </TreeItemGroup>
             </TreeItem>
         </Tree>
     ));
@@ -91,17 +106,22 @@ test("control expansion", () => {
 test("render items from parts", () => {
     const { container } = render(() => (
         <Tree aria-label="Notebooks">
-            <TreeItem value="trips" label="Trips" defaultExpanded>
-                <TreeItem value="porto">
-                    <TreeItemRow>
-                        <TreeItemGuide />
-                        <TreeItemToggle />
-                        <em>Porto</em>
-                    </TreeItemRow>
-                    <TreeItemGroup>
-                        <TreeItem value="ribeira" label="Ribeira" />
-                    </TreeItemGroup>
-                </TreeItem>
+            <TreeItem value="trips" defaultExpanded>
+                <TreeItemLabel>Trips</TreeItemLabel>
+                <TreeItemGroup>
+                    <TreeItem value="porto">
+                        <TreeItemRow>
+                            <TreeItemGuide />
+                            <TreeItemToggle />
+                            <em>Porto</em>
+                        </TreeItemRow>
+                        <TreeItemGroup>
+                            <TreeItem value="ribeira">
+                                <TreeItemLabel>Ribeira</TreeItemLabel>
+                            </TreeItem>
+                        </TreeItemGroup>
+                    </TreeItem>
+                </TreeItemGroup>
             </TreeItem>
         </Tree>
     ));
@@ -124,10 +144,11 @@ test("run caller handlers", () => {
         <Tree aria-label="Files">
             <TreeItem
                 value="plan"
-                label="Plan"
                 onClick={() => calls.push("click")}
                 onKeyDown={() => calls.push("key")}
-            />
+            >
+                <TreeItemLabel>Plan</TreeItemLabel>
+            </TreeItem>
         </Tree>
     ));
     flush();
@@ -151,8 +172,13 @@ test("act on the current item", async () => {
             return (
                 <>
                     <Tree aria-label="Notebooks">
-                        <TreeItem value="trips" label="Trips" defaultExpanded>
-                            <TreeItem value="lisbon" label="Lisbon" />
+                        <TreeItem value="trips" defaultExpanded>
+                            <TreeItemLabel>Trips</TreeItemLabel>
+                            <TreeItemGroup>
+                                <TreeItem value="lisbon">
+                                    <TreeItemLabel>Lisbon</TreeItemLabel>
+                                </TreeItem>
+                            </TreeItemGroup>
                         </TreeItem>
                     </Tree>
                     <ActionMenu />

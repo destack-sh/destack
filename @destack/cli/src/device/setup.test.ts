@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { LocalClientFiles } from "../command/files.ts";
 import { Simulation } from "@destack/environment/simulation";
 import { Autostart, UniverseHome } from "@destack/machine/computer";
 import { Profile } from "@destack/update/release";
@@ -120,7 +121,7 @@ class RunningSetup extends Setup {
             ),
             autostart: new RunningAutostart(done),
             desktop: new RunningDesktop(done),
-            environment,
+            environment: { ...environment, clientFiles: new LocalClientFiles(environment.files) },
         });
         this.done = done;
         this.running = running;

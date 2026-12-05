@@ -4,6 +4,7 @@ import { createSignal } from "@destack/view";
 import {
     EmojiPicker,
     EmojiPickerContent,
+    EmojiPickerActive,
     EmojiPickerFooter,
     EmojiPickerSearch,
     EmojiPickerSkinTone,
@@ -41,6 +42,7 @@ export const emojiPickerCompact = defineScenario({
             <EmojiPickerSearch />
             <EmojiPickerContent />
             <EmojiPickerFooter>
+                <EmojiPickerActive />
                 <EmojiPickerSkinToneSelector />
             </EmojiPickerFooter>
         </EmojiPicker>

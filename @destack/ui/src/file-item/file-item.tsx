@@ -473,7 +473,7 @@ export function FileItemMedia(properties: FileItemElementProperties): JSX.Elemen
 /** Render a file's picture, or its icon for another file or one the browser cannot show. */
 export function FileItemPicture(properties: {
     /** What stands for a file without a picture, its icon by default. */
-    readonly fallback?: JSX.Element;
+    readonly children?: JSX.Element;
     /** The StyleX styles applied after its own. */
     readonly xstyle?: style.Styles;
 }): JSX.Element {
@@ -484,7 +484,12 @@ export function FileItemPicture(properties: {
         item.kind === "image" && item.source() !== broken() ? item.source() : undefined;
 
     return (
-        <Show when={picture()} fallback={properties.fallback ?? <FileItemIcon />}>
+        <Show
+            when={picture()}
+            fallback={contentOr(properties, () => (
+                <FileItemIcon />
+            ))}
+        >
             {(source) => (
                 <img
                     src={source()}

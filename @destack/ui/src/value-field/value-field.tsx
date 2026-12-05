@@ -38,6 +38,7 @@ import {
     ValueReset,
     type ValueState,
 } from "./state.tsx";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The styles of inputs of values. */
 const styles = style.create({
@@ -256,12 +257,16 @@ export function ValueInput(properties: ValueInputProperties): JSX.Element {
                 <NumberInput
                     {...properties}
                     value={typeof properties.value === "number" ? properties.value : undefined}
-                    start={<Icon icon={arrowsLeftRightIcon} />}
                     min={type.minimum}
                     max={type.maximum}
                     step={type.step}
                     format={formatOf(type)}
-                />
+                >
+                    <NumberFieldPrefix>
+                        <Icon icon={arrowsLeftRightIcon} />
+                    </NumberFieldPrefix>
+                    <NumberFieldInput />
+                </NumberInput>
             );
         case "boolean":
             return <BooleanInput {...properties} />;

@@ -118,6 +118,8 @@ const gate = defineObject(
                         throw Failure.error(
                             Failure.http("SERVICE_UNAVAILABLE", "service unavailable"),
                         );
+                    } else if (row.outcome === "malformed") {
+                        schema.object({ protocol: schema.object({}) }).parse({});
                     }
                 }
             },
@@ -511,6 +513,90 @@ test("record lasting reconcile failures", async () => {
         synced: {
             open: [2, 2, null, ""],
             unavailable: [0, 0, null, ""],
+        },
+    });
+});
+
+test("trace each pass with its type and condition", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const storage = await TestDatabase.create(reminderDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await openSpace(database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([gate]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: gate.package },
+    });
+    const loop = new ControlLoop(database, store.control());
+    const stopping = new AbortController();
+    const running = loop.run(stopping.signal);
+    onTestFinished(async () => {
+        stopping.abort();
+        await running;
+    });
+
+    // create a gate whose reconcile fails a parse
+    const access = userContext(users.frank, spaceId, { environment: world }).access();
+    const [malformed] = await store.mutate(access, {
+        id: RequestId.create(world),
+        calls: [gate.call("create", { spaceId, outcome: "malformed" })],
+    });
+    await loop.idle();
+
+    // read the pass's span and the exception the loop captured
+    const { spans, logs } = simulation.telemetry;
+    const pass = present(
+        spans.find((span) => span.name === "destack.object.reconcile"),
+        "the gate's pass",
+    );
+    const captured = present(
+        logs.find((record) => record.eventName === "exception"),
+        "the captured exception",
+    );
+    worldTelemetry(world).take();
+
+    // trace the pass with the gate's type, condition and key, and capture its parse issues with its key
+    const key = JSON.stringify({ id: present(malformed, "the gate").id });
+    expect({
+        pass: [
+            {
+                "destack.object.type": pass.attributes["destack.object.type"],
+                "destack.controller.condition": pass.attributes["destack.controller.condition"],
+                "destack.key": pass.attributes["destack.key"],
+            },
+            pass.status.message,
+        ],
+        captured: {
+            "exception.type": captured.attributes["exception.type"],
+            "error.type": captured.attributes["error.type"],
+            "destack.exception.issues": captured.attributes["destack.exception.issues"],
+            "destack.key": captured.attributes["destack.key"],
+        },
+    }).toEqual({
+        pass: [
+            {
+                "destack.object.type": "gate",
+                "destack.controller.condition": "sync",
+                "destack.key": key,
+            },
+            captured.attributes["exception.message"],
+        ],
+        captured: {
+            "exception.type": "ZodError",
+            "error.type": "ZodError",
+            "destack.exception.issues": ["protocol: invalid_type"],
+            "destack.key": key,
         },
     });
 });

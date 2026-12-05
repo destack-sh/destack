@@ -15,7 +15,7 @@ import type { Query } from "../query/query.ts";
 /** An audience that shows and reads every row. */
 export const EVERYONE: Audience = {
     watches: [],
-    candidates: async () => sql`true`,
+    candidates: async () => ({ where: sql`true`, isExact: true }),
     readable: async () => sql`true`,
     key: "everyone",
     visible: async (_table, rows) => new Set(rows.keys()),
@@ -31,10 +31,10 @@ export const EVERYONE: Audience = {
 export interface Audience {
     /** The tables whose changes decide visibility. */
     readonly watches: readonly Watch[];
-    /** Match a superset of the rows the subscriber may have, which `visible` decides. */
-    readonly candidates: (table: Table, permission?: string) => Promise<SQL>;
-    /** Match exactly the rows the subscriber may have, where SQL reads related rows whole. */
-    readonly readable: (table: Table, permission?: string) => Promise<SQL>;
+    /** Match the rows the subscriber may have, a superset that `visible` decides unless exact. */
+    readonly candidates: (table: Table, permission?: string) => Promise<Candidates>;
+    /** Match exactly the related rows the subscriber may have, where SQL reads them whole. */
+    readonly readable: (table: Table) => Promise<SQL>;
     /** The name of what the audience decides by, alike for audiences deciding alike. */
     readonly key: string;
     /** Decide which rows the subscriber may have by index, under a query's permission too. */
@@ -64,6 +64,14 @@ export interface Audience {
     ) => Promise<
         ((positions: readonly LogPosition[]) => Promise<ReadonlyMap<Table, Condition>>) | undefined
     >;
+}
+
+/** The rows a subscriber may have, as a condition SQL reads. */
+export interface Candidates {
+    /** Match the rows, a superset of the visible ones unless exact. */
+    readonly where: SQL;
+    /** Whether the condition matches exactly the visible rows, which `visible` then keeps. */
+    readonly isExact: boolean;
 }
 
 /** The tables and scopes whose changes decide what a subscriber has. */

@@ -4,8 +4,9 @@ import { schema } from "@destack/schema";
 import { type Bindable, Dimension, type DimensionUnit } from "@destack/style";
 import { type JSX, Show, useLocale } from "@destack/view";
 import { DimensionField } from "../dimension-field/index.ts";
-import { InputGroup } from "../input-group/index.ts";
-import { NumberField, NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
+import { InputGroup, InputGroupAddon } from "../input-group/index.ts";
+import { NumberField, NumberFieldInput } from "../number-field/index.ts";
+import { contentOr } from "../render/index.ts";
 import { TokenBinding } from "./bindable.tsx";
 import { ValueSet, valueStyles } from "./group.tsx";
 import { ChoiceInput, type InputProperties } from "./input.tsx";
@@ -15,10 +16,8 @@ export function DimensionInput(
     properties: InputProperties<Bindable<Dimension>> & {
         /** The units it offers, pixels, rem and percent by default. */
         readonly units?: readonly DimensionUnit[];
-        /** The mark at the field's start, a letter or an icon that scrubs it. */
-        readonly start?: JSX.Element;
-        /** What follows the bind button inside the field, such as a menu of the length's kind. */
-        readonly end?: JSX.Element;
+        /** The parts inside the field: its input and addons, such as a prefix that scrubs it. */
+        readonly children?: JSX.Element;
     },
 ): JSX.Element {
     return (
@@ -37,15 +36,13 @@ export function DimensionInput(
                     units={properties.units}
                     disabled={properties.disabled === true}
                     value={length()}
-                    start={properties.start}
-                    end={
-                        <>
-                            {bind}
-                            {properties.end}
-                        </>
-                    }
                     onValueChange={properties.onValueChange}
-                />
+                >
+                    {contentOr(properties, () => (
+                        <NumberFieldInput />
+                    ))}
+                    <InputGroupAddon align="inline-end">{bind}</InputGroupAddon>
+                </DimensionField>
             )}
         </TokenBinding>
     );
@@ -54,8 +51,8 @@ export function DimensionInput(
 /** Render the input of a number in a compact field: a mark that scrubs it, then the number. */
 export function NumberInput(
     properties: InputProperties<number> & {
-        /** The mark at the field's start, a letter or an icon. */
-        readonly start: JSX.Element;
+        /** The parts inside the field: its input and addons, such as a prefix that scrubs it. */
+        readonly children?: JSX.Element;
         /** The lowest number. */
         readonly min?: number | undefined;
         /** The highest number. */
@@ -81,10 +78,9 @@ export function NumberInput(
             onValueChange={properties.onValueChange}
         >
             <InputGroup>
-                <NumberFieldPrefix label={properties["aria-label"] ?? ""}>
-                    {properties.start}
-                </NumberFieldPrefix>
-                <NumberFieldInput />
+                {contentOr(properties, () => (
+                    <NumberFieldInput />
+                ))}
             </InputGroup>
         </NumberField>
     );

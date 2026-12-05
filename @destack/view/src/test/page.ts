@@ -7,13 +7,14 @@ import type {
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
 import { JsonValue, schema } from "@destack/schema";
-import { Driver, inject } from "@destack/test";
+import { inject, type TestContext } from "@destack/test";
+import { Driver } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
-import { SHOW_VARIABLE } from "@destack/test/plan";
+import { SHOW_VARIABLE } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import { type Browser, type BrowserContext, chromium, type Page, type Response } from "playwright";
 import { SCREEN } from "../preview/screen.ts";
-import { LOG_PARAMETER, STAGE } from "../preview/stage.ts";
+import { type ActionMode, LOG_PARAMETER, STAGE } from "../preview/stage.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { PREVIEW_ADDRESS } from "../declare/context.ts";
 import { OpenPath, ViewAddress } from "../declare/address.ts";
@@ -73,6 +74,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     static readonly isRendering = inject("host").kind === "preview";
     /** Play scenarios side by side, each in a browser context of its own. */
     static readonly isConcurrent = true;
+    /** Leave host processes off its worlds' network. */
+    static readonly isBridged = false;
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = {
         "markup.html": { markup: {} },
@@ -91,6 +94,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     readonly #browser: Browser;
     /** The outputs the steps and observations name, the run's space as `space`. */
     readonly #bound: ReadonlyMap<string, readonly JsonValue[]>;
+    /** How run steps run actions. */
+    readonly #mode: ActionMode;
     /** Whether a step other than a call or a set was taken, after which calls are refused. */
     #hasActed = false;
 
@@ -101,6 +106,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         browser: Browser,
         simulation: Simulation,
         address: string,
+        mode: ActionMode,
     ) {
         // set the page's screen, the run's world and the space the steps name
         this.clock = simulation.clock;
@@ -108,6 +114,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         this.#simulation = simulation;
         this.#screen = screen;
         this.#browser = browser;
+        this.#mode = mode;
         this.#bound = new Map([["space", [{ address }]]]);
     }
 
@@ -115,6 +122,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     static async start(
         scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
         simulation: Simulation,
+        testContext: TestContext | undefined,
     ): Promise<BrowserViewDriver> {
         // open a page in the run's Chromium, signed in for a space
         const { clock } = testHost();
@@ -132,6 +140,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         }
         const page = await context.newPage();
         const errors = await BrowserScreen.collect(page, scenario.name);
+        await BrowserScreen.trace(page, scenario.name, testContext);
         const pointer = await openPointer(kind, context, page);
 
         // open the scenario on the preview page, or its view in the space
@@ -155,7 +164,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
         // bind the steps to the preview's space in a preview, else to the run's space
         const address = host.kind === "preview" ? PREVIEW_ADDRESS : host.space;
-        const driver = new BrowserViewDriver(host.kind, screen, browser, simulation, address);
+        const mode = scenario.globals?.action ?? "control";
+        const driver = new BrowserViewDriver(host.kind, screen, browser, simulation, address, mode);
 
         // take the start's steps with real input, as the scenario's own, but for the properties
         //  and calls the view took as it opened
@@ -202,6 +212,22 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
                 : this.#screen.page.waitForTimeout(step.wait));
             await this.#screen.settle();
             this.#screen.requireClean();
+        }
+        // run an action in a preview as a call, or as the input its stage lists
+        else if ("run" in step && this.#kind === "preview") {
+            const bound = Step.parse(this.#bind(step));
+            if (this.#mode === "call") {
+                await this.#screen.call(STAGE, "run", bound);
+                await this.#screen.settle();
+                this.#screen.requireClean();
+            } else {
+                const steps = schema
+                    .array(Step)
+                    .parse(await this.#screen.call(STAGE, "steps", bound));
+                for (const each of steps) {
+                    await this.#screen.act(each);
+                }
+            }
         }
         // send a person's input, refusing faults and anything else a page takes no step of
         else {

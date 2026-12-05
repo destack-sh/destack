@@ -21,6 +21,7 @@ import { integer } from "../table/column.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { DatabaseError } from "../error/error.ts";
 import { FULL_TEXT_VERSION } from "../search/fulltext.ts";
+import { logVersion } from "../log/trigger.ts";
 
 import { MultikeyIndexDescription } from "../multikey/description.ts";
 import { expandMultikeyIndexes } from "../multikey/multikey.ts";
@@ -52,6 +53,8 @@ export const TableState = schema.object({
     isReplicated: schema.literal(true).exactOptional(),
     /** The columns the change triggers record, absent for unlogged tables. */
     log: ChangeDescription.exactOptional(),
+    /** The version of the log and its change triggers, absent for ones from before versions. */
+    logVersion: schema.number().exactOptional(),
     /** The table's multikey indexes. */
     multikeyIndexes: schema.array(MultikeyIndexDescription).exactOptional(),
     // TODO #Cleanup: drop once every database applied a state without aggregates
@@ -275,7 +278,7 @@ export function declareState(
             table: isReplica ? asReplica(table, kept) : kept,
             properties: describeProperties(table, kept),
             ...(isReplicated ? { isReplicated: true as const } : {}),
-            ...(log === undefined ? {} : { log }),
+            ...(log === undefined ? {} : { log, logVersion: logVersion(dialect) }),
             ...(multikeyIndexes.length === 0 ? {} : { multikeyIndexes }),
             ...(dependents.length === 0 ? {} : { dependents }),
             ...(definition.fullText === undefined

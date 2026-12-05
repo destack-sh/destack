@@ -24,6 +24,7 @@ import { SelectBuilder } from "../query/select.ts";
 import { MutationQuery } from "../query/mutation.ts";
 import {
     declareState,
+    localName,
     localState,
     namespaceState,
     readEmpty,
@@ -325,7 +326,7 @@ export class DatabaseConnection<
             isRead: false,
             operation: "SCRIPT",
         };
-        await this.driver.commit(() => this.driver.session.exec(script), every, every, statement);
+        await this.driver.commit((session) => session.exec(script), every, every, statement);
     }
 
     /** Run SQL and parse each row by a schema. */
@@ -614,7 +615,10 @@ export class DatabaseConnection<
 
     /** Apply a manager's plan in one transaction. */
     async apply(plan: TablePlan, manager: string): Promise<void> {
+        // apply the plan, then forget the tables it dropped by their names in the namespace
         await applyPlan(this, plan, manager);
+        const { namespace } = this.state;
+        this.state.undeclare(plan.dropped.map((name) => localName(name, namespace)));
         await this.#readApplied();
     }
 
@@ -638,9 +642,8 @@ export class DatabaseConnection<
         const written = this.driver.transaction?.written ?? new Set<string>();
         const scripted = this.driver.transaction?.scripted ?? new Set<string>();
         let attempt: TransactionIdentity | undefined;
-        let sequence: number | undefined;
-        const execute = () =>
-            this.driver.session.transaction(
+        const execute = (connection: Session) =>
+            connection.transaction(
                 async (session) => {
                     // defer constraints to the commit when asked, sent ahead of the work
                     const deferring =
@@ -684,7 +687,7 @@ export class DatabaseConnection<
                     });
                     await deferring;
                     if (!isNested) {
-                        sequence = await identity.close(new Set([...written, ...scripted]));
+                        await identity.close(new Set([...written, ...scripted]));
                     }
 
                     return result;
@@ -699,7 +702,7 @@ export class DatabaseConnection<
         const enclosing = this.driver.transaction;
         if (enclosing !== undefined) {
             try {
-                return await enclosing.run(execute, "report");
+                return await enclosing.run(() => execute(this.driver.session), "report");
             } catch (error) {
                 throw classifyError(error, this.state.declared);
             }
@@ -719,7 +722,7 @@ export class DatabaseConnection<
                         written,
                         scripted,
                         TRANSACTION,
-                        () => sequence,
+                        async () => await attempt?.sequence(),
                     );
                     attempt?.commit();
                     if (written.size > 0) {
@@ -1017,9 +1020,44 @@ export class ConnectionState {
         for (const table of added) {
             this.#tables.set(table[TABLE].sqlName, table);
         }
-        this.#list = [...this.#tables.values()];
+        this.#derive();
 
-        // list what writes to every declared table change, derive, search and name
+        // add the new tables without change triggers to the unlogged ones
+        for (const table of added.filter((each) => each[TABLE].retention === "none")) {
+            this.unlogged.add(table[TABLE].sqlName);
+        }
+
+        // watch the declared tables, the database announcing the logged ones but append-only ones
+        const announced = added.filter(
+            (table) => table[TABLE].retention !== "none" && !table[TABLE].isAppendOnly,
+        );
+        this.commits.declare(
+            [...this.declared.keys()],
+            this.#isAnnouncing ? announced.map((table) => table[TABLE].sqlName) : [],
+        );
+    }
+
+    /** Forget dropped tables by SQL name, with their cascades, triggers, searches and watches. */
+    undeclare(tables: readonly string[]): void {
+        // remove the declared ones among them
+        const removed = tables.filter((table) => this.#tables.has(table));
+        if (removed.length === 0) {
+            return;
+        }
+        for (const table of removed) {
+            this.#tables.delete(table);
+            this.unlogged.delete(table);
+        }
+
+        // derive the rest again and stop watching the removed ones
+        this.#derive();
+        this.commits.undeclare(removed);
+    }
+
+    /** Derive what writes to every declared table change, derive, search and name. */
+    #derive(): void {
+        // list the declared tables, then what writes to each change, derive, search and name
+        this.#list = [...this.#tables.values()];
         const declared = this.tables;
         this.#cascades = listCascades(declared, this.#dialect);
         this.#dependent = new Set(
@@ -1045,20 +1083,6 @@ export class ConnectionState {
                     ),
                 },
             ]),
-        );
-
-        // add the new tables without change triggers to the unlogged ones
-        for (const table of added.filter((each) => each[TABLE].retention === "none")) {
-            this.unlogged.add(table[TABLE].sqlName);
-        }
-
-        // watch the declared tables, the database announcing the logged ones but append-only ones
-        const announced = added.filter(
-            (table) => table[TABLE].retention !== "none" && !table[TABLE].isAppendOnly,
-        );
-        this.commits.declare(
-            [...this.declared.keys()],
-            this.#isAnnouncing ? announced.map((table) => table[TABLE].sqlName) : [],
         );
     }
 

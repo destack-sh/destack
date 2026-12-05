@@ -116,31 +116,30 @@ export class PostgresDatabaseHost implements DatabaseCluster {
     }
 
     /** Diff the applied state against the desired states. */
-    plan(
+    async plan(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
     ): Promise<Plan> {
-        const connect = (tables: readonly Table[]) =>
-            this.connect(ResourceRecord.reference(record), tables);
+        // plan on a connection of the plan's own
+        await using database = await this.connect(ResourceRecord.reference(record), []);
 
-        return DatabaseHandle.plan(
-            connect,
+        return await DatabaseHandle.plan(
+            database,
             desired.map((state) => state.tables.postgresql),
             record.id,
         );
     }
 
     /** Apply the reviewed plan, refusing one that changed since review. */
-    apply(
+    async apply(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
         digest: Digest,
     ): Promise<void> {
-        const connect = (tables: readonly Table[]) =>
-            this.connect(ResourceRecord.reference(record), tables);
+        // apply on a connection of the apply's own
+        await using database = await this.connect(ResourceRecord.reference(record), []);
         const states = desired.map((state) => state.tables.postgresql);
-
-        return DatabaseHandle.apply(connect, states, digest, record.id);
+        await DatabaseHandle.apply(database, states, digest, record.id);
     }
 
     /** Open the tables of the desired states, and a replica's local tables once migrated. */

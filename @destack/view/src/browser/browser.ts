@@ -209,15 +209,15 @@ export async function mount(
             );
             performance.mark(HYDRATED_MARK);
 
-            // offer the package's actions and the keyed actions on the types the view opens
+            // offer the package's actions and those the view offers
             for (const declaration of declared.actions) {
                 const action = view.action(declaration);
                 if (action !== undefined) {
                     actions.offer(action);
                 }
             }
-            for (const shortcut of view.shortcuts()) {
-                actions.offer(shortcut);
+            for (const action of view.offered()) {
+                actions.offer(action);
             }
 
             // localize the page in its person's language once its own package's catalogs arrive
@@ -266,7 +266,7 @@ export async function mount(
             // follow the device once its tabs open: its scopes, undo across them and the person's presentation
             const { tabs, ready } = await tabbing;
             setClients(tabs);
-            actions.attach({ clients: tabs, scope: context.space });
+            actions.attach({ clients: tabs, scope: context.space, person: context.user });
             const pageUndo = actions.undo();
             pageUndo.listen(stopping.signal);
             actions.handle(undo, {

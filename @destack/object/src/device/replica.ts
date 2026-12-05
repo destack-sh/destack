@@ -649,7 +649,12 @@ class Replica<
     }
 
     /** Call an object type's mutating method by name as one mutation, as recorded calls do. */
-    $call(object: ObjectType, name: string, input: JsonObject): Submission<unknown> {
+    $call(
+        object: ObjectType,
+        name: string,
+        input: JsonObject,
+        mutation = RequestId.create(this.$environment),
+    ): Submission<unknown> {
         // send an ephemeral call at once, and write a local one at once in the client's database
         if (object.storage === "ephemeral" || object.storage === "local") {
             const call = this.#recordCall(object, name, input);
@@ -663,8 +668,9 @@ class Replica<
 
         // predict only the call, on the main line for a branch's methods
         const queued = this.#queue(
-            (mutation) => mutation.call(object, name, input),
+            (context) => context.call(object, name, input),
             this.#isBranchType(object),
+            mutation,
         );
         const predicted = queued.then((entry) => entry.result.value);
         const answered = queued.then(async (entry) => {
@@ -693,7 +699,11 @@ class Replica<
         const call = present(action.call, `the call of action '${action.name}'`);
 
         return ObjectReplica.perform(this, action, values, (run) =>
-            this.#mutation(run, this.#isBranchType(call.object)),
+            this.#mutation(
+                run,
+                this.#isBranchType(call.object),
+                RequestId.create(this.$environment),
+            ),
         );
     }
 
@@ -708,17 +718,21 @@ class Replica<
     }
 
     /** Predict several calls together and queue them as one mutation. */
-    $mutation<Value>(run: (mutation: MutationContext) => Promise<Value>): Submission<Value> {
-        return this.#mutation(run, false);
+    $mutation<Value>(
+        run: (mutation: MutationContext) => Promise<Value>,
+        mutation = RequestId.create(this.$environment),
+    ): Submission<Value> {
+        return this.#mutation(run, false, mutation);
     }
 
     /** Predict several calls together, on the main line when asked, as one mutation. */
     #mutation<Value>(
         run: (mutation: MutationContext) => Promise<Value>,
         isMainLine: boolean,
+        mutation: string,
     ): Submission<Value> {
         // answer the run's result once the home settles the mutation
-        const queued = this.#queue(run, isMainLine);
+        const queued = this.#queue(run, isMainLine, mutation);
         const predicted = queued.then((entry) => entry.result.value);
         const answered = queued.then(async (entry) => {
             await this.$outcome(entry.id);
@@ -733,9 +747,10 @@ class Replica<
     #queue<Value>(
         run: (mutation: MutationContext) => Promise<Value>,
         isMainLine: boolean,
+        id: string,
     ): Promise<{ readonly id: string; readonly result: Queued<Value> }> {
-        // predict every call, as a new mutation or composed into the latest one
-        const id = RequestId.create(this.$environment);
+        // tell the undo stack's listeners, then predict every call as a new mutation or composed into the latest one
+        this.$undoStack.queue(id);
 
         return this.$prediction.add<Queued<Value>>(
             this.$database,
@@ -805,12 +820,16 @@ class Replica<
 
     /** Predict recorded calls and queue them as one mutation. */
     $submit(calls: readonly sync.Call[]): Submission<void> {
-        return this.#mutation(async (mutation) => {
-            for (const entry of calls) {
-                const { object, name } = this.$method(entry);
-                await mutation.call(object, name, entry.input);
-            }
-        }, false);
+        return this.#mutation(
+            async (mutation) => {
+                for (const entry of calls) {
+                    const { object, name } = this.$method(entry);
+                    await mutation.call(object, name, entry.input);
+                }
+            },
+            false,
+            RequestId.create(this.$environment),
+        );
     }
 
     /** Check out a branch by identifier, following its rows, or the main line if undefined. */

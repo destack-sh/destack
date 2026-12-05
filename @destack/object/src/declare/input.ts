@@ -254,14 +254,25 @@ export class ActionInput {
         }
 
         // take the nearest objects of each type, for objects places give rather than people pick
-        const { types, source } = objects;
-        const found = (types === "any" ? [] : types).flatMap((type) =>
+        const found = this.#nearest(objects.source, places);
+
+        return objects.source === "selected" && found.length > 0 ? found : found[0];
+    }
+
+    /** Read the nearest object of the input's types that places show as current. */
+    current(places: readonly Place[]): JsonValue | undefined {
+        return this.#nearest("current", places)[0];
+    }
+
+    /** Read the nearest objects of the input's types that places give from a source. */
+    #nearest(source: ActionSource, places: readonly Place[]): JsonValue[] {
+        const types = this.objects?.types ?? "any";
+
+        return (types === "any" ? [] : types).flatMap((type) =>
             new ObjectInput({ object: type, source, where: undefined, isOptional: false }).read(
                 places,
             ),
         );
-
-        return source === "selected" && found.length > 0 ? found : found[0];
     }
 
     /** List the inputs of some a person still gives: those needed, and those they may give. */

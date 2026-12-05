@@ -17,17 +17,4 @@ export type { TestProject } from "vitest/node";
 export { refusal, type Refusal } from "./refusal/index.ts";
 export { single } from "./single/index.ts";
 export { testOn, testTarget, type TestMatrix } from "./project/index.ts";
-export {
-    type Configuration,
-    type Counters,
-    Driver,
-    type DriverType,
-    driversOf,
-    type Measurement,
-    type Playthrough,
-    Recording,
-    testImages,
-    testImageStore,
-    testModule,
-    testScenario,
-} from "./scenario/index.ts";
+export { SHOW_VARIABLE, SPACE_VARIABLE } from "./config/variable.ts";

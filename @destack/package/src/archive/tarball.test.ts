@@ -1,8 +1,16 @@
+import { testHost } from "@destack/test/host";
 import { testSimulation } from "@destack/test/world";
 import { join } from "node:path";
-import type { Environment } from "@destack/environment";
+import { type Environment, Pipe } from "@destack/environment";
 import { expect, test } from "@destack/test";
 import { Tarball, TarballEntry } from "./tarball.ts";
+
+/** The gzips of the same entries the determinism test runs at once. */
+const GZIP_RUNS = 4;
+/** The modules the determinism test archives. */
+const GZIP_MODULES = 4;
+/** The lines of each module, about 50 KiB each, so the archive spans three 64 KiB chunks. */
+const GZIP_LINES = 2000;
 
 /** Read a stream's bytes. */
 async function read(stream: ReadableStream<Uint8Array>): Promise<Uint8Array<ArrayBuffer>> {
@@ -131,10 +139,42 @@ test("write deterministic tarballs", async () => {
     ]);
 });
 
+test("gzip equal entries to equal bytes", async () => {
+    // gzip the same entries of several chunks at once, on the host's gzip streams
+    const { compression } = testHost();
+    const [first, gzipped] = await Promise.all([
+        Tarball.gzip(modules(), compression),
+        Promise.all(Array.from({ length: GZIP_RUNS }, () => Tarball.gzip(modules(), compression))),
+    ]);
+
+    // read the archive back out of the first
+    const unzipped = Pipe.through(new Blob([first]).stream(), compression.decompress("gzip"));
+
+    // give every run the first's bytes, which unzip to the archive
+    expect([gzipped, await read(unzipped)]).toEqual([
+        Array.from({ length: GZIP_RUNS }, () => first),
+        await read(Tarball.stream(modules())),
+    ]);
+});
+
 /** Stream a package manifest and an empty module. */
 async function* entries(): AsyncGenerator<TarballEntry> {
     yield TarballEntry.of("package/package.json", new TextEncoder().encode('{"name":"a"}'));
     yield TarballEntry.of("package/build/index.js", new TextEncoder().encode("export {};\n"));
+}
+
+/** Stream modules of numbered lines, several archive chunks in all. */
+async function* modules(): AsyncGenerator<TarballEntry> {
+    for (let index = 0; index < GZIP_MODULES; index++) {
+        const lines = Array.from(
+            { length: GZIP_LINES },
+            (_, line) => `export const v${line} = ${line * index};`,
+        );
+        yield TarballEntry.of(
+            `package/module-${index}.js`,
+            new TextEncoder().encode(lines.join("\n")),
+        );
+    }
 }
 
 /** Stream bytes in chunks of a size. */

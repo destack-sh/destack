@@ -52,6 +52,9 @@ import type { TokenIssuer } from "@destack/access/token";
 import { InstallationError } from "@destack/installation/error";
 import { InstallationTarget, type RevisionOptions } from "./target.ts";
 
+/** The condition the plan controller reports on an installation, its controller's name. */
+const PLAN_CONDITION = "plan";
+
 /** The options a machine serves installations with. */
 export interface InstallationOptions extends RevisionOptions {
     /** The kinds of objects bindings target. */
@@ -223,7 +226,26 @@ export function implementInstallations(options: InstallationOptions) {
 
                 return stored(call);
             },
-            declare: (call) => call.update({ declarations: call.input.declarations }),
+            declare: async (call) => {
+                // record what the checkout's server declares, which reconciles the installation again
+                const { input } = call;
+                const updated = await call.update(
+                    input.outcome === "served"
+                        ? { declarations: input.declarations, failure: null }
+                        : { declarations: null, failure: input.failure },
+                );
+
+                // judge its failure as this method's reason, or clear it once the server serves
+                await call.observe(
+                    installation,
+                    updated,
+                    input.outcome === "served"
+                        ? { reason: null, message: "" }
+                        : { reason: "CheckoutFailed", message: input.failure.message },
+                );
+
+                return stored(call);
+            },
             follow: (call) => call.update({ hostImage: call.input.hostImage }),
             approve: async (call) => {
                 // accept each plan waiting as the approver reviewed them
@@ -296,7 +318,7 @@ async function stored(
 /** Plan each installation once its spec, what it follows or its space's limits change. */
 function planController(options: InstallationOptions): ObjectController<typeof installation> {
     return {
-        name: "plan",
+        name: PLAN_CONDITION,
         reads: planWatches(options.binder.targets()),
         // report on no installation, as its deploy records it synced once its revision applies
         // NOTE #Cleanup: an empty report only turns off the default one on the planned rows
@@ -341,8 +363,8 @@ async function planOne(
         );
         await InstallationController.observe(target, reconciliation, (left) => ({
             fields: { plannedGeneration: target.generation },
-            // clear a failed plan of this generation, never a deploy's failure after its plan
-            ...(Installation.isPlanned(left) || installation.progress(left) !== "failed"
+            // clear the plan's own failure
+            ...((left.conditions[PLAN_CONDITION]?.reason ?? null) === null
                 ? {}
                 : { reason: null, message: "" }),
         }));

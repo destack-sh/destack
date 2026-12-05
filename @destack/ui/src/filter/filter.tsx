@@ -83,6 +83,21 @@ const LISTED = 2;
 
 /** The styles of a filter and its parts. */
 const styles = style.create({
+    // the conditions in a row under a list's header, ruled off from the list
+    bar: {
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        columnGap: space[2],
+        paddingBlock: space[1],
+        paddingInline: space[3],
+        borderBlockEndWidth: stroke.border,
+        borderBlockEndStyle: "solid",
+        borderBlockEndColor: color.border,
+    },
+    root: {
+        minWidth: 0,
+    },
     filter: {
         display: "flex",
         flexWrap: "wrap",
@@ -209,6 +224,8 @@ export function Filter(properties: FilterProperties): JSX.Element {
         "onValueChange",
         "children",
     );
+    // lay the usual parts out in a row, and leave the layout of composed ones to the caller
+    const isComposed = () => properties.children !== undefined;
     handleOnPage(clearFilter, {
         isEnabled: () => control.root().items.length > 0,
         run: () => control.clear(),
@@ -216,20 +233,26 @@ export function Filter(properties: FilterProperties): JSX.Element {
 
     return (
         <FilterContext value={control}>
-            {renderElement("div", "filter", rest, styles.filter, {
-                role: "group" as const,
-                "aria-label": locale.render(t.context("title")`Filter`),
-                get children() {
-                    return contentOr(properties, () => (
-                        <>
-                            <FilterList />
-                            <FilterAdd />
-                            <FilterMatch />
-                            <FilterClear />
-                        </>
-                    ));
+            {renderElement(
+                "div",
+                "filter",
+                rest,
+                () => (isComposed() ? styles.root : styles.filter),
+                {
+                    role: "group" as const,
+                    "aria-label": locale.render(t.context("title")`Filter`),
+                    get children() {
+                        return contentOr(properties, () => (
+                            <>
+                                <FilterList />
+                                <FilterAdd />
+                                <FilterMatch />
+                                <FilterClear />
+                            </>
+                        ));
+                    },
                 },
-            })}
+            )}
         </FilterContext>
     );
 }
@@ -439,21 +462,27 @@ export function FilterOperator(properties: ButtonProperties): JSX.Element {
     );
 }
 
-/** The properties of a condition's value. */
-export type FilterValueProperties = ButtonProperties & {
-    /** Write what the condition compares with, in words by default. */
-    readonly words?: (values: readonly JsonValue[]) => JSX.Element;
-    /** Render what a person gives it by, by the field's kind by default. */
-    readonly editor?: (rule: Accessor<FilterRule>) => JSX.Element;
-};
+/** The condition around a value's parts, null outside one. */
+const ValueContext = createContext<Accessor<FilterRule> | null>(null);
 
-/** Render what the nearest condition compares with, which a popover changes. */
-export function FilterValue(properties: FilterValueProperties): JSX.Element {
-    // write what it compares with
+/** Read the condition around a value's part. */
+export function useFilterValue(): Accessor<FilterRule> {
+    const rule = useContext(ValueContext);
+    if (rule === null) {
+        throw new TypeError("a filter value part needs a filter value around it");
+    }
+
+    return rule;
+}
+
+/** Render what the nearest condition compares with, its trigger and editor by default. */
+export function FilterValue(properties: {
+    /** The parts: the trigger and the popover's content. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    // read the condition, where it compares with something
     const control = useFilter();
-    const locale = useLocale();
     const item = useFilterItem();
-    const rest = omit(properties, "words", "editor", "xstyle");
     const rule = (): FilterRule | undefined => {
         const found = ruleOf(item());
 
@@ -461,46 +490,102 @@ export function FilterValue(properties: FilterValueProperties): JSX.Element {
             ? found
             : undefined;
     };
-    const name = createMemo(() => rule()?.field ?? "");
-    const choices = createMemo(() => control.choices(name(), locale));
 
     // find the objects its values name, which a search has not listed
     createEffect(
-        () => ({ field: name(), values: rule()?.values }),
+        () => ({ field: rule()?.field ?? "", values: rule()?.values }),
         ({ field, values }) => (values === undefined ? undefined : control.resolve(field, values)),
     );
 
     return (
         <Show when={rule()}>
             {(each) => (
-                <Popover>
-                    <PopoverTrigger
-                        render={(attributes) => (
-                            <Button
-                                {...attributes}
-                                variant="secondary"
-                                size="sm"
-                                {...rest}
-                                xstyle={[styles.value, properties.xstyle]}
-                            />
-                        )}
-                        data-slot="filter-value"
-                        data-rule={each().id}
-                    >
-                        <For each={listed(each(), choices())}>
-                            {(choice) => <ChoiceIcon choice={choice} />}
-                        </For>
-                        <span {...style.attrs(styles.words)}>
-                            {properties.words?.(each().values) ??
-                                wordsOf(each(), choices(), control, locale)}
-                        </span>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" xstyle={styles.menu}>
-                        {properties.editor?.(each) ?? <FilterEditor rule={each()} />}
-                    </PopoverContent>
-                </Popover>
+                <ValueContext value={each}>
+                    <Popover>
+                        {contentOr(properties, () => (
+                            <>
+                                <FilterValueTrigger />
+                                <FilterValueContent />
+                            </>
+                        ))}
+                    </Popover>
+                </ValueContext>
             )}
         </Show>
+    );
+}
+
+/** Render the button that opens a value's editor, its icons and words by default. */
+export function FilterValueTrigger(properties: ButtonProperties): JSX.Element {
+    const rule = useFilterValue();
+    const rest = omit(properties, "xstyle", "children");
+
+    return (
+        <PopoverTrigger
+            render={(attributes) => (
+                <Button
+                    {...attributes}
+                    variant="secondary"
+                    size="sm"
+                    {...rest}
+                    xstyle={[styles.value, properties.xstyle]}
+                />
+            )}
+            data-slot="filter-value"
+            data-rule={rule().id}
+        >
+            {contentOr(properties, () => (
+                <>
+                    <FilterValueIcons />
+                    <FilterValueWords />
+                </>
+            ))}
+        </PopoverTrigger>
+    );
+}
+
+/** Render the icons of the objects and options a value names. */
+export function FilterValueIcons(): JSX.Element {
+    // read the choices of the value's field
+    const control = useFilter();
+    const locale = useLocale();
+    const rule = useFilterValue();
+
+    return (
+        <For each={listed(rule(), control.choices(rule().field, locale))}>
+            {(choice) => <ChoiceIcon choice={choice} />}
+        </For>
+    );
+}
+
+/** Render what a value compares with, in words by default, cut short where it runs long. */
+export function FilterValueWords(
+    properties: Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> & ElementProperties,
+): JSX.Element {
+    // write the value with the choices of its field
+    const control = useFilter();
+    const locale = useLocale();
+    const rule = useFilterValue();
+
+    return renderElement("span", "filter-value-words", properties, styles.words, {
+        get children() {
+            return contentOr(properties, () =>
+                wordsOf(rule(), control.choices(rule().field, locale), control, locale),
+            );
+        },
+    });
+}
+
+/** Render the popover that changes a value, the editor by the field's kind by default. */
+export function FilterValueContent(properties: { readonly children?: JSX.Element }): JSX.Element {
+    const rule = useFilterValue();
+
+    return (
+        <PopoverContent align="start" xstyle={styles.menu}>
+            {contentOr(properties, () => (
+                <FilterEditor rule={rule()} />
+            ))}
+        </PopoverContent>
     );
 }
 
@@ -518,7 +603,10 @@ export function FilterEditor(properties: {
     const name = createMemo(() => properties.rule.field);
     const title = (): string | undefined => field()?.input.title(locale);
     const spans = createMemo(() =>
-        TIME_SPANS.map((span) => ({ value: span.name, title: locale.render(span.title) })),
+        TIME_SPANS.map((span) => ({
+            value: span.name,
+            title: locale.render(span.title),
+        })),
     );
 
     // find the objects of an object filter as it opens, before the person types
@@ -896,6 +984,17 @@ export function FilterSummary(properties: FilterElementProperties): JSX.Element 
             </Popover>
             <FilterRemove />
         </ButtonGroup>
+    );
+}
+
+/** Render the conditions in a row under a header, nothing without any. */
+export function FilterBar(properties: FilterElementProperties): JSX.Element {
+    const control = useFilter();
+
+    return (
+        <Show when={control.root().items.length > 0}>
+            {renderElement("div", "filter-bar", properties, styles.bar)}
+        </Show>
     );
 }
 

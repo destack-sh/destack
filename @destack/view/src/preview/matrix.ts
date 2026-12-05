@@ -193,17 +193,16 @@ export class Matrix<Of = unknown> {
                 }
                 // render the point in the page once the cell is in it, as a dialog opens only there
                 else {
-                    this.#disposals.push(
-                        renderScenario(
-                            body,
-                            {
-                                ...frame,
-                                layout: "padded",
-                                properties: values,
-                            },
-                            this.#environment,
-                        ),
+                    const rendered = renderScenario(
+                        body,
+                        {
+                            ...frame,
+                            layout: "padded",
+                            properties: values,
+                        },
+                        this.#environment,
                     );
+                    this.#disposals.push(() => rendered[Symbol.dispose]());
                 }
 
                 // draw every cell in a frame sized to the overlay once one opens over the page

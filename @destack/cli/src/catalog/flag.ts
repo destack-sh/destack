@@ -326,7 +326,8 @@ export class FlagSet {
     /** Read a method's flags, one per scalar input path, leaving out the fields the call routes. */
     static input(type: ObjectType, method: string): FlagSet {
         // require the method and an object input
-        const input = type.describeMethods()[method]?.input;
+        const isCallable = type.callable().some(([name]) => name === method);
+        const input = isCallable ? type.describeMethod(method).input : undefined;
         if (input === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
@@ -375,7 +376,8 @@ export class FlagSet {
     static rows(type: ObjectType): FlagSet {
         // require a list method answering a page of object rows
         const plural = Casing.kebab(type.plural);
-        const list = Object.values(type.describeMethods()).find((each) => each.kind === "list");
+        const [name] = type.callable().find(([, method]) => method.kind === "list") ?? [];
+        const list = name === undefined ? undefined : type.describeMethod(name);
         const items =
             list === undefined ? undefined : FlagSet.#properties([list.output])?.["items"];
         const rows = items?.map((each) => ValueSchema.parse(each).items);

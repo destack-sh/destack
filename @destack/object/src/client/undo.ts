@@ -105,6 +105,8 @@ export class UndoStack {
     #toggling: Promise<unknown> = Promise.resolve();
     /** The entry whose group the next mutation may join, absent once closed. */
     #open: string | undefined = undefined;
+    /** The listeners told of each mutation the client queues. */
+    readonly #listeners = new Set<(mutation: string) => void>();
 
     /** Create a client's undo and redo stacks. */
     constructor(client: UndoClient) {
@@ -119,6 +121,20 @@ export class UndoStack {
     /** Redo the client's latest undone group, predicting false when none is left. */
     redo(): Submission<boolean> {
         return this.#toggle("undone", "done");
+    }
+
+    /** Tell a listener of each mutation the client queues, as it queues it, until it stops. */
+    listen(listener: (mutation: string) => void): () => void {
+        this.#listeners.add(listener);
+
+        return () => void this.#listeners.delete(listener);
+    }
+
+    /** Tell the listeners of a mutation the client queues, whose identifier names its group. */
+    queue(mutation: string): void {
+        for (const listener of this.#listeners) {
+            listener(mutation);
+        }
     }
 
     /** Close the open group, so the next mutation starts a new one. */

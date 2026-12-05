@@ -516,6 +516,8 @@ export interface TabsAttributes extends Omit<
     readonly onClose?: (value: string) => void;
     /** Whether focusing a tab selects it or Enter and Space do, automatic by default. */
     readonly activationMode?: TabsActivationMode;
+    /** The state the parts share, one of the root's own from these properties by default. */
+    readonly control?: TabsControl;
     /** The StyleX styles applied after the root's styles. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
@@ -558,8 +560,9 @@ export const Tabs = defineComponent({
             "idPrefix",
             "orientation",
             "activationMode",
+            "control",
         );
-        const control = new TabsControl(tabs);
+        const control = untrack(() => properties.control) ?? new TabsControl(tabs);
 
         return (
             <TabsContext value={control}>
@@ -567,15 +570,15 @@ export const Tabs = defineComponent({
                     "div",
                     "tabs",
                     rest,
-                    () => [styles.tabs, orientations[tabs.orientation]],
+                    () => [styles.tabs, orientations[control.properties.orientation]],
                     {
                         get "data-orientation"() {
-                            return tabs.orientation;
+                            return control.properties.orientation;
                         },
                         ref: TabsControl.handlers(
                             () => control,
                             () => locale.direction,
-                            (value) => properties.reference?.(value),
+                            (value) => control.properties.reference?.(value),
                         ),
                     },
                 )}

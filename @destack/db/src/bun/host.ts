@@ -1,7 +1,9 @@
 import { type Environment, FileSystemError } from "@destack/environment";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import type {} from "@destack/package/import-meta";
 import type { Digest } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import { Plan, ResourceRecord } from "@destack/resource";
 import { openBunSqlite } from "./sqlite.ts";
 import type { DatabaseKind, DatabaseSchema } from "../declare/database.ts";
@@ -53,12 +55,24 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
     }
 
     /** Create an empty database file unless it exists, with its folder. */
-    async create(reference: string): Promise<void> {
-        // make the folder, then open the file once, which creates it
+    create(reference: string): Promise<void> {
+        // create it in its span
+        return TelemetryScope.of(import.meta.destack.package, this.environment.telemetry).span(
+            "destack.database.create",
+            {},
+            () => this.#create(reference),
+        );
+    }
+
+    /** Make a database's folder and its file, empty unless it exists, which SQLite reads as new. */
+    async #create(reference: string): Promise<void> {
+        // make the folder, then the file without a connection, which its first connection sets up
         const file = fileURLToPath(this.resolve(reference));
         await this.environment.files.mkdir(dirname(file), { recursive: true });
-        const connection = await this.connect(reference, []);
-        await connection.close();
+        await using _created = await this.environment.files.open(file, {
+            write: true,
+            create: true,
+        });
     }
 
     /** Connect to a database's file at its resolved reference, with a schema or some tables. */
@@ -120,29 +134,30 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
     }
 
     /** Diff the applied state against the desired states. */
-    plan(
+    async plan(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
     ): Promise<Plan> {
-        const connect = (tables: readonly Table[]) => this.#open(record, tables);
+        // plan on a connection of the plan's own
+        await using database = await this.#open(record, []);
 
-        return DatabaseHandle.plan(
-            connect,
+        return await DatabaseHandle.plan(
+            database,
             desired.map((state) => state.tables.sqlite),
             record.id,
         );
     }
 
     /** Apply the reviewed plan, refusing one that changed since review. */
-    apply(
+    async apply(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
         digest: Digest,
     ): Promise<void> {
-        const connect = (tables: readonly Table[]) => this.#open(record, tables);
+        // apply on a connection of the apply's own
+        await using database = await this.#open(record, []);
         const states = desired.map((state) => state.tables.sqlite);
-
-        return DatabaseHandle.apply(connect, states, digest, record.id);
+        await DatabaseHandle.apply(database, states, digest, record.id);
     }
 
     /** Open the tables of the desired states, and a replica's local tables once migrated. */

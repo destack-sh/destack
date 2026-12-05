@@ -137,7 +137,7 @@ export function ActionMenu(): JSX.Element {
     let content: HTMLElement | undefined;
     const open = (target: Element, point: Point): boolean => {
         // leave the browser's menu where no action acts on anything but the page
-        if (actions.subjectAt(target)?.part === undefined) {
+        if (actions.targetAt(target)?.part === undefined) {
             return false;
         }
         const element = focusableAround(target, target.ownerDocument.documentElement);

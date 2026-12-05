@@ -13,11 +13,14 @@ import type { PackageId } from "@destack/package";
 import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "../declare/context.ts";
 import type { JSX } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
-import { Globals, Observation, Step } from "../scenario/index.ts";
+import { type ActionStep, Globals, Observation, Step } from "../scenario/index.ts";
+import { palette } from "../page/action.ts";
 import { Keyboard } from "./keyboard.ts";
+import { type Action } from "@destack/object";
+import { Shortcut } from "@destack/locale";
 import { SCREEN, Screen } from "./screen.ts";
 import { Pointer } from "./pointer.ts";
-import { renderScenario } from "./frame.ts";
+import { type Frame, renderScenario } from "./frame.ts";
 import type { PageDeclarations } from "../page/view.ts";
 import { Matrix } from "./matrix.ts";
 import { type CheckResult, PreviewRequest, MatrixAxes, PreviewEvent } from "../page/message.ts";
@@ -27,6 +30,9 @@ export const LOG_PARAMETER = "log";
 
 /** The global a page exposes its stage as. */
 export const STAGE = "destackStage";
+
+/** How a page runs actions: by key, by control, through the palette, or as a call. */
+export type ActionMode = NonNullable<Globals["action"]>;
 
 /** A scenario's declaration as a page renders it, with the properties a set step changes. */
 interface Rendered {
@@ -48,20 +54,28 @@ export class Stage {
     readonly #pointer: Pointer;
     /** The keyboard the steps type with. */
     readonly #keyboard: Keyboard;
+    /** The frame the declaration renders in, with its page's actions. */
+    readonly #frame: Frame;
+    /** How action steps run. */
+    readonly #mode: ActionMode;
 
     /** Create a stage of a rendered declaration. */
     private constructor(
         container: HTMLElement,
         rendered: Rendered,
         mounted: DisposableStack,
+        frame: Frame,
+        mode: ActionMode,
         pointer: Pointer,
         tasks: ReadonlySet<Promise<unknown>>,
         scheduler: Scheduler,
         clock: Clock,
     ) {
-        // store the declaration, its unmounting, the pointer and the keyboard
+        // store the declaration, its unmounting and frame, the pointer and the keyboard
         this.#rendered = rendered;
         this.#mounted = mounted;
+        this.#frame = frame;
+        this.#mode = mode;
         this.#pointer = pointer;
         this.#keyboard = new Keyboard(container.ownerDocument);
 
@@ -141,7 +155,7 @@ export class Stage {
             page.globals === undefined && own === undefined
                 ? undefined
                 : { ...page.globals, ...own };
-        mounted.defer(
+        const frame = mounted.use(
             renderScenario(
                 element,
                 {
@@ -164,6 +178,8 @@ export class Stage {
             container,
             rendered,
             mounted,
+            frame,
+            globals?.action ?? "control",
             new Pointer(globals?.pointer ?? "mouse"),
             tasks,
             environment.scheduler,
@@ -321,6 +337,14 @@ export class Stage {
         } else if ("fill" in step) {
             this.#keyboard.fill(await this.screen.reach(step.fill), step.value);
         }
+        // run an action as a call, or take the input that runs it
+        else if ("run" in step && this.#mode === "call") {
+            await this.run(step);
+        } else if ("run" in step) {
+            for (const each of await this.steps(step)) {
+                await this.act(each, wait);
+            }
+        }
         // change the declaration's properties
         else if ("set" in step) {
             this.set(step.set);
@@ -338,6 +362,89 @@ export class Stage {
             throw new TypeError(`a page takes no '${Object.keys(step).join(", ")}' step`);
         }
         flush();
+    }
+
+    /** Run a run step's action as a call, at its target. */
+    async run(step: ActionStep): Promise<void> {
+        const { action, element } = await this.#find(step);
+        this.#frame.actions.start(action, element);
+    }
+
+    /** List the input steps that run an action: its key, its control or the palette. */
+    async steps(step: ActionStep): Promise<Step[]> {
+        // read the action, and the platform its keys are pressed on
+        const { action } = await this.#find(step);
+        const isCommand = Shortcut.isCommand(navigator.userAgent);
+        const at = step.target === undefined ? {} : { target: step.target };
+
+        // press each stroke of its key at the target
+        if (this.#mode === "key") {
+            return this.#presses(action, isCommand).map((press, index) =>
+                index === 0 ? { ...press, ...at } : press,
+            );
+        }
+        // click its control, within the target
+        else if (this.#mode === "control") {
+            const control = { css: `[data-action="${CSS.escape(action.name)}"]` };
+
+            return [
+                {
+                    click:
+                        step.target === undefined ? control : { ...control, within: step.target },
+                },
+            ];
+        }
+        // open the palette at the target, type the action's title, and run the first found
+        else if (this.#mode === "palette") {
+            const [opening, ...rest] = this.#presses(palette, isCommand);
+            const title = this.#frame.localization.render(action.title);
+
+            return [
+                ...(opening === undefined ? [] : [{ ...opening, ...at }]),
+                ...rest,
+                { fill: { css: "[data-slot=command-input]" }, value: title },
+                { press: "Enter" },
+            ];
+        }
+        // refuse a call, which takes no input
+        else {
+            throw new TypeError(`a call of action '${step.run}' takes no input steps`);
+        }
+    }
+
+    /** Find the one action of a run step's name at its target. */
+    async #find(
+        step: ActionStep,
+    ): Promise<{ readonly action: Action; readonly element: Element | null }> {
+        // read the element it runs at
+        const element =
+            step.target === undefined
+                ? this.screen.container.ownerDocument.activeElement
+                : await this.screen.reach(step.target);
+
+        // take the one action of the name the page runs there
+        const found = this.#frame.actions.actions(element).filter(({ name }) => name === step.run);
+        const [action, ...others] = found;
+        if (action === undefined || others.length > 0) {
+            throw new TypeError(
+                `the page runs '${String(found.length)}' actions '${step.run}' there`,
+            );
+        }
+
+        return { action, element };
+    }
+
+    /** List the key presses of an action's first keybinding, one per stroke. */
+    #presses(action: Action, isCommand: boolean): Extract<Step, { readonly press: string }>[] {
+        // take the first keybinding the page binds the action to
+        const [shortcut] = this.#frame.actions.keybindings(action, isCommand);
+        if (shortcut === undefined) {
+            throw new TypeError(`the page binds no key to action '${action.name}'`);
+        }
+
+        return Shortcut.strokes(shortcut).map((stroke) => ({
+            press: Keyboard.text(Shortcut.press(stroke, isCommand)),
+        }));
     }
 
     /** Unmount the declaration. */

@@ -23,6 +23,7 @@ import {
     CommandInput,
     CommandItem,
     CommandList,
+    CommandGroupLabel,
 } from "../command/index.ts";
 import { Icon } from "../icon/index.ts";
 import { InputGroup, InputGroupAddon } from "../input-group/index.ts";
@@ -85,9 +86,10 @@ export function FontFamilyInput(properties: InputProperties<Bindable<FontFamily>
                     label={properties["aria-label"]}
                     disabled={properties.disabled}
                     value={families() ?? START_FAMILY}
-                    end={bind}
                     onValueChange={properties.onValueChange}
-                />
+                >
+                    <InputGroupAddon align="inline-end">{bind}</InputGroupAddon>
+                </FontPicker>
             )}
         </TokenBinding>
     );
@@ -101,8 +103,8 @@ export function FontPicker(properties: {
     readonly disabled: boolean | undefined;
     /** The fonts, the first one first. */
     readonly value: FontFamily;
-    /** What follows the name inside the field, such as a button to bind a token. */
-    readonly end?: JSX.Element;
+    /** The addons inside the field, such as a button to bind a token. */
+    readonly children?: JSX.Element;
     /** Handle another font being picked. */
     readonly onValueChange: (value: FontFamily) => void;
 }): JSX.Element {
@@ -179,7 +181,10 @@ export function FontPicker(properties: {
                             </CommandEmpty>
                             <For each={groups()}>
                                 {(group) => (
-                                    <CommandGroup heading={locale.render(group.title)}>
+                                    <CommandGroup>
+                                        <CommandGroupLabel>
+                                            {locale.render(group.title)}
+                                        </CommandGroupLabel>
                                         <For each={group.typefaces}>
                                             {(typeface) => (
                                                 <CommandItem
@@ -223,9 +228,7 @@ export function FontPicker(properties: {
                     </Command>
                 </PopoverContent>
             </Popover>
-            <Show when={properties.end}>
-                {(end) => <InputGroupAddon align="inline-end">{end()}</InputGroupAddon>}
-            </Show>
+            {properties.children}
         </InputGroup>
     );
 }

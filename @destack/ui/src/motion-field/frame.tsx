@@ -1,4 +1,11 @@
-import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+    PopoverHeader,
+    PopoverTitle,
+    PopoverClose,
+} from "../popover/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Button } from "../button/index.ts";
 import plusIcon from "@destack/icon/phosphor/plus";
@@ -12,7 +19,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
-import { ValueSet, valueStyles } from "../value-field/group.tsx";
+import { ValueSet, ValueSetActions, valueStyles } from "../value-field/group.tsx";
 import { ValueField } from "../value-field/value-field.tsx";
 import { MotionValueInput } from "./value.tsx";
 import { TransitionInput } from "../value-field/transition.tsx";
@@ -51,17 +58,15 @@ export function FrameField(properties: {
         ]);
 
     return (
-        <ValueSet
-            label={properties.label}
-            actions={
+        <ValueSet label={properties.label}>
+            <ValueSetActions>
                 <PropertyMenu
                     label={locale.render(t.context("action")`Add value`)}
                     properties={free()}
                     disabled={properties.disabled}
                     onSelect={add}
                 />
-            }
-        >
+            </ValueSetActions>
             {/* One field per value */}
             <For each={values()}>
                 {(each, index) => (
@@ -171,12 +176,11 @@ export function FramePopover(properties: {
                     </Button>
                 )}
             />
-            <PopoverContent
-                title={properties.label}
-                side="left"
-                align="start"
-                xstyle={styles.picker}
-            >
+            <PopoverContent side="left" align="start" xstyle={styles.picker}>
+                <PopoverHeader>
+                    <PopoverTitle>{properties.label}</PopoverTitle>
+                    <PopoverClose />
+                </PopoverHeader>
                 <FrameField
                     label={properties.label}
                     value={properties.value}

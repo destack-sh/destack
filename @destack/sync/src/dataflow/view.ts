@@ -268,22 +268,31 @@ export class View {
         }
     }
 
-    /** Measure an aggregate node's visible groups among a condition's rows, in one grouped read. */
+    /** Measure an aggregate node's visible groups among a condition's rows, deciding each. */
     async measure(
         node: Node,
         within: Condition,
         audience: Audience,
         reading: TallyReading,
+        run: Run,
     ): Promise<{ readonly sequence: number; readonly tallies: Tally[] }> {
-        // select exactly the rows and related rows the audience shows
+        // select the candidates and their related rows exactly as the audience shows them
+        const candidates = await audience.candidates(node.table, node.permission);
         const matching = await View.#readable(node, audience);
-        const readable = await audience.readable(node.table, node.permission);
         const selection = Predicate.render(
             node.resolve({ AND: [node.condition(), within] }),
             node.bind(matching),
         );
 
-        return Tally.measure(this.database, node, and(selection, readable), reading, matching);
+        // count exact candidates in one grouped read, else decide each as of the run like its changes
+        return Tally.measure(
+            this.database,
+            node,
+            and(selection, candidates.where),
+            reading,
+            matching,
+            candidates.isExact ? undefined : View.#decide(node, run),
+        );
     }
 
     /** Read a node's rows before and after their related rows changed between two sequences. */
@@ -468,17 +477,17 @@ export class View {
             orderBy: node.orderBy,
             namespace: node.namespace(matching),
             limit: count,
-            visible: {
-                candidates,
-                decide: async (rows) => {
-                    const seen = new Set(await run.seen(node.table, rows, node.permission));
-
-                    return new Set(
-                        rows.flatMap((row, position) => (seen.has(row) ? [position] : [])),
-                    );
-                },
-            },
+            visible: { candidates: candidates.where, decide: View.#decide(node, run) },
             ...(relations === undefined ? {} : { relations }),
+        };
+    }
+
+    /** Decide a node's rows as of a run, answering the positions of the visible ones. */
+    static #decide(node: Node, run: Run): (rows: readonly Row[]) => Promise<ReadonlySet<number>> {
+        return async (rows) => {
+            const seen = new Set(await run.seen(node.table, rows, node.permission));
+
+            return new Set(rows.flatMap((row, position) => (seen.has(row) ? [position] : [])));
         };
     }
 

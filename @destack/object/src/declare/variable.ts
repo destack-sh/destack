@@ -204,6 +204,13 @@ export class ObjectStart<Object extends ObjectType = ObjectType> implements Plac
         return `creating:${this.object.package.id}/${this.object.name}`;
     }
 
+    /** Find how near the nearest place giving it is, absent where none does. */
+    nearest(places: readonly Place[]): number | undefined {
+        const index = places.findIndex((place) => place.get(this.key) !== undefined);
+
+        return index === -1 ? undefined : index;
+    }
+
     /** Read what some places give together, the nearest over the rest. */
     read(places: readonly Place[]): JsonObject {
         const given = places.toReversed().flatMap((place) => place.get(this.key) ?? []);

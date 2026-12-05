@@ -90,6 +90,38 @@ Collections give their rows to actions by `reference(key)`.
 
 Parts, triggers, controlled state and delays follow Base UI, verbs follow React Aria, and layouts follow Every Layout.
 
+Components draw one line between properties and children:
+
+- Properties carry values, state, variants and callbacks, such as `value`, `open`, `size` and `onValueChange`.
+- Children carry content, as parts, such as `<PopoverTitle>`, and never a property such as `title={…}`.
+- A part with standard children, such as `PopoverClose`'s icon, draws them where its caller gives none.
+- A component that draws its items itself takes a render function for each, such as `GridList` rows and `DataTable` cells.
+- Such a component takes a `fallback` for no items, as Solid's `For` does, and a component of parts takes an `*Empty` part.
+- `render` swaps a part's element, and never adds content.
+- A block, such as `ScrollArea`, composes exported parts, and takes no property its parts lack.
+
+`destack/no-content-properties` refuses a component's property typed `JSX.Element`.
+
+Parts take their names from one vocabulary:
+
+| Suffix  | What it is                                 | Example                           |
+| ------- | ------------------------------------------ | --------------------------------- |
+| Root    | the element a block's parts share          | `ScrollAreaRoot`                  |
+| Control | the headless state the parts share         | `GridListControl`                 |
+| Header  | the top of a region                        | `DialogHeader`                    |
+| Title   | the name of a region                       | `PopoverTitle`                    |
+| Group   | a subset of items under a label            | `DropdownMenuGroup`               |
+| Label   | the name of a group or a field             | `DropdownMenuLabel`, `FieldLabel` |
+| Item    | one of the items                           | `MenuItem`                        |
+| Trigger | what opens a popup                         | `PopoverTrigger`                  |
+| Content | what a trigger opens, or a region's middle | `PopoverContent`, `CardContent`   |
+| Input   | the element a person types into            | `NumberFieldInput`                |
+| Bar     | a strip of controls                        | `ActionBar`, `FilterBar`          |
+| Empty   | what shows without items                   | `GridListEmpty`                   |
+| Loading | what shows while items load                | `ListBoxLoading`                  |
+
+The example uses Base UI's delays, controlled state and render.
+
 ```tsx
 import { Button } from "@destack/ui/button";
 import { Dialog, DialogTrigger } from "@destack/ui/dialog";
@@ -316,16 +348,19 @@ export function Steps() {
 
 ### Show a long list
 
-Give `VirtualList` every item and a function that renders one.
+Give `VirtualListItems` every item and a function that renders one, inside the `VirtualList` that scrolls them.
+Put a `VirtualListLoader` at the edge the list loads more at.
 
 ```tsx
-import { VirtualList } from "@destack/ui/virtual-list";
+import { VirtualList, VirtualListItems } from "@destack/ui/virtual-list";
 
 /** Show a log's lines, only the ones in view in the document. */
 export function Log(properties: { readonly lines: readonly string[] }) {
     return (
-        <VirtualList each={properties.lines} estimateSize={() => 32} style={{ height: "20rem" }}>
-            {(line) => <div>{line}</div>}
+        <VirtualList style={{ height: "20rem" }}>
+            <VirtualListItems each={properties.lines} estimateSize={() => 32}>
+                {(line) => <div>{line}</div>}
+            </VirtualListItems>
         </VirtualList>
     );
 }
@@ -525,10 +560,12 @@ A `Timeline` draws its items without children, and each part's children replace 
 ```tsx
 import {
     Timeline,
+    TimelineAxis,
     TimelineBar,
     TimelineBarCard,
     TimelineBarList,
     TimelineBody,
+    TimelineCorner,
     TimelineGrid,
     TimelineHeader,
     type TimelineItem,
@@ -557,7 +594,10 @@ export function Trace(properties: {
 }) {
     return (
         <Timeline items={properties.spans} axis="offset">
-            <TimelineHeader corner="Span" />
+            <TimelineHeader>
+                <TimelineCorner>Span</TimelineCorner>
+                <TimelineAxis />
+            </TimelineHeader>
             <TimelineBody>
                 <TimelineGrid />
                 <TimelineRowList>

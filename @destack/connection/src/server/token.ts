@@ -14,6 +14,7 @@ import {
 } from "@destack/object/client";
 import {
     Egress,
+    Observation,
     PackageMount,
     type MethodContext,
     type ResultsOf,
@@ -43,6 +44,7 @@ import {
     type ConnectionProtocolKind,
     connection,
     DISCONNECTED,
+    REFRESH_CONDITION,
 } from "../object/connection.ts";
 import { Assertion } from "../oauth/assertion.ts";
 import { SecretReading } from "@destack/resource";
@@ -379,12 +381,8 @@ export class ConnectionCredential {
         const isDisconnected = Connection.authorized(current) === "Disconnected";
         const judged = isDisconnected ? DISCONNECTED : authorized;
         await runner.mutate(runner.self, [
-            connection.call("observe", {
-                ...connection.target(current),
-                observedGeneration: current.generation,
-                ...judged,
-                fields,
-            }),
+            // judge as the refresh controller, which owns the connection's authorization
+            Observation.call(connection, current, { ...judged, fields }, REFRESH_CONDITION),
         ]);
     }
 

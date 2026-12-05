@@ -17,6 +17,7 @@ import {
     TimelineBody,
     TimelineTrack,
     TimelineGrid,
+    TimelineCorner,
     TimelineHeader,
     type TimelineItem,
     type TimelineRowMove,
@@ -96,7 +97,8 @@ export const timelineTrace = defineScenario({
 
         return (
             <Timeline {...properties} ref={setElement} items={TRACE}>
-                <TimelineHeader corner="Step">
+                <TimelineHeader>
+                    <TimelineCorner>Step</TimelineCorner>
                     <Show when={isWide()}>
                         <TimelineColumn width="4rem" xstyle={styles.figure}>
                             Time
@@ -395,7 +397,8 @@ export const timelinePlan = defineScenario({
                         <TimelineToday />
                         <TimelineZoom />
                     </TimelineToolbar>
-                    <TimelineHeader corner="Task">
+                    <TimelineHeader>
+                        <TimelineCorner>Task</TimelineCorner>
                         <TimelineColumn width="4rem">Done</TimelineColumn>
                         <TimelineAxis />
                     </TimelineHeader>
@@ -551,7 +554,10 @@ export const timelineTeam = defineScenario({
                     )
                 }
             >
-                <TimelineHeader corner="Person" />
+                <TimelineHeader>
+                    <TimelineCorner>Person</TimelineCorner>
+                    <TimelineAxis />
+                </TimelineHeader>
                 <TimelineBody>
                     <TimelineGrid />
                     <TimelineNow />

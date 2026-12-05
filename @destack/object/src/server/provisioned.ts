@@ -17,7 +17,13 @@ import type { ObjectController, ObjectReconciliation } from "../object/controlle
 import { AWAITING_APPROVAL, Observation } from "../object/status.ts";
 import type { ObjectType } from "../object/object.ts";
 import { CONSUMER } from "../trait/bindable.ts";
-import { RECREATING, type ResourceType, type Resource } from "../trait/provisioned.ts";
+import {
+    PROVISION_CONDITION,
+    Provisioned,
+    RECREATING,
+    type ResourceType,
+    type Resource,
+} from "../trait/provisioned.ts";
 import type { MethodContext } from "../method/context.ts";
 import type { Kind, Provisioning } from "@destack/package";
 
@@ -56,7 +62,7 @@ export type ResourceApply = (
 /** What one pass over a resource reads and writes through, a controller's or a method call's. */
 type ResourcePass = Pick<
     ObjectReconciliation<ResourceType<"space">>,
-    "store" | "database" | "now" | "observe" | "mutate"
+    "store" | "database" | "now" | "mutate"
 >;
 
 /** The control loop of one kind's provisioned objects through a process's providers. */
@@ -131,7 +137,6 @@ export class ResourceController {
             store,
             database: store.database,
             now: call.now,
-            observe: (type, record, report) => call.observe(type, record, report),
             mutate: (calls) => call.mutate(store.as(object), calls),
         };
 
@@ -220,7 +225,7 @@ export class ResourceController {
             return "waiting";
         }
         // provision a resource whose specification changed and apply its desired states
-        else if (row.observedGeneration < row.generation || row.reference === null) {
+        else if (!Provisioned.isObserved(row) || row.reference === null) {
             const provisioned = await ResourceController.#provision(
                 object,
                 row,
@@ -299,8 +304,7 @@ export class ResourceController {
             row.appliedStates,
             reconciliation.store.environment.crypto,
         );
-        const isJudged = row.observedGeneration === row.generation && row.reason === null;
-        if (appliedDigest === stateDigest && isJudged) {
+        if (appliedDigest === stateDigest && Provisioned.isJudged(row)) {
             return;
         }
 
@@ -537,8 +541,14 @@ export class ResourceController {
         fields: NonNullable<Observation["fields"]>,
         judged: { readonly reason: string | null; readonly message: string },
     ): Promise<Resource> {
-        // observe the generation, the reason and the fields once
-        const observed = await reconciliation.observe(object, row, { ...judged, fields });
+        // observe the generation, the reason and the fields once, as the provisioner in any controller
+        const observation = { ...judged, fields };
+        if (Observation.isRecorded(row, observation, PROVISION_CONDITION)) {
+            return row;
+        }
+        const [observed] = await reconciliation.mutate([
+            Observation.call(object, row, observation, PROVISION_CONDITION),
+        ]);
 
         return Table.selectSchema(object.table).parse(observed);
     }

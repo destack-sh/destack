@@ -4,11 +4,14 @@ import { Condition, type JsonCondition, Moment, now } from "@destack/db";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { createSignal, For, useEnvironment } from "@destack/view";
+import { createSignal, For, type JSX, useEnvironment } from "@destack/view";
+import { Cluster } from "../cluster/index.ts";
 import { Item, ItemContent, ItemTitle } from "../item/index.ts";
 import { matchesFilter } from "./control.ts";
+import { Header, HeaderActions, HeaderTitle } from "../header/index.ts";
 import {
     Filter,
+    FilterBar,
     FilterClear,
     FilterField,
     FilterItem,
@@ -19,6 +22,11 @@ import {
     FilterAdd,
     FilterRemove,
     FilterValue,
+    FilterValueContent,
+    FilterValueIcons,
+    FilterValueTrigger,
+    FilterValueWords,
+    useFilterValue,
 } from "./filter.tsx";
 
 /** The styles of the examples. */
@@ -41,14 +49,23 @@ const STATES = [
 ] as const;
 
 /** The people of a task. */
-const PEOPLE = ["Ada", "Grace", "Barbara"].map((name) => ({ value: name, title: name }));
+const PEOPLE = ["Ada", "Grace", "Barbara"].map((name) => ({
+    value: name,
+    title: name,
+}));
 
 /** The fields of a task a person filters by. */
 const FILTERS = [
     filterOf("title", t.context("label")`Title`, { kind: "text" }),
-    filterOf("state", t.context("label")`State`, { kind: "choice", choices: STATES }),
+    filterOf("state", t.context("label")`State`, {
+        kind: "choice",
+        choices: STATES,
+    }),
     filterOf("assignee", t.context("label")`Assignee`, { kind: "person" }),
-    filterOf("estimate", t.context("label")`Estimate`, { kind: "number", minimum: 0 }),
+    filterOf("estimate", t.context("label")`Estimate`, {
+        kind: "number",
+        minimum: 0,
+    }),
     filterOf("due", t.context("label")`Due`, { kind: "time" }),
     filterOf("isPinned", t.context("label")`Pinned`, { kind: "boolean" }),
 ];
@@ -82,9 +99,27 @@ const NESTED: JsonCondition = Condition.json({
 /** Some tasks, due around now. */
 function tasksAround(today: number) {
     return [
-        { title: "Book the train", state: "open", assignee: "Ada", estimate: 1, due: today },
-        { title: "Pack", state: "doing", assignee: "Grace", estimate: 2, due: today + 2 * DAY },
-        { title: "Print tickets", state: "done", assignee: "Ada", estimate: 1, due: today - DAY },
+        {
+            title: "Book the train",
+            state: "open",
+            assignee: "Ada",
+            estimate: 1,
+            due: today,
+        },
+        {
+            title: "Pack",
+            state: "doing",
+            assignee: "Grace",
+            estimate: 2,
+            due: today + 2 * DAY,
+        },
+        {
+            title: "Print tickets",
+            state: "done",
+            assignee: "Ada",
+            estimate: 1,
+            due: today - DAY,
+        },
         {
             title: "Book the hotel",
             state: "open",
@@ -104,7 +139,9 @@ export const filterTasks = defineScenario({
     render: () => {
         // match the tasks as the engine does
         const moment = Moment.of(useEnvironment());
-        const [where, setWhere] = createSignal<JsonCondition>({ state: { in: ["open", "doing"] } });
+        const [where, setWhere] = createSignal<JsonCondition>({
+            state: { in: ["open", "doing"] },
+        });
         const tasks = tasksAround(moment.now);
         const shown = () => tasks.filter((task) => matchesFilter(where(), task, moment));
 
@@ -133,6 +170,34 @@ export const filterTasks = defineScenario({
     },
 });
 
+/** A list's header with the filter's button, and its conditions in a row under it. */
+export const filterBar = defineScenario({
+    of: FilterBar,
+    name: "bar",
+    description: t`A list's header with the filter's button, and its conditions in a row under it.`,
+    render: () => {
+        const [where, setWhere] = createSignal<JsonCondition>({
+            state: { in: ["open"] },
+        });
+
+        return (
+            <Filter filters={FILTERS} choices={CHOICES} value={where()} onValueChange={setWhere}>
+                <Header>
+                    <HeaderTitle>Tasks</HeaderTitle>
+                    <HeaderActions>
+                        <FilterAdd />
+                    </HeaderActions>
+                </Header>
+                <FilterBar>
+                    <FilterList />
+                    <FilterMatch />
+                    <FilterClear />
+                </FilterBar>
+            </Filter>
+        );
+    },
+});
+
 /** Conditions of every kind, with a set of which any holds. */
 export const filterSets = defineScenario({
     of: FilterList,
@@ -153,10 +218,12 @@ export const filterSets = defineScenario({
                 ],
             }}
         >
-            <FilterList {...properties} />
-            <FilterAdd groups />
-            <FilterMatch />
-            <FilterClear />
+            <Cluster space="2" align="center">
+                <FilterList {...properties} />
+                <FilterAdd groups />
+                <FilterMatch />
+                <FilterClear />
+            </Cluster>
         </Filter>
     ),
 });
@@ -191,16 +258,26 @@ export const filterParts = defineScenario({
             choices={CHOICES}
             defaultValue={{ state: "open", assignee: "Ada" }}
         >
-            <FilterAdd variant="outline">Narrow</FilterAdd>
-            <FilterList>
-                {() => (
-                    <FilterItem>
-                        <FilterValue words={(values) => <b>{values.map(String).join(" or ")}</b>} />
-                        <FilterField />
-                        <FilterRemove />
-                    </FilterItem>
-                )}
-            </FilterList>
+            <Cluster space="2" align="center">
+                <FilterAdd variant="outline">Narrow</FilterAdd>
+                <FilterList>
+                    {() => (
+                        <FilterItem>
+                            <FilterValue>
+                                <FilterValueTrigger>
+                                    <FilterValueIcons />
+                                    <FilterValueWords>
+                                        <OrWords />
+                                    </FilterValueWords>
+                                </FilterValueTrigger>
+                                <FilterValueContent />
+                            </FilterValue>
+                            <FilterField />
+                            <FilterRemove />
+                        </FilterItem>
+                    )}
+                </FilterList>
+            </Cluster>
         </Filter>
     ),
 });
@@ -208,4 +285,11 @@ export const filterParts = defineScenario({
 /** Filter a task's field by what it holds. */
 function filterOf(name: string, label: Message, value: ActionValue): ObjectFilter {
     return new ObjectFilter(new ActionInput({ name, label, presence: "optional", value }));
+}
+
+/** Write a condition's values joined by "or", in bold. */
+function OrWords(): JSX.Element {
+    const rule = useFilterValue();
+
+    return <b>{rule().values.map(String).join(" or ")}</b>;
 }

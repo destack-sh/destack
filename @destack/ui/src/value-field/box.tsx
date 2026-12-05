@@ -18,9 +18,10 @@ import { createSignal, For, type JSX, Show, untrack, useLocale } from "@destack/
 import type { IconBodies } from "@destack/icon";
 import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
-import { ValueSet } from "./group.tsx";
+import { ValueSet, ValueSetActions } from "./group.tsx";
 import type { InputProperties } from "./input.tsx";
 import { DimensionInput } from "./dimension.tsx";
+import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** Render the input of a box's corners: one radius for all, or one for each corner. */
 export function CornersInput(properties: InputProperties<Corners>): JSX.Element {
@@ -123,10 +124,8 @@ function SidesInput<Key extends string>(properties: {
     const [isEach, setEach] = createSignal(distinct.size > 1);
 
     return (
-        <ValueSet
-            label={properties.label}
-            aria-label={properties["aria-label"]}
-            actions={
+        <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
+            <ValueSetActions>
                 <Toggle
                     size="sm"
                     isIconOnly
@@ -137,8 +136,7 @@ function SidesInput<Key extends string>(properties: {
                 >
                     <Icon icon={properties.eachIcon} />
                 </Toggle>
-            }
-        >
+            </ValueSetActions>
             {/* One length for all four, or each one's own */}
             <Show
                 when={isEach()}
@@ -146,13 +144,17 @@ function SidesInput<Key extends string>(properties: {
                     <FieldGroup columns={1}>
                         <DimensionInput
                             aria-label={locale.render(properties.every)}
-                            start={<Icon icon={properties.everyIcon} />}
                             disabled={properties.disabled}
                             value={present(lengths()[0], "the first length")}
                             onValueChange={(length) =>
                                 properties.onValueChange(properties.all(length))
                             }
-                        />
+                        >
+                            <NumberFieldPrefix>
+                                <Icon icon={properties.everyIcon} />
+                            </NumberFieldPrefix>
+                            <NumberFieldInput />
+                        </DimensionInput>
                     </FieldGroup>
                 }
             >
@@ -161,7 +163,6 @@ function SidesInput<Key extends string>(properties: {
                         {(key) => (
                             <DimensionInput
                                 aria-label={locale.render(properties.labels[key])}
-                                start={<Icon icon={properties.icons[key]} />}
                                 disabled={properties.disabled}
                                 value={properties.value[key]}
                                 onValueChange={(length) =>
@@ -170,7 +171,12 @@ function SidesInput<Key extends string>(properties: {
                                         [key]: length,
                                     })
                                 }
-                            />
+                            >
+                                <NumberFieldPrefix>
+                                    <Icon icon={properties.icons[key]} />
+                                </NumberFieldPrefix>
+                                <NumberFieldInput />
+                            </DimensionInput>
                         )}
                     </For>
                 </FieldGroup>

@@ -41,8 +41,8 @@ import {
     ListBoxItem,
     type ListBoxItemAttributes,
     ListBoxLoading,
-    ListBoxSection,
-    type ListBoxSectionProperties,
+    ListBoxGroup,
+    type ListBoxGroupProperties,
     ListBoxSeparator,
 } from "../list-box/index.ts";
 import { Position } from "../position/index.ts";
@@ -554,8 +554,8 @@ export function ComboboxEmpty(
 }
 
 /** Render a group of options under a heading. */
-export function ComboboxGroup(properties: ListBoxSectionProperties): JSX.Element {
-    return <ListBoxSection data-slot="combobox-group" {...properties} />;
+export function ComboboxGroup(properties: ListBoxGroupProperties): JSX.Element {
+    return <ListBoxGroup data-slot="combobox-group" {...properties} />;
 }
 
 /** Render a line between groups of options while the typed text is empty. */

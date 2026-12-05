@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
-import { ListBox, ListBoxItem, ListBoxItemDescription, ListBoxSection } from "./index.ts";
+import { ListBox, ListBoxItem, ListBoxItemDescription, ListBoxGroup } from "./index.ts";
 
 test("select a single option", () => {
     // render two sections of notebooks and click the third
@@ -13,10 +13,10 @@ test("select a single option", () => {
             selection={{ defaultValue: "work", onValueChange: (value) => chosen.push(value) }}
             onAction={(option) => actions.push(option.value())}
         >
-            <ListBoxSection>
+            <ListBoxGroup>
                 <ListBoxItem value="trips">Trips</ListBoxItem>
                 <ListBoxItem value="work">Work</ListBoxItem>
-            </ListBoxSection>
+            </ListBoxGroup>
             <ListBoxItem value="taxes" disabled onSelect={(value) => actions.push(`own ${value}`)}>
                 Taxes
             </ListBoxItem>

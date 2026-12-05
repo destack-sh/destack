@@ -310,8 +310,10 @@ export class DurableObjectVolume implements Volume {
         this.providers = [
             databaseProvider(fields.databases, stackObject.database),
             databaseProvider(
-                new SpaceDatabaseHost(fields.host, () =>
+                new SpaceDatabaseHost(
+                    database,
                     DurableObjectDatabaseHost.reference(SPACE_NAMESPACE),
+                    undefined,
                 ),
                 stackObject.database,
             ),

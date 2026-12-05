@@ -139,7 +139,9 @@ const AFTER_SHORTCUT = ":is([data-slot=menu-shortcut] ~ *)";
 
 /** The styles of a menu and its elements. */
 const styles = style.create({
+    // show the focus on the highlighted item, never around the popup
     content: {
+        outlineStyle: "none",
         minWidth: `calc(10 * ${space[4]})`,
         maxWidth: `calc(100vw - 2 * ${space[1]})`,
         maxHeight: `calc(100dvh - 2 * ${space[1]})`,

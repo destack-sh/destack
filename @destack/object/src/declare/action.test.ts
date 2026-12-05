@@ -33,6 +33,7 @@ import {
     me,
     type ObjectInput,
     picked,
+    type PlaceVariable,
     selected,
     space,
     Variable,
@@ -43,7 +44,7 @@ import type { CallInput } from "../method/index.ts";
 import type { ConditionOf } from "../query/index.ts";
 import type { ObjectType } from "../object/index.ts";
 import { definePackage } from "./package.ts";
-import { archivable, controlled, recoverable } from "../index.ts";
+import { archivable, controlled, nested, recoverable } from "../index.ts";
 
 /** The declaring package. */
 const notes = PackageVersion.parse({
@@ -277,6 +278,26 @@ test("type action calls", () => {
     expectTypeOf<ShortcutText<"hyper+x">>().toBeNever();
     expectTypeOf<ShortcutText<"mod+">>().toBeNever();
     expectTypeOf<"hyper+x">().not.toExtend<ActionKeybindingDefinition<"hyper+x">>();
+});
+
+test("give places what objects start with", () => {
+    // give an issue's start, then a start of a type known only as some type
+    const known = new Place().with(creating(issue), { status: "doing" });
+    const any = new Place().with(creating<ObjectType>(issue), {});
+
+    // take a status the issue has, and refuse one it lacks
+    type Start =
+        ReturnType<typeof creating<typeof issue>> extends PlaceVariable<infer Value>
+            ? Value
+            : never;
+    type Given = Parameters<typeof known.with<Start>>[1];
+    expectTypeOf<{ readonly status: "doing" }>().toExtend<Given>();
+    expectTypeOf<{ readonly status: "lost" }>().not.toExtend<Given>();
+
+    expect([creating(issue).read([known]), creating(issue).read([any])]).toEqual([
+        { status: "doing" },
+        {},
+    ]);
 });
 
 /** Read what a method's own action acts on, its inputs and whether it removes for good. */
@@ -555,6 +576,20 @@ const project = defineObject(
     () => ({}),
 );
 
+/** The folders of a device, nested under each other. */
+const folder = defineObject(
+    {
+        name: "folder",
+        plural: "folders",
+        title: t`${plural(argument("count"), { one: "Folder", other: "Folders" })}`,
+        scope: device,
+        fields: { title: field.string(schema.string()).labeled(t`Title`) },
+        access: { permissions: { write: none() } },
+        traits: [nested({ in: "self", optional: true, add: "write" })],
+    },
+    (method) => ({ create: method.create("write", { title: t`New folder` }) }),
+);
+
 /** The issues of a device, each in a project. */
 const issue = defineObject(
     {
@@ -567,8 +602,7 @@ const issue = defineObject(
             status: field
                 .enum(["todo", "doing", "done"])
                 .default("todo")
-                .labeled(t`Status`)
-                .bind("s"),
+                .labeled(t`Status`),
             assignee: field
                 .subject(principal.user)
                 .optional()
@@ -587,6 +621,7 @@ const issue = defineObject(
     (method) => ({
         create: method.create("create", {
             fields: ["title", "status", "assignee", "project", "dueAt"],
+            title: t`New issue`,
         }),
         edit: method.update("update", {
             fields: ["title", "status", "assignee", "project", "dueAt"],
@@ -881,6 +916,54 @@ test("label method inputs", () => {
     ]);
 });
 
+test("create from the place", () => {
+    // a project's page, with a column that starts issues as doing
+    const atlas = project.policy.reference("device-1", "project-1");
+    const page = new Place().with(current(project), atlas);
+    const column = new Place().with(creating(issue), { status: "doing" });
+    const create = issue.action("create");
+    const inFolder = new Place().with(
+        current(folder),
+        folder.policy.reference("device-1", "folder-1"),
+    );
+
+    expect({
+        name: create.name,
+        isCreation: create.call?.isCreation,
+        isEditCreation: ActionCall.of(issue, "edit").isCreation,
+        inPage: filled(create, [column, page]),
+        nowhere: filled(create, []),
+        inFolder: filled(folder.action("create"), [inFolder]),
+    }).toEqual({
+        name: "issue.create",
+        isCreation: true,
+        isEditCreation: false,
+        // start the issue in the page's project, as the column starts it
+        inPage: {
+            values: { project: atlas, status: "doing" },
+            initial: {},
+            asked: [
+                ["title", "text"],
+                ["assignee", "person"],
+                ["dueAt", "time"],
+            ],
+        },
+        nowhere: {
+            values: {},
+            initial: {},
+            asked: [
+                ["title", "text"],
+                ["status", "choice"],
+                ["assignee", "person"],
+                ["project", "object"],
+                ["dueAt", "time"],
+            ],
+        },
+        // start a folder beside the folder the person is at, rather than in it
+        inFolder: { values: {}, initial: {}, asked: [["title", "text"]] },
+    });
+});
+
 /** The teams of a device, each with a name, as variables are read by. */
 const team = defineObject(
     {
@@ -917,27 +1000,6 @@ test("offer field setters", () => {
         ],
         method: "edit",
     });
-});
-
-test("bind field setters as declared actions", () => {
-    // bind s to the status setter, and to a declared action that sets the status alike
-    const declared = defineAction(
-        {
-            name: "issue.start",
-            title: t`Start`,
-            keybinding: "s",
-            input: { issues: selected(issue) },
-            call: ({ issues }) => issues.prepare("edit", { status: "doing" }),
-        },
-        { package: notes },
-    );
-    const bound = issue.setter("status").describe().keybinding;
-
-    expect([bound, declared.describe().keybinding, issue.setter("project").keybinding]).toEqual([
-        { key: ["s"], mac: ["s"] },
-        { key: ["s"], mac: ["s"] },
-        undefined,
-    ]);
 });
 
 test("offer setters of a replicated type", () => {

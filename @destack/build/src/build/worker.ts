@@ -364,13 +364,15 @@ export class CompilerWorker {
             ([, left], [, right]) =>
                 PRIMARY_RUNTIMES.indexOf(left.runtime) - PRIMARY_RUNTIMES.indexOf(right.runtime),
         );
-        const opened = await this.#open({
-            ...options,
-            outputs: {
-                ...(primary === undefined ? {} : Object.fromEntries([primary])),
-                ...options.outputs,
-            },
-        });
+        const opened = await this.#scope.span("destack.compiler.open", {}, () =>
+            this.#open({
+                ...options,
+                outputs: {
+                    ...(primary === undefined ? {} : Object.fromEntries([primary])),
+                    ...options.outputs,
+                },
+            }),
+        );
 
         // evaluate each export entry in the first project with it, on warm bundles in development
         const catalog = await this.#catalog(options.versions ?? {}, options.tree);

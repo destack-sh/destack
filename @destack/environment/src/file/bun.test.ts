@@ -118,6 +118,42 @@ test("remove empty directories", async () => {
     });
 });
 
+test("clone directories and refuse taken targets", async () => {
+    // make a directory with a file and a link
+    const files = new BunFileSystem();
+    const directory = await files.makeTemporaryDirectory("copy-");
+    const source = join(directory, "source");
+    await files.mkdir(join(source, "inner"), { recursive: true });
+    await files.writeTextFile(join(source, "inner/note.txt"), "x");
+    await files.symlink("inner/note.txt", join(source, "link"));
+
+    // clone it twice through one file system, then once more onto a taken target
+    await files.copy(source, join(directory, "first"));
+    await files.copy(source, join(directory, "second"));
+    const refused = await refusal(files.copy(source, join(directory, "first")));
+    const listed = async (name: string) =>
+        sorted(await files.readDirectory(join(directory, name), { recursive: true })).map(
+            (entry) => `${entry.kind} ${entry.name}`,
+        );
+
+    expect({
+        first: await listed("first"),
+        second: await listed("second"),
+        link: await files.readLink(join(directory, "second/link")),
+        refused,
+    }).toEqual({
+        first: ["directory inner", "file inner/note.txt", "symlink link"],
+        second: ["directory inner", "file inner/note.txt", "symlink link"],
+        link: "inner/note.txt",
+        refused: [
+            "CONFLICT",
+            "FILE_EXISTS",
+            `cannot copy ${source} to ${join(directory, "first")}: EEXIST`,
+        ],
+    });
+    await files.remove(directory, { recursive: true });
+});
+
 test("force-remove missing paths", async () => {
     // remove a path that never existed, forced and then not
     await using simulation = new Simulation({

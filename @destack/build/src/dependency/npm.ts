@@ -30,6 +30,9 @@ const DESTACK_VERSION = import.meta.destack.package.version;
 /** The files read at once, 64: well under macOS's default limit of 256 open files. */
 const CONCURRENT_READS = 64;
 
+/** A TypeScript declaration file, which no runtime loads. */
+const DECLARATION_PATTERN = /\.d\.[cm]?ts$/u;
+
 /** The package.json fields an npm copy reads: its release, its requirements and side effects. */
 const Manifest = RuntimeRequirements.extend({
     name: schema.string().min(1),
@@ -412,18 +415,20 @@ export class NpmCopy {
         );
     }
 
-    /** Write the copy for one runtime: published files for Bun, else converted ones. */
+    /** Write the copy for one runtime: published modules for Bun, else converted ones. */
     async #convert(
         files: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
         runtime: Runtime,
         mode: BuildMode,
         writer: BuildWriter,
     ): Promise<{ readonly output: PackageOutput; readonly imported: [string, NpmCopy][] }> {
-        // keep the published files for the host, else convert them
+        // keep the published files for the host, its runtime loading no declarations, else convert them
         const converted =
             runtime === HOST_RUNTIME
                 ? {
-                      files,
+                      files: new Map(
+                          [...files].filter(([path]) => !DECLARATION_PATTERN.test(path)),
+                      ),
                       exports: {},
                       imported: new Set([...this.dependencies.keys(), ...this.peers]),
                   }

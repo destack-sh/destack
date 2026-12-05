@@ -1,5 +1,5 @@
 import { blobTable, inArray } from "@destack/db";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { LocalBlobStorage } from "@destack/bucket/bun";
 import { BlobStore } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
@@ -25,7 +25,7 @@ import {
     BuildLayerIndex,
     type BuildLayerFile,
 } from "@destack/package/manifest";
-import { BuildTree } from "../dependency/tree.ts";
+import { BuildTree, BuildTreePackage } from "../dependency/tree.ts";
 import { Digest, JsonValue, present, schema, Uuid } from "@destack/schema";
 import { HOST_RUNTIME, type Runtime } from "@destack/package/runtime";
 
@@ -47,8 +47,8 @@ const TREES_DIRECTORY = "trees";
 /** The directory below a store's directory with each realized tree's directories, by its inputs. */
 const REALIZED_DIRECTORY = "realized";
 
-/** The directories of a realized tree, by package name. */
-const RealizedTree = schema.record(schema.string(), schema.string());
+/** The packages of a realized tree by name, their directories relative to the store inside it. */
+const RealizedTree = schema.record(schema.string(), BuildTreePackage);
 
 /** The directory below a store's directory with each process's temporary files, by process. */
 const TEMPORARY_DIRECTORY = "tmp";
@@ -68,8 +68,8 @@ const DIRECTORY_ROOT_PREFIX = "directory:";
 /** The files placed at once: well below the default limit of 256 open files on macOS. */
 const PLACE_BATCH = 64;
 
-/** The version of how realized trees resolve names, which keys them. */
-const REALIZED_FORMAT = 3;
+/** The version of how realized trees resolve names and record packages, which keys them. */
+const REALIZED_FORMAT = 4;
 
 /** The file every process using a store locks shared. */
 const STORE_LOCK = "store.lock";
@@ -105,6 +105,13 @@ export interface LocalBuildStoreOptions {
     readonly environment: Environment<"files" | "process" | "host">;
     /** The read-only builds the store reads in place, such as a machine's shipped builds. */
     readonly layer?: BuildLayer;
+    /** The directory the store places its dependency trees in, and who prunes them. */
+    readonly trees: {
+        /** The directory of the trees, one per root. */
+        readonly directory: string;
+        /** Who deletes dropped builds' trees: this store, or the owner of shared trees. */
+        readonly pruning: "owned" | "shared";
+    };
 }
 
 /** A file a store writes to a path. */
@@ -124,6 +131,8 @@ export class LocalBuildStore
     readonly directory: string;
     /** The directory of the dependency trees its builds are materialized in, one per manifest. */
     readonly trees: string;
+    /** Who deletes dropped builds' trees: this store, or the owner of shared trees. */
+    readonly #pruning: LocalBuildStoreOptions["trees"]["pruning"];
     /** The directory of the realized trees' records, by the digest of their inputs. */
     readonly realized: string;
     /** The roots being placed now, by path, which the trees placing one at once share. */
@@ -146,7 +155,8 @@ export class LocalBuildStore
         // store the blobs, the database, the trees, the disposables and the store renewing retention
         super(options);
         this.directory = options.directory;
-        this.trees = join(options.directory, TREES_DIRECTORY);
+        this.trees = options.trees.directory;
+        this.#pruning = options.trees.pruning;
         this.realized = join(options.directory, REALIZED_DIRECTORY);
         this.#temporary =
             maintainer === undefined
@@ -154,6 +164,11 @@ export class LocalBuildStore
                 : maintainer.#temporary;
         this.#disposables = disposables;
         this.#maintainer = maintainer;
+    }
+
+    /** Take the trees a store places below its own directory and prunes itself. */
+    static ownedTrees(directory: string): LocalBuildStoreOptions["trees"] {
+        return { directory: join(directory, TREES_DIRECTORY), pruning: "owned" };
     }
 
     /** Store builds in blobs and an opened database, their trees below a directory. */
@@ -232,6 +247,7 @@ export class LocalBuildStore
     /** Open a standalone store in a directory: its blobs, and its database migrated. */
     static async #openDirectory(
         directory: string,
+        trees: LocalBuildStoreOptions["trees"],
         environment: Environment<"files" | "process" | "host">,
         disposables: AsyncDisposableStack,
         maintainer?: LocalBuildStore,
@@ -250,7 +266,7 @@ export class LocalBuildStore
         const blobs = new BlobStore({ storage, database, environment });
 
         return await LocalBuildStore.#create(
-            { blobs, directory, environment },
+            { blobs, directory, environment, trees },
             disposables,
             maintainer,
         );
@@ -268,8 +284,10 @@ export class LocalBuildStore
                 ? this.#release(view)
                 : scheduler.run(() => this.#release(view)),
         );
+        const trees = { directory: this.trees, pruning: this.#pruning };
         const view = await LocalBuildStore.#openDirectory(
             this.directory,
+            trees,
             environment,
             disposables,
             this,
@@ -464,9 +482,11 @@ export class LocalBuildStore
         await this.scope.span("destack.build.write_layer.trees", {}, async () => {
             for (const image of isHosting ? shipped.values() : []) {
                 const releases = await BuildImage.releases(image, (digest) => this.get(digest));
-                const resolve = (build: Digest, name: string) =>
+                const resolveName = (build: Digest, name: string) =>
                     BuildImage.resolve(image, build, name);
-                await BuildTree.materialize(this, releases, resolve, trees, { kind: "compile" });
+                await BuildTree.materialize(this, releases, resolveName, trees, {
+                    kind: "compile",
+                });
             }
         });
 
@@ -708,19 +728,40 @@ export class LocalBuildStore
         };
         const record = join(this.realized, `${await Digest.json(inputs, crypto)}.json`);
         if (await files.exists(record)) {
-            const directories = RealizedTree.parse(JSON.parse(await files.readTextFile(record)));
+            const recorded = RealizedTree.parse(JSON.parse(await files.readTextFile(record)));
+            const packages = Object.fromEntries(
+                Object.entries(recorded).map(([name, entry]) => [
+                    name,
+                    { ...entry, directory: resolve(this.directory, entry.directory) },
+                ]),
+            );
 
-            return await BuildTree.read(directories, files);
+            return BuildTree.of(packages);
         }
 
-        // realize the tree, then record its directories by renaming a complete file into place
+        // realize the tree, then record its packages, relative inside the store so it moves whole
         const tree = await this.#realize(image, runtime, builtins);
+        const recorded = Object.fromEntries(
+            Object.entries(tree.packages).map(([name, entry]) => [
+                name,
+                { ...entry, directory: this.#relative(entry.directory) },
+            ]),
+        );
+
+        // write the record by renaming a complete file into place
         const written = `${record}.${Uuid.v4(random)}`;
         await files.mkdir(this.realized, { recursive: true });
-        await files.writeTextFile(written, JSON.stringify(tree.directories));
+        await files.writeTextFile(written, JSON.stringify(recorded));
         await files.rename(written, record);
 
         return tree;
+    }
+
+    /** Write a path relative to the store when inside it, else as given. */
+    #relative(path: string): string {
+        const inside = relative(this.directory, path);
+
+        return inside === ".." || inside.startsWith("../") || isAbsolute(inside) ? path : inside;
     }
 
     /** Place the builds an image runs with. */
@@ -746,7 +787,7 @@ export class LocalBuildStore
         const hosts = [...builtins.values()];
         const images = [image, ...hosts];
         const host = await BuildImage.host(builtins, find, runtime);
-        const resolve = (build: Digest, name: string) => {
+        const resolveName = (build: Digest, name: string) => {
             // read a build's names through the host's images, else through the image
             const listing = [...hosts, image].find((each) => BuildImage.lists(each, build));
             const pinned =
@@ -772,7 +813,7 @@ export class LocalBuildStore
         );
         const releases = [...new Map(listed.flat().map((each) => [each.manifest, each])).values()];
 
-        return await BuildTree.materialize(this, releases, resolve, this.trees, {
+        return await BuildTree.materialize(this, releases, resolveName, this.trees, {
             kind: "run",
             runtime,
             closure,
@@ -869,9 +910,10 @@ export class LocalBuildStore
 
     /** Count the bytes the store takes: its blobs, and the builds its trees and pool copy. */
     override async size(): Promise<number> {
-        // read the builds the trees and the pool lay out, which the store still has
+        // read the builds its own trees and the pool lay out, which the store still has
         const { files } = this.environment;
-        const trees = await LocalBuildStore.#entries(this.trees, files);
+        const trees =
+            this.#pruning === "owned" ? await LocalBuildStore.#entries(this.trees, files) : [];
         const pooled = await LocalBuildStore.#entries(this.#pool, files);
         const laid = [
             ...trees.map((name) => BuildTree.manifestOf(name)),
@@ -898,9 +940,9 @@ export class LocalBuildStore
         // delete the blobs nothing retains
         await super.prune();
 
-        // delete the trees of the builds whose manifests the store no longer has, whole or in part
+        // delete its own trees of the builds whose manifests the store no longer has, whole or in part
         const { files } = this.environment;
-        const entries = await files.readDirectory(this.trees);
+        const entries = this.#pruning === "owned" ? await files.readDirectory(this.trees) : [];
         const trees = entries
             .filter((entry) => entry.kind === "directory")
             .map((entry) => ({
@@ -914,16 +956,18 @@ export class LocalBuildStore
             }
         }
 
-        // delete interrupted records, and the records of realized trees whose directories are gone
+        // delete interrupted records, records of earlier formats, and those whose directories are gone
         for (const name of await LocalBuildStore.#entries(this.realized, files)) {
             const path = join(this.realized, name);
-            const directories = name.endsWith(".json")
-                ? RealizedTree.parse(JSON.parse(await files.readTextFile(path)))
-                : {};
+            const recorded = name.endsWith(".json")
+                ? RealizedTree.safeParse(JSON.parse(await files.readTextFile(path))).data
+                : undefined;
             const isWhole = await Promise.all(
-                Object.values(directories).map((directory) => files.exists(directory)),
+                Object.values(recorded ?? {}).map((entry) =>
+                    files.exists(resolve(this.directory, entry.directory)),
+                ),
             );
-            if (!name.endsWith(".json") || isWhole.includes(false)) {
+            if (recorded === undefined || isWhole.includes(false)) {
                 await files.remove(path, { force: true });
             }
         }
@@ -1010,6 +1054,7 @@ export class LocalBuildStore
                 disposables.defer(() => shared.close());
                 const store = await LocalBuildStore.#openDirectory(
                     location,
+                    LocalBuildStore.ownedTrees(location),
                     environment,
                     disposables,
                 );
@@ -1059,8 +1104,9 @@ export class LocalBuildStore
         const directory = await files.realPath(temporary);
         const disposables = new AsyncDisposableStack();
         disposables.defer(() => files.remove(directory, { recursive: true }));
+        const trees = LocalBuildStore.ownedTrees(directory);
 
-        return await LocalBuildStore.#openDirectory(directory, environment, disposables);
+        return await LocalBuildStore.#openDirectory(directory, trees, environment, disposables);
     }
 
     /** Close the database the store opened, removing a temporary store. */

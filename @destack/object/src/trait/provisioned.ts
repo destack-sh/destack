@@ -18,6 +18,7 @@ import {
     type ScopeIdentityOf,
 } from "../object/object.ts";
 import type { ObjectConstraint } from "../object/constraint.ts";
+import type { Condition } from "../object/status.ts";
 import type { ObjectTable } from "../object/table.ts";
 import type { ControlledMethodMap } from "./controlled.ts";
 import { CONSUMER } from "./bindable.ts";
@@ -31,6 +32,9 @@ export const RECREATING = "Recreating";
 
 /** The reasons a resource waits on: provisioning, recreation, retention and consumers. */
 export const RESOURCE_WAITING = ["Provisioned", RECREATING, "Retained", "InUse"] as const;
+
+/** The condition a resource's provisioner reports, whichever controller runs it. */
+export const PROVISION_CONDITION = "provision";
 
 /** The constraints every resource takes. */
 const RESOURCE_CONSTRAINTS: Readonly<Record<string, ObjectConstraint>> = {
@@ -245,6 +249,21 @@ export const Provisioned = {
     /** Report whether a provider provisioned a resource, which then has its reference. */
     isProvisioned(row: { readonly reference: string | null }): boolean {
         return row.reference !== null;
+    },
+
+    /** Read its provisioner's judgment of a resource, absent before the first. */
+    condition(row: Pick<Resource, "conditions">): Condition | undefined {
+        return row.conditions[PROVISION_CONDITION];
+    },
+
+    /** Report whether its provisioner judged a resource's current generation. */
+    isObserved(row: Pick<Resource, "generation" | "conditions">): boolean {
+        return Provisioned.condition(row)?.observedGeneration === row.generation;
+    },
+
+    /** Report whether its provisioner judged a resource's generation without a reason. */
+    isJudged(row: Pick<Resource, "generation" | "conditions">): boolean {
+        return Provisioned.isObserved(row) && Provisioned.condition(row)?.reason === null;
     },
 };
 

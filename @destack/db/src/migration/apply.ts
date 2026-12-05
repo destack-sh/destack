@@ -15,8 +15,8 @@ export async function applyPlan(
     plan: TablePlan,
     manager: string,
 ): Promise<void> {
-    // skip empty plans
-    if (plan.steps.length === 0) {
+    // skip plans that change no table and no trigger
+    if (plan.steps.length === 0 && plan.before.length === 0 && plan.after.length === 0) {
         return;
     }
 

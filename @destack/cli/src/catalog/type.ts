@@ -34,7 +34,6 @@ import type { Action, ActionCall, ActionContext } from "@destack/object";
 import { Frame } from "../terminal/frame.ts";
 import { FeedPage } from "../terminal/layout/feed.ts";
 import { Pager } from "../terminal/pager.ts";
-import { type Environment, FileSystemError, Pipe } from "@destack/environment";
 import { MediaType } from "@destack/package/file";
 import { basename } from "node:path";
 import { CliError } from "../error/index.ts";
@@ -63,9 +62,6 @@ const RESULT_WORDS: Readonly<Record<string, string | undefined>> = {
 
 /** The word that downloads an object's file. */
 const DOWNLOAD = "download";
-
-/** The ending of a file being saved, until it is whole. */
-const PARTIAL = ".partial";
 
 /** The option confirming an action that cannot be undone. */
 const YES_OPTION = {
@@ -140,8 +136,7 @@ export class CatalogType {
     /** Find the name of the type's method of a method kind, refusing a type without one. */
     method(kind: MethodKind): string {
         // find the one method of the kind, refusing none and several
-        const methods = Object.entries(this.type.describeMethods());
-        const [found, other] = methods.filter(([, method]) => method.kind === kind);
+        const [found, other] = this.type.callable().filter(([, method]) => method.kind === kind);
         if (found === undefined) {
             throw CliError.of("METHOD_NOT_FOUND", `${kind} method of '${this.plural}' not found`);
         } else if (other !== undefined) {
@@ -568,9 +563,7 @@ function arrangedView(
 /** Build the commands of a noun's objects: create, and per object get, methods and actions. */
 function objectCommand(noun: CatalogType): CommandBody {
     // call the methods of the scope without an object, such as the noun's create
-    const methods = Object.entries(noun.type.describeMethods()).filter(
-        ([, method]) => !NOUN_KINDS.has(method.kind),
-    );
+    const methods = noun.type.callable().filter(([, method]) => !NOUN_KINDS.has(method.kind));
     const creates = methods.filter(([, method]) => method.target === "scope");
 
     // split the actions by whether they call on an object or on the scope
@@ -585,7 +578,7 @@ function objectCommand(noun: CatalogType): CommandBody {
         creates.some(([name]) => name === NEW) || onScope.some((action) => action.verb === NEW);
     const added: [string, Command][] =
         created === undefined || isTaken ? [] : [[NEW, methodCommand(noun, created[0], undefined)]];
-    const called = methods.filter(([, method]) => method.target === "object");
+    const called = methods.filter(([, method]) => method.target !== "scope");
 
     return {
         commands: Object.fromEntries([
@@ -694,7 +687,7 @@ function downloadCommand(noun: CatalogType, id: string): Command {
             const client = await remote.files();
             const reference = noun.type.reference(schema.string().parse(row["scope"]), identified);
             const body = await client.open(reference, field);
-            await saveFile(context, path, body, output === undefined);
+            await context.environment.clientFiles.save(path, body, output === undefined);
             await context.terminal.print(
                 json
                     ? JSON.stringify({ path, size: file.size, type: file.type })
@@ -702,34 +695,6 @@ function downloadCommand(noun: CatalogType, id: string): Command {
             );
         },
     };
-}
-
-/** Save a file's bytes as they arrive, replacing a file only at a path the person wrote. */
-async function saveFile(
-    { environment: { files } }: CommandContext,
-    path: string,
-    body: ReadableStream<Uint8Array>,
-    isNew: boolean,
-): Promise<void> {
-    // refuse to replace a file that another person's name picked
-    if (isNew && (await files.exists(path))) {
-        await body.cancel();
-        throw CliError.of(
-            "USAGE_INVALID",
-            `file '${path}' is invalid: exists already, so give another --output`,
-        );
-    }
-
-    // write it beside its place, and put it there once it is whole
-    const partial = `${path}${PARTIAL}`;
-    try {
-        await using file = await files.open(partial, { write: true, createNew: true });
-        await Pipe.to(body, file.writable());
-    } catch (error) {
-        await files.remove(partial, { force: true });
-        throw error;
-    }
-    await files.rename(partial, path);
 }
 
 /** Build the command getting one object, once or live. */
@@ -965,15 +930,10 @@ async function sendFile(
     path: string,
     context: CommandContext,
 ): Promise<ObjectFile> {
-    // find it and its size
-    const { files } = context.environment;
-    const status = await files.stat(path).catch((error: unknown) => {
-        if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-            return undefined;
-        }
-        throw error;
-    });
-    if (status?.kind !== "file") {
+    // find it and its size on the terminal's side
+    const { clientFiles } = context.environment;
+    const status = await clientFiles.stat(path);
+    if (status?.isFile !== true) {
         throw CliError.of(
             "USAGE_INVALID",
             status === undefined
@@ -989,34 +949,12 @@ async function sendFile(
 
     // send each part as it is read, under the file's own name
     const slice = (start: number, end: number) => ({
-        bytes: () => readRange(context.environment, path, start, end),
+        bytes: () => clientFiles.read(path, start, end),
     });
     const remote = await noun.client(context);
     const client = await remote.files();
 
     return client.upload({ size, slice }, { name: basename(path), type }).done;
-}
-
-/** Read the bytes of a file from a start to an end, refusing a file that became shorter. */
-async function readRange(
-    { files }: Environment<"files">,
-    path: string,
-    start: number,
-    end: number,
-): Promise<Uint8Array<ArrayBuffer>> {
-    // read until the range is whole
-    await using file = await files.open(path, { read: true });
-    await file.seek(start);
-    const bytes = new Uint8Array(end - start);
-    for (let read = 0; read < bytes.byteLength;) {
-        const count = await file.read(bytes.subarray(read));
-        if (count === null) {
-            throw CliError.of("USAGE_INVALID", `file '${path}' is invalid: became shorter`);
-        }
-        read += count;
-    }
-
-    return bytes;
 }
 
 /** Render a method's result: a changed object as one event, any other result as it is. */

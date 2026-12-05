@@ -7,6 +7,7 @@ import {
     type VirtualHost,
     VirtualHostContext,
     VirtualList,
+    VirtualListItems,
     type VirtualWindow,
 } from "./virtual-list.tsx";
 import { Virtualizer } from "../virtualizer/index.ts";
@@ -29,8 +30,10 @@ test("render items in view", () => {
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
     const each = Array.from({ length: 1000 }, (_, index) => `row ${String(index)}`);
     const { container } = render(() => (
-        <VirtualList each={each} estimateSize={() => ITEM} overscan={1}>
-            {(row) => row}
+        <VirtualList overscan={1}>
+            <VirtualListItems each={each} estimateSize={() => ITEM}>
+                {(row) => row}
+            </VirtualListItems>
         </VirtualList>
     ));
     flush();
@@ -75,13 +78,15 @@ test("follow changing items", () => {
         return <>{properties.id}</>;
     };
     const { container } = render(() => (
-        <VirtualList
-            each={each()}
-            estimateSize={() => ITEM}
-            itemKey={(row) => row.id}
-            itemProperties={(row) => ({ "aria-label": row.id })}
-        >
-            {(row) => <Row id={row.id} />}
+        <VirtualList>
+            <VirtualListItems
+                each={each()}
+                estimateSize={() => ITEM}
+                itemKey={(row) => row.id}
+                itemProperties={(row) => ({ "aria-label": row.id })}
+            >
+                {(row) => <Row id={row.id} />}
+            </VirtualListItems>
         </VirtualList>
     ));
     flush();
@@ -114,8 +119,10 @@ test("mount persisted items", () => {
     };
     const { container } = render(() => (
         <VirtualHostContext value={host}>
-            <VirtualList each={each} estimateSize={() => ITEM} overscan={1} itemKey={(row) => row}>
-                {(row) => row}
+            <VirtualList overscan={1}>
+                <VirtualListItems each={each} estimateSize={() => ITEM} itemKey={(row) => row}>
+                    {(row) => row}
+                </VirtualListItems>
             </VirtualList>
         </VirtualHostContext>
     ));
@@ -140,8 +147,10 @@ test("refuse lists without keys", () => {
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>
             <VirtualHostContext value={host}>
-                <VirtualList each={["row"]} estimateSize={() => ITEM}>
-                    {(row) => row}
+                <VirtualList>
+                    <VirtualListItems each={["row"]} estimateSize={() => ITEM}>
+                        {(row) => row}
+                    </VirtualListItems>
                 </VirtualList>
             </VirtualHostContext>
         </Errored>
@@ -149,6 +158,25 @@ test("refuse lists without keys", () => {
 
     expect(container.textContent).toBe(
         "TypeError: virtual list inside a list that reads it needs an item key",
+    );
+});
+
+test("refuse lists with two items parts", () => {
+    const { container } = render(() => (
+        <Errored fallback={(error) => String(error())}>
+            <VirtualList>
+                <VirtualListItems each={["row"]} estimateSize={() => ITEM}>
+                    {(row) => row}
+                </VirtualListItems>
+                <VirtualListItems each={["other"]} estimateSize={() => ITEM}>
+                    {(row) => row}
+                </VirtualListItems>
+            </VirtualList>
+        </Errored>
+    ));
+
+    expect(container.textContent).toBe(
+        "TypeError: virtual list is invalid: has several items parts",
     );
 });
 
@@ -160,8 +188,10 @@ test("reveal by key", () => {
     const host: VirtualHost = { add: (window) => void windows.push(window), persisted: () => [] };
     const { container } = render(() => (
         <VirtualHostContext value={host}>
-            <VirtualList each={each} estimateSize={() => ITEM} overscan={1} itemKey={(row) => row}>
-                {(row) => row}
+            <VirtualList overscan={1}>
+                <VirtualListItems each={each} estimateSize={() => ITEM} itemKey={(row) => row}>
+                    {(row) => row}
+                </VirtualListItems>
             </VirtualList>
         </VirtualHostContext>
     ));
@@ -186,14 +216,10 @@ test("estimate with gaps", () => {
     const host: VirtualHost = { add: (window) => void windows.push(window), persisted: () => [] };
     const { container } = render(() => (
         <VirtualHostContext value={host}>
-            <VirtualList
-                each={each}
-                estimateSize={() => ITEM}
-                gap={10}
-                overscan={1}
-                itemKey={(row) => row}
-            >
-                {(row) => row}
+            <VirtualList gap={10} overscan={1}>
+                <VirtualListItems each={each} estimateSize={() => ITEM} itemKey={(row) => row}>
+                    {(row) => row}
+                </VirtualListItems>
             </VirtualList>
         </VirtualHostContext>
     ));
@@ -223,14 +249,10 @@ test("read CSS gaps", () => {
     const host: VirtualHost = { add: (window) => void windows.push(window), persisted: () => [] };
     const { container } = render(() => (
         <VirtualHostContext value={host}>
-            <VirtualList
-                each={each}
-                estimateSize={() => ITEM}
-                gap="0.625rem"
-                overscan={1}
-                itemKey={(row) => row}
-            >
-                {(row) => row}
+            <VirtualList gap="0.625rem" overscan={1}>
+                <VirtualListItems each={each} estimateSize={() => ITEM} itemKey={(row) => row}>
+                    {(row) => row}
+                </VirtualListItems>
             </VirtualList>
         </VirtualHostContext>
     ));

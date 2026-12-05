@@ -428,8 +428,8 @@ export type TooltipContentProperties = ComponentProperties<typeof TooltipContent
 
 /** Render a control with a hint: a tooltip saying its text, the control its trigger. */
 export function Hint(properties: {
-    /** What the hint says, none for a control without one. */
-    readonly text: JSX.Element;
+    /** What the hint says, the control's label, none for a control without one. */
+    readonly text: JSX.HTMLAttributes<HTMLElement>["aria-label"];
     /** Render the control with the trigger's attributes, none where it has no hint. */
     readonly children: (attributes: RenderAttributes) => JSX.Element;
 }): JSX.Element {

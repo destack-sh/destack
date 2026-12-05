@@ -69,7 +69,7 @@ A `Message` is JSON, rendered later by each reader.
 #### CatalogSource
 
 A `CatalogSource` is one language's translations in `locale/<tag>.json`, after XLIFF 2 and Apple's String Catalogs.
-`destack fix` adds new messages untranslated and drops removed ones.
+`destack fix` adds new messages untranslated, and marks a removed message's translation stale with no locations until a person moves or removes it.
 
 ```json
 {
@@ -96,7 +96,7 @@ A region such as `de-CH` holds only what differs from its language.
 | `source`      | the message's MessageFormat 2 source                           |
 | `context`     | `action`, `label`, `option` or `title`, absent for none        |
 | `note`        | the note for translators, absent for none                      |
-| `locations`   | the files using it, relative to the package                    |
+| `locations`   | the files using it, relative to the package, none once removed |
 | `translation` | the translated MessageFormat 2 source, absent until translated |
 
 #### Catalog

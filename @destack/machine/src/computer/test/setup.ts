@@ -1,4 +1,5 @@
 import { CompilerPool, Workspace } from "@destack/build";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testStore } from "@destack/build/test";
 import { type FixtureWorldRun, TestDatabase } from "@destack/db/test";
@@ -26,6 +27,9 @@ import { MachineDriver } from "../../test/driver.ts";
 import { Toolchain } from "@destack/check/toolchain";
 import { COMPUTER_RUNTIMES } from "../computer.ts";
 import { TelemetryScope } from "@destack/telemetry";
+
+/** The directory in the run's images entry with the dependency trees its computers share. */
+const TREES_DIRECTORY = "trees";
 
 /** Set a run up with a package's own fixtures beside the machine's, by name and directory. */
 export function setupRun(
@@ -214,6 +218,11 @@ async function setup(
     const { files } = host;
     const trash = await files.makeTemporaryDirectory("destack-machine-trash-");
     project.provide("trash", trash);
+
+    // place the computers' dependency trees beside the images linking into them, removed with them
+    const trees = join(images.directory, TREES_DIRECTORY);
+    await files.mkdir(trees, { recursive: true });
+    project.provide("trees", await files.realPath(trees));
 
     return async () => {
         await release();

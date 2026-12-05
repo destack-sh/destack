@@ -71,7 +71,6 @@ import type { AuditAction } from "../audit/action.ts";
 import { Action } from "../declare/action.ts";
 import { ActionCall, type ActionCallDescription } from "../declare/call.ts";
 import { ActionInput } from "../declare/input.ts";
-import { ActionKeybinding, type ActionKeybindingDefinition } from "../declare/keybinding.ts";
 import { Comparison } from "../filter/comparison.ts";
 import { ObjectFilter } from "../filter/filter.ts";
 import { ActionContext, Template } from "../declare/template.ts";
@@ -102,7 +101,6 @@ import {
 import { MethodBuilder } from "../method/builder.ts";
 import { InputSchema } from "../method/input.ts";
 import {
-    callableProcedures,
     objectProcedures,
     objectSchema,
     scopeRoute,
@@ -2004,6 +2002,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return editions;
     }
 
+    /** List the methods clients call, by name. */
+    callable(): [string, Method][] {
+        const procedures: ObjectType["procedures"] = this.procedures;
+
+        return Object.keys(procedures).map((name) => [name, this.method(name)]);
+    }
+
     /** Read a declared method by name, refusing a name the type does not declare. */
     method(name: string): Method {
         const declared = Object.hasOwn(this.methods, name)
@@ -2176,7 +2181,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
 
         // derive an action per titled method attachments take under each selected object
-        const attached = this.#attached().filter((action) => !named.has(action.name));
+        const attached = this.attachers().filter((action) => !named.has(action.name));
 
         return [...own, ...derived, ...set, ...attached];
     }
@@ -2184,7 +2189,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Build the action calling an attachment's titled method under each selected object. */
     #attaching(
         this: ObjectType,
-        { object: attachment, keybinding }: Attachment,
+        { object: attachment }: Attachment,
         name: string,
     ): Action | undefined {
         // take a titled method clients call under a parent: a creation, or one its parent finds
@@ -2221,16 +2226,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             parent: this.plural,
         });
 
-        // bind the attachment's key to its creation
-        const isBound = keybinding !== undefined && method.kind === "create";
-
         return new Action(
             attachment.package,
-            {
-                name: Action.nameOf(attachment, name),
-                title: method.title,
-                ...(isBound ? { keybinding } : {}),
-            },
+            { name: Action.nameOf(attachment, name), title: method.title },
             call,
         );
     }
@@ -2246,20 +2244,35 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#setter(input, method);
     }
 
+    /** Build a titled method's action, under each selected object of a host where given. */
+    action(this: ObjectType, method: string, host?: ObjectType): Action {
+        // call the method on its own, by its title
+        if (host === undefined) {
+            const { title } = this.method(method);
+            if (title === undefined) {
+                throw new TypeError(`method '${method}' of object '${this.name}' has no title`);
+            }
+
+            return this.#action(method, title);
+        }
+
+        // call it under the host's selected objects, where the host attaches the type
+        const attachment = host.attachments.find((each) => each.object.same(this));
+        const action = attachment === undefined ? undefined : host.#attaching(attachment, method);
+        if (action === undefined) {
+            throw new TypeError(`object '${host.name}' attaches no '${this.name}.${method}'`);
+        }
+
+        return action;
+    }
+
     /** List the action setting each input people set one value of. */
     setters(this: ObjectType): Action[] {
         return [...this.#settable()].map(([input, method]) => this.#setter(input, method));
     }
 
-    /** List the actions with a keybinding: the setters, and the creations of attachments. */
-    shortcuts(this: ObjectType): Action[] {
-        return [...this.setters(), ...this.#attached()].filter(
-            (action) => action.keybinding !== undefined,
-        );
-    }
-
     /** List the actions calling the attachments' titled methods under each selected object. */
-    #attached(this: ObjectType): Action[] {
+    attachers(this: ObjectType): Action[] {
         return this.attachments.flatMap((attachment) =>
             Object.keys(attachment.object.methods).flatMap((name) => {
                 const action = this.#attaching(attachment, name);
@@ -2313,7 +2326,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             {
                 name,
                 title: { ...title, values: { field: label } },
-                ...(field?.keybinding === undefined ? {} : { keybinding: field.keybinding }),
             },
             ActionCall.field(this, method, input),
         );
@@ -2476,31 +2488,40 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Describe the methods callers call, by name: kind, permission, route, input and output. */
     describeMethods(): Record<string, MethodDescription> {
-        // describe each callable method by its procedure
-        const described: Record<string, MethodDescription> = {};
-        for (const [name, procedure] of Object.entries(callableProcedures(this))) {
-            // read the method and the route and output of its procedure
-            const declared = this.method(name);
-            const { route, outputSchema } = procedure["~orpc"];
-            const output = schema.instanceof(schema.Schema).parse(outputSchema);
+        const procedures: ObjectType["procedures"] = this.procedures;
 
-            // describe its input as callers write it, and its output
-            described[name] = {
-                kind: declared.kind,
-                permission: declared.permission,
-                mutates: declared.mutates,
-                target: declared.target === "scope" ? "scope" : "object",
-                route: {
-                    method: present(route.method, `the route method of ${name}`),
-                    path: present(route.path, `the route path of ${name}`),
-                },
-                input: JsonValue.object(toJsonSchema(this.input(name))),
-                output: JsonValue.object(toJsonSchema(output)),
-                convert: this.conversions(name),
-            };
-        }
+        return mapValues(procedures, (procedure, name) => this.#describe(name, procedure));
+    }
 
-        return described;
+    /** Describe one method callers call, refusing a method they cannot call. */
+    describeMethod(name: string): MethodDescription {
+        // refuse a method clients cannot call, then describe its procedure
+        const procedures: ObjectType["procedures"] = this.procedures;
+        const procedure = present(procedures[name], `the callable method ${name}`);
+
+        return this.#describe(name, procedure);
+    }
+
+    /** Describe a callable method from its procedure: kind, permission, route, input and output. */
+    #describe(name: string, procedure: ObjectType["procedures"][string]): MethodDescription {
+        // read the method and the route and output of its procedure
+        const declared = this.method(name);
+        const { route, outputSchema } = procedure["~orpc"];
+        const output = schema.instanceof(schema.Schema).parse(outputSchema);
+
+        return {
+            kind: declared.kind,
+            permission: declared.permission,
+            mutates: declared.mutates,
+            target: declared.target === "scope" ? "scope" : "object",
+            route: {
+                method: present(route.method, `the route method of ${name}`),
+                path: present(route.path, `the route path of ${name}`),
+            },
+            input: JsonValue.object(toJsonSchema(this.input(name))),
+            output: JsonValue.object(toJsonSchema(output)),
+            convert: this.conversions(name),
+        };
     }
 
     /** Read the event log's kind of an events type. */
@@ -2750,7 +2771,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     attach(options: {
         readonly by: string;
         readonly label?: Message | string;
-        readonly keybinding?: ActionKeybindingDefinition;
     }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host has once, which extends it instead
         if (this.parent?.object !== "any") {
@@ -2763,10 +2783,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             object: this,
             by: options.by,
             label: options.label,
-            keybinding:
-                options.keybinding === undefined
-                    ? undefined
-                    : ActionKeybinding.of(options.keybinding),
         };
     }
 
@@ -2774,7 +2790,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     extend(options: {
         readonly by: string;
         readonly label?: Message | string;
-        readonly keybinding?: ActionKeybindingDefinition;
     }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host may have many of, which attaches to it instead
         if (this.parent?.object !== "any") {
@@ -2787,10 +2802,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             object: this,
             by: options.by,
             label: options.label,
-            keybinding:
-                options.keybinding === undefined
-                    ? undefined
-                    : ActionKeybinding.of(options.keybinding),
         };
     }
 
@@ -3466,7 +3477,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Read how far a controlled record is with its latest change. */
-    progress(status: Status): Progress {
+    progress(status: Omit<Status, "conditions">): Progress {
         return Status.progress(status, this.waiting);
     }
 
@@ -4578,8 +4589,6 @@ export interface Attachment<Object extends ObjectType = ObjectType> {
     readonly by: string;
     /** What people call the attachments on a host, absent where they show as no property. */
     readonly label: Message | string | undefined;
-    /** The key combinations that add an attachment to the selected hosts, absent for none. */
-    readonly keybinding: ActionKeybinding | undefined;
 }
 
 /** The builder of a definition's declared methods, typed by its table, fields and permissions. */

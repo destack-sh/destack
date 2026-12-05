@@ -232,8 +232,8 @@ export interface DateSegmentGroupProperties extends Omit<
     readonly readOnly?: boolean | undefined;
     /** Whether the value is refused. */
     readonly invalid?: boolean | undefined;
-    /** What submits the value with a form, none by default. */
-    readonly input?: JSX.Element;
+    /** What follows the segments, such as the input that submits the value with a form. */
+    readonly children?: JSX.Element;
     /** The StyleX styles applied after the group's styles. */
     readonly xstyle?: style.Styles;
 }
@@ -483,24 +483,6 @@ export function DateSegmentField<Value>(
             invalid={refusal() !== ""}
             format={format}
             values={values()}
-            input={
-                <Show when={isFormControl(properties) || refusal() !== ""}>
-                    <FormInput
-                        name={properties.name}
-                        form={properties.form}
-                        required={properties.required}
-                        disabled={
-                            properties.disabled === true || fieldControl?.isDisabled() === true
-                        }
-                        value={writeOf(value())}
-                        error={refusal()}
-                        onReset={reset}
-                        onFocus={() =>
-                            group?.querySelector<HTMLElement>("[data-slot=segment]")?.focus()
-                        }
-                    />
-                </Show>
-            }
             onValuesChange={(next, isTyping) => {
                 // set the segments and report the value once it is complete or gone, typing done
                 setValues(next);
@@ -509,7 +491,22 @@ export function DateSegmentField<Value>(
                     setValue(changed);
                 }
             }}
-        />
+        >
+            <Show when={isFormControl(properties) || refusal() !== ""}>
+                <FormInput
+                    name={properties.name}
+                    form={properties.form}
+                    required={properties.required}
+                    disabled={properties.disabled === true || fieldControl?.isDisabled() === true}
+                    value={writeOf(value())}
+                    error={refusal()}
+                    onReset={reset}
+                    onFocus={() =>
+                        group?.querySelector<HTMLElement>("[data-slot=segment]")?.focus()
+                    }
+                />
+            </Show>
+        </DateSegmentGroup>
     );
 }
 
@@ -527,7 +524,7 @@ export function DateSegmentGroup(properties: DateSegmentGroupProperties): JSX.El
         "disabled",
         "readOnly",
         "invalid",
-        "input",
+        "children",
         "xstyle",
         "style",
     );
@@ -585,7 +582,7 @@ export function DateSegmentGroup(properties: DateSegmentGroupProperties): JSX.El
                     </Show>
                 )}
             </For>
-            {properties.input}
+            {properties.children}
         </div>
     );
 }

@@ -51,8 +51,8 @@ export class LocalProcess implements AsyncDisposable {
         options: ProcessOptions,
         environment: Environment<"process">,
     ): LocalProcess {
-        // spawn the child, printing both its outputs line by line
-        const child = environment.process.spawn(options.command, {
+        // fork the child, whose channel closes as this process dies, printing both its outputs line by line
+        const child = environment.process.fork(options.command, {
             workingDirectory: options.directory,
             variables: options.variables,
             stdin: "ignore",

@@ -444,6 +444,21 @@ test("serve views live", async () => {
     const component = await (await fetch("/src/view/app.tsx")).text();
     const client = await (await fetch("/@vite/client")).text();
 
+    // load the generated entry's imports at the URLs a browser resolves them to
+    const entry = await (await fetch("/@id/virtual:@destack/view/view/notebooks")).text();
+    const imports = [...entry.matchAll(/^import (?:[^"]+ from )?"([^"]+)";$/gmu)].map(
+        (match) => match[1] ?? "",
+    );
+    const loaded = await Promise.all(
+        imports.map(async (path) => {
+            const request = new Request(new URL(path, "http://localhost"));
+            const response = await network.fetch(request, { unix: server.socket });
+            await response.body?.cancel();
+
+            return response.status;
+        }),
+    );
+
     // open the hot update socket, then save the component
     const token = TOKEN_PATTERN.exec(client)?.[1];
     const socket = network.websocket(`ws+unix://${server.socket}:${DEVELOPMENT}/?token=${token}`, [
@@ -476,15 +491,19 @@ test("serve views live", async () => {
     await files.writeTextFile(path, `${text}\n`);
     await updated.promise;
 
-    // expect the component refreshable, and one update of it after the connection
+    // expect the component refreshable, the entry's seven imports loaded, and one update after the connection
     expect({
         isRefreshable: component.includes("import.meta.hot"),
+        loaded,
+        imports: imports.length,
         messages: messages.map((message) => [
             message.type,
             message.updates?.map((update) => [update.type, update.path]),
         ]),
     }).toEqual({
         isRefreshable: true,
+        loaded: imports.map(() => 200),
+        imports: 7,
         messages: [
             ["connected", undefined],
             ["update", [["js-update", "/src/view/app.tsx"]]],

@@ -11,8 +11,8 @@ import { present } from "@destack/schema";
 /** The resolved id of the declaration recorder, a pass-through outside evaluation. */
 const DECLARED_ID = `\0${DECLARED_MODULE}`;
 
-/** The prefix of a package's module's resolved id, before the package's directory. */
-const PACKAGE_ID = "\0#destack/package:";
+/** The prefix of a package module's resolved id before its directory, free of a URL's `#`. */
+const PACKAGE_ID = "\0destack/package:";
 
 /** How a plugin answers a module's package: from its release at load, or from the source here. */
 export type PackageResolution = "release" | "source";
@@ -86,7 +86,7 @@ export function modulePlugin(
             return null;
         },
         transform: {
-            filter: { id: /\.[cm]?tsx?$/u },
+            filter: { id: /\.[cm]?tsx?(?:\?|$)/u },
             async handler(code, id) {
                 // leave virtual modules unchanged, and stamp the others once per text
                 const query = id.indexOf("?");
