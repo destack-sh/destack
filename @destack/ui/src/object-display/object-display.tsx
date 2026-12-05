@@ -78,6 +78,9 @@ const styles = style.create({
         lineHeight: text.xsLineHeight,
         fontWeight: weight.medium,
     },
+    note: {
+        flexBasis: "100%",
+    },
     choice: {
         flexBasis: "40%",
         flexShrink: 0,
@@ -115,9 +118,12 @@ const styles = style.create({
         backgroundColor: { default: "transparent", ":is([data-pressed])": color.muted },
         borderColor: "transparent",
     },
+    // set the note on a line of its own, over its actions at the end
     footer: {
         display: "flex",
+        flexWrap: "wrap",
         alignItems: "center",
+        justifyContent: "flex-end",
         gap: space[1],
         paddingBlock: space[2],
         paddingInline: space[4],
@@ -418,7 +424,7 @@ export function ObjectDisplayFooter(
 export function ObjectDisplayNote(
     properties: ObjectDisplayElementProperties<HTMLSpanElement>,
 ): JSX.Element {
-    return renderElement("span", "object-display-note", properties, styles.label);
+    return renderElement("span", "object-display-note", properties, [styles.label, styles.note]);
 }
 
 /** Read the display around a part. */
