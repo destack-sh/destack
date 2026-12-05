@@ -330,10 +330,11 @@ export class LocalBuildStore
             return;
         }
 
-        // renew each lease a day or more old, a layered build having none
+        // renew each lease a day or more old, leaving the layered builds, which have none
         const now = this.environment.clock.now();
-        for (let start = 0; start < digests.length; start += BATCH_ROWS) {
-            const batch = digests.slice(start, start + BATCH_ROWS);
+        const leasing = digests.filter((digest) => this.layer.head(digest) === undefined);
+        for (let start = 0; start < leasing.length; start += BATCH_ROWS) {
+            const batch = leasing.slice(start, start + BATCH_ROWS);
             const leased = await this.database
                 .select({ digest: blobTable.digest, until: blobTable.leasedUntil })
                 .from(blobTable)
