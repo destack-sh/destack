@@ -86,7 +86,7 @@ import type { MemberItem, UnionEntry, UnionOptions } from "../client/union.ts";
 import type { MutationContext, Writer } from "../client/submission.ts";
 import type { SearchOptions, SearchResult } from "../client/search.ts";
 import { Submission } from "../client/submission.ts";
-import { type ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
+import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
 
 /** The hexadecimal digest digits identifying a query: 64 bits, safe among a client's queries. */
 const QUERY_NAME_LENGTH = 16;
@@ -280,6 +280,7 @@ class Replica<
                 this.#measure(object, ObjectCollection.scoped(query, scope)),
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
+            upload: ObjectSource.refuseUpload("a device's replica"),
         };
 
         // read the store's replicas of the scope: durable, ephemeral and external objects

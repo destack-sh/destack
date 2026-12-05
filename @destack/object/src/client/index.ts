@@ -19,7 +19,7 @@ export {
     ObjectFileClient,
     type ObjectFileClientOptions,
     type Endpoint,
-    Upload,
+    type Upload,
     type UploadInput,
     type UploadReason,
     type UploadSource,

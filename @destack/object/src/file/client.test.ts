@@ -1,4 +1,4 @@
-import { Digest, schema } from "@destack/schema";
+import { Digest } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { CallError } from "../error/index.ts";
@@ -135,23 +135,4 @@ test("pause and cancel uploads", async () => {
         failure: "AbortError: the upload was cancelled",
         status: "cancelled",
     });
-});
-
-test("write file addresses", () => {
-    const { client } = serve();
-    const id = schema.identifier("photo").parse("photo-01996ab0-0000-7000-8000-0000000000c1");
-
-    expect(
-        client.address(
-            {
-                scope: "space-a",
-                packageId: schema
-                    .identifier("package")
-                    .parse("package-01996ab0-0000-7000-8000-0000000000da"),
-                type: "photo",
-                id,
-            },
-            "image",
-        ),
-    ).toBe(`https://space.test/store/file/space-a/photo/${id}/image`);
 });

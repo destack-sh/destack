@@ -93,6 +93,7 @@ import type { Handler, TypesOf } from "../method/context.ts";
 import { CallSite } from "../method/site.ts";
 import {
     COLLECTION_ONLY_READS,
+    COLLECTION_ONLY_WRITES,
     Method,
     METHOD_KINDS,
     type MethodKind,
@@ -4328,14 +4329,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                       ),
                   );
 
-        // refuse a method named as only collections read, leaving get and list to the type's HTTP API
+        // refuse a verb only collections have, leaving get and list to the type's HTTP API
         const taken = Object.keys(built ?? {}).find((name) =>
-            COLLECTION_ONLY_READS.some((read) => read === name),
+            [...COLLECTION_ONLY_READS, ...COLLECTION_ONLY_WRITES].some((verb) => verb === name),
         );
         if (taken !== undefined) {
             throw ObjectError.of(
                 "METHOD_INVALID",
-                `method '${taken}' of object '${written.name}' is invalid: reserved for collection reads`,
+                `method '${taken}' of object '${written.name}' is invalid: reserved for collections`,
             );
         }
         const expanded = Customizable.expand(

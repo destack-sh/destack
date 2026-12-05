@@ -3,7 +3,7 @@ import { Digest } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { CallError } from "../error/index.ts";
 import { RetryAfter } from "../error/detail.ts";
-import { FILE_PATH, type ObjectFileInput, ObjectFile, PART_BYTES, ObjectFilePart } from "./file.ts";
+import { ObjectFileInput, ObjectFile, PART_BYTES, ObjectFilePart } from "./file.ts";
 
 /** How many parts of a file are sent at once, as browsers open six connections to a host. */
 const CONCURRENT_PARTS = 4;
@@ -66,7 +66,7 @@ export class ObjectFileClient {
 
     /** Start sending a file, of an unknown media type for an empty one. */
     upload(body: UploadSource, input: UploadInput): Upload {
-        return new Upload(body, input, this.#options);
+        return new PartUpload(body, input, this.#options);
     }
 
     /** Open an object's file. */
@@ -75,32 +75,42 @@ export class ObjectFileClient {
         field: string,
     ): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
         // ask for it as the caller, throwing the server's refusal
-        const answer = await this.#options.fetch(new Request(this.address(object, field)));
+        const address = ObjectFile.address(this.#options.url, object, field);
+        const answer = await this.#options.fetch(new Request(address));
         if (!answer.ok || answer.body === null) {
-            throw await Upload.failure(answer);
+            throw await PartUpload.failure(answer);
         }
 
         return answer.body;
     }
-
-    /** Write the address of an object's file, which a page shows it from. */
-    address(object: ObjectReference, field: string): string {
-        const steps = [object.scope, object.type, object.id, field];
-
-        return addressOf(this.#options.url, `/${steps.map(encodeURIComponent).join("/")}`);
-    }
 }
 
-/** Write the address of a path of the files a store mounted at a URL serves. */
-function addressOf(url: string, path: string): string {
-    const address = new URL(url);
-    address.pathname = `${address.pathname.replace(/\/$/u, "")}${FILE_PATH}${path}`;
-
-    return address.href;
+/** A file on its way to a store: how much of it arrived, and how to pause or stop it. */
+export interface Upload {
+    /** The file's name and media type. */
+    readonly input: UploadInput;
+    /** The file's size in bytes. */
+    readonly size: number;
+    /** The file, once the store has it. */
+    readonly done: Promise<ObjectFile>;
+    /** Whether it is sent, paused, done, failed or cancelled. */
+    readonly status: UploadStatus;
+    /** Why it failed, absent for one that did not. */
+    readonly reason: UploadReason | undefined;
+    /** How many of its bytes arrived. */
+    readonly loaded: number;
+    /** Send no further part until it is resumed. */
+    readonly pause: () => void;
+    /** Go on sending. */
+    readonly resume: () => void;
+    /** Stop sending for good, which fails `done`. */
+    readonly cancel: () => void;
+    /** Run a listener at each change, until it stops. */
+    readonly watch: (listener: () => void) => () => void;
 }
 
 /** A file on its way: its parts are sent by several at once, each again until it arrives. */
-export class Upload {
+class PartUpload implements Upload {
     /** The file's name and media type. */
     readonly input: UploadInput;
     /** The file's size in bytes. */
@@ -216,7 +226,7 @@ export class Upload {
 
         // make the file
         const parts = this.#parts.filter((part) => part !== undefined);
-        const answer = await this.#request("", {
+        const answer = await this.#request(ObjectFileInput.address(this.#options.url), {
             method: "POST",
             body: JSON.stringify({ ...this.input, parts } satisfies ObjectFileInput),
         });
@@ -241,29 +251,29 @@ export class Upload {
                 .slice(start, Math.min(start + PART_BYTES, this.size))
                 .bytes();
             const digest = await Digest.of(bytes, this.#options.environment.crypto);
-            const answer = await this.#request(`/${digest}`, { method: "PUT", body: bytes });
+            const address = ObjectFilePart.address(this.#options.url, digest);
+            const answer = await this.#request(address, { method: "PUT", body: bytes });
             this.#parts[place] = ObjectFilePart.parse(await answer.json());
             this.#tell();
         }
     }
 
-    /** Send a request, again while the server may take it later. */
+    /** Send a request to an address, again while the server may take it later. */
     async #request(
-        path: string,
+        address: string,
         options: {
             readonly method: string;
             readonly body: string | Uint8Array<ArrayBuffer>;
         },
     ): Promise<Response> {
         // send as the options say, until the upload is cancelled
-        const { url, environment } = this.#options;
-        const { clock } = environment;
+        const { clock } = this.#options.environment;
         const { signal } = this.#cancelling;
 
         // try it, counting the attempts the server did not ask to wait for
         for (let attempt = 1; ;) {
             // send it, taking a lost connection as a failure to retry
-            const request = new Request(addressOf(url, path), { ...options, signal });
+            const request = new Request(address, { ...options, signal });
             const answer = await this.#options.fetch(request).catch((error: unknown) => {
                 signal.throwIfAborted();
                 if (attempt === PART_ATTEMPTS) {
@@ -284,7 +294,7 @@ export class Upload {
                 answer?.status === 429 ? RetryAfter.read(answer.headers, clock.now()) : undefined;
             const isLast = attempt === PART_ATTEMPTS && due === undefined;
             if (answer !== undefined && (isLast || !RETRIED.has(answer.status))) {
-                throw await Upload.failure(answer);
+                throw await PartUpload.failure(answer);
             }
             await answer?.body?.cancel();
 

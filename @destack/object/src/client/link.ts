@@ -61,6 +61,14 @@ export class ObjectLink implements ObjectSource {
         return ObjectLink.#refuseLive(object);
     }
 
+    /** Refuse an upload, which goes to the store of a space a page is in. */
+    upload(object: ObjectType): never {
+        throw ObjectError.of(
+            "FILE_INVALID",
+            `upload of '${object.name}' over HTTP is invalid: must use a page's client`,
+        );
+    }
+
     /** Find a query's objects through the type's list, relations and extras in place. */
     async find(
         object: ObjectType,

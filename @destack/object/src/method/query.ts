@@ -52,15 +52,18 @@ export class ViewSource implements ObjectSource {
     readonly call: ObjectSource["call"];
     /** Refuse a reading call, as a method reads its home's rows directly. */
     readonly ask: ObjectSource["ask"];
+    /** Refuse an upload, as a method's reads send no files. */
+    readonly upload: ObjectSource["upload"];
 
     /** Follow queries of some related object types through a view's table reads. */
     constructor(relations: RelationGraph, read: TableReader) {
         // read through the view, refusing every method call
-        const { call, ask } = ObjectSource.readOnly("a method's read");
+        const { call, ask, upload } = ObjectSource.readOnly("a method's read");
         this.#relations = relations;
         this.#read = read;
         this.call = call;
         this.ask = ask;
+        this.upload = upload;
     }
 
     /** Read each of some object types in a view, by key, as clients read them over a graph. */

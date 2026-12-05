@@ -6,7 +6,7 @@ import { RequestId, type Subject } from "@destack/sync";
 import { ObjectError } from "../error/index.ts";
 import type { MutationContext, Submission } from "./submission.ts";
 import type { SearchOptions, SearchResult } from "./search.ts";
-import { ObjectCollection, type ObjectClient, type ObjectSource } from "./collection.ts";
+import { ObjectCollection, type ObjectClient, ObjectSource } from "./collection.ts";
 import { ObjectReplica } from "./replica.ts";
 import type { Subscription } from "./query.ts";
 import { TextDocument } from "./text.ts";
@@ -92,6 +92,7 @@ export class ChannelReplica<
             ...remote.reads(options.scope),
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
+            upload: ObjectSource.refuseUpload("a tab's replica"),
         };
         this.$undoStack = remote.undoStack(options.scope);
 

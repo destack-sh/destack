@@ -20,6 +20,7 @@ import type { ClientOptions, ClientTarget, ObjectsOf } from "./package.ts";
 import { Subscription, ObjectQuery, type SubscribeOptions } from "./query.ts";
 import type { Observable } from "./observable.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
+import type { Upload, UploadInput, UploadSource } from "../file/client.ts";
 
 /** What a read takes beside its query: the scope it reads, and the view it shows. */
 export interface ReadOptions {
@@ -69,12 +70,14 @@ export interface ObjectSource {
     readonly call: (object: ObjectType, name: string, input: JsonObject) => Submission<unknown>;
     /** Call a method that reads at the object's home, as one request. */
     readonly ask: (object: ObjectType, name: string, input: JsonObject) => Promise<unknown>;
+    /** Start sending a file to the store keeping an object type's objects. */
+    readonly upload: (object: ObjectType, body: UploadSource, input: UploadInput) => Upload;
 }
 
 /** The verbs of object sources. */
 export const ObjectSource = {
-    /** Refuse every method call, for a source that only reads, such as a server method's. */
-    readOnly(where: string): Pick<ObjectSource, "call" | "ask"> {
+    /** Refuse every method call and upload, for a source that only reads, as a method's does. */
+    readOnly(where: string): Pick<ObjectSource, "call" | "ask" | "upload"> {
         const refuse = (object: ObjectType, name: string): never => {
             throw ObjectError.of(
                 "METHOD_INVALID",
@@ -82,7 +85,17 @@ export const ObjectSource = {
             );
         };
 
-        return { call: refuse, ask: refuse };
+        return { call: refuse, ask: refuse, upload: ObjectSource.refuseUpload(where) };
+    },
+
+    /** Refuse every upload, for a source no store's files reach, such as a replica's. */
+    refuseUpload(where: string): ObjectSource["upload"] {
+        return (object) => {
+            throw ObjectError.of(
+                "FILE_INVALID",
+                `upload of '${object.name}' is invalid: no files in '${where}'`,
+            );
+        };
     },
 };
 
@@ -407,6 +420,11 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 ),
             async () => shape(await this.#source.measure(this.object, asked, scope)),
         );
+    }
+
+    /** Start sending a file to the store keeping the objects. */
+    upload(body: UploadSource, input: UploadInput): Upload {
+        return this.#source.upload(this.object, body, input);
     }
 
     /** Narrow a read to what its view shows where it runs, leaving it as it is without one. */

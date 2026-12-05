@@ -1,4 +1,5 @@
 import { canonicalize, Digest, type JsonValue, schema } from "@destack/schema";
+import type { ObjectReference } from "@destack/sync";
 import { TABLE } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
 import { ObjectError } from "../error/index.ts";
@@ -61,6 +62,13 @@ const objectFile = schema
 export type ObjectFile = schema.Infer<typeof objectFile>;
 /** A file a field has: its parts in order, and what its reader learns without reading them. */
 export const ObjectFile = Object.assign(objectFile, {
+    /** Write the address of an object's file at the URL its store is mounted at. */
+    address(url: string, object: ObjectReference, field: string): string {
+        const steps = [object.scope, object.type, object.id, field].map(encodeURIComponent);
+
+        return addressOf(url, `/${steps.join("/")}`);
+    },
+
     /** Sign a file with a store's key. */
     async sign(file: Omit<ObjectFile, "signature">, key: HmacKey): Promise<ObjectFile> {
         const signature = await key.sign(contentOf(FILE_LABEL, file));
@@ -167,6 +175,11 @@ const objectFilePart = schema.object({
 export type ObjectFilePart = schema.Infer<typeof objectFilePart>;
 /** A part a caller sent, signed by its store, which makes a file with the others. */
 export const ObjectFilePart = Object.assign(objectFilePart, {
+    /** Write the address a part is sent to at the URL its store is mounted at. */
+    address(url: string, digest: Digest): string {
+        return addressOf(url, `/${digest}`);
+    },
+
     /** Sign a part for the caller who sent it, with a store's key. */
     async sign(
         part: Omit<ObjectFilePart, "signature">,
@@ -187,13 +200,20 @@ export const ObjectFilePart = Object.assign(objectFilePart, {
 });
 
 /** What a caller says of a file whose parts it sent. */
-export const ObjectFileInput = schema.object({
+const objectFileInput = schema.object({
     /** Its parts, in order. */
     parts: schema.array(ObjectFilePart),
     /** Its name. */
     name: ObjectFile.shape.name,
     /** Its media type. */
     type: ObjectFile.shape.type,
+});
+/** What a caller says of a file whose parts it sent. */
+export const ObjectFileInput = Object.assign(objectFileInput, {
+    /** Write the address that makes a file of its parts, at the URL its store is mounted at. */
+    address(url: string): string {
+        return addressOf(url, "");
+    },
 });
 /** What a caller says of a file whose parts it sent. */
 export type ObjectFileInput = schema.Infer<typeof ObjectFileInput>;
@@ -207,6 +227,14 @@ export const ObjectFileLimits = schema.object({
 });
 /** The media types and sizes a file field takes. */
 export type ObjectFileLimits = schema.Infer<typeof ObjectFileLimits>;
+
+/** Write the address of a path below the files of the store mounted at a URL. */
+function addressOf(url: string, path: string): string {
+    const address = new URL(url);
+    address.pathname = `${address.pathname.replace(/\/$/u, "")}${FILE_PATH}${path}`;
+
+    return address.href;
+}
 
 /** Write what a signature is over: what it is for, and a value's canonical form. */
 function contentOf(label: string, value: JsonValue): Uint8Array<ArrayBuffer> {

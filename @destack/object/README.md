@@ -1688,14 +1688,13 @@ export async function printMatches(
 
 ### Send and show a file
 
-An `ObjectFileClient` sends a file in parts and retries each part until it arrives.
-A write then stores the file in its field.
+A page's collection sends a file to the store keeping its objects, in parts, each again until it arrives.
+A write then stores the file in its field, and `ObjectFile.address` writes where the page reads it.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
-import type { ObjectFileClient } from "@destack/object/client";
-import type { DeviceReplica } from "@destack/object/device";
+import { defineObject, field, ObjectFile } from "@destack/object";
+import type { ObjectClient } from "@destack/object/client";
 import type { ObjectReference } from "@destack/sync";
 
 // declare photos of at most 20 MB
@@ -1712,22 +1711,18 @@ export const photo = defineObject(
 );
 
 /** Send a chosen file, printing how far it is, and create a photo of it. */
-export async function add(
-    client: DeviceReplica<{ readonly photo: typeof photo }>,
-    files: ObjectFileClient,
-    chosen: File,
-) {
+export async function add(client: ObjectClient<{ readonly photo: typeof photo }>, chosen: File) {
     // send the file
-    const upload = files.upload(chosen, { name: chosen.name, type: chosen.type });
+    const upload = client.photo.upload(chosen, { name: chosen.name, type: chosen.type });
     upload.watch(() => console.log(upload.status, upload.loaded / upload.size));
     const image = await upload.done;
 
-    return await client.$collection(photo).create({ image }).predicted;
+    return await client.photo.create({ image }).predicted;
 }
 
-/** Show a photo, streamed and by range as the browser asks. */
-export function show(files: ObjectFileClient, shown: ObjectReference, image: HTMLImageElement) {
-    image.src = files.address(shown, "image");
+/** Show a photo from the store mounted at a URL, streamed and by range as the browser asks. */
+export function show(store: string, shown: ObjectReference, image: HTMLImageElement) {
+    image.src = ObjectFile.address(store, shown, "image");
 }
 ```
 

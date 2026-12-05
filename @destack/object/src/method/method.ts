@@ -62,6 +62,9 @@ export const COLLECTION_ONLY_READS = [
     "groups",
 ] as const;
 
+/** The verbs only collections write by, which a type's own methods cannot take. */
+export const COLLECTION_ONLY_WRITES = ["upload"] as const;
+
 /** The verbs a collection reads by, its own beside the get and list of a type's HTTP API. */
 export const COLLECTION_READS = [...COLLECTION_ONLY_READS, "get", "list"] as const;
 

@@ -471,7 +471,7 @@ export class ChannelRemote implements ObjectRemote {
     }
 
     /** Read queries of one scope once or live at the node, which selects and nests the objects. */
-    reads(scope: string): Omit<ObjectSource, "call" | "ask"> {
+    reads(scope: string): Omit<ObjectSource, "call" | "ask" | "upload"> {
         const groups = schema.array(sync.AggregateGroup);
 
         return {

@@ -270,3 +270,24 @@ test("serve files over HTTP to readers", async () => {
         json: [400, "application/json;charset=utf-8", ""],
     });
 });
+
+test("write file addresses below a store's mount", () => {
+    const id = schema.identifier("photo").parse("photo-01996ab0-0000-7000-8000-0000000000c1");
+    const reference = {
+        scope: "space-a",
+        packageId: schema
+            .identifier("package")
+            .parse("package-01996ab0-0000-7000-8000-0000000000da"),
+        type: "photo",
+        id,
+    };
+
+    // address the file at the origin's root and below a mount's path, with or without its slash
+    expect([
+        ObjectFile.address("https://space.test", reference, "image"),
+        ObjectFile.address("https://space.test/.destack/space-a/", reference, "image"),
+    ]).toEqual([
+        `https://space.test/store/file/space-a/photo/${id}/image`,
+        `https://space.test/.destack/space-a/store/file/space-a/photo/${id}/image`,
+    ]);
+});
