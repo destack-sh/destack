@@ -93,7 +93,7 @@ export const task = defineObject(
                 .labeled(t`Estimate`)
                 .optional()
                 .guard({ read: "plan", write: "plan" }),
-            origin: field.object().optional(),
+            origin: field.reference().optional(),
             current: field
                 .reference((): ObjectOf<{ identity: "task-version" }> => taskVersion, {
                     delete: "null",

@@ -186,7 +186,6 @@ Each kind is a function on `field`, such as `field.date()`.
 | `blobs`           | the digests of several blobs                                 |
 | `blobMap`         | the digests of blobs by key                                  |
 | `subject`         | a principal                                                  |
-| `object`          | an object of some types, or of any type                      |
 | `reference`       | an object in the same space, or a principal of a global kind |
 | `type`            | an object type                                               |
 | `rollup`          | a count, sum, average or extreme of related objects          |
@@ -246,6 +245,29 @@ declare class Field<Value> {
     /** Accept the subjects that other types contribute. */
     open(): Field<Value>;
 }
+```
+
+A reference to one type stores its scope and identifier, which a foreign key checks unless deletion keeps the row.
+A reference to several types, or to any type, stores its package and type too:
+
+```ts
+import { t } from "@destack/locale";
+import { defineObject, field } from "@destack/object";
+
+const project = defineObject({ name: "project", plural: "projects", title: t`Projects` });
+const page = defineObject({ name: "page", plural: "pages", title: t`Pages` });
+
+export const task = defineObject({
+    name: "task",
+    plural: "tasks",
+    title: t`Tasks`,
+    fields: {
+        project: field.reference(project, { delete: "cascade" }),
+        template: field.reference(project, { delete: "keep" }).optional(),
+        source: field.reference([page, project]).optional(),
+        pinned: field.reference().optional(),
+    },
+});
 ```
 
 `field.integer` and `field.number` take their limits from their schema, and `formatted` sets how people read them.

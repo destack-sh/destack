@@ -108,7 +108,7 @@ const star = defineObject(
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
-            object: field.object(),
+            object: field.reference(),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },

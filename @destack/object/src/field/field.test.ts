@@ -56,7 +56,7 @@ const marker = defineObject(
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
-            target: field.object(label),
+            target: field.reference([label]),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },

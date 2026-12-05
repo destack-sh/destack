@@ -1433,7 +1433,7 @@ const pin = defineObject(
         plural: "pins",
         title: t`${plural(argument("count"), { one: "Pin", other: "Pins" })}`,
         scope: [principal.space],
-        fields: { owner: field.reference(principal.user), target: field.object() },
+        fields: { owner: field.reference(principal.user), target: field.reference() },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
     (method) => ({

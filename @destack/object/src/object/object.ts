@@ -374,7 +374,6 @@ const SET_TYPES: ReadonlySet<FieldType> = new Set([
     "state",
     "reference",
     "subject",
-    "object",
 ]);
 
 /** A method's input as JSON Schema: an object with its properties and the required ones. */
@@ -1407,11 +1406,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const { source } = field;
         if (source.builder === "string") {
             return source.arguments[0];
-        } else if (source.builder === "reference") {
-            const [given] = source.arguments;
-            const target = typeof given === "function" ? given() : given;
+        } else if (field.target !== undefined) {
+            return field.target().idSchema;
+        }
 
-            return target instanceof Policy ? schema.identifier(target.name) : target.idSchema;
+        // take a global principal's identifier
+        const [kind] = source.builder === "reference" ? (field.principals ?? []) : [];
+        if (kind !== undefined) {
+            return schema.identifier(kind.name);
         }
 
         // refuse a key of another kind
@@ -2826,8 +2828,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // refuse types on a field that refers to one type already
         const types = options.types ?? {};
         for (const name of Object.keys(types)) {
-            const source = this.fields[name]?.source;
-            if (source?.builder !== "object" || source.arguments.length > 0) {
+            const declared = this.fields[name]?.types;
+            if (declared === undefined || declared.length > 0) {
                 throw new TypeError(
                     `object '${this.name}' has no reference to any type at '${name}'`,
                 );
@@ -2927,28 +2929,43 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { ...change, after };
     }
 
-    /** List the objects a change starts to refer to through its fields of several or any types. */
+    /** List the objects a change starts to refer to through references no foreign key checks. */
     targets(change: RowChange): ObjectReference[] {
-        // read each such field's reference after the change
+        // read each such reference after the change
         const { before, after } = change;
 
         return Object.entries(this.fields).flatMap(([name, field]) => {
-            // skip other fields and an empty reference
+            // skip other fields, references a foreign key checks, and an empty reference
             const value = after?.[name];
-            if (field.source.builder !== "object" || value === undefined || value === null) {
+            const isUnchecked =
+                field.types !== undefined || (field.target !== undefined && !field.isForeignKey);
+            if (!isUnchecked || value === undefined || value === null) {
                 return [];
             }
 
             // leave out a reference the row held before
-            const target = ObjectReference.parse(value);
+            const target = ObjectType.#referenceOf(field, value, after);
             const held = before?.[name];
             const isHeld =
                 held !== undefined &&
                 held !== null &&
-                ObjectReference.key(ObjectReference.parse(held)) === ObjectReference.key(target);
+                ObjectReference.key(ObjectType.#referenceOf(field, held, before)) ===
+                    ObjectReference.key(target);
 
             return isHeld ? [] : [target];
         });
+    }
+
+    /** Read a reference's value as its target, a local reference's in the row's scope. */
+    static #referenceOf(field: Field, value: unknown, row: Row | null): ObjectReference {
+        return ObjectReference.parse(
+            field.isLocal
+                ? {
+                      ...schema.record(schema.string(), schema.json()).parse(value),
+                      scope: row?.["scope"],
+                  }
+                : value,
+        );
     }
 
     /** Read the identifier a reference's value holds, absent for none. */
@@ -3057,8 +3074,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // take the targets of reference fields and the types polymorphic fields accept
         const fields = Object.values(this.fields).flatMap((field) => {
             const { source, target } = field;
-            const accepted =
-                source.builder === "object" || source.builder === "subject" ? source.arguments : [];
+            const accepted = source.builder === "subject" ? source.arguments : (field.types ?? []);
 
             return [
                 ...(target === undefined ? [] : [target()]),

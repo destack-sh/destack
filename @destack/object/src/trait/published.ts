@@ -87,21 +87,18 @@ export const Published = {
         );
 
         return Object.entries(object.fields).flatMap(([property, field]) => {
-            const { source } = field;
-
             // relate a typed reference by its property, while its type publishes to the target
-            if (source.builder === "reference") {
-                const [given] = source.arguments;
-                const named = typeof given === "function" ? given() : given;
+            if (field.target !== undefined) {
+                const named = field.target();
                 const targets = publishing
-                    .filter((type) => !(named instanceof Policy) && type.same(named))
+                    .filter((type) => type.same(named))
                     .map((type) => ({ type, relation: property }));
 
                 return targets.length === 0 ? [] : [{ property, targets }];
             }
             // relate a reference of any listed type by one relation per type publishing to the target
-            else if (source.builder === "object") {
-                const named = source.arguments;
+            else if (field.types !== undefined) {
+                const named = field.types;
                 const targets = publishing
                     .filter(
                         (type) =>

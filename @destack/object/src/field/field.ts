@@ -96,7 +96,6 @@ export const FIELD_TYPES = [
     "message",
     "reference",
     "subject",
-    "object",
     "type",
     "fractionalIndex",
     "file",
@@ -132,7 +131,6 @@ const BUILDER_TYPES: Readonly<Record<FieldSource["builder"], FieldType>> = {
     blobs: "blobs",
     blobMap: "blobMap",
     subject: "subject",
-    object: "object",
     type: "type",
     state: "state",
     reference: "reference",
@@ -273,14 +271,10 @@ export type FieldSource =
           readonly arguments: readonly [BlobOptions];
       }
     | { readonly builder: "subject"; readonly arguments: readonly (Policy | ObjectType)[] }
-    | { readonly builder: "object"; readonly arguments: readonly (ObjectType | Policy)[] }
     | { readonly builder: "state"; readonly arguments: readonly [StateMachine] }
     | {
           readonly builder: "reference";
-          readonly arguments: readonly [
-              target: ObjectType | Policy | (() => ObjectType | Policy),
-              options?: ReferenceOptions,
-          ];
+          readonly arguments: readonly [targets?: ReferenceTargets, options?: ReferenceOptions];
       };
 
 /** The modifiers a field's description records after its builder call, in decoding order. */
@@ -737,6 +731,29 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return source.builder === "reference" ? source.arguments[1]?.within : undefined;
     }
 
+    /** The types a reference to several types takes, empty for any type, absent otherwise. */
+    get types(): readonly (ObjectType | Policy)[] | undefined {
+        // read the listed targets, none for any type
+        const { source } = this;
+        if (source.builder !== "reference") {
+            return undefined;
+        }
+        const [targets] = source.arguments;
+
+        return targets === undefined ? [] : ReferenceTargets.isList(targets) ? targets : undefined;
+    }
+
+    /** Whether a foreign key checks the reference: one type, unless deleting it keeps the row. */
+    get isForeignKey(): boolean {
+        const { source } = this;
+
+        return (
+            this.target !== undefined &&
+            source.builder === "reference" &&
+            source.arguments[1]?.delete !== "keep"
+        );
+    }
+
     /** The principal kinds a principal reference or subject field accepts. */
     get principals(): readonly Policy[] | undefined {
         // accept a subject field's kinds, or a principal reference's kind
@@ -764,10 +781,10 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                       where: undefined,
                       within: this.within,
                   }
-                : source.builder === "object"
+                : this.types !== undefined
                   ? {
                         kind: "object",
-                        types: Field.#objectTypes(source.arguments),
+                        types: Field.#objectTypes(this.types),
                         source: "picked",
                         where: undefined,
                         within: undefined,
@@ -1399,8 +1416,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         const kinds =
             source.builder === "subject"
                 ? source.arguments.map((kind) => Field.principal(kind))
-                : source.builder === "object"
-                  ? source.arguments.map((kind) => (kind instanceof Policy ? kind : kind.policy))
+                : this.types !== undefined
+                  ? this.types.map((kind) => (kind instanceof Policy ? kind : kind.policy))
                   : [];
 
         return kinds.map((kind) => [kind.definition.packageId, kind.name]);
@@ -1629,28 +1646,70 @@ type ReferenceValue<Target> =
           ? ReferenceOf<Target>
           : never;
 
-/** Reference an object in the same space by identifier, or a principal of a global kind. */
-function reference<const Target extends ObjectType | Policy>(
-    target: Target | (() => Target),
+/** What a reference points at: one type now or later, else several types or none for any type. */
+type ReferenceTargets =
+    | ObjectType
+    | Policy
+    | (() => ObjectType | Policy)
+    | readonly (ObjectType | Policy)[];
+
+/** What references point at. */
+const ReferenceTargets = {
+    /** Report whether a reference lists several types, or none for any type. */
+    isList(targets: ReferenceTargets): targets is readonly (ObjectType | Policy)[] {
+        return Array.isArray(targets);
+    },
+};
+
+/** The value a reference stores: its one type's identifier, else text. */
+type ReferenceValueOf<Targets> = Targets extends ObjectType | Policy
+    ? ReferenceValue<Targets>
+    : Targets extends () => infer Target
+      ? ReferenceValue<Target>
+      : string;
+
+/** How a reference stores its target: one type by identifier, several or any types whole. */
+type ReferenceKindOf<Targets> = Targets extends readonly unknown[] | undefined
+    ? "object"
+    : "identifier";
+
+/** Reference an object of one type, a global principal, or an object of several or any types. */
+function reference<const Targets extends ReferenceTargets | undefined = undefined>(
+    targets?: Targets,
     options?: ReferenceOptions,
-): FieldOf<{ value: ReferenceValue<Target>; reference: "identifier" }> {
+): FieldOf<{ value: ReferenceValueOf<Targets>; reference: ReferenceKindOf<Targets> }> {
     // refuse a principal kind living in scopes, which a subject field stores
-    if (target instanceof Policy && target.definition.isGlobal !== true) {
+    if (targets instanceof Policy && targets.definition.isGlobal !== true) {
         throw new TypeError(
-            `principal kind '${target.name}' belongs to scopes: use field.subject(principal.'${target.name}')`,
+            `principal kind '${targets.name}' belongs to scopes: use field.subject(principal.'${targets.name}')`,
         );
     }
 
+    // store several or any types whole, refusing the options only a foreign key keeps
+    const isWhole = targets === undefined || ReferenceTargets.isList(targets);
+    if (isWhole && options !== undefined) {
+        throw new TypeError("a reference to several or any types takes no options");
+    }
+
     return new Field<
-        FieldConfigurationOf<{ value: ReferenceValue<Target>; reference: "identifier" }>
+        FieldConfigurationOf<{
+            value: ReferenceValueOf<Targets>;
+            reference: ReferenceKindOf<Targets>;
+        }>
     >({
         source: {
             builder: "reference",
-            arguments: options === undefined ? [target] : [target, options],
+            arguments:
+                targets === undefined ? [] : options === undefined ? [targets] : [targets, options],
         },
         build: (name, _owner, storage) => {
+            // store several or any types as text
+            if (targets === undefined || ReferenceTargets.isList(targets)) {
+                return text(name).validate(schema.string().min(1));
+            }
+
             // store a principal's global identifier, else key the object's identifier to its table
-            const given: ObjectType | Policy | (() => ObjectType | Policy) = target;
+            const given: ObjectType | Policy | (() => ObjectType | Policy) = targets;
             if (given instanceof Policy) {
                 return text(name).validate(schema.identifier(given.name));
             }
@@ -1668,7 +1727,8 @@ function reference<const Target extends ObjectType | Policy>(
             );
         },
         ...WRITTEN,
-        reference: "identifier",
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the targets decide the kind as ReferenceKindOf does
+        reference: (isWhole ? "object" : "identifier") as ReferenceKindOf<Targets>,
     });
 }
 
@@ -1681,10 +1741,10 @@ type ReferenceTarget =
 const ReferenceTarget = {
     /** Read what a field's builder call refers to, absent for a field of another builder. */
     of(source: FieldSource): ReferenceTarget | undefined {
-        if (source.builder !== "reference") {
+        const [target] = source.builder === "reference" ? source.arguments : [];
+        if (target === undefined || ReferenceTargets.isList(target)) {
             return undefined;
         }
-        const [target] = source.arguments;
 
         return target instanceof Policy
             ? { kind: "principal", target }
@@ -2010,18 +2070,6 @@ export const field = {
         });
     },
 
-    /** An object of the given types, or of any type, stored as its reference. */
-    object(
-        ...types: readonly (ObjectType | Policy)[]
-    ): FieldOf<{ value: string; reference: "object" }> {
-        return new Field<FieldConfigurationOf<{ value: string; reference: "object" }>>({
-            source: { builder: "object", arguments: types },
-            build: (name) => text(name).validate(schema.string().min(1)),
-            ...WRITTEN,
-            reference: "object",
-        });
-    },
-
     /** An object type, stored as its package and name. */
     type(): FieldOf<{ value: string; reference: "type" }> {
         return new Field<FieldConfigurationOf<{ value: string; reference: "type" }>>({
@@ -2032,7 +2080,7 @@ export const field = {
         });
     },
 
-    /** An object in the same space by identifier, or a principal of a global kind. */
+    /** An object in the same space, a global principal, or objects anywhere. */
     reference,
 
     /** A fractional index ordering objects among their siblings. */

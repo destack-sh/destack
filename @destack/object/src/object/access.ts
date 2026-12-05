@@ -382,9 +382,8 @@ export const ObjectPolicy = {
             return { subjects, grantedBy: null, ...(field.isOpen ? { open: true } : {}) };
         }
         // relate an object field to its types, or openly to any type
-        else if (field.type === "object") {
-            const { source } = field;
-            const types = source.builder === "object" ? source.arguments : [];
+        else if (field.types !== undefined) {
+            const { types } = field;
 
             return types.length === 0
                 ? { subjects: [], grantedBy: null, open: true }

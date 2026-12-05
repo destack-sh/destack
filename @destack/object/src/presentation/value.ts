@@ -50,7 +50,6 @@ const KINDS: Readonly<Record<FieldType, Exclude<ObjectValue["kind"], "absent">>>
     json: "json",
     message: "text",
     subject: "subject",
-    object: "json",
     type: "json",
     file: "json",
     blob: "json",

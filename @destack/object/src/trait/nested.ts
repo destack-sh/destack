@@ -68,7 +68,9 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
         const isOptional = options.optional === true;
         if (options.in === "any") {
             return {
-                parent: isOptional ? field.object().local().optional() : field.object().local(),
+                parent: isOptional
+                    ? field.reference().local().optional()
+                    : field.reference().local(),
             };
         }
 

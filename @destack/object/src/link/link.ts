@@ -32,7 +32,7 @@ export const link = defineObject(
                 .labeled(t.context("label")`Kind`),
             /** The object it links to, which reads the links to it as its backlinks. */
             target: field
-                .object()
+                .reference()
                 .inverse("backlinks")
                 .labeled(t.context("label")`Target`),
         },

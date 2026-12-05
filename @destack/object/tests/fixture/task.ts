@@ -60,7 +60,7 @@ export const task = defineObject(
             due: field.time().optional(),
             priority: field.enum(["low", "normal", "high", "urgent"]).default("normal"),
             budget: field.number().optional().guard({ read: "manage", write: "manage" }),
-            origin: field.object().optional(),
+            origin: field.reference().optional(),
             status: field.state({
                 initial: "open",
                 final: ["done", "cancelled"],

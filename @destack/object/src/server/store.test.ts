@@ -1472,7 +1472,7 @@ const bookmark = defineObject(
         fields: {
             owner: field.reference(principal.user).caller(),
             /** The bookmarked page or task. */
-            target: field.object(privatePage, task),
+            target: field.reference([privatePage, task]),
         },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },

@@ -193,8 +193,8 @@ const sample = defineObject(
             largest: field.rollup("max", "notes", { column: "rank", where: { starred: true } }),
             note: field.reference(note, { delete: "cascade" }).local().relate("note"),
             later: field.reference(() => note).relate("later"),
-            link: field.object(),
-            elsewhere: field.object(note),
+            link: field.reference(),
+            elsewhere: field.reference(note, { delete: "keep" }),
         },
         constraints: {
             rank: {

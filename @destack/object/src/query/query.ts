@@ -101,8 +101,8 @@ export class RelationGraph {
                 const isOne = field.reference === "identifier";
                 const targets = isOne
                     ? [this.#of(field.target?.())]
-                    : field.source.builder === "object"
-                      ? this.#referred(field.source.arguments)
+                    : field.types !== undefined
+                      ? this.#referred(field.types)
                       : [];
 
                 // add it under each target table
@@ -286,8 +286,8 @@ export class RelationGraph {
                 relate(relation, QueryDerivation.one(served, on));
             }
             // relate each type a reference to several types refers to, by its own key
-            else if (field.reference === "object" && field.source.builder === "object") {
-                for (const target of this.#referred(field.source.arguments)) {
+            else if (field.types !== undefined) {
+                for (const target of this.#referred(field.types)) {
                     const name = RelationName.of(relation, RelationGraph.#table(target));
                     relate(name, QueryDerivation.one(target, on));
                     variants.set(relation, [...(variants.get(relation) ?? []), name]);
