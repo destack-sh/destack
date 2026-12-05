@@ -74,7 +74,7 @@ test("merge slice manifests", () => {
         { package: VAULT, image: LOCKS.vaultIntel },
         { package: START, image: LOCKS.startIntel },
     ]);
-    expect(DistributionManifest.builtins(merged, "darwin-arm64")).toEqual(
+    expect(DistributionManifest.distribution(merged, "darwin-arm64").builtins).toEqual(
         new Map([[VAULT.id, { package: VAULT, image: LOCKS.vaultArm }]]),
     );
 });

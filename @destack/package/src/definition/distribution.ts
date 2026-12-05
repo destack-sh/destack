@@ -53,6 +53,15 @@ const manifest = schema.object({
 
 /** The releases a Destack distribution ships, each with its role, wherever their builds lie. */
 export const DistributionManifest = Object.assign(manifest, {
+    /** Read the distribution a manifest ships on a platform, its builtins by their role. */
+    distribution(value: DistributionManifest, platform: DistributionPlatform): Distribution {
+        const builtins = value.releases
+            .filter((release) => release.role === "builtin")
+            .map((release) => release.package.id);
+
+        return new Distribution(DistributionManifest.releases(value, platform), new Set(builtins));
+    },
+
     /** Read the releases with their images on a platform, as machines resolve them. */
     releases(value: DistributionManifest, platform: DistributionPlatform): PackageRelease[] {
         return value.releases.map((release) => ({
@@ -62,20 +71,6 @@ export const DistributionManifest = Object.assign(manifest, {
                 `the ${platform} image of ${release.package.name}`,
             ),
         }));
-    },
-
-    /** Read the shipped builtins with their images on a platform, by package. */
-    builtins(
-        value: DistributionManifest,
-        platform: DistributionPlatform,
-    ): Map<PackageId, PackageRelease> {
-        const builtins = value.releases.filter((release) => release.role === "builtin");
-
-        return new Map(
-            DistributionManifest.releases({ ...value, releases: builtins }, platform).map(
-                (release) => [release.package.id, release],
-            ),
-        );
     },
 
     /** Merge the manifests of one distribution built on several platforms. */
@@ -139,4 +134,34 @@ export type DistributionManifest = schema.Infer<typeof manifest>;
 /** Describe a shipped release by its package, version and role. */
 function describe(release: DistributionManifest["releases"][number]): string {
     return `${release.package.name}@${release.package.version} (${release.role})`;
+}
+
+/** The releases a host ships with it, by package: a prefilled cache of its registry. */
+export class Distribution {
+    /** Every release the host ships, by package. */
+    readonly releases: ReadonlyMap<PackageId, PackageRelease>;
+    /** The releases the host runs in its own process and provides its apps, by package. */
+    readonly builtins: ReadonlyMap<PackageId, PackageRelease>;
+    /** The images of every release the host ships, which it trusts to run in its process. */
+    readonly images: ReadonlySet<Digest>;
+
+    /** Ship releases, the builtins among them by package. */
+    constructor(releases: readonly PackageRelease[], builtins: ReadonlySet<PackageId>) {
+        // index the releases and their images
+        this.releases = new Map(releases.map((release) => [release.package.id, release]));
+        this.images = new Set(releases.map((release) => release.image));
+
+        // take each builtin's release, refusing a builtin the releases lack
+        this.builtins = new Map(
+            [...builtins].map((packageId) => [
+                packageId,
+                present(this.releases.get(packageId), `the release of builtin '${packageId}'`),
+            ]),
+        );
+    }
+
+    /** Read the release the host ships of a package, undefined for none. */
+    release(packageId: PackageId): PackageRelease | undefined {
+        return this.releases.get(packageId);
+    }
 }
