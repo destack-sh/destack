@@ -1,5 +1,6 @@
 import { BunFileSystem } from "@destack/environment/bun";
 import { SimulationImage, type SimulationImageStore } from "@destack/environment/simulation";
+import type { FileLock, FileSystem } from "@destack/environment";
 import { Digest, schema } from "@destack/schema";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +51,61 @@ declare module "vitest" {
     }
 }
 
+/** A package's image entries, one directory per key of their inputs. */
+export class ImageEntries {
+    /** The directory of the entries. */
+    readonly directory: string;
+    /** The files the entries live on. */
+    readonly #files: FileSystem;
+
+    /** Keep a package's entries in a directory on some files. */
+    constructor(directory: string, files: FileSystem) {
+        this.directory = directory;
+        this.#files = files;
+    }
+
+    /** Read the directory of a key's entry. */
+    entry(key: string): string {
+        return join(this.directory, key);
+    }
+
+    /** Open a key's entry, held shared while in use, removing other keys' entries no run uses. */
+    async open(key: string): Promise<FileLock> {
+        // hold the entry shared while in use
+        const directory = this.entry(key);
+        await this.#files.mkdir(directory, { recursive: true });
+        const using = await this.#files.lock(`${directory}.use`, "shared");
+
+        // remove the other entries, releasing the entry on failure
+        try {
+            await this.#clean(key);
+        } catch (error) {
+            await using.close();
+            throw error;
+        }
+
+        return using;
+    }
+
+    /** Remove the entries of other keys that no run uses. */
+    async #clean(key: string): Promise<void> {
+        for (const entry of await this.#files.readDirectory(this.directory)) {
+            // lock each other entry exclusive now, else leave it to the runs using it
+            const isOther = entry.kind === "directory" && entry.name !== key;
+            const path = this.entry(entry.name);
+            const used = isOther
+                ? await this.#files.tryLock(`${path}.use`, "exclusive")
+                : undefined;
+
+            // remove it, leaving its lock file, which a waiting process may have open
+            if (used !== undefined) {
+                await this.#files.remove(path, { recursive: true, force: true });
+            }
+            await used?.close();
+        }
+    }
+}
+
 /** Set up a run's scenario images, keyed by a package's sources, targets and some variables. */
 export function testImages(
     module: URL,
@@ -76,19 +132,15 @@ export function testImages(
         // place the package's entries in the person's cache, apart per checkout
         const checkout = (await Digest.json(root, testHost().crypto)).slice(0, CHECKOUT_DIGITS);
         const name = relative(root, path).replaceAll("/", "_");
-        const entries = join(await testHost().files.cacheDirectory(), CACHE, checkout, name);
-        const directory = join(entries, key);
+        const directory = join(await testHost().files.cacheDirectory(), CACHE, checkout, name);
 
-        // hold the entry shared while in use, removing other keys' entries no run uses
-        await testHost().files.mkdir(directory, { recursive: true });
-        const using = await testHost().files.lock(`${directory}.use`, "shared");
-        try {
-            await clean(entries, key);
-        } catch (error) {
-            await using.close();
-            throw error;
-        }
-        project.provide("images", { directory, openedAt: testHost().clock.now() });
+        // open the key's entry while in use, removing other keys' entries no run uses
+        const entries = new ImageEntries(directory, testHost().files);
+        const using = await entries.open(key);
+        project.provide("images", {
+            directory: entries.entry(key),
+            openedAt: testHost().clock.now(),
+        });
 
         return () => using.close();
     };
@@ -121,24 +173,6 @@ async function openImageStore(): Promise<SimulationImageStore> {
         files: testHost().files,
         openedAt: testHost().clock.now(),
     });
-}
-
-/** Remove a package's entries of other keys that no run uses. */
-async function clean(entries: string, key: string): Promise<void> {
-    for (const entry of await testHost().files.readDirectory(entries)) {
-        // lock each other entry exclusive now, else leave it to the runs using it
-        const isOther = entry.kind === "directory" && entry.name !== key;
-        const path = join(entries, entry.name);
-        const used = isOther
-            ? await testHost().files.tryLock(`${path}.use`, "exclusive")
-            : undefined;
-
-        // remove it, leaving its lock file, which a waiting process may have open
-        if (used !== undefined) {
-            await testHost().files.remove(path, { recursive: true, force: true });
-        }
-        await used?.close();
-    }
 }
 
 /** Find the checkout's root above a path, the directory with the workspace's lockfile. */
