@@ -143,7 +143,7 @@ export const message = defineObject(
             /** Where it goes. */
             to: field.json(Destination),
             /** The object it is sent for, a notification or an endpoint. */
-            source: field.object(),
+            source: field.reference(),
 
             // sending
             /** Whether it is sending, went out, reached its client, or failed. */
