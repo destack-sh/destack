@@ -124,6 +124,22 @@ export class ActionInput {
         this.default = definition.default;
     }
 
+    /** Narrow an input of objects to some types, unchanged for undefined. */
+    narrow(types: readonly ObjectType[] | undefined): ActionInput {
+        return types === undefined || this.value.kind !== "object"
+            ? this
+            : new ActionInput({
+                  name: this.name,
+                  label: this.label,
+                  presence: this.presence,
+                  value: { ...this.value, types },
+                  variable: this.variable,
+                  icon: this.icon,
+                  description: this.description,
+                  default: this.default,
+              });
+    }
+
     /** Read what people call the input: its label, else its objects' type, else its name. */
     title(localization: Localization): string {
         return this.label !== undefined

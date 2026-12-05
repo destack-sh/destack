@@ -490,7 +490,15 @@ Each way differs in how many children a parent has, and in what each side declar
 | nest   | many       | `nested({ in: notebook, add })`          | nothing                                 | notes in a notebook        |
 | attach | many       | `nested({ in: "any", add })`             | `attachments: [comment.attach({ by })]` | comments on a task         |
 | extend | one        | `nested({ in: "any", once: true, add })` | `attachments: [task.extend({ by })]`    | an email that is a task    |
-| link   | many       | the `link` type                          | nothing                                 | a task that blocks another |
+| link   | many       | the `link` type                          | `attachments: [link.attach({ by })]`    | a task that blocks another |
+
+Set `types` to limit the objects an attachment's field refers to, with `"self"` for the host's type.
+Pickers offer only those objects, and the store refuses others.
+
+```ts
+// a task links only to other tasks
+attachments: [link.attach({ by: "write", types: { target: ["self"] } })],
+```
 
 `move` puts an object after a sibling, first for `null`, or last when you leave `after` out.
 The same call can change its parent or a field, such as the state of a task on a board.

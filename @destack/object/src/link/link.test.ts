@@ -3,12 +3,25 @@ import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { defineObject, definePackage, field, link, shareable } from "../index.ts";
+import { defineObject, definePackage, field, link, Place, shareable } from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
 
-/** Tasks, which their writers link to other objects. */
+/** Notes, which tasks never link to. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        scope: [principal.space],
+        fields: { title: field.string(schema.string().min(1)) },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create("write") }),
+);
+
+/** Tasks, which their writers link to other tasks. */
 const task = defineObject(
     {
         name: "task",
@@ -16,7 +29,7 @@ const task = defineObject(
         title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
         scope: [principal.space],
         fields: { title: field.string(schema.string().min(1)) },
-        attachments: [link.attach({ by: "write" })],
+        attachments: [link.attach({ by: "write", types: { target: ["self"] } })],
         traits: [shareable({})],
     },
     (method) => ({ create: method.create("write") }),
@@ -25,7 +38,7 @@ const task = defineObject(
 /** Tasks beside the platform's own types, links among them. */
 const workPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), task],
+    objects: [...Object.values(objectPackage.objects), task, note],
 });
 
 /** A link as its target's backlinks read it: its kind and the object linking. */
@@ -105,6 +118,61 @@ test("link and unlink tasks", async () => {
         count: 2,
         unlinked: [],
     });
+});
+
+test("refuse links from tasks to notes", async () => {
+    // serve alice's space with a task and a note
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const { scope } = objects;
+    const design = await work.task.create({ scope, title: "Design" });
+    const idea = await work.note.create({ scope, title: "Idea" });
+
+    // link a task to a note
+    const linked = work.link.create({
+        scope,
+        ...from(design?.id ?? ""),
+        kind: "related",
+        target: Subject.object({
+            packageId: note.policy.definition.packageId,
+            type: note.name,
+            scope,
+            id: idea?.id ?? "",
+        }),
+    });
+
+    await expect(linked).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: "'target' note is invalid: task takes 'task'",
+    });
+});
+
+test("offer tasks as link targets", () => {
+    // read the types of the link inputs on a task
+    const inputs = link.action("create", task).call?.inputs ?? [];
+    const types = inputs.flatMap(({ name, value }) =>
+        value.kind === "object" && value.types !== "any"
+            ? [[name, value.types.map((type) => type.name)]]
+            : value.kind === "object"
+              ? [[name, "any"]]
+              : [],
+    );
+
+    expect(types).toEqual([
+        ["tasks", ["task"]],
+        ["target", ["task"]],
+    ]);
+});
+
+test("fill the page's task as the parent only", () => {
+    // open the link action on a task's page
+    const at = task.policy.reference("space-1", "task-1");
+    const resolved = link.action("create", task).call?.resolve([Place.current(at)], {});
+
+    expect(resolved?.values).toEqual({ tasks: [at] });
 });
 
 test("offer link actions", () => {

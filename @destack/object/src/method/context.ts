@@ -739,18 +739,22 @@ export class MethodContext<
 
     /** Read the parent the call's input refers to. */
     parent(): ObjectReference | undefined {
-        // read the given parent of a nested object
-        const declared = this.object.parent;
+        return this.object.parent === undefined ? undefined : this.referenced("parent");
+    }
+
+    /** Read the object an input refers to, undefined without one. */
+    referenced(name: string): ObjectReference | undefined {
+        // read the given reference
         const input: JsonObject = this.input;
-        const named = input["parent"];
-        if (declared === undefined || named === undefined || named === null) {
+        const named = input[name];
+        if (named === undefined || named === null) {
             return undefined;
         }
 
-        // store the parent in the call's scope, refusing another, and read it back whole
-        const composite = present(this.object.table[TABLE].composites["parent"], "the parent");
+        // store it in the call's scope, refusing another, and read it back whole
+        const composite = present(this.object.table[TABLE].composites[name], `the ${name}`);
         const row = { scope: this.scope };
-        const stored = composite.write("parent", JsonValue.of(named), row);
+        const stored = composite.write(name, JsonValue.of(named), row);
 
         return ObjectReference.parse(composite.read({ ...stored, ...row }));
     }

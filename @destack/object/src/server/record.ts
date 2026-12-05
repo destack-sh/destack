@@ -85,6 +85,29 @@ export const RecordExecution = {
                 );
             }
 
+            // require each narrowed field to refer to a type the host takes
+            const host = present(
+                context.objects.find((object) => object.policy.is(parent)),
+                `the type of parent ${parent.type}`,
+            );
+            const attachment = present(
+                host.attachments.find(({ object }) => object.same(context.object)),
+                `the attachment of '${context.object.name}' on ${parent.type}`,
+            );
+            for (const name of Object.keys(attachment.types)) {
+                const reference = context.referenced(name);
+                const types = present(
+                    host.narrowed(context.object, name),
+                    `the types at '${name}'`,
+                );
+                if (reference !== undefined && !types.some((type) => type.policy.is(reference))) {
+                    throw ObjectError.of(
+                        "REFERENCE_INVALID",
+                        `'${name}' ${reference.type} is invalid: ${parent.type} takes '${types.map((type) => type.name).join(", ")}'`,
+                    );
+                }
+            }
+
             // require the parent to exist
             const mapping = authorizer.schema.requireMapping(parent);
             const [found] = await authorization.transaction

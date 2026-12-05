@@ -2208,7 +2208,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 within: undefined,
             },
         });
-        const inputs = attachment.inputs(name).filter((input) => input.name !== "parent");
+        const inputs = attachment
+            .inputs(name)
+            .filter((input) => input.name !== "parent")
+            .map((input) => input.narrow(this.narrowed(attachment, input.name)));
         const template = Template.of(
             Object.fromEntries(inputs.map((input) => [input.name, new Variable(input.name)])),
         );
@@ -2264,6 +2267,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** List the action setting each input people set one value of. */
     setters(this: ObjectType): Action[] {
         return [...this.#settable()].map(([input, method]) => this.#setter(input, method));
+    }
+
+    /** Read the types this host takes at an attachment's field, undefined for any type. */
+    narrowed(attachment: ObjectType, field: string): readonly ObjectType[] | undefined {
+        const types = this.attachments.find(({ object }) => object.same(attachment))?.types[field];
+
+        return types?.map((type) => (type === "self" ? this : type));
     }
 
     /** List the actions calling the attachments' titled methods under each selected object. */
@@ -2762,10 +2772,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Take these objects as attachments of a host, many to each, a property once labeled. */
-    attach(options: {
-        readonly by: string;
-        readonly label?: Message | string;
-    }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
+    attach(
+        options: AttachmentOptions,
+    ): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host has once, which extends it instead
         if (this.parent?.object !== "any") {
             throw new TypeError(`object '${this.name}' is not nested in any parent`);
@@ -2773,18 +2782,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw new TypeError(`object '${this.name}' is once per parent: extend with it`);
         }
 
-        return {
-            object: this,
-            by: options.by,
-            label: options.label,
-        };
+        return this.#hosted(options);
     }
 
     /** Take one of these objects as an extension of a host, which it then also is. */
-    extend(options: {
-        readonly by: string;
-        readonly label?: Message | string;
-    }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
+    extend(
+        options: AttachmentOptions,
+    ): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host may have many of, which attaches to it instead
         if (this.parent?.object !== "any") {
             throw new TypeError(`object '${this.name}' is not nested in any parent`);
@@ -2792,11 +2796,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw new TypeError(`object '${this.name}' is not once per parent: attach it`);
         }
 
-        return {
-            object: this,
-            by: options.by,
-            label: options.label,
-        };
+        return this.#hosted(options);
+    }
+
+    /** Build the attachment a host takes. */
+    #hosted(
+        options: AttachmentOptions,
+    ): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
+        // refuse types on a field that refers to one type already
+        const types = options.types ?? {};
+        for (const name of Object.keys(types)) {
+            const source = this.fields[name]?.source;
+            if (source?.builder !== "object" || source.arguments.length > 0) {
+                throw new TypeError(
+                    `object '${this.name}' has no reference to any type at '${name}'`,
+                );
+            }
+        }
+
+        return { object: this, by: options.by, label: options.label, types };
     }
 
     /** The object types of plain reference relations, read by the type's permissions. */
@@ -4592,6 +4610,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 }
 
+/** How a host takes an attachment. */
+export interface AttachmentOptions {
+    /** The host permission whose holders attach. */
+    readonly by: string;
+    /** What people call the attachments on the host. */
+    readonly label?: Message | string;
+    /** The types each field referring to any type takes, "self" for the host's type. */
+    readonly types?: Readonly<Partial<Record<string, readonly (ObjectType | "self")[]>>>;
+}
+
 /** A type of attachments a host takes. */
 export interface Attachment<Object extends ObjectType = ObjectType> {
     /** The attachment type, nested in any parent. */
@@ -4600,6 +4628,8 @@ export interface Attachment<Object extends ObjectType = ObjectType> {
     readonly by: string;
     /** What people call the attachments on a host, absent where they show as no property. */
     readonly label: Message | string | undefined;
+    /** The types each field referring to any type takes, "self" for the host's type. */
+    readonly types: NonNullable<AttachmentOptions["types"]>;
 }
 
 /** The builder of a definition's declared methods, typed by its table, fields and permissions. */
