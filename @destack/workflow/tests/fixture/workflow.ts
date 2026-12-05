@@ -216,18 +216,22 @@ export async function openServed<Input, Output>(
         publisher: () => publisher,
         packages: [
             implementPackage(objectPackage, { shapes: [grants] }),
-            implementPackage(handle, {
-                // serve the implementations' types over the further ones they implement
-                objects: [
-                    servedNote,
-                    ...implementations.flatMap((each) => each.objects),
-                    ...objects,
-                    installation,
-                ],
-                mounts: Object.fromEntries(
-                    implementations.flatMap((each) => Object.entries(each.mounts)),
-                ),
-            }).at(context),
+            {
+                kind: "installation",
+                implementation: implementPackage(handle, {
+                    // serve the implementations' types over the further ones they implement
+                    objects: [
+                        servedNote,
+                        ...implementations.flatMap((each) => each.objects),
+                        ...objects,
+                        installation,
+                    ],
+                    mounts: Object.fromEntries(
+                        implementations.flatMap((each) => Object.entries(each.mounts)),
+                    ),
+                }),
+                server: context,
+            },
         ],
         tables: [installation.table],
         simulation,
