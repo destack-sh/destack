@@ -400,7 +400,7 @@ export class TestForge {
         return Forge.openStore({
             blobs,
             environment: this.environment,
-            distribution: machine.builds.layer,
+            layer: machine.builds.layer,
         });
     }
 

@@ -21,7 +21,7 @@ import {
     LATEST_CHANNEL,
 } from "@destack/object";
 import type { ObjectStore, ImplementationInput, RequestContext } from "@destack/object/server";
-import { PackageName } from "@destack/package";
+import { type Distribution, PackageName } from "@destack/package";
 import { type Digest, type Identifier, present, schema, Version } from "@destack/schema";
 import { RequestId, type ObjectReference, Scope } from "@destack/sync";
 import type { PackageContext } from "@destack/object/workload";
@@ -48,8 +48,10 @@ export interface ForgeOptions {
     readonly home: Identifier<"space">;
     /** The home's blobs, with the store's tables beside the forge's objects. */
     readonly blobs: BlobStore;
-    /** The builds of the host's distribution, which the forge has without anyone pushing them. */
-    readonly distribution: BuildLayer;
+    /** The releases the host ships, which the forge serves without anyone pushing them. */
+    readonly distribution: Distribution;
+    /** The builds the host has on disk, which the store of builds reads in place. */
+    readonly layer: BuildLayer;
     /** The environment the store of builds runs in. */
     readonly environment: Environment;
     /** The URL clients call the forge at, below which they push and pull builds. */
@@ -105,8 +107,8 @@ export class Forge {
     readonly #options: ForgeOptions;
     /** Where repositories live: the forge's storage and Git remotes. */
     readonly #repositories: RepositoryHosting;
-    /** The host's builtins npm clients install, each packed on first ask, by name. */
-    #builtins: Promise<ReadonlyMap<string, () => Promise<Builtin>>> | undefined;
+    /** The host's releases npm clients install, each packed on its first ask, by name. */
+    readonly #packed = new Map<string, Promise<Builtin>>();
 
     /** Serve the forge over its home's storage and stores. */
     constructor(options: ForgeOptions) {
@@ -123,7 +125,7 @@ export class Forge {
         this.handled = [
             implementRepository(this.#repositories),
             reference,
-            implementPackageObject(this.store),
+            implementPackageObject(this.store, options.distribution),
             implementRelease(),
             implementChannel(),
         ];
@@ -155,6 +157,7 @@ export class Forge {
             home: schema.identifier("space").parse(context.scope),
             blobs: context.blobs,
             distribution: context.distribution,
+            layer: context.layer,
             environment: context.environment,
             endpoint: new URL(`${context.url}${PackageMount.path(forgePackage.id)}`),
             universe: context.universe,
@@ -181,13 +184,11 @@ export class Forge {
     }
 
     /** Open the store of pushed builds in the home's blobs over the host's distribution. */
-    static openStore(
-        options: Pick<ForgeOptions, "blobs" | "environment" | "distribution">,
-    ): BuildStore {
+    static openStore(options: Pick<ForgeOptions, "blobs" | "environment" | "layer">): BuildStore {
         return new BuildStore({
             blobs: options.blobs,
             environment: options.environment,
-            layer: options.distribution,
+            layer: options.layer,
             leaseMilliseconds: UNRELEASED_MILLISECONDS,
         });
     }
@@ -284,9 +285,11 @@ export class Forge {
     }
 
     /** Refuse a builtin under a handle other than the host's builtins'. */
-    static async requireBuiltin(name: string, store: BuildStore): Promise<void> {
-        // read the handles of the bundled builtins
-        const handles = (await store.builtins()).map((each) => PackageName.split(each).handle);
+    static requireBuiltin(name: string, distribution: Distribution): void {
+        // read the handles of the distribution's builtins
+        const handles = [...distribution.builtins.values()].map(
+            (each) => PackageName.split(each.package.name).handle,
+        );
 
         // refuse a builtin under another handle, which only the platform's account holds
         const { handle } = PackageName.split(name);
@@ -380,7 +383,7 @@ export class Forge {
 
         // answer a builtin of the host's distribution where no package claims its name
         if (found === undefined) {
-            const builtin = await (await this.#builtinsOnce()).get(full)?.();
+            const builtin = await this.#pack(full);
             if (builtin === undefined) {
                 throw ForgeError.of("PACKAGE_NOT_FOUND", `package '${full}' not found`);
             } else if (version !== undefined && version !== builtin.version) {
@@ -451,40 +454,30 @@ export class Forge {
         return Response.json(listing);
     }
 
-    /** Map each builtin of the host's distribution to its packing, each packed on its first ask. */
-    #builtinsOnce(): Promise<ReadonlyMap<string, () => Promise<Builtin>>> {
-        this.#builtins ??= this.#readBuiltins();
-
-        return this.#builtins;
-    }
-
-    /** Read each release of the host's distribution by package name. */
-    async #readBuiltins(): Promise<ReadonlyMap<string, () => Promise<Builtin>>> {
-        // read the distribution's releases at once
-        const { store } = this;
-        const { environment } = this.#options;
-        const entries = await Promise.all(
-            this.#options.distribution.releases.map(async (image) => {
-                // read the release's name and version, npm seeing source as a prerelease
-                const opened = await store.image(image);
-                const { name, version } = (await store.get(opened.root)).package;
-
-                // read it on its first ask, packing it the first time ever
-                let packing: Promise<Builtin> | undefined;
-                const pack = () => {
-                    packing ??= Forge.#tarball(store, image, name, environment).then((packed) => ({
-                        version,
-                        packed,
-                    }));
-
-                    return packing;
-                };
-
-                return [name, pack] as const;
-            }),
+    /** Pack the host's release of a package name once, none for a name it ships no release of. */
+    #pack(name: string): Promise<Builtin> | undefined {
+        const { distribution, environment } = this.#options;
+        const found = [...distribution.releases.values()].find(
+            (each) => each.package.name === name,
         );
 
-        return new Map(entries);
+        // answer none for a name the host ships no release of
+        if (found === undefined) {
+            return undefined;
+        }
+        // pack the release the first time ever, then answer the same packing
+        else {
+            const { image, package: released } = found;
+            const packing =
+                this.#packed.get(name) ??
+                Forge.#tarball(this.store, image, name, environment).then((packed) => ({
+                    version: released.version,
+                    packed,
+                }));
+            this.#packed.set(name, packing);
+
+            return packing;
+        }
     }
 
     /** Read a builtin's tarball attached to its image, else pack and attach it. */

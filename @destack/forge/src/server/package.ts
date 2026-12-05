@@ -2,6 +2,7 @@ import { type BuildStore } from "@destack/build/store";
 import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
 import {
     type DependencyRelease,
+    type Distribution,
     type PackageId,
     PackageName,
     PublishConfiguration,
@@ -39,11 +40,14 @@ const PackageAccess = schema.looseObject({
 type Publication = MethodContextOf<typeof packageObject, "publish">["prepared"][number];
 
 /** Implement packages of the forge's space. */
-export function implementPackageObject(store: BuildStore): typeof packageObject {
+export function implementPackageObject(
+    store: BuildStore,
+    distribution: Distribution,
+): typeof packageObject {
     return packageObject.implement({
         methods: {
             publish: {
-                prepare: (context) => prepare(context, store),
+                prepare: (context) => prepare(context, store, distribution),
                 handle: publish,
             },
             next,
@@ -55,6 +59,7 @@ export function implementPackageObject(store: BuildStore): typeof packageObject 
 async function prepare(
     context: MethodContextOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
     store: BuildStore,
+    distribution: Distribution,
 ): Promise<readonly Publication[]> {
     // lease the pushed image through the publish
     const { image } = context.input;
@@ -99,7 +104,7 @@ async function prepare(
         // check the root and each unreleased required one, counting it as released for those after it
         const at = digest === read.root ? image : await store.putImage(BuildImage.at(read, digest));
         await store.lease(at, until);
-        const candidate = await check(context, store, at, publishing);
+        const candidate = await check(context, store, distribution, at, publishing);
         publishing.add(`${candidate.package.id}@${candidate.package.version}`);
         candidates.push(candidate);
     }
@@ -110,6 +115,7 @@ async function prepare(
 async function check(
     context: MethodContextOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
     store: BuildStore,
+    distribution: Distribution,
     image: Digest,
     publishing: ReadonlySet<string>,
 ): Promise<Publication> {
@@ -150,7 +156,7 @@ async function check(
 
     // refuse a builtin under a handle the host's builtins do not ship under
     if (contents.manifest.role === "builtin") {
-        await Forge.requireBuiltin(name, store);
+        Forge.requireBuiltin(name, distribution);
     }
 
     // refuse a locked package hosted here, the versions this publish releases counting as released
