@@ -1,6 +1,7 @@
 import { canonicalize, schema } from "@destack/schema";
-import type { Call, ObjectReference } from "@destack/sync";
-import type { ObjectType } from "./object.ts";
+import type { SelectRecord } from "@destack/db";
+import type { ObjectReference } from "@destack/sync";
+import type { ObjectCall, ObjectType } from "./object.ts";
 
 /** The reason of a controlled record whose plan waits for approval. */
 export const AWAITING_APPROVAL = "AwaitingApproval";
@@ -76,13 +77,23 @@ const observation = schema.object({
 /** A controller's report on one record, and how a store records it. */
 export const Observation = Object.assign(observation, {
     /** Describe the call recording an observation of a row at its current generation. */
-    call(object: ObjectType, row: ControlledRecord, report: Observation, condition: string): Call {
-        return object.call("observe", {
-            ...object.target({ scope: row.scope, id: row.id }),
+    call<Type extends ObjectType>(
+        object: Type,
+        row: ControlledRecord,
+        report: Observation,
+        condition: string,
+    ): ObjectCall<Type, SelectRecord<Type["table"]>> {
+        // describe the observe call every controlled type takes
+        const controlled: ObjectType = object;
+        const call = controlled.call("observe", {
+            ...controlled.target({ scope: row.scope, id: row.id }),
             observedGeneration: row.generation,
             condition,
             ...report,
         });
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the controlled trait's observe returns the observed record
+        return call as ObjectCall<Type, SelectRecord<Type["table"]>>;
     },
 
     /** Report whether a record already has a reporter's observation at its current generation. */
