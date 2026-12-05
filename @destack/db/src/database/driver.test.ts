@@ -81,6 +81,7 @@ test("show each statement's text on its span, not a script's", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     const scope = TelemetryScope.of(import.meta.destack.package, telemetry);
+    const opened = telemetry.spans.length;
     await scope.span("test.read", {}, async () => {
         await database
             .select({ id: note.id })
@@ -89,8 +90,9 @@ test("show each statement's text on its span, not a script's", async () => {
         await database.executeScript("SELECT 1");
     });
 
-    // expect the select's text with its value as a marker, and no text on the script
+    // expect the select's text with its value as a marker, and no text on the script, past the setup's spans
     const texts = telemetry.spans
+        .slice(opened)
         .filter((span) => span.name === "SELECT" || span.name === "SCRIPT")
         .map((span) => [span.name, span.attributes["db.query.text"]]);
     const { schema } = database.state;
