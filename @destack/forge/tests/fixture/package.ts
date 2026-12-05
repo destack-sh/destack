@@ -48,6 +48,7 @@ export class FixtureSource {
         // copy the source, and link the workspace's lockfile beside it as the compilers locate workspaces by it
         const directory = join(parent, name, "source");
         const { files } = testHost();
+        await files.mkdir(join(parent, name), { recursive: true });
         await files.copy(fileURLToPath(new URL(`./${name}/`, import.meta.url)), directory);
         await files.symlink(WORKSPACE_LOCKFILE, join(parent, name, "bun.lock"));
 
