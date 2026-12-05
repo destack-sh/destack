@@ -35,6 +35,11 @@ class SwitchingAudience implements Audience {
         return this.#current.candidates(table);
     }
 
+    /** Report whether the candidates are exact under the current conditions. */
+    isExact() {
+        return this.#current.isExact();
+    }
+
     /** Match exactly the visible rows of a table by the current conditions. */
     readable(table: Table) {
         return this.#current.readable(table);
@@ -105,6 +110,11 @@ class TimedAudience implements Audience {
     /** Match the candidates of a table's visible rows as of now. */
     candidates(table: Table) {
         return this.#current.candidates(table);
+    }
+
+    /** Report whether the candidates are exact under the current conditions. */
+    isExact() {
+        return this.#current.isExact();
     }
 
     /** Match exactly the visible rows of a table as of now. */

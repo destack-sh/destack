@@ -49,9 +49,14 @@ export class ConditionAudience implements Audience {
         ]);
     }
 
-    /** Match the candidates of a table's visible rows: every row in memory, else the condition. */
+    /** Match a table's visible rows: every row in memory, else exactly by the condition. */
     async candidates(table: Table) {
-        return this.#isInMemory ? sql`true` : this.readable(table);
+        return this.#isInMemory ? sql`true` : await this.readable(table);
+    }
+
+    /** Report whether the candidates are exact: by the condition, unless in memory. */
+    isExact(): boolean {
+        return !this.#isInMemory;
     }
 
     /** Match exactly the visible rows of a table by its condition, every row without one. */

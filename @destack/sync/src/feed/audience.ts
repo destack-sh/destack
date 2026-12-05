@@ -16,6 +16,7 @@ import type { Query } from "../query/query.ts";
 export const EVERYONE: Audience = {
     watches: [],
     candidates: async () => sql`true`,
+    isExact: () => true,
     readable: async () => sql`true`,
     key: "everyone",
     visible: async (_table, rows) => new Set(rows.keys()),
@@ -31,10 +32,12 @@ export const EVERYONE: Audience = {
 export interface Audience {
     /** The tables whose changes decide visibility. */
     readonly watches: readonly Watch[];
-    /** Match a superset of the rows the subscriber may have, which `visible` decides. */
+    /** Match the rows the subscriber may have, a superset that `visible` decides unless exact. */
     readonly candidates: (table: Table, permission?: string) => Promise<SQL>;
-    /** Match exactly the rows the subscriber may have, where SQL reads related rows whole. */
-    readonly readable: (table: Table, permission?: string) => Promise<SQL>;
+    /** Report whether `candidates` matches exactly the rows `visible` keeps. */
+    readonly isExact: (table: Table, permission?: string) => boolean;
+    /** Match exactly the related rows the subscriber may have, where SQL reads them whole. */
+    readonly readable: (table: Table) => Promise<SQL>;
     /** The name of what the audience decides by, alike for audiences deciding alike. */
     readonly key: string;
     /** Decide which rows the subscriber may have by index, under a query's permission too. */
