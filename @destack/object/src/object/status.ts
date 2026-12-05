@@ -20,6 +20,47 @@ export const Decision = schema.object({
 /** A judgment of whether something holds, and why. */
 export type Decision = schema.Infer<typeof Decision>;
 
+/** One reporter's judgment of a record: why it is not current, at which generation. */
+export const Condition = Object.assign(
+    schema.object({
+        /** Why the record is not current, as this reporter judged it, null for nothing. */
+        reason: schema.string().min(1).nullable(),
+        /** The reason's human-readable text, empty without a reason. */
+        message: schema.string(),
+        /** The desired generation the reporter judged. */
+        observedGeneration: schema.number().int().min(0),
+    }),
+    {
+        /** Pick the reason a record shows: a failure first, then approval, then a wait. */
+        summary(
+            conditions: Readonly<Record<string, Condition>>,
+            waiting: readonly string[],
+        ): Pick<Status, "reason" | "message" | "observedGeneration"> {
+            // rank each judged reason, the reporters in name order within a rank
+            const rank = (reason: string) =>
+                reason === AWAITING_APPROVAL ? 1 : waiting.includes(reason) ? 2 : 0;
+            const judged = Object.entries(conditions)
+                .toSorted(([left], [right]) => left.localeCompare(right))
+                .map(([, condition]) => condition);
+            const [shown] = judged
+                .filter((each) => each.reason !== null)
+                .toSorted((left, right) => rank(left.reason ?? "") - rank(right.reason ?? ""));
+            const observedGeneration = Math.max(
+                0,
+                ...judged.map((each) => each.observedGeneration),
+            );
+
+            return {
+                reason: shown?.reason ?? null,
+                message: shown?.message ?? "",
+                observedGeneration,
+            };
+        },
+    },
+);
+/** One reporter's judgment of a record. */
+export type Condition = schema.Infer<typeof Condition>;
+
 /** A controller's report on one record: why it is not current, whether it synced, its fields. */
 const observation = schema.object({
     /** Why the record is not current, null once nothing holds it back, unchanged when absent. */
@@ -35,22 +76,25 @@ const observation = schema.object({
 /** A controller's report on one record, and how a store records it. */
 export const Observation = Object.assign(observation, {
     /** Describe the call recording an observation of a row at its current generation. */
-    call(object: ObjectType, row: ControlledRecord, report: Observation): Call {
+    call(object: ObjectType, row: ControlledRecord, report: Observation, condition: string): Call {
         return object.call("observe", {
             ...object.target({ scope: row.scope, id: row.id }),
             observedGeneration: row.generation,
+            condition,
             ...report,
         });
     },
 
-    /** Report whether a record already has an observation at its current generation. */
-    isRecorded(record: ControlledRecord, report: Observation): boolean {
-        // compare the reason, the synced generation and the fields the report names
+    /** Report whether a record already has a reporter's observation at its current generation. */
+    isRecorded(record: ControlledRecord, report: Observation, condition: string): boolean {
+        // compare the reporter's own reason, the synced generation and the fields the report names
+        const judged = record.conditions[condition];
         const isJudged =
             report.reason === undefined ||
-            (record.observedGeneration === record.generation &&
-                record.reason === report.reason &&
-                record.message === (report.message ?? ""));
+            (judged !== undefined &&
+                judged.observedGeneration === record.generation &&
+                judged.reason === report.reason &&
+                judged.message === (report.message ?? ""));
         const isSynced = report.isSynced !== true || record.syncedGeneration === record.generation;
         const isWritten = Object.entries(report.fields ?? {}).every(
             ([name, value]) => canonicalize(record[name] ?? null) === canonicalize(value ?? null),
@@ -71,12 +115,14 @@ export interface Status {
     readonly generation: number;
     /** The latest generation a controller reconciled to the end, zero before the first. */
     readonly syncedGeneration: number;
-    /** The generation the reason was judged at, zero before the first judgment. */
+    /** The latest generation a reporter judged, zero before the first judgment. */
     readonly observedGeneration: number;
-    /** Why the record is not current: a waiting reason, approval or a failure, null for none. */
+    /** Why the record is not current, as its conditions sum up, null for none. */
     readonly reason: string | null;
     /** The reason's human-readable text, empty without a reason. */
     readonly message: string;
+    /** Each reporter's judgment, by the condition it reports. */
+    readonly conditions: Readonly<Record<string, Condition>>;
 }
 
 /** A record of a controlled type: its identity, its status and its other fields. */
@@ -87,7 +133,7 @@ export type ControlledRecord = Status &
 /** How far controlled records are with their latest change. */
 export const Status = {
     /** Read how far a record is, from its generations and its type's waiting reasons. */
-    progress(status: Status, waiting: readonly string[]): Progress {
+    progress(status: Omit<Status, "conditions">, waiting: readonly string[]): Progress {
         // wait until the latest change is judged
         if (status.observedGeneration < status.generation) {
             return "waiting";

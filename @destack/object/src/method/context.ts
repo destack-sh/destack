@@ -312,14 +312,14 @@ export class MethodContext<
         row: ControlledRecord,
         observation: Observation,
     ): Promise<unknown> {
-        // skip an observation the row has
-        if (Observation.isRecorded(row, observation)) {
+        // skip an observation the row has, judged as this method
+        if (Observation.isRecorded(row, observation, this.name)) {
             return row;
         }
 
         // record the generation, the reason and the fields
         const [written] = await this.mutate(this.self, [
-            Observation.call(object, row, observation),
+            Observation.call(object, row, observation, this.name),
         ]);
 
         return written;

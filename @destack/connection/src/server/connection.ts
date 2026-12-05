@@ -209,7 +209,7 @@ async function reconcile(
         if (current.observedGeneration > 0 && current.observedGeneration < current.generation) {
             const { reason, message } = current;
             await reconciliation.mutate([
-                Observation.call(connection, current, { reason, message }),
+                Observation.call(connection, current, { reason, message }, "refresh"),
             ]);
         }
         const renewAt = await advance(reconciliation, current, tokens, authorization);
@@ -285,7 +285,9 @@ async function schedule(
     }
 
     // observe the due time at the connection's revision
-    await reconciliation.mutate([Observation.call(connection, current, { fields: { renewAt } })]);
+    await reconciliation.mutate([
+        Observation.call(connection, current, { fields: { renewAt } }, "refresh"),
+    ]);
 }
 
 /** Withdraw a deleted connection's credential as a revocation does, then let it go. */

@@ -21,6 +21,9 @@ import { RECREATING, type ResourceType, type Resource } from "../trait/provision
 import type { MethodContext } from "../method/context.ts";
 import type { Kind, Provisioning } from "@destack/package";
 
+/** The condition a resource's provisioner reports, whichever controller runs it. */
+const PROVISION_CONDITION = "provision";
+
 /** The plan step's target stopping a recreated resource's draining consumers. */
 export const DRAINING = "Draining";
 
@@ -56,7 +59,7 @@ export type ResourceApply = (
 /** What one pass over a resource reads and writes through, a controller's or a method call's. */
 type ResourcePass = Pick<
     ObjectReconciliation<ResourceType<"space">>,
-    "store" | "database" | "now" | "observe" | "mutate"
+    "store" | "database" | "now" | "mutate"
 >;
 
 /** The control loop of one kind's provisioned objects through a process's providers. */
@@ -131,7 +134,6 @@ export class ResourceController {
             store,
             database: store.database,
             now: call.now,
-            observe: (type, record, report) => call.observe(type, record, report),
             mutate: (calls) => call.mutate(store.as(object), calls),
         };
 
@@ -537,8 +539,14 @@ export class ResourceController {
         fields: NonNullable<Observation["fields"]>,
         judged: { readonly reason: string | null; readonly message: string },
     ): Promise<Resource> {
-        // observe the generation, the reason and the fields once
-        const observed = await reconciliation.observe(object, row, { ...judged, fields });
+        // observe the generation, the reason and the fields once, as the provisioner in any controller
+        const observation = { ...judged, fields };
+        if (Observation.isRecorded(row, observation, PROVISION_CONDITION)) {
+            return row;
+        }
+        const [observed] = await reconciliation.mutate([
+            Observation.call(object, row, observation, PROVISION_CONDITION),
+        ]);
 
         return Table.selectSchema(object.table).parse(observed);
     }

@@ -3,7 +3,7 @@ import { client, type Recipient, user } from "@destack/account/object";
 import { Scope } from "@destack/sync";
 import { count, eq, now, Table } from "@destack/db";
 import type { Deriver } from "@destack/identity";
-import type { ObjectReconciliation } from "@destack/object";
+import { Observation, type ObjectReconciliation } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { nth, present, schema } from "@destack/schema";
 import { endpoint } from "../object/endpoint.ts";
@@ -190,12 +190,7 @@ async function observe(
                 parent: { id: row.id },
                 outcome,
             }),
-            message.call("observe", {
-                ...message.target(row),
-                observedGeneration: row.generation,
-                ...observed.judged,
-                fields: observed.fields,
-            }),
+            Observation.call(message, row, { ...observed.judged, fields: observed.fields }, "send"),
             ...forget,
         ],
         { scope: row.scope },

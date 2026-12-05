@@ -361,14 +361,14 @@ export class CheckoutServer {
             .snapshot()
             .read(checkout.table)
             .findFirst({ where: { id } });
-        if (row === undefined || Observation.isRecorded(row, observation)) {
+        if (row === undefined || Observation.isRecorded(row, observation, "develop")) {
             return;
         }
 
         // observe it as the machine
         await store.mutate(store.as(checkout, store.clock.now()), {
             id: RequestId.create(store.environment),
-            calls: [Observation.call(checkout, row, observation)],
+            calls: [Observation.call(checkout, row, observation, "develop")],
         });
     }
 

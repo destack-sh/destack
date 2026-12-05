@@ -3462,7 +3462,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Read how far a controlled record is with its latest change. */
-    progress(status: Status): Progress {
+    progress(status: Omit<Status, "conditions">): Progress {
         return Status.progress(status, this.waiting);
     }
 

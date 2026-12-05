@@ -368,7 +368,7 @@ export class AlertRule {
         // mark them due now
         if (waiting.length > 0) {
             const calls = waiting.map((row) =>
-                Observation.call(alertRule, row, { fields: { evaluateAt: now } }),
+                Observation.call(alertRule, row, { fields: { evaluateAt: now } }, "evaluate"),
             );
             await store.mutate(
                 store.as(alertRule, now),

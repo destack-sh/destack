@@ -73,7 +73,7 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
             const report = observe(placed, allowed);
 
             // record the pass's report and the one its row has
-            const isRecorded = Observation.isRecorded(row, report);
+            const isRecorded = Observation.isRecorded(row, report, "limit");
             options.scope.span.current()?.setAttributes({
                 "destack.space.reason": report.reason ?? "",
                 "destack.space.recorded_reason": row.reason ?? "",
@@ -199,16 +199,12 @@ function observe(
 /** Record a space's status on its row at its home, the universe, as the space itself. */
 async function send(
     remote: ObjectRemote,
-    row: Pick<Space, "id" | "scope" | "generation">,
+    row: Space,
     report: Observation,
     environment: UuidEnvironment,
 ): Promise<void> {
-    const call = space.call("observe", {
-        accountId: row.scope,
-        id: row.id,
-        observedGeneration: row.generation,
-        ...report,
-    });
+    // judge as the limit controller, beside the universe's own conditions
+    const call = Observation.call(space, row, report, "limit");
     await ObjectRemote.mutate(
         remote,
         row.scope,

@@ -341,14 +341,19 @@ export class InstallationController {
             if (revision.id !== target.targetRevision?.id) {
                 isRetargeted = true;
                 await call.mutate(call.self, [
-                    Observation.call(installation, target, {
-                        fields: {
-                            targetRevision: installationRevision.reference(
-                                target.scope,
-                                revision.id,
-                            ),
+                    Observation.call(
+                        installation,
+                        target,
+                        {
+                            fields: {
+                                targetRevision: installationRevision.reference(
+                                    target.scope,
+                                    revision.id,
+                                ),
+                            },
                         },
-                    }),
+                        "select",
+                    ),
                 ]);
             }
         }
@@ -593,9 +598,7 @@ export class InstallationController {
         // record what it related once that changed
         if (digest !== target.bound) {
             await call.mutate(call.self, [
-                Observation.call(installation, target, {
-                    fields: { bound: digest },
-                }),
+                Observation.call(installation, target, { fields: { bound: digest } }, "relate"),
             ]);
         }
     }
@@ -803,12 +806,17 @@ export class InstallationController {
         await this.#observeApplied(call);
         const presentation = await InstallationPresentation.of(build);
         await call.mutate(call.self, [
-            Observation.call(installation, target, {
-                fields: {
-                    appliedRevision: installationRevision.reference(target.scope, revision.id),
-                    ...presentation,
+            Observation.call(
+                installation,
+                target,
+                {
+                    fields: {
+                        appliedRevision: installationRevision.reference(target.scope, revision.id),
+                        ...presentation,
+                    },
                 },
-            }),
+                "deploy",
+            ),
         ]);
     }
 

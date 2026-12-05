@@ -716,25 +716,31 @@ export const Installation = {
             const refusal = outcome === undefined ? undefined : Installation.refusal(row, outcome);
             const report = Installation.served(row, outcome);
             const isRecorded =
-                (row.servedRevision?.id ?? null) === served && Observation.isRecorded(row, report);
+                (row.servedRevision?.id ?? null) === served &&
+                Observation.isRecorded(row, report, "serve");
 
             // answer a refusal once it changes
-            if (refusal !== undefined && !Observation.isRecorded(row, report)) {
+            if (refusal !== undefined && !Observation.isRecorded(row, report, "serve")) {
                 refusals.set(row.id, refusal);
             }
 
             return isRecorded
                 ? []
                 : [
-                      Observation.call(installation, row, {
-                          ...report,
-                          fields: {
-                              servedRevision:
-                                  served === null
-                                      ? null
-                                      : installationRevision.reference(row.scope, served),
+                      Observation.call(
+                          installation,
+                          row,
+                          {
+                              ...report,
+                              fields: {
+                                  servedRevision:
+                                      served === null
+                                          ? null
+                                          : installationRevision.reference(row.scope, served),
+                              },
                           },
-                      }),
+                          "serve",
+                      ),
                   ];
         });
         const context = AccessContext.of(Caller.of(store.principal), store.clock.now());

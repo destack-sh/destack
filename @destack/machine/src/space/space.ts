@@ -1534,7 +1534,13 @@ export class Space {
             );
 
         // deploy each one
-        const context = ObjectController.context(store, installation, ordered, reconciliation);
+        const context = ObjectController.context(
+            store,
+            installation,
+            "deploy",
+            ordered,
+            reconciliation,
+        );
         const resources = this.#provided();
         const failures: Error[] = [];
         for (const row of ordered) {

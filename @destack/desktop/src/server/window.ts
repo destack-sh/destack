@@ -268,6 +268,7 @@ export class Window {
         await this.#context.objects.window.observe({
             id: row.id,
             observedGeneration: row.generation,
+            condition: "show",
             isSynced: true,
             ...(fields === undefined ? {} : { fields }),
         });

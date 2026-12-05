@@ -23,7 +23,7 @@ import { waitAborted } from "@destack/environment";
 import { PackageName } from "@destack/package";
 import { ObjectKey, type ObjectType } from "./object.ts";
 import type { MethodName } from "../method/procedure.ts";
-import { type ControlledRecord, Observation, type Status } from "./status.ts";
+import { Condition, type ControlledRecord, Observation, type Status } from "./status.ts";
 import type { ResultsOf } from "../method/context.ts";
 import type { MutateOptions, ObjectStore } from "../server/store.ts";
 import { CallSite } from "../method/site.ts";
@@ -43,12 +43,14 @@ const ObservedFields = schema
         generation: schema.number().int(),
         /** The latest generation reconciled to the end. */
         syncedGeneration: schema.number().int(),
-        /** The generation the reason was judged at. */
+        /** The latest generation a reporter judged. */
         observedGeneration: schema.number().int(),
         /** Why the record is not current, null for none. */
         reason: schema.string().nullable(),
         /** The reason's human-readable text. */
         message: schema.string(),
+        /** Each reporter's judgment, by the condition it reports. */
+        conditions: schema.record(schema.string(), Condition),
     })
     .strip();
 
@@ -233,6 +235,7 @@ export const ObjectController = {
                       const context = ObjectController.context(
                           store,
                           object,
+                          work.name,
                           originated,
                           following,
                       );
@@ -300,6 +303,7 @@ export const ObjectController = {
                     const context = ObjectController.context(
                         store,
                         object,
+                        work.name,
                         originated,
                         reconciliation,
                     );
@@ -393,6 +397,7 @@ export const ObjectController = {
     context(
         store: ObjectStore,
         object: ObjectType,
+        condition: string,
         rows: readonly Row[],
         reconciliation: Reconciliation,
     ): ObjectReconciliation {
@@ -408,12 +413,14 @@ export const ObjectController = {
             );
         const observe: ObjectReconciliation["observe"] = async (observed, row, observation) => {
             // skip an observation the row has
-            if (Observation.isRecorded(row, observation)) {
+            if (Observation.isRecorded(row, observation, condition)) {
                 return row;
             }
 
             // record the generation, the reason and the fields
-            const [written] = await mutate([Observation.call(observed, row, observation)]);
+            const [written] = await mutate([
+                Observation.call(observed, row, observation, condition),
+            ]);
 
             return written;
         };
@@ -441,7 +448,13 @@ export const ObjectController = {
         reconciliation: Reconciliation,
     ): Promise<void> {
         // build the context and the observation of the rows the pass read
-        const context = ObjectController.context(store, object, rows, reconciliation);
+        const context = ObjectController.context(
+            store,
+            object,
+            declared.name,
+            rows,
+            reconciliation,
+        );
         const { mutate } = context;
         const isObserved = ObjectController.isObserved(store, object);
         const read = (isObserved ? rows : []).map((row) => ({
@@ -464,9 +477,9 @@ export const ObjectController = {
                 }
                 const observation = judge(left);
 
-                return Observation.isRecorded(left, observation)
+                return Observation.isRecorded(left, observation, declared.name)
                     ? []
-                    : [Observation.call(object, row, observation)];
+                    : [Observation.call(object, row, observation, declared.name)];
             });
             if (calls.length > 0) {
                 await mutate(calls);
@@ -531,9 +544,9 @@ export const ObjectController = {
             const calls = rows.flatMap((row) => {
                 const observation = judge(row);
 
-                return Observation.isRecorded(row, observation)
+                return Observation.isRecorded(row, observation, work.name)
                     ? []
-                    : [Observation.call(reported.object, row, observation)];
+                    : [Observation.call(reported.object, row, observation, work.name)];
             });
             if (calls.length > 0) {
                 await context.mutate(calls);
