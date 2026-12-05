@@ -100,7 +100,9 @@ onSqlite("checkpoint a browser database once its commits rest, never inside a co
 
     // commit twice in a burst, then let the commits rest
     const commit = () =>
-        client.transactionAsync(async (query) => await query.run("SELECT 1", [])).immediate();
+        client.turn((turn) =>
+            turn.transact("immediate", async (query) => await query.run("SELECT 1", [])),
+        );
     await commit();
     await commit();
     const during = checkpoints().length;

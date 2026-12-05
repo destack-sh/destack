@@ -1,5 +1,10 @@
 import type { DriverValue } from "../table/column.ts";
-import { type SqliteConnectionClient, type SqliteQueryClient } from "../sqlite/client.ts";
+import type {
+    SqliteConnectionClient,
+    SqliteLocking,
+    SqliteQueryClient,
+    SqliteTurn,
+} from "../sqlite/client.ts";
 import type { SqlLimits } from "../database/session.ts";
 import { SqliteScript } from "../sqlite/script.ts";
 import type { DurableObjectDatabaseHost, StorageTransaction } from "./host.ts";
@@ -45,9 +50,10 @@ export interface StatementResult<Rows extends unknown[] = unknown[]> {
     readonly rowsWritten: number;
 }
 
-/** How a client's statements run: behind the storage's queue, or in one open transaction. */
+/** How statements run: behind the storage's queue, at once in its turn, or in a transaction. */
 export type DurableObjectMode =
     | { readonly kind: "queued" }
+    | { readonly kind: "turn" }
     | { readonly kind: "joined"; readonly transaction: StorageTransaction };
 
 /** Statements over a Durable Object's SQLite storage. */
@@ -155,13 +161,17 @@ export class DurableObjectQuery implements SqliteQueryClient {
         return { rows, rowsWritten: cursor.rowsWritten };
     }
 
-    /** Run work behind the queue, or at once in the open transaction of a joined client. */
+    /** Run work behind the queue, at once in a turn, or within an open transaction. */
     #schedule<Value>(work: () => Promise<Value>): Promise<Value> {
-        // queue the work of a queued client
+        // queue the work
         if (this.mode.kind === "queued") {
             return this.host.queue.run(work, this.host.environment);
         }
-        // run a joined client's work within its open transaction
+        // run the work of a turn at once
+        else if (this.mode.kind === "turn") {
+            return work();
+        }
+        // run the work within the open transaction
         else {
             return this.mode.transaction.within(work);
         }
@@ -170,25 +180,40 @@ export class DurableObjectQuery implements SqliteQueryClient {
 
 /** A connection client over Durable Object SQLite storage, one transaction at a time. */
 export class DurableObjectClient extends DurableObjectQuery implements SqliteConnectionClient {
-    /** Wait for a queued client's work, leaving the storage to its Durable Object. */
-    async close(): Promise<void> {
-        // wait for the queued work of a queued client
-        if (this.mode.kind === "queued") {
-            await this.host.queue.run(async () => undefined, this.host.environment);
-        }
+    /** Create the client over the object's host, its statements behind the host's queue. */
+    constructor(host: DurableObjectDatabaseHost) {
+        super(host, { kind: "queued" });
     }
 
-    /** Run a callback in a storage transaction, ignoring its requested locking mode. */
-    transactionAsync<Value>(operation: (client: SqliteQueryClient) => Promise<Value>) {
-        const { mode } = this;
-        const begin = () =>
-            mode.kind === "queued"
-                ? this.host.transaction((transaction) =>
-                      operation(new DurableObjectQuery(this.host, { kind: "joined", transaction })),
-                  )
-                : mode.transaction.within(() => this.storage.transaction(() => operation(this)));
+    /** Wait for the queued work, leaving the storage to its Durable Object. */
+    async close(): Promise<void> {
+        await this.host.queue.run(async () => undefined, this.host.environment);
+    }
 
-        return { deferred: begin, immediate: begin, exclusive: begin };
+    /** Run work in the storage's turn, behind the queue. */
+    turn<Value>(work: (turn: SqliteTurn) => Promise<Value>): Promise<Value> {
+        return this.host.queue.run(
+            () => work(new DurableObjectTurn(this.host)),
+            this.host.environment,
+        );
+    }
+}
+
+/** Durable Object storage in its turn, whose statements and transactions run at once. */
+export class DurableObjectTurn extends DurableObjectQuery implements SqliteTurn {
+    /** Create the turn over the object's host, its statements running at once. */
+    constructor(host: DurableObjectDatabaseHost) {
+        super(host, { kind: "turn" });
+    }
+
+    /** Run work in a storage transaction, ignoring its requested locking. */
+    transact<Value>(
+        _locking: SqliteLocking,
+        operation: (client: SqliteQueryClient) => Promise<Value>,
+    ): Promise<Value> {
+        return this.host.transact((transaction) =>
+            operation(new DurableObjectQuery(this.host, { kind: "joined", transaction })),
+        );
     }
 }
 

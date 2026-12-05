@@ -35,21 +35,24 @@ export interface SqliteQueryClient {
     ) => Promise<Value>;
 }
 
-/** A SQLite connection with dedicated transactions. */
+/** When a SQLite transaction takes the file's write lock: at its first write, or at once. */
+export type SqliteLocking = "deferred" | "immediate";
+
+/** A SQLite connection in its turn, whose statements and transactions run at once. */
+export interface SqliteTurn extends SqliteQueryClient {
+    /** Run work in a transaction, committing once it settles and rolling back when it fails. */
+    readonly transact: <Value>(
+        locking: SqliteLocking,
+        operation: (client: SqliteQueryClient) => Promise<Value>,
+    ) => Promise<Value>;
+}
+
+/** A SQLite connection whose statements and turns run one at a time, behind earlier work. */
 export interface SqliteConnectionClient extends SqliteQueryClient {
     /** Close the physical connection. */
     readonly close: () => Promise<void>;
-    /** Run a callback with exclusive transaction access. */
-    readonly transactionAsync: <Value>(
-        operation: (client: SqliteQueryClient) => Promise<Value>,
-    ) => {
-        /** Begin a deferred transaction. */
-        readonly deferred: () => Promise<Value>;
-        /** Begin a write transaction. */
-        readonly immediate: () => Promise<Value>;
-        /** Begin an exclusive transaction. */
-        readonly exclusive: () => Promise<Value>;
-    };
+    /** Run work in the connection's turn, behind earlier work, with the connection to itself. */
+    readonly turn: <Value>(work: (turn: SqliteTurn) => Promise<Value>) => Promise<Value>;
 }
 
 /** The prepared statements of one connection by text, least recently used first. */

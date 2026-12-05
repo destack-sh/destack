@@ -12,7 +12,9 @@ import {
     SqliteWorkQueue,
     MEMORY_POOL,
     type SqliteConnectionClient,
+    type SqliteLocking,
     type SqliteQueryClient,
+    type SqliteTurn,
 } from "../sqlite/client.ts";
 import { CoalescingVfs } from "./vfs.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -201,33 +203,13 @@ export class WasmClient extends WasmQuery implements SqliteConnectionClient {
         }, this.#environment);
     }
 
-    /** Run a callback in a transaction. */
-    transactionAsync<Value>(operation: (client: SqliteQueryClient) => Promise<Value>) {
-        const begin = (mode: "DEFERRED" | "IMMEDIATE" | "EXCLUSIVE") =>
-            this.#queue.run(async () => {
-                // commit or roll back by the callback's outcome
-                this.database.exec(`BEGIN ${mode}`);
-                try {
-                    const value = await operation(new WasmQuery(this.database, this.statements));
-                    this.database.exec("COMMIT");
-                    this.#checkpointAtRest();
-
-                    return value;
-                } catch (error) {
-                    this.database.exec("ROLLBACK");
-                    throw error;
-                }
-            }, this.#environment);
-
-        return {
-            deferred: () => begin("DEFERRED"),
-            immediate: () => begin("IMMEDIATE"),
-            exclusive: () => begin("EXCLUSIVE"),
-        };
+    /** Run work in the database's turn, with the connection to itself. */
+    turn<Value>(work: (turn: SqliteTurn) => Promise<Value>): Promise<Value> {
+        return this.#queue.run(() => work(new WasmTurn(this)), this.#environment);
     }
 
     /** Move the write-ahead log into the file once commits rest, off every write's path. */
-    #checkpointAtRest(): void {
+    checkpointAtRest(): void {
         // wait again from the latest commit
         const { clock } = this.#environment;
         clock.clearTimeout(this.#checkpoint);
@@ -242,6 +224,37 @@ export class WasmClient extends WasmQuery implements SqliteConnectionClient {
                 .run(checkpoint, this.#environment)
                 .catch((error: unknown) => globalThis.reportError(error));
         }, CHECKPOINT_REST_MILLISECONDS);
+    }
+}
+
+/** A SQLite WebAssembly database in its turn, whose statements and transactions run at once. */
+export class WasmTurn extends WasmQuery implements SqliteTurn {
+    /** The client whose turn this is, which checkpoints after commits. */
+    readonly client: WasmClient;
+
+    /** Run statements on a client's database in its turn. */
+    constructor(client: WasmClient) {
+        super(client.database, client.statements);
+        this.client = client;
+    }
+
+    /** Run work in a transaction, committing once it settles and rolling back when it fails. */
+    async transact<Value>(
+        locking: SqliteLocking,
+        operation: (client: SqliteQueryClient) => Promise<Value>,
+    ): Promise<Value> {
+        // commit or roll back by the work's outcome
+        this.database.exec(`BEGIN ${locking.toUpperCase()}`);
+        try {
+            const value = await operation(this);
+            this.database.exec("COMMIT");
+            this.client.checkpointAtRest();
+
+            return value;
+        } catch (error) {
+            this.database.exec("ROLLBACK");
+            throw error;
+        }
     }
 }
 

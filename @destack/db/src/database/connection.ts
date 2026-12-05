@@ -325,7 +325,7 @@ export class DatabaseConnection<
             isRead: false,
             operation: "SCRIPT",
         };
-        await this.driver.commit(() => this.driver.session.exec(script), every, every, statement);
+        await this.driver.commit((session) => session.exec(script), every, every, statement);
     }
 
     /** Run SQL and parse each row by a schema. */
@@ -684,7 +684,7 @@ export class DatabaseConnection<
                     });
                     await deferring;
                     if (!isNested) {
-                        sequence = await identity.close(new Set([...written, ...scripted]));
+                        await identity.close(new Set([...written, ...scripted]));
                     }
 
                     return result;
@@ -699,7 +699,7 @@ export class DatabaseConnection<
         const enclosing = this.driver.transaction;
         if (enclosing !== undefined) {
             try {
-                return await enclosing.run(execute, "report");
+                return await enclosing.run(() => execute(this.driver.session), "report");
             } catch (error) {
                 throw classifyError(error, this.state.declared);
             }
@@ -719,7 +719,7 @@ export class DatabaseConnection<
                         written,
                         scripted,
                         TRANSACTION,
-                        () => sequence,
+                        async () => await attempt?.sequence(),
                     );
                     attempt?.commit();
                     if (written.size > 0) {
