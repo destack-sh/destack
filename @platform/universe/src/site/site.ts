@@ -42,7 +42,10 @@ export async function deploySite(
     const image = await siteImage(platform);
 
     // read the builtins a managed machine links, at their images, by package name as a machine links them
-    const builtins = DistributionManifest.builtins(platform.distribution(PLATFORM), PLATFORM);
+    const { builtins } = DistributionManifest.distribution(
+        platform.distribution(PLATFORM),
+        PLATFORM,
+    );
     const linked = new Map<string, BuildImage>();
     for (const release of builtins.values()) {
         linked.set(release.package.name, await store.image(release.image));
