@@ -1,5 +1,5 @@
 import type { FileSystem } from "@destack/environment";
-import { formatSource } from "@destack/check";
+import { configurePackage, formatSource } from "@destack/check";
 import type { Toolchain } from "@destack/check/toolchain";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -234,6 +234,9 @@ export class Template {
             await files.mkdir(dirname(target), { recursive: true });
             await files.writeFile(target, bytes, { createNew: true });
         }
+
+        // write the tool settings the toolchain generates, which templates leave out
+        await configurePackage(root, toolchain, files);
     }
 }
 
