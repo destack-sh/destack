@@ -41,6 +41,8 @@ const CachedRelease = schema.looseObject({ version: schema.string() });
 export class NpmMirror {
     /** Each cached release's tarball integrity by directory, packed once per process. */
     static readonly #integrities = new Map<string, Promise<string>>();
+    /** Each downloaded release's tarball by directory, packed once per process. */
+    static readonly #tarballs = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
 
     /** The host's Bun cache. */
     readonly #cache: string;
@@ -145,7 +147,25 @@ export class NpmMirror {
             return new Response(null, { status: 404 });
         }
 
-        return new Response((await this.#archive(directory)).bytes);
+        // answer a copy, as a response takes its body's buffer
+        const bytes = await this.#bytes(directory);
+
+        return new Response(bytes.slice());
+    }
+
+    /** Read a cached release's tarball, packing it once per process. */
+    #bytes(directory: string): Promise<Uint8Array<ArrayBuffer>> {
+        // take one packed or packing
+        const known = NpmMirror.#tarballs.get(directory);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // pack it once
+        const packing = this.#archive(directory).then((packed) => packed.bytes);
+        NpmMirror.#tarballs.set(directory, packing);
+
+        return packing;
     }
 
     /** Read a cached release's tarball integrity, packing it once per process. */
