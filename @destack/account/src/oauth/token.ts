@@ -19,7 +19,7 @@ import type { OAuthConsent } from "../object/oauth-consent.ts";
 import { User } from "../object/user.ts";
 import { RefreshToken } from "../object/refresh-token.ts";
 import { PackageResource } from "./resource.ts";
-import { TelemetryScope } from "@destack/telemetry";
+import { type Span, TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 
 /** How long an access token to a person's claims alone lives: ten minutes, as RFC 9068 practice. */
@@ -143,40 +143,59 @@ export class TokenEndpoint {
             throw OAuthError.of("GRANT_TYPE_INVALID", "grant_type is invalid: unsupported");
         }
 
-        // grant in a span by its type, one of the endpoint's
+        // trace the grant with its type, package and partition
         const attributes = { "destack.oauth.grant_type": type };
+        const traced = {
+            ...attributes,
+            ...(body["resource"] === undefined
+                ? {}
+                : { "destack.oauth.resource": body["resource"] }),
+            ...(body["partition"] === undefined
+                ? {}
+                : { "destack.oauth.partition": body["partition"] }),
+        };
 
         return this.#scope.span(
             "destack.oauth.grant",
-            attributes,
-            () => this.#grant(grant, { body, headers: request.headers }),
+            traced,
+            (span) => this.#grant(grant, { body, headers: request.headers }, span),
             { duration: { attributes } },
         );
     }
 
     /** Decide a grant, then issue its tokens in one transaction with its writes. */
-    async #grant(grant: GrantType, request: TokenRequest): Promise<Response> {
+    async #grant(grant: GrantType, request: TokenRequest, span: Span): Promise<Response> {
         // decide by the grant, refusing a grant check as an invalid grant
         const decided = await grant(request).catch((error: unknown) => {
             throw TokenEndpoint.refusal(error);
         });
 
-        // issue a write-free grant's tokens as they are, else write the grant's records and the tokens in one transaction
-        const { database } = this.#options;
-        const tokens =
-            typeof decided === "function"
-                ? await database
-                      .commit(async (transaction) => {
-                          const issue = await decided(transaction).catch((error: unknown) => {
-                              throw TokenEndpoint.refusal(error);
-                          });
+        // issue a write-free grant's tokens as they are
+        if (typeof decided !== "function") {
+            TokenEndpoint.#trace(span, decided);
 
-                          return this.issue(issue, transaction);
-                      })
-                      .catch(async (error: unknown) => this.#reused(error))
-                : await this.issue(decided);
+            return Response.json(await this.issue(decided));
+        }
+        // write the grant's records and its tokens in one transaction otherwise
+        else {
+            const tokens = await this.#options.database
+                .commit(async (transaction) => {
+                    const issue = await decided(transaction).catch((error: unknown) => {
+                        throw TokenEndpoint.refusal(error);
+                    });
+                    TokenEndpoint.#trace(span, issue);
 
-        return Response.json(tokens);
+                    return this.issue(issue, transaction);
+                })
+                .catch(async (error: unknown) => this.#reused(error));
+
+            return Response.json(tokens);
+        }
+    }
+
+    /** Record the subject a grant issues tokens to on its span. */
+    static #trace(span: Span, issue: Issue): void {
+        span.setAttribute("destack.oauth.subject", issue.authentication.caller.subject.id);
     }
 
     /** Issue a grant's tokens, ending the access token no later than its session or grant. */
