@@ -16,3 +16,4 @@ export * from "../scenario/interaction.ts";
 export * from "./driver.ts";
 export * from "./client.ts";
 export * from "./text.ts";
+export * from "./file.ts";

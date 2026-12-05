@@ -93,7 +93,7 @@ test("assemble and read files", async () => {
             size: 10,
             name: "note.txt",
             type: "text/plain",
-            picture: null,
+            image: null,
         },
         isSigned: [true, false, false, false],
         whole: "hello file",

@@ -1,17 +1,7 @@
 import { schema } from "@destack/schema";
 
-/** The size of a picture in pixels, as it is shown upright. */
-export const PictureSize = schema.object({
-    /** The width. */
-    width: schema.number().int().positive(),
-    /** The height. */
-    height: schema.number().int().positive(),
-});
-/** The size of a picture in pixels, as it is shown upright. */
-export type PictureSize = schema.Infer<typeof PictureSize>;
-
-/** The bytes a picture's size is read from, past the metadata cameras write before it: 256 KiB. */
-export const PICTURE_HEADER_BYTES = 256 * 1024;
+/** The bytes an image's size is read from, past the metadata cameras write before it: 256 KiB. */
+export const IMAGE_HEADER_BYTES = 256 * 1024;
 
 /** The first bytes of a PNG file (PNG 5.2), then its header chunk. */
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -39,39 +29,51 @@ const LITTLE_ENDIAN = 0x4949;
 /** The bytes of an entry of Exif metadata (TIFF 6.0). */
 const ENTRY_BYTES = 12;
 
-/** The tag of a picture's orientation (Exif 2.32, 4.6.4). */
+/** The tag of an image's orientation (Exif 2.32, 4.6.4). */
 const ORIENTATION_TAG = 0x0112;
 
-/** The first orientation that turns a picture on its side. */
+/** The first orientation that turns an image on its side. */
 const TURNED = 5;
 
-/** Read a picture's size from its first bytes, absent for another file or an unknown format. */
-export function pictureSize(bytes: Uint8Array<ArrayBuffer>): PictureSize | undefined {
-    // tell the format by its first bytes, refusing sizes no picture has
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    let size: PictureSize | undefined;
-    try {
-        if (PNG.every((byte, place) => bytes[place] === byte)) {
-            size = { width: view.getUint32(16), height: view.getUint32(20) };
-        } else if (view.getUint16(0) === JPEG_START) {
-            size = jpegSize(view);
-        } else if (textAt(bytes, 0, 4) === "GIF8") {
-            size = { width: view.getUint16(6, true), height: view.getUint16(8, true) };
-        } else if (textAt(bytes, 0, 4) === "RIFF" && textAt(bytes, 8, 12) === "WEBP") {
-            size = webpSize(bytes, view);
+/** The size of an image in pixels, as it is shown upright. */
+const imageSize = schema.object({
+    /** The width. */
+    width: schema.number().int().positive(),
+    /** The height. */
+    height: schema.number().int().positive(),
+});
+/** The size of an image in pixels, as it is shown upright. */
+export type ImageSize = schema.Infer<typeof imageSize>;
+/** The size of an image in pixels, as it is shown upright. */
+export const ImageSize = Object.assign(imageSize, {
+    /** Read an image's size from its first bytes, absent for another file or an unknown format. */
+    read(bytes: Uint8Array<ArrayBuffer>): ImageSize | undefined {
+        // tell the format by its first bytes, refusing sizes no image has
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        let size: ImageSize | undefined;
+        try {
+            if (PNG.every((byte, place) => bytes[place] === byte)) {
+                size = { width: view.getUint32(16), height: view.getUint32(20) };
+            } else if (view.getUint16(0) === JPEG_START) {
+                size = jpegSize(view);
+            } else if (textAt(bytes, 0, 4) === "GIF8") {
+                size = { width: view.getUint16(6, true), height: view.getUint16(8, true) };
+            } else if (textAt(bytes, 0, 4) === "RIFF" && textAt(bytes, 8, 12) === "WEBP") {
+                size = webpSize(bytes, view);
+            }
+        } catch (error) {
+            // take a header that ends early as no image
+            if (!(error instanceof RangeError)) {
+                throw error;
+            }
         }
-    } catch (error) {
-        // take a header that ends early as no picture
-        if (!(error instanceof RangeError)) {
-            throw error;
-        }
-    }
 
-    return size !== undefined && PictureSize.safeParse(size).success ? size : undefined;
-}
+        return size !== undefined && imageSize.safeParse(size).success ? size : undefined;
+    },
+});
 
 /** Read a JPEG's size from its frame, turned as its camera was. */
-function jpegSize(view: DataView): PictureSize | undefined {
+function jpegSize(view: DataView): ImageSize | undefined {
     let isTurned = false;
     for (let at = 2; at < view.byteLength;) {
         // read the next segment, the camera's orientation or the frame
@@ -109,7 +111,7 @@ function orientationAt(view: DataView, start: number): number {
 }
 
 /** Read a WebP's size from its first chunk: lossy, lossless or extended (RFC 9649). */
-function webpSize(bytes: Uint8Array, view: DataView): PictureSize | undefined {
+function webpSize(bytes: Uint8Array, view: DataView): ImageSize | undefined {
     const chunk = textAt(bytes, 12, 16);
     if (chunk === "VP8 ") {
         return {

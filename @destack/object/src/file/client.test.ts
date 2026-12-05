@@ -2,7 +2,8 @@ import { Digest, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { CallError } from "../error/index.ts";
-import { ObjectFileClient, ObjectFileInput, PART_BYTES, type Upload } from "./index.ts";
+import { testFileClient } from "../test/file.ts";
+import { PART_BYTES, type Upload } from "./index.ts";
 
 /** A server that takes parts and makes files of them, unless told to answer otherwise. */
 function serve(
@@ -10,45 +11,7 @@ function serve(
 ) {
     const simulation = testSimulation();
     const environment = simulation.environment("client");
-    const requests: string[] = [];
-    const client = new ObjectFileClient({
-        url: "https://space.test",
-        environment,
-        fetch: async (request) => {
-            const { pathname } = new URL(request.url);
-            requests.push(`${request.method} ${pathname.split("/").length}`);
-            const told = answer(request, requests.length);
-            if (told instanceof Error) {
-                throw told;
-            } else if (told !== undefined) {
-                return told;
-            }
-            request.signal.throwIfAborted();
-            const bytes = await request.bytes();
-            if (request.method === "PUT") {
-                const digest = await Digest.of(bytes, environment.crypto);
-
-                return pathname.endsWith(digest)
-                    ? Response.json({
-                          digest,
-                          size: bytes.byteLength,
-                          expiresAt: 1,
-                          signature: "AAAA",
-                      })
-                    : Response.json({ message: "other bytes" }, { status: 400 });
-            }
-            const input = ObjectFileInput.parse(JSON.parse(new TextDecoder().decode(bytes)));
-            const { parts, ...file } = input;
-
-            return Response.json({
-                ...file,
-                parts: parts.map(({ digest }) => digest),
-                size: parts.reduce((total, { size }) => total + size, 0),
-                picture: null,
-                signature: "AAAA",
-            });
-        },
-    });
+    const { client, requests } = testFileClient(environment, answer);
 
     return { simulation, environment, requests, client };
 }
@@ -81,7 +44,7 @@ test("upload parts in order", async () => {
         requests: requests.toSorted(),
         size: upload.size,
     }).toEqual({
-        file: { ...INPUT, parts: digests, size: PART_BYTES + 3, picture: null, signature: "AAAA" },
+        file: { ...INPUT, parts: digests, size: PART_BYTES + 3, image: null, signature: "AAAA" },
         seen: [`sending ${String(PART_BYTES + 3)}`, `done ${String(PART_BYTES + 3)}`],
         requests: ["POST 3", "PUT 4", "PUT 4"],
         size: PART_BYTES + 3,

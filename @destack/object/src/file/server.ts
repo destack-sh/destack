@@ -10,7 +10,7 @@ import type { ObjectType } from "../object/object.ts";
 import type { RequestContext } from "../server/context.ts";
 import type { HmacKey } from "../webhook/hmac.ts";
 import { FILE_PATH, ObjectFileInput, ObjectFile, PART_BYTES, ObjectFilePart } from "./file.ts";
-import { PICTURE_HEADER_BYTES, pictureSize } from "./picture.ts";
+import { IMAGE_HEADER_BYTES, ImageSize } from "./image.ts";
 
 /** How long a part waits to become part of a file: a day, so a person can come back to it. */
 const PART_MILLISECONDS = 24 * 60 * 60_000;
@@ -135,16 +135,16 @@ export class ObjectFileServer {
             throw ObjectError.of("PART_INVALID", "part is invalid: gone, so send it again");
         }
 
-        // read a picture's size from its first bytes
+        // read an image's size from its first bytes
         const { name, type } = input;
         const size = input.parts.reduce((total, part) => total + part.size, 0);
         const [first] = parts;
-        const picture =
+        const image =
             first !== undefined && type.startsWith("image/")
-                ? pictureSize(await bytesOf(blobs.slice(first, 0, PICTURE_HEADER_BYTES)))
+                ? ImageSize.read(await bytesOf(blobs.slice(first, 0, IMAGE_HEADER_BYTES)))
                 : undefined;
 
-        return ObjectFile.sign({ parts, size, name, type, picture: picture ?? null }, key);
+        return ObjectFile.sign({ parts, size, name, type, image: image ?? null }, key);
     }
 
     /** Read a range of a file's bytes, its parts joined in order. */

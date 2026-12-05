@@ -814,8 +814,8 @@ interface ObjectFile {
     name: string;
     /** The media type, such as `image/jpeg`. */
     type: string;
-    /** The size in pixels, null for a file that is no picture. */
-    picture: { width: number; height: number } | null;
+    /** The size in pixels, null for a file that is no image. */
+    image: { width: number; height: number } | null;
     /** The signature of the store over everything else. */
     signature: string;
 }

@@ -4,7 +4,7 @@ import type { Transaction } from "@destack/db/database";
 import { ObjectError } from "../error/index.ts";
 import type { ObjectStore } from "../server/store.ts";
 import type { HmacKey } from "../webhook/hmac.ts";
-import { PictureSize } from "./picture.ts";
+import { ImageSize } from "./image.ts";
 
 /** The bytes of each part of a file but the last: 8 MiB, 6 seconds at 10 Mbit/s. */
 export const PART_BYTES = 8 * 1024 * 1024;
@@ -41,20 +41,22 @@ export interface ObjectFileStore extends Pick<ObjectStore, "objects" | "blobs" |
 }
 
 /** A file a field has: its parts in order, and what its reader learns without reading them. */
-const objectFile = schema.object({
-    /** The blobs of its parts, each `PART_BYTES` long but the last. */
-    parts: schema.array(Digest),
-    /** Its size in bytes. */
-    size: schema.number().int().nonnegative(),
-    /** Its name, such as `lisbon.jpg`. */
-    name: schema.string().max(MAX_NAME_LENGTH).regex(NAME),
-    /** Its media type, such as `image/jpeg`. */
-    type: schema.string().max(MAX_TYPE_LENGTH).regex(MEDIA_TYPE),
-    /** Its size in pixels, null for another file than a picture. */
-    picture: PictureSize.nullable(),
-    /** The signature of the store whose bytes it has, over everything else. */
-    signature: schema.base64(),
-});
+const objectFile = schema
+    .object({
+        /** The blobs of its parts, each `PART_BYTES` long but the last. */
+        parts: schema.array(Digest),
+        /** Its size in bytes. */
+        size: schema.number().int().nonnegative(),
+        /** Its name, such as `lisbon.jpg`. */
+        name: schema.string().max(MAX_NAME_LENGTH).regex(NAME),
+        /** Its media type, such as `image/jpeg`. */
+        type: schema.string().max(MAX_TYPE_LENGTH).regex(MEDIA_TYPE),
+        /** Its size in pixels, null for another file than an image. */
+        image: ImageSize.nullable(),
+        /** The signature of the store whose bytes it has, over everything else. */
+        signature: schema.base64(),
+    })
+    .meta({ id: "object.file", title: "File" });
 /** A file a field has: its parts in order, and what its reader learns without reading them. */
 export type ObjectFile = schema.Infer<typeof objectFile>;
 /** A file a field has: its parts in order, and what its reader learns without reading them. */
