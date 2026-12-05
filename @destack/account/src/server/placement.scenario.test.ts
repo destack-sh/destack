@@ -885,7 +885,7 @@ test("remove delegated grants", async () => {
     );
     await fixture.store.mutate(fixture.store.as(space), {
         id: RequestId.create(fixture.environment),
-        calls: [space.call("finalize", space.target(deleting))],
+        calls: [space.call("finalize", { ...space.target(deleting), finalizer: "limit" })],
     });
 
     // leave the grants to the other space's installation and the person

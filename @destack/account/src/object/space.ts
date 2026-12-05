@@ -146,7 +146,8 @@ export const space = defineObject(
             suspended: ["read", "list", "update", "manage"],
         },
         traits: [
-            controlled({ waiting: SPACE_WAITING }),
+            // report the universe's placing and the serving machine's limits, which releases a deleted space
+            controlled({ conditions: ["place", "limit"], finalizers: ["limit"] }),
             shareable({ isPublic: true }),
             suspendable({ by: "update" }),
         ],
