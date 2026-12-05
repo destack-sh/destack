@@ -64,6 +64,7 @@ import {
 } from "../machine/index.ts";
 import { Authenticator } from "./device/authentication/index.ts";
 import { Device } from "./device/device.ts";
+import type { CommandLineRunner } from "./server/line.ts";
 import { MachineError } from "../error/index.ts";
 import {
     InstallationOrigin,
@@ -122,7 +123,7 @@ export interface ComputerOptions {
     /** The directory with the machine's state, by its real path. */
     readonly directory: string;
     /** The host the machine runs on: its clock, network, files, processes, platform and server. */
-    readonly environment: Environment<"files" | "process" | "host" | "server">;
+    readonly environment: Environment<"files" | "process" | "host" | "opener" | "server">;
     /** The origin of the universe people sign in at. */
     readonly universe: string;
     /** The port the machine's listener answers at. */
@@ -173,6 +174,8 @@ export interface ComputerOptions {
     readonly toolchain: () => Promise<Toolchain>;
     /** Stop the machine at a client's request. */
     readonly shutdown: () => void;
+    /** Run a command line a client sends, as the program's command line does. */
+    readonly execute: CommandLineRunner;
 }
 
 /** The Destack process on a computer: its machine, device, view origins and gateway. */
@@ -939,6 +942,8 @@ export class Computer implements AsyncDisposable {
             machine,
             runner: opened.runner,
             shutdown: () => options.shutdown(),
+            execute: options.execute,
+            environment: options.environment,
             build: {
                 compilers: opened.compilers,
                 host: options.environment,
@@ -1103,7 +1108,7 @@ export class Computer implements AsyncDisposable {
 
     /** Serve this computer until shutdown, with its device's local objects. */
     static async run(
-        bundle: Pick<ComputerOptions, "localObjects">,
+        bundle: Pick<ComputerOptions, "localObjects" | "execute">,
         base: ComputerOptions["environment"],
         configuration = Computer.configure(base),
     ): Promise<void> {

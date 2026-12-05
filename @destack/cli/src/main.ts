@@ -14,7 +14,14 @@ const PROCESSES: Readonly<
         () => Promise<{ readonly main: (words: readonly string[]) => Promise<void> }>
     >
 > = {
-    machine: () => import("@destack/desktop/machine"),
+    // serve the machine, running the command lines its clients send as this program does
+    machine: async () => {
+        const machine = await import("@destack/desktop/machine");
+
+        return {
+            main: () => machine.main((words, open, host) => CommandLine.run(words, open, host)),
+        };
+    },
     build: () => import("@destack/build/main"),
     sandbox: () => import("@destack/sandbox/main"),
     desktop: () => import("@destack/desktop/main"),

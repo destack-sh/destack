@@ -55,6 +55,7 @@ export const computer = defineObject(
                 enroll: contained(principal.device),
                 record: contained(principal.device),
                 stop: contained(principal.device),
+                execute: contained(principal.device),
             },
         },
     },
@@ -116,5 +117,26 @@ export const computer = defineObject(
         }),
         /** Stop the machine process once the answer is sent. */
         stop: method.mutation({ title: t.context("action")`Stop`, permission: "stop" }),
+        /** Run a command line on the machine as a client typed it, answering its outcome. */
+        execute: method.mutation({
+            title: t.context("action")`Execute`,
+            permission: "execute",
+            input: schema.object({
+                /** The words after the program's name. */
+                words: schema.array(schema.string()),
+                /** The client's working directory. */
+                directory: schema.string().min(1),
+                /** The client's environment variables the command reads. */
+                variables: schema.record(schema.string(), schema.string()),
+            }),
+            output: schema.object({
+                /** The exit code. */
+                code: schema.number().int(),
+                /** The text written to standard output. */
+                output: schema.string(),
+                /** The text written to standard error. */
+                errors: schema.string(),
+            }),
+        }),
     }),
 );

@@ -36,6 +36,7 @@ import { ScopeReceiver } from "./scope.ts";
 import { Runner } from "../runner.ts";
 import machinePackage from "../../package.ts";
 import { CheckoutServer } from "../checkout/server/index.ts";
+import { CommandLineProcess, type CommandLineHost, type CommandLineRunner } from "./line.ts";
 import { installation } from "@destack/installation/object";
 import type {} from "@destack/package/import-meta";
 import accountPackage from "@destack/account/package";
@@ -63,6 +64,10 @@ export class ComputerServer {
     readonly session: (login: Identifier<"login">) => Promise<Session<UserIdentity>>;
     /** Request graceful shutdown. */
     readonly shutdown: () => void;
+    /** Run a command line a client sends, as the program's command line does. */
+    readonly execute: CommandLineRunner;
+    /** The computer's environment, which a client's command line runs in. */
+    readonly environment: CommandLineHost;
     /** The computer the machine runs on: its system, architecture, release and name. */
     readonly platform: Environment<"host">["host"];
     /** The runner of the steps placed on this machine. */
@@ -98,6 +103,8 @@ export class ComputerServer {
             | "machine"
             | "session"
             | "shutdown"
+            | "execute"
+            | "environment"
             | "platform"
             | "runner"
             | "build"
@@ -116,6 +123,8 @@ export class ComputerServer {
         this.machine = fields.machine;
         this.session = fields.session;
         this.shutdown = fields.shutdown;
+        this.execute = fields.execute;
+        this.environment = fields.environment;
         this.platform = fields.platform;
         this.runner = fields.runner;
         this.build = fields.build;
@@ -402,6 +411,14 @@ export class ComputerServer {
                     handle: async (context) => context.target,
                 },
                 spaces: (call) => this.#spaces(call.input.login),
+                // NOTE #Security: run as the device's current login, as the owner is the one loopback client;
+                //  a computer serving several people needs the call to name its login
+                execute: (call) =>
+                    new CommandLineProcess(this.environment.process, call.input).execute(
+                        this.execute,
+                        this.device,
+                        this.environment,
+                    ),
                 revoke: {
                     prepare: async (context) => {
                         // require a valid enrollment

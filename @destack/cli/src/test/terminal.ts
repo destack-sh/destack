@@ -89,6 +89,7 @@ export class TerminalFixture {
         // start the owner's home with the desktop's local objects, then open its device as command lines do
         const { home, login } = await TestComputer.home({
             localObjects: DESKTOP_OBJECTS,
+            execute: runCommandLine,
             installs,
             ...prepared,
         });
@@ -121,6 +122,7 @@ export class TerminalFixture {
             world,
             relay: home.relay().url,
             localObjects: DESKTOP_OBJECTS,
+            execute: runCommandLine,
         });
         const login = await computer.signIn(OWNER_EMAIL);
         await computer.enroll(login, world.owner.account);
@@ -403,4 +405,11 @@ export function jsonLines(output: string): unknown[] {
 /** Decode the chunks a process wrote to one of its standard streams. */
 function decodeChunks(chunks: readonly Uint8Array[]): string {
     return chunks.map((chunk) => new TextDecoder().decode(chunk)).join("");
+}
+
+/** Run a command line a client sends to the machine, as the program's machine does. */
+function runCommandLine(
+    ...line: Parameters<typeof CommandLine.run>
+): ReturnType<typeof CommandLine.run> {
+    return CommandLine.run(...line);
 }

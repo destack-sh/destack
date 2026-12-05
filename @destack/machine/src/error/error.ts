@@ -29,6 +29,7 @@ const machineError = defineErrorFamily({
 
         // invalid
         ENDPOINT_INVALID: {},
+        EXIT_INVALID: {},
         METRIC_INVALID: {},
         OUTSIDE_CHECKOUT_INVALID: {},
         PATH_INVALID: {},
@@ -45,9 +46,11 @@ const machineError = defineErrorFamily({
         VERSION_INVALID: {},
 
         // required
+        COMMAND_LINE_REQUIRED: {},
         LAUNCH_TOKEN_REQUIRED: {},
         OBJECTS_REQUIRED: {},
         SPACE_REQUIRED: {},
+        TERMINAL_REQUIRED: {},
 
         // unauthenticated
         CONNECTION_UNAUTHENTICATED: {},
