@@ -4,11 +4,9 @@ import type { CommandLineAnswer } from "@destack/machine/computer";
 import { CallError, reportError } from "@destack/object/error";
 import { Uuid } from "@destack/schema";
 import type { CommandEnvironment } from "./context.ts";
+import { SPACE_VARIABLE } from "./command.ts";
 import { CommandFailure } from "./failure.ts";
 import { LocalClientFiles } from "./files.ts";
-
-/** The variable giving the space command lines act in without --space. */
-export const SPACE_VARIABLE = "DESTACK_SPACE";
 
 /** The variables a command line reads, which its client sends the machine beside its words. */
 const SENT_VARIABLES = [SPACE_VARIABLE, "NO_COLOR", "COLORTERM"];

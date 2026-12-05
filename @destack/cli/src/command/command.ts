@@ -6,6 +6,9 @@ import type { Terminal } from "../terminal/index.ts";
 import type { CommandContext } from "./context.ts";
 import { CliError } from "../error/index.ts";
 
+/** The variable giving the space command lines act in without --space. */
+export const SPACE_VARIABLE = "DESTACK_SPACE";
+
 /** The options every command line reads before its command's. */
 export const GLOBAL_OPTIONS = {
     help: { flag: "--help", short: "-h", description: "Show help" },

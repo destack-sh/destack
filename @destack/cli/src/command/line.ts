@@ -3,9 +3,8 @@ import { COMPLETE, Completion } from "../device/completion.ts";
 import { Launcher } from "../device/launcher.ts";
 import type { Device } from "@destack/machine/device";
 import type { Loopback } from "@destack/machine/process";
-import { CommandLineClient, SPACE_VARIABLE } from "./client.ts";
 import type { CommandEnvironment } from "./context.ts";
-import { CommandTree, GLOBAL_OPTIONS, SEPARATOR } from "./command.ts";
+import { CommandTree, GLOBAL_OPTIONS, SEPARATOR, SPACE_VARIABLE } from "./command.ts";
 import { root } from "./root.ts";
 import { CommandFailure } from "./failure.ts";
 import { CliError } from "../error/index.ts";
@@ -63,8 +62,11 @@ export class CommandLine {
                 return forwarded;
             }
 
-            // send a noun's words to the machine, which keeps the catalog and connections warm
+            // send a noun's words to the machine, which keeps the catalog and connections warm,
+            //  loading the client's modules only then
             if (CommandLine.read(words).isNoun) {
+                const { CommandLineClient } = await import("./client.ts");
+
                 return await CommandLineClient.run(words, await machine(), environment);
             }
         } catch (error) {
@@ -127,8 +129,26 @@ export class CommandLine {
     ): Promise<number> {
         try {
             // read the words, without a completion script's marker
-            const line = CommandLine.read(words[0] === COMPLETE ? words.slice(1) : words);
+            const isCompletion = words[0] === COMPLETE;
+            const line = CommandLine.read(isCompletion ? words.slice(1) : words);
             const space = line.space ?? environment.process.variables[SPACE_VARIABLE];
+
+            // print the version, which needs no context
+            if (!isCompletion && line.isVersion) {
+                if (line.words.length > 0) {
+                    throw CliError.of(
+                        "USAGE_INVALID",
+                        "usage is invalid: use --version without a command",
+                    );
+                }
+
+                // print it on a terminal of its own
+                await using terminal = new Terminal(environment.process, environment);
+                const version = import.meta.destack.package.version;
+                await terminal.print(line.isJson ? JSON.stringify({ version }) : version);
+
+                return 0;
+            }
 
             // load the context's modules only for a command run here, as nouns run on the machine
             const { CommandContext } = await import("./context.ts");
@@ -137,21 +157,10 @@ export class CommandLine {
             const tree = new CommandTree(root, context);
 
             // answer a completion script's candidates for the typed words
-            if (words[0] === COMPLETE) {
+            if (isCompletion) {
                 for (const candidate of await Completion.candidates(tree, line.words)) {
                     await terminal.print(Completion.line(candidate));
                 }
-            }
-            // print the version
-            else if (line.isVersion) {
-                if (line.words.length > 0) {
-                    throw CliError.of(
-                        "USAGE_INVALID",
-                        "usage is invalid: use --version without a command",
-                    );
-                }
-                const version = import.meta.destack.package.version;
-                await terminal.print(line.isJson ? JSON.stringify({ version }) : version);
             }
             // run the command of the words in the program's span, as OpenTelemetry's CLI conventions name it
             else {
