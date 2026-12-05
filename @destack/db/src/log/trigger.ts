@@ -12,6 +12,11 @@ export function createLog(dialect: Dialect, namespace?: string): readonly string
     return LOGS[dialect].create(namespace);
 }
 
+/** Read the version of a dialect's change triggers. */
+export function logVersion(dialect: Dialect): number {
+    return LOGS[dialect].version;
+}
+
 /** The change triggers of a logged table on its relation, recording changes under its SQL name. */
 export const logTriggers: TriggerSet = {
     install: (state, dialect, namespace) =>

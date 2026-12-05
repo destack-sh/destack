@@ -21,6 +21,7 @@ const NOTIFICATION_BYTES = 7_800;
 
 /** The PostgreSQL log: its tables, functions and triggers. */
 export const postgresLog: LogDialect = {
+    version: 1,
     create: () => createPostgresLog(),
     install: (table, description) => postgresLogTriggers(table, description),
     remove: (table) => [

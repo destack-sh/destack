@@ -1,4 +1,4 @@
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
 import {
     defineTable,
     index,
@@ -25,6 +25,7 @@ import { mergeStates } from "./merge.ts";
 import { applyPlan } from "./apply.ts";
 import { TestDatabase } from "../test/database.ts";
 import { post, remark } from "../dependent/test/fixture.ts";
+import { revision } from "../log/test/fixture.ts";
 import { DATABASE_MANAGER, declareState, STAMP, STATE } from "./state.ts";
 import type { TablePlan } from "./plan.ts";
 import { Expression } from "../expression/expression.ts";
@@ -34,6 +35,9 @@ import type { DatabaseConnection } from "../database/connection.ts";
 
 /** This package's current release, which the tables migrating to the next release start from. */
 const CURRENT_RELEASE = { package: { ...import.meta.destack.package, version: "2026.10.0" } };
+
+/** Test against SQLite alone, as the test reads its schema table. */
+const onSqlite = testOn("sqlite");
 
 /** Folders with documents, as first released. */
 const folderOne = defineTable(
@@ -2505,6 +2509,46 @@ test("key home rows uniquely", async () => {
         tags: [
             { id: "t1", version: "1.1.0" },
             { id: "u1", version: "9.0.0" },
+        ],
+    });
+});
+
+onSqlite("install the current change triggers over ones from before trigger versions", async () => {
+    const database = await open([revision]);
+    await database.migrate([revision]);
+    const triggers = async () =>
+        (
+            await database.execute(
+                sql`SELECT name FROM sqlite_schema WHERE type = 'trigger' AND tbl_name = 'destack__db__revision' ORDER BY name`,
+                schema.object({ name: schema.string() }),
+            )
+        ).map((row) => row.name);
+
+    // leave the state of an older file: a move trigger, a state without the version, and that state's stamp
+    await database.transaction(async (transaction) => {
+        await transaction.run(
+            sql`CREATE TRIGGER "destack__db__revision__change_move" AFTER UPDATE ON "destack__db__revision" BEGIN SELECT 1; END`,
+        );
+        await transaction.run(
+            sql`UPDATE ${sql.relation(STATE)} SET state = json_remove(state, '$.logVersion')`,
+        );
+        await transaction.run(sql`UPDATE ${sql.relation(STAMP)} SET digest = ${"0".repeat(64)}`);
+    });
+    const older = await triggers();
+
+    // migrate again, which removes the older triggers and installs the current ones
+    await database.migrate([revision]);
+    expect({ older, migrated: await triggers() }).toEqual({
+        older: [
+            "destack__db__revision__change_delete",
+            "destack__db__revision__change_insert",
+            "destack__db__revision__change_move",
+            "destack__db__revision__change_update",
+        ],
+        migrated: [
+            "destack__db__revision__change_delete",
+            "destack__db__revision__change_insert",
+            "destack__db__revision__change_update",
         ],
     });
 });

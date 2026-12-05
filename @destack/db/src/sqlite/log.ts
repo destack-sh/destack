@@ -19,6 +19,7 @@ const JSON_PAIR_LIMIT = Math.floor((FUNCTION_ARGUMENT_LIMIT - 1) / 2);
 
 /** The SQLite log: its tables and a table's change triggers. */
 export const sqliteLog: LogDialect = {
+    version: 2,
     create: (namespace) => createSQLiteLog(namespace),
     install: (table, description, namespace) =>
         sqliteLogTriggers(table, description, (name) => quote(relation(name, namespace))),
@@ -104,20 +105,12 @@ function sqliteLogTriggers(
         ];
     }
 
-    // record a key or scope change as a deletion and an insertion
+    // log an update with its changed columns' old values, and a key or scope change as a deletion and an insertion
     return [
-        `CREATE TRIGGER ${quote(`${prefix}_insert`)} AFTER INSERT ON ${table} BEGIN
+        insert,
+        `CREATE TRIGGER ${quote(`${prefix}_update`)} AFTER UPDATE ON ${table} WHEN ${changed} BEGIN
             ${scoped}
-            ${logEntry(description, "'insert'", "NEW", name)}
-        END`,
-        `CREATE TRIGGER ${quote(`${prefix}_update`)} AFTER UPDATE ON ${table} WHEN (${changed}) AND NOT (${moved}) BEGIN
-            ${scoped}
-            ${logEntry(description, "'update'", "NEW", name, previousValues(description))}
-        END`,
-        `CREATE TRIGGER ${quote(`${prefix}_move`)} AFTER UPDATE ON ${table} WHEN ${moved} BEGIN
-            ${scoped}
-            ${logEntry(description, "'delete'", "OLD", name)}
-            ${logEntry(description, "'insert'", "NEW", name)}
+            ${logUpdate(description, moved, name)}
         END`,
         `CREATE TRIGGER ${quote(`${prefix}_delete`)} AFTER DELETE ON ${table} BEGIN
             ${scoped}
@@ -126,13 +119,47 @@ function sqliteLogTriggers(
     ];
 }
 
+/** Insert the log entries of an update from both row images, each built once. */
+function logUpdate(
+    description: ChangeDescription,
+    moved: string,
+    name: (table: string) => string,
+): string {
+    // read the transaction and the time its connection's clock stamped on it
+    const transaction = `(SELECT id FROM ${name(LOG_TRANSACTION)} WHERE slot = 1)`;
+    const now = `(SELECT changed_at FROM ${name(LOG_TRANSACTION)} WHERE slot = 1)`;
+
+    // diff the images for an update's changed columns, by JSON value and type
+    const previous = `(SELECT json_group_object(old.key, old.value) FROM json_each(image.old) AS old JOIN json_each(image.new) AS new ON new.key = old.key WHERE old.value IS NOT new.value OR old.type IS NOT new.type)`;
+
+    return `INSERT INTO ${name(LOG)} ("transaction", "table", key, operation, "row", previous, scope, retention, changed_at)
+            SELECT
+                ${transaction},
+                ${literal(description.table)},
+                ${moveSide(recordedKey(description, "OLD"), recordedKey(description, "NEW"))},
+                CASE WHEN NOT image.moved THEN 'update' WHEN step.number = 1 THEN 'delete' ELSE 'insert' END,
+                ${moveSide("image.old", "image.new")},
+                CASE WHEN image.moved THEN NULL ELSE ${previous} END,
+                ${moveSide(rowScope(description, "OLD", name), rowScope(description, "NEW", name))},
+                ${literal(description.retention)},
+                ${now}
+            FROM (SELECT ${recordedRow(description, "NEW")} AS new, ${recordedRow(description, "OLD")} AS old, (${moved}) AS moved) AS image,
+                (SELECT 1 AS number UNION ALL SELECT 2) AS step
+            WHERE step.number = 1 OR image.moved
+            ORDER BY step.number;`;
+}
+
+/** Take an old row's value for a move's deletion, its first entry, and the new row's otherwise. */
+function moveSide(old: string, current: string): string {
+    return `CASE WHEN image.moved AND step.number = 1 THEN ${old} ELSE ${current} END`;
+}
+
 /** Insert one log entry of a row image. */
 function logEntry(
     description: ChangeDescription,
     operation: string,
     source: "NEW" | "OLD",
     name: (table: string) => string,
-    prior = "NULL",
 ): string {
     // read the transaction and the time its connection's clock stamped on it
     const transaction = `(SELECT id FROM ${name(LOG_TRANSACTION)} WHERE slot = 1)`;
@@ -145,7 +172,7 @@ function logEntry(
                 ${recordedKey(description, source)},
                 ${operation},
                 ${recordedRow(description, source)},
-                ${prior},
+                NULL,
                 ${rowScope(description, source, name)},
                 ${literal(description.retention)},
                 ${now};`;
@@ -187,25 +214,18 @@ function recordedRow(description: ChangeDescription, source: "NEW" | "OLD"): str
     const pairs = first.map((name) => `${literal(name)}, ${value(name)}`);
 
     // insert each later group by path, keeping nulls, which a merge patch drops
+    const inserted = (chunk: readonly string[]) =>
+        chunk.map((name) => `${jsonPath(name)}, ${value(name)}`).join(", ");
+
     return rest.reduce(
-        (merged, chunk) =>
-            `json_insert(${merged}, ${chunk.map((name) => `${literal(`$."${name.replaceAll('"', '\\"')}"`)}, ${value(name)}`).join(", ")})`,
+        (merged, chunk) => `json_insert(${merged}, ${inserted(chunk)})`,
         `json_object(${pairs.join(", ")})`,
     );
 }
 
-/** Encode each changed column's old value as a JSON object. */
-function previousValues(description: ChangeDescription): string {
-    const pairs = description.columns.map(
-        (name) =>
-            `CASE WHEN NEW.${quote(name)} IS NOT OLD.${quote(name)} THEN ${literal(`$."${name.replaceAll('"', '\\"')}"`)} ELSE '$.__unchanged' END, ${recordedValue(description, "OLD", name)}`,
-    );
-    const inserted = chunks(pairs, JSON_PAIR_LIMIT).reduce(
-        (merged, chunk) => `json_insert(${merged}, ${chunk.join(", ")})`,
-        "json_object()",
-    );
-
-    return `json_remove(${inserted}, '$.__unchanged')`;
+/** Write a column's JSON path as a SQL literal, quoting its name. */
+function jsonPath(name: string): string {
+    return literal(`$."${name.replaceAll('"', '\\"')}"`);
 }
 
 /** Read a row image's scope. */

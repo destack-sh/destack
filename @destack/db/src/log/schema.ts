@@ -162,6 +162,8 @@ export function insertEpoch(epoch: string, namespace?: string, scope?: string): 
 
 /** The log of one dialect: its tables and change triggers, within the database's namespace. */
 export interface LogDialect {
+    /** The version of the dialect's change triggers, which a change of their SQL raises. */
+    readonly version: number;
     /** Create the log's tables and functions once within the database's namespace. */
     readonly create: (namespace?: string) => readonly string[];
     /** Generate the triggers on a table's relation recording its changes under its SQL name. */

@@ -29,6 +29,20 @@ const wide = defineTable(
     { log: {} },
 );
 
+/** The row image the SQLite log records for the first note under another key and titles. */
+function loggedNote(id: string, title: string, subtitle: string | null): string {
+    return JSON.stringify({
+        id,
+        title,
+        scope: "inbox",
+        subtitle,
+        views: "9007199254740993",
+        labels: '["draft"]',
+        edited_at: 1790244000123,
+        attachment: "010203",
+    });
+}
+
 /** A reader of the notes. */
 function reader(name: string): LogCursor {
     return { name, tables: [note] };
@@ -1036,6 +1050,57 @@ test("cache until other connections commit", async () => {
         warm: { ids: [], statements: 0 },
         received: { ids: [first.id], statements: 1 },
     });
+});
+
+onSqlite("log an update's old values, skip a no-op and log a move as two entries", async () => {
+    const { database } = await open();
+    const entries = async () =>
+        await database.execute(
+            sql`SELECT operation, key, "row", previous FROM ${sql.relation("__destack_log")} WHERE "table" = 'destack__db__note' ORDER BY sequence`,
+            schema.object({
+                operation: schema.string(),
+                key: schema.string(),
+                row: schema.string(),
+                previous: schema.nullable(schema.string()),
+            }),
+        );
+    const update = (
+        values: Parameters<ReturnType<typeof database.update<typeof note>>["set"]>[0],
+        id = "a",
+    ) =>
+        database.transaction((transaction) =>
+            transaction.update(note).set(values).where(eq(note.id, id)).execute(),
+        );
+
+    // insert a note, retitle it with a subtitle, set the same title again, then move it to another key
+    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
+    await update({ title: "Second", subtitle: "Sub" });
+    await update({ title: "Second" });
+    await update({ id: "b" });
+
+    // log the old values the diff of the row images finds, which compares JSON values and types,
+    //  so a real column set to an equal integer would log as changed where the column comparison did not
+    expect(await entries()).toEqual([
+        { operation: "insert", key: '["a"]', row: loggedNote("a", "First", null), previous: null },
+        {
+            operation: "update",
+            key: '["a"]',
+            row: loggedNote("a", "Second", "Sub"),
+            previous: '{"title":"First","subtitle":null}',
+        },
+        {
+            operation: "delete",
+            key: '["a"]',
+            row: loggedNote("a", "Second", "Sub"),
+            previous: null,
+        },
+        {
+            operation: "insert",
+            key: '["b"]',
+            row: loggedNote("b", "Second", "Sub"),
+            previous: null,
+        },
+    ]);
 });
 
 onSqlite("read the position again after another connection commits", async () => {
