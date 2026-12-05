@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { MemoryContentStore } from "@destack/resource";
 import { testSimulation } from "@destack/test/world";
 import { createHash } from "node:crypto";
@@ -60,7 +61,7 @@ test("refer by identifier", async () => {
 
     // provision a bucket below one directory and write a file into it
     const before = await world.files.makeTemporaryDirectory("bucket-provider-");
-    const after = await world.files.makeTemporaryDirectory("bucket-provider-");
+    const after = join(await world.files.makeTemporaryDirectory("bucket-provider-"), "moved");
     await using first = host(before);
     const { reference } = await bucketProvider(first, null).provision.provision(record);
     const bucketId = schema.identifier("bucket").parse(record.id);
