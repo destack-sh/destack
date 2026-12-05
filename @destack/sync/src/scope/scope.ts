@@ -84,18 +84,21 @@ export const Scope = {
         return links.find((link) => link.movedTo !== undefined);
     },
 
-    /** Read a scope and the scopes enclosing it, nearest first. */
-    async chain(reader: Pick<Snapshot, "read">, scope: string): Promise<ScopeLink[]> {
+    /** Read a scope's chain, nearest first, ending at the universe. */
+    async chain(
+        reader: Pick<Snapshot, "read">,
+        scope: string,
+    ): Promise<[...ScopeLink[], ScopeLink]> {
         const chained = await Scope.chains(reader, [scope]);
 
         return found(chained, scope);
     },
 
-    /** Read the chains of some scopes, nearest first, reading each ancestor level once for all. */
+    /** Read the chains of some scopes, reading each ancestor level once. */
     async chains(
         reader: Pick<Snapshot, "read">,
         scopes: readonly string[],
-    ): Promise<Map<string, ScopeLink[]>> {
+    ): Promise<Map<string, [...ScopeLink[], ScopeLink]>> {
         // read the scopes' rows and their ancestors' rows by key
         const rows = new Map<string, RowImage<typeof scopeTable>>();
         for (let wanted = [...new Set(scopes)]; wanted.length > 0;) {
@@ -111,8 +114,11 @@ export const Scope = {
         return new Map(scopes.map((scope) => [scope, Scope.linked(rows, scope)]));
     },
 
-    /** Link a scope's chain from read scope rows, from the scope up. */
-    linked(rows: ReadonlyMap<string, RowImage<typeof scopeTable>>, scope: string): ScopeLink[] {
+    /** Link a scope's chain from scope rows, ending at the universe. */
+    linked(
+        rows: ReadonlyMap<string, RowImage<typeof scopeTable>>,
+        scope: string,
+    ): [...ScopeLink[], ScopeLink] {
         // order the rows from the scope up
         const links: ScopeLink[] = [];
         for (
@@ -127,10 +133,8 @@ export const Scope = {
             current = current.parent === UNIVERSE_ID ? undefined : rows.get(current.parent);
         }
 
-        // end a chain at the universe once it arrives at the top
-        const isRooted = scope === UNIVERSE_ID || links.at(-1)?.parent === UNIVERSE_ID;
-
-        return isRooted ? [...links, Scope.link(UNIVERSE_ROW)] : links;
+        // end at the universe
+        return [...links, Scope.link(UNIVERSE_ROW)];
     },
 
     /** Link a scope's object to its parent from its row. */
@@ -148,7 +152,7 @@ export const Scope = {
     /** Read a scope's object and refuse an unknown scope. */
     async object(reader: Pick<Snapshot, "read">, id: string): Promise<ObjectReference> {
         const [link] = await Scope.chain(reader, id);
-        if (link === undefined) {
+        if (link.object.id !== id) {
             throw SyncError.of("SCOPE_NOT_FOUND", `scope '${id}' not found`);
         }
 
