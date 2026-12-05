@@ -181,6 +181,31 @@ test("place a space once admitted", async () => {
     });
 });
 
+test("manage a personal account's spaces as its person", async () => {
+    // let a person create a space, then remove every relationship naming them
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const created = await create(fixture, owner, "work");
+    const removed = await fixture.database.transaction((transaction) =>
+        transaction
+            .delete(accessRelationship)
+            .where(eq(accessRelationship.subjectId, owner.id))
+            .returning({ id: accessRelationship.id }),
+    );
+
+    // read and rename it through the account they own, no grant of an app involved
+    const client = owner.client(accountPackage);
+    const read = await refusal(client.space.get({ scope: owner.account, id: created.id }));
+    const renamed = await refusal(
+        client.space.rename({ accountId: owner.account, id: created.id, name: "notes" }),
+    );
+    expect({ removed: removed.length > 0, read, renamed }).toEqual({
+        removed: true,
+        read: "done",
+        renamed: "done",
+    });
+});
+
 test("refuse taken names", async () => {
     // let a person create a space, and enroll a machine of the owner's account
     await using fixture = await TestAccount.open();

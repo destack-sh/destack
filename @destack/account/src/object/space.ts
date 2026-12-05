@@ -25,6 +25,7 @@ import {
     principal,
     relation,
     self,
+    through,
     union,
     type Creation,
 } from "@destack/access";
@@ -82,6 +83,12 @@ export const space = defineObject(
         // keep each change, as the tracked objects read through a space decide their past reads by it
         retention: "history",
         constraints: {
+            account: {
+                kind: "foreignKey",
+                on: ["scope"],
+                references: { object: () => account, on: ["id"] },
+                onDelete: "no action",
+            },
             scopeId: { kind: "unique", on: ["scope", "id"] },
             name: { kind: "check", condition: { name: Label.condition(SPACE_NAME_LENGTH) } },
         },
@@ -101,11 +108,13 @@ export const space = defineObject(
                 home: { subjects: [principal.space], grantedBy: "receive" },
             },
             permissions: {
-                // let the machines serving the space and each space itself read the space's row, which their replicas follow
-                read: union(permission("serve"), contained(principal.space)),
+                // let the space's managers, the machines serving it and each space itself read its row
+                read: union(permission("manage"), permission("serve"), contained(principal.space)),
                 // let the space's readers, its guests and the installations living in it find it
                 list: union(permission("read"), relation("guest"), contained()),
                 create: permission("write"),
+                // let the account's managers manage its spaces, beside the owners its sharing binds
+                manage: through("account", "manage"),
                 update: permission("manage"),
                 delete: permission("manage"),
                 rotate: permission("manage"),

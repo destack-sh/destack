@@ -104,7 +104,8 @@ export const account = defineObject(
                 ),
                 comment: through("organization", "manage"),
                 edit: through("organization", "manage"),
-                manage: through("organization", "manage"),
+                // let the person of a personal account and an organization's managers manage it
+                manage: union(through("user", "self"), through("organization", "manage")),
                 bill: union(permission("manage"), through("organization", "bill")),
                 list: union(permission("view"), relation("public")),
                 // let those reading or serving the account see it whole, its replicas among them
