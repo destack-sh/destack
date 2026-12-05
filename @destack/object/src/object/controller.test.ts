@@ -15,7 +15,7 @@ import { asc, defineDatabase, now } from "@destack/db";
 import { ControlLoop } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { schema, present, type Identifier } from "@destack/schema";
-import { defineObject, field, tablesOf, controlled } from "../index.ts";
+import { defineObject, field, tablesOf, controlled, type ObjectType } from "../index.ts";
 import type { ControlledRecord } from "./status.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
@@ -376,6 +376,110 @@ test("reconcile on gate change", async () => {
     await mutate([gate.call("create", { spaceId, outcome: "tea" })]);
     await loop.idle();
     expect([[...created].toSorted(), [...new Set(reconciled)]]).toEqual([["cake", "tea"], ["tea"]]);
+});
+
+test("wake on another type's conditions, refuse its own", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // wake the reminder a gate names once the gate's conditions change, as an owner waits on what it owns
+    const reconciled: string[] = [];
+    const watching = reminder.implement({
+        controllers: [
+            {
+                name: "send",
+                when: { sentAt: { isNull: true } },
+                reads: [
+                    {
+                        table: gate.table,
+                        fields: ["conditions"],
+                        on: { topic: "outcome" },
+                        isObserving: true,
+                    },
+                ],
+                reconcile: async ({ rows }) => {
+                    reconciled.push(...rows.map((row) => row.topic));
+                },
+            },
+        ],
+    });
+    const storage = await TestDatabase.create(reminderDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await openSpace(database, world, spaceId);
+    const open = async (servers: readonly ObjectType[]) =>
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            chain: async () => undefined,
+            environment: world,
+            principal: spacePrincipal(spaceId),
+            servers: serversOf(servers),
+            database,
+            callKey: testCallKey,
+            events: await testEvents(database, world),
+            origin: { package: reminder.package },
+        });
+
+    // refuse a gate controller watching the gates' own conditions
+    const selfWatching = gate.implement({
+        controllers: [
+            {
+                name: "sync",
+                when: { deletedAt: { isNull: true } },
+                reads: [{ table: gate.table, fields: ["conditions"], on: { id: "id" } }],
+                reconcile: async () => {},
+            },
+        ],
+    });
+    const selfStore = await open([reminder, selfWatching]);
+    const refused = await refusal(Promise.resolve().then(() => selfStore.control()));
+
+    // create a gate naming tea, then decide its condition alone
+    const store = await open([watching, gate]);
+    const loop = new ControlLoop(database, store.control());
+    const stopping = new AbortController();
+    const running = loop.run(stopping.signal);
+    onTestFinished(async () => {
+        stopping.abort();
+        await running;
+    });
+    const access = userContext(users.frank, spaceId, { environment: world }).access();
+    await store.mutate(access, {
+        id: RequestId.create(world),
+        calls: [
+            reminder.call("create", { spaceId, topic: "tea", dueAt: 1 }),
+            reminder.call("create", { spaceId, topic: "cake", dueAt: 1 }),
+            gate.call("create", { spaceId, outcome: "tea" }),
+        ],
+    });
+    await loop.idle();
+    reconciled.splice(0);
+    const [row] = await database.select().from(gate.table);
+    const decided = present(row, "the gate");
+    await store.mutate(store.as(gate, world.clock.now()), {
+        id: RequestId.create(world),
+        calls: [
+            gate.call("observe", {
+                ...gate.target(decided),
+                observedGeneration: decided.generation,
+                condition: "check",
+                decision: { status: "false", reason: "Closed", message: "" },
+            }),
+        ],
+    });
+    await loop.idle();
+
+    // wake only tea for the decision, and refuse the own watch
+    expect([[...new Set(reconciled)], refused]).toEqual([
+        ["tea"],
+        [
+            "BAD_REQUEST",
+            "WATCH_INVALID",
+            "watch of 'gate' is invalid: it reads 'conditions', its own report",
+        ],
+    ]);
 });
 
 test("run controller calls as the space", async () => {

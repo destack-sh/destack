@@ -223,7 +223,9 @@ export const ObjectController = {
             when: object.table[TABLE].condition(declared.when),
             by: object.table[TABLE].stored(key),
             reads: [
-                ...(declared.reads ?? []).map((watch) => ObjectController.watch(store, watch)),
+                ...(declared.reads ?? []).map((watch) =>
+                    ObjectController.watch(store, object, watch),
+                ),
                 ObjectController.released(),
             ],
             ...(declared.concurrency === undefined ? {} : { concurrency: declared.concurrency }),
@@ -308,7 +310,7 @@ export const ObjectController = {
             key: field,
             reads: [
                 ...(isOwnWatched ? [] : [own]),
-                ...reads.map((watch) => ObjectController.watch(store, watch)),
+                ...reads.map((watch) => ObjectController.watch(store, object, watch)),
                 ObjectController.released(),
             ],
             all: [all],
@@ -349,14 +351,14 @@ export const ObjectController = {
         return Object.keys(table[TABLE].logged).filter((field) => !REPORT_FIELDS.has(field));
     },
 
-    /** Resolve a watch's relation names along its path through the store's relations. */
-    watch(store: ObjectStore, declared: ObjectWatch): Watch {
-        // refuse watching a status report, which tells people and never wakes work
+    /** Resolve a type's watch along its path, refusing a watch of the type's own report. */
+    watch(store: ObjectStore, object: ObjectType, declared: ObjectWatch): Watch {
+        // refuse watching its own report, which would wake the controller that wrote it
         const report = declared.fields.find((field) => REPORT_FIELDS.has(field));
-        if (report !== undefined) {
+        if (report !== undefined && declared.table === object.table) {
             throw ObjectError.of(
                 "WATCH_INVALID",
-                `watch of '${declared.table[TABLE].name}' is invalid: it reads '${report}', a report that never wakes work`,
+                `watch of '${declared.table[TABLE].name}' is invalid: it reads '${report}', its own report`,
             );
         }
 
