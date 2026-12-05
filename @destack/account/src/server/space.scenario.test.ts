@@ -181,6 +181,48 @@ test("place a space once admitted", async () => {
     });
 });
 
+test("manage a personal account's spaces as its person", async () => {
+    // let a person create a space, then remove every relationship naming them
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const created = await create(fixture, owner, "work");
+    const removed = await fixture.database.transaction(
+        async (transaction) =>
+            await transaction
+                .delete(accessRelationship)
+                .where(eq(accessRelationship.subjectId, owner.id))
+                .returning({ id: accessRelationship.id }),
+    );
+
+    // read and rename it as the person of the personal account
+    const client = owner.client(accountPackage);
+    const read = await refusal(client.space.get({ scope: owner.account, id: created.id }));
+    const renamed = await refusal(
+        client.space.rename({ accountId: owner.account, id: created.id, name: "notes" }),
+    );
+    expect({ removed: removed.length > 0, read, renamed }).toEqual({
+        removed: true,
+        read: "done",
+        renamed: "done",
+    });
+});
+
+test("refuse a local space off a self-hosted machine", async () => {
+    // create a local space without naming its machine, which leaves it on the shared pool
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const client = owner.client(accountPackage);
+    const refused = await refusal(
+        client.space.create({ accountId: owner.account, name: "local", role: "local" }),
+    );
+
+    expect(refused).toEqual([
+        "BAD_REQUEST",
+        "MACHINE_INVALID",
+        "role 'local' is invalid: must name the self-hosted machine the space stays on",
+    ]);
+});
+
 test("refuse taken names", async () => {
     // let a person create a space, and enroll a machine of the owner's account
     await using fixture = await TestAccount.open();

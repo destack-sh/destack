@@ -135,12 +135,13 @@ async function place(
 async function move(
     context: MethodContextOf<typeof placement, "move">,
 ): Promise<ResultOf<typeof placement, "move">> {
-    // refuse moving a space of its machine, then mark the move at the machine's epoch
+    // refuse moving a machine's local or sandbox space, then mark the move at the machine's epoch
     const { target } = context;
-    const serving = await context
-        .read(machine.table)
-        .findFirst({ where: { id: target.machine.id } });
-    if (serving !== undefined && Machine.spaces(serving).includes(target.space.id)) {
+    const moved = present(
+        await context.read(space.table).findFirst({ where: { id: target.space.id } }),
+        `space ${target.space.id}`,
+    );
+    if (moved.role !== "regular") {
         throw AccountError.of(
             "SPACE_MOVE_BLOCKED",
             `cannot move space '${target.space.id}': it is a space of machine '${target.machine.id}'`,
@@ -328,8 +329,8 @@ export async function decideSchedule(
     });
     const isStanding = serving.status === "enabled" && serving.deletedAt === null;
 
-    // keep a space of its machine on it, whatever its tenancy
-    if (Machine.spaces(serving).includes(placed.id)) {
+    // leave a machine's local or sandbox space on it, whatever its tenancy
+    if (placed.role !== "regular") {
         const message = `a space of ${row.machine.id}`;
 
         return { kind: "stay", condition: { status: "true", reason: "Machine", message } };

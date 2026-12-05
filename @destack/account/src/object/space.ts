@@ -42,14 +42,19 @@ export const Tenancy = schema.enum(TENANCIES);
 /** Where a space's work runs. */
 export type Tenancy = schema.Infer<typeof Tenancy>;
 
+/** The roles of a space: a regular one, or a machine's local or sandbox space of an account. */
+export const SPACE_ROLES = ["regular", "local", "sandbox"] as const;
+
+/** What a space is for: regular, or the local or sandbox space of the machine it is placed on. */
+export const SpaceRole = schema.enum(SPACE_ROLES);
+/** What a space is for. */
+export type SpaceRole = schema.Infer<typeof SpaceRole>;
+
 /** The resources an account's plan limits a space's use of. */
 export const SPACE_RESOURCES = ["database", "bucket", "compute", "network"] as const;
 
 /** A resource an account's plan limits a space's use of. */
 export type SpaceResource = (typeof SPACE_RESOURCES)[number];
-
-/** The reasons a space waits on: its placement replicating or a move, or its plan replicating. */
-export const SPACE_WAITING = ["Unplaced", "Moving", "Cancelled", "Pending"] as const;
 
 /** The longest space title, in characters: a line of a sidebar with room to spare. */
 const TITLE_LENGTH = 128;
@@ -72,6 +77,8 @@ export const space = defineObject(
             home: field.json(Home),
             /** Where a person chose the space's work runs, absent to keep it on its machine. */
             tenancy: field.enum(TENANCIES).optional(),
+            /** What the space is for: a local or sandbox space stays on its machine. */
+            role: field.enum(SPACE_ROLES).default("regular"),
             /** The resources whose entitlement the space exceeds, with why. */
             exceeded: field
                 .json(schema.partialRecord(schema.enum(SPACE_RESOURCES), schema.string()))
@@ -139,7 +146,7 @@ export const space = defineObject(
         list: method.list("list"),
         // make a new space the owner of itself, since its code acts in it
         create: method.create("create", {
-            fields: ["name", "title", "home"],
+            fields: ["name", "title", "home", "role"],
             filled: ["home"],
             input: schema.object({
                 /** The machine to place it on, by its identifier or its name. */

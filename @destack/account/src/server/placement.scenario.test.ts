@@ -629,6 +629,32 @@ test("move to a standing machine", async () => {
     ]);
 });
 
+test("refuse moving a machine's local space", async () => {
+    // create the laptop's local space on it
+    const opened = await openPlacement();
+    await using fixture = opened.fixture;
+    const { owner, accountId, identity, local, peer } = opened;
+    const created = await owner.client(accountPackage).space.create({
+        accountId,
+        name: "laptop-local",
+        machine: identity.machineId,
+        role: "local",
+    });
+
+    // refuse moving it to the account's other machine, while the regular space moves
+    expect({
+        local: await move(fixture, local, { accountId, id: created.id }, 1, peer.subject.id),
+        regular: await move(fixture, local, { accountId, id: opened.laptop }, 1, peer.subject.id),
+    }).toEqual({
+        local: [
+            "PRECONDITION_FAILED",
+            "SPACE_MOVE_BLOCKED",
+            `cannot move space '${created.id}': it is a space of machine '${identity.machineId}'`,
+        ],
+        regular: "done",
+    });
+});
+
 test("publish a tunnel", async () => {
     // claim the laptop space's name
     const opened = await openPlacement();

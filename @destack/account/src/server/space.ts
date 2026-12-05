@@ -105,15 +105,27 @@ async function create(
     // create the space with its Home, the platform's by default
     const accountId = schema.identifier("account").parse(context.scope);
     const spaceId = space.identifier(context.id);
-    const { machine: chosen } = context.input;
+    const { machine: chosen, role } = context.input;
     const requested = chosen === undefined ? undefined : machine.identifier(chosen);
     const { crypto } = context.environment;
     const target = await pickMachine(context, crypto, accountId, spaceId, requested);
+
+    // refuse a local or sandbox space anywhere but on the self-hosted machine it stays on
+    const host =
+        target === undefined
+            ? undefined
+            : await context.read(machine.table).findFirst({ where: { id: target } });
+    if (role !== undefined && role !== "regular" && host?.kind !== "self") {
+        throw AccountError.of(
+            "MACHINE_INVALID",
+            `role '${role}' is invalid: must name the self-hosted machine the space stays on`,
+        );
+    }
     const created = await next(
         context.with({ input: { ...context.input, home: context.input.home ?? home } }),
     );
 
-    // place it in the same transaction, else leave it pending until a machine admits its account
+    // place it in the same transaction, else leave it pending until a machine hosts its account
     if (target !== undefined) {
         await context.mutate(context.self, [
             await placementCall(
