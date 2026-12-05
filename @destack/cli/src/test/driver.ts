@@ -22,6 +22,8 @@ export class TerminalDriver implements Driver<TerminalStep, TerminalObservation>
     static readonly isRendering = false;
     /** Play one scenario at a time. */
     static readonly isConcurrent = false;
+    /** Leave host processes off its worlds' network. */
+    static readonly isBridged = false;
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = {};
 

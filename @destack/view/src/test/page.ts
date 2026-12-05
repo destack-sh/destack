@@ -73,6 +73,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     static readonly isRendering = inject("host").kind === "preview";
     /** Play scenarios side by side, each in a browser context of its own. */
     static readonly isConcurrent = true;
+    /** Leave host processes off its worlds' network. */
+    static readonly isBridged = false;
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = {
         "markup.html": { markup: {} },

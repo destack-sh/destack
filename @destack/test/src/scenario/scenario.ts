@@ -90,6 +90,8 @@ export interface DriverType<Step = unknown, Observation = unknown, Instance = un
     readonly isRendering: boolean;
     /** Whether drivers play side by side in one process, each in a world and a page of its own. */
     readonly isConcurrent: boolean;
+    /** Whether host processes reach its worlds' network, as sandboxed runners do. */
+    readonly isBridged: boolean;
     /** The observations it saves to files, by file name such as `markup.html`. */
     readonly files: Readonly<Record<string, Observation>>;
     /** Start a driver on a scenario in a world at its start, within its test, none for a build. */
@@ -425,12 +427,13 @@ function renderingType(types: readonly DriverType[]): DriverType {
 /** Open a world at a scenario's start and moment: its start's image, else a fresh world. */
 async function worldOf(scenario: Scenario, type: DriverType, start: number): Promise<Simulation> {
     // start from nothing for a driver replaying the scenario it continues, else restore its image
+    const options = { ...testSimulationOptions(), isBridged: type.isBridged };
     if (scenario.from === undefined || type.from === "replay") {
-        return new Simulation({ ...testSimulationOptions(), seed: SEED, start });
+        return new Simulation({ ...options, seed: SEED, start });
     }
     const image = await imageOf(scenario.from, type, start);
 
-    return Simulation.restore(image, scenario.name, testSimulationOptions());
+    return Simulation.restore(image, scenario.name, options);
 }
 
 /** Read the moment a scenario's world starts at: its `start` global, else the run's own. */
