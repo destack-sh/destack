@@ -492,6 +492,16 @@ export class BuildLayer {
         return this.#open(digest, missing);
     }
 
+    /** Find where a layered build lies whole on disk, absent outside the layer or packed. */
+    directory(digest: Digest): string | undefined {
+        const source = this.#source;
+        const isWhole = source?.kind === "directory" && this.#index.addressing === "path";
+
+        return isWhole && this.hasBuild(digest)
+            ? source.environment.files.join(source.directory, digest)
+            : undefined;
+    }
+
     /** Find where a layered file lies on disk, absent outside the layer or off disk. */
     file(digest: Digest): string | undefined {
         const source = this.#source;
