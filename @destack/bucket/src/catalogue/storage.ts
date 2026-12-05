@@ -81,6 +81,8 @@ export interface Catalogue extends DatabaseHandle {
     readonly environment: CatalogueEnvironment;
     /** Prune blobs while no other process has the catalogue open, answering whether it ran. */
     readonly reclaim: (deletion: () => Promise<void>) => Promise<boolean>;
+    /** Close the catalogue's connection, which the catalogue owns. */
+    readonly close: () => Promise<void>;
 }
 
 /** A bucket's catalogue and the blobs its files keep. */
@@ -143,6 +145,11 @@ export class CatalogueStorage implements AsyncDisposable {
     /** The catalogue connection. */
     get database(): DatabaseConnection {
         return this.#catalogue.database;
+    }
+
+    /** The catalogue's tables, all its connection declares. */
+    get tables(): readonly Table[] {
+        return this.#catalogue.tables;
     }
 
     /** The bucket's blobs, indexed in the catalogue's connection. */

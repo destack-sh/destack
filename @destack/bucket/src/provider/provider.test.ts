@@ -3,7 +3,7 @@ import { testSimulation } from "@destack/test/world";
 import { createHash } from "node:crypto";
 import { ResourceId } from "@destack/resource";
 import { nth, schema, present } from "@destack/schema";
-import { expect, onTestFinished, test, refusal } from "@destack/test";
+import { expect, test, refusal } from "@destack/test";
 import { LocalBucketHost } from "../bun/index.ts";
 import { segment } from "../catalogue/stack/index.ts";
 import { bucketProvider } from "./provider.ts";
@@ -132,7 +132,6 @@ test("open the catalogue by scope", async () => {
 
     // read the file's segment, logged under the space, and its blob's bytes
     const handle = await provider.open.open({ ...record, ...provision }, []);
-    onTestFinished(() => handle.close());
     const stored = nth(await handle.database.select().from(segment), 0);
     const changes = await handle.database.log.read({ tables: [segment], after: 0 });
     const read: Uint8Array[] = [];
