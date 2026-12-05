@@ -101,7 +101,6 @@ import {
 import { MethodBuilder } from "../method/builder.ts";
 import { InputSchema } from "../method/input.ts";
 import {
-    callableProcedures,
     objectProcedures,
     objectSchema,
     scopeRoute,
@@ -2003,6 +2002,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return editions;
     }
 
+    /** List the methods clients call, by name. */
+    callable(): [string, Method][] {
+        const procedures: ObjectType["procedures"] = this.procedures;
+
+        return Object.keys(procedures).map((name) => [name, this.method(name)]);
+    }
+
     /** Read a declared method by name, refusing a name the type does not declare. */
     method(name: string): Method {
         const declared = Object.hasOwn(this.methods, name)
@@ -2482,31 +2488,40 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Describe the methods callers call, by name: kind, permission, route, input and output. */
     describeMethods(): Record<string, MethodDescription> {
-        // describe each callable method by its procedure
-        const described: Record<string, MethodDescription> = {};
-        for (const [name, procedure] of Object.entries(callableProcedures(this))) {
-            // read the method and the route and output of its procedure
-            const declared = this.method(name);
-            const { route, outputSchema } = procedure["~orpc"];
-            const output = schema.instanceof(schema.Schema).parse(outputSchema);
+        const procedures: ObjectType["procedures"] = this.procedures;
 
-            // describe its input as callers write it, and its output
-            described[name] = {
-                kind: declared.kind,
-                permission: declared.permission,
-                mutates: declared.mutates,
-                target: declared.target === "scope" ? "scope" : "object",
-                route: {
-                    method: present(route.method, `the route method of ${name}`),
-                    path: present(route.path, `the route path of ${name}`),
-                },
-                input: JsonValue.object(toJsonSchema(this.input(name))),
-                output: JsonValue.object(toJsonSchema(output)),
-                convert: this.conversions(name),
-            };
-        }
+        return mapValues(procedures, (procedure, name) => this.#describe(name, procedure));
+    }
 
-        return described;
+    /** Describe one method callers call, refusing a method they cannot call. */
+    describeMethod(name: string): MethodDescription {
+        // refuse a method clients cannot call, then describe its procedure
+        const procedures: ObjectType["procedures"] = this.procedures;
+        const procedure = present(procedures[name], `the callable method ${name}`);
+
+        return this.#describe(name, procedure);
+    }
+
+    /** Describe a callable method from its procedure: kind, permission, route, input and output. */
+    #describe(name: string, procedure: ObjectType["procedures"][string]): MethodDescription {
+        // read the method and the route and output of its procedure
+        const declared = this.method(name);
+        const { route, outputSchema } = procedure["~orpc"];
+        const output = schema.instanceof(schema.Schema).parse(outputSchema);
+
+        return {
+            kind: declared.kind,
+            permission: declared.permission,
+            mutates: declared.mutates,
+            target: declared.target === "scope" ? "scope" : "object",
+            route: {
+                method: present(route.method, `the route method of ${name}`),
+                path: present(route.path, `the route path of ${name}`),
+            },
+            input: JsonValue.object(toJsonSchema(this.input(name))),
+            output: JsonValue.object(toJsonSchema(output)),
+            convert: this.conversions(name),
+        };
     }
 
     /** Read the event log's kind of an events type. */
