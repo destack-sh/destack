@@ -819,23 +819,6 @@ export class BuildTree {
         return linked;
     }
 
-    /** List the declaration file of each dependency specifier, as TypeScript paths. */
-    paths(): Record<string, string[]> {
-        const paths: Record<string, string[]> = {};
-        for (const [name, { build }] of Object.entries(this.packages)) {
-            for (const [subpath, conditions] of Object.entries(build?.exports ?? {})) {
-                const types = conditions["types"];
-                if (types !== undefined) {
-                    paths[BuildTree.#specifier(name, subpath)] = [
-                        join(BuildTree.#directory(this.directories, name), types),
-                    ];
-                }
-            }
-        }
-
-        return paths;
-    }
-
     /** Refuse a package's own import of an internal export from outside its workspace. */
     refuseInternal(specifier: string): void {
         // find the package by its name, and the subpath past it
@@ -973,11 +956,6 @@ export class BuildTree {
         }
 
         return join(installed, only, "node_modules", name);
-    }
-
-    /** Write a package's specifier for one of its export subpaths. */
-    static #specifier(name: string, subpath: string): string {
-        return subpath === "." ? name : `${name}/${subpath.slice(2)}`;
     }
 
     /** Read a dependency's directory, which the tree's exports always have. */
