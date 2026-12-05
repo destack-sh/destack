@@ -1,14 +1,15 @@
 import { TestDatabase } from "@destack/db/test";
-import { Digest, nth, schema } from "@destack/schema";
+import { Digest, found, nth, present, schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Scope, type Subject } from "@destack/sync";
-import { asc, eq, Table } from "@destack/db";
+import { asc, Table } from "@destack/db";
 import {
     anyone,
     principal,
     AccessContext,
     type PermissionReference,
     ANONYMOUS,
+    ACCESS_PACKAGE_ID,
     Caller,
     Relationship,
     accessRelationship,
@@ -34,7 +35,7 @@ import { relationship } from "../declare/principal.ts";
 import { isListed, listRows } from "../test/listing.ts";
 
 /** The number of random access models each dialect checks. */
-const MODELS = 6;
+const MODELS = 12;
 
 /** The time every generated request happens at. */
 const NOW = 1000;
@@ -63,6 +64,19 @@ function lifetime(createdAt: number, expiresAt: number | null) {
         createdAt,
         expiresAt: expiresAt !== null && expiresAt <= createdAt ? null : expiresAt,
     };
+}
+
+/** Create a user scope row below a parent. */
+function scopeRow(scope: string, parent: string, ancestors: string[], suspendedAt: number | null) {
+    return Table.complete(Scope.table, {
+        scope,
+        parent,
+        partition: Scope.universe.id,
+        packageId: ACCESS_PACKAGE_ID,
+        type: principal.user.name,
+        ancestors,
+        suspendedAt,
+    });
 }
 
 /** Share a relationship through a link with this secret's digest, or directly. */
@@ -115,6 +129,19 @@ test("decide like permission queries", async () => {
         );
     }
     await database.insert(teamTable).values({ id: "t1", scope: "personal", member: "bob" });
+
+    // add a node in the organization
+    await database.insert(item).values({
+        id: "o",
+        scope: "org",
+        owner: "alice",
+        parent: null,
+        row: 1,
+        column: 1,
+        locked: 0,
+        team: 1,
+        protected: 0,
+    });
 
     // relate subjects through every relation shape, with and without a share link
     const subjects: Subject[] = [
@@ -252,6 +279,7 @@ test("decide like permission queries", async () => {
     // compare each random model's grants with the permission queries, counting the allowed rows
     let allowedRows = 0;
     let shared = 0;
+    const exactly: string[] = [];
     for (let model = 0; model < MODELS; model++) {
         const draw = random(model + 1);
         const pick = <Value>(values: readonly Value[]) =>
@@ -259,6 +287,32 @@ test("decide like permission queries", async () => {
         await database.transaction(
             async (transaction) => await transaction.delete(accessRelationship),
         );
+
+        // place and maybe suspend the scope
+        const isDeep = draw() < 0.5;
+        const suspended = pick([null, null, "personal", "org"]);
+        const suspendedAt = (scope: string) => (suspended === scope ? 1 : null);
+        await database.transaction(async (transaction) => {
+            await transaction.delete(Scope.table);
+            await transaction
+                .insert(Scope.table)
+                .values(
+                    isDeep
+                        ? [
+                              scopeRow("org", Scope.universe.id, [], suspendedAt("org")),
+                              scopeRow("personal", "org", ["org"], suspendedAt("personal")),
+                          ]
+                        : [scopeRow("personal", Scope.universe.id, [], suspendedAt("personal"))],
+                );
+        });
+
+        // bind roles anywhere on the chain
+        const chain = await fixture.authorizer.resolve(snapshot, "personal", nth(contexts, 1));
+        const bindable = [
+            ...["a", "b", "c"].map((id) => node.reference("personal", id)),
+            ...chain.scopes,
+            Scope.universe,
+        ];
 
         // relate random subjects to random nodes, groups and roles in one insert, skipping repeated tuples
         const related = Array.from({ length: 10 }, (_, position) => {
@@ -269,7 +323,9 @@ test("decide like permission queries", async () => {
                 id: `relationship-01996ab0-0000-7000-8000-0000000003${String(position).padStart(2, "0")}`,
                 object: isMembership
                     ? group.reference("personal", "g1")
-                    : node.reference("personal", pick(["a", "b", "c"])),
+                    : isBinding
+                      ? pick(bindable)
+                      : node.reference("personal", pick(["a", "b", "c"])),
                 ...(isBinding
                     ? { role: roleId }
                     : {
@@ -298,11 +354,8 @@ test("decide like permission queries", async () => {
         );
 
         // allow through grants what the queries allow, for each caller at once, permission and authorizer
-        const rows = await database
-            .select()
-            .from(item)
-            .where(eq(item.scope, "personal"))
-            .orderBy(asc(item.id));
+        const items = await database.select().from(item).orderBy(asc(item.id));
+        const local = items.filter((row) => row.scope === "personal");
         for (const authorizer of authorizers) {
             const counts = await Promise.all(
                 contexts.map(async (context) => {
@@ -321,12 +374,45 @@ test("decide like permission queries", async () => {
                             snapshot,
                             permission,
                             access,
-                            rows,
+                            local,
                             reader,
                         );
-                        const allowed = rows
+                        const allowed = local
                             .filter((_row, position) => permitted.has(position))
                             .map((row) => row.id);
+
+                        // match exactly what the checks allow
+                        const exact = authorizer.exact(snapshot, permission, access, item);
+                        if (exact !== undefined) {
+                            const matched = await database
+                                .select({ id: item.id })
+                                .from(item)
+                                .where(exact)
+                                .orderBy(asc(item.id));
+                            const linked = new Set(access.scopes.map((scope) => scope.id));
+                            const chained = items.filter((row) => linked.has(row.scope));
+                            const checked = await authorizer.checkRows(
+                                snapshot,
+                                permission,
+                                access,
+                                chained,
+                                reader,
+                            );
+                            exactly.push(permission.name);
+                            expect({
+                                model,
+                                context,
+                                permission,
+                                exact: matched.map((row) => row.id),
+                            }).toEqual({
+                                model,
+                                context,
+                                permission,
+                                exact: chained
+                                    .filter((_row, position) => checked.permitted.has(position))
+                                    .map((row) => row.id),
+                            });
+                        }
 
                         count += allowed.length;
                         expect({ model, context, permission, allowed }).toEqual({
@@ -342,7 +428,7 @@ test("decide like permission queries", async () => {
                             permission === permissions[model % 4]
                         ) {
                             const decided = [];
-                            for (const row of rows) {
+                            for (const row of local) {
                                 const target = node.reference("personal", row.id);
                                 const decision = await authorizer.check(
                                     snapshot,
@@ -427,25 +513,124 @@ test("decide like permission queries", async () => {
         }
     }
 
-    // allow enough rows that the models exercise the grants
-    expect([allowedRows > 100, shared > 0]).toEqual([true, true]);
+    // exercise grants and exact matches
+    expect([allowedRows > 100, shared > 0, exactly.length > 0]).toEqual([true, true, true]);
+});
+
+test("match the chain's rows exactly", async () => {
+    // place the personal scope below an organization
+    const fixture = await openFixture();
+    onTestFinished(() => fixture.close());
+    const { database, authorizer } = fixture;
+    await database.transaction(async (transaction) => {
+        await transaction.delete(Scope.table);
+        await transaction
+            .insert(Scope.table)
+            .values([
+                scopeRow("org", Scope.universe.id, [], null),
+                scopeRow("personal", "org", ["org"], null),
+            ]);
+        await transaction.insert(item).values({
+            id: "o",
+            scope: "org",
+            owner: "alice",
+            parent: null,
+            row: 1,
+            column: 1,
+            locked: 0,
+            team: 1,
+            protected: 0,
+        });
+    });
+
+    // let bob read nodes by a role bound on the organization
+    const roleId = schema.identifier("role").parse("role-01996ab0-0000-7000-8000-000000000401");
+    const context: AccessContext = {
+        grants: [],
+        subject: user("bob"),
+        groups: [],
+        now: NOW,
+        attributes: {},
+        actors: [],
+        contacts: [],
+        linkSecrets: [],
+    };
+    const chain = await authorizer.resolve(database.snapshot(), "personal", context);
+    const organization = found(new Map(chain.scopes.map((scope) => [scope.id, scope])), "org");
+    await database.transaction(async (transaction) => {
+        await transaction.insert(accessRole).values({
+            id: roleId,
+            createdAt: 1,
+            updatedAt: 1,
+            scope: "personal",
+            name: "reader",
+            description: "Reads nodes",
+        });
+        await transaction.insert(accessRolePermission).values({
+            id: schema
+                .identifier("role-permission")
+                .parse("role-permission-01996ab0-0000-7000-8000-000000000402"),
+            roleId,
+            scope: "personal",
+            ...node.permission("read"),
+        });
+        await transaction.insert(accessRelationship).values(
+            Table.completeRow(
+                accessRelationship,
+                Table.values(
+                    accessRelationship,
+                    Relationship.encode({
+                        id: "relationship-01996ab0-0000-7000-8000-000000000403",
+                        object: organization,
+                        role: roleId,
+                        subject: user("bob"),
+                        ...lifetime(1, null),
+                    }),
+                ),
+            ),
+        );
+    });
+
+    // match personal and org, not work
+    const snapshot = database.snapshot();
+    const access = await authorizer.resolve(snapshot, "personal", context);
+    const permission = node.permission("read");
+    const exact = present(authorizer.exact(snapshot, permission, access, item), "exact match");
+    const matched = await database
+        .select({ id: item.id })
+        .from(item)
+        .where(exact)
+        .orderBy(asc(item.id));
+    const stored = await database.select().from(item).orderBy(asc(item.id));
+    const reader = authorizer.reader(snapshot, access.scopes);
+    const chained = stored.filter((row) => row.scope !== "work");
+    const { permitted } = await authorizer.checkRows(snapshot, permission, access, chained, reader);
+    expect({
+        stored: stored.map((row) => `${row.scope}/${row.id}`),
+        exact: matched.map((row) => row.id),
+        checked: chained.filter((_row, position) => permitted.has(position)).map((row) => row.id),
+    }).toEqual({
+        stored: ["personal/a", "personal/b", "personal/c", "work/d", "org/o"],
+        exact: ["a", "b", "c", "o"],
+        checked: ["a", "b", "c", "o"],
+    });
 });
 
 test("read intersections as supersets", async () => {
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
 
-    // read the owner of each cell's edit permission
+    // read each cell's edit owners
     const { database, authorizer } = fixture;
     const rows = await database.select().from(item).orderBy(asc(item.id));
     const trees = await authorizer
         .reader(database.snapshot(), [])
         .trees(cell.permission("edit"), rows);
     expect(trees.map((tree) => Tree.flatten(tree).map((grant) => grant.subject.id))).toEqual([
-        ["alice"],
-        ["alice"],
-        ["alice"],
-        ["alice"],
+        ["alice", "universe"],
+        ["alice", "universe"],
+        ["alice", "universe"],
+        ["alice", "universe"],
     ]);
 });
 
@@ -502,10 +687,20 @@ test("explain grants", async () => {
                 "subject",
             ],
             [
+                "node read / node edit / through parent to node b / node edit-descendant / scope universe universe",
+                "subject",
+            ],
+            [
                 "node read / node edit / through parent to node a / node edit-descendant / field owner holding relation owner",
                 "subject",
             ],
+            [
+                "node read / node edit / through parent to node a / node edit-descendant / scope universe universe",
+                "subject",
+            ],
+            ["node read / node edit / scope universe universe", "subject"],
             ["node read / relation viewer", "linkSecret"],
+            ["node read / scope universe universe", "subject"],
         ],
     ]);
     expect((await explain({ ...visitor, linkSecrets: [linkSecret] }))[0]).toBe(true);

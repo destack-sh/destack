@@ -129,8 +129,8 @@ export class Access {
             else {
                 for (const permission of grant.permissions) {
                     const key = PermissionReference.key(permission);
-                    const approved = resolved.approvers.filter((each) => each.holds(permission));
-                    // give it once enough approvers holding it approved, or the probe assumes them
+                    const approved = resolved.approvers.filter((each) => each.has(permission));
+                    // grant once enough approvers approved
                     const approvals = permission.approvals ?? 0;
                     if (approvals <= Math.max(approved.length, resolved.assumed)) {
                         roles.set(key, [...(roles.get(key) ?? []), role]);
@@ -213,7 +213,7 @@ export class Access {
             Access.#represented(snapshot, context, scopes, authorizer).then((sets) =>
                 Access.expand(snapshot, sets, context, authorizer.schema, scopes),
             ),
-            Access.#readRoleRows(snapshot, [...new Set([...chain, Scope.universe.id])], "scope"),
+            Access.#readRoleRows(snapshot, chain, "scope"),
         ]);
 
         // add the roles bound to the caller outside the chain, and resolve the change's approvers alone
@@ -402,7 +402,7 @@ export class Access {
                   snapshot,
                   await Access.#readRoleRows(
                       snapshot,
-                      [...new Set([...chain.map((link) => link.object.id), Scope.universe.id])],
+                      chain.map((link) => link.object.id),
                       "scope",
                   ),
                   bindings,
@@ -751,13 +751,23 @@ export class Access {
         return this.#waiting.get(PermissionReference.key(permission)) ?? [];
     }
 
-    /** Report whether the caller holds a permission on the chain, by a role or as an owner. */
-    holds(permission: PermissionReference): boolean {
-        // hold it by a role bound on a scope of the chain
-        const chain = [...this.scopes, Scope.universe];
+    /** Report whether the caller has a permission on every object in the chain. */
+    hasEverywhere(permission: PermissionReference): boolean {
+        // refuse delegated grants
+        if (this.permissions !== undefined) {
+            return false;
+        }
+
+        // check the gates, then the chain
+        return this.blocked(permission) === undefined && this.has(permission);
+    }
+
+    /** Report whether the caller has a permission on the chain, by a role or as an owner. */
+    has(permission: PermissionReference): boolean {
+        // check role bindings
         const isBound = this.bindings.some(
             (binding) =>
-                chain.some(
+                this.scopes.some(
                     (scope) =>
                         scope.id === binding.object.id &&
                         scope.type === binding.object.type &&
@@ -765,10 +775,10 @@ export class Access {
                 ) && this.binds({ id: binding.roleId, binding: binding.id, permission }),
         );
 
-        // else hold it as the owner of a scope of the chain
+        // else check ownership
         return (
             isBound ||
-            chain.some((scope) => {
+            this.scopes.some((scope) => {
                 const owner = this.#authorizer.schema.owner(scope, permission);
 
                 return owner !== undefined && this.authority.isMember(owner);

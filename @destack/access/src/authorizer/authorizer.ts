@@ -386,7 +386,7 @@ export class Authorizer {
         return scope;
     }
 
-    /** Match a table's rows a caller may hold a permission on: a superset `checkRows` decides. */
+    /** Match a table's rows a caller may have a permission on: a superset `checkRows` decides. */
     candidates(
         snapshot: Snapshot,
         permission: PermissionReference,
@@ -394,6 +394,16 @@ export class Authorizer {
         source?: Table,
     ): Promise<SQL> {
         return new Lookup(this, snapshot, access).where(permission, source);
+    }
+
+    /** Match exactly the rows a caller has a permission on, when SQL alone decides it. */
+    exact(
+        snapshot: Snapshot,
+        permission: PermissionReference,
+        access: Access,
+        table: Table,
+    ): SQL | undefined {
+        return new Lookup(this, snapshot, access).exact(permission, table);
     }
 
     /** Show a permission's rows to a caller: candidates in SQL, each decided by its tuple tree. */

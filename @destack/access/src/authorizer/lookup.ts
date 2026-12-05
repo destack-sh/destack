@@ -46,7 +46,7 @@ interface BoundObject {
 /** An expression following a relation to a related object's permission. */
 type ThroughExpression = Extract<AccessExpression, { kind: "through" }>;
 
-/** A superset of the rows a caller may hold a permission on, walked back from the caller. */
+/** A superset of the rows a caller may have a permission on, walked back from the caller. */
 export class Lookup {
     /** The authorizer whose policies and mappings the walk follows. */
     readonly #authorizer: Authorizer;
@@ -66,7 +66,7 @@ export class Lookup {
         this.#access = access;
     }
 
-    /** Match a table's rows the caller may hold a permission on, the mapped table by default. */
+    /** Match a table's rows the caller may have a permission on, the mapped table by default. */
     async where(permission: PermissionReference, source?: Table): Promise<SQL> {
         // match every row of a past or layered snapshot, whose hops the live database does not have
         const mapping = this.#authorizer.schema.requireMapping(permission);
@@ -82,6 +82,25 @@ export class Lookup {
         return reach === "all" ? typed : sql`(${typed} AND ${reach})`;
     }
 
+    /** Match exactly the rows a caller has a permission on, when SQL alone decides it. */
+    exact(permission: PermissionReference, table: Table): SQL | undefined {
+        // require a current snapshot and the permission everywhere
+        const access = this.#access;
+        if (!this.#snapshot.isCurrent || !access.hasEverywhere(permission)) {
+            return undefined;
+        }
+
+        // match every scope of a published type, else the chain
+        const mapping = this.#authorizer.schema.requireMapping(permission);
+        const typed = Lookup.#typed(mapping, table);
+        if (mapping.policy.publishesTo(access)) {
+            return typed;
+        }
+        const scopes = JSON.stringify(access.scopes.map((scope) => scope.id));
+
+        return sql`(${typed} AND ${listed(TableMapping.scopeColumn(table, mapping), sql`${scopes}`)})`;
+    }
+
     /** Reach the rows a permission allows: its expression, or a role binding covering the row. */
     async #permission(
         permission: PermissionReference,
@@ -93,7 +112,7 @@ export class Lookup {
         const access = this.#access;
         if (access.blocked(permission) !== undefined) {
             return sql`false`;
-        } else if (access.holds(permission)) {
+        } else if (access.has(permission)) {
             return "all";
         }
 
@@ -131,7 +150,7 @@ export class Lookup {
                     ),
                 );
             case "intersection": {
-                // reach the narrowest child's rows, which hold every row the intersection allows
+                // reach the narrowest child's rows
                 const children = await Promise.all(
                     expression.expressions.map((child) =>
                         this.#expression(child, mapping, row, seen),
@@ -198,7 +217,7 @@ export class Lookup {
 
     /** Reach the rows with the caller as a relation's subject, in a field or a relationship. */
     #relation(name: string, mapping: TableMapping, row: Table): Reach {
-        // match the subject in a field, or a set the caller holds on the row
+        // match the caller in a field or relationship
         const { authority } = this.#access;
         const definition = mapping.policy.definition;
         const field = mapping.relations[name];
