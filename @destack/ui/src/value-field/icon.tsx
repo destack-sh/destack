@@ -1,5 +1,5 @@
 import type { IconBodies, IconName } from "@destack/icon";
-import { type JsonObject, LocalReference } from "@destack/schema";
+import { type JsonObject, SchemaReference } from "@destack/schema";
 import { type JSX, omit, Show } from "@destack/view";
 import { Icon, type IconProperties, LazyIcon } from "../icon/index.ts";
 import type { ValueKind } from "./value-field.tsx";
@@ -75,7 +75,7 @@ export function ValueIcon(properties: ValueIconProperties): JSX.Element {
     // take the icon named, else a named schema's, such as a color's, else the kind's
     const name = (): IconName => {
         const { icon, type } = properties;
-        const schema = type.kind === "json" ? LocalReference.root(type.schema) : null;
+        const schema = type.kind === "json" ? SchemaReference.root(type.schema) : null;
 
         return typeof icon === "string"
             ? icon

@@ -1,6 +1,6 @@
 import type { Hue } from "@destack/style";
 import { Icon, PresentableField } from "@destack/object";
-import { LocalReference } from "@destack/schema";
+import { SchemaReference } from "@destack/schema";
 import type { Upload } from "@destack/object/client";
 import {
     createSignal,
@@ -40,7 +40,7 @@ export function GlyphInput(properties: GlyphInputProperties): JSX.Element {
     const form = useContext(FormContext);
     const files = useContext(FilesContext);
     const { type } = properties;
-    const isImage = type.kind === "json" && LocalReference.root(type.schema) === "object.icon";
+    const isImage = type.kind === "json" && SchemaReference.root(type.schema) === "object.icon";
     const [preview, setPreview] = createSignal<string | undefined>(undefined, {
         ownedWrite: true,
     });

@@ -2,7 +2,7 @@ import arrowsLeftRightIcon from "@destack/icon/phosphor/arrows-left-right";
 import { type NumberFormat, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
 import { type ActionValue, Choice } from "@destack/object";
-import { canonicalize, type JsonValue, LocalReference, PlainDate, schema } from "@destack/schema";
+import { canonicalize, type JsonValue, SchemaReference, PlainDate, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { font } from "@destack/theme/tokens.stylex";
 import { createSignal, flush, For, Show, type JSX, omit, untrack, useLocale } from "@destack/view";
@@ -282,7 +282,7 @@ export function ValueInput(properties: ValueInputProperties): JSX.Element {
         case "object":
             return <FoundInput {...properties} />;
         case "json":
-            return <NamedInput {...properties} schema={LocalReference.root(type.schema)} />;
+            return <NamedInput {...properties} schema={SchemaReference.root(type.schema)} />;
     }
 }
 
