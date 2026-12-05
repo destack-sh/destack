@@ -64,6 +64,8 @@ test("make a package from a template", async () => {
         entries: [
             ".git",
             ".gitignore",
+            ".oxfmtrc.json",
+            ".oxlintrc.json",
             "README.md",
             "bun.lock",
             "bunfig.toml",
@@ -71,6 +73,7 @@ test("make a package from a template", async () => {
             "node_modules",
             "package.json",
             "src",
+            "tsconfig.json",
         ],
         manifest: {
             name: "@example/notes",
