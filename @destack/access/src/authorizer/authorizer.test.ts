@@ -1,5 +1,6 @@
 import { testSimulation, TEST_START } from "@destack/test/world";
-import { expect, Recording, refusal, test, onTestFinished } from "@destack/test";
+import { expect, refusal, test, onTestFinished } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "@destack/db/test";
 import type { FamilyError } from "@destack/error";
 import { defineTable, eq, Table, text, integer, defineDatabase, asc, type Row } from "@destack/db";
