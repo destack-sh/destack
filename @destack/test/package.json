@@ -21,7 +21,7 @@
         "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/telemetry": "workspace:*",
-        "vite": "8.4.0-beta.1",
+        "vite": "8.4.1",
         "vitest": "5.1.0"
     },
     "engines": {
