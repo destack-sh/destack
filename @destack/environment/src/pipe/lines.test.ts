@@ -13,9 +13,9 @@ async function* chunks(text: string, cuts: readonly number[]): AsyncGenerator<Ui
 
 test("read values across lines, chunks and split characters", async () => {
     // cut inside the first value, inside the two bytes of "é", and leave the last line open
-    const text = '{"a":1}\n\n{"word":"café"}\n[2]';
-    const cut = new TextEncoder().encode('{"a":1}\n\n{"word":"caf').byteLength + 1;
+    const text = '{"count":1}\n\n{"word":"café"}\n[2]';
+    const cut = new TextEncoder().encode('{"count":1}\n\n{"word":"caf').byteLength + 1;
     const values = await Array.fromAsync(JsonLines.read(chunks(text, [3, cut])));
 
-    expect(values).toEqual([{ a: 1 }, { word: "café" }, [2]]);
+    expect(values).toEqual([{ count: 1 }, { word: "café" }, [2]]);
 });
