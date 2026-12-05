@@ -64,7 +64,7 @@ import {
 } from "../machine/index.ts";
 import { Authenticator } from "./device/authentication/index.ts";
 import { Device } from "./device/device.ts";
-import type { CommandLineRunner } from "./server/line.ts";
+import { COMMAND_PATH, CommandLineServer, type CommandLineRunner } from "./server/line.ts";
 import { MachineError } from "../error/index.ts";
 import {
     InstallationOrigin,
@@ -202,6 +202,8 @@ export class Computer implements AsyncDisposable {
     readonly device: Device<NativeClient>;
     /** The authenticator of local clients and peers. */
     readonly authenticator: Authenticator;
+    /** The owner's command lines, which run here. */
+    readonly commands: CommandLineServer;
     /** The events of this machine's own calls and telemetry. */
     readonly events: EventStore;
     /** The warm compilers compiling the builds. */
@@ -244,6 +246,7 @@ export class Computer implements AsyncDisposable {
         this.machine = fields.machine;
         this.device = fields.device;
         this.authenticator = fields.authenticator;
+        this.commands = fields.commands;
         this.events = fields.events;
         this.compilers = fields.compilers;
         this.packages = fields.packages;
@@ -543,6 +546,12 @@ export class Computer implements AsyncDisposable {
                         packages: builds,
                         runtime,
                         hibernation: present(machine.hibernation, "the machine's sockets"),
+                        commands: new CommandLineServer({
+                            run: options.execute,
+                            device: state.device,
+                            environment: options.environment,
+                            authenticator,
+                        }),
                     },
                     stack.move(),
                 );
@@ -942,8 +951,6 @@ export class Computer implements AsyncDisposable {
             machine,
             runner: opened.runner,
             shutdown: () => options.shutdown(),
-            execute: options.execute,
-            environment: options.environment,
             build: {
                 compilers: opened.compilers,
                 host: options.environment,
@@ -1247,6 +1254,12 @@ export class Computer implements AsyncDisposable {
         // forward the telemetry of a process on this computer into the owner's home, as the machine's own
         if (isLoopback && url.pathname.startsWith(`${OriginPath.telemetry}/`)) {
             return Computer.#observe(this.machine, request);
+        }
+        // run the owner's command line
+        else if (isLoopback && url.pathname === COMMAND_PATH && request.method === "POST") {
+            return this.commands
+                .fetch(request)
+                .catch((error: unknown) => refusal(error, this.machine.environment.telemetry));
         }
         // refuse a service of a partition this machine does not serve yet
         else if (own !== undefined && "error" in own) {

@@ -53,6 +53,7 @@ const machineError = defineErrorFamily({
         TERMINAL_REQUIRED: {},
 
         // unauthenticated
+        COMMAND_UNAUTHENTICATED: {},
         CONNECTION_UNAUTHENTICATED: {},
         COPY_CREDENTIAL_UNAUTHENTICATED: {},
         INSTANCE_SECRET_UNAUTHENTICATED: {},

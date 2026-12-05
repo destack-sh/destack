@@ -1,8 +1,8 @@
 import type { SelectRecord } from "@destack/db";
 import { join } from "node:path";
 import type { PackageId } from "@destack/package";
-import { schema } from "@destack/schema";
-import { type Package, PackageMount } from "@destack/object";
+import { present, schema } from "@destack/schema";
+import { CallError, type Package, PackageMount } from "@destack/object";
 import { PARTITION_PARAMETER } from "@destack/object/workload";
 import {
     type Bookmark,
@@ -10,11 +10,12 @@ import {
     ObjectConnection,
     ObjectCollection,
 } from "@destack/object/client";
-import { abortable, type Environment, FileSystemError } from "@destack/environment";
+import { abortable, type Environment, FileSystemError, JsonLines } from "@destack/environment";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
 import { Failure } from "@destack/error";
 import type { computer } from "../device/object/index.ts";
+import { COMMAND_PATH, type CommandLineCall, CommandLineEvent } from "../server/line.ts";
 
 /** The file a running machine publishes its endpoint in, within its directory. */
 export const ENDPOINT_FILE = "machine.json";
@@ -144,6 +145,43 @@ export class Loopback {
             deviceId: device,
             id: machine,
         });
+    }
+
+    /** Run a command line on the running machine as its owner, taking each event as it arrives. */
+    async command(
+        call: CommandLineCall,
+        take: (event: Exclude<CommandLineEvent, { readonly kind: "exit" }>) => Promise<void>,
+    ): Promise<number> {
+        // send the call, refusing a machine that does not run it
+        const response = await this.fetch(
+            new Request(`http://127.0.0.1${COMMAND_PATH}`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(call),
+            }),
+        );
+        if (!response.ok) {
+            const body: unknown = await response.json();
+            throw (
+                CallError.fromJson(body) ??
+                MachineError.of(
+                    "COMMAND_BROKEN",
+                    `command line is broken: the machine answered ${response.status}`,
+                )
+            );
+        }
+
+        // take its events until it exits
+        for await (const line of JsonLines.read(present(response.body, "the command's events"))) {
+            const event = CommandLineEvent.parse(line);
+            if (event.kind === "exit") {
+                return event.code;
+            }
+            await take(event);
+        }
+
+        // refuse a stream that ends before the command exits
+        throw MachineError.of("COMMAND_BROKEN", "command line is broken: ended without its exit");
     }
 
     /** Send a request to the running machine as its owner. */

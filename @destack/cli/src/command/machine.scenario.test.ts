@@ -1,5 +1,4 @@
 import { expect, test } from "@destack/test";
-import machinePackage from "@destack/machine/package";
 import { TerminalFixture } from "../test/terminal.ts";
 
 test("run a command line on the machine as in the terminal", async () => {
@@ -7,19 +6,17 @@ test("run a command line on the machine as in the terminal", async () => {
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" });
     const words = ["whoami", "--json"];
     const printed = await terminal.printed(words);
-    const { loopback } = terminal.device;
-    const { machine, device } = await loopback.read();
-    const executed = await loopback.connect(machinePackage).computer.execute({
-        deviceId: device,
-        id: machine,
-        words,
-        directory: terminal.device.home,
-        variables: { NO_COLOR: "1" },
-    });
+    const written = { stdout: "", stderr: "" };
+    const code = await terminal.device.loopback.command(
+        { words, directory: terminal.device.home, variables: { NO_COLOR: "1" } },
+        async (event) => {
+            written[event.stream] += event.text;
+        },
+    );
 
-    // answer the code and output the terminal printed, a success there
-    expect([printed.code, executed]).toEqual([
+    // stream the code and output the terminal printed, a success there
+    expect([printed.code, { code, output: written.stdout, error: written.stderr }]).toEqual([
         0,
-        { code: printed.code, output: printed.output, errors: printed.error },
+        printed,
     ]);
 });

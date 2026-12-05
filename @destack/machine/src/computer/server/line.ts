@@ -1,7 +1,15 @@
-import type { Environment, Input, Output, Process } from "@destack/environment";
+import {
+    type Environment,
+    type Input,
+    JsonLines,
+    type Output,
+    type Process,
+} from "@destack/environment";
 import type { Device } from "../device/device.ts";
-import type { CommandResult } from "../process/command.ts";
+import { schema } from "@destack/schema";
+import type { Authenticator } from "../device/authentication/authenticator.ts";
 import { MachineError } from "../../error/error.ts";
+import machinePackage from "../../package.ts";
 
 /** The environment a command runs in: the computer's, with the command's process. */
 export type CommandLineHost = Environment<"files" | "process" | "host" | "opener" | "server">;
@@ -13,14 +21,97 @@ export type CommandLineRunner = (
     environment: CommandLineHost,
 ) => Promise<number>;
 
+/** The loopback path the owner's command lines run on the machine through. */
+export const COMMAND_PATH = "/.destack/command";
+
 /** A command line a client runs on the machine, as the client typed it. */
-export interface CommandLineCall {
+export const CommandLineCall = schema.object({
     /** The words after the program's name. */
-    readonly words: readonly string[];
+    words: schema.array(schema.string()),
     /** The client's working directory. */
-    readonly directory: string;
+    directory: schema.string().min(1),
     /** The client's environment variables the command reads. */
-    readonly variables: Readonly<Record<string, string>>;
+    variables: schema.record(schema.string(), schema.string()),
+});
+
+/** A command line a client runs on the machine, as the client typed it. */
+export type CommandLineCall = schema.Infer<typeof CommandLineCall>;
+
+/** One event of a command line running on the machine, in the order its client takes them. */
+export const CommandLineEvent = schema.discriminatedUnion("kind", [
+    /** Text the command wrote to its standard output or error. */
+    schema.object({
+        kind: schema.literal("output"),
+        stream: schema.enum(["stdout", "stderr"]),
+        text: schema.string(),
+    }),
+    /** The command's end, with its exit code. */
+    schema.object({ kind: schema.literal("exit"), code: schema.number().int() }),
+]);
+
+/** One event of a command line running on the machine. */
+export type CommandLineEvent = schema.Infer<typeof CommandLineEvent>;
+
+/** The owner's command lines on the machine, each streaming its events back to its client. */
+export class CommandLineServer {
+    /** Run a command line, as the program's command line does. */
+    readonly run: CommandLineRunner;
+    /** The machine's device, which the command lines open. */
+    readonly device: Device;
+    /** The computer's environment, which the command lines run in. */
+    readonly environment: CommandLineHost;
+    /** The authenticator telling the owner on this computer from other callers. */
+    readonly authenticator: Pick<Authenticator, "authenticate">;
+
+    /** Serve the owner's command lines on a device in the computer's environment. */
+    constructor(
+        fields: Pick<CommandLineServer, "run" | "device" | "environment" | "authenticator">,
+    ) {
+        // take the runner, the device, the environment and the authenticator
+        this.run = fields.run;
+        this.device = fields.device;
+        this.environment = fields.environment;
+        this.authenticator = fields.authenticator;
+    }
+
+    /** Run the command line a request sends, streaming its events as JSON lines. */
+    async fetch(request: Request): Promise<Response> {
+        // refuse anyone but the owner on this computer
+        const verified = await this.authenticator.authenticate(request, machinePackage.id);
+        if (verified?.credential.kind !== "local") {
+            throw MachineError.of(
+                "COMMAND_UNAUTHENTICATED",
+                "authentication required: only the owner on this computer runs a command line",
+            );
+        }
+
+        // NOTE #Security: run as the device's current login, as the owner is the one loopback client;
+        //  a computer serving several people needs the call to name its login
+        const call = CommandLineCall.parse(await request.json());
+        const encoder = new TextEncoder();
+        const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+            start: async (controller) => {
+                // send each event as one JSON line
+                const send = (event: CommandLineEvent) =>
+                    controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+                const process = new CommandLineProcess(this.environment.process, call, send);
+
+                // send the exit code, or fail the stream once the runner itself fails
+                try {
+                    const code = await this.run(call.words, () => Promise.resolve(this.device), {
+                        ...this.environment,
+                        process,
+                    });
+                    send({ kind: "exit", code });
+                    controller.close();
+                } catch (error) {
+                    controller.error(error);
+                }
+            },
+        });
+
+        return new Response(body, { headers: { "content-type": JsonLines.type } });
+    }
 }
 
 /** The process of one command a client runs on the machine: its words, directory and output. */
@@ -39,7 +130,7 @@ export class CommandLineProcess implements Process {
     exitCode: number | undefined;
 
     /** Run a client's command line in the machine's process. */
-    constructor(source: Process, call: CommandLineCall) {
+    constructor(source: Process, call: CommandLineCall, send: (event: CommandLineEvent) => void) {
         // take the call, with no input and fresh outputs
         this.source = source;
         this.call = call;
@@ -53,24 +144,9 @@ export class CommandLineProcess implements Process {
                 );
             },
         };
-        this.stdout = new CommandLineOutput();
-        this.stderr = new CommandLineOutput();
+        this.stdout = new CommandLineOutput("stdout", send);
+        this.stderr = new CommandLineOutput("stderr", send);
         this.exitCode = undefined;
-    }
-
-    /** Run the command on a device in the computer's environment, answering its code and output. */
-    async execute(
-        run: CommandLineRunner,
-        device: Device,
-        host: CommandLineHost,
-    ): Promise<CommandResult> {
-        // run the words with this process in place of the computer's
-        const code = await run(this.call.words, () => Promise.resolve(device), {
-            ...host,
-            process: this,
-        });
-
-        return { code, output: this.stdout.text, errors: this.stderr.text };
     }
 
     /** The words after the program's name. */
@@ -169,10 +245,12 @@ export class CommandLineProcess implements Process {
         this.source.fork(command, { workingDirectory: this.call.directory, ...options });
 }
 
-/** A command's standard output or error, written into text. */
+/** A command's standard output or error, sent to its client as it writes. */
 export class CommandLineOutput implements Output {
-    /** The text written so far. */
-    #text = "";
+    /** The stream it writes. */
+    readonly stream: "stdout" | "stderr";
+    /** Send an event to the command's client. */
+    readonly #send: (event: CommandLineEvent) => void;
     /** The decoder of written bytes, which keeps a character split across writes. */
     readonly #decoder = new TextDecoder();
     /** Whether a terminal is attached: never, on the machine. */
@@ -182,15 +260,20 @@ export class CommandLineOutput implements Output {
     /** The terminal's height: none. */
     readonly rows = undefined;
 
-    /** The text written so far. */
-    get text(): string {
-        return this.#text;
+    /** Write a stream to a command's client. */
+    constructor(stream: "stdout" | "stderr", send: (event: CommandLineEvent) => void) {
+        this.stream = stream;
+        this.#send = send;
     }
 
     /** Write text or bytes at once. */
     readonly writeSync: Output["writeSync"] = (chunk) => {
-        this.#text +=
+        // send the text, keeping a character split across writes for the next
+        const text =
             typeof chunk === "string" ? chunk : this.#decoder.decode(chunk, { stream: true });
+        if (text.length > 0) {
+            this.#send({ kind: "output", stream: this.stream, text });
+        }
     };
 
     /** Write text or bytes, settling at once. */
