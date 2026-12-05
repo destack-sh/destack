@@ -406,6 +406,7 @@ export class DatabaseConnection<
                     this.state.scope.log.info("destack.database.migrated", {
                         "destack.migration.manager": options.manager ?? DATABASE_MANAGER,
                         "destack.migration.steps": plan.steps.length,
+                        "destack.migration.targets": plan.steps.map((step) => step.target),
                     });
                 }
 
