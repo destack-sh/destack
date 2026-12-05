@@ -26,6 +26,7 @@ import {
     ObjectType,
     PackageDescription,
     SERVER_EXPORT,
+    type Decision,
     type MethodContextOf,
     type Report,
 } from "@destack/object";
@@ -118,6 +119,15 @@ export class InstallationTarget {
         return InstallationSource.isDistribution(this.row.source);
     }
 
+    /** The decision of a checkout source failing to serve its declarations, absent otherwise. */
+    get failed(): Decision | undefined {
+        const { source, failure } = this.row;
+
+        return source.kind === "checkout" && failure !== null
+            ? { status: "false", reason: "CheckoutFailed", message: failure.message }
+            : undefined;
+    }
+
     /** Whether its source resolves to a row it does not run yet. */
     get isPending(): boolean {
         return this.row.version === null && !this.isDistribution;
@@ -156,9 +166,9 @@ export class InstallationTarget {
         else if (source.kind === "build") {
             version = build.reference(scope, source.build);
         }
-        // take the checkout's succeeded build of the declarations its machine serves
+        // take the checkout's succeeded build of the declarations its machine serves, none while it fails
         else {
-            const latest = await this.latest(reader);
+            const latest = this.failed === undefined ? await this.latest(reader) : undefined;
             version = latest?.state === "succeeded" ? build.reference(scope, latest.id) : undefined;
         }
         if (version === undefined) {
@@ -210,9 +220,8 @@ export class InstallationTarget {
                 waiting = Installation.waitingForRelease(pinned);
             }
             // fail with its checkout's failure
-            else if (source.kind === "checkout" && this.row.failure !== null) {
-                const { message } = this.row.failure;
-                waiting = { decision: { status: "false", reason: "CheckoutFailed", message } };
+            else if (this.failed !== undefined) {
+                waiting = { decision: this.failed };
             }
             // wait for the checkout's machine to serve its declarations
             else if (source.kind === "checkout" && this.checkout === undefined) {

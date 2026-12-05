@@ -17,6 +17,7 @@ import { account, space } from "@destack/account/object";
 import { planOf } from "../space/entitlement.ts";
 import {
     ObjectController,
+    type Decision,
     type ObjectReconciliation,
     ObjectType,
     Report,
@@ -847,16 +848,18 @@ export class InstallationController {
 
     /** Observe the applied revision deployed at the installation's generation. */
     async #observeApplied(call: InstallationCall): Promise<void> {
-        // decide it true once it runs its version, else wait for its plan
+        // fail while its checkout fails, else decide it true once it runs its version, else wait for its plan
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const target = new InstallationTarget(this.#target, this.#options.space);
-        const decision = (await target.isCurrent(reader))
-            ? { status: "true" as const, reason: SYNCED, message: "" }
-            : {
-                  status: "unknown" as const,
-                  reason: "WaitingForPlan",
-                  message: "waiting for a plan to target the release it follows",
-              };
+        const decision: Decision =
+            target.failed ??
+            ((await target.isCurrent(reader))
+                ? { status: "true", reason: SYNCED, message: "" }
+                : {
+                      status: "unknown",
+                      reason: "WaitingForPlan",
+                      message: "waiting for a plan to target the release it follows",
+                  });
 
         // observe it deployed, clearing its approved plan
         await call.observe(
