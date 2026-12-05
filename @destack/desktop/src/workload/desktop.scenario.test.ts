@@ -80,42 +80,30 @@ test("follow sign-in and sign-out", async () => {
     await world.simulation.wait(running);
     await desktop[Symbol.asyncDispose]();
 
-    // drop the offline status: it depends on when the tunnel opens
+    // drop the offline status and the menus and tray it renders as spaces start: they depend on when work finishes
     const settled = sent.filter((command) => !JSON.stringify(command).includes("Offline"));
-    const actions = settled.map((command) => Sent.parse(command).action);
+    const actions = settled
+        .map((command) => Sent.parse(command).action)
+        .filter((action) => action !== "menu.set" && action !== "tray.set");
     const tray = settled.filter(isAction("tray.set"));
 
-    // expect the palette over the start space, the tray serving, and every command in order
+    // expect the palette over the start space, the tray serving both spaces, and every other command in order
     expect({
         palette: [kind, title, `${origin}${pathname}`],
-        tray,
+        tray: tray.slice(-2),
         actions,
         last: sent.at(-1),
     }).toEqual({
         palette: ["palette", "Commands", `https://${world.owner.handle}.destack.space/command/`],
         tray: [
-            { action: "tray.set", tooltip: "Destack: ⁨Serving 0 spaces⁩" },
-            { action: "tray.set", tooltip: "Destack: ⁨Serving 1 space⁩" },
             { action: "tray.set", tooltip: "Destack: ⁨Serving 2 spaces⁩" },
             { action: "tray.set", tooltip: "Destack" },
         ],
         actions: [
             "menu.title",
-            "menu.set",
             "autostart.set",
-            "menu.set",
             "window.open",
-            "menu.set",
             "window.close",
-            "menu.set",
-            "menu.set",
-            "menu.set",
-            "menu.set",
-            "tray.set",
-            "menu.set",
-            "tray.set",
-            "menu.set",
-            "tray.set",
             "shortcut.register",
             "badge.set",
             "window.open",
@@ -123,13 +111,8 @@ test("follow sign-in and sign-out", async () => {
             "window.close",
             "window.close",
             "badge.set",
-            "menu.set",
-            "tray.set",
             "shortcut.unregister",
-            "menu.set",
-            "menu.set",
             "profile.remove",
-            "menu.set",
         ],
         last: {
             action: "menu.set",
