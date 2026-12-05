@@ -3,7 +3,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import type { Scenario, SetStep } from "@destack/scenario";
 import { Simulation, type SimulatedTelemetry } from "@destack/environment/simulation";
 import { type JsonValue, present } from "@destack/schema";
-import type { Driver } from "@destack/test";
+import type { Driver } from "@destack/test/scenario";
 import { Replica } from "../replica/replica.ts";
 import type { Query } from "../query/index.ts";
 import { comment, open, openReplica, project, relations, task } from "./fixture.ts";
@@ -68,6 +68,8 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
     static readonly isRendering = false;
     /** Play one scenario at a time. */
     static readonly isConcurrent = false;
+    /** Leave host processes off its worlds' network. */
+    static readonly isBridged = false;
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = {};
 
