@@ -147,6 +147,6 @@ export const Tracked = {
         const { database } = execution.transaction;
         const snapshot = database.log.at(LogPosition.parse(context.input["at"]));
 
-        return execution.authorization.readIn(context, context.id, snapshot, permission);
+        return execution.authorization.readIn(context, context.id, snapshot, execution, permission);
     },
 };

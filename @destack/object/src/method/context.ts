@@ -15,7 +15,9 @@ import {
 import type { Authorizer } from "@destack/access/authorizer";
 import {
     and,
+    Condition,
     eq,
+    Expression,
     Key,
     type JsonOf,
     Row,
@@ -26,8 +28,10 @@ import {
     type RelationalQueryBuilder,
     type InsertRecord,
     type SelectRecord,
+    sql,
 } from "@destack/db";
-import type { Transaction } from "@destack/db/database";
+import { type Snapshot, Transaction } from "@destack/db/database";
+import type { Audience } from "@destack/sync/dataflow";
 import type { EventKeyFields, EventKind } from "@destack/event";
 import type { BranchEntry } from "../branch/entry.ts";
 import { ViewSource } from "./query.ts";
@@ -730,6 +734,58 @@ export class MethodContext<
     /** Read the permission the method requires of its caller. */
     permission(): Permission {
         return this.object.permission(this.method.permission);
+    }
+
+    /** Read the call's object, with its rollups for a get. */
+    async load(
+        id: string,
+        reader: Transaction | Snapshot,
+        audience: Audience,
+    ): Promise<Row | undefined> {
+        // read a plain row without rollups
+        const object: ObjectType = this.object;
+        if (this.method.kind !== "get" || Object.keys(object.rollups).length === 0) {
+            return reader.read(object.table).findFirst({ where: { id } });
+        }
+
+        // read each rollup table's readable rows
+        const { relations } = this.relations;
+        const tables = Object.values(object.rollups)
+            .flatMap((expression) => Expression.rollups(expression))
+            .flatMap(({ via }) => {
+                const { table, on } = relations.get(object.table, via);
+
+                return on.kind === "junction" ? [table, on.table] : [table];
+            });
+        const readable = new Map(
+            await Promise.all(
+                [...new Set(tables)].map(
+                    async (table) => [table, await audience.readable(table)] as const,
+                ),
+            ),
+        );
+
+        // roll up readable rows in scope
+        const namespace = relations.namespace(object.table, object.rollups, (table, path) => {
+            const visible = present(
+                readable.get(table),
+                `the readable rows of ${table[TABLE].name}`,
+            );
+            const scopes = path.kind === "key" && path.column === "scope" ? "every" : [this.scope];
+
+            return sql`${Condition.render(sync.Node.scoped(scopes), table)} AND ${visible}`;
+        });
+
+        // read the object with its rollups
+        const view = reader instanceof Transaction ? reader.view() : reader;
+        const [row] = await view.ordered(object.table, {
+            where: { id },
+            orderBy: { id: "asc" },
+            limit: 1,
+            namespace,
+        });
+
+        return row === undefined ? undefined : Table.record(object.table, row);
     }
 
     /** Reference the object the call acts on, in the call's scope. */

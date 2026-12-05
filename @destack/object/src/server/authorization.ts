@@ -102,8 +102,24 @@ export class Authorization extends access.Authorization {
         permission: Permission,
         required?: Permission,
     ): Promise<SQL> {
-        // decide the candidates as a list does, one past the bound
+        // match exactly where SQL decides
         const table = object.table;
+        const isDeciding =
+            this.transaction.changes.writes(this.authorizer.schema.decidingTables) > 0;
+        const exact = (each: Permission) =>
+            object.storage === "durable" && !isDeciding
+                ? this.authorizer.exact(this.snapshot, each, this.access, table)
+                : undefined;
+        const permissionRows = exact(permission);
+        const requiredRows = required === undefined ? undefined : exact(required);
+        if (
+            permissionRows !== undefined &&
+            (required === undefined || requiredRows !== undefined)
+        ) {
+            return requiredRows === undefined ? permissionRows : and(permissionRows, requiredRows);
+        }
+
+        // decide the candidates as a list does, one past the bound
         const candidates = await this.candidates(object, permission, required);
         const rows = await this.snapshot.ordered(table, {
             where: {},
@@ -309,11 +325,13 @@ export class Authorization extends access.Authorization {
         context: MethodContext,
         id: string,
         snapshot: Snapshot,
+        execution: StoreExecution,
         permission: Permission = context.permission(),
     ): Promise<Row> {
         // read the row the view shows, allowed with the caller's grants now
         const { object, scope } = context;
-        const row = await snapshot.read(object.table).findFirst({ where: { id } });
+        const audience = await execution.store.audience(scope, this);
+        const row = await context.load(id, snapshot, audience);
         const isVisible =
             row !== undefined &&
             (await this.filter(object, permission, [object.table[TABLE].row(row)], { scope })).rows
@@ -765,17 +783,19 @@ export class Authorization extends access.Authorization {
         evaluated: Access,
         execution: StoreExecution,
     ): Promise<Row[]> {
-        // read the row in the call's scope: an event from the event log, any other through the transaction
+        // read an event from the log, else load the row
         const row =
-            context.object.storage !== "events"
-                ? await execution.transaction
-                      .read(context.object.table)
-                      .findFirst({ where: { id } })
-                : await EventLog.row(
+            context.object.storage === "events"
+                ? await EventLog.row(
                       context,
                       execution.store.events,
                       execution.transaction.database,
                       id,
+                  )
+                : await context.load(
+                      id,
+                      execution.transaction,
+                      await execution.store.audience(context.scope, this),
                   );
         const rows: readonly Row[] =
             row === undefined || row["scope"] !== context.scope ? [] : [row];

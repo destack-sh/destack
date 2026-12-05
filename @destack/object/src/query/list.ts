@@ -88,29 +88,12 @@ export async function list(call: MethodContext, execution: Execution) {
 }
 
 /** Read a get call's object with the rollups its type computes, as its caller sees them. */
-export async function get(
-    call: MethodContext,
-    execution: Execution,
-): Promise<Readonly<Record<string, unknown>>> {
-    // answer a type without rollups with its object as stored
+export function get(call: MethodContext): Readonly<Record<string, unknown>> {
+    // parse the rollups
     const target: Readonly<Record<string, unknown>> = present(call.target, "a get call's object");
-    if (Object.keys(call.object.rollups).length === 0) {
-        return target;
-    }
-
-    // compute its rollups through a query of it alone, in the scope the loaded target names
-    const id = schema.string().parse(target["id"]);
-    const compiled = {
-        ...call.relations.compile(call.object, { where: { id }, limit: 1 }),
-        scopes: [schema.string().parse(target["scope"])],
-    };
-    const items = await readList(call, execution, compiled, undefined, execution.view, (dataflow) =>
-        dataflow.read("list"),
-    );
-    const { row } = present(items[0], `the rollups of ${call.object.name} '${id}'`);
     const rolled = Object.keys(call.object.rollups).map((name): [string, number | null] => [
         name,
-        ROLLUP_VALUE.parse(row[name]),
+        ROLLUP_VALUE.parse(target[name]),
     ]);
 
     return { ...target, ...Object.fromEntries(rolled) };

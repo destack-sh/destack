@@ -3925,7 +3925,7 @@ export class ObjectStore {
         // take the replicas including the scope and the followed ones reading it
         const including = await new sync.ReplicaSet(database).including(watermark.scope);
         const followed = (await this.sink.followed())
-            .filter(({ replica }) => replica.holds(watermark.scope))
+            .filter(({ replica }) => replica.contains(watermark.scope))
             .map((entry) => entry.subscription);
 
         return including.length === 0 && followed.length === 0
@@ -4413,9 +4413,7 @@ export class ObjectStore {
 
         // read a prediction's target as its transaction has it, refusing a missing one
         if (execution.isPredicted) {
-            const row = await execution.transaction
-                .read(object.table)
-                .findFirst({ where: { id: targetId } });
+            const row = await context.load(targetId, execution.transaction, dataflow.EVERYONE);
             if (row === undefined) {
                 throw CallError.http("NOT_FOUND", {
                     message: `${object.name} '${targetId}' not found`,
@@ -4428,7 +4426,7 @@ export class ObjectStore {
         else if (snapshot === undefined) {
             return execution.authorization.read(context, targetId, execution);
         } else {
-            return execution.authorization.readIn(context, targetId, snapshot);
+            return execution.authorization.readIn(context, targetId, snapshot, execution);
         }
     }
 
