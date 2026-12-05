@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test, onTestFinished, refusal } from "@des
 import { createRootKey, TestUpdate } from "../test/index.ts";
 import { SignedRepository, type SigningKey } from "../publish/index.ts";
 import { Manifest } from "../manifest/manifest.ts";
-import { Distribution, type DistributionEnvironment } from "./distribution.ts";
+import { Install, type InstallEnvironment } from "./distribution.ts";
 import { Simulation } from "@destack/environment/simulation";
 import { testSimulation } from "@destack/object/test";
 import { testSimulationOptions } from "@destack/test/world";
@@ -34,7 +34,7 @@ test("stage a newer release once", async () => {
         TestUpdate.world(),
     );
     const home = await repository.environment.files.makeTemporaryDirectory("destack-distribution-");
-    const distribution = new Distribution({
+    const distribution = new Install({
         home,
         repository: repository.options.repository,
         root: SignedRepository.encode(repository.root).toString(),
@@ -79,7 +79,7 @@ test("check a toolchain out once", async () => {
     const { files } = repository.environment;
     const home = await files.makeTemporaryDirectory("destack-distribution-");
     const resources = join(home, "bin");
-    const distribution = new Distribution({
+    const distribution = new Install({
         home,
         repository: repository.options.repository,
         root: SignedRepository.encode(repository.root).toString(),
@@ -100,7 +100,7 @@ test("check a toolchain out once", async () => {
         new Manifest(listed, []).encode(),
     );
     const checkout = async (manifest: string) => {
-        const name = Distribution.toolchainManifest(repository.environment.host.architecture);
+        const name = Install.toolchainManifest(repository.environment.host.architecture);
         await files.writeTextFile(join(resources, name), manifest);
         const { directory } = await distribution.toolchain();
         if (directory === undefined) {
@@ -235,12 +235,12 @@ test("link desktop entries", async () => {
 function distributionAt(
     home: string,
     profile: "release" | "local",
-    environment: DistributionEnvironment,
-): Distribution {
-    return new Distribution({
+    environment: InstallEnvironment,
+): Install {
+    return new Install({
         home,
         repository: new URL("https://download.destack.test/"),
-        root: Distribution.root(),
+        root: Install.root(),
         running: new Release("2026.9.0", "x86_64-unknown-linux-gnu"),
         executable: join(home, "bin", "destack"),
         applications: join(home, "Applications"),
@@ -287,10 +287,10 @@ test("install a Mac application", async () => {
     const directory = await environment.files.makeTemporaryDirectory("destack-application-");
     try {
         const download = join(directory, "download/Destack.app");
-        const distribution = new Distribution({
+        const distribution = new Install({
             home: directory,
             repository: new URL("https://download.destack.test/stable/"),
-            root: Distribution.root(),
+            root: Install.root(),
             running: new Release("2026.9.0", "aarch64-apple-darwin"),
             executable: join(download, "Contents/Helpers/destack"),
             applications: join(directory, "Applications"),
@@ -314,11 +314,11 @@ test("install a Mac application", async () => {
 });
 
 /** Describe the stable distribution in a home, as a person's device keeps it. */
-function stableDistribution(home: string, environment: DistributionEnvironment): Distribution {
-    return new Distribution({
+function stableDistribution(home: string, environment: InstallEnvironment): Install {
+    return new Install({
         home,
         repository: new URL("https://download.destack.test/stable/"),
-        root: Distribution.root(),
+        root: Install.root(),
         running: new Release("2026.9.0", "aarch64-apple-darwin"),
         executable: join(home, "bin", "destack"),
         applications: join(home, "Applications"),

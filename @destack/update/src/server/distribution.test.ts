@@ -6,7 +6,7 @@ import { TestObjectStore } from "@destack/object/test";
 import { Identifier, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { afterAll, beforeAll, expect, onTestFinished, refusal, test } from "@destack/test";
-import { Distribution } from "../distribution/index.ts";
+import { Install } from "../distribution/index.ts";
 import { checkForUpdates, distribution, restartToUpdate } from "../object/index.ts";
 import updatePackage from "../package.ts";
 import { SignedRepository, type SigningKey } from "../publish/index.ts";
@@ -39,7 +39,7 @@ test("stage and offer a release", async () => {
     );
     const home = await repository.environment.files.makeTemporaryDirectory("destack-distribution-");
     onTestFinished(() => repository.environment.files.remove(home, { recursive: true }));
-    const installed = new Distribution({
+    const installed = new Install({
         home,
         repository: repository.options.repository,
         root: SignedRepository.encode(repository.root).toString(),

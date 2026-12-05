@@ -72,10 +72,10 @@ const NativeDescriptor = schema.looseObject({
 });
 
 /** The effects a distribution runs with: the files, the process and the host computer. */
-export type DistributionEnvironment = Environment<"files" | "process" | "host">;
+export type InstallEnvironment = Environment<"files" | "process" | "host">;
 
 /** What a distribution is: its location, followed repository and running release. */
-export interface DistributionOptions {
+export interface InstallOptions {
     /** The home directory, which keeps the distribution files and their registration. */
     readonly home: string;
     /** The signed repository the releases come from. */
@@ -91,16 +91,16 @@ export interface DistributionOptions {
     /** The profile installed, which names its commands, application and identifier. */
     readonly profile: Profile;
     /** The clock, network, files and processes updates run on. */
-    readonly environment: DistributionEnvironment;
+    readonly environment: InstallEnvironment;
 }
 
 /** This machine's installed Destack distribution. */
-export class Distribution {
+export class Install {
     /** What the distribution is. */
-    readonly options: DistributionOptions;
+    readonly options: InstallOptions;
 
     /** Describe an installed distribution. */
-    constructor(options: DistributionOptions) {
+    constructor(options: InstallOptions) {
         this.options = options;
     }
 
@@ -173,7 +173,7 @@ export class Distribution {
         const { application, method } = record;
         const { profile } = this.options;
         const { files, host } = this.options.environment;
-        if (method === "application" && Distribution.#isTransient(application)) {
+        if (method === "application" && Install.#isTransient(application)) {
             return undefined;
         }
 
@@ -236,9 +236,7 @@ export class Distribution {
     }
 
     /** Read the native Windows package that installed this executable, absent elsewhere. */
-    static async native(
-        environment: DistributionEnvironment,
-    ): Promise<DistributionRecord | undefined> {
+    static async native(environment: InstallEnvironment): Promise<DistributionRecord | undefined> {
         // read nothing outside Windows
         const { files, host } = environment;
         if (host.os !== "win32") {
@@ -286,7 +284,7 @@ export class Distribution {
     /** Require removal of a native package to run from that package's own executable. */
     async requireNative(record: DistributionRecord | undefined): Promise<void> {
         // require this executable to be a native package's
-        if ((await Distribution.native(this.options.environment)) === undefined) {
+        if ((await Install.native(this.options.environment)) === undefined) {
             throw UpdateError.of(
                 "INSTALLATION_BLOCKED",
                 "cannot remove natively: removal requires the Windows package executable",
@@ -344,7 +342,7 @@ export class Distribution {
         // link the bundle's command unless the link already points at it
         const { files, random } = this.options.environment;
         const path = join(bin, profile.command);
-        const target = Distribution.bundled(application, Release.executable("darwin"));
+        const target = Install.bundled(application, Release.executable("darwin"));
         if ((await files.readLink(path).catch(FileSystemError.absent)) !== target) {
             const pending = join(bin, `.destack-${Uuid.v4(random)}`);
             await files.symlink(target, pending);
@@ -492,7 +490,7 @@ export class Distribution {
 
     /** Find an executable's resources: its Mac application's, else the executable's directory. */
     static resources(executable: string): string {
-        const application = Distribution.bundle(executable);
+        const application = Install.bundle(executable);
 
         return application === undefined
             ? dirname(resolve(executable))
@@ -508,9 +506,9 @@ export class Distribution {
     async toolchain(): Promise<Toolchain> {
         // read the host's toolchain manifest from the resources, its digest naming its directory
         const { environment, executable, home } = this.options;
-        const resources = Distribution.resources(executable);
+        const resources = Install.resources(executable);
         const { files, crypto, host } = environment;
-        const manifest = join(resources, Distribution.toolchainManifest(host.architecture));
+        const manifest = join(resources, Install.toolchainManifest(host.architecture));
         const text = await files.readTextFile(manifest);
         const root = join(home, TOOLCHAIN_DIRECTORY);
         const directory = join(root, await Digest.of(text, crypto));
@@ -528,7 +526,7 @@ export class Distribution {
 
         // check out into a temporary directory beside the others, copying their unchanged files, then move it in
         await files.mkdir(root, { recursive: true });
-        const others = await Distribution.#toolchains(root, files);
+        const others = await Install.#toolchains(root, files);
         const staging = await files.makeTemporaryDirectory(".toolchain-", { directory: root });
         try {
             await Manifest.parse(text).checkout(
@@ -555,7 +553,7 @@ export class Distribution {
     /** List the checked-out toolchains below a directory, with when each last changed. */
     static async #toolchains(
         root: string,
-        files: DistributionEnvironment["files"],
+        files: InstallEnvironment["files"],
     ): Promise<{ readonly path: string; readonly modifiedAt: number }[]> {
         // take the directories named by a digest, passing over checkouts in progress
         const entries = await files.readDirectory(root);

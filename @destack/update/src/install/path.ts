@@ -1,6 +1,6 @@
 import { basename, dirname, join, relative } from "node:path";
 import { FileSystemError } from "@destack/environment";
-import type { DistributionEnvironment } from "../distribution/distribution.ts";
+import type { InstallEnvironment } from "../distribution/distribution.ts";
 import type { Profile } from "../release/index.ts";
 import { UpdateError } from "../error/error.ts";
 
@@ -17,10 +17,10 @@ export class ShellPath {
     /** The profile whose commands the entry adds. */
     readonly profile: Profile;
     /** The host whose shell files and Windows environment hold the entry. */
-    readonly host: DistributionEnvironment;
+    readonly host: InstallEnvironment;
 
     /** Write the entry of a profile's command directory on a host. */
-    constructor(bin: string, profile: Profile, host: DistributionEnvironment) {
+    constructor(bin: string, profile: Profile, host: InstallEnvironment) {
         this.bin = bin;
         this.profile = profile;
         this.host = host;

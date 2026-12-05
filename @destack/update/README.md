@@ -6,7 +6,7 @@ Update installed Destack distributions from a signed release feed.
 
 `@destack/update` is a TUF client and publisher for Destack's releases: update sessions, file manifests, and signed feeds.
 
-1. **Distributions**: describe this computer's installation and the feed it follows with a `Distribution`.
+1. **Installs**: describe this computer's installation and the feed it follows with an `Install`.
 2. **Updates**: check, download, stage and activate a newer release in an `Updater`.
 3. **Releases**: identify a version for one target with a `Release`, and its files with a `Manifest`.
 4. **Publishing**: sign and write the feed with `SigningKey`, `TrustedRoot` and `SignedRepository`.
@@ -14,12 +14,12 @@ Update installed Destack distributions from a signed release feed.
 For example, this is how you check for a newer release, stage it, and activate it.
 
 ```ts
-import type { Distribution } from "@destack/update";
+import type { Install } from "@destack/update";
 
 /** Update a distribution to the feed's newest release, when one is newer. */
-export async function updateNow(distribution: Distribution) {
+export async function updateNow(install: Install) {
     // check the feed in a locked session
-    await using updater = await distribution.open();
+    await using updater = await install.open();
     const update = await updater.check();
     if (update === undefined) {
         return undefined;
@@ -34,43 +34,43 @@ export async function updateNow(distribution: Distribution) {
 
 ## Reference
 
-### Distributions
+### Installs
 
-`new Distribution(options)` describes an installation, and a device's `distribution` object shows its installed and staged versions.
+`new Install(options)` describes an installation, and a device's `distribution` object shows its installed and staged versions.
 
 ```ts
-import type { Distribution } from "@destack/update";
+import type { Install } from "@destack/update";
 
 /** Read the installed release, and the one staged for activation. */
-export async function versions(distribution: Distribution) {
-    return { installed: await distribution.installed(), staged: await distribution.staged() };
+export async function versions(install: Install) {
+    return { installed: await install.installed(), staged: await install.staged() };
 }
 ```
 
 A development build has no installed distribution, so its device refuses every update.
 
-| Option         | What it is                                                                            |
-| -------------- | ------------------------------------------------------------------------------------- |
-| `home`         | the directory the installation keeps its releases in                                  |
-| `repository`   | the feed's URL, such as `https://download.destack.sh/`                                |
-| `root`         | the root metadata the feed is trusted from, `Distribution.root()` for the bundled one |
-| `running`      | the `Release` running now                                                             |
-| `executable`   | the running command's path                                                            |
-| `applications` | the directory a Mac application is installed in                                       |
-| `profile`      | the `Profile`: `release` or `local`, with its command, identity and default universe  |
-| `environment`  | the files, processes and host the update runs on                                      |
+| Option         | What it is                                                                           |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `home`         | the directory the installation keeps its releases in                                 |
+| `repository`   | the feed's URL, such as `https://download.destack.sh/`                               |
+| `root`         | the root metadata the feed is trusted from, `Install.root()` for the bundled one     |
+| `running`      | the `Release` running now                                                            |
+| `executable`   | the running command's path                                                           |
+| `applications` | the directory a Mac application is installed in                                      |
+| `profile`      | the `Profile`: `release` or `local`, with its command, identity and default universe |
+| `environment`  | the files, processes and host the update runs on                                     |
 
-`Distribution.stage` checks, downloads and stages in one locked session.
+`Install.stage` checks, downloads and stages in one locked session.
 
-| Verb                                             | What it does                                                    |
-| ------------------------------------------------ | --------------------------------------------------------------- |
-| `Distribution.open()`                            | opens a locked `Updater`, refusing an installation that changed |
-| `Distribution.stage(source)`                     | downloads and stages the newest release when it is newer        |
-| `Distribution.installed()`                       | reads the installed release                                     |
-| `Distribution.staged()`                          | reads the release staged for activation, if any                 |
-| `Distribution.register(record)`, `.record()`     | writes or reads how the distribution was installed              |
-| `Distribution.link(options)`, `.unlink(options)` | adds the command to the user's shell and menus, or removes it   |
-| `Distribution.toolchain()`                       | reads the toolchain the release bundles                         |
+| Verb                                        | What it does                                                    |
+| ------------------------------------------- | --------------------------------------------------------------- |
+| `Install.open()`                            | opens a locked `Updater`, refusing an installation that changed |
+| `Install.stage(source)`                     | downloads and stages the newest release when it is newer        |
+| `Install.installed()`                       | reads the installed release                                     |
+| `Install.staged()`                          | reads the release staged for activation, if any                 |
+| `Install.register(record)`, `.record()`     | writes or reads how the distribution was installed              |
+| `Install.link(options)`, `.unlink(options)` | adds the command to the user's shell and menus, or removes it   |
+| `Install.toolchain()`                       | reads the toolchain the release bundles                         |
 
 ### Updates
 

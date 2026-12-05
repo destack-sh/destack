@@ -2,7 +2,7 @@ import type { ObjectStore } from "@destack/object/server";
 import type { ObjectReconciliation } from "@destack/object";
 import type { Identifier } from "@destack/schema";
 import { now } from "@destack/db";
-import type { Distribution } from "../distribution/index.ts";
+import type { Install } from "../distribution/index.ts";
 import { UpdateError } from "../error/index.ts";
 import { distribution } from "../object/index.ts";
 import { RequestId } from "@destack/sync";
@@ -14,7 +14,7 @@ const STAGE_INTERVAL_MILLISECONDS = 24 * 60 * 60 * 1000;
 /** The distribution a machine hosts: its installed releases and the restart into a staged one. */
 export interface DistributionHost {
     /** The installed distribution. */
-    readonly distribution: Distribution;
+    readonly distribution: Install;
     /** Hand activation to a process that outlives the machine. */
     readonly activate: () => void;
 }
