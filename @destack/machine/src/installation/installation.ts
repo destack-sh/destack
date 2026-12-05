@@ -223,7 +223,12 @@ export function implementInstallations(options: InstallationOptions) {
 
                 return stored(call);
             },
-            declare: (call) => call.update({ declarations: call.input.declarations }),
+            declare: (call) =>
+                call.update(
+                    call.input.outcome === "served"
+                        ? { declarations: call.input.declarations, failure: null }
+                        : { declarations: null, failure: call.input.failure },
+                ),
             follow: (call) => call.update({ hostImage: call.input.hostImage }),
             approve: async (call) => {
                 // accept each plan waiting as the approver reviewed them

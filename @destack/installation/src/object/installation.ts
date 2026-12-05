@@ -52,6 +52,7 @@ import {
 } from "@destack/package";
 import { type BuildReader, ViewDescription, ViewPath } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
+import { Failure } from "@destack/error";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
@@ -123,6 +124,8 @@ export const installation = defineObject(
             machine: field.reference(principal.machine).optional(),
             /** The digest of the declarations its checkout serves, which its machine observes. */
             declarations: field.string(Digest).optional(),
+            /** The failure its checkout's server met instead of serving. */
+            failure: field.json(Failure).optional(),
             /** The targets it selects for its package's declarations. */
             bindings: field.json(InstallationBindings).default({}).guard({ read: "update" }),
             /** The space-local address. */
@@ -185,6 +188,13 @@ export const installation = defineObject(
                 on: ["scope", "parent"],
                 references: { object: "self", on: ["scope", "id"] },
                 onDelete: "no action",
+            },
+            // record a checkout's declarations or its failure, never both
+            served: {
+                kind: "check",
+                condition: {
+                    OR: [{ declarations: { isNull: true } }, { failure: { isNull: true } }],
+                },
             },
             scopePackage: { kind: "unique", on: ["scope", "packageId"] },
             scopeId: { kind: "unique", on: ["scope", "id"] },
@@ -312,14 +322,24 @@ export const installation = defineObject(
             input: schema.object({}),
         }),
 
-        /** Record the declarations its checkout's server serves, which its space builds. */
+        /** Record what its checkout's server serves, or the failure it met instead. */
         declare: method.mutation({
             title: t.context("action")`Declare`,
             permission: "control",
-            input: schema.object({
-                /** The digest of the declarations. */
-                declarations: Digest,
-            }),
+            input: schema.discriminatedUnion("outcome", [
+                schema.object({
+                    /** The server serves. */
+                    outcome: schema.literal("served"),
+                    /** The digest of the declarations. */
+                    declarations: Digest,
+                }),
+                schema.object({
+                    /** The server met a failure instead of serving. */
+                    outcome: schema.literal("failed"),
+                    /** The failure. */
+                    failure: Failure,
+                }),
+            ]),
         }),
 
         /** Record the image of the host's release it follows now. */
