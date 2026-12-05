@@ -1,11 +1,15 @@
 import type { Attributes, Span } from "@opentelemetry/api";
 import { DomainError, Failure } from "@destack/error";
+import { schema } from "@destack/schema";
 
 /** The event name of an exception on a log record or a span, as OpenTelemetry names it. */
 export const EXCEPTION_EVENT = "exception";
 
 /** The attribute with a failure's reason, such as REVISION_STALE, beside its code in error.type. */
 export const REASON_ATTRIBUTE = "destack.error.reason";
+
+/** The attribute with a schema error's issues, each as its path and code. */
+const ISSUES_ATTRIBUTE = "destack.exception.issues";
 
 /** The start of the section a stack trace lists each cause in. */
 const CAUSE_PREFIX = "Caused by: ";
@@ -30,11 +34,17 @@ export function exceptionAttributes(error: unknown, isEscaped: boolean): Attribu
     }
 
     // take the type and the reason of the first domain error among the failure and its causes
-    const failure = Failure.causes(exception).find((each) => DomainError.is(each));
+    const causes = Failure.causes(exception);
+    const failure = causes.find((each) => DomainError.is(each));
+
+    // name the paths of the first schema error, whose stack does not show which parse failed
+    const invalid = causes.find((each): each is schema.Error => each instanceof schema.Error);
+    const issues = invalid?.issues.map((issue) => issueOf(issue));
 
     return {
         "error.type": errorType(failure ?? exception),
         ...(failure === undefined ? {} : { [REASON_ATTRIBUTE]: failure.toCallError().reason }),
+        ...(issues === undefined ? {} : { [ISSUES_ATTRIBUTE]: issues }),
         "exception.type": exception.name,
         "exception.message": exception.message,
         "exception.stacktrace": sections.join("\n"),
@@ -53,6 +63,13 @@ export function exceptionCauses(stacktrace: string): string[] {
 /** Annotate a span with an escaping failure, as the exception event its captured log carries. */
 export function recordSpanException(span: Span, error: unknown): void {
     span.addEvent(EXCEPTION_EVENT, exceptionAttributes(error, true));
+}
+
+/** Describe a schema issue as its dotted path and its code, the code alone at the root. */
+function issueOf(issue: schema.Issue): string {
+    const path = issue.path.map((key) => String(key)).join(".");
+
+    return path === "" ? issue.code : `${path}: ${issue.code}`;
 }
 
 /** Read a failure's error type: its call error code, else its own code, else its name. */
