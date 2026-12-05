@@ -2,12 +2,13 @@ import { ObjectError } from "../error/error.ts";
 import { AccessContext, Caller } from "@destack/access";
 import { and, defineTable, eq, index, integer, now, type Row, TABLE, text } from "@destack/db";
 import type { Controller, Participant, Transaction } from "@destack/db/database";
-import { type UuidEnvironment, present, Uuid } from "@destack/schema";
+import { type UuidEnvironment, present, schema, Uuid } from "@destack/schema";
 
 import { RequestId } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import type { ObjectStore } from "../server/store.ts";
 import { ObjectKey, type ObjectType } from "../object/object.ts";
+import { Condition } from "../object/status.ts";
 import { Claim, Claimant, ClaimRefusal, RESERVATION_MILLISECONDS } from "./claim.ts";
 import type { ClaimType } from "./method.ts";
 import { ObjectRemote, type Signer } from "../replica/remote.ts";
@@ -17,6 +18,9 @@ import { TelemetryScope } from "@destack/telemetry";
 
 /** The reason of a controlled object one of whose names another object holds, a failure. */
 export const NAME_TAKEN = "NameTaken";
+
+/** The condition the reservation controller reports on a claiming object. */
+const CLAIM_CONDITION = "claim";
 
 /** The store a reservation takes names for: its directory, types, database and principal. */
 type ReservingStore = Pick<
@@ -298,7 +302,8 @@ export class Reservation implements Participant {
 
         // observe a taken name, and a name held again after one was taken
         const refused = taken.find((entry) => entry.objectId === reservation.objectId);
-        const isTaken = row["reason"] === NAME_TAKEN;
+        const conditions = schema.record(schema.string(), Condition).parse(row["conditions"]);
+        const isTaken = conditions[CLAIM_CONDITION]?.reason === NAME_TAKEN;
         if (refused === undefined && !isTaken) {
             return;
         }
@@ -315,6 +320,7 @@ export class Reservation implements Participant {
                 object.call("observe", {
                     ...object.target(ObjectKey.parse(row)),
                     observedGeneration: row["generation"],
+                    condition: CLAIM_CONDITION,
                     ...judged,
                 }),
             ],

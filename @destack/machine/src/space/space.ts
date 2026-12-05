@@ -7,6 +7,7 @@ import {
     database,
     Database,
     dependency,
+    DEPLOY_CONDITION,
     deployment,
     Deployment,
     installationRevision,
@@ -1538,7 +1539,7 @@ export class Space {
         const context = ObjectController.context(
             store,
             installation,
-            "deploy",
+            DEPLOY_CONDITION,
             ordered,
             reconciliation,
         );

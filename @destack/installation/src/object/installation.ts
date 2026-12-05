@@ -68,6 +68,9 @@ const NOT_SERVED_RETRY_MILLISECONDS = 1000;
 /** The condition a space reports on what it serves of an installation. */
 export const SERVE_CONDITION = "serve";
 
+/** The condition a space reports on the revision it deploys of an installation. */
+export const DEPLOY_CONDITION = "deploy";
+
 /** A view of an installation's revision, as a client opens it. */
 export const InstallationView = schema.object({
     /** The installation. */

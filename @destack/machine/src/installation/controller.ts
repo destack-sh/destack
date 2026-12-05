@@ -1,4 +1,5 @@
 import {
+    DEPLOY_CONDITION,
     installation,
     Build,
     Deployment,
@@ -683,8 +684,9 @@ export class InstallationController {
             fresh.length === 0 &&
             replaced.length === 0
         ) {
-            // leave a revision the installation observed deployed
-            if (target.observedGeneration === target.generation && target.reason === null) {
+            // leave a revision its deploy judged deployed at this generation
+            const deployed = target.conditions[DEPLOY_CONDITION];
+            if (deployed?.observedGeneration === target.generation && deployed.reason === null) {
                 return;
             }
 
@@ -815,7 +817,7 @@ export class InstallationController {
                         ...presentation,
                     },
                 },
-                "deploy",
+                DEPLOY_CONDITION,
             ),
         ]);
     }
