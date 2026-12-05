@@ -55,13 +55,12 @@ if (selected !== undefined) {
 else {
     const device = new Once<Device<LoopbackCredential>>();
     const open = async () => {
-        // load the machine's modules only once a command needs the device
-        const [{ MACHINE_ENTRY }, { Device }, { MachineProcess }] = await Promise.all([
-            import("@destack/desktop/workload"),
+        // load the machine's modules only once a command needs the device, and start the machine
+        const [{ Device }, { MachineProcess }] = await Promise.all([
             import("@destack/machine/device"),
             import("@destack/machine/process"),
         ]);
-        await MachineProcess.current(environment).start(MACHINE_ENTRY);
+        await MachineProcess.current(environment).start();
 
         return await Device.current(environment);
     };

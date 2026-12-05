@@ -116,7 +116,7 @@ test("switch and create spaces", async () => {
             { code: 0, output: whoami(terminal, homeAddress), error: "" },
             { code: 2, output: "", error: "error  --space is invalid: takes a value" },
         ],
-        listed: [0, "", ["home", "message", "notification", "observability", "social", "vault"]],
+        listed: [0, "", ["home"]],
         // set the space switched to as this computer's setting, and list the spaces marking it
         setting: desk,
         spaces: {
@@ -195,16 +195,16 @@ test("delete a space", async () => {
     );
     const deleted = await deleting.printed;
 
-    // refuse the delete at first, then move the space to the trash with the stepped-up sign-in
+    // let the machine remove the space for good, then read it
+    await world.simulation.idle();
     const read = await terminal.printed(["space", desk, "--json"]);
-    const trashed = schema
-        .looseObject({ id: schema.string(), deletedAt: schema.number().nullable() })
-        .parse(JSON.parse(read.output));
+
+    // refuse the delete at first, then remove the space for good with the stepped-up sign-in
     expect({
         unconfirmed: [unconfirmed.code, unconfirmed.error],
         deleted: [deleted.code, deleted.output, deleted.error],
         opened: terminal.opened().length,
-        trashed: [trashed.id, trashed.deletedAt !== null],
+        read: [read.code, read.output, read.error],
     }).toEqual({
         // refuse the delete without --yes, as a controller removes the space for good
         unconfirmed: [
@@ -213,6 +213,10 @@ test("delete a space", async () => {
         ],
         deleted: [0, "{}\n", `Waiting  for you to confirm it is you\nOpening  ${page ?? ""}\n`],
         opened: 1,
-        trashed: [desk, true],
+        read: [
+            1,
+            "",
+            `{"error":{"code":"NOT_FOUND","message":"space '${desk}' not found","causes":[]}}\n`,
+        ],
     });
 });

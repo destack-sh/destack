@@ -1,8 +1,8 @@
 import type {} from "@destack/package/import-meta";
 import { COMPLETE, Completion } from "../device/completion.ts";
 import { Launcher } from "../device/launcher.ts";
-import type { Device, LoopbackCredential } from "@destack/machine/device";
-import { type CommandEnvironment, CommandContext } from "./context.ts";
+import type { Device } from "@destack/machine/device";
+import type { CommandEnvironment } from "./context.ts";
 import { CommandTree, GLOBAL_OPTIONS, SEPARATOR } from "./command.ts";
 import { root } from "./root.ts";
 import { CommandFailure } from "./failure.ts";
@@ -85,7 +85,7 @@ export class CommandLine {
     /** Run a command line through this computer's device and return a shell exit status. */
     static async run(
         words: readonly string[],
-        open: () => Promise<Device<LoopbackCredential>>,
+        open: () => Promise<Device>,
         environment: CommandEnvironment,
     ): Promise<number> {
         // only recognize flags before the positional argument separator
@@ -98,27 +98,39 @@ export class CommandLine {
                 return forwarded;
             }
 
-            // answer a completion script's candidates for the typed words
-            const line = CommandLine.read(words[0] === COMPLETE ? words.slice(1) : words);
+            // read the words, without a completion script's marker
+            const isCompletion = words[0] === COMPLETE;
+            const line = CommandLine.read(isCompletion ? words.slice(1) : words);
             const space = line.space ?? environment.process.variables[SPACE_VARIABLE];
-            await using context = new CommandContext(open, space, environment);
-            await using terminal = context.terminal;
-            const tree = new CommandTree(root, context);
-            if (words[0] === COMPLETE) {
-                for (const candidate of await Completion.candidates(tree, line.words)) {
-                    await terminal.print(Completion.line(candidate));
-                }
-            }
-            // print the version
-            else if (line.isVersion) {
+
+            // print the version, which needs no context
+            if (!isCompletion && line.isVersion) {
                 if (line.words.length > 0) {
                     throw CliError.of(
                         "USAGE_INVALID",
                         "usage is invalid: use --version without a command",
                     );
                 }
+
+                // print it on a terminal of its own
+                await using terminal = new Terminal(environment.process, environment);
                 const version = import.meta.destack.package.version;
                 await terminal.print(line.isJson ? JSON.stringify({ version }) : version);
+
+                return 0;
+            }
+
+            // load the context's modules only for a command that needs them
+            const { CommandContext } = await import("./context.ts");
+            await using context = new CommandContext(open, space, environment);
+            await using terminal = context.terminal;
+            const tree = new CommandTree(root, context);
+
+            // answer a completion script's candidates for the typed words
+            if (isCompletion) {
+                for (const candidate of await Completion.candidates(tree, line.words)) {
+                    await terminal.print(Completion.line(candidate));
+                }
             }
             // run the command of the words in the program's span, as OpenTelemetry's CLI conventions name it
             else {
