@@ -2,12 +2,16 @@ import { ENVIRONMENT_SCOPE, SpanRunner } from "../telemetry/runner.ts";
 import { SpanPath } from "../telemetry/span.ts";
 import type { Telemetry } from "../telemetry/telemetry.ts";
 import type { FileSystem } from "./file.ts";
+import { FileSystemError } from "./error.ts";
 
 /** The running spans' total of quick file reads. */
 const READS = "destack.file.read.count";
 
 /** The running spans' total of quick file writes, copies, renames and removals. */
 const WRITES = "destack.file.write.count";
+
+/** The attribute a slow verb's span records a missing path in. */
+const FOUND = "file.found";
 
 /** A file system spanning its slow verbs and counting its quick ones in the running spans. */
 export class InstrumentedFileSystem implements FileSystem {
@@ -35,9 +39,12 @@ export class InstrumentedFileSystem implements FileSystem {
         return files instanceof InstrumentedFileSystem ? files.source : files;
     }
 
-    /** Run a slow verb on a path in its span. */
+    /** Run a slow verb on a path in its span, recording a missing path as an outcome. */
     #run<Value>(name: string, path: string, run: () => Promise<Value>): Promise<Value> {
-        return this.#span(name, { "file.path": path }, run);
+        return this.#span(name, { "file.path": path }, run, {
+            expected: (error) =>
+                FileSystemError.is(error, "FILE_NOT_FOUND") ? { [FOUND]: false } : undefined,
+        });
     }
 
     /** Count a quick verb in the running spans' totals. */

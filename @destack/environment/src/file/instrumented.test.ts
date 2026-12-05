@@ -2,6 +2,8 @@ import { SpanRunner } from "../telemetry/runner.ts";
 import { SpanPath } from "../telemetry/span.ts";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
+import { SpanStatusCode } from "@opentelemetry/api";
+import { FileSystemError } from "./error.ts";
 
 test("count file operations in spans", async () => {
     // write a file, read it back and read its status in a span, then list the directory
@@ -32,5 +34,39 @@ test("count file operations in spans", async () => {
     expect({ totals, spans }).toEqual({
         totals: { "destack.file.read.count": 1, "destack.file.write.count": 1 },
         spans: [["destack.file.list", directory]],
+    });
+});
+
+test("list a missing directory", async () => {
+    // list a directory that does not exist
+    await using simulation = testSimulation();
+    const { files } = simulation.environment("node");
+    const directory = await files.makeTemporaryDirectory("instrumented-");
+    const missing = files.join(directory, "missing");
+    const refusal = await files.readDirectory(missing).catch((error: unknown) => error);
+
+    // expect the refusal, and an unfailed span that found nothing, timed on the monotonic clock
+    const spans = simulation.telemetry.spans.map((span) => [
+        span.name,
+        span.status.code,
+        {
+            ...span.attributes,
+            "destack.span.elapsed": typeof span.attributes["destack.span.elapsed"],
+        },
+    ]);
+    expect({ isMissing: FileSystemError.is(refusal, "FILE_NOT_FOUND"), spans }).toEqual({
+        isMissing: true,
+        spans: [
+            [
+                "destack.file.list",
+                SpanStatusCode.UNSET,
+                {
+                    "file.path": missing,
+                    "file.found": false,
+                    "destack.span.outermost": true,
+                    "destack.span.elapsed": "number",
+                },
+            ],
+        ],
     });
 });

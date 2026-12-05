@@ -63,6 +63,8 @@ export interface SpanOptions {
     readonly level?: Level;
     /** Whether a streamed result opens in a span of its own, its later steps in no span. */
     readonly isDetached?: boolean;
+    /** Read a failure the caller expects as the span's attributes, absent for a real failure. */
+    readonly expected?: (error: unknown) => Attributes | undefined;
 }
 
 /** The duration a span records: its metric's name and its bounded attributes, never identifiers. */
@@ -220,7 +222,14 @@ export const SpanRunner = {
 
                 return result;
             } catch (error) {
-                end(error);
+                // end on an expected failure as an outcome, else as the span's failure
+                const expected = how.expected?.(error);
+                if (expected !== undefined) {
+                    span.setAttributes(expected);
+                    end();
+                } else {
+                    end(error);
+                }
                 throw error;
             }
         };
