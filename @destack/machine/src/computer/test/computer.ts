@@ -24,7 +24,7 @@ import { PackageVersion } from "@destack/package";
 import type { Login } from "@destack/account/native";
 import { freshHandle, type TestPerson } from "@destack/account/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import { FixtureWorld, type TestDatabase } from "@destack/db/test";
+import { FixtureWorld, TestDatabase } from "@destack/db/test";
 import { Simulation, SimulatedClock } from "@destack/environment/simulation";
 import { MemoryKeychain } from "@destack/identity";
 import { ObjectCollection } from "@destack/object/client";
@@ -67,6 +67,12 @@ const BROWSER_NODE = "browser";
 /** The node of the computers' state directories, over the host's files. */
 export const FILES_NODE = "files";
 
+/** The name the universe's keys take in a world's images. */
+const UNIVERSE_MOUNT = "universe";
+
+/** The name the universe's database takes in a world's images. */
+const UNIVERSE_DATABASE_MOUNT = "database/universe";
+
 /** The port HTTPS origins answer at, which the universe's origin leaves implicit. */
 const HTTPS_PORT = 443;
 
@@ -98,6 +104,16 @@ const UniverseFixture = schema.object({
 });
 /** What the universe's fixture world built. */
 type UniverseFixture = schema.Infer<typeof UniverseFixture>;
+
+/** A computer's state in an image: its state directory and its keychains' secrets. */
+export const TestComputerImage = schema.object({
+    /** The state directory in the image. */
+    directory: schema.string(),
+    /** The secrets of the keychains, by service and name. */
+    keychains: schema.record(schema.string(), schema.record(schema.string(), schema.string())),
+});
+/** A computer's state in an image. */
+export type TestComputerImage = schema.Infer<typeof TestComputerImage>;
 
 /** What a home's fixture world built: the universe, the cloud computer's state, the login. */
 const HomeWorld = schema.object({
@@ -137,6 +153,8 @@ export interface TestHomeOptions extends Omit<
     readonly installs?: readonly TestInstall[];
     /** The fixtures the owner publishes for the organization their names give, none by default. */
     readonly published?: readonly string[];
+    /** The world the home is built in, a copy of the run's home world by default. */
+    readonly world?: TestWorld;
 }
 
 /** A fixture package a home's fixture world publishes and installs in the owner's home. */
@@ -283,9 +301,44 @@ export class TestComputer implements AsyncDisposable {
         options: {
             /** The further builds the computers ship, such as a library a test builds against. */
             readonly bundled?: readonly BuildReader[];
+            /** The world to start in and image the universe in, a copy by default. */
+            readonly simulation?: Simulation;
         } = {},
         defer: Defer = onTestFinished,
     ): Promise<TestWorld> {
+        // start the universe in a given world, its database and keys written into the world's images
+        if (options.simulation !== undefined) {
+            // open the universe's database, a copy of the image's when restored
+            const { simulation } = options;
+            const storage = await TestDatabase.open(Universe.database, {
+                simulation,
+                mount: UNIVERSE_DATABASE_MOUNT,
+                environment: simulation.environment(FILES_NODE),
+            });
+            defer(() => storage.close());
+
+            // start the universe over it, with the image's keys when restored
+            const distribution = await TestDistribution.build(
+                simulation.environment(FILES_NODE),
+                options.bundled ?? [],
+            );
+            const restored = simulation.restored(UNIVERSE_MOUNT);
+            const world = await TestComputer.#start(
+                distribution,
+                simulation,
+                {
+                    storage,
+                    ...(restored === undefined ? {} : { world: UniverseWorld.parse(restored) }),
+                },
+                defer,
+            );
+
+            // write the universe's keys into the world's images
+            simulation.mount(UNIVERSE_MOUNT, async () => await world.universe.world());
+
+            return world;
+        }
+
         // copy the fixture world with its universe and owner, bridging host processes into it
         const { simulation, databases, value } = await FixtureWorld.copy(TestComputer.#universe(), {
             isBridged: true,
@@ -606,8 +659,32 @@ export class TestComputer implements AsyncDisposable {
         readonly login: Identifier<"login">;
         readonly organizations: ReadonlyMap<string, Identifier<"account">>;
     }> {
+        // build the home in a given world, in a fresh state directory
+        const {
+            organizations = [],
+            installs = [],
+            published = [],
+            world: given,
+            ...started
+        } = options;
+        if (given !== undefined) {
+            const { files } = given.simulation.environment(FILES_NODE);
+            const state = await TestComputer.#directory(files, defer);
+            const built = await TestComputer.#build(
+                given,
+                state,
+                { organizations, installs, published, started },
+                defer,
+            );
+
+            return {
+                home: built.home,
+                login: built.login.id,
+                organizations: new Map(Object.entries(built.organizations)),
+            };
+        }
+
         // copy the fixture world of the owner's organizations, bridging host processes into it
-        const { organizations = [], installs = [], published = [], ...started } = options;
         const fixture = TestComputer.homeFixture(organizations, installs, published);
         const { simulation, databases, value } = await FixtureWorld.copy(fixture, {
             isBridged: true,
@@ -621,21 +698,8 @@ export class TestComputer implements AsyncDisposable {
             defer,
         );
 
-        // clone the cloud computer's state into a new path, and start it over the clone, serving the owner's home
-        const { files } = simulation.environment(FILES_NODE);
-        const directory = join(await TestComputer.#directory(files, defer), "state");
-        await files.copy(value.directory, directory);
-        const home = await TestComputer.open(
-            {
-                ...started,
-                world,
-                region: REGION,
-                directory,
-                keychains: value.keychains,
-            },
-            defer,
-        );
-        await home.ready(world.owner.home);
+        // start the cloud computer over a clone of its state, serving the owner's home
+        const home = await TestComputer.restore(world, value, started, defer);
 
         return {
             home,
@@ -650,14 +714,10 @@ export class TestComputer implements AsyncDisposable {
         installs: readonly TestInstall[] = [],
         published: readonly string[] = [],
     ): FixtureWorld<HomeWorld, { readonly universe: typeof Universe.database }> {
-        // create the organization publishing the fixtures in every world, beside the given ones
-        const organizations = [
-            PUBLISHER,
-            ...given.filter((organization) => organization.handle !== PUBLISHER.handle),
-        ];
-
-        // name the fixture world by what it holds
-        const handles = organizations.map((organization) => organization.handle);
+        // name the fixture world by what it holds, the publishing organization first
+        const handles = TestComputer.#organizations(given).map(
+            (organization) => organization.handle,
+        );
         const installed = installs.map((install) => `${install.fixture}@${install.name}`);
         const released = published.map((fixture) => `${fixture}@latest`);
 
@@ -685,67 +745,140 @@ export class TestComputer implements AsyncDisposable {
                     defer,
                 );
 
-                // serve the owner's home on the cloud computer, the owner signed in on its device
+                // build the owner's home in a state directory of the image, closed once built
                 const state = join(directory, "home");
                 await simulation.environment(FILES_NODE).files.mkdir(state);
-                const home = await TestComputer.open(
-                    { world, region: REGION, directory: state },
+                const built = await TestComputer.#build(
+                    world,
+                    state,
+                    { organizations: given, installs, published, started: {} },
                     defer,
                 );
-                const login = await home.signIn(OWNER_EMAIL);
-                await home.ready(world.owner.home);
-
-                // serve the region's home and each organization's, their stacks applied
-                const { owner } = world;
-                await home.ready(Account.home(owner.account));
-                const created: Record<string, Identifier<"account">> = {};
-                for (const { handle, name } of organizations) {
-                    const accountId = await owner.organize(handle, name);
-                    created[handle] = accountId;
-                    await home.ready(Account.home(accountId));
-                }
-
-                // install the forge in the platform's home as its operator, as the platform's seed does
-                const platform = await world.universe.platformHome();
-                await home.ready(platform);
-                await world.simulation.wait(
-                    TestDistribution.forge(platform, await world.universe.operator(), home.machine),
-                );
-
-                // publish each fixture the host lacks, then install it in the owner's home
-                const sent = new Set<string>();
-                for (const { fixture, name } of installs) {
-                    const build = await TestDistribution.fixture(
-                        fixture,
-                        simulation.environment(FILES_NODE),
-                        defer,
-                    );
-                    const { id } = BuildManifest.package(build.manifest);
-                    if (!sent.has(fixture) && !home.machine.distribution.releases.has(id)) {
-                        sent.add(fixture);
-                        await home.publish(TestDistribution.imageOf(fixture), owner);
-                    }
-                    await home.install(login.id, owner.home, build, name);
-                }
-
-                // publish each other fixture as the owner, for the organization its name gives
-                for (const fixture of published) {
-                    await home.publish(TestDistribution.imageOf(fixture), owner);
-                }
-                await home.close();
+                await built.home.close();
 
                 // record the state, the keychains and the universe's keys
-                const keychains = home.secrets();
-
                 return {
                     universe: await world.universe.world(),
                     directory: state,
-                    keychains,
-                    login: login.id,
-                    organizations: created,
+                    keychains: built.home.secrets(),
+                    login: built.login.id,
+                    organizations: built.organizations,
                 };
             },
         };
+    }
+
+    /** Start the cloud computer over a clone of an image's state, serving the owner's home. */
+    static async restore(
+        world: TestWorld,
+        image: TestComputerImage,
+        options: Omit<TestComputerOptions, "region" | "directory" | "keychains">,
+        defer: Defer = onTestFinished,
+    ): Promise<TestComputer> {
+        // clone the state into a new path, and start the computer over the clone
+        const { files } = world.simulation.environment(FILES_NODE);
+        const directory = join(await TestComputer.#directory(files, defer), "state");
+        await files.copy(image.directory, directory);
+        const computer = await TestComputer.open(
+            { ...options, world, region: REGION, directory, keychains: image.keychains },
+            defer,
+        );
+
+        // wait until it serves the owner's home
+        await computer.ready(world.owner.home);
+
+        return computer;
+    }
+
+    /** Clone the computer's state below a directory, beside its keychains' secrets. */
+    async image(directory: string): Promise<TestComputerImage> {
+        // clone the state into the image, the world's clock still while the harness copies
+        const { files, scheduler } = this.world.simulation.environment(FILES_NODE);
+        const state = join(directory, "state");
+        await scheduler.waitUntil(
+            files
+                .mkdir(directory, { recursive: true })
+                .then(() => files.copy(this.directory, state)),
+        );
+
+        return { directory: state, keychains: this.secrets() };
+    }
+
+    /** Build the owner's home in a world: its computer, organizations, forge and fixtures. */
+    static async #build(
+        world: TestWorld,
+        state: string,
+        options: {
+            /** The organizations the owner creates beside the publishing one. */
+            readonly organizations: readonly TestOrganization[];
+            /** The fixtures installed in the owner's home under their names. */
+            readonly installs: readonly TestInstall[];
+            /** The fixtures the owner publishes for the organization their names give. */
+            readonly published: readonly string[];
+            /** The cloud computer's options beside its world, region and state. */
+            readonly started: Omit<TestComputerOptions, "region" | "directory" | "keychains">;
+        },
+        defer: Defer,
+    ): Promise<{
+        readonly home: TestComputer;
+        readonly login: Login["row"];
+        readonly organizations: Record<string, Identifier<"account">>;
+    }> {
+        // serve the owner's home on the cloud computer, the owner signed in on its device
+        const { simulation, owner } = world;
+        const home = await TestComputer.open(
+            { ...options.started, world, region: REGION, directory: state },
+            defer,
+        );
+        const login = await home.signIn(OWNER_EMAIL);
+        await home.ready(owner.home);
+
+        // serve the region's home and each organization's, their stacks applied
+        await home.ready(Account.home(owner.account));
+        const organizations: Record<string, Identifier<"account">> = {};
+        for (const { handle, name } of TestComputer.#organizations(options.organizations)) {
+            const accountId = await owner.organize(handle, name);
+            organizations[handle] = accountId;
+            await home.ready(Account.home(accountId));
+        }
+
+        // install the forge in the platform's home as its operator, as the platform's seed does
+        const platform = await world.universe.platformHome();
+        await home.ready(platform);
+        await simulation.wait(
+            TestDistribution.forge(platform, await world.universe.operator(), home.machine),
+        );
+
+        // publish each fixture the host lacks, then install it in the owner's home
+        const sent = new Set<string>();
+        for (const { fixture, name } of options.installs) {
+            const build = await TestDistribution.fixture(
+                fixture,
+                simulation.environment(FILES_NODE),
+                defer,
+            );
+            const { id } = BuildManifest.package(build.manifest);
+            if (!sent.has(fixture) && !home.machine.distribution.releases.has(id)) {
+                sent.add(fixture);
+                await home.publish(TestDistribution.imageOf(fixture), owner);
+            }
+            await home.install(login.id, owner.home, build, name);
+        }
+
+        // publish each other fixture as the owner, for the organization its name gives
+        for (const fixture of options.published) {
+            await home.publish(TestDistribution.imageOf(fixture), owner);
+        }
+
+        return { home, login, organizations };
+    }
+
+    /** List the organizations a home creates: the publishing one, then the given others. */
+    static #organizations(given: readonly TestOrganization[]): readonly TestOrganization[] {
+        return [
+            PUBLISHER,
+            ...given.filter((organization) => organization.handle !== PUBLISHER.handle),
+        ];
     }
 
     /** Read the secrets of the computer's keychains by service, as a restart starts with them. */
