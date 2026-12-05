@@ -3,9 +3,11 @@
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,
-    "description": "Name Phosphor icons and store their SVG bodies, each one loaded only where it is used.",
+    "description": "Name Phosphor icons and packages' own icons, and store their drawings, each loaded only where it is used.",
     "exports": {
         ".": "./src/index.ts",
+        "./declare": "./src/declare/index.ts",
+        "./inspect": "./src/inspect/index.ts",
         "./name": "./src/name/index.ts",
         "./phosphor/*": "./src/phosphor/icon/*.ts",
         "./icons": "./src/phosphor/icons.ts"
