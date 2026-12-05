@@ -1,5 +1,5 @@
 import type { Hue } from "@destack/style";
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import robotIcon from "@destack/icon/phosphor/robot";
 import sparkleIcon from "@destack/icon/phosphor/sparkle";
 import wrenchIcon from "@destack/icon/phosphor/wrench";
@@ -46,7 +46,7 @@ const START = Date.UTC(2026, 10, 19, 9, 0, 0);
 
 /** The icon and color of each kind of step. */
 export const KINDS: Readonly<
-    Record<StepKind, { readonly icon: IconBodies; readonly label: string; readonly color: Hue }>
+    Record<StepKind, { readonly icon: IconDrawing; readonly label: string; readonly color: Hue }>
 > = {
     agent: { icon: robotIcon, label: "Agent", color: "gray" },
     model: { icon: sparkleIcon, label: "Model", color: "purple" },

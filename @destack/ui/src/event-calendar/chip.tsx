@@ -4,7 +4,7 @@ import type { Hue } from "@destack/style";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import arrowSquareOut from "@destack/icon/phosphor/arrow-square-out";
 import calendarBlank from "@destack/icon/phosphor/calendar-blank";
 import clock from "@destack/icon/phosphor/clock";
@@ -554,7 +554,7 @@ export function EventCalendarPreview(properties: {
 /** Render a line of an event's preview behind its icon. */
 function EventCalendarDetail(properties: {
     /** The icon. */
-    readonly icon: IconBodies;
+    readonly icon: IconDrawing;
     /** The line. */
     readonly children: JSX.Element;
 }): JSX.Element {

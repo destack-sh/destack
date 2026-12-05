@@ -1,6 +1,6 @@
 import type { PaletteUse } from "@destack/view/setting";
 import { t } from "@destack/locale";
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import archive from "@destack/icon/phosphor/archive";
 import checkSquare from "@destack/icon/phosphor/check-square";
 import gear from "@destack/icon/phosphor/gear";
@@ -60,12 +60,15 @@ const TASKS = [
 const PEOPLE = ["Ada Lovelace", "Jonas Weber", "Mia Sørensen"] as const;
 
 /** The views of the workspace. */
-const VIEWS: readonly { readonly id: string; readonly title: string; readonly icon: IconBodies }[] =
-    [
-        { id: "board", title: "Launch board", icon: kanban },
-        { id: "my-tasks", title: "My tasks", icon: checkSquare },
-        { id: "settings", title: "Settings", icon: gear },
-    ];
+const VIEWS: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly icon: IconDrawing;
+}[] = [
+    { id: "board", title: "Launch board", icon: kanban },
+    { id: "my-tasks", title: "My tasks", icon: checkSquare },
+    { id: "settings", title: "Settings", icon: gear },
+];
 
 /** Build the palette's root page, reporting what each action does. */
 function rootOf(report: (summary: string) => void): PalettePage {

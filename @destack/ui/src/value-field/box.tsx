@@ -15,7 +15,7 @@ import { type Message, t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { type Bindable, BoxSides, Corners, Dimension } from "@destack/style";
 import { createSignal, For, type JSX, Show, untrack, useLocale } from "@destack/view";
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
 import { ValueSet, ValueSetActions } from "./group.tsx";
@@ -103,11 +103,11 @@ function SidesInput<Key extends string>(properties: {
     /** What the one length of all four is called. */
     readonly every: Message;
     /** The icon of the one length of all four. */
-    readonly everyIcon: IconBodies;
+    readonly everyIcon: IconDrawing;
     /** The icon of the toggle to set each one apart. */
-    readonly eachIcon: IconBodies;
+    readonly eachIcon: IconDrawing;
     /** The icon of each of the four. */
-    readonly icons: Readonly<Record<Key, IconBodies>>;
+    readonly icons: Readonly<Record<Key, IconDrawing>>;
     /** The four lengths. */
     readonly value: Readonly<Record<Key, Bindable<Dimension>>>;
     /** Whether it takes no input. */

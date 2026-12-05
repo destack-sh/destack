@@ -1,7 +1,7 @@
 import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Search } from "@destack/db";
-import type { IconBodies, IconName } from "@destack/icon";
+import type { IconDrawing, PhosphorIconName } from "@destack/icon";
 import airplaneIcon from "@destack/icon/phosphor/airplane";
 import arrowsOutCardinalIcon from "@destack/icon/phosphor/arrows-out-cardinal";
 import chatCircleIcon from "@destack/icon/phosphor/chat-circle";
@@ -111,7 +111,7 @@ const RESULTS = "results";
 /** An icon of the icon set with its categories and the words that find it. */
 interface IconData {
     /** The icon's name. */
-    readonly name: IconName;
+    readonly name: PhosphorIconName;
     /** The categories it belongs to, the first one grouping it. */
     readonly categories: readonly string[];
     /** The words that find it. */
@@ -158,9 +158,9 @@ const styles = style.create({
 /** The grid an icon picker's parts share. */
 export interface IconPickerControl {
     /** The grid of the icons the search finds. */
-    readonly grid: GridListControl<IconName>;
+    readonly grid: GridListControl<PhosphorIconName>;
     /** Render a cell of the grid. */
-    readonly cell: (properties: GridListCellProperties<IconName>) => JSX.Element;
+    readonly cell: (properties: GridListCellProperties<PhosphorIconName>) => JSX.Element;
 }
 
 /** The nearest icon picker's grid, null outside one. */
@@ -180,9 +180,9 @@ export interface IconPickerAttributes extends GridListElementProperties<
     Omit<JSX.HTMLAttributes<HTMLDivElement>, "onChange">
 > {
     /** Report the icon a person picked with a click or Enter. */
-    readonly onIconSelect: (icon: IconName) => void;
+    readonly onIconSelect: (icon: PhosphorIconName) => void;
     /** Render an icon of the grid, the picker's own by default. */
-    readonly cell?: (properties: GridListCellProperties<IconName>) => JSX.Element;
+    readonly cell?: (properties: GridListCellProperties<PhosphorIconName>) => JSX.Element;
 }
 
 /** Render a picker of the icon set's icons around its parts. */
@@ -198,7 +198,7 @@ export const IconPicker = defineComponent({
         const autocomplete = new AutocompleteControl({});
         const icons = createMemo(async () => await loadIcons());
         const fit = new ColumnFit(() => properties.columns);
-        const grid = new GridListControl<IconName>({
+        const grid = new GridListControl<PhosphorIconName>({
             sections: () => layOutIcons(icons(), autocomplete.value().trim().toLowerCase(), locale),
             key: (icon) => icon,
             text: (icon) => icon,
@@ -309,7 +309,7 @@ export function IconPickerFooter(
 }
 
 /** Render one icon of an icon picker's grid, marked while active. */
-export function IconPickerIcon(properties: GridListCellProperties<IconName>): JSX.Element {
+export function IconPickerIcon(properties: GridListCellProperties<PhosphorIconName>): JSX.Element {
     const rest = omit(properties, "item", "xstyle", "children");
 
     return (
@@ -352,7 +352,7 @@ export function IconPickerActive(): JSX.Element {
 /** Render an active icon and its name, or a prompt to pick one while none is active. */
 function ActiveIcon(properties: {
     /** The active icon, undefined while none is. */
-    readonly icon: IconName | undefined;
+    readonly icon: PhosphorIconName | undefined;
 }): JSX.Element {
     const locale = useLocale();
 
@@ -378,7 +378,7 @@ function ActiveIcon(properties: {
 }
 
 /** Find the icon of a category by its key. */
-function iconOf(key: string): IconBodies {
+function iconOf(key: string): IconDrawing {
     const category = CATEGORIES.find((each) => each.key === key);
     if (category === undefined) {
         throw new TypeError(`icon picker category '${key}' is unknown`);
@@ -392,7 +392,7 @@ function layOutIcons(
     all: readonly IconData[],
     search: string,
     locale: Localization,
-): CollectionSection<IconName>[] {
+): CollectionSection<PhosphorIconName>[] {
     // find the icons whose name or words match the search
     const found = Search.of(search).rank(all, (icon) => [icon.name, ...icon.tags]);
 

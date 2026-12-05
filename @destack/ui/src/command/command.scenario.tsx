@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { Shortcut, t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { color, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import calendarBlank from "@destack/icon/phosphor/calendar-blank";
 import checkSquare from "@destack/icon/phosphor/check-square";
 import gear from "@destack/icon/phosphor/gear";
@@ -328,7 +328,7 @@ interface SearchRow {
     /** The value the palette highlights it by. */
     readonly value: string;
     /** The icon. */
-    readonly icon: IconBodies;
+    readonly icon: IconDrawing;
     /** The title. */
     readonly title: string;
     /** The line after the title. */

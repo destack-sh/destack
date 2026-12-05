@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type Action, type ActionInputs, type ValuesOf } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
-import type { IconBodies, IconWeight } from "@destack/icon";
+import type { IconDrawing, IconWeight } from "@destack/icon";
 import { Shortcut } from "@destack/locale";
 import {
     createSignal,
@@ -39,7 +39,7 @@ export interface ActionButtonProperties<Inputs extends ActionInputs = ActionInpu
     /** Where it runs, where the button stands or the person last was by default. */
     readonly element?: Element | null;
     /** The icon, beside the title, or alone where it shows only its icon. */
-    readonly icon?: IconBodies;
+    readonly icon?: IconDrawing;
     /** Whether it shows only its icon, square, its title in its tooltip. */
     readonly isIconOnly?: boolean;
     /** The weight the icon is drawn in, regular by default. */

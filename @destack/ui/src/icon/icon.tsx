@@ -1,8 +1,9 @@
 import { field } from "@destack/object";
 import { type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
-import { createMemo, type JSX, Loading } from "@destack/view";
-import { IconBodies, type IconName, type IconWeight } from "@destack/icon";
+import { createMemo, type JSX, Loading, useContext } from "@destack/view";
+import { IconDrawing, type IconName, type IconWeight } from "@destack/icon";
+import { IconLibraryContext } from "@destack/view/declare";
 import {
     type ComponentProperties,
     defineComponent,
@@ -31,7 +32,7 @@ const ICON_PROPERTIES = {
 /** The properties of an icon besides its declared ones: what it draws, its size and label. */
 export interface IconAttributes {
     /** The bodies to draw, imported from `@destack/icon/phosphor/<name>`. */
-    readonly icon: IconBodies;
+    readonly icon: IconDrawing;
     /** The width and height as a CSS length or user units, 1em by default. */
     readonly size?: number | string;
     /** The accessible name, which exposes the icon as an image instead of hiding it. */
@@ -70,23 +71,29 @@ export const Icon = defineComponent({
 /** The properties of an icon, what it draws included. */
 export type IconProperties = ComponentProperties<typeof Icon>;
 
-/** The bodies of an icon whose module has not arrived yet. */
-const EMPTY: IconBodies = { thin: "", light: "", regular: "", bold: "", fill: "", duotone: "" };
+/** The drawing of an icon whose module has not arrived yet. */
+const EMPTY: IconDrawing = { thin: "", light: "", regular: "", bold: "", fill: "", duotone: "" };
 
 /** The properties of an icon chosen at run time. */
 export interface LazyIconProperties extends Omit<IconProperties, "icon"> {
-    /** The Phosphor icon to draw. */
+    /** The icon to draw: a Phosphor icon, or one a package of the page declares. */
     readonly name: IconName;
 }
 
-/** Draw a Phosphor icon chosen at run time, empty at its final size until its module loads. */
+/** Draw an icon chosen at run time, empty at its final size until a Phosphor module loads. */
 export function LazyIcon(properties: LazyIconProperties): JSX.Element {
-    // load the icon's module, which a server render waits for, and start empty again for another name
-    const bodies = createMemo(() => IconBodies.load(properties.name));
+    // read a declared icon from the page, else load the Phosphor module, which a server render
+    //  waits for, and start empty again for another name
+    const library = useContext(IconLibraryContext);
+    const drawing = createMemo(() => {
+        const { name } = properties;
+
+        return typeof name === "string" ? IconDrawing.load(name) : library.get(name);
+    });
 
     return (
         <Loading on={properties.name} fallback={<Icon {...properties} icon={EMPTY} />}>
-            <Icon {...properties} icon={bodies()} />
+            <Icon {...properties} icon={drawing()} />
         </Loading>
     );
 }

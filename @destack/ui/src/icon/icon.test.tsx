@@ -1,12 +1,13 @@
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { createSignal, flush } from "@destack/view";
+import { ComponentDefaultsContext } from "@destack/view/declare";
 import { Icon, LazyIcon } from "@destack/ui/icon";
 import acorn from "@destack/icon/phosphor/acorn";
 import trash from "@destack/icon/phosphor/trash";
 import alarm from "@destack/icon/phosphor/alarm";
 import alien from "@destack/icon/phosphor/alien";
-import { IconBodies, type IconName } from "@destack/icon";
+import { IconDrawing, type IconName } from "@destack/icon";
 
 /** The regular trash icon's body as Phosphor draws it. */
 const TRASH =
@@ -47,6 +48,22 @@ test("draw the selected weight", async () => {
     expect(trash.bold).not.toBe(trash.regular);
 });
 
+test("draw the theme's weight", async () => {
+    // draw a theme's light weight where the caller and a glyph leave it undefined
+    const { tritonTheme } = await import("@destack/theme/declare");
+    const { container } = render(() => (
+        <ComponentDefaultsContext value={() => tritonTheme.components}>
+            <Icon icon={trash} />
+            <Icon icon={trash} weight={undefined} />
+        </ComponentDefaultsContext>
+    ));
+    const light = svg(
+        'width="1em" height="1em" aria-hidden="true"',
+        trash.light.replace("/>", "></path>"),
+    );
+    await expect.poll(() => container.innerHTML).toBe(light + light);
+});
+
 test("size by length or units", async () => {
     // a size sets both dimensions, as a CSS length or in user units
     const { container } = render(() => (
@@ -78,7 +95,7 @@ test("draw passed bodies", () => {
 
 test("reserve size until loaded", async () => {
     // load a module no other test draws first, so the body arrives on the next turn, then draw its frame at once
-    await IconBodies.load("alarm");
+    await IconDrawing.load("alarm");
     const { container } = render(() => <LazyIcon name="alarm" size={32} label="Alarm" />);
     const loading = container.innerHTML;
     await expect.poll(() => container.innerHTML).not.toBe(loading);

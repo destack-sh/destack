@@ -1,4 +1,4 @@
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import calendarIcon from "@destack/icon/phosphor/calendar-blank";
 import timelineIcon from "@destack/icon/phosphor/chart-bar-horizontal";
 import kanbanIcon from "@destack/icon/phosphor/kanban";
@@ -27,7 +27,7 @@ import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 
 /** How each layout reads in the options: its icon and its title. */
 const LAYOUTS: Readonly<
-    Record<ObjectLayout["kind"], { readonly icon: IconBodies; readonly title: Message }>
+    Record<ObjectLayout["kind"], { readonly icon: IconDrawing; readonly title: Message }>
 > = {
     table: { icon: tableIcon, title: t.context("option")`Table` },
     list: { icon: rowsIcon, title: t.context("option")`List` },

@@ -1,6 +1,6 @@
 import { Duration } from "@destack/schema";
 import type { Bindable } from "@destack/style";
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import type { JSX } from "@destack/view";
 import { Icon } from "../icon/index.ts";
 import { InputGroup, InputGroupAddon } from "../input-group/index.ts";
@@ -15,7 +15,7 @@ const MILLISECONDS_PER_SECOND = 1000;
 export function TimeInput(
     properties: InputProperties<Bindable<Duration>> & {
         /** The icon at the field's start. */
-        readonly icon: IconBodies;
+        readonly icon: IconDrawing;
     },
 ): JSX.Element {
     // write the time in milliseconds, reading seconds where a person types them

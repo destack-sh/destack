@@ -1,7 +1,7 @@
 import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Search } from "@destack/db";
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import airplaneIcon from "@destack/icon/phosphor/airplane";
 import carrotIcon from "@destack/icon/phosphor/carrot";
 import checkCircleIcon from "@destack/icon/phosphor/check-circle";
@@ -578,7 +578,7 @@ function skinToneOf(value: string): SkinTone {
 }
 
 /** Find the icon of a category by its key, the group's number. */
-function iconOf(key: string): IconBodies {
+function iconOf(key: string): IconDrawing {
     const category = CATEGORIES.find((each) => String(each.group) === key);
     if (category === undefined) {
         throw new TypeError(`emoji picker category '${key}' is unknown`);

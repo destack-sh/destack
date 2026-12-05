@@ -1,5 +1,5 @@
 import { Icon } from "@destack/ui/icon";
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import caretDoubleLeft from "@destack/icon/phosphor/caret-double-left";
 import caretDoubleRight from "@destack/icon/phosphor/caret-double-right";
 import caretDown from "@destack/icon/phosphor/caret-down";
@@ -1587,7 +1587,7 @@ function PageStep(properties: {
     /** The button's accessible name. */
     readonly label: string;
     /** The arrow it shows. */
-    readonly icon: IconBodies;
+    readonly icon: IconDrawing;
     /** Whether no page lies that way. */
     readonly disabled: boolean;
     /** Go to the page. */
@@ -2105,7 +2105,7 @@ function sortOf<Features extends TableFeatures, Row extends RowData>(
 }
 
 /** Pick the arrow that shows a sort direction. */
-function sortIconOf(direction: false | "asc" | "desc"): IconBodies {
+function sortIconOf(direction: false | "asc" | "desc"): IconDrawing {
     return direction === "asc" ? caretUp : direction === "desc" ? caretDown : caretUpDown;
 }
 

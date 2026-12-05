@@ -1,6 +1,6 @@
 import xIcon from "@destack/icon/phosphor/x";
 import { Icon } from "@destack/ui/icon";
-import type { IconBodies } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import checkCircle from "@destack/icon/phosphor/check-circle";
 import info from "@destack/icon/phosphor/info";
 import warning from "@destack/icon/phosphor/warning";
@@ -105,7 +105,7 @@ const SLIDES: Readonly<Record<Side, string>> = {
 };
 
 /** The icon of each kind of toast that shows one. */
-const ICONS: Readonly<Record<"success" | "error" | "warning" | "info", IconBodies>> = {
+const ICONS: Readonly<Record<"success" | "error" | "warning" | "info", IconDrawing>> = {
     success: checkCircle,
     error: xCircle,
     warning,
