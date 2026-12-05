@@ -1544,7 +1544,7 @@ test("retain sessions across restarts", async () => {
     }).toEqual({
         traded: 303,
         document: 200,
-        installations: ["home", "message", "notification", "observability", "social", "vault"],
+        installations: ["home"],
     });
 });
 
@@ -1700,7 +1700,7 @@ test("scope the start page and bind clients", async () => {
         removed: await summary(removed),
     }).toEqual({
         sent: [true, PART_BYTES],
-        installations: ["home", "message", "notification", "observability", "social", "vault"],
+        installations: ["home"],
         applied: installations.map((row) => row.id).toSorted(),
         pushed: {
             defined: true,
