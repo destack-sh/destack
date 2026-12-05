@@ -4,8 +4,9 @@ import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { plural, Shortcut, t } from "@destack/locale";
-import type { ActionInput, Choice } from "@destack/object";
+import type { ActionInput, Choice, Presentation } from "@destack/object";
 import { schema, type JsonObject, type JsonValue } from "@destack/schema";
+import { Hue } from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
@@ -25,6 +26,9 @@ import {
     useContext,
     Loading,
     useLocale,
+    useFiles,
+    useForm,
+    FormDraft,
     useSearch,
 } from "@destack/view";
 import {
@@ -72,7 +76,8 @@ import { OpenContext } from "../layer/index.ts";
 import { Label } from "../label/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { Switch } from "../switch/index.ts";
-import { ValueInput } from "../value-field/index.ts";
+import { FilesContext, GlyphInput, ValueInput } from "../value-field/index.ts";
+import { Form, FormSubmit } from "../form/index.ts";
 
 /** The kinds of input a person picks from a list, however short. */
 const PICKED_KINDS: ReadonlySet<string> = new Set(["object", "choice", "person"]);
@@ -85,6 +90,9 @@ const FOUND = 50;
 
 /** The most choices digits pick from. */
 const NUMBERED = 9;
+
+/** The values an action's form keeps while open, as JSON writes them. */
+const KEPT_VALUES = schema.record(schema.string(), schema.json());
 
 /** The layout of the dialog's form. */
 const styles = style.create({
@@ -110,6 +118,12 @@ const styles = style.create({
     },
     fields: {
         gap: space[4],
+    },
+    // a creation's icon beside its title
+    title: {
+        display: "flex",
+        alignItems: "center",
+        columnGap: space[2],
     },
     // a creation's title, typed as a heading without a box
     heading: {
@@ -489,6 +503,9 @@ function ActionConfirm(properties: {
     );
 }
 
+/** The values of an action's inputs as a form edits them, a cleared one undefined. */
+type ActionValues = Record<string, JsonValue | undefined>;
+
 /** Ask for an action's values in a form: a creation's under its title, the rest as fields. */
 function ActionForm(properties: {
     /** The question. */
@@ -500,34 +517,41 @@ function ActionForm(properties: {
     const { action } = question;
     const isCreation = action.call?.isCreation === true;
     const inputs = inputsOf(question);
-    const [values, setValues] = createSignal<JsonObject>(
-        Object.fromEntries(
-            inputs.flatMap(({ name, presence, value }) => {
-                const given = question.values[name];
-                const isSwitch = presence === "required" && value.kind === "boolean";
+    const start = Object.fromEntries(
+        inputs.flatMap(({ name, presence, value }) => {
+            const given = question.values[name];
+            const isSwitch = presence === "required" && value.kind === "boolean";
 
-                return given !== undefined ? [[name, given]] : isSwitch ? [[name, false]] : [];
-            }),
-        ),
+            return given !== undefined ? [[name, given]] : isSwitch ? [[name, false]] : [];
+        }),
     );
-    const give = (name: string, value: JsonValue | undefined) =>
-        setValues((current) => {
-            const { [name]: _dropped, ...rest } = current;
 
-            return value === undefined ? rest : { ...rest, [name]: value };
-        });
+    // answer, and ask again at the same place while the person creates more
+    const [isMore, setMore] = createSignal(false);
+    const form = useForm<ActionValues>({
+        values: () => start,
+        submit: (values) => {
+            answer({ values, isAgain: isMore() });
+
+            return undefined;
+        },
+        draft: FormDraft.memory(KEPT_VALUES),
+    });
+    const values = (): JsonObject => form.values();
+    const give = (name: string, value: JsonValue | undefined) => form.field(name).set(value);
     const isComplete = () =>
         inputs.every(
             ({ name, presence }) => presence !== "required" || values()[name] !== undefined,
         );
-
-    // answer, and ask again at the same place while the person creates more
-    const [isMore, setMore] = createSignal(false);
     const submit = () => {
         if (isComplete()) {
-            answer({ values: values(), isAgain: isMore() });
+            form.submit();
         }
     };
+
+    // send files where the action's objects keep them
+    const type = action.call?.object;
+    const files = type === undefined ? null : { client: useFiles(type), object: null };
 
     return (
         <Dialog
@@ -542,12 +566,9 @@ function ActionForm(properties: {
                 <DialogHeader>
                     <DialogTitle>{locale.render(action.title)}</DialogTitle>
                 </DialogHeader>
-                <form
-                    {...style.attrs(styles.form)}
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        submit();
-                    }}
+                <Form
+                    form={form}
+                    xstyle={styles.form}
                     onKeyDown={(event) => {
                         // answer by the command key and Enter, from any field
                         const isCommand = Shortcut.isCommand(navigator.userAgent);
@@ -557,25 +578,27 @@ function ActionForm(properties: {
                         }
                     }}
                 >
-                    {/* Inputs */}
-                    <Show
-                        when={isCreation}
-                        fallback={
-                            <ActionFields
+                    {/* Inputs, which send files where the action keeps them */}
+                    <FilesContext value={files}>
+                        <Show
+                            when={isCreation}
+                            fallback={
+                                <ActionFields
+                                    asking={properties.asking}
+                                    inputs={inputs}
+                                    values={values}
+                                    onValueChange={give}
+                                />
+                            }
+                        >
+                            <ActionCreation
                                 asking={properties.asking}
                                 inputs={inputs}
                                 values={values}
                                 onValueChange={give}
                             />
-                        }
-                    >
-                        <ActionCreation
-                            asking={properties.asking}
-                            inputs={inputs}
-                            values={values}
-                            onValueChange={give}
-                        />
-                    </Show>
+                        </Show>
+                    </FilesContext>
 
                     {/* Create more, then cancel or answer */}
                     <DialogFooter>
@@ -590,11 +613,11 @@ function ActionForm(properties: {
                         >
                             {locale.render(t.context("action")`Cancel`)}
                         </DialogClose>
-                        <Button type="submit" disabled={!isComplete()}>
+                        <FormSubmit disabled={!isComplete()}>
                             {locale.render(action.title)}
-                        </Button>
+                        </FormSubmit>
                     </DialogFooter>
-                </form>
+                </Form>
             </DialogContent>
         </Dialog>
     );
@@ -620,11 +643,24 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
     const heading = inputs.find(
         ({ presence, value }) => presence === "required" && value.kind === "text",
     );
-    const chips = inputs.filter((input) => CHIP_KINDS.has(input.value.kind));
+    const presentation = properties.asking.question.action.call?.object.presentation;
+    const icon = inputs.find(({ name }) => name === fieldOf(presentation?.icon));
+    const tint = inputs.find(({ name }) => name === fieldOf(presentation?.color));
+    const chips = inputs.filter((input) => input !== tint && CHIP_KINDS.has(input.value.kind));
     const notes = inputs.filter((input) => input !== heading && input.value.kind === "text");
     const fields = inputs.filter(
-        (input) => input !== heading && !notes.includes(input) && !chips.includes(input),
+        (input) =>
+            input !== heading &&
+            input !== icon &&
+            input !== tint &&
+            !notes.includes(input) &&
+            !chips.includes(input),
     );
+    const hue = (): Hue | undefined => {
+        const value = tint === undefined ? undefined : values()[tint.name];
+
+        return value === undefined ? undefined : Hue.parse(value);
+    };
 
     // read and write a text input, empty for none
     const typed = (name: string) => {
@@ -637,20 +673,40 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
 
     return (
         <>
-            {/* Title */}
-            <Show when={heading}>
-                {(input) => (
-                    <input
-                        {...style.attrs(text.lg, styles.heading)}
-                        type="text"
-                        autofocus
-                        aria-label={input().title(locale)}
-                        placeholder={input().title(locale)}
-                        value={typed(input().name)}
-                        onInput={(event) => type(input().name, event.currentTarget.value)}
-                    />
-                )}
-            </Show>
+            {/* Icon and title */}
+            <div {...style.attrs(styles.title)}>
+                <Show when={icon}>
+                    {(input) => (
+                        <GlyphInput
+                            type={input().value}
+                            aria-label={input().title(locale)}
+                            required={false}
+                            disabled={false}
+                            value={values()[input().name]}
+                            onValueChange={(value) => onValueChange(input().name, value)}
+                            color={hue()}
+                            onColorChange={
+                                tint === undefined
+                                    ? undefined
+                                    : (value) => onValueChange(tint.name, value)
+                            }
+                        />
+                    )}
+                </Show>
+                <Show when={heading}>
+                    {(input) => (
+                        <input
+                            {...style.attrs(text.lg, styles.heading)}
+                            type="text"
+                            autofocus
+                            aria-label={input().title(locale)}
+                            placeholder={input().title(locale)}
+                            value={typed(input().name)}
+                            onInput={(event) => type(input().name, event.currentTarget.value)}
+                        />
+                    )}
+                </Show>
+            </div>
 
             {/* Text under the title, such as a description */}
             <For each={notes}>
@@ -861,11 +917,21 @@ function searchOf(typed: string | undefined): Search | undefined {
 
 /** List the inputs a question shows: a creation's every one but optional JSON, else those asked. */
 function inputsOf(question: ActionQuestion): readonly ActionInput[] {
-    return question.action.call?.isCreation === true
+    // ask a creation for what it needs, its plain values and its icon, the rest for what is left
+    const { call } = question.action;
+    const icon = fieldOf(call?.object.presentation.icon);
+
+    return call?.isCreation === true
         ? question.action.inputs.filter(
-              ({ presence, value }) => presence === "required" || value.kind !== "json",
+              ({ name, presence, value }) =>
+                  presence === "required" || value.kind !== "json" || name === icon,
           )
         : question.asked;
+}
+
+/** Read the field a presentation's icon or color is stored in, none for a fixed one. */
+function fieldOf(piece: Presentation["icon"] | Presentation["color"]): string | undefined {
+    return piece !== undefined && "field" in piece ? piece.field : undefined;
 }
 
 /** Read the objects an object input's value refers to, one or several, none without a value. */

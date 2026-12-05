@@ -290,12 +290,6 @@
             "locations": ["src/value-field/layout.tsx", "src/value-field/text.tsx"],
             "translation": "Ajustar"
         },
-        "149q1g5tlzvbh": {
-            "source": "Weather",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Tiempo"
-        },
         "14ayx280ia6xe": {
             "source": "Speed",
             "context": "label",
@@ -340,7 +334,7 @@
         "14mrwrdliqivd": {
             "source": "Objects",
             "context": "title",
-            "locations": ["src/emoji-picker/emoji-picker.tsx", "src/icon-picker/icon-picker.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Objetos"
         },
         "14mw1ir7i8bef": {
@@ -492,6 +486,12 @@
             "locations": ["src/color-picker/name.ts"],
             "translation": "vivo"
         },
+        "17k5u9sylew4m": {
+            "source": "Icon",
+            "context": "label",
+            "locations": ["src/value-field/glyph.tsx"],
+            "translation": "Icono"
+        },
         "17mzqepdfdkq6": {
             "source": "The rename dialog open over the page.",
             "locations": ["src/dialog/dialog.scenario.tsx"],
@@ -551,7 +551,7 @@
         "18zkb4py48y2h": {
             "source": "Design",
             "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx", "src/value-field/design.scenario.tsx"],
+            "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Diseño"
         },
         "18zy3ykvh1u4q": {
@@ -709,6 +709,11 @@
             "context": "option",
             "locations": ["src/avatar/avatar.tsx", "src/cropper/cropper.tsx"],
             "translation": "Círculo"
+        },
+        "1bdxsuozr2x5e": {
+            "source": "Communication and design",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Comunicación y diseño"
         },
         "1bifdb17pvipm": {
             "source": "Use {$p0}",
@@ -900,12 +905,6 @@
                 "src/value-field/typography.tsx"
             ],
             "translation": "Tamaño"
-        },
-        "1drdh68ccqxex": {
-            "source": "Arrows",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Flechas"
         },
         "1dsbd3w7yqe6t": {
             "source": "The controls of a text.",
@@ -1524,11 +1523,6 @@
             "context": "title",
             "locations": ["src/value-field/bindable.tsx"],
             "translation": "Coincidentes"
-        },
-        "1lnrqnfjci8vw": {
-            "source": "A project's icon picked from the icon set by category, with a search, the active icon's name and a note while nothing matches.",
-            "locations": ["src/icon-picker/icon-picker.scenario.tsx"],
-            "translation": "El icono de un proyecto elegido del conjunto por categoría, con búsqueda, el nombre del icono activo y una nota mientras nada coincide."
         },
         "1lrjzcbp0prpr": {
             "source": "Title",
@@ -2369,12 +2363,6 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Pestañas como la parte superior de tarjetas, la que se muestra unida a su panel."
         },
-        "1x4v9uk11aquo": {
-            "source": "Commerce",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Comercio"
-        },
         "1x7kfn7q17a6e": {
             "source": "The photos of a message: one to four of them, and the first five of many.",
             "locations": ["src/gallery/gallery.scenario.tsx"],
@@ -2407,12 +2395,6 @@
             "context": "option",
             "locations": ["src/object-display/object-display.tsx"],
             "translation": "Cronograma"
-        },
-        "1xldmqjdwrsq6": {
-            "source": "Editor",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Editor"
         },
         "1xlxwigbx7op8": {
             "source": "slide",
@@ -2519,6 +2501,12 @@
             "source": "A quieter action on a busy surface.",
             "locations": ["src/button/button.tsx"],
             "translation": "Una acción más discreta en una superficie cargada."
+        },
+        "1yrhagg32cb5q": {
+            "source": "Upload",
+            "context": "title",
+            "locations": ["src/value-field/glyph.tsx"],
+            "translation": "Subir"
         },
         "1yv62selmh5py": {
             "source": "A trip's photos as squares.",
@@ -2882,6 +2870,11 @@
             "locations": ["src/resizable/resizable.tsx"],
             "translation": "Agarre"
         },
+        "2397w1kh9y84f": {
+            "source": "A page without an icon, its picker offering the emoji alone.",
+            "locations": ["src/glyph-picker/glyph-picker.scenario.tsx"],
+            "translation": "Una página sin icono, con un selector que solo ofrece los emoji."
+        },
         "23bxzzuw5hyr0": {
             "source": "Segmented",
             "context": "option",
@@ -2962,12 +2955,6 @@
             "context": "label",
             "locations": ["src/color-picker/control.ts"],
             "translation": "Verde a rojo"
-        },
-        "24owss3c94gzz": {
-            "source": "Office",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Oficina"
         },
         "24sylz9u8vyyi": {
             "source": "Smaller than {$p0}",
@@ -3651,6 +3638,11 @@
             "locations": ["src/tag-field/tag-field.tsx"],
             "translation": "Muestra las etiquetas, que nadie puede cambiar."
         },
+        "2d9p95533dko4": {
+            "source": "A project's icon picked from the icon set by category, with a search, a bar of the categories, the active icon's name and a note while nothing matches.",
+            "locations": ["src/icon-picker/icon-picker.scenario.tsx"],
+            "translation": "El icono de un proyecto elegido del conjunto de iconos por categoría, con una búsqueda, una barra de categorías, el nombre del icono activo y una nota cuando nada coincide."
+        },
         "2dabfj597ztl8": {
             "source": "Captions",
             "context": "label",
@@ -3925,7 +3917,7 @@
         "2gp5ulvs2elgv": {
             "source": "Emoji",
             "context": "title",
-            "locations": ["src/emoji-picker/emoji-picker.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.tsx", "src/value-field/glyph.tsx"],
             "translation": "Emojis"
         },
         "2grp9sx7x1mko": {
@@ -4072,12 +4064,6 @@
             "source": "A date field with the day a note was archived.",
             "locations": ["src/date-field/date-field.scenario.tsx"],
             "translation": "Un campo de fecha con el día en que se archivó una nota."
-        },
-        "2ixhtqns8rd30": {
-            "source": "Finances",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Finanzas"
         },
         "2izcbdwqxwbwz": {
             "source": "Sort",
@@ -4512,12 +4498,6 @@
             "locations": ["src/cluster/cluster.tsx"],
             "translation": "El espacio entre los elementos y entre sus filas."
         },
-        "2pfr98vwvm92l": {
-            "source": "Brands",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Marcas"
-        },
         "2phnhszsriodo": {
             "source": "A card's design in sections, from its position to its motion, as a design tool's panel.",
             "locations": ["src/value-field/design.scenario.tsx"],
@@ -4803,6 +4783,11 @@
             "source": "Whether the options run one after another or in rows.",
             "locations": ["src/list-box/list-box.tsx"],
             "translation": "Si las opciones van una tras otra o en filas."
+        },
+        "2td1ijfzw34zs": {
+            "source": "A reaction picked from every emoji by category, with a search, the skin tones, a bar of the categories and a note while nothing matches.",
+            "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
+            "translation": "Una reacción elegida entre todos los emoji por categoría, con una búsqueda, los tonos de piel, una barra de categorías y una nota cuando nada coincide."
         },
         "2tejryy4imy9e": {
             "source": "Go to the pane on the left",
@@ -5611,6 +5596,11 @@
             "locations": ["src/color-picker/name.ts"],
             "translation": "muy oscuro"
         },
+        "36255e565ev8b": {
+            "source": "Games and media",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Juegos y medios"
+        },
         "36cs6ja3jkhk7": {
             "source": "Ordering",
             "context": "label",
@@ -5979,6 +5969,7 @@
                 "src/badge/badge.tsx",
                 "src/bubble/bubble.tsx",
                 "src/color-picker/color-picker.tsx",
+                "src/glyph-picker/glyph-picker.tsx",
                 "src/value-field/shadow.tsx",
                 "src/value-field/stroke.tsx",
                 "src/value-field/text.tsx"
@@ -6076,6 +6067,11 @@
             "locations": ["src/number-field/number-field.scenario.tsx"],
             "translation": "Un ancho en píxeles, rem o porcentaje, escrito como una suma o arrastrado desde su marca."
         },
+        "3c3r1kwtt7ywu": {
+            "source": "A project's rocket in orange, its picker open on the icons.",
+            "locations": ["src/glyph-picker/glyph-picker.scenario.tsx"],
+            "translation": "El cohete de un proyecto en naranja, con el selector abierto en los iconos."
+        },
         "3cb5e8jmbsmnh": {
             "source": "Choose an item with Enter, running its action and closing the menu.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
@@ -6100,6 +6096,12 @@
             "source": "An editor's File and Edit menus.",
             "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "Los menús Archivo y Edición de un editor."
+        },
+        "3ckh2e6c6djrv": {
+            "source": "Categories",
+            "context": "label",
+            "locations": ["src/emoji-picker/emoji-picker.tsx", "src/icon-picker/icon-picker.tsx"],
+            "translation": "Categorías"
         },
         "3clqepzfcud8": {
             "source": "Done",
@@ -6613,12 +6615,6 @@
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Mostrar agenda"
         },
-        "3jv6mp58ri7ny": {
-            "source": "Games",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Juegos"
-        },
         "3k4olda3ray93": {
             "source": "Inside",
             "context": "label",
@@ -6759,12 +6755,6 @@
             "source": "New card in {$p0}",
             "locations": ["src/board/board.tsx"],
             "translation": "Nueva tarjeta en {$p0}"
-        },
-        "3lxah1fqco9pp": {
-            "source": "Media",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Multimedia"
         },
         "3lyaue7u9lrah": {
             "source": "Due {$p0}",
@@ -7004,6 +6994,11 @@
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Extensión"
         },
+        "3p7jlfdnrjx6i": {
+            "source": "Arrows and brands",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Flechas y marcas"
+        },
         "3pf5oqhghupp": {
             "source": "Navigation",
             "context": "title",
@@ -7166,12 +7161,6 @@
             "source": "Off the screen.",
             "locations": ["src/sidebar/sidebar.tsx"],
             "translation": "Fuera de la pantalla."
-        },
-        "3s85vgps98h1u": {
-            "source": "Communications",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Comunicación"
         },
         "3s8781i0oep7u": {
             "source": "No dates",
@@ -7358,12 +7347,6 @@
             "locations": ["src/composer/composer.tsx"],
             "translation": "Elevado"
         },
-        "3u3f46za3tva0": {
-            "source": "Nature",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Naturaleza"
-        },
         "3u55on0c1imzz": {
             "source": "Pin to start",
             "locations": ["src/data-table/actions.ts"],
@@ -7477,11 +7460,6 @@
             "locations": ["src/cover/cover.tsx"],
             "translation": "Omite el espacio dentro de los bordes de la portada."
         },
-        "3vtsetknup4ba": {
-            "source": "A reaction picked from every emoji by category, with a search, the skin tones and a note while nothing matches.",
-            "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
-            "translation": "Una reacción elegida entre todos los emojis por categoría, con búsqueda, tonos de piel y una nota mientras nada coincide."
-        },
         "3vuz3xxy0x6jg": {
             "source": "A thousand days side by side, scrolled along the inline axis.",
             "locations": ["src/virtual-list/virtual-list.scenario.tsx"],
@@ -7554,6 +7532,11 @@
             "source": "The first tags of a note and the rest on request.",
             "locations": ["src/collapsible/collapsible.scenario.tsx"],
             "translation": "Las primeras etiquetas de una nota y el resto a petición."
+        },
+        "509guiugzcy1": {
+            "source": "Nature and weather",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Naturaleza y tiempo"
         },
         "538vm0gano4f": {
             "source": "Filter",
@@ -7664,6 +7647,11 @@
             "locations": ["src/file-item/file-item.tsx"],
             "translation": "En pausa"
         },
+        "6zbtfpl6rfml": {
+            "source": "Objects and work",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Objetos y trabajo"
+        },
         "7020fxg4k4fp": {
             "source": "The notes a search finds, the best first, with what it matches marked.",
             "locations": ["src/highlight/highlight.scenario.tsx"],
@@ -7754,6 +7742,12 @@
             "context": "label",
             "locations": ["src/value-field/filter.tsx"],
             "translation": "Radio"
+        },
+        "8bp7pal78em": {
+            "source": "Change icon",
+            "context": "action",
+            "locations": ["src/glyph-picker/glyph-picker.tsx"],
+            "translation": "Cambiar icono"
         },
         "8ep4u833z0yy": {
             "source": "A switch that turns notifications on and off.",
@@ -8115,7 +8109,7 @@
         "dl7oalambhnv": {
             "source": "Icons",
             "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "locations": ["src/icon-picker/icon-picker.tsx", "src/value-field/glyph.tsx"],
             "translation": "Iconos"
         },
         "dqx95w7y3d7": {
@@ -8356,6 +8350,11 @@
             "source": "Puts the space between the elements nested inside the stacked ones too.",
             "locations": ["src/stack/stack.tsx"],
             "translation": "Pone el espacio también entre los elementos anidados en los apilados."
+        },
+        "gih3xsy90qwh": {
+            "source": "Change a project's color to blue, find and pick a star, then open the picker on the emoji.",
+            "locations": ["src/glyph-picker/glyph-picker.browser.scenario.tsx"],
+            "translation": "Cambiar el color de un proyecto a azul, buscar y elegir una estrella, y abrir el selector en los emoji."
         },
         "glaxrjzjlha1": {
             "source": "Active",
@@ -9057,12 +9056,6 @@
             "locations": ["src/quote/quote.scenario.tsx"],
             "translation": "A qué responden los mensajes enviados, sobre sus palabras, que lleva hasta ahí."
         },
-        "rdpkvab3yn8y": {
-            "source": "System",
-            "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Sistema"
-        },
         "rfcl7m9j2q7z": {
             "source": "A label's color, one color with its opacity.",
             "locations": ["src/paint-picker/paint-picker.scenario.tsx"],
@@ -9255,6 +9248,12 @@
             "source": "The comment box marked invalid.",
             "locations": ["src/textarea/textarea.scenario.tsx"],
             "translation": "El cuadro de comentario marcado como no válido."
+        },
+        "u3wuxywryzd1": {
+            "source": "Remove",
+            "context": "action",
+            "locations": ["src/glyph-picker/glyph-picker.tsx"],
+            "translation": "Quitar"
         },
         "u8pcn8cf3rc2": {
             "source": "A note's tags, several chosen at a time.",
