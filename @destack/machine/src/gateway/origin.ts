@@ -507,19 +507,38 @@ export class InstallationOriginServer {
         // launch the view the path asks for as the person, from this machine
         const page = await this.#page(request, url, found, mount);
         try {
-            // send the person on to trade the launch for the origin's session, forgetting the attempt
+            // launch the installation's view as the person
             const location = this.#launched(found, page, attempt.path);
             const launcher = new Launcher(session, (space) => machine.locate(space));
-            const launched = await launcher.open(location, attempt.requested);
+            const launched = new URL((await launcher.open(location, attempt.requested)).url);
 
-            return new Response(null, {
-                status: 303,
-                headers: [
-                    ["location", launched.url],
-                    ["cache-control", "no-store"],
-                    ...cookie.clear(),
-                ],
-            });
+            // send a route's visitor on to the installation's origin, which keeps sessions
+            let response: Response;
+            if (mount !== undefined) {
+                response = new Response(null, {
+                    status: 303,
+                    headers: [
+                        ["location", launched.href],
+                        ["cache-control", "no-store"],
+                    ],
+                });
+            }
+            // trade the launch for this origin's session here, keeping the token off any address
+            else {
+                const token = present(
+                    launched.searchParams.get(TOKEN_PARAMETER),
+                    "the launch's token",
+                );
+                const address = new URL(`${launched.pathname}${launched.search}`, url.origin);
+                response = await this.#launch(request, address, found, token, mount);
+            }
+
+            // forget the attempt
+            for (const [name, value] of cookie.clear()) {
+                response.headers.append(name, value);
+            }
+
+            return response;
         } catch (error) {
             // ask the person for a grant the view needs, signed in already
             if (InstallationError.is(error, "GRANT_DENIED")) {

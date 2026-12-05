@@ -981,11 +981,10 @@ test("serve notes' origin by session", async () => {
         new Request(back.href, { headers: { cookie: attempt } }),
     );
 
-    // trade the launch for the origin's session, then load the page as the owner
-    const traded = await listener.fetch(new Request(header(completed, "location")));
-    const cookie = nth(header(traded, "set-cookie").split(";"), 0);
+    // expect the completion to set the origin's session, then load the page as the owner
+    const cookie = nth(header(completed, "set-cookie").split(";"), 0);
     const page = await listener.fetch(
-        new Request(new URL(header(traded, "location"), origin).href, { headers: { cookie } }),
+        new Request(new URL(header(completed, "location"), origin).href, { headers: { cookie } }),
     );
 
     // open notes' view through the open path of an installation's origin, at its own origin
@@ -1019,8 +1018,11 @@ test("serve notes' origin by session", async () => {
             authorize.searchParams.get("client_id"),
         ],
         back: back.origin + back.pathname,
-        completed: [completed.status, completed.headers.getSetCookie().slice(-2)],
-        traded: traded.status,
+        completed: [
+            completed.status,
+            header(completed, "location"),
+            completed.headers.getSetCookie().slice(-2),
+        ],
         page: [page.status, Launched.pick({ view: true }).parse(await contextOf(page)).view],
         redirected: [redirected.status, header(redirected, "location")],
         front: [front.status, header(front, "location")],
@@ -1064,12 +1066,12 @@ test("serve notes' origin by session", async () => {
         back: `${origin}/.destack/open`,
         completed: [
             303,
+            "/home",
             [
                 "destack-sign-in=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
                 "destack-sign-in.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
             ],
         ],
-        traded: 303,
         page: [200, "home"],
         // at the space's origin, with the asking origin as host
         redirected: [
@@ -1103,12 +1105,11 @@ test("ask for consent at the issuer", async () => {
     };
     const asking = await follow(loaded, firstCookie(loaded));
 
-    // consent to the grant at the issuer, then trade the launch for the origin's session and load the page
+    // consent to the grant at the issuer, which sets the origin's session, then load the page
     const completed = await follow(asking, firstCookie(asking));
-    const traded = await listener.fetch(new Request(header(completed, "location")));
-    const session = firstCookie(traded);
+    const session = firstCookie(completed);
     const page = await listener.fetch(
-        new Request(new URL(header(traded, "location"), origin).href, {
+        new Request(new URL(header(completed, "location"), origin).href, {
             headers: { cookie: session },
         }),
     );
@@ -1126,8 +1127,7 @@ test("ask for consent at the issuer", async () => {
         }),
     );
     const growing = await follow(asked, firstCookie(asked));
-    const grown = await follow(growing, firstCookie(growing));
-    const returned = await listener.fetch(new Request(header(grown, "location")));
+    const returned = await follow(growing, firstCookie(growing));
 
     // ask the grant again with writing in both home scopes, then return to the editor
     const request = new URL(header(growing, "location")).searchParams.get("request");
