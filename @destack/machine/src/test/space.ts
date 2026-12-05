@@ -2522,6 +2522,28 @@ export class TestSpaceDatabaseHost extends BunSqliteDatabaseHost {
         );
     }
 
+    /** Open the volume's desired tables on its connection, which stays open. */
+    override async open(
+        ...[record, desired]: Parameters<BunSqliteDatabaseHost["open"]>
+    ): Promise<DatabaseHandle> {
+        const volume = this.#volume(schema.identifier("space").parse(record.scope));
+        const { dialect } = volume.database;
+
+        return DatabaseHandle.borrow(
+            volume.database,
+            desired.map((state) => state.tables[dialect]),
+            record.id,
+        );
+    }
+
+    /** Drop the database's tables from the volume. */
+    override async destroy(
+        ...[record]: Parameters<BunSqliteDatabaseHost["destroy"]>
+    ): Promise<void> {
+        const opened = await this.open(record, []);
+        await opened.migrate([]);
+    }
+
     /** Apply the reviewed plan to the volume, refusing one that changed since review. */
     override apply(
         ...[record, desired, digest]: Parameters<BunSqliteDatabaseHost["apply"]>

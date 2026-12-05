@@ -190,9 +190,9 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
                             ...this.#providers,
                             databaseProvider(
                                 new SpaceDatabaseHost(
-                                    this.#databases,
                                     database,
                                     this.#databases.reference(space, space),
+                                    this.#databases.resolve,
                                 ),
                                 stackObject.database,
                             ),

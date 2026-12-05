@@ -3,16 +3,12 @@ import { type DatabaseConnection, DatabaseHandle, type DatabaseHost } from "@des
 import type { ResourceRecord } from "@destack/resource";
 import { SPACE_PROVIDER } from "@destack/installation/object";
 
-// TODO #Architecture: open, snapshot, restore and destroy of the space's database still connect
-//  by reference through the machine's host, a second owner beside the volume's connection
 /** Store a space's main database in the space's own storage, on its volume's one connection. */
 export class SpaceDatabaseHost implements DatabaseHost {
     /** The provider code of the spaces' own databases. */
     readonly provider = SPACE_PROVIDER;
     /** Whether provisioning creates nothing outside the store: it answers the space's storage. */
     readonly isPure = true;
-    /** The host of the machine's databases, one per reference. */
-    readonly #host: DatabaseHost;
     /** The space's one connection, its volume's. */
     readonly #database: DatabaseConnection;
     /** The reference of the space's own storage. */
@@ -20,16 +16,19 @@ export class SpaceDatabaseHost implements DatabaseHost {
     /** Resolve a reference as the host of the machine's databases does, for local files. */
     readonly resolve?: (reference: string) => string;
 
-    /** Serve a space's own storage on its volume's connection, beside a host of the machine's. */
-    constructor(host: DatabaseHost, database: DatabaseConnection, reference: string) {
-        // set the machine's host, the volume's connection and the storage's reference
-        this.#host = host;
+    /** Serve a space's own storage on its volume's connection, resolved as the machine's host. */
+    constructor(
+        database: DatabaseConnection,
+        reference: string,
+        resolve: ((reference: string) => string) | undefined,
+    ) {
+        // set the volume's connection and the storage's reference
         this.#database = database;
         this.#reference = reference;
 
-        // resolve as the host does, when it stores local files
-        if (host.resolve !== undefined) {
-            this.resolve = host.resolve;
+        // resolve as the machine's host does, when it stores local files
+        if (resolve !== undefined) {
+            this.resolve = resolve;
         }
     }
 
@@ -74,20 +73,26 @@ export class SpaceDatabaseHost implements DatabaseHost {
         );
     }
 
-    /** Open the storage's desired tables. */
-    open(...open: Parameters<DatabaseHost["open"]>): ReturnType<DatabaseHost["open"]> {
-        return this.#host.open(...open);
+    /** Open the storage's desired tables on the volume's connection, which stays open. */
+    async open(...[record, desired]: Parameters<DatabaseHost["open"]>): Promise<DatabaseHandle> {
+        const { dialect } = this.#database;
+
+        return DatabaseHandle.borrow(
+            this.#database,
+            desired.map((state) => state.tables[dialect]),
+            record.id,
+        );
     }
 
     /** Copy the storage's rows into a content store. */
     snapshot(
         ...replica: Parameters<DatabaseHost["snapshot"]>
     ): ReturnType<DatabaseHost["snapshot"]> {
-        return this.#host.snapshot(...replica);
+        return DatabaseHandle.snapshotter(this).snapshot(...replica);
     }
 
     /** Restore a copy's rows into the storage. */
     restore(...replica: Parameters<DatabaseHost["restore"]>): ReturnType<DatabaseHost["restore"]> {
-        return this.#host.restore(...replica);
+        return DatabaseHandle.snapshotter(this).restore(...replica);
     }
 }

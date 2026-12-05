@@ -311,9 +311,9 @@ export class DurableObjectVolume implements Volume {
             databaseProvider(fields.databases, stackObject.database),
             databaseProvider(
                 new SpaceDatabaseHost(
-                    fields.host,
                     database,
                     DurableObjectDatabaseHost.reference(SPACE_NAMESPACE),
+                    undefined,
                 ),
                 stackObject.database,
             ),
