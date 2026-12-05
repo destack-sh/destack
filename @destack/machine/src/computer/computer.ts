@@ -466,8 +466,8 @@ export class Computer implements AsyncDisposable {
                     authorizeSpace: (served) => authenticator.authorizeSpace(served),
                 });
 
-                // build on this machine
-                const builder = new Builder(machine, compilers, options.environment);
+                // build on this machine, in its spaces' repository trees
+                const builder = new Builder(machine, compilers, spaces, options.environment);
 
                 // run the steps placed on this machine by their functions
                 const runner = new Runner(
@@ -486,13 +486,11 @@ export class Computer implements AsyncDisposable {
                     join(options.directory, "runs"),
                 );
 
-                // clear the working directories an earlier process left
-                for (const directory of ["commits", "runs"]) {
-                    await options.environment.files.remove(join(options.directory, directory), {
-                        recursive: true,
-                        force: true,
-                    });
-                }
+                // clear the step directories an earlier process left
+                await options.environment.files.remove(join(options.directory, "runs"), {
+                    recursive: true,
+                    force: true,
+                });
 
                 // serve this machine's objects and origins through the gateway
                 const routed = await Computer.#startServers(stack, options, partitions, {

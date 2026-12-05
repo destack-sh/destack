@@ -260,6 +260,34 @@ test("mirror snapshots", async () => {
     ]);
 });
 
+test("move a new working tree", async () => {
+    // commit a file into a repository, and fetch it into an empty one
+    const repository = await files.realPath(
+        await files.makeTemporaryDirectory("destack-checkout-"),
+    );
+    const tree = await files.realPath(await files.makeTemporaryDirectory("destack-tree-"));
+    onTestFinished(() => files.remove(repository, { recursive: true }));
+    onTestFinished(() => files.remove(tree, { recursive: true }));
+    await git(repository, "init", "--quiet", "--initial-branch=main");
+    await files.writeTextFile(join(repository, "README.md"), "# Site\n");
+    await git(repository, "add", "--all");
+    await git(repository, "commit", "--quiet", "--message=Add README");
+    const head = await git(repository, "rev-parse", "HEAD");
+    await git(tree, "init", "--quiet");
+    await git(tree, "fetch", "--quiet", repository, head);
+
+    // move the new tree to the commit, then to it again
+    const first = await new Git(host).move(tree, head);
+    const second = await new Git(host).move(tree, head);
+
+    // count a new tree's lockfiles as changed, and check the commit out
+    expect([first, second, await files.readTextFile(join(tree, "README.md"))]).toEqual([
+        true,
+        false,
+        "# Site\n",
+    ]);
+});
+
 test("initialize clone and relocate", async () => {
     // commit one file into a remote and tag it, then commit again
     const scratch = await files.realPath(await files.makeTemporaryDirectory("destack-checkout-"));
