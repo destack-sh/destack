@@ -1,7 +1,7 @@
 import type { DatabaseEnvironment } from "../database/connection.ts";
 import { schema } from "@destack/schema";
 import type { DriverValue } from "../table/column.ts";
-import type { SqliteConnectionClient, SqliteQueryClient } from "../sqlite/client.ts";
+import type { SqliteConnectionClient, SqliteTurn } from "../sqlite/client.ts";
 import { SqliteDatabase } from "../sqlite/database.ts";
 import { type Channel, DELIVERED } from "../channel/channel.ts";
 import { LOG_TOPIC } from "../log/schema.ts";
@@ -38,7 +38,7 @@ const ObjectRows = schema.object({
 const COMMIT_RETRY_MILLISECONDS = 1000;
 
 /** Reads of a database another Durable Object stores, one request per statement. */
-export class DurableObjectReader implements SqliteConnectionClient {
+export class DurableObjectReader implements SqliteConnectionClient, SqliteTurn {
     /** The limits Durable Object storage sets on one statement. */
     readonly limits = DURABLE_OBJECT_LIMITS;
     /** The object that stores the database. */
@@ -207,11 +207,14 @@ export class DurableObjectReader implements SqliteConnectionClient {
         return Promise.reject(DurableObjectReader.#refusal());
     }
 
-    /** Refuse a transaction, which reads across requests cannot span. */
-    transactionAsync<Value>(_operation: (client: SqliteQueryClient) => Promise<Value>) {
-        const refuse = () => Promise.reject<Value>(DurableObjectReader.#refusal());
+    /** Run work at once, as each read is its own request. */
+    turn<Value>(work: (turn: SqliteTurn) => Promise<Value>): Promise<Value> {
+        return work(this);
+    }
 
-        return { deferred: refuse, immediate: refuse, exclusive: refuse };
+    /** Refuse a transaction, which reads across requests cannot span. */
+    transact<Value>(): Promise<Value> {
+        return Promise.reject(DurableObjectReader.#refusal());
     }
 
     /** Release nothing: the object stores the database. */

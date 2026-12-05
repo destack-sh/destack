@@ -6,7 +6,7 @@ import { literal, quote } from "../dialect/quote.ts";
 import { DatabaseError } from "../error/error.ts";
 import type { PostgresPool } from "../postgres/pool.ts";
 import type { DriverValue } from "../table/column.ts";
-import type { SqliteConnectionClient, SqliteQueryClient } from "../sqlite/client.ts";
+import type { SqliteConnectionClient, SqliteQueryClient, SqliteTurn } from "../sqlite/client.ts";
 
 /** PostgreSQL's limits: 65,535 values its wire protocol counts in 16 bits, 1,664 target columns. */
 const POSTGRES_LIMITS: SqlLimits = { variables: 65_535, columns: 1_664 };
@@ -49,6 +49,8 @@ export interface Session {
         operation: (session: Session) => Promise<Value>,
         options: SessionTransaction,
     ) => Promise<Value>;
+    /** Run work in the connection's turn, with a session whose statements run at once. */
+    readonly turn: <Value>(work: (session: Session) => Promise<Value>) => Promise<Value>;
 }
 
 /** Statements over a SQLite connection client, or one of its transactions at a savepoint depth. */
@@ -59,25 +61,26 @@ export class SqliteSession implements Session {
     readonly limits: SqlLimits;
     /** The client running statements. */
     readonly client: SqliteQueryClient;
-    /** The connection that starts transactions, absent inside one. */
-    readonly #connection: SqliteConnectionClient | undefined;
+    /** The connection queuing turns, or the turn starting transactions, absent inside one. */
+    readonly #opener: SqliteConnectionClient | SqliteTurn | undefined;
     /** The savepoint depth inside a transaction. */
     readonly #depth: number;
     /** The scheduler counting each transaction's opening and commit in flight. */
     readonly #scheduler: Scheduler;
 
-    /** Run statements on a connection, or in a transaction at a depth, counted on a scheduler. */
+    /** Run statements on a connection, in its turn, or in a transaction at a depth. */
     constructor(
-        client: SqliteConnectionClient | SqliteQueryClient,
+        client: SqliteConnectionClient | SqliteTurn | SqliteQueryClient,
         scheduler: Scheduler,
         depth?: number,
     ) {
         // keep the engine's statement limits
         this.limits = client.limits;
 
-        // keep the client, the connection starting transactions outside one, the depth and the scheduler
+        // keep the client, the connection or turn outside a transaction, the depth and the scheduler
         this.client = client;
-        this.#connection = depth === undefined && "transactionAsync" in client ? client : undefined;
+        const isOpener = depth === undefined && ("turn" in client || "transact" in client);
+        this.#opener = isOpener ? client : undefined;
         this.#depth = depth ?? 0;
         this.#scheduler = scheduler;
     }
@@ -114,23 +117,36 @@ export class SqliteSession implements Session {
     ): Promise<Value> {
         // nest inside an open transaction
         const scheduler = this.#scheduler;
-        const connection = this.#connection;
-        if (connection === undefined) {
+        const opener = this.#opener;
+        if (opener === undefined) {
             return transact(scheduler, operation, (body) =>
                 this.client.nest(this.#depth, (client) =>
                     body(new SqliteSession(client, scheduler, this.#depth + 1)),
                 ),
             );
         }
+        // start a transaction in the turn
+        else if ("transact" in opener) {
+            const locking = options.isReadOnly ? "deferred" : "immediate";
 
-        // start a transaction on the connection
-        return transact(scheduler, operation, (body) => {
-            const transaction = connection.transactionAsync((client) =>
-                body(new SqliteSession(client, scheduler, 0)),
+            return transact(scheduler, operation, (body) =>
+                opener.transact(locking, (client) => body(new SqliteSession(client, scheduler, 0))),
             );
+        }
+        // take the connection's turn first
+        else {
+            return this.turn((session) => session.transaction(operation, options));
+        }
+    }
 
-            return options.isReadOnly ? transaction.deferred() : transaction.immediate();
-        });
+    /** Run work in the connection's turn, or at once within it or a transaction. */
+    turn<Value>(work: (session: Session) => Promise<Value>): Promise<Value> {
+        const opener = this.#opener;
+        const scheduler = this.#scheduler;
+
+        return opener !== undefined && !("transact" in opener)
+            ? opener.turn((turn) => work(new SqliteSession(turn, scheduler)))
+            : work(this);
     }
 }
 
@@ -259,6 +275,11 @@ export class PostgresSession implements Session {
         ).finally(() => {
             this.#isNesting = false;
         });
+    }
+
+    /** Run work at once, as each statement takes a pooled connection itself. */
+    turn<Value>(work: (session: Session) => Promise<Value>): Promise<Value> {
+        return work(this);
     }
 
     /** Run one statement, in the open transaction or on its own in one round trip. */

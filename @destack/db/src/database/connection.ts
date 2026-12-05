@@ -326,7 +326,7 @@ export class DatabaseConnection<
             isRead: false,
             operation: "SCRIPT",
         };
-        await this.driver.commit(() => this.driver.session.exec(script), every, every, statement);
+        await this.driver.commit((session) => session.exec(script), every, every, statement);
     }
 
     /** Run SQL and parse each row by a schema. */
@@ -643,8 +643,8 @@ export class DatabaseConnection<
         const scripted = this.driver.transaction?.scripted ?? new Set<string>();
         let attempt: TransactionIdentity | undefined;
         let sequence: number | undefined;
-        const execute = () =>
-            this.driver.session.transaction(
+        const execute = (connection: Session) =>
+            connection.transaction(
                 async (session) => {
                     // defer constraints to the commit when asked, sent ahead of the work
                     const deferring =
@@ -703,7 +703,7 @@ export class DatabaseConnection<
         const enclosing = this.driver.transaction;
         if (enclosing !== undefined) {
             try {
-                return await enclosing.run(execute, "report");
+                return await enclosing.run(() => execute(this.driver.session), "report");
             } catch (error) {
                 throw classifyError(error, this.state.declared);
             }

@@ -226,14 +226,19 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
 
     /** Run work in a storage transaction behind the queue, closing it once the work settles. */
     transaction<Value>(work: (transaction: StorageTransaction) => Promise<Value>): Promise<Value> {
-        return this.queue.run(async () => {
-            const transaction = new StorageTransaction();
-            try {
-                return await this.storage.transaction(() => work(transaction));
-            } finally {
-                transaction.close();
-            }
-        }, this.environment);
+        return this.queue.run(() => this.transact(work), this.environment);
+    }
+
+    /** Run work in a storage transaction in the current turn, closing it once the work settles. */
+    async transact<Value>(
+        work: (transaction: StorageTransaction) => Promise<Value>,
+    ): Promise<Value> {
+        const transaction = new StorageTransaction();
+        try {
+            return await this.storage.transaction(() => work(transaction));
+        } finally {
+            transaction.close();
+        }
     }
 
     /** Open a database of the storage whose statements run in a mode. */
