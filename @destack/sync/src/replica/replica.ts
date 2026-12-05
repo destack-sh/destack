@@ -193,8 +193,8 @@ export class Replica {
         this.reads = reads;
     }
 
-    /** Decide whether the replica holds a scope's rows: its own scope, or one it reads. */
-    holds(scope: string): boolean {
+    /** Decide whether the replica contains a scope's rows: its own scope, or one it reads. */
+    contains(scope: string): boolean {
         return scope === this.scope || this.reads.includes(scope);
     }
 
