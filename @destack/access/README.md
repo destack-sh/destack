@@ -334,6 +334,8 @@ Permissions use five standard verbs, and a type adds its own verb only where its
 `list` follows `read` unless the policy declares it.
 
 ```ts
+import { resource, through } from "@destack/access";
+
 const policy = {
     permissions: {
         read: resource({ visibility: { in: ["public", "unlisted"] } }),
@@ -343,6 +345,9 @@ const policy = {
 };
 ```
 
+Each verb guards these calls.
+A caller whose grants do not give `list` on a type cannot list or follow it.
+
 | Permission | Allows                          | Such as                         |
 | ---------- | ------------------------------- | ------------------------------- |
 | `read`     | reading one object              | `method.get("read")`            |
@@ -351,8 +356,6 @@ const policy = {
 | `delete`   | deleting objects                | `method.delete("delete")`       |
 | `manage`   | changing who has access         | sharing, roles                  |
 | own verb   | a call with a policy of its own | `publish`, `approve`, `consume` |
-
-A caller whose grants do not give `list` on a type gets `PERMISSION_DENIED`.
 
 ## Comparison
 
