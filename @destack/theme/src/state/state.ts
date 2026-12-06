@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, stroke, swatch, text, weight } from "../token/tokens.stylex.ts";
+import { color, motion, stroke, swatch, text, weight } from "../token/tokens.stylex.ts";
 
 /** The least a finger is sure to hit, as WCAG's target size asks for. */
 const TOUCH = "1.5rem";
@@ -81,6 +81,9 @@ export const state = style.create({
             ":is([data-menu-open])": color.hover,
             ":hover": { default: null, [media.hover]: color.hover },
         },
+        transitionProperty: "background-color, color, border-color",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
     },
     /** A control among many whose frame high contrast leaves out, such as a day or a row. */
     unframed: {

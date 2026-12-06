@@ -7,6 +7,9 @@ const HIDDEN_SCALE = "scale(0.96)";
 /** The fade an overlay keeps when reduced motion drops its movement, after Emil Kowalski. */
 const REDUCED_FADE = "150ms";
 
+/** How far a panel slides in from its edge as it opens, a hint of where it came from. */
+const PANEL_OFFSET = "0.5rem";
+
 /** The properties an overlay moves through, in the order of each preset's durations. */
 const PROPERTIES = "opacity, transform, display, overlay";
 
@@ -137,6 +140,29 @@ export const transition = style.create({
         transitionProperty: "opacity, transform, translate, display, overlay",
         transitionDuration: `${DRAWER_FADE}, ${motion.durationLong}, ${motion.durationLong}, ${DRAWER_FADE}, ${DRAWER_FADE}`,
         transitionTimingFunction: DRAWER_EASING,
+    },
+    /** A panel opening beside the content, such as a peek, fading as it slides in from its edge. */
+    panel: {
+        opacity: { default: 1, "@starting-style": 0 },
+        translate: {
+            default: "0",
+            "@starting-style": { default: `${PANEL_OFFSET} 0`, ":dir(rtl)": `-${PANEL_OFFSET} 0` },
+        },
+        transitionProperty: "opacity, translate",
+        transitionDuration: `${MEDIUM_FADE}, ${motion.durationMedium}`,
+        transitionTimingFunction: motion.easingEmphasised,
+    },
+    /** A surface taking or losing the hover layer, such as a row, a tab or a button. */
+    hover: {
+        transitionProperty: "background-color, color, border-color",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
+    },
+    /** A control showing as its row or header is pointed at, such as a row's actions. */
+    reveal: {
+        transitionProperty: "opacity",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
     },
     /** An overlay that never moves, such as a command palette. */
     instant: {
