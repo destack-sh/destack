@@ -22,10 +22,10 @@ const CONTEXT: ViewContext = {
     catalogs: [],
 };
 
-/** Read the reason and the page state of reading a scope, or the scope itself. */
-function read(context: ViewContext, name: "space" | "home"): unknown {
+/** Read the reason and the page state of reading a scope or the person, or what it reads. */
+function read(context: ViewContext, name: "space" | "home" | "person"): unknown {
     try {
-        return ViewContext.scope(context, name);
+        return name === "person" ? ViewContext.person(context) : ViewContext.scope(context, name);
     } catch (error) {
         return [ViewError.is(error) ? error.reason : error, ViewState.of(Failure.of(error))];
     }
@@ -35,9 +35,17 @@ test("ask a visitor to sign in for a person's scope", () => {
     // read the space and the home for Ada, then for an anonymous visitor
     const visitor = { ...CONTEXT, user: ANONYMOUS };
 
-    expect([read(CONTEXT, "space"), read(CONTEXT, "home"), read(visitor, "home")]).toEqual([
+    expect([
+        read(CONTEXT, "space"),
+        read(CONTEXT, "person"),
+        read(CONTEXT, "home"),
+        read(visitor, "home"),
+        read(visitor, "person"),
+    ]).toEqual([
         CONTEXT.space,
+        CONTEXT.user.id,
         ["SCOPE_BLOCKED", "failed"],
+        ["SCOPE_UNAUTHENTICATED", "unauthorized"],
         ["SCOPE_UNAUTHENTICATED", "unauthorized"],
     ]);
 });

@@ -108,14 +108,10 @@ export const PREVIEW_ADDRESS = "@example";
 export const ViewContext = Object.assign(viewContext, {
     /** Read one of a context's scopes, asking a visitor to sign in for a person's own. */
     scope(context: ViewContext, name: ContextScope): string {
-        // require a scope the host opens, which a visitor's page has only for its space
+        // require a scope the host opens, asking a visitor to sign in first
         const found = context[name];
-        if (found === undefined && !principal.user.is(context.user)) {
-            throw ViewError.of(
-                "SCOPE_UNAUTHENTICATED",
-                `authentication required: a visitor opens no '${name}'`,
-            );
-        } else if (found === undefined) {
+        if (found === undefined) {
+            ViewContext.person(context);
             throw ViewError.of(
                 "SCOPE_BLOCKED",
                 `cannot open '${name}': the host does not open it for this view`,
@@ -123,6 +119,19 @@ export const ViewContext = Object.assign(viewContext, {
         }
 
         return found;
+    },
+
+    /** Read the person a view runs for, asking a visitor to sign in. */
+    person(context: ViewContext): string {
+        // require a person, as a visitor keeps no scope of their own
+        if (!principal.user.is(context.user)) {
+            throw ViewError.of(
+                "SCOPE_UNAUTHENTICATED",
+                "authentication required: a visitor opens no person's scope",
+            );
+        }
+
+        return context.user.id;
     },
 
     /** Write the document mounting a view. */

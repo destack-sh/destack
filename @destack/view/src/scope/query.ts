@@ -230,7 +230,7 @@ export function scopeOf(view: ViewContext, object: ObjectType, options: ScopeOpt
     if (!object.livesInType(space) && object.livesInType(account)) {
         return ViewContext.scope(view, "account");
     } else if (!object.livesInType(space) && object.livesInType(user)) {
-        return view.user.id;
+        return ViewContext.person(view);
     } else {
         return ViewContext.scope(view, "space");
     }
