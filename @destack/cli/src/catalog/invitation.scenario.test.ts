@@ -48,3 +48,25 @@ test("share a space", async () => {
         switched: [1, `Switched  to space '${terminal.address("desk")}'\n`],
     });
 });
+
+test("list an invitation right after signing in", async () => {
+    // share the owner's desk with an email nobody signed in with yet
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" });
+    const { device } = terminal;
+    await terminal.space("desk");
+    await device.set(currentLogin, terminal.login.id);
+    const words = ["--space", "desk", "share", OTHER_EMAIL, "--role", "editor", "--json"];
+    const invitation = Invited.parse(JSON.parse((await terminal.printed(words)).output));
+
+    // sign the person in, then list their invitations at once
+    const other = await terminal.computer.signIn(OTHER_EMAIL);
+    await device.set(currentLogin, other.id);
+    await device.set(currentSpace, Account.home(Account.personal(other.subject.id)));
+    const pending = await terminal.printed(["invited", "--json"]);
+    expect(
+        schema
+            .array(Invited)
+            .parse(JSON.parse(pending.output))
+            .map((each) => each.id),
+    ).toEqual([invitation.id]);
+});

@@ -1,4 +1,4 @@
-import { PUBLISHER } from "@destack/machine/computer/test";
+import { PUBLISHER, TestComputer } from "@destack/machine/computer/test";
 import { join } from "node:path";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
@@ -24,6 +24,9 @@ async function git(directory: string, ...command: readonly string[]): Promise<st
 
     return output.trim();
 }
+
+// build the home world the tests copy before they run
+TestComputer.prepare({ organizations: [PUBLISHER], published: ["starter"] });
 
 test("make a package from a template", async () => {
     // open the owner's home, the template published by their example organization

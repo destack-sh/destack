@@ -1,4 +1,4 @@
-import { FIXTURE_RELEASE, PUBLISHER } from "@destack/machine/computer/test";
+import { FIXTURE_RELEASE, PUBLISHER, TestComputer } from "@destack/machine/computer/test";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { jsonLines, TerminalFixture } from "../test/terminal.ts";
@@ -45,6 +45,9 @@ function identify(printed: { readonly output: string }) {
 
     return [id, name];
 }
+
+// build the home world the tests copy before they run
+TestComputer.prepare(EXAMPLE);
 
 test("install, reinstall and place an app", async () => {
     // open the owner's home, the notebooks published by their example organization

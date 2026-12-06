@@ -116,7 +116,7 @@ test("switch and create spaces", async () => {
             { code: 0, output: whoami(terminal, homeAddress), error: "" },
             { code: 2, output: "", error: "error  --space is invalid: takes a value" },
         ],
-        listed: [0, "", ["home"]],
+        listed: [0, "", ["home", "message", "notification", "observability", "social", "vault"]],
         // set the space switched to as this computer's setting, and list the spaces marking it
         setting: desk,
         spaces: {
