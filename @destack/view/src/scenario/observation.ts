@@ -55,6 +55,10 @@ export const Observation = schema.union([
         markup: schema.object({}),
     }),
     schema.object({
+        /** The markup the server sent for the page's load, which only a real browser reads. */
+        document: schema.object({}),
+    }),
+    schema.object({
         /** A PNG of the viewport as a data URL, which only a real browser takes. */
         screenshot: schema.object({}),
     }),

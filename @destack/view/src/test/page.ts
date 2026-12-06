@@ -6,7 +6,7 @@ import type {
 } from "@destack/environment/simulation";
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
-import { JsonValue, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { inject, type TestContext } from "@destack/test";
 import { Driver } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
@@ -89,6 +89,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     /** The observations it saves to files, by file name: on request, and all as a step fails. */
     static readonly files = {
         "markup.html": { markup: {} },
+        "document.html": { document: {} },
         "screenshot.png": { screenshot: {} },
     };
 
@@ -373,11 +374,16 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
         // wait for the stage, failing at once on an error while it loads
         const load = async () => {
-            await page.goto(`${host.origin}${OriginPath.preview}?${query.toString()}`);
+            const loaded = await page.goto(
+                `${host.origin}${OriginPath.preview}?${query.toString()}`,
+            );
             await page.waitForFunction((exposed) => exposed in globalThis, SCREEN);
+
+            return present(loaded, "the server's answer to the preview page");
         };
+        let loaded: Response;
         try {
-            await Promise.race([load(), failed]);
+            loaded = await Promise.race([load(), failed]);
         } finally {
             page.off("pageerror", onError);
             page.off("response", onResponse);
@@ -398,7 +404,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             Driver.report(scenario, `profile ${path}`, testHost().clock.now());
         }
 
-        return new BrowserScreen(page, "paused", pointer, errors);
+        return new BrowserScreen(page, "paused", pointer, errors, loaded);
     }
 
     /** Open the scenario's view in the space at its universe, its time real. */
@@ -422,9 +428,15 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             ...view,
             path: "/",
         });
-        await page.goto(`${host.universe}${OpenPath.of(address)}`);
+        const loaded = await page.goto(`${host.universe}${OpenPath.of(address)}`);
         await page.waitForFunction((exposed) => exposed in globalThis, SCREEN);
 
-        return new BrowserScreen(page, "real", pointer, errors);
+        return new BrowserScreen(
+            page,
+            "real",
+            pointer,
+            errors,
+            present(loaded, "the server's answer to the view's page"),
+        );
     }
 }

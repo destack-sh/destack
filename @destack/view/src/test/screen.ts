@@ -2,7 +2,7 @@ import { JsonValue, schema } from "@destack/schema";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import type { TestContext } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import type { Page } from "playwright";
+import type { Page, Response } from "playwright";
 import { REACH_INTERVAL, SCREEN } from "../preview/screen.ts";
 import type { Locator, Observation, Step } from "../scenario/index.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
@@ -55,16 +55,25 @@ export class BrowserScreen {
     readonly #pointer: BrowserPointer;
     /** The errors the page threw or logged since it opened. */
     readonly #errors: string[];
+    /** The server's answer to the page's load. */
+    readonly #load: Response;
     /** Where the pointer is. */
     #point: ViewportPoint = { x: 0, y: 0 };
 
-    /** Create the screen of a page, its pointer and the errors it collects. */
-    constructor(page: Page, time: ScreenTime, pointer: BrowserPointer, errors: string[]) {
-        // keep the page, how its time passes, the pointer and the errors
+    /** Create the screen of a loaded page, its pointer and the errors it collects. */
+    constructor(
+        page: Page,
+        time: ScreenTime,
+        pointer: BrowserPointer,
+        errors: string[],
+        load: Response,
+    ) {
+        // set the page, how its time passes, the pointer, the errors and the load's answer
         this.page = page;
         this.#time = time;
         this.#pointer = pointer;
         this.#errors = errors;
+        this.#load = load;
     }
 
     /** Collect the errors a page throws or logs, printing its other log at the run's level. */
@@ -188,10 +197,14 @@ export class BrowserScreen {
         this.requireClean();
     }
 
-    /** Read one observation: a screenshot of the viewport, else what the page's screen reads. */
+    /** Read one observation: the served document, a screenshot, or what the screen reads. */
     async observe(observation: Observation): Promise<JsonValue> {
-        // take a screenshot of the viewport, else read the page's screen
-        if ("screenshot" in observation) {
+        // read the markup the server sent for the load
+        if ("document" in observation) {
+            return await this.#load.text();
+        }
+        // take a screenshot of the viewport
+        else if ("screenshot" in observation) {
             const png = await this.page.screenshot({ animations: "disabled", caret: "initial" });
 
             return `data:image/png;base64,${png.toBase64()}`;
