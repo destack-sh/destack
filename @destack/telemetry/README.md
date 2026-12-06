@@ -260,7 +260,7 @@ Each log record has one of four levels.
 | Level   | Meaning                                               | Such as                                                      |
 | ------- | ----------------------------------------------------- | ------------------------------------------------------------ |
 | `ERROR` | a failure someone acts on, captured once by its owner | an unexpected throw, a key that keeps failing, a lost export |
-| `WARN`  | a degraded state that recovers on its own             | `destack.replica.silent`, `destack.replica.refused`          |
+| `WARN`  | a degraded state that recovers on its own             | `destack.replica.silenced`, `destack.replica.refused`        |
 | `INFO`  | a lifecycle phase or change, once each                | `destack.space.serve`, `destack.database.migrated`           |
 | `DEBUG` | detail per request or per iteration, off by default   | a page sent, a statement run                                 |
 

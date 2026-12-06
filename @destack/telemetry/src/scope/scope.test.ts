@@ -299,7 +299,7 @@ test("record visits and actions", async () => {
         scope.visit("/notes/:id", { path: "/notes/1", title: "Groceries" });
         scope.track("note.shared", { audience: "space" });
         try {
-            scope.log.info("destack.visit");
+            scope.log.info("destack.view.visited");
         } catch (error) {
             refused = error instanceof Error ? error.message : error;
         }
@@ -312,16 +312,16 @@ test("record visits and actions", async () => {
     expect({ records, refused }).toEqual({
         records: [
             [
-                "destack.visit",
+                "destack.view.visited",
                 {
                     "url.template": "/notes/:id",
                     "url.path": "/notes/1",
                     "destack.title": "Groceries",
                 },
             ],
-            ["destack.action", { audience: "space", "destack.action.name": "note.shared" }],
+            ["destack.action.taken", { audience: "space", "destack.action.name": "note.shared" }],
         ],
-        refused: "log record names start with 'example.': 'destack.visit'",
+        refused: "log record names start with 'example.': 'destack.view.visited'",
     });
 });
 

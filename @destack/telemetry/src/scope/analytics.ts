@@ -1,8 +1,8 @@
 /** The event name of a log record recording a view a person opened. */
-export const VISIT_EVENT = "destack.visit";
+export const VISIT_EVENT = "destack.view.visited";
 
 /** The event name of a log record recording an action a person took. */
-export const ACTION_EVENT = "destack.action";
+export const ACTION_EVENT = "destack.action.taken";
 
 /** The attributes of visit and action records, by what they carry. */
 export const ANALYTICS_ATTRIBUTES = {
