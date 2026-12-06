@@ -1,3 +1,5 @@
+import { TelemetryScope } from "@destack/telemetry";
+import type {} from "@destack/package/import-meta";
 import { testHost } from "@destack/test/host";
 import { NpmMirror } from "./npm.ts";
 import { bucket, installation, Instance } from "@destack/installation/object";
@@ -789,19 +791,29 @@ export class TestComputer implements AsyncDisposable {
         options: Omit<TestComputerOptions, "region" | "directory" | "keychains">,
         defer: Defer = onTestFinished,
     ): Promise<TestComputer> {
-        // clone the state into a new path, and start the computer over the clone
-        const { files } = world.simulation.environment(FILES_NODE);
-        const directory = join(await TestComputer.#directory(files, defer), "state");
-        await files.copy(image.directory, directory);
-        const computer = await TestComputer.open(
-            { ...options, world, region: REGION, directory, keychains: image.keychains },
-            defer,
+        // measure the restore on the host, beside the world's own spans
+        const scope = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+
+        return await scope.span(
+            "destack.test.computer.restore",
+            {},
+            async () => {
+                // clone the state into a new path, and start the computer over the clone
+                const { files } = world.simulation.environment(FILES_NODE);
+                const directory = join(await TestComputer.#directory(files, defer), "state");
+                await files.copy(image.directory, directory);
+                const computer = await TestComputer.open(
+                    { ...options, world, region: REGION, directory, keychains: image.keychains },
+                    defer,
+                );
+
+                // wait until it serves the owner's home
+                await computer.ready(world.owner.home);
+
+                return computer;
+            },
+            { level: "info" },
         );
-
-        // wait until it serves the owner's home
-        await computer.ready(world.owner.home);
-
-        return computer;
     }
 
     /** Clone the computer's state below a directory, beside its keychains' secrets. */
