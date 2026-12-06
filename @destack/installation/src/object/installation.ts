@@ -26,7 +26,6 @@ import {
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import {
     changeRequest,
-    Condition,
     controlled,
     defineObject,
     field,
@@ -40,6 +39,7 @@ import {
     presentable,
     Report,
     shareable,
+    Standing,
     SYNCED,
     type ObjectOf,
     type Resource,
@@ -308,7 +308,7 @@ export const installation = defineObject(
             input: schema.object({ capability: DeclarationName }),
         }),
 
-        /** Read the resources it manages, owns or binds, with their status, in name order. */
+        /** Read the resources it manages, owns or binds, with what keeps each from current. */
         resources: method.query({
             title: t.context("action")`Resources`,
             permission: "read",
@@ -320,10 +320,8 @@ export const installation = defineObject(
                     id: schema.string().min(1),
                     /** The resource's name. */
                     name: schema.string().min(1),
-                    /** The resource's desired generation. */
-                    generation: schema.number().int().min(0),
-                    /** The resource's conditions, by name. */
-                    conditions: schema.record(schema.string(), Condition),
+                    /** The condition keeping it from current, null once current. */
+                    cause: Standing.nullable(),
                 }),
             ),
         }),

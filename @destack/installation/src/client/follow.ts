@@ -62,10 +62,10 @@ export class InstallationFollow {
     readonly #replica: Pick<ObjectReplica, "$collection">;
     /** The stack package's client in the space, which plans the installation. */
     readonly #stack: StackClient;
-    /** The object types of the resources the installation manages, owns or binds. */
+    /** The resource types whose changes in the space wake the follow. */
     readonly #resources: readonly ObjectType[];
 
-    /** Follow an installation of a space through a replica, reading the resources of some types. */
+    /** Follow an installation of a space through a replica, waking at its resource types. */
     constructor(
         id: Identifier<"installation">,
         spaceId: Identifier<"space">,
@@ -113,10 +113,7 @@ export class InstallationFollow {
 
             // read the resources it manages, owns or binds, refusing more than a follow reads
             const found = await this.#stack.installation.resources({ scope: spaceId, id });
-            const resources = found.map((row) => ({
-                name: row.name,
-                cause: this.#type(row.type).cause(row),
-            }));
+            const resources = found.map(({ name, cause }) => ({ name, cause }));
             if (resources.length > FOLLOW_RESOURCES) {
                 throw InstallationError.of(
                     "RESOURCES_INVALID",
@@ -182,20 +179,6 @@ export class InstallationFollow {
             "REPLICA_BLOCKED",
             `cannot follow '${this.id}': the replica closed before it was served`,
         );
-    }
-
-    /** Find a resource type the follow reads by name, refusing one it does not read. */
-    #type(name: string): ObjectType {
-        // find the type, refusing one outside the follow's types
-        const found = this.#resources.find((type) => type.name === name);
-        if (found === undefined) {
-            throw InstallationError.of(
-                "RESOURCES_INVALID",
-                `installation '${this.id}' is invalid: has a resource of type '${name}', which the follow does not read`,
-            );
-        }
-
-        return found;
     }
 
     /** Refuse a follow its signal stopped, describing where the installation stood. */
