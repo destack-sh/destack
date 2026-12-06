@@ -441,6 +441,39 @@ test("record the change a commit lost its reads to", async () => {
     }).toEqual({ table: "commit_task", key: ["a"], operation: "update" });
 });
 
+test("commit over changed reads once the transaction ignores them", async () => {
+    const { database } = await open();
+
+    // read a task in two transactions, then change it, as another commit does
+    const ignoring = await Transaction.open(database);
+    const checking = await Transaction.open(database);
+    for (const transaction of [ignoring, checking]) {
+        await transaction.read(task).findFirst({ where: { id: "a" } });
+        await transaction.write({
+            table: task,
+            before: null,
+            after: { id: transaction === ignoring ? "y" : "z", scope: "inbox", priority: 0 },
+        });
+    }
+    await database.transaction((transaction) =>
+        transaction.update(task).set({ priority: 7 }).where(eq(task.id, "a")).execute(),
+    );
+
+    // commit the one ignoring its reads, and refuse the one checking them
+    ignoring.ignoreReads();
+    expect({
+        ignoring: await refusal(ignoring.commit()),
+        checking: await refusal(checking.commit()),
+    }).toEqual({
+        ignoring: "done",
+        checking: [
+            "CONFLICT",
+            "UPDATE_CONFLICT",
+            "cannot commit the transaction: another commit changed what it read in 'commit_task'",
+        ],
+    });
+});
+
 test("read and count own writes", async () => {
     const { database } = await open();
 

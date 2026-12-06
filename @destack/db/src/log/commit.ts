@@ -610,6 +610,8 @@ export class Transaction {
     #derived = 0;
     /** The committed rows the transaction read by key, each read once and checked at commit. */
     readonly #committed = new Map<string, Row | null>();
+    /** Whether the commit checks the reads, false once its writes stand apart from them. */
+    #isReadChecked = true;
 
     /** Start a transaction at a position, or one that only reads at null. */
     constructor(database: DatabaseConnection, base: LogPosition | null) {
@@ -1041,6 +1043,11 @@ export class Transaction {
         this.#records.push(key === undefined ? { write } : { write, key });
     }
 
+    /** Commit without checking the reads: for writes that stand at the base whatever changed since. */
+    ignoreReads(): void {
+        this.#isReadChecked = false;
+    }
+
     /** Enlist a participant in the commit, the first one of a key alone. */
     enlist(key: string, participant: Participant): void {
         if (!this.#participants.has(key)) {
@@ -1125,7 +1132,8 @@ export class Transaction {
         );
 
         // write every record and batch with the changes
-        await this.changes.commit(this.database, this.base, this.reads, async (transaction) => {
+        const reads = this.#isReadChecked ? this.reads : new ReadSet();
+        await this.changes.commit(this.database, this.base, reads, async (transaction) => {
             await Promise.all([
                 ...records.map((record) => record.write(transaction)),
                 ...[...batches].map(([writer, items]) => writer(items, transaction)),
