@@ -306,23 +306,23 @@ export class ChangeSet {
         return rows;
     }
 
-    /** Apply the records and the changes in one transaction. */
+    /** Apply the changes, then the records once the reads still stand, in one transaction. */
     async commit(
         database: DatabaseConnection,
         base: LogPosition,
         reads: ReadSet,
         records: (transaction: DatabaseConnection) => Promise<void>,
     ): Promise<void> {
-        // validate reads under the lock and check references after the writes
+        // validate reads under the lock before the records, and check references after the writes
         let position: LogPosition | undefined;
         try {
             await database.transaction(
                 async (transaction) => {
-                    // take the commit lock, read the position and send the writes in one round trip
+                    // take the commit lock, read the position and send the changes in one round trip
                     const locked = transaction.log.serialize();
                     const reading =
                         reads.tables.length === 0 ? undefined : transaction.log.position();
-                    const writing = Promise.all([records(transaction), this.apply(transaction)]);
+                    const writing = this.apply(transaction);
                     const settled = await Promise.allSettled([locked, reading, writing]);
                     const [, read, written] = settled;
                     position = read.status === "fulfilled" ? read.value : undefined;
@@ -337,6 +337,9 @@ export class ChangeSet {
                     if (failed !== undefined) {
                         throw failed.reason;
                     }
+
+                    // write the records, such as migrations, only once the reads stand
+                    await records(transaction);
                 },
                 { constraints: "deferred", isolationLevel: "read committed" },
             );
@@ -601,6 +604,8 @@ export class Transaction {
     #derived = 0;
     /** The committed rows the transaction read by key, each read once and checked at commit. */
     readonly #committed = new Map<string, Row | null>();
+    /** Whether the commit checks the reads, false once its writes stand apart from them. */
+    #isReadChecked = true;
 
     /** Start a transaction at a position, or one that only reads at null. */
     constructor(database: DatabaseConnection, base: LogPosition | null) {
@@ -1032,6 +1037,11 @@ export class Transaction {
         this.#records.push(key === undefined ? { write } : { write, key });
     }
 
+    /** Commit without checking the reads, for writes that stand whatever changed since the base. */
+    ignoreReads(): void {
+        this.#isReadChecked = false;
+    }
+
     /** Enlist a participant in the commit, the first one of a key alone. */
     enlist(key: string, participant: Participant): void {
         if (!this.#participants.has(key)) {
@@ -1116,7 +1126,8 @@ export class Transaction {
         );
 
         // write every record and batch with the changes
-        await this.changes.commit(this.database, this.base, this.reads, async (transaction) => {
+        const reads = this.#isReadChecked ? this.reads : new ReadSet();
+        await this.changes.commit(this.database, this.base, reads, async (transaction) => {
             await Promise.all([
                 ...records.map((record) => record.write(transaction)),
                 ...[...batches].map(([writer, items]) => writer(items, transaction)),

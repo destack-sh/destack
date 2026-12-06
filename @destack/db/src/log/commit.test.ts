@@ -376,6 +376,74 @@ test("refuse raced reads", async () => {
     ]);
 });
 
+test("write no records once a commit loses its reads", async () => {
+    const { database, base } = await open();
+
+    // read a task, then change it after the base, as another commit does
+    const reads = new ReadSet();
+    await database.log
+        .at(base)
+        .recording(reads)
+        .read(task)
+        .findFirst({ where: { id: "a" } });
+    await database.transaction((transaction) =>
+        transaction.update(task).set({ priority: 7 }).where(eq(task.id, "a")).execute(),
+    );
+
+    // commit a change with a record counting its writes, as a migration at the commit does
+    let written = 0;
+    const changes = new ChangeSet();
+    changes.write({ table: task, before: null, after: { id: "z", scope: "inbox", priority: 0 } });
+    const refused = await refusal(
+        changes.commit(database, base, reads, async () => {
+            written += 1;
+        }),
+    );
+
+    // refuse the lost race before the record runs
+    expect({ refused, written }).toEqual({
+        refused: [
+            "CONFLICT",
+            "UPDATE_CONFLICT",
+            "cannot commit the transaction: another commit changed what it read in 'commit_task'",
+        ],
+        written: 0,
+    });
+});
+
+test("commit over changed reads once the transaction ignores them", async () => {
+    const { database } = await open();
+
+    // read a task in two transactions, then change it, as another commit does
+    const ignoring = await Transaction.open(database);
+    const checking = await Transaction.open(database);
+    for (const transaction of [ignoring, checking]) {
+        await transaction.read(task).findFirst({ where: { id: "a" } });
+        await transaction.write({
+            table: task,
+            before: null,
+            after: { id: transaction === ignoring ? "y" : "z", scope: "inbox", priority: 0 },
+        });
+    }
+    await database.transaction((transaction) =>
+        transaction.update(task).set({ priority: 7 }).where(eq(task.id, "a")).execute(),
+    );
+
+    // commit the one ignoring its reads, and refuse the one checking them
+    ignoring.ignoreReads();
+    expect({
+        ignoring: await refusal(ignoring.commit()),
+        checking: await refusal(checking.commit()),
+    }).toEqual({
+        ignoring: "done",
+        checking: [
+            "CONFLICT",
+            "UPDATE_CONFLICT",
+            "cannot commit the transaction: another commit changed what it read in 'commit_task'",
+        ],
+    });
+});
+
 test("read and count own writes", async () => {
     const { database } = await open();
 
