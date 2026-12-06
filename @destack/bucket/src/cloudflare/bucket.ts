@@ -113,11 +113,10 @@ export class R2Bucket implements Bucket {
         // refuse a lock per file, which R2 keeps only as bucket lock rules, and pass the body as R2 takes it
         BucketKey.check(key);
         const { retainUntil, ...written } = options;
-        // TODO #Incomplete: lock locked blob packs through an R2 bucket lock rule on their prefix
         if (retainUntil !== undefined) {
             throw BucketError.of(
                 "OPERATION_UNSUPPORTED",
-                "locking a single file on R2 is not supported: use bucket lock rules",
+                "locking a single file on R2 is not supported: lock by prefix rules",
             );
         }
         const value = body === null ? null : R2Body.write(body);
@@ -154,11 +153,10 @@ export class R2Bucket implements Bucket {
         // refuse a lock per file, then create the upload as one Class A operation
         BucketKey.check(key);
         const { retainUntil, ...created } = options;
-        // TODO #Incomplete: lock locked blob packs through an R2 bucket lock rule on their prefix
         if (retainUntil !== undefined) {
             throw BucketError.of(
                 "OPERATION_UNSUPPORTED",
-                "locking a single file on R2 is not supported: use bucket lock rules",
+                "locking a single file on R2 is not supported: lock by prefix rules",
             );
         }
         this.#operations.classA += 1;

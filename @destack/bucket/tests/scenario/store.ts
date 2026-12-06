@@ -1,4 +1,4 @@
-import type { Random } from "@destack/environment";
+import type { Environment } from "@destack/environment";
 import assert from "node:assert/strict";
 import { Digest } from "@destack/schema";
 import type { Bucket } from "../../src/bucket/index.ts";
@@ -38,19 +38,29 @@ async function joined(chunks: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
 }
 
 /** Store blobs in packs below a prefix, and read, list and delete them. */
-export async function exerciseBlobStorage(bucket: Bucket, random: Random): Promise<void> {
+export async function exerciseBlobStorage(
+    bucket: Bucket,
+    environment: Pick<Environment, "clock" | "random">,
+): Promise<void> {
     // store a short body alone under its digest, and a long one in two parts
-    const store = new BucketBlobStorage(bucket, "bucket-source/", random);
+    const store = new BucketBlobStorage(bucket, "bucket-source/", environment, { kind: "file" });
     const short = new TextEncoder().encode("short body");
     const long = new Uint8Array(PART_BYTES + 1024).map((_, index) => index % 251);
-    const [alone] = await store.write(
+    const {
+        placements: [alone],
+    } = await store.write(
         [{ body: chunked(short), digest: SHORT_DIGEST, size: short.byteLength }],
         null,
     );
-    const [longAlone] = await store.write([{ body: chunked(long) }], null);
+    const {
+        placements: [longAlone],
+    } = await store.write([{ body: chunked(long) }], null);
 
     // store both in one pack of fresh name, the short body first
-    const packed = await store.write([{ body: chunked(short) }, { body: chunked(long) }], null);
+    const { placements: packed } = await store.write(
+        [{ body: chunked(short) }, { body: chunked(long) }],
+        null,
+    );
     const pack = packed[0]?.pack ?? "";
 
     // refuse a body read under another digest, leaving the packs as they were

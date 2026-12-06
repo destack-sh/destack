@@ -2,6 +2,8 @@ import { testSimulation } from "@destack/test/world";
 import { join } from "node:path";
 import { expect, refusal, test } from "@destack/test";
 import { Digest, present } from "@destack/schema";
+import { gathered } from "@destack/db/database";
+import type { BlobPlacement } from "@destack/resource";
 import { LocalBlobStorage } from "./store.ts";
 import { exerciseBlobStorage } from "../../tests/scenario/store.ts";
 import { runR2 } from "../../tests/cloudflare/local.ts";
@@ -21,7 +23,9 @@ async function* bytesOf(content: string): AsyncIterable<Uint8Array> {
 
 /** Store some bytes as one blob, answering its digest. */
 async function written(store: LocalBlobStorage, body: AsyncIterable<Uint8Array>): Promise<Digest> {
-    const [placement] = await store.write([{ body }], null);
+    const {
+        placements: [placement],
+    } = await store.write([{ body }], null);
 
     return present(placement, "the written blob's placement").digest;
 }
@@ -124,14 +128,14 @@ test("pack a write's bodies", async () => {
     const store = await LocalBlobStorage.open(join(directory, "blobs"), world, {
         synchronous: "full",
     });
-    const packed = await store.write(
+    const { placements: packed } = await store.write(
         [{ body: bytesOf("first") }, { body: bytesOf("second") }],
         null,
     );
     const first = present(packed[0], "the first packed blob");
     const second = present(packed[1], "the second packed blob");
     const alone = present(
-        (await store.write([{ body: bytesOf("alone") }], null))[0],
+        (await store.write([{ body: bytesOf("alone") }], null)).placements[0],
         "the lone blob",
     );
     const placements = [first, second, alone];
@@ -179,7 +183,7 @@ test("store large bodies alone", async () => {
     const directory = await world.files.makeTemporaryDirectory("sized-");
     const store = await LocalBlobStorage.open(directory, world, SYNCED);
     const large = new Uint8Array(1024 * 1024).map((_, index) => index % 251);
-    const around = await store.write(
+    const { placements: around } = await store.write(
         [
             { body: bytesOf("small") },
             {
@@ -192,7 +196,7 @@ test("store large bodies alone", async () => {
         ],
         null,
     );
-    const together = await store.write(
+    const { placements: together } = await store.write(
         [{ body: bytesOf("first") }, { body: bytesOf("second") }],
         null,
     );
@@ -220,8 +224,49 @@ test("store under prefixes", async () => {
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("store-");
     await using local = await LocalBucket.open(join(directory, "local"), "space-test", world);
-    await exerciseBlobStorage(local, world.random);
+    await exerciseBlobStorage(local, world);
     await runR2("exerciseBlobStorage");
+});
+
+test("lock packs below their class's prefix", async () => {
+    // write a blob leased 395 days, as a flush five days late does, and one leased 20 days
+    await using simulation = testSimulation();
+    const world = simulation.environment("host");
+    const directory = await world.files.makeTemporaryDirectory("bucket-classes-");
+    await using bucket = await LocalBucket.open(join(directory, "local"), "space-test", world);
+    const store = new BucketBlobStorage(bucket, "space-1/blobs/", world, {
+        kind: "prefix",
+        days: [30, 400],
+    });
+    const now = world.clock.now();
+    const day = 86_400_000;
+    const late = await store.write([{ body: bytesOf("late") }], now + 395 * day);
+    const short = await store.write([{ body: bytesOf("short") }], now + 20 * day);
+    const placed = [late, short].map((each) => present(each.placements[0], "a placement"));
+
+    // place each below the shortest class locking past its lease, and refuse a lease past every class
+    const read = async ({ pack, size }: BlobPlacement) =>
+        new TextDecoder().decode(await gathered(store.slice(pack, 0, size)));
+    expect({
+        keys: (await bucket.list()).files.map((file) => file.key),
+        locks: [late.lockedUntil, short.lockedUntil],
+        read: await Promise.all(placed.map(read)),
+        listed: await Array.fromAsync(store.packs()),
+        refused: await refusal(store.write([{ body: bytesOf("long") }], now + 401 * day)),
+    }).toEqual({
+        keys: [
+            `locked/30d/space-1/blobs/${placed[1]?.pack}`,
+            `locked/400d/space-1/blobs/${placed[0]?.pack}`,
+        ],
+        locks: [now + 400 * day, now + 30 * day],
+        read: ["late", "short"],
+        listed: [],
+        refused: [
+            "BAD_REQUEST",
+            "ARGUMENT_INVALID",
+            `lock until '${new Date(now + 401 * day).toISOString()}' is invalid: past every lock class`,
+        ],
+    });
 });
 
 test("lock bucket packs until a moment", async () => {
@@ -230,9 +275,11 @@ test("lock bucket packs until a moment", async () => {
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-locks-");
     await using bucket = await LocalBucket.open(join(directory, "local"), "space-test", world);
-    const store = new BucketBlobStorage(bucket, "bucket-source/", world.random);
+    const store = new BucketBlobStorage(bucket, "bucket-source/", world, { kind: "file" });
     const until = simulation.clock.now() + LOCK_MILLISECONDS;
-    const [locked] = await store.write([{ body: bytesOf("audit") }], until);
+    const {
+        placements: [locked],
+    } = await store.write([{ body: bytesOf("audit") }], until);
     const pack = present(locked, "the locked placement").pack;
 
     // refuse deleting the locked pack before its lock ends, then delete it after

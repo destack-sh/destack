@@ -8,7 +8,13 @@ import {
     FileSystemError,
     type Random,
 } from "@destack/environment";
-import { BlobPack, type BlobBody, type BlobPlacement, type BlobStorage } from "@destack/resource";
+import {
+    BlobPack,
+    type BlobBody,
+    type BlobPlacement,
+    type BlobStorage,
+    type BlobWrite,
+} from "@destack/resource";
 import type {} from "@destack/package/import-meta";
 import { Digest, Uuid } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
@@ -122,10 +128,7 @@ export class LocalBlobStorage implements BlobStorage {
     }
 
     /** Store the bodies in order, a pack per group, syncing the directory once. */
-    async write(
-        bodies: readonly BlobBody[],
-        lockedUntil: number | null,
-    ): Promise<readonly BlobPlacement[]> {
+    async write(bodies: readonly BlobBody[], lockedUntil: number | null): Promise<BlobWrite> {
         // write a pack per group, in order
         const placements: BlobPlacement[] = [];
         for (const pack of BlobPack.groups(bodies)) {
@@ -137,7 +140,7 @@ export class LocalBlobStorage implements BlobStorage {
             await syncDirectory(this.directory, this.#files);
         }
 
-        return placements;
+        return { placements, lockedUntil };
     }
 
     /** Write bodies to a fresh temporary file, then rename it to its key unless stored. */

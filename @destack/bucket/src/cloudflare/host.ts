@@ -105,11 +105,9 @@ export class R2BucketHost extends CatalogueBucketHost {
     /** Close a bucket, then delete its blobs and its catalogue. */
     override async destroy(bucket: Pick<BucketReference, "bucketId">): Promise<void> {
         await this.close(bucket);
-        await new BucketBlobStorage(
-            this.#bucket,
-            this.#key(bucket.bucketId),
-            this.#environment.random,
-        ).clear();
+        await new BucketBlobStorage(this.#bucket, this.#key(bucket.bucketId), this.#environment, {
+            kind: "file",
+        }).clear();
         await this.#catalogues.destroy(bucket.bucketId);
     }
 
@@ -156,7 +154,8 @@ export class R2BucketHost extends CatalogueBucketHost {
         const storage = new BucketBlobStorage(
             this.#bucket,
             this.#key(bucketId),
-            this.#environment.random,
+            this.#environment,
+            { kind: "file" },
         );
         const environment = this.#environment;
         let blobs = new BlobStore({ storage, database, environment });

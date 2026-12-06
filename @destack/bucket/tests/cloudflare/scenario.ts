@@ -38,7 +38,7 @@ export default {
                     await exerciseMultipart(bucket);
                     break;
                 case "/exerciseBlobStorage":
-                    await exerciseBlobStorage(bucket, Environment.system.random);
+                    await exerciseBlobStorage(bucket, Environment.system);
                     break;
                 case "/exerciseOperations":
                     await exerciseOperations(bucket);
