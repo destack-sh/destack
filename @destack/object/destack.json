@@ -37,6 +37,10 @@
             "runtimes": ["browser", "bun", "workerd"],
             "internal": true
         },
+        "./workload/start": {
+            "runtimes": ["bun", "workerd"],
+            "internal": true
+        },
         "./workload": {
             "runtimes": ["bun", "workerd"],
             "internal": true
