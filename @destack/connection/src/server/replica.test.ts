@@ -3,7 +3,7 @@ import { principal } from "@destack/access";
 import { inArray } from "@destack/db";
 import { present, Identifier } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { journal } from "@destack/object";
+import { auditedCalls } from "@destack/object/test";
 import { Credential } from "../credential/credential.ts";
 import {
     authorizationRequest,
@@ -153,12 +153,12 @@ test("authorize through a replica", async () => {
     await complete(space, reference.id, await primary.server.approve(url));
     const leased = await space.bindAndLease(reference, new Request("https://api.test/items"));
 
-    // read the space's connection, the primary's connections and pending authorizations, and the primary's journal of token requests
+    // read the connections, authorizations and token request calls
     const [row] = await space.connections();
-    const entries = await primary.database.select().from(journal);
-    const requested = entries.filter((entry) => entry.method === "integration.requestToken");
+    const calls = await auditedCalls(primary.database);
+    const requested = calls.filter((entry) => entry.method === "integration.requestToken");
 
-    // store the tokens in the space's vault alone, the client secret at the primary alone, and no token in the primary's rows or journal
+    // store each secret in one place only
     expect({
         leased: leased.request.headers.get("authorization"),
         token: primary.server.requests.map((request) => [request.path, request.body["grant_type"]]),
@@ -166,7 +166,7 @@ test("authorize through a replica", async () => {
         primaryVault: await primary.secrets(),
         primaryConnections: await primary.connections(),
         primaryRequests: await primary.database.select().from(authorizationRequest.table),
-        primaryJournal: requested.map((entry) => [entry.call.input, entry.call.execution.outcome]),
+        primaryCalls: requested.map((entry) => [entry.input, entry.execution.outcome]),
     }).toEqual({
         leased: "Bearer access-1",
         token: [["https://auth.test/token", "authorization_code"]],
@@ -183,7 +183,7 @@ test("authorize through a replica", async () => {
         primaryVault: [primary.server.clientSecret],
         primaryConnections: [],
         primaryRequests: [],
-        primaryJournal: [[{}, { kind: "success" }]],
+        primaryCalls: [[{}, { kind: "success" }]],
     });
 });
 

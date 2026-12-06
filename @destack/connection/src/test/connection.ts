@@ -1105,10 +1105,22 @@ export class TestConnection {
             follows: [],
             tables: [...connectionTables, ...integrationTables],
         }).tables) {
-            rows[table[TABLE].name] = await this.database.select().from(table);
+            // read each table's rows or log changes
+            rows[table[TABLE].name] =
+                table[TABLE].storage === "table"
+                    ? await this.database.select().from(table)
+                    : await this.#changes(table);
         }
 
         return rows;
+    }
+
+    /** Read every change of a log-only table. */
+    async #changes(table: Table): Promise<unknown[]> {
+        const { log } = this.database;
+        const { sequence } = await log.position();
+
+        return await log.range({ tables: [table], after: 0 }, sequence);
     }
 
     /** Read the live secret values of the fixture's vault, as their bound consumer. */
