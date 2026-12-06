@@ -20,6 +20,7 @@ import {
     type SubprocessOutput,
     type StandardStream,
     Subprocess,
+    type FailureListener,
 } from "./process.ts";
 
 /** The file descriptor of standard input, as POSIX fixes it. */
@@ -62,6 +63,10 @@ const MICROSECONDS_PER_SECOND = 1_000_000;
 
 /** The process events reporting a failure nothing caught. */
 type FailureEvent = "uncaughtException" | "unhandledRejection";
+
+// NOTE #Architecture: process-wide state, mirroring reportError, which is process-wide
+/** The errors reportError reports in this process, as ErrorEvents a browser dispatches. */
+const REPORTS = new EventTarget();
 
 // NOTE #Architecture: process-wide state, mirroring Bun's plugin registry, which is process-wide
 /** The exports each specifier is defined with in this process, as Bun's plugins answer it. */
@@ -242,12 +247,12 @@ export class BunProcess implements Process {
         }
     }
 
-    /** Call a listener on each failure nothing caught, ending the process once it settles. */
-    onFailure(listener: (error: unknown) => Promise<void> | void): Disposable {
+    /** Tell a listener of each uncaught or reported failure; uncaught ones end the process. */
+    onFailure(listener: FailureListener): Disposable {
         // run the listener, then raise the failure again when no other listener handles it
         const fail = (event: FailureEvent, error: unknown, raise: () => void) => {
             const isFatal = process.listenerCount(event) === 1;
-            void Promise.resolve(listener(error)).finally(() => {
+            void Promise.resolve(listener(error, "uncaught")).finally(() => {
                 if (isFatal) {
                     remove();
                     raise();
@@ -264,14 +269,39 @@ export class BunProcess implements Process {
             );
         const onRejection = (reason: unknown) =>
             fail("unhandledRejection", reason, () => void Promise.reject(reason));
+
+        // hear reported errors as browsers dispatch them, handling each so the process lives on
+        BunProcess.#reportAsBrowsers();
+        const onReport = (event: Event) => {
+            if (event instanceof ErrorEvent) {
+                event.preventDefault();
+                void listener(event.error, "reported");
+            }
+        };
         const remove = () => {
             process.off("uncaughtException", onException);
             process.off("unhandledRejection", onRejection);
+            REPORTS.removeEventListener("error", onReport);
         };
         process.on("uncaughtException", onException);
         process.on("unhandledRejection", onRejection);
+        REPORTS.addEventListener("error", onReport);
 
         return { [Symbol.dispose]: remove };
+    }
+
+    /** Make reportError dispatch an ErrorEvent to the reports, as browsers do on the global. */
+    static #reportAsBrowsers(): void {
+        Reflect.set(globalThis, "reportError", (error: unknown) => {
+            // dispatch the error, writing one no listener handled to standard error, as a console does
+            const message = error instanceof Error ? error.message : String(error);
+            const event = new ErrorEvent("error", { error, message, cancelable: true });
+            if (REPORTS.dispatchEvent(event)) {
+                process.stderr.write(
+                    `${error instanceof Error ? (error.stack ?? message) : message}\n`,
+                );
+            }
+        });
     }
 
     /** Read the CPU time the process used so far, in seconds, by mode. */

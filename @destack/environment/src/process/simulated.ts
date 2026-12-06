@@ -16,6 +16,7 @@ import {
     type SubprocessOutput,
     Subprocess,
     type TerminalSize,
+    type FailureListener,
 } from "./process.ts";
 
 /** The memory a simulated machine has for more work: 8 GB, which admits two warm compilers. */
@@ -83,7 +84,7 @@ export class SimulatedProcess implements Process {
     /** The listeners of each signal. */
     readonly #listeners = new Map<Signal, Set<() => void>>();
     /** The listeners of failures nothing caught. */
-    readonly #failures = new Set<(error: unknown) => Promise<void> | void>();
+    readonly #failures = new Set<FailureListener>();
     /** The runtime, whose host process starts the children and loads the modules. */
     readonly #runtime: Pick<SimulationRuntime, "host" | "which">;
     /** The scheduler each child's long operations count on. */
@@ -193,7 +194,7 @@ export class SimulatedProcess implements Process {
     }
 
     /** Call a listener on each failure the node raises, leaving the host's failures to the host. */
-    onFailure(listener: (error: unknown) => Promise<void> | void): Disposable {
+    onFailure(listener: FailureListener): Disposable {
         this.#failures.add(listener);
 
         return { [Symbol.dispose]: () => this.#failures.delete(listener) };
@@ -201,7 +202,9 @@ export class SimulatedProcess implements Process {
 
     /** Deliver a failure nothing caught to its listeners, settling once they did. */
     async fail(error: unknown): Promise<void> {
-        await Promise.all([...this.#failures].map(async (listener) => await listener(error)));
+        await Promise.all(
+            [...this.#failures].map(async (listener) => await listener(error, "uncaught")),
+        );
     }
 
     /** Read the CPU time the node used, none, as its work runs in the host's process. */

@@ -105,6 +105,12 @@ export interface CommandOptions extends Pick<
     readonly input?: string | Uint8Array;
 }
 
+/** How a failure reached the process: nothing caught it, or code reported it with `reportError`. */
+export type FailureKind = "uncaught" | "reported";
+
+/** A listener on a process's failures, told how each arrived. */
+export type FailureListener = (error: unknown, kind: FailureKind) => Promise<void> | void;
+
 /** The CPU time a process used, in seconds, by mode. */
 export interface ProcessUsage {
     /** The time spent running the process's own code. */
@@ -209,8 +215,8 @@ export interface Process {
     readonly on: (signal: Signal, listener: () => void) => Disposable;
     /** Send a signal to a process by its id, or to a group by its negated id. */
     readonly kill: (id: number, signal?: Signal) => void;
-    /** Call a listener on each failure nothing caught, ending the process once it settles. */
-    readonly onFailure: (listener: (error: unknown) => Promise<void> | void) => Disposable;
+    /** Tell a listener of each uncaught or reported failure; uncaught ones end the process. */
+    readonly onFailure: (listener: FailureListener) => Disposable;
     /** Read the CPU time the process used so far, in seconds, by mode. */
     readonly usage: () => ProcessUsage;
     /** Read the memory the machine has for more work, in bytes, within its container's limit. */
