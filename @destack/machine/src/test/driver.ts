@@ -760,11 +760,13 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
 
                 // type key by key, then wait for the edits to land
                 const typed = step.text.split("").map((character) =>
-                    text.change({
-                        from: text.rope.length,
-                        to: text.rope.length,
-                        insert: character,
-                    }),
+                    text.edit((transaction) =>
+                        transaction.change({
+                            from: transaction.rope.length,
+                            to: transaction.rope.length,
+                            insert: character,
+                        }),
+                    ),
                 );
                 await Promise.all(typed);
             }),
