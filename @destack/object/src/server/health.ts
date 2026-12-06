@@ -11,7 +11,7 @@ import { RetryAfter } from "../error/detail.ts";
 export const STARTING_RETRY_MILLISECONDS = 1000;
 
 /** A health status with the reason it holds. */
-interface HealthState {
+export interface HealthState {
     /** The status. */
     readonly status: HealthStatus;
     /** Why the status holds, such as what a starting server waits for. */
@@ -112,6 +112,11 @@ export class Health {
 
     /** Answer liveness and readiness probes, a refused readiness with its reason. */
     probe(request: Request): Response | undefined {
+        return Health.probe(request, this.#state.value);
+    }
+
+    /** Answer liveness and readiness probes for a state, a refused readiness with its reason. */
+    static probe(request: Request, state: HealthState): Response | undefined {
         // match the probe paths
         const path = new URL(request.url).pathname;
         if (path !== "/livez" && path !== "/readyz") {
@@ -124,15 +129,16 @@ export class Health {
         }
 
         // check liveness or readiness
-        const ready = path === "/livez" ? this.status !== "stopped" : this.status === "up";
-        const body = ready ? "ok\n" : `${this.status}: ${this.reason}\n`;
+        const { status, reason } = state;
+        const ready = path === "/livez" ? status !== "stopped" : status === "up";
+        const body = ready ? "ok\n" : `${status}: ${reason}\n`;
 
         // answer a server still starting with when to ask again, as its refusals do
         const headers = new Headers({
             "content-type": "text/plain; charset=utf-8",
             "cache-control": "no-store",
         });
-        if (!ready && this.status === "starting") {
+        if (!ready && status === "starting") {
             RetryAfter.write(headers, { retryAfter: STARTING_RETRY_MILLISECONDS });
         }
 
