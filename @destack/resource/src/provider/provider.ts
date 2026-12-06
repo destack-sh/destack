@@ -154,11 +154,11 @@ export interface Reconciler<
         record: ResourceRecord<Provisioned>,
         desired: readonly schema.Output<Provisioned["provisioned"]["state"]>[],
     ): Promise<Plan>;
-    /** Apply the plan with the reviewed digest. */
+    /** Apply a plan this reconciler made, refusing a stale plan. */
     apply(
         record: ResourceRecord<Provisioned>,
         desired: readonly schema.Output<Provisioned["provisioned"]["state"]>[],
-        digest: Digest,
+        plan: Plan,
     ): Promise<void>;
 }
 
@@ -166,8 +166,6 @@ export interface Reconciler<
 export interface Provisioner<
     Provisioned extends Kind<schema.Schema, Provisioning> = Kind<schema.Schema, Provisioning>,
 > {
-    /** Whether provisioning creates nothing outside the store, so it may run in a transaction. */
-    readonly isPure: boolean;
     /** Create or confirm the resource, returning the same reference each time. */
     provision(record: ResourceRecord<Provisioned>): Promise<Placement>;
     /** Destroy the resource and everything it stores. */
