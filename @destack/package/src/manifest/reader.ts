@@ -333,15 +333,13 @@ export class BuildReader {
         );
     }
 
-    /** List the files runtimes run of the build: the lists, and their outputs with their maps. */
+    /** List the files runtimes run of the build: the lists and their outputs, without maps. */
     async runFiles(runtimes: readonly Runtime[]): Promise<PackageFile[]> {
-        // take the lists, then each output on the runtimes with its maps
+        // take the lists, then each output on the runtimes
         const names = Object.entries(this.manifest.outputs)
             .filter(([, output]) => runtimes.includes(output.runtime))
             .map(([name]) => name);
-        const outputs = await Promise.all(
-            names.map(async (name) => [...(await this.loaded(name)), ...(await this.maps(name))]),
-        );
+        const outputs = await Promise.all(names.map((name) => this.loaded(name)));
         const files = [...this.lists(), ...outputs.flat()];
 
         return [...new Map(files.map((file) => [file.path, file])).values()];
