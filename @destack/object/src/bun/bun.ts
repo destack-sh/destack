@@ -57,6 +57,8 @@ export interface BunProcessOptions {
     readonly close: () => Promise<void>;
     /** Publish the listener addresses, in endpoint order. */
     readonly ready?: (addresses: readonly URL[]) => Promise<void>;
+    /** Settle once the host is gone, such as at the end of a pipe it holds, shutting down. */
+    readonly lifeline?: Promise<void>;
 }
 
 /** Serve each endpoint until shutdown and drain it on close. */
@@ -72,8 +74,9 @@ export async function serveProcess(options: BunProcessOptions): Promise<void> {
     signals.use(host.on("SIGINT", shutdown));
     signals.use(host.on("SIGTERM", shutdown));
 
-    // shut down once a parent that forked the process disconnects, as it does when it dies
+    // shut down once a forking parent disconnects or the lifeline settles, as each does when the host dies
     void host.parent?.disconnected.then(shutdown);
+    void options.lifeline?.then(shutdown, shutdown);
     try {
         // open every listener, on its socket or its interface's port
         for (const endpoint of options.endpoints) {
@@ -162,7 +165,16 @@ export async function runWorkload(
         shutdown: () => workload.shutdown(),
         close: () => workload.close(),
         ready: () => ready({}),
+        lifeline: skipToEnd(lines),
     });
+}
+
+/** Read lines until their stream ends, as a workload's host holds its input open until it dies. */
+async function skipToEnd(lines: AsyncIterator<string>): Promise<void> {
+    let line = await lines.next();
+    while (line.done !== true) {
+        line = await lines.next();
+    }
 }
 
 /** Start a build's workload from its host's start, exporting its telemetry to the host. */
