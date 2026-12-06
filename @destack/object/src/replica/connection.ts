@@ -1,3 +1,4 @@
+import { TelemetryScope } from "@destack/telemetry";
 import type * as sync from "@destack/sync";
 import { Failure } from "@destack/error";
 import { Subject, SyncError } from "@destack/sync";
@@ -90,7 +91,7 @@ interface Opened {
 }
 
 /** Where a connection opens its sockets: at a URL, or where it is located at each opening. */
-export type ConnectionTarget =
+export type ObjectConnectionTarget =
     | {
           /** The URL of the store's connection, `ws:` or `wss:`. */
           readonly url: string;
@@ -101,10 +102,10 @@ export type ConnectionTarget =
       };
 
 /** Where and how a connection opens its sockets. */
-export type ConnectionOptions = ConnectionTarget & ConnectionSettings;
+export type ObjectConnectionOptions = ObjectConnectionTarget & ObjectConnectionSettings;
 
 /** How a connection opens its sockets and calls through them. */
-export interface ConnectionSettings {
+export interface ObjectConnectionSettings {
     /** The scope the follower replicates, absent for a connection to a whole home. */
     readonly scope?: string;
     /** Add the caller's credential to each opening and each call. */
@@ -130,11 +131,11 @@ export class ObjectConnection implements ObjectRemote {
     /** The scope the follower replicates, absent for a connection to a whole home. */
     readonly scope: string | undefined;
     /** Where and how the connection opens its socket. */
-    readonly #options: ConnectionOptions;
+    readonly #options: ObjectConnectionOptions;
     /** The socket, shared with the connections of the origin's other scopes. */
-    readonly #shared: StoreSocket;
+    readonly #shared: ObjectConnectionSocket;
     /** The socket to the machine serving the scope once it moved, which this connection owns. */
-    #moved: StoreSocket | undefined;
+    #moved: ObjectConnectionSocket | undefined;
     /** The connections of enclosing scopes' homes, by scope. */
     readonly #homes = new Map<string, ObjectConnection>();
     /** The connections signing as a principal, by its key. */
@@ -143,8 +144,8 @@ export class ObjectConnection implements ObjectRemote {
     /** Connect a scope over a socket, requiring the scope for a connection with enclosing homes. */
     private constructor(
         scope: string | undefined,
-        options: ConnectionOptions,
-        socket: StoreSocket,
+        options: ObjectConnectionOptions,
+        socket: ObjectConnectionSocket,
     ) {
         // take the scope, its options and the shared socket, refusing enclosing homes without a scope
         this.scope = scope;
@@ -156,10 +157,14 @@ export class ObjectConnection implements ObjectRemote {
     }
 
     /** Connect to the store at a URL, opening the socket at the first call. */
-    static open(options: ConnectionOptions): ObjectConnection {
+    static open(options: ObjectConnectionOptions): ObjectConnection {
         const locate = "locate" in options ? options.locate : async () => options.url;
 
-        return new ObjectConnection(options.scope, options, new StoreSocket(options, locate));
+        return new ObjectConnection(
+            options.scope,
+            options,
+            new ObjectConnectionSocket(options, locate),
+        );
     }
 
     /** Connect another scope over the same socket. */
@@ -173,7 +178,7 @@ export class ObjectConnection implements ObjectRemote {
     }
 
     /** The socket serving the scope: its own after a move, else the origin's shared one. */
-    get #socket(): StoreSocket {
+    get #socket(): ObjectConnectionSocket {
         return this.#moved ?? this.#shared;
     }
 
@@ -436,7 +441,7 @@ export class ObjectConnection implements ObjectRemote {
             // open a socket of the scope's own at the machine, leaving the origin's to its other scopes
             const url = machine(moved.machine);
             this.#moved?.close();
-            this.#moved = new StoreSocket(this.#options, async () => url);
+            this.#moved = new ObjectConnectionSocket(this.#options, async () => url);
 
             return this.#moved.call(send);
         }
@@ -459,13 +464,13 @@ export class ObjectConnection implements ObjectRemote {
 }
 
 /** One socket to a store, opened at the first call and again at the next after it drops. */
-class StoreSocket {
+class ObjectConnectionSocket {
     /** The store procedures over the socket. */
     readonly store: Client<StoreProcedures>;
     /** Whether a socket is open: connecting before the first, then as the last one went. */
     readonly connection = new Observable<ObjectConnectionState>("connecting");
     /** How the socket opens. */
-    readonly #options: ConnectionOptions;
+    readonly #options: ObjectConnectionOptions;
     /** Read where the socket opens at each opening. */
     readonly #locate: () => Promise<string>;
     /** The socket opening or open now, absent before the first call and after a close. */
@@ -476,7 +481,7 @@ class StoreSocket {
     #live: ClientSocket | undefined;
 
     /** Prepare a socket opening where located, calling and tracing the procedures through it. */
-    constructor(options: ConnectionOptions, locate: () => Promise<string>) {
+    constructor(options: ObjectConnectionOptions, locate: () => Promise<string>) {
         // open where located, calling through the link and tracing each call
         this.#options = options;
         this.#locate = locate;
@@ -486,6 +491,44 @@ class StoreSocket {
             call: (path, input, call) => traced(path, () => link.call(path, input, call)),
         });
         this.store = client.store;
+    }
+
+    /** Change the connection's state, logging each change with its URL and failure. */
+    #change(state: ObjectConnectionState, url: string | undefined, failure?: unknown): void {
+        // log only a change
+        if (this.connection.value === state) {
+            return;
+        }
+        this.connection.setIfChanged(state);
+
+        // log the state, where and why
+        const scope = TelemetryScope.of(
+            import.meta.destack.package,
+            this.#options.environment.telemetry,
+        );
+        const attributes = {
+            "destack.connection.state": state,
+            ...(this.#options.scope === undefined ? {} : { "destack.scope": this.#options.scope }),
+            ...(url === undefined ? {} : { "url.full": ObjectConnectionSocket.#bare(url) }),
+            ...(failure === undefined
+                ? {}
+                : {
+                      "error.type": Failure.of(failure).code,
+                      "error.message": Failure.of(failure).message,
+                  }),
+        };
+        if (failure === undefined) {
+            scope.log.info("destack.connection.changed", attributes);
+        } else {
+            scope.log.warn("destack.connection.changed", attributes);
+        }
+    }
+
+    /** Read a URL without its query, which may carry a partition or secret. */
+    static #bare(url: string): string {
+        const parsed = new URL(url);
+
+        return `${parsed.origin}${parsed.pathname}`;
     }
 
     /** Close the socket, failing its calls and follows as lost. */
@@ -517,9 +560,9 @@ class StoreSocket {
             const opening = this.#open();
             this.#opened = opening;
             opening.then(
-                () => this.connection.setIfChanged("online"),
-                () => {
-                    this.connection.setIfChanged("offline");
+                (opened) => this.#change("online", opened.url),
+                (error: unknown) => {
+                    this.#change("offline", undefined, error);
                     if (this.#opened === opening) {
                         this.#opened = undefined;
                     }
@@ -559,14 +602,16 @@ class StoreSocket {
         this.#live = socket;
 
         // number the calls, failing them as lost once the socket closes, and open anew at the next call
-        const peer = new ClientPeer((message) => socket.send(StoreSocket.#text(message)));
+        const peer = new ClientPeer((message) =>
+            socket.send(ObjectConnectionSocket.#text(message)),
+        );
         let isAnswered = true;
         let refused: CallError<string, unknown> | undefined;
         socket.addEventListener("message", (event) => {
             // read a refused socket's one frame as its refusal, take a liveness answer, and hand any other frame to the peer
             const frame = String(event.data);
             if (socket.protocol !== CONNECTION_PROTOCOL) {
-                refused = StoreSocket.#refused(frame);
+                refused = ObjectConnectionSocket.#refused(frame);
             } else if (frame === CONNECTION_PONG) {
                 isAnswered = true;
             } else {
@@ -606,13 +651,13 @@ class StoreSocket {
         );
         socket.addEventListener("close", (event) => {
             // fail the socket's calls and follows with its refusal or why it closed, and open anew at the next call
-            const lost = refused ?? StoreSocket.#lost(located, event);
+            const lost = refused ?? ObjectConnectionSocket.#lost(located, event);
             this.#closes.set(socket, lost);
             peer.close({ reason: lost });
             if (this.#live === socket) {
                 this.#live = undefined;
                 this.#opened = undefined;
-                this.connection.setIfChanged("offline");
+                this.#change("offline", located, lost);
             }
         });
 
@@ -629,7 +674,7 @@ class StoreSocket {
             );
             socket.addEventListener(
                 "close",
-                (event) => reject(refused ?? StoreSocket.#lost(located, event)),
+                (event) => reject(refused ?? ObjectConnectionSocket.#lost(located, event)),
                 { once: true },
             );
         });
@@ -711,7 +756,7 @@ class StoreSocket {
                         return socket === undefined ? undefined : this.#closes.get(socket);
                     };
 
-                    return StoreSocket.#readStreamed(output, serializer, ended);
+                    return ObjectConnectionSocket.#readStreamed(output, serializer, ended);
                 },
             ],
         });
