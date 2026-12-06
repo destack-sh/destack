@@ -2,6 +2,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 import { copyRequest } from "@destack/environment";
 import { type DatabaseSchema, Relations, TABLE } from "@destack/db";
+import { BlobStore } from "@destack/db/database";
 import { MemoryBlobStorage, ResourceHandle } from "@destack/resource";
 import { Directory } from "@destack/account/client";
 import { Identity, region } from "@destack/account/object";
@@ -200,7 +201,11 @@ async function openReplica(
 
     // follow the rows from the universe as the machine hosting the relay
     return new ObjectStore({
-        blobs: new MemoryBlobStorage(context.environment.crypto),
+        blobs: new BlobStore({
+            storage: new MemoryBlobStorage(context.environment.crypto),
+            database,
+            environment: context.environment,
+        }),
         servers: [
             {
                 kind: "local",
@@ -214,7 +219,6 @@ async function openReplica(
         chain: async () => undefined,
         principal: host.principal,
         publisher: host.publisher,
-        database,
         environment: context.environment,
         origin: { package: relayPackage },
     });
