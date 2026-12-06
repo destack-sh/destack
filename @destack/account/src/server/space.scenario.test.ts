@@ -2,12 +2,12 @@ import { type Subject } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
 import objectPackage from "@destack/object/package";
 import accountPackage from "../package.ts";
-import { Account, space, placement } from "../object/index.ts";
+import { Account, endpoint, space, placement } from "../object/index.ts";
 import { OWNER_EMAIL, STRANGER_EMAIL, TestAccount, type TestPerson, ids } from "../test/index.ts";
 import { accessRelationship, Role } from "@destack/access";
 import { and, eq } from "@destack/db";
 import { Claim, type ClaimLookup, type ClaimOwner } from "@destack/object";
-import type { Identifier } from "@destack/schema";
+import { type Identifier, present } from "@destack/schema";
 
 test("decide space membership", async () => {
     // create the owner's space, and make the member its viewer and the partner its guest
@@ -63,12 +63,12 @@ function create(
     fixture: TestAccount,
     person: TestPerson,
     name: string,
-    machine?: Identifier<"machine">,
+    machineId?: Identifier<"machine">,
 ) {
     return person.client(accountPackage).space.create({
         accountId: person.account,
         name,
-        ...(machine === undefined ? {} : { machine }),
+        ...(machineId === undefined ? {} : { machine: machineId }),
     });
 }
 
@@ -289,6 +289,50 @@ test("rename a space", async () => {
         away: "personal",
         released: "notes",
         malformed: [refused, refused, refused],
+    });
+});
+
+test("locate a space for its members, refusing a stranger", async () => {
+    // create the owner's space and make the member its viewer
+    await using fixture = await TestAccount.open();
+    const [owner, member, stranger] = [
+        await fixture.signIn(OWNER_EMAIL),
+        await fixture.signIn("member@example.com"),
+        await fixture.signIn(STRANGER_EMAIL),
+    ];
+    const created = await create(fixture, owner, "work");
+    await owner.client(objectPackage).relationship.create({
+        scope: owner.account,
+        object: space.reference(owner.account, created.id),
+        relation: "viewer",
+        subject: member.subject,
+    });
+
+    // read the endpoint the space's machine published
+    const published = present(
+        await fixture.database
+            .snapshot()
+            .read(endpoint.table)
+            .findFirst({ where: { parent: { id: ids.machine } } }),
+        "the endpoint of the region's machine",
+    );
+
+    // locate it as each person
+    const locate = (person: TestPerson) =>
+        person.client(accountPackage).space.locate({ accountId: owner.account, id: created.id });
+    const located = {
+        placement: { space: created.id, scope: owner.account, machine: ids.machine, epoch: 1 },
+        status: "starting",
+        url: published.url,
+    };
+    expect({
+        owner: await locate(owner),
+        member: await locate(member),
+        stranger: await refusal(locate(stranger)),
+    }).toEqual({
+        owner: located,
+        member: located,
+        stranger: ["NOT_FOUND", "NOT_FOUND", `space '${created.id}' not found`],
     });
 });
 
