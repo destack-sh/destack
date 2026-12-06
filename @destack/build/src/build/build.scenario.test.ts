@@ -217,7 +217,7 @@ test("pin the compiler version", async () => {
 
     // pair the version with its image: changed output takes a new COMPILER_VERSION and this digest
     expect({ version: COMPILER_VERSION, image }).toEqual({
-        version: 23,
+        version: 24,
         image: "8345dd7be1c14fc32a4019439f2b8241f94e914dec5ceaf94176279c4c749d91",
     });
 });
@@ -505,6 +505,80 @@ test("require builtin releases", async () => {
         requires: { [LIBRARY]: "workspace:*" },
         image: BuildImage.of(root),
     });
+});
+
+test("require declared releases nothing imports", async () => {
+    // build the library as a release in a workspace of its own
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("destack-build-declared-");
+    const libraryDirectory = join(directory, "library", "library");
+    const application = join(directory, "application", "application");
+    await copyUnit("member-library", libraryDirectory, files);
+    await initializeWorkspace(join(directory, "library"), { library: LIBRARY }, environment);
+    await using store = await LocalBuildStore.temporary(environment);
+    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const releasing = await (await Workspace.open(libraryDirectory, compilers)).package();
+    const released = await releasing.build({ outputs: OUTPUTS });
+    const manifest = await BuildStore.digest(released.manifest, crypto);
+    const release = await releasing.image(manifest);
+
+    // install a copy of it into an application declaring it, whose modules never import it
+    await copyUnit("member-application", application, files);
+    await files.writeTextFile(
+        join(application, "src", "world.ts"),
+        'export const world = "world";\n',
+    );
+    const installed = join(application, "node_modules", LIBRARY);
+    await copyUnit("member-library", installed, files);
+    const packageJson = schema
+        .looseObject({})
+        .parse(JSON.parse(await files.readTextFile(join(installed, "package.json"))));
+    const { version } = released.manifest.package;
+    await files.writeTextFile(
+        join(installed, "package.json"),
+        JSON.stringify({ ...packageJson, version }),
+    );
+    await initializeWorkspace(
+        join(directory, "application"),
+        { application: APPLICATION },
+        environment,
+    );
+    const resolving = await (
+        await Workspace.open(application, compilers, {
+            resolver: async () => release,
+        })
+    ).package();
+    const built = await resolving.build({ outputs: OUTPUTS });
+
+    // require the declared release and link it, as its space installs what it declares
+    const root = await built.digest();
+    expect({
+        requires: built.manifest.requires,
+        image: await store.image(await resolving.image(root)),
+    }).toEqual({
+        requires: { [LIBRARY]: "workspace:*" },
+        image: BuildImage.of(root, { [root]: { [LIBRARY]: manifest }, [manifest]: {} }),
+    });
+});
+
+test("require declared members nothing imports", async () => {
+    // lay out a workspace whose application declares its library member but never imports it
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { application } = await layOut(environment);
+    await environment.files.writeTextFile(
+        join(application, "src", "world.ts"),
+        'export const world = "world";\n',
+    );
+    await using store = await LocalBuildStore.temporary(environment);
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+
+    // require the declared member, as its space installs what it declares
+    const opened = await (await Workspace.open(application, compilers)).package();
+    const built = await opened.build({ outputs: OUTPUTS });
+    expect(built.manifest.requires).toEqual({ [LIBRARY]: "workspace:*" });
 });
 
 test("require builtin members", async () => {

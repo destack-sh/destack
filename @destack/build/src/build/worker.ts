@@ -437,7 +437,11 @@ export class CompilerWorker {
 
         // write the manifest
         const source = opened.primary.packageJson.package;
-        const requires = CompilerWorker.#requires(opened.packageJson, compiled.outputs);
+        const requires = CompilerWorker.#requires(
+            opened.packageJson,
+            compiled.outputs,
+            opened.primary.tree,
+        );
         const described = DeclarationGraph.describe(
             source,
             declarations.map((declaration) => declaration.description),
@@ -879,10 +883,11 @@ export class CompilerWorker {
         return { outputs, sourceMaps };
     }
 
-    /** Read the declared ranges of the packages the shipped outputs import from outside them. */
+    /** List the packages a build requires: its imports and its declared Destack packages. */
     static #requires(
         packageJson: PackageJson,
         outputs: ReadonlyMap<string, Pick<OutputBuild, "destack" | "npm">>,
+        tree: BuildTree,
     ): Record<string, string> {
         // take the imports of every output but the prerender one, which never ships
         const imported = new Set(
@@ -891,9 +896,13 @@ export class CompilerWorker {
             ),
         );
 
-        // keep their ranges, leaving the workspace libraries the outputs compile in
+        // keep their ranges and every Destack package it declares as required
         return Object.fromEntries(
-            Object.entries(PackageJson.ranges(packageJson)).filter(([name]) => imported.has(name)),
+            Object.entries(PackageJson.ranges(packageJson)).filter(
+                ([name]) =>
+                    imported.has(name) ||
+                    (tree.ids.has(name) && !PackageJson.isOptional(packageJson, name)),
+            ),
         );
     }
 
