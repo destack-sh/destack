@@ -71,6 +71,9 @@ import { argument, plural, t } from "@destack/locale";
 /** The address of a second person signing in on the owner's computer. */
 const MEMBER_EMAIL = "member@example.test";
 
+/** The installations of a space: the fixture Home and the services it requires. */
+const SPACE_INSTALLATIONS = ["home", "message", "notification", "observability", "social", "vault"];
+
 /** The greeting package, whose view reads its own catalogs and its widget library's. */
 const GREETING = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000d2",
@@ -1565,7 +1568,7 @@ test("retain sessions across restarts", async () => {
     }).toEqual({
         traded: 303,
         document: 200,
-        installations: ["home"],
+        installations: SPACE_INSTALLATIONS,
     });
 });
 
@@ -1721,7 +1724,7 @@ test("scope the start page and bind clients", async () => {
         removed: await summary(removed),
     }).toEqual({
         sent: [true, PART_BYTES],
-        installations: ["home"],
+        installations: SPACE_INSTALLATIONS,
         applied: installations.map((row) => row.id).toSorted(),
         pushed: {
             defined: true,
