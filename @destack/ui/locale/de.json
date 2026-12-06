@@ -3152,12 +3152,6 @@
             "locations": ["src/toast/toast.scenario.tsx"],
             "translation": "Ein Mitgliederdialog, dessen Entfernungen eine Rückgängig-Meldung zeigen, die wirkt, solange er offen bleibt."
         },
-        "26ud6kgociddx": {
-            "source": "Set due date",
-            "context": "label",
-            "locations": [],
-            "translation": "Fälligkeitsdatum festlegen"
-        },
         "26x8xrvmahrwf": {
             "source": "Nanoseconds",
             "context": "option",
@@ -8145,12 +8139,6 @@
             "locations": ["src/board/board.browser.scenario.tsx"],
             "translation": "Eine Karte drücken, mit sichtbarer Kopie in eine andere Spalte ziehen und dort ablegen."
         },
-        "bleo6no6s16k": {
-            "source": "Set value",
-            "context": "label",
-            "locations": [],
-            "translation": "Wert festlegen"
-        },
         "bszqp4sl9eoa": {
             "source": "Type the hour and minute digit by digit and choose the afternoon by its letter on a 12-hour clock.",
             "locations": ["src/time-field/time-field.scenario.tsx"],
@@ -8206,12 +8194,6 @@
             "source": "An action that deletes or cannot be undone.",
             "locations": ["src/button/button.tsx"],
             "translation": "Eine Aktion, die löscht oder sich nicht rückgängig machen lässt."
-        },
-        "cf245cmftjkz": {
-            "source": "Set stage",
-            "context": "label",
-            "locations": [],
-            "translation": "Phase festlegen"
         },
         "cmt8nowvmrfo": {
             "source": "Average {$p0}",

@@ -3152,12 +3152,6 @@
             "locations": ["src/toast/toast.scenario.tsx"],
             "translation": "Un diálogo de miembros cuyas eliminaciones muestran un aviso de deshacer que funciona mientras siga abierto."
         },
-        "26ud6kgociddx": {
-            "source": "Set due date",
-            "context": "label",
-            "locations": [],
-            "translation": "Establecer fecha de vencimiento"
-        },
         "26x8xrvmahrwf": {
             "source": "Nanoseconds",
             "context": "option",
@@ -8145,12 +8139,6 @@
             "locations": ["src/board/board.browser.scenario.tsx"],
             "translation": "Pulsar una tarjeta, arrastrarla a otra columna con su copia a la vista y soltarla allí."
         },
-        "bleo6no6s16k": {
-            "source": "Set value",
-            "context": "label",
-            "locations": [],
-            "translation": "Establecer valor"
-        },
         "bszqp4sl9eoa": {
             "source": "Type the hour and minute digit by digit and choose the afternoon by its letter on a 12-hour clock.",
             "locations": ["src/time-field/time-field.scenario.tsx"],
@@ -8206,12 +8194,6 @@
             "source": "An action that deletes or cannot be undone.",
             "locations": ["src/button/button.tsx"],
             "translation": "Una acción que elimina o no se puede deshacer."
-        },
-        "cf245cmftjkz": {
-            "source": "Set stage",
-            "context": "label",
-            "locations": [],
-            "translation": "Establecer etapa"
         },
         "cmt8nowvmrfo": {
             "source": "Average {$p0}",

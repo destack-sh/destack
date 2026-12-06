@@ -3152,12 +3152,6 @@
             "locations": ["src/toast/toast.scenario.tsx"],
             "translation": "Uma caixa de membros cujas remoções mostram um aviso de anular que funciona enquanto fica aberta."
         },
-        "26ud6kgociddx": {
-            "source": "Set due date",
-            "context": "label",
-            "locations": [],
-            "translation": "Definir data de vencimento"
-        },
         "26x8xrvmahrwf": {
             "source": "Nanoseconds",
             "context": "option",
@@ -8145,12 +8139,6 @@
             "locations": ["src/board/board.browser.scenario.tsx"],
             "translation": "Premir um cartão, arrastá-lo para outra coluna com a cópia à vista e largá-lo lá."
         },
-        "bleo6no6s16k": {
-            "source": "Set value",
-            "context": "label",
-            "locations": [],
-            "translation": "Definir valor"
-        },
         "bszqp4sl9eoa": {
             "source": "Type the hour and minute digit by digit and choose the afternoon by its letter on a 12-hour clock.",
             "locations": ["src/time-field/time-field.scenario.tsx"],
@@ -8206,12 +8194,6 @@
             "source": "An action that deletes or cannot be undone.",
             "locations": ["src/button/button.tsx"],
             "translation": "Uma ação que elimina ou não pode ser anulada."
-        },
-        "cf245cmftjkz": {
-            "source": "Set stage",
-            "context": "label",
-            "locations": [],
-            "translation": "Definir etapa"
         },
         "cmt8nowvmrfo": {
             "source": "Average {$p0}",
