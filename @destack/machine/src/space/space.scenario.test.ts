@@ -1,6 +1,7 @@
 import { installation, database, installationRevision } from "@destack/installation/object";
 import { testIdentity } from "@destack/object/test";
 import { eq } from "@destack/db";
+import { ChangeSet, ReadSet } from "@destack/db/database";
 import { testBuild } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
@@ -174,6 +175,80 @@ test("follow redirects safely", async () => {
 
 /** The tables the notes installation asks main for. */
 const STATE = { tables: { sqlite: [], postgresql: [] } };
+
+test("meet requirements reading the required packages' installations alone", async () => {
+    // install notes in a space whose machine is stopped, so nothing else writes
+    const fixture = await TestSpace.open();
+    const { database: connection } = fixture;
+    const space = await fixture.space;
+    await fixture.stop();
+    const home = await readHome(connection);
+    const notes = await insertInstallation(
+        connection,
+        {
+            id: ids.notes,
+            scope: ids.space,
+            packageId: ids.package,
+            name: "notes",
+            source: { kind: "release", version: "2026.9.0" },
+            version: undefined,
+            installer: fixture.owner.subject,
+        },
+        fixture.machine.clock.now(),
+    );
+
+    // meet Home's requirement of notes and of a package the space lacks, recording the reads
+    const missing = PackageVersion.parse({
+        id: "package-01996ab0-0000-7000-8000-0000000000e9",
+        name: "@example/missing",
+        version: "2026.9.0",
+    });
+    const required = PackageVersion.parse({
+        id: ids.package,
+        name: "@example/notes",
+        version: "2026.9.0",
+    });
+    const base = await connection.log.position();
+    const reads = new ReadSet();
+    const met = await space.meet(connection.log.at(base).recording(reads), [
+        { by: home, package: required },
+        { by: home, package: missing },
+    ]);
+
+    // rename Home, then notes, checking the reads after each
+    const rename = async (id: Identifier<"installation">, name: string) => {
+        await connection.transaction(
+            async (transaction) =>
+                await transaction
+                    .update(installation.table)
+                    .set({ name })
+                    .where(eq(installation.table.id, id)),
+        );
+
+        return await refusal(
+            ChangeSet.requireCurrent(connection, base, reads, await connection.log.position()),
+        );
+    };
+    const unrelated = await rename(home.id, "start");
+    const related = await rename(notes.id, "notebook");
+
+    // meet notes, miss the other, and lose the reads to a change of notes alone
+    expect({
+        installed: met.installed.map((row) => row.id),
+        missing: met.missing.map((each) => each.package.id),
+        unrelated,
+        related,
+    }).toEqual({
+        installed: [notes.id],
+        missing: [missing.id],
+        unrelated: "done",
+        related: [
+            "CONFLICT",
+            "UPDATE_CONFLICT",
+            "cannot commit the transaction: another commit changed what it read in 'installation'",
+        ],
+    });
+});
 
 test("serve once bound", async () => {
     // install notes at a revision declaring a note type, bound to main, on a stopped machine so no job reads beside

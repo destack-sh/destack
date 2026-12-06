@@ -1014,12 +1014,13 @@ export class InstallationController {
         description: PackageDescription | undefined,
         build: BuildReader,
     ): Promise<Refusal | undefined> {
-        // read the space's installations, what they require, and the releases they run
+        // read the installations of the packages it requires, and the releases they run
         const target = this.#target;
-        const { installed, requirements } = await this.#options.space.requirements({
-            read: (table) => call.read(table),
-        });
-        const resolved = Installation.resolve(installed, requirements);
+        const required = Installation.requires(target, revision, description);
+        const { installed, missing } = await this.#options.space.meet(
+            { read: (table) => call.read(table) },
+            required,
+        );
         const applied = installed.flatMap((row) =>
             row.appliedRevision === null ? [] : [row.appliedRevision.id],
         );
@@ -1028,7 +1029,7 @@ export class InstallationController {
             .findMany({ where: { id: { in: applied } } });
 
         // refuse a package the application requires at a release outside its range
-        for (const entry of Installation.requires(target, revision, description)) {
+        for (const entry of required) {
             const row = installed.find((each) => each.packageId === entry.package.id);
             const release = revisions.find((each) => each.id === row?.appliedRevision?.id)?.release;
             const range = build.manifest.requires[entry.package.name];
@@ -1040,9 +1041,9 @@ export class InstallationController {
             }
         }
 
-        // refuse a package of the machine's distribution at a release outside the application's range
+        // refuse a missing package of the machine's distribution at a release outside the application's range
         const { distribution } = this.#options.space.machine;
-        for (const requirement of resolved.missing) {
+        for (const requirement of missing) {
             const { name } = requirement.package;
             const distributed = distribution.release(requirement.package.id);
             const range = build.manifest.requires[name];

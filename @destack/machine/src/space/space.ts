@@ -819,6 +819,32 @@ export class Space {
         return { installed, requirements };
     }
 
+    /** Read the live installations of some required packages, and the requirements none meets. */
+    async meet(
+        reader: Pick<Snapshot, "read">,
+        requirements: readonly PackageRequirement[],
+    ): Promise<{
+        readonly installed: readonly Installation[];
+        readonly missing: readonly PackageRequirement[];
+    }> {
+        // read the space's live installations of the required packages alone
+        const packages = [...new Set(requirements.map((each) => each.package.id))];
+        const rows = await reader.read(installation.table).findMany({
+            where: { scope: this.id, packageId: { in: packages } },
+        });
+        const installed = rows.filter((row) => row.deletedAt === null);
+
+        // list the requirements no installation meets, leaving out the space's own packages
+        const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
+        const missing = requirements.filter(
+            (requirement) =>
+                !own.has(requirement.package.id) &&
+                !installed.some((row) => row.packageId === requirement.package.id),
+        );
+
+        return { installed, missing };
+    }
+
     /** Read the package description some declarations carry, parsing each digest once. */
     #describe(declarations: Digest): Promise<PackageDescription | undefined> {
         // reuse the description parsed before, as declarations never change under their digest
