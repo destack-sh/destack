@@ -247,7 +247,7 @@ export class Universe implements AsyncDisposable {
                 if (owner === undefined) {
                     throw RegistryError.of(
                         "PUBLISHER_NOT_FOUND",
-                        `owning account for '${packageId}' not found`,
+                        `package '${packageId}' not found: no account claims it`,
                     );
                 }
                 const home = Account.home(owner);
