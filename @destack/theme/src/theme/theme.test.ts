@@ -546,6 +546,7 @@ test("emit custom properties", () => {
         "--destack-color-muted": "light-dark(#f1f2f3, #252527)",
         "--destack-color-hover": "light-dark(#1f1f220a, #ededf20a)",
         "--destack-color-selected": "light-dark(#1f1f220f, #ededf20f)",
+        "--destack-color-highlight": "#3e63dd4d",
         "--destack-color-border":
             "light-dark(color-mix(in oklab, #1f1f222e, #1f1f2241 calc(var(--destack-contrast, 0) * 100%)), color-mix(in oklab, #ededf22e, #ededf276 calc(var(--destack-contrast, 0) * 100%)))",
         "--destack-color-input":
@@ -697,10 +698,11 @@ test("emit custom properties", () => {
 test("resolve seed accents", () => {
     const seeded = defineTheme({ name: "violet", accent: "#7c3aed" }, { package: notes });
 
-    // only the ring, the accent's swatch and the first chart series change, its white label staying
+    // only the highlight, ring, accent swatch and first chart series change; the white label stays
     const changed = changes(seeded.variables(DEFAULT_DISPLAY), standard.variables(DEFAULT_DISPLAY));
     const hues = ["accent", "series1"];
     expect(Object.keys(changed)).toEqual([
+        "--destack-color-highlight",
         "--destack-color-ring",
         ...hues.flatMap((hue) =>
             ["solid", "tint", "tint-text", "text", "mark"].map(

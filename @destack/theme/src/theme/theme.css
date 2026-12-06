@@ -50,9 +50,9 @@
         color: var(--destack-color-muted-foreground);
     }
 
-    /* select text in the theme's accent */
+    /* color selected text in the theme's highlight, which subtrees may override */
     ::selection {
-        background-color: color-mix(in oklab, var(--destack-swatch-accent-solid) 30%, transparent);
+        background-color: var(--destack-color-highlight);
     }
 
     /* ring the focused element in the theme's ring color, off its edge by a border's width */

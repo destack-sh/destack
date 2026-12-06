@@ -49,6 +49,9 @@ const TINT_OFFSET: Lightness = { light: -0.034, dark: 0.16 };
 /** The least OKLCH lightness of a tint, where a hue still shows on true black. */
 const TINT_LEAST = 0.28;
 
+/** The share of a hue's chroma in a tint: all in light, under half in dark. */
+const TINT_CHROMA: Lightness = { light: 1, dark: 0.45 };
+
 /** The light label candidate on solid colors. */
 const WHITE = Color.parse("#ffffff");
 
@@ -76,6 +79,9 @@ const HOVER_ALPHA = 0.04;
 /** The opacity of the text color over a selected item, after Material's state layers. */
 const SELECTED_ALPHA = 0.06;
 
+/** The opacity of the hue's solid over selected text. */
+const HIGHLIGHT_ALPHA = 0.3;
+
 /** The opacity of the text color in hairlines. */
 const LINE_ALPHA = 0.18;
 
@@ -99,6 +105,7 @@ export const NEUTRAL_NAMES = [
     "muted",
     "hover",
     "selected",
+    "highlight",
     "border",
     "input",
     "ring",
@@ -172,6 +179,8 @@ export type RoleSource =
           readonly from?: RoleName;
           /** The least lightness, none when absent. */
           readonly least?: number;
+          /** The share of the palette's chroma in each appearance, all when absent. */
+          readonly chroma?: Lightness;
           /** The opacity from 0 to 1, opaque when absent. */
           readonly alpha?: Alpha;
       }
@@ -422,9 +431,10 @@ export class Resolution {
                           );
 
                 // settle an opaque tone in lightness, a translucent one in opacity
+                const share = source.chroma?.[this.scheme] ?? 1;
                 return source.alpha === undefined
-                    ? palette.tone(this.#settle(palette, start, role)).toString("hex")
-                    : this.#translucent(palette.tone(start).toString("hex"), source.alpha, role);
+                    ? muted(palette.tone(this.#settle(palette, start, role)), share)
+                    : this.#translucent(muted(palette.tone(start), share), source.alpha, role);
             }
             case "solid": {
                 const palette = this.#palettes[source.palette];
@@ -557,10 +567,12 @@ export const COLOR_ROLES: Roles = {
     foreground: readable("base", TEXT_LIGHTNESS, SURFACES, BODY_CONTRAST),
     mutedForeground: readable("base", MUTED_LIGHTNESS, [...SURFACES, "sidebar"], CONTENT_CONTRAST),
 
-    // quiet fills, and the state layers of the text color over hovered and selected items
+    // quiet fills, state layers of the text color for hover and selection, and the hue
+    //  over selected text
     muted: shift("background", SUBTLE_OFFSET),
     hover: shift("foreground", SAME, HOVER_ALPHA),
     selected: shift("foreground", SAME, SELECTED_ALPHA),
+    highlight: shift("solid", SAME, HIGHLIGHT_ALPHA),
 
     // lines
     border: line(LINE_ALPHA),
@@ -573,7 +585,11 @@ export const COLOR_ROLES: Roles = {
     // the hue as a solid fill with its label, as a tint with its text, and as text and marks on the page
     solid: solid("hue"),
     label: label("solid"),
-    tint: tone("hue", TINT_OFFSET, { from: "background", least: TINT_LEAST }),
+    tint: tone("hue", TINT_OFFSET, {
+        from: "background",
+        least: TINT_LEAST,
+        chroma: TINT_CHROMA,
+    }),
     tintText: readable("hue", TINT_TEXT_LIGHTNESS, ["tint"], BODY_CONTRAST),
     text: readable("hue", MUTED_LIGHTNESS, SURFACES, CONTENT_CONTRAST),
     mark: mark("hue"),
@@ -600,7 +616,7 @@ function line(alpha: Alpha): Role {
 function tone(
     palette: PaletteName,
     lightness: Lightness,
-    placement: { from?: RoleName; least?: number; alpha?: Alpha } = {},
+    placement: { from?: RoleName; least?: number; chroma?: Lightness; alpha?: Alpha } = {},
 ): Role {
     return new Role({ kind: "tone", palette, lightness, ...placement });
 }
@@ -623,6 +639,13 @@ function label(on: RoleName): Role {
 /** A palette's seed as a graphic standing out from the background, such as a chart's line. */
 function mark(palette: PaletteName): Role {
     return new Role({ kind: "solid", palette }, { on: ["background"], contrast: GRAPHIC_CONTRAST });
+}
+
+/** Scale a color's OKLCH chroma by a share, as a hex color. */
+function muted(color: Color, share: number): string {
+    const [lightness, chroma, hue] = color.to("oklch").values;
+
+    return new Color("oklch", [lightness, chroma * share, hue]).toString("hex");
 }
 
 /** Give a hex color an opacity from 0 to 1, as eight hex digits. */
