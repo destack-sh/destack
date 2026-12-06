@@ -29,7 +29,7 @@ import { canonicalize, found, nth, present, schema, Uuid } from "@destack/schema
 import { type Link, TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 import { PackageName } from "@destack/package";
-import { Failure } from "@destack/error";
+import { ErrorCondition, Failure } from "@destack/error";
 import {
     Clock,
     RetryPolicy,
@@ -2208,10 +2208,13 @@ export class ControlLoop {
             // retry when the failure asks, else on backoff, leaving a declared refusal to the key's next change
             const { count: failed, failure } = found(failures, key);
             if (!Failure.isRefusal(error)) {
+                // retry a first lost race at once, as the winning commit is in, and back off from the second
+                const isLostRace =
+                    failed === 1 && ErrorCondition.find(failure.reason) === "CONFLICT";
                 const drawn = RetryPolicy.draw(`${controller.name} ${key} ${failed}`);
                 const interval =
                     Failure.retryAfter(failure) ??
-                    RetryPolicy.interval(this.#retry, failed, () => drawn);
+                    (isLostRace ? 0 : RetryPolicy.interval(this.#retry, failed, () => drawn));
                 this.#enqueue(controller, key, this.#clock.now() + interval, "retry");
             }
         }

@@ -1006,6 +1006,42 @@ test("retry after the asked wait", async () => {
     ]);
 });
 
+test("retry a first lost race at once", async () => {
+    // lose a race on the first two attempts, as a concurrent commit changed what the pass read
+    const simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    await write([{ id: "raced", status: "open", dueAt: 0 }]);
+    const clock = simulation.clock;
+    const started = clock.now();
+    const attempts: number[] = [];
+    const controller: Controller<typeof job> = {
+        name: "job",
+        table: job,
+        when: { status: "open" },
+        reconcile: async () => {
+            attempts.push(clock.now() - started);
+            if (attempts.length < 3) {
+                throw DatabaseError.of(
+                    "UPDATE_CONFLICT",
+                    "cannot commit the transaction: another commit changed what it read in 'job'",
+                );
+            }
+        },
+    };
+    const loop = new ControlLoop(
+        database,
+        [{ projections: [], controllers: [controller], cursors: [] }],
+        { retry: { initialInterval: 60_000, maximumInterval: 60_000 } },
+    );
+    running(loop);
+
+    // run again at once after the first loss, and a backoff after the second
+    await loop.idle();
+    await simulation.jump(started + 60_000);
+    await loop.idle();
+    expect(attempts).toEqual([0, 0, 60_000]);
+});
+
 test("retry undeclared failures", async () => {
     // throw a TypeError for "defect" until its third attempt, and refuse "refused" for good
     const simulation = testSimulation();
